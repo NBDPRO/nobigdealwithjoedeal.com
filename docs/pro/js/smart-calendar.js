@@ -373,7 +373,8 @@ let _NBD_SC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         }
       }
 
-      if (l.adjusterMeetingDate === todayYmd) {
+      // A lost lead's adjuster meeting is off too (Joe, 2026-12-20).
+      if (l.adjusterMeetingDate === todayYmd && !_isLostLead(l)) {
         const start = String(l.adjusterMeetingStart || '');
         const label = 'Adjuster meeting' + (l.adjusterName ? ' · ' + l.adjusterName : '');
         if (/^([01]\d|2[0-3]):[0-5]\d$/.test(start)) {

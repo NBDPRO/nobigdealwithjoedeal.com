@@ -17,7 +17,10 @@
  * stage name is the fallback) on the server; the client files mirror that rule.
  * A job that is simply finished (won, closed) is history and stays.
  *
- * The homeowner portal and an adjuster meeting are NOT part of this change.
+ * An ADJUSTER MEETING of a lost lead comes off the same surfaces (Joe,
+ * 2026-12-20, "Yes, drop them too": a timed meeting is an opaque Google event
+ * that can block a Cal.com slot for a cancelled customer): sections A2, B2, C2,
+ * D, D2, E, F and G below. The homeowner portal is NOT part of this change.
  *
  * Pure Node, no emulator. Run: node tests/calendar-lost-leads-2026-12-16.test.js
  */
@@ -68,6 +71,14 @@ const weekOpen = lead('weekOpen', 'WeekOpen', Object.assign({}, WEEK, { stage: '
 const LOST_IDS = ['lostBoth', 'lostStageOnly', 'lostLegacy', 'lostCustom'];
 const KEEP_IDS = ['open', 'won', 'reopened'];
 
+// Adjuster meetings (Joe, 2026-12-20): the same leads with NO job day, only a timed meeting today, so the
+// job rule cannot be what hides or shows it. AD_DAYLESS is the all-day variant (no start time).
+const asAdj = (d, extra) => Object.assign({}, d, { scheduledDate: undefined, scheduledStart: undefined, adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00',
+  adjusterName: 'Pat Adjuster', adjusterPhone: '555-0142', insCarrier: 'Example Mutual', claimNumber: 'CL-555' }, extra);
+const AD = {}, AD_DAYLESS = {};
+for (const id of Object.keys(L)) { AD[id] = asAdj(L[id]); AD_DAYLESS[id] = asAdj(L[id], { adjusterMeetingStart: undefined }); }
+const adjTitle = (id) => 'Adjuster meeting · ZZ_QA ' + L[id].lastName;
+
 /* ══ A. the .ics feed (functions/calendar-feed-logic.js) ═══════════ */
 console.log('\nA. .ics feed — normalizeLead / normalizeLeadWeek / buildCalendar');
 for (const id of LOST_IDS) ok(id + ': normalizeLead → none', CF.normalizeLead(L[id]) === null, J(CF.normalizeLead(L[id])));
@@ -95,6 +106,49 @@ ok('an open week plan → still a Mon–Fri bar', !!CF.normalizeLeadWeek(weekOpe
   ok('a lost customer card does not hide that customer\'s OPEN other job', !!CF.normalizeLead(openElsewhere));
 }
 
+/* ══ A2. the .ics feed: the adjuster meeting of a lost lead (Joe, 2026-12-20) ══ */
+console.log('\nA2. .ics feed — normalizeAdjusterMeeting / buildCalendar');
+for (const id of LOST_IDS) ok(id + ': normalizeAdjusterMeeting → none', CF.normalizeAdjusterMeeting(AD[id]) === null, J(CF.normalizeAdjusterMeeting(AD[id])));
+for (const id of LOST_IDS) ok(id + ': an all-day meeting → none too', CF.normalizeAdjusterMeeting(AD_DAYLESS[id]) === null);
+for (const id of KEEP_IDS) ok(id + ': normalizeAdjusterMeeting → still an event', !!CF.normalizeAdjusterMeeting(AD[id]));
+{
+  const ics = CF.buildCalendar({ appointments: [], leads: Object.values(AD), nowMs: NOW });
+  for (const id of LOST_IDS) ok(id + ': its adjuster meeting is not in the .ics', ics.indexOf(adjTitle(id)) === -1 && ics.indexOf('UID:adj-' + id + '@') === -1);
+  for (const id of KEEP_IDS) ok(id + ': its adjuster meeting is in the .ics (won is history and stays)', ics.indexOf(adjTitle(id)) !== -1);
+  // A lost lead with BOTH a job day and a meeting: neither shows. The open one shows both.
+  const both = (id) => Object.assign({}, L[id], { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  const icsBoth = CF.buildCalendar({ appointments: [], leads: [both('lostBoth'), both('open')], nowMs: NOW });
+  ok('a lost lead with a job day and a meeting: neither is in the .ics', icsBoth.indexOf('LostBoth') === -1);
+  ok('an open lead with a job day and a meeting: both are', icsBoth.indexOf('SUMMARY:ZZ_QA Open') !== -1 && icsBoth.indexOf(adjTitle('open')) !== -1);
+  // A lost lead's week plan and its meeting go together.
+  const wk = Object.assign({}, weekLost, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  ok('a lost lead planned to a week, with a meeting: neither is in the .ics', CF.buildCalendar({ appointments: [], leads: [wk], nowMs: NOW }).indexOf('WeekLost') === -1);
+  // A non-lost lead's meeting is byte for byte what it was (golden taken from the code before this change).
+  const GOLDEN = [
+    'BEGIN:VEVENT', 'UID:adj-won@nobigdealwithjoedeal.com', 'DTSTAMP:20261216T130000Z', 'DTSTART;VALUE=DATE:20261216', 'DTEND;VALUE=DATE:20261217',
+    'SUMMARY:Adjuster meeting · ZZ_QA Won', 'LOCATION:1 Test St', 'DESCRIPTION:Adjuster: Pat Adjuster\\nAdjuster phone: 555-0142\\nCarrier: Exam', ' ple Mutual\\nClaim #: CL-555',
+    'TRANSP:TRANSPARENT', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:adj-open@nobigdealwithjoedeal.com', 'DTSTAMP:20261216T130000Z', 'DTSTART:20261216T150000Z', 'DTEND:20261216T160000Z',
+    'SUMMARY:Adjuster meeting · ZZ_QA Open', 'LOCATION:1 Test St', 'DESCRIPTION:Adjuster: Pat Adjuster\\nAdjuster phone: 555-0142\\nCarrier: Exam', ' ple Mutual\\nClaim #: CL-555',
+    'END:VEVENT',
+  ].join('\r\n');
+  const gold = CF.buildCalendar({ appointments: [], leads: [AD.open, AD_DAYLESS.won], nowMs: NOW });
+  ok('a non-lost lead\'s adjuster meeting (timed and all-day) is byte for byte unchanged', gold.indexOf(GOLDEN) !== -1);
+}
+{
+  // The jobs overlay: another job of a customer is the lead with that job's fields laid over it, so ITS stage
+  // decides whether ITS meeting shows, never the customer's.
+  const cust = lead('cust', 'Cust', { stage: 'crew_scheduled', stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined });
+  const mtg = { adjusterMeetingDate: '2026-12-21', adjusterMeetingStart: '10:00' };
+  const lostJob = Object.assign({ id: 'jLost', title: 'Gutters', stage: 'lost', stageRole: 'lost' }, mtg);
+  const openJob = Object.assign({ id: 'jOpen', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job' }, mtg);
+  const view = (c, j) => Object.assign(JOBS.jobView(c, j), { id: c.id + '/' + j.id, _jobTitle: j.title });
+  ok('a LOST other job\'s adjuster meeting does not reach the feed', CF.normalizeAdjusterMeeting(view(cust, lostJob)) === null);
+  ok('an open other job\'s adjuster meeting still does', !!CF.normalizeAdjusterMeeting(view(cust, openJob)));
+  const lostCust = Object.assign({}, cust, { stage: 'lost', stageRole: 'lost' });
+  ok('a lost customer card does not hide that customer\'s OPEN other job\'s meeting', !!CF.normalizeAdjusterMeeting(view(lostCust, openJob)));
+}
+
 /* ══ B. Google Jobs calendar (functions/google-calendar-logic.js) ══ */
 console.log('\nB. Google calendar — desiredEventsForLead + reconcile plan');
 for (const id of LOST_IDS) ok(id + ': no desired Google event', G.desiredEventsForLead(L[id]).length === 0);
@@ -107,6 +161,38 @@ ok('an open week plan keeps its free bar', G.desiredEventsForLead(weekOpen).leng
   ok('fixture: booked and not yet lost → one event, opaque (it blocks Cal.com)', before.length === 1 && before[0].transparency === 'opaque');
   const plan = G.planSync(G.desiredEventsForLead(L.lostBoth), before);
   ok('reconcile deletes the lead\'s existing Google event once it is lost', plan.deletes.length === 1 && plan.deletes[0] === before[0].id && plan.upserts.length === 0, J(plan.deletes));
+}
+
+/* ══ B2. Google Jobs calendar: the adjuster meeting of a lost lead (Joe, 2026-12-20) ══ */
+// A timed meeting is an OPAQUE Google event, so for a cancelled customer it can still block a Cal.com slot.
+console.log('\nB2. Google calendar — the adjuster meeting of a lost lead');
+for (const id of LOST_IDS) ok(id + ': no desired Google event for its meeting', G.desiredEventsForLead(AD[id]).length === 0);
+for (const id of LOST_IDS) ok(id + ': nor for an all-day meeting', G.desiredEventsForLead(AD_DAYLESS[id]).length === 0);
+for (const id of KEEP_IDS) ok(id + ': its meeting is still one Google event', G.desiredEventsForLead(AD[id]).length === 1);
+ok('a timed meeting is opaque (it blocks Cal.com) and an all-day one is free, for a non-lost lead', G.desiredEventsForLead(AD.open)[0].transparency === 'opaque' && G.desiredEventsForLead(AD_DAYLESS.open)[0].transparency === 'transparent');
+{
+  const both = (id) => Object.assign({}, L[id], { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  ok('a lost lead with a job day and a meeting: no Google events at all', G.desiredEventsForLead(both('lostBoth')).length === 0);
+  ok('an open lead with a job day and a meeting: both', G.desiredEventsForLead(both('open')).length === 2);
+  ok('a lost week plan with a meeting: no Google events', G.desiredEventsForLead(Object.assign({}, weekLost, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' })).length === 0);
+
+  // The lead had a job and a timed meeting (both events exist in Google), then moved to Lost: the sync deletes both.
+  const openBoth = Object.assign({}, both('lostBoth'), { stage: 'crew_scheduled', stageRole: 'job', lostReason: undefined });
+  const before = G.desiredEventsForLead(openBoth);
+  ok('fixture: booked and not yet lost → a job event and a meeting event, both opaque', before.length === 2 && before.every((e) => e.transparency === 'opaque'), J(before.map((e) => e.id)));
+  const plan = G.planSync(G.desiredEventsForLead(both('lostBoth')), before);
+  ok('reconcile deletes the lead\'s existing meeting event (and its job event) once it is lost', plan.deletes.length === 2 && plan.upserts.length === 0 && before.every((e) => plan.deletes.indexOf(e.id) !== -1), J(plan.deletes));
+  const planBack = G.planSync(G.desiredEventsForLead(openBoth), []);
+  ok('moved back out of Lost: both events come back', planBack.upserts.length === 2 && planBack.deletes.length === 0);
+
+  // Another job of a customer: ITS stage decides whether ITS meeting is in Google.
+  const cust = lead('cust', 'Cust', { stage: 'crew_scheduled', stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined, activeJobId: 'jMain' });
+  const mtg = { adjusterMeetingDate: '2026-12-21', adjusterMeetingStart: '10:00' };
+  const lostJob = Object.assign({ id: 'jLost', title: 'Gutters', stage: 'lost', stageRole: 'lost' }, mtg);
+  const openJob = Object.assign({ id: 'jOpen', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job' }, mtg);
+  ok('a LOST other job\'s meeting has no Google event', G.desiredEventsForJob(cust, lostJob).length === 0);
+  ok('an open other job\'s meeting does', G.desiredEventsForJob(cust, openJob).length === 1);
+  ok('a lost customer card does not hide that customer\'s OPEN other job\'s meeting', G.desiredEventsForJob(Object.assign({}, cust, { stage: 'lost', stageRole: 'lost' }), openJob).length === 1);
 }
 
 /* ══ C. 6am morning brief (functions/morning-brief-logic.js) ═══════ */
@@ -130,6 +216,30 @@ console.log('\nC. morning brief — collectTodayItems');
   ok('an open other job still is', keys.indexOf('job:cust/jOpen') !== -1, J(keys));
 }
 
+/* ══ C2. 6am morning brief: the adjuster meeting of a lost lead (Joe, 2026-12-20) ══ */
+console.log('\nC2. morning brief — the adjuster meeting of a lost lead');
+{
+  const keys = MB.collectTodayItems({ appointments: [], leads: Object.values(AD), jobs: [], nowMs: NOW }).map((i) => i.key);
+  for (const id of LOST_IDS) ok(id + ': its meeting is not on today\'s brief', keys.indexOf('adj:' + id + '/-') === -1, J(keys));
+  for (const id of KEEP_IDS) ok(id + ': its meeting is still on today\'s brief', keys.indexOf('adj:' + id + '/-') !== -1, J(keys));
+  const dayless = MB.collectTodayItems({ appointments: [], leads: Object.values(AD_DAYLESS), jobs: [], nowMs: NOW }).map((i) => i.key);
+  ok('an all-day meeting follows the same rule', LOST_IDS.every((id) => dayless.indexOf('adj:' + id + '/-') === -1) && KEEP_IDS.every((id) => dayless.indexOf('adj:' + id + '/-') !== -1), J(dayless));
+}
+{
+  // Another job of a customer: its own stage decides whether its meeting is on the brief.
+  const cust = lead('cust', 'Cust', { stage: 'crew_scheduled', stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined, activeJobId: 'jMain' });
+  const mtg = { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' };
+  const jobs = [
+    Object.assign({ id: 'jLost', leadId: 'cust', title: 'Gutters', stage: 'lost', stageRole: 'lost' }, mtg),
+    Object.assign({ id: 'jOpen', leadId: 'cust', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job' }, mtg),
+  ];
+  const keys = MB.collectTodayItems({ appointments: [], leads: [cust], jobs, nowMs: NOW }).map((i) => i.key);
+  ok('a lost OTHER job\'s meeting is not on the brief', keys.indexOf('adj:cust/jLost') === -1, J(keys));
+  ok('an open other job\'s meeting still is', keys.indexOf('adj:cust/jOpen') !== -1, J(keys));
+  const lostCustKeys = MB.collectTodayItems({ appointments: [], leads: [Object.assign({}, cust, { stage: 'lost', stageRole: 'lost' })], jobs, nowMs: NOW }).map((i) => i.key);
+  ok('a lost customer card does not hide that customer\'s OPEN other job\'s meeting', lostCustKeys.indexOf('adj:cust/jOpen') !== -1 && lostCustKeys.indexOf('adj:cust/jLost') === -1, J(lostCustKeys));
+}
+
 /* ══ D. Today list (docs/pro/js/smart-calendar.js) ═════════════════ */
 console.log('\nD. Today list — leadDayItems');
 {
@@ -145,9 +255,25 @@ console.log('\nD. Today list — leadDayItems');
   const everything = timedIds.concat(untimedIds);
   for (const id of LOST_IDS) ok(id + ': not on the Today list', everything.indexOf('job:' + id) === -1 && everything.indexOf(id) === -1, J(everything));
   for (const id of KEEP_IDS) ok(id + ': still on the Today list', everything.indexOf('job:' + id) !== -1 || everything.indexOf(id) !== -1, J(everything));
-  // A lost lead's adjuster meeting is not part of this change.
-  const adj = S.leadDayItems([Object.assign({}, L.lostBoth, { scheduledDate: undefined, adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' })], TODAY, new Set());
-  ok('(unchanged) an adjuster meeting is still listed', adj.timed.some((t) => t.id === 'adj:lostBoth'));
+  // FLIPPED 2026-12-20 (Joe: "Yes, drop them too"). This pin used to read "(unchanged) an adjuster meeting is
+  // still listed" for a lost lead; a lost lead's meeting is now off this list too, timed or all-day.
+  const adj = S.leadDayItems([AD.lostBoth], TODAY, new Set());
+  ok('a lost lead\'s adjuster meeting is no longer listed (timed)', !adj.timed.some((t) => t.id === 'adj:lostBoth') && adj.untimed.length === 0, J(adj.timed.map((t) => t.id)));
+  const adjAll = S.leadDayItems(Object.values(AD_DAYLESS), TODAY, new Set());
+  const adjAllIds = adjAll.untimed.map((u) => u.lead.id);
+  for (const id of LOST_IDS) ok(id + ': an all-day meeting is not on the Today list', adjAllIds.indexOf(id) === -1, J(adjAllIds));
+  for (const id of KEEP_IDS) ok(id + ': an all-day meeting is still on the Today list', adjAllIds.indexOf(id) !== -1, J(adjAllIds));
+  const adjTimed = S.leadDayItems(Object.values(AD), TODAY, new Set()).timed.map((t) => t.id);
+  for (const id of LOST_IDS) ok(id + ': a timed meeting is not on the Today list', adjTimed.indexOf('adj:' + id) === -1, J(adjTimed));
+  for (const id of KEEP_IDS) ok(id + ': a timed meeting is still on the Today list', adjTimed.indexOf('adj:' + id) !== -1, J(adjTimed));
+  // The Ask Joe "what is on the schedule" tool (ask-joe-actions.js getSchedule) answers from this same list.
+  // A lost lead with a job day AND a meeting: neither; an open one: both, the timed job and the meeting.
+  const bothLost = S.leadDayItems([Object.assign({}, L.lostBoth, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' })], TODAY, new Set());
+  ok('a lost lead with a job day and a meeting: nothing listed', bothLost.timed.length === 0 && bothLost.untimed.length === 0);
+  const bothOpen = S.leadDayItems([Object.assign({}, L.open, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' })], TODAY, new Set());
+  ok('an open lead with a job day and a meeting: both listed', bothOpen.timed.map((t) => t.id).sort().join() === 'adj:open,job:open', J(bothOpen.timed.map((t) => t.id)));
+  const o = S.leadDayItems([AD.open], TODAY, new Set()).timed[0];
+  ok('a non-lost lead\'s meeting row is unchanged (title, status, point in time)', o.id === 'adj:open' && o.title === '🧾 Adjuster meeting · Pat Adjuster · ZZ_QA Open' && o.status === 'adjuster' && o.startTime === o.endTime && o._isAdjuster === true, J(o));
 }
 
 /* ══ D2. Home "Today" list (docs/pro/js/today-plan.js) ═════════════ */
@@ -198,12 +324,44 @@ console.log('\nD2. Home Today list — today-plan.js collectTodayItems, same row
   const clientLost = lead('clientLost', 'ClientLost', { stage: 'Closed Lost', _stageKey: 'lost', _stageRole: 'lost' });
   ok('a client lead with _stageKey lost is off the list', keysOf(today({ leads: [clientLost] })).indexOf('job:clientLost/-') === -1);
 
-  // (unchanged) a lost lead's appointment and adjuster meeting are still listed.
+  // FLIPPED 2026-12-20 (Joe: "Yes, drop them too"). This pin used to read "(unchanged) a lost lead's booked
+  // appointment and adjuster meeting are still listed". The booked appointment (a Cal.com visit the homeowner
+  // made) is still listed; the adjuster meeting is now off, as the brief has it.
   const lostBooked = lead('lostBooked', 'LostBooked', { stage: 'lost', stageRole: 'lost', adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
   const appt = { id: 'a1', startTime: '2026-12-16T15:00:00Z', endTime: '2026-12-16T16:00:00Z', title: 'Free roof inspection', leadId: 'lostBooked' };
   const ak = keysOf(today({ leads: [lostBooked], appointments: [appt] }));
-  ok('(unchanged) a lost lead\'s booked appointment and adjuster meeting are still listed', ak.indexOf('appt:a1') !== -1 && ak.indexOf('adj:lostBooked/-') !== -1, J(ak));
+  ok('a lost lead\'s booked appointment is still listed, its adjuster meeting is not', ak.indexOf('appt:a1') !== -1 && ak.indexOf('adj:lostBooked/-') === -1, J(ak));
   same('…same rows as the brief', { leads: [lostBooked], appointments: [appt] });
+
+  // The adjuster meeting of every lead shape, with no job day: only the lost ones go.
+  const adjAll = Object.values(AD);
+  const adjKeys = keysOf(today({ leads: adjAll }));
+  for (const id of LOST_IDS) ok(id + ': its meeting is not on the Home Today list', adjKeys.indexOf('adj:' + id + '/-') === -1, J(adjKeys));
+  for (const id of KEEP_IDS) ok(id + ': its meeting is still on the Home Today list', adjKeys.indexOf('adj:' + id + '/-') !== -1, J(adjKeys));
+  same('the Home Today list and the morning brief agree on every meeting (lost and kept)', { leads: adjAll });
+  same('…and on all-day meetings', { leads: Object.values(AD_DAYLESS) });
+  const openRow = today({ leads: [AD.open] }).find((i) => i.key === 'adj:open/-');
+  ok('a non-lost lead\'s meeting row is unchanged', !!openRow && openRow.timeLabel === '10:00 am' && openRow.adjusterName === 'Pat Adjuster' && openRow.carrier === 'Example Mutual' && openRow.claimNumber === 'CL-555', J(openRow));
+
+  // Another job of a customer: its own stage decides whether ITS meeting is listed, not the customer's.
+  const mtg = { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' };
+  const mjobs = [
+    Object.assign({ id: 'jLost', leadId: 'cust', title: 'Gutters', stage: 'lost', stageRole: 'lost' }, mtg),
+    Object.assign({ id: 'jOpen', leadId: 'cust', title: 'Fence', stage: 'crew_scheduled', stageRole: 'job' }, mtg),
+  ];
+  const mk = keysOf(today({ leads: [cust], jobs: mjobs }));
+  ok('a lost OTHER job\'s meeting is not on the Home Today list; an open one still is', mk.indexOf('adj:cust/jLost') === -1 && mk.indexOf('adj:cust/jOpen') !== -1, J(mk));
+  same('…and the Home Today list matches the brief for other jobs\' meetings', { leads: [cust], jobs: mjobs });
+  // The client's copy of the customer carries its own _stageKey / _stageRole; an other job's view must not borrow them.
+  const lostCustMem = Object.assign({}, cust, { stage: 'lost', stageRole: 'lost', _stageKey: 'lost', _stageRole: 'lost' });
+  const mk2 = keysOf(today({ leads: [lostCustMem], jobs: mjobs }));
+  ok('a lost customer card does not hide that customer\'s OPEN other job\'s meeting', mk2.indexOf('adj:cust/jOpen') !== -1 && mk2.indexOf('adj:cust/jLost') === -1, J(mk2));
+  const keptCustMem = Object.assign({}, cust, { _stageKey: 'crew_scheduled', _stageRole: 'job' });
+  const noStageMtgJob = [Object.assign({ id: 'jBare', leadId: 'cust', title: 'Deck' }, mtg)];
+  ok('an other job with no stage of its own: its meeting is not lost', keysOf(today({ leads: [keptCustMem], jobs: noStageMtgJob })).indexOf('adj:cust/jBare') !== -1);
+  // A client lead with _stageKey lost (legacy "Closed Lost" name) is off the list.
+  const clientLostMtg = lead('clientLost2', 'ClientLost2', { stage: 'Closed Lost', _stageKey: 'lost', _stageRole: 'lost', scheduledDate: undefined, adjusterMeetingDate: TODAY });
+  ok('a client lead with _stageKey lost: its all-day meeting is off the list', keysOf(today({ leads: [clientLostMtg] })).indexOf('adj:clientLost2/-') === -1);
 }
 
 /* ══ E. in-CRM calendar panel (docs/pro/js/schedule-ec-events.js) ══ */
@@ -215,6 +373,21 @@ ok('an open week plan → still a board bar', !!EC.leadEvent(weekOpen) && EC.lea
 for (const d of Object.values(L).concat([weekLost, weekOpen])) {
   const feed = CF.normalizeLead(d) || CF.normalizeLeadWeek(d);
   ok(d.id + ': the board and the feed agree on whether it exists', (EC.leadEvent(d) === null) === (feed === null));
+}
+// The adjuster meeting of a lost lead (Joe, 2026-12-20): off the board too, timed or all-day, with or without a job day.
+for (const id of LOST_IDS) ok(id + ': no board event for its adjuster meeting (timed and all-day)', EC.adjusterEvent(AD[id]) === null && EC.adjusterEvent(AD_DAYLESS[id]) === null);
+for (const id of KEEP_IDS) ok(id + ': its adjuster meeting is still a board event', !!EC.adjusterEvent(AD[id]) && EC.adjusterEvent(AD[id]).extendedProps.kind === 'adjuster');
+for (const d of Object.values(AD).concat(Object.values(AD_DAYLESS))) {
+  ok(d.id + ': the board and the feed agree on whether its adjuster meeting exists', (EC.adjusterEvent(d) === null) === (CF.normalizeAdjusterMeeting(d) === null));
+}
+{
+  const ids = (docs) => EC.toEvents({ leads: docs, appointments: [] }).map((e) => e.id);
+  const lostBothDoc = Object.assign({}, L.lostBoth, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  const openBothDoc = Object.assign({}, L.open, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  ok('the calendar panel (toEvents): a lost lead with a job day and a meeting → nothing', ids([lostBothDoc]).length === 0, J(ids([lostBothDoc])));
+  ok('…an open one → the job and the meeting', ids([openBothDoc]).sort().join() === 'adj-open,lead-open', J(ids([openBothDoc])));
+  const e = EC.adjusterEvent(AD.open);
+  ok('a non-lost lead\'s meeting event is unchanged (title, an hour long, not all-day)', e.title === 'Adjuster meeting · ZZ_QA Open' && e.allDay === false && e.id === 'adj-open' && e.start === '2026-12-16 10:00' && e.end === '2026-12-16 11:00', J(e));
 }
 
 /* ══ E2. the Schedule view's 7-day busy strip (docs/pro/js/production-logic.js) ══ */
@@ -328,6 +501,26 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
   }
   ok('every stage × stageRole combination: board, Today list, Home Today list, busy strip, tomorrow installs, sub double-booking and feed all follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
 
+  // The same grid for the ADJUSTER MEETING (Joe, 2026-12-20): a lead with only a meeting today and no job day.
+  // Every place that serves a meeting follows isLost: the feed, the board, the Today list, the Home Today list,
+  // the 6am brief and the Google events (the Google sync is also what the "NBD Jobs" Cal.com block comes from).
+  const wrongAdj = [];
+  let adjCells = 0, adjLost = 0;
+  for (const stage of stages) for (const stageRole of roles) {
+    const d = { id: 'g', firstName: 'Grid', address: '1 Test St', adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00', stage, stageRole };
+    const lost = SR.isLost(d);
+    const feed = CF.normalizeAdjusterMeeting(d) === null;
+    const board = EC.adjusterEvent(d) === null;
+    const t = ctx.window.NBDSchedule.leadDayItems([d], TODAY, new Set());
+    const listed = t.timed.length + t.untimed.length > 0;
+    const home = TPF.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }, { SW }).some((i) => i.source === 'adjuster');
+    const brief = MB.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }).some((i) => i.source === 'adjuster');
+    const google = G.desiredEventsForLead(d).length === 0;
+    adjCells++; if (lost) adjLost++;
+    if (feed !== lost || board !== lost || listed === lost || home === lost || brief === lost || google !== lost) wrongAdj.push(J({ stage, stageRole, lost, feed, board, listed, home, brief, google }));
+  }
+  ok('every stage × stageRole combination: the adjuster meeting on the feed, board, Today list, Home Today list, brief and Google calendar follows isLost (' + adjCells + ' cases, ' + adjLost + ' lost)', wrongAdj.length === 0 && adjLost > 0, wrongAdj.slice(0, 3).join(' | '));
+
   // F2. In-memory leads. window._leads is not live (it reloads on page load or tab re-show), and
   // crm-pipeline.js moveCard rewrites stage, _stageKey and _stageRole on a drag but never the persisted
   // stageRole. So right after a drag the in-memory role (_stageRole) is the truth and stageRole is stale.
@@ -364,6 +557,21 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
   }
   ok('in-memory leads (stage moved in this tab, persisted stageRole stale): board, Today list, Home Today list, busy strip, tomorrow installs and sub double-booking follow the in-memory role, as numbers-logic does (' + shapes.length + ' shapes)', wrongShapes.length === 0, wrongShapes.join(' | '));
 
+  // The same shapes for the adjuster meeting (Joe, 2026-12-20): a card dragged to Lost drops its meeting at once,
+  // a card dragged back out brings it back, in all three client lists.
+  const wrongAdjShapes = [];
+  for (const [name, extra, expectLost] of shapes) {
+    const d = Object.assign({ id: 'g', firstName: 'Grid', adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' }, extra);
+    const seen = {
+      board: (EC.adjusterEvent(d) === null) === expectLost,
+      listed: (() => { const t = ctx.window.NBDSchedule.leadDayItems([d], TODAY, new Set()); return (t.timed.length + t.untimed.length > 0) === !expectLost; })(),
+      home: TPF.collectTodayItems({ appointments: [], leads: [d], jobs: [], nowMs: NOW }, { SW }).some((i) => i.source === 'adjuster') === !expectLost,
+    };
+    const bad = Object.keys(seen).filter((k) => !seen[k]);
+    if (bad.length) wrongAdjShapes.push(name + ': ' + bad.join(','));
+  }
+  ok('in-memory leads: the adjuster meeting on the board, Today list and Home Today list follows the in-memory role too (' + shapes.length + ' shapes)', wrongAdjShapes.length === 0, wrongAdjShapes.join(' | '));
+
   // An OTHER job's view is laid over its customer's lead, so the customer's _stageRole (copied in by
   // jobView) must never decide that job, in either direction; only the job's own stage and stageRole do.
   const custMem = lead('custMem', 'CustMem', { stage: 'crew_scheduled', stageRole: 'job', _stageKey: 'crew_scheduled', _stageRole: 'job', scheduledDate: '2026-12-20', scheduledStart: undefined, activeJobId: 'jMain' });
@@ -377,6 +585,14 @@ console.log('\nF. the client files and the server agree on what is lost (stage-r
   ok('other jobs: the customer\'s open _stageRole does not rescue a lost other job (by its own stageRole or its own stage name)', k1.indexOf('job:custMem/jLostOwn') === -1 && k1.indexOf('job:custMem/jLostName') === -1 && k1.indexOf('job:custMem/jOpenOwn') !== -1, J(k1));
   const k2 = keyList(Object.assign({}, custMem, { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost' }));   // customer card just dragged to Lost, stageRole stale
   ok('other jobs: a customer card just dragged to Lost does not hide that customer\'s open other job', k2.indexOf('job:custMem/jOpenOwn') !== -1 && k2.indexOf('job:custMem/jLostOwn') === -1, J(k2));
+
+  // The same two checks for those jobs' adjuster meetings (Joe, 2026-12-20).
+  const mtgJobs = otherJobs.map((j) => Object.assign({}, j, { scheduledDate: undefined, adjusterMeetingDate: TODAY, adjusterMeetingStart: '11:00' }));
+  const adjKeyList = (c) => TPF.collectTodayItems({ appointments: [], leads: [c], jobs: mtgJobs, nowMs: NOW }, { SW }).map((i) => i.key);
+  const a1 = adjKeyList(custMem);
+  ok('other jobs: the customer\'s open _stageRole does not rescue a lost other job\'s meeting (by its own stageRole or its own stage name)', a1.indexOf('adj:custMem/jLostOwn') === -1 && a1.indexOf('adj:custMem/jLostName') === -1 && a1.indexOf('adj:custMem/jOpenOwn') !== -1, J(a1));
+  const a2 = adjKeyList(Object.assign({}, custMem, { stage: 'lost', _stageKey: 'lost', _stageRole: 'lost' }));
+  ok('other jobs: a customer card just dragged to Lost does not hide that customer\'s open other job\'s meeting', a2.indexOf('adj:custMem/jOpenOwn') !== -1 && a2.indexOf('adj:custMem/jLostOwn') === -1, J(a2));
 }
 
 /* ══ G. the real Google sync removes a lead's event once it is lost ═ */
@@ -423,6 +639,28 @@ function fakeGoogle() {
   ok('moved to Lost: the sync deletes that event', g.live('cal').length === 0 && r.removed === 1 && r.upserted === 0, J(r));
   await GC._internal.syncLead('cal', 'L1', Object.assign({}, lostNow, { stage: 'new', stageRole: 'new', lostReason: undefined }));
   ok('moved back out of Lost: the event comes back', g.live('cal').length === 1);
+
+  // The adjuster meeting (Joe, 2026-12-20): a timed meeting is an opaque event, so a cancelled customer's meeting
+  // would keep a Cal.com slot blocked. Booked, then lost: the sync deletes it; moved back out: it returns.
+  console.log('\nG2. google-calendar.js syncLead — a booked adjuster meeting that is then lost loses its Google event');
+  const g2 = fakeGoogle();
+  GC._internal.setClient(g2.client);
+  const { id: _adjId, ...adjBooked } = AD.open;
+  await GC._internal.syncLead('cal', 'L2', adjBooked);
+  ok('booked: the meeting is one opaque event on the NBD Jobs calendar (it blocks Cal.com)', g2.live('cal').length === 1 && g2.live('cal')[0].transparency === 'opaque' && /Adjuster meeting/.test(g2.live('cal')[0].summary), J(g2.live('cal').map((e) => e.summary)));
+  const adjLost = Object.assign({}, adjBooked, { stage: 'lost', stageRole: 'lost', closedAt: '2026-12-16', lostReason: 'went with another contractor' });
+  const r2 = await GC._internal.syncLead('cal', 'L2', adjLost);
+  ok('moved to Lost: the sync deletes the meeting event', g2.live('cal').length === 0 && r2.removed === 1 && r2.upserted === 0, J(r2));
+  await GC._internal.syncLead('cal', 'L2', Object.assign({}, adjLost, { stage: 'new', stageRole: 'new', lostReason: undefined }));
+  ok('moved back out of Lost: the meeting event comes back', g2.live('cal').length === 1);
+  // A lead with a job day AND a meeting loses both events in the one sync.
+  const g3 = fakeGoogle();
+  GC._internal.setClient(g3.client);
+  const { id: _bothId, ...bothBooked } = Object.assign({}, L.open, { adjusterMeetingDate: TODAY, adjusterMeetingStart: '10:00' });
+  await GC._internal.syncLead('cal', 'L3', bothBooked);
+  ok('a job day and a meeting: two events', g3.live('cal').length === 2);
+  const r3 = await GC._internal.syncLead('cal', 'L3', Object.assign({}, bothBooked, { stage: 'lost', stageRole: 'lost' }));
+  ok('moved to Lost: both are deleted', g3.live('cal').length === 0 && r3.removed === 2, J(r3));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

@@ -292,10 +292,14 @@ function normalizeLeadWeek(doc) {
  * adjusterMeetingDate is 'YYYY-MM-DD', adjusterMeetingStart optional 'HH:MM'
  * America/New_York. Timed meetings default to an hour — the carrier never
  * says how long; all-day ones are TRANSPARENT like a date-only job.
+ * A lost lead's meeting is off too (Joe, 2026-12-20): a timed one is an opaque
+ * Google event that would keep a Cal.com slot blocked for a cancelled customer.
+ * The .ics feed, the Google sync and the 6am brief all read it from here.
  */
 function normalizeAdjusterMeeting(doc) {
   if (!doc || typeof doc !== 'object') return null;
   if (doc.deleted === true) return null;
+  if (SR.isLost(doc)) return null;
   const ymd = String(doc.adjusterMeetingDate || '');
   if (!SW.parseYmd(ymd)) return null;
   const start = String(doc.adjusterMeetingStart || '');

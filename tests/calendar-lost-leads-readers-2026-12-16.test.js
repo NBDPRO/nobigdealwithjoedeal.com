@@ -18,8 +18,11 @@
  *
  * Lost = functions/stage-roles.js isLost (the persisted stageRole wins, the
  * stage name is the fallback), the one definition every other fix uses. A job
- * that is simply finished (won, closed) is history and stays. An adjuster
- * meeting, a booked appointment and a follow-up are not part of this change.
+ * that is simply finished (won, closed) is history and stays. A booked
+ * appointment and a follow-up are not part of this change. An ADJUSTER MEETING
+ * of a lost lead is dropped from the bot door's schedule tool too (Joe,
+ * 2026-12-20: "Yes, drop them too"), see section B. (The Monday owner digest
+ * never listed adjuster meetings: it is jobs only.)
  *
  * Pure Node: the bot door runs over a tiny in-memory Firestore (firebase-admin
  * stubbed through Module._load). Run: node tests/calendar-lost-leads-readers-2026-12-16.test.js
@@ -117,10 +120,29 @@ console.log('\nA. owner weekly digest — jobsThisWeek');
   for (const id of LOST_IDS) ok(id + ': not a Job on the schedule', jobIds.indexOf(id) === -1, J(jobIds));
   for (const id of KEEP_IDS) ok(id + ': still a Job on the schedule', jobIds.indexOf(id) !== -1, J(jobIds));
 
-  // A lost lead's adjuster meeting and follow-up are not part of this change.
+  // FLIPPED 2026-12-20 (Joe: "Yes, drop them too"). This pin used to read "(unchanged) a lost lead's adjuster
+  // meeting and follow-up are still listed". The adjuster meeting is now off for a lost lead; the follow-up
+  // (a to-do, not a calendar slot) is not part of the decision and still listed.
   const lostExtras = lead('lostX', 'LostX', { stage: 'lost', stageRole: 'lost', scheduledDate: '', adjusterMeetingDate: DAY, adjusterMeetingStart: '10:00', followUp: DAY });
   const x = (await schedule([lostExtras])).items.map((i) => i.what);
-  ok('(unchanged) a lost lead\'s adjuster meeting and follow-up are still listed', x.indexOf('Adjuster meeting') !== -1 && x.indexOf('Follow-up due') !== -1 && x.indexOf('Job') === -1, J(x));
+  ok('a lost lead\'s adjuster meeting is not listed; its follow-up still is', x.indexOf('Adjuster meeting') === -1 && x.indexOf('Follow-up due') !== -1 && x.indexOf('Job') === -1, J(x));
+
+  // The meeting of every lead shape, with no job day: only the lost ones go. Timed and all-day.
+  const meetings = (extra) => Object.values(L).map((d) => Object.assign({}, d, { scheduledDate: '', scheduledStart: undefined, adjusterMeetingDate: DAY }, extra));
+  const mIds = async (extra) => (await schedule(meetings(extra))).items.filter((i) => i.what === 'Adjuster meeting').map((i) => i.lead_id);
+  for (const [label, extra] of [['a timed', { adjusterMeetingStart: '10:00' }], ['an all-day', { adjusterMeetingStart: undefined }]]) {
+    const ids = await mIds(extra);
+    for (const id of LOST_IDS) ok(id + ': ' + label + ' adjuster meeting is not on the schedule', ids.indexOf(id) === -1, J(ids));
+    for (const id of KEEP_IDS) ok(id + ': ' + label + ' adjuster meeting is still on the schedule', ids.indexOf(id) !== -1, J(ids));
+  }
+  // A lost lead with a job day AND a meeting: neither. An open one: both. And a non-lost row is byte for byte what it was.
+  const jobAndMtg = (id) => Object.assign({}, L[id], { adjusterMeetingDate: DAY, adjusterMeetingStart: '10:00' });
+  const lostBoth = (await schedule([jobAndMtg('lostBoth')])).items;
+  ok('a lost lead with a job day and a meeting: nothing on the schedule', lostBoth.length === 0, J(lostBoth));
+  const openBoth = (await schedule([jobAndMtg('open')])).items;
+  ok('an open lead with a job day and a meeting: both, rows unchanged',
+    J(openBoth.map((i) => i.what).sort()) === J(['Adjuster meeting', 'Job']) &&
+    J(openBoth.find((i) => i.what === 'Adjuster meeting')) === J({ what: 'Adjuster meeting', lead_id: 'open', name: 'ZZ_QA Open', address: '1 Test St', start: '10:00' }), J(openBoth));
 
   // A multi-day project: no day of a lost one is a Job.
   const proj = (extra) => lead('proj', 'Proj', Object.assign({ scheduledDate: DAY, scheduledEndDate: '2026-12-18', scheduledStart: undefined }, extra));
@@ -142,6 +164,16 @@ console.log('\nA. owner weekly digest — jobsThisWeek');
     if (digest !== isLost || door !== isLost) wrong.push(J({ stage, stageRole, isLost, digest, door }));
   }
   ok('every stage × stageRole combination: the digest and the schedule tool follow isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrong.length === 0, wrong.slice(0, 3).join(' | '));
+
+  // The same grid for the adjuster meeting (Joe, 2026-12-20): a lead with only a meeting that day.
+  const wrongAdj = [];
+  for (const stage of stages) for (const stageRole of roles) {
+    const d = lead('g', 'Grid', { stage, stageRole, scheduledDate: '', adjusterMeetingDate: DAY, adjusterMeetingStart: '10:00' });
+    const isLost = SR.isLost(d);
+    const door = (await schedule([d])).items.filter((i) => i.what === 'Adjuster meeting').length === 0;
+    if (door !== isLost) wrongAdj.push(J({ stage, stageRole, isLost, door }));
+  }
+  ok('every stage × stageRole combination: the schedule tool\'s adjuster meeting follows isLost (' + cells + ' cases, ' + lostCells + ' lost)', wrongAdj.length === 0 && lostCells > 0, wrongAdj.slice(0, 3).join(' | '));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);

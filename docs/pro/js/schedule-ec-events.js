@@ -140,6 +140,7 @@
   // A lead's adjuster meeting → one event, or null. An hour when timed.
   function adjusterEvent(doc, tz) {
     if (!doc || typeof doc !== 'object' || doc.deleted === true) return null;
+    if (isLostLead(doc)) return null;   // a lost lead's meeting is off too (Joe, 2026-12-20)
     var ymd = String(doc.adjusterMeetingDate || '');
     if (!SW.parseYmd(ymd)) return null;
     var id = String(doc.id || '');

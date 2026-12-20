@@ -389,7 +389,8 @@
           timeLabel: bits.join(' · '),
         });
       }
-      var adj = normalizeAdjusterMeeting(view, SW);
+      // A lost job's adjuster meeting is off too (Joe, 2026-12-20), by the job's own stage.
+      var adj = isLostJob(view, x.other) ? null : normalizeAdjusterMeeting(view, SW);
       if (adj && adj.date === today) {
         items.push({
           key: 'adj:' + x.leadId + '/' + (x.jobId || '-'), source: 'adjuster', type: TYPE.ADJUSTER,
