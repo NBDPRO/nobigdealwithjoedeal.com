@@ -432,6 +432,11 @@
     var jur = jurisdictionOf(d);
     var insurance = !!(jur && jur.insurance);
     var tiers = order.filter(function (t) { return T.toCents(prices[t]) > 0; });
+    // The company's proposal order / package choice (2026-12-16, Joe;
+    // tenant-rules.js presentTiers). The quoted package always prints.
+    // Prices are untouched.
+    var TRp = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    if (TRp && typeof TRp.presentTiers === 'function') tiers = TRp.presentTiers(tiers, { keep: quoted });
     // Warranty lines per option (Jo, 2026-10-06): NBD — the NBD Pledge
     // (promise) + the package's written labor years; another company — its
     // OWN sentence or none — and the

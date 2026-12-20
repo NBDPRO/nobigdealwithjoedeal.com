@@ -164,13 +164,14 @@ test('Below 4.5 SQ enforces $2,500 minimum', () => {
   });
   if (r.total < 2500) throw new Error('expected ≥2500, got ' + r.total);
 });
-test('Tear-off layers: 3 layers adds (3-1)*sq*$50', () => {
+test('Tear-off layers: 3 layers adds (3-1)*sq*$50 plus a second dump load', () => {
   const common = { method:'per-sq', tier:'good', mode:'insurance',
                    rawSqft: 1000, pitch: '6/12', wasteFactorOverride: 1.0 };
   const oneLayer = EBv2.calculateEstimate(Object.assign({}, common, { tearOffLayers: 1 }));
   const threeLayer = EBv2.calculateEstimate(Object.assign({}, common, { tearOffLayers: 3 }));
-  // 10 SQ × 2 extra layers × $50 = $1,000 extra
-  near(threeLayer.total - oneLayer.total, 1000, 30, 'tear-off premium');
+  // 10 SQ × 2 extra layers × $50 = $1,000 extra, plus one more dump load
+  // (3+ layers = two loads, Joe 2026-12-19; tests/dump-loads-2026-12-19.test.js)
+  near(threeLayer.total - oneLayer.total, 1000 + oneLayer.addOns.dumpFee, 30, 'tear-off premium');
 });
 
 // ── Deposit math (Rock 2 PR 4) ──
