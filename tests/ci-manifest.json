@@ -62,6 +62,7 @@
     "customer-match-archived-property-2026-12-17.test.js",
     "archived-hidden-readers-calls-2026-12-20.test.js",
     "archived-hidden-readers-texts-2026-12-20.test.js",
+    "archived-hidden-readers-visit-chips-2026-12-20.test.js",
     "project-consent-ui-2026-11-09.test.js",
     "draft-project-page-2026-11-09.test.js",
     "match-job-photos-2026-11-09.test.js",

@@ -31,7 +31,7 @@
   'use strict';
   if (window.NBDVisitRecorderLauncher) return;
 
-  var V = '3';
+  var V = '4';
   var FILES = [
     '/pro/css/visit-recorder.css?v=9',   // = BAR_CSS below
     '/pro/js/visit-recorder-logic.js?v=' + V,

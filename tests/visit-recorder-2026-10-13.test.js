@@ -1515,7 +1515,7 @@ function uploaderStub(log, behaviour) {
     const sig = 'https://storage.googleapis.com/demo.appspot.com/audio/u1/_inbox/v1.m4a?X-Goog-Signature=x';
     ok('the server signs a v4 URL on storage.googleapis.com (the host the CSP now admits)', /getSignedUrl\(\{ version: 'v4'/.test(fs.readFileSync(path.join(ROOT, 'functions', 'visit-capture.js'), 'utf8')) && new URL(sig).origin === 'https://storage.googleapis.com');
     const lv = fs.readFileSync(path.join(ROOT, 'docs/pro/js/visit-recorder-launcher.js'), 'utf8');
-    ok('the launcher loads the recorder files at a new ?v= (3)', /var V = '3';/.test(lv));
+    ok('the launcher loads the recorder files at a new ?v= (4: the hidden-customer chips, 2026-12-20)', /var V = '4';/.test(lv));
   }
 
   // ── static: no innerHTML, no inline handlers, no inline styles in the new files ──
