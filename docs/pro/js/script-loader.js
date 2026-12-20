@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=53',
+      'js/document-generator.js?v=54',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=32',
@@ -535,7 +535,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=20',
+      'js/maps-routing.js?v=21',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
