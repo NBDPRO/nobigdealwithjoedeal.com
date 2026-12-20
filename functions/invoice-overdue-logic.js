@@ -44,6 +44,9 @@ function decideOverdue(inv, lead, nowMs, tz) {
   if (!inv || !inv.id) return { due: false, reason: 'no_invoice' };
   if (!inv.leadId) return { due: false, reason: 'no_lead' };
   if (inv.e2eTestData) return { due: false, reason: 'test_data' };
+  // An invoice made outside the CRM and linked in (docs/pro/js/external-invoice.js,
+  // Joe 2026-12-16): linking it starts no reminder. It is chased from Money's A/R list.
+  if (inv.source === 'external') return { due: false, reason: 'external' };
   if (!isOwedInvoice(inv)) return { due: false, reason: 'not_owed' };
   const owed = owedDollarsOf(inv);
   if (!(owed > 0)) return { due: false, reason: 'nothing_owed' };

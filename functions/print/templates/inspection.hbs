@@ -21,7 +21,7 @@
     stats  [{ label, value, sub }],   // 3 cards
     property [{ label, value }],
     findings [{ component, condition, notes }],
-    photos   [{ url, caption, area, severity?, stamp? }],   // stamp: "date · time · On-site"
+    photos   [{ url, caption, area, severity?, stamp?, scaleNote? }],   // stamp: "date · time · On-site"
     scope    [{ area, item, severity, quantity?, notes? }],
     totalScope (currency, optional),
     recommendations (string)
@@ -29,7 +29,7 @@
 
 {{!-- ─────────── 1. COVER (shared D-2.5 partial) ─────────── --}}
 {{> coverPage
-  eyebrow="Roof Inspection Report"
+  eyebrow="Roof Condition Report"
   tagline=coverTagline
   sub=coverSub
   heroPhoto=coverPhoto
@@ -76,7 +76,7 @@
 {{#if findings.length}}
 <section class="page-break">
   <h2 class="keep-with-next">Component Findings</h2>
-  <p class="meta" style="margin-bottom: var(--s-3);">Condition is rated Good / Fair / Poor / Critical based on visual inspection. Notes flag items requiring follow-up or scope work.</p>
+  <p class="meta" style="margin-bottom: var(--s-3);">Condition is rated Good / Fair / Poor / Critical based on a visual roof check. Notes flag items requiring follow-up or scope work.</p>
   <table class="findings">
     <thead>
       <tr>
@@ -105,7 +105,7 @@
 <section class="page-break">
   <h2 class="keep-with-next">Photo Evidence</h2>
   <p class="meta" style="margin-bottom: var(--s-4);">
-    {{len photos}} photograph{{#unless (eq (len photos) 1)}}s{{/unless}} of the property at the time of inspection. Each tagged with location and the relevant area of finding.
+    {{len photos}} photograph{{#unless (eq (len photos) 1)}}s{{/unless}} of the property at the time of the roof check. Each tagged with location and the relevant area of finding.
   </p>
   <div class="photo-grid{{#if (gt (len photos) 8)}} three{{/if}}">
     {{#each photos}}
@@ -118,6 +118,8 @@
         <div class="photo-caption">{{this.caption}}</div>
         {{!-- Capture date, time and "On-site" (2026-10-04). Never coordinates. --}}
         {{#if this.stamp}}<div class="photo-loc photo-stamp">{{this.stamp}}</div>{{/if}}
+        {{!-- The rep's scale reference (2026-12-17). --}}
+        {{#if this.scaleNote}}<div class="photo-loc photo-scale">Scale: {{this.scaleNote}}</div>{{/if}}
         {{#if this.severity}}<div class="photo-loc"><span class="sev {{severityClass this.severity}}" style="font-size:7pt;padding:1pt 5pt;">{{this.severity}}</span></div>{{/if}}
       </div>
     </div>
@@ -201,7 +203,7 @@
 {{!-- ─────────── 6. RECOMMENDATIONS + SIGNATURES ─────────── --}}
 {{#if recommendations}}
 <section class="avoid-break" style="margin-top: var(--s-6);">
-  <h2>Inspector's Recommendations</h2>
+  <h2>Recommendations</h2>
   <p style="line-height:1.65;">{{recommendations}}</p>
 </section>
 {{/if}}

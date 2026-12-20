@@ -34,6 +34,10 @@
  * companyId for company_admin / manager / viewer. Viewers get no buttons.
  * Lazy bundle 'callcenter' (script-loader.js); goTo('calls') calls init().
  * Styles: css/phone-calls.css (pc-*, cc-*). No inline handlers.
+ *
+ * "Customer words" (game plan row 40, 2026-12-17; client flag callCustomerWords, default off,
+ * owner / admin only): the words and phrases callers use, by theme, from the transcripts loaded
+ * here. call-words-logic.js + call-words-panel.js load on the first tap; no AI, no writes.
  */
 (function () {
   'use strict';
@@ -1029,6 +1033,7 @@
       (promises.items.length && !isViewer() && window.NBDTriageDeck ? ' <button type="button" class="btn btn-orange pc-play cc-deck-btn" data-cc="promises">Said you\'d do (' + groupPromises(promises.items).length + ')</button>' : '') +
       // Owner only (the callable refuses anyone else; promises.denied = not the owner).
       (promises.loaded && !promises.denied && !isViewer() ? ' <button type="button" class="btn btn-ghost pc-play cc-deck-btn" data-cc="tagmatch">Match my tagged contacts</button>' : '') +
+      (wordsOn() ? ' <button type="button" class="btn btn-ghost pc-play cc-deck-btn" data-cc="words" aria-expanded="' + !!state.words + '">Customer words</button>' : '') +
       '</div>' + (CX ? compactPanels(healthPanel() + tagPanel() + autoBriefPanel()) : healthPanel() + tagPanel() + autoBriefPanel());
     // A viewer reads no calls or texts (Call to Close Q11): with nothing to search or
     // filter, the "hidden for your role" note shows without the toolbar's tabs and chips.
@@ -1080,7 +1085,7 @@
     // A redraw drops keyboard focus: remember which control had it (or which one an arrow key is moving to) and put it back.
     var fk = state.refocus || focusKeyOf(document.activeElement);
     state.refocus = '';
-    el.innerHTML = '<div class="cc-wrap' + (CX ? ' cc-compact' : '') + '">' + head + (viewerNote ? '<div id="ccPanel" tabindex="-1">' : '<div id="ccPanel" role="tabpanel" aria-labelledby="ccTab-' + active[0] + '" tabindex="-1">') + thPanel + '<div class="cc-list">' + body + '</div></div>' + (CX ? compactSheet(state.filter === 'attention') : '') + '</div>';
+    el.innerHTML = '<div class="cc-wrap' + (CX ? ' cc-compact' : '') + '">' + head + wordsMount() + (viewerNote ? '<div id="ccPanel" tabindex="-1">' : '<div id="ccPanel" role="tabpanel" aria-labelledby="ccTab-' + active[0] + '" tabindex="-1">') + thPanel + '<div class="cc-list">' + body + '</div></div>' + (CX ? compactSheet(state.filter === 'attention') : '') + '</div>';
     focusedCard();
     a11yPass(el, shownN, active);
     if (hadFocus) { var s = document.getElementById('ccSearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
@@ -2072,6 +2077,44 @@
     }
   }
 
+  // ── Customer words (game plan row 40, 2026-12-17) ─────────────────────
+  // Client flag callCustomerWords (feature_flags, default off) and owner / admin only, the same
+  // client-side gate as Settings → prod flags: platform admin, company_admin, or the company's own
+  // owner (companyId === uid, or a solo owner with no role). Reads only state.calls; no AI, no writes.
+  var WORDS_JS = ['/pro/js/call-words-logic.js?v=1', '/pro/js/call-words-panel.js?v=1'];
+  function wordsOn() {
+    var F = window.NBDFlags;
+    if (!(F && typeof F.enabled === 'function' && F.enabled('callCustomerWords'))) return false;
+    var cl = claims(), r = String(cl.role || '').toLowerCase(), me = window._user && window._user.uid;
+    if (!me || r === 'viewer') return false;
+    if (r === 'admin' || r === 'company_admin') return true;
+    if (cl.companyId) return cl.companyId === me;
+    return !r;
+  }
+  // The owner's own first name, so a transcript labelled "Joe: … / Kim: …" counts only the caller's lines.
+  function ownerLabels() {
+    var n = String((window._user && window._user.displayName) || '').trim().split(/\s+/)[0];
+    return n ? [n] : [];
+  }
+  function wordsMount() {
+    if (!state.words || !wordsOn()) return '';
+    var P = window.NBDCallWordsPanel;
+    var inner = P && window.NBDCallWords
+      ? P.html({ calls: state.calls, leads: window._leads || [], ownerLabels: ownerLabels(), capped: !!state.cappedBefore, nowMs: Date.now() })
+      : '<div class="cc-empty">' + (state.wordsFailed ? 'Customer words could not load. Tap Customer words to try again.' : 'Loading customer words\u2026') + '</div>';
+    return '<div id="ccWordsMount" class="cc-words-mount">' + inner + '</div>';
+  }
+  function toggleWords() {
+    state.words = !state.words;
+    state.wordsFailed = false;
+    render();
+    if (!state.words || (window.NBDCallWords && window.NBDCallWordsPanel)) return;
+    var SL = window.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') { state.wordsFailed = true; render(); return; }
+    WORDS_JS.reduce(function (p, u) { return p.then(function () { return SL.load(u); }); }, Promise.resolve())
+      .then(function () { render(); }, function () { state.wordsFailed = true; render(); });
+  }
+
   // The Call Brief sheet (call-brief-ui.js) loads on the first tap only.
   async function openBrief(id, tx) {
     var c = byId(id);
@@ -2098,6 +2141,7 @@
     else if (a === 'cxsort') { if (state.filter === 'attention') sortSel.people = b.getAttribute('data-arg'); else sortSel.list = b.getAttribute('data-arg'); sortSel = FX.normalizeSort(sortSel); sortSave(); state.sheet = ''; render(); }
     else if (a === 'expand') { state.expanded[id] = !state.expanded[id]; render(); }
     else if (a === 'panels') { state.panels = !state.panels; render(); }
+    else if (a === 'words') toggleWords();
     else if (a === 'moretabs') { state.moreTabs = !state.moreTabs; render(); }
     else if (a === 'info') { state.info = !state.info; render(); }
     else if (a === 'clearfilters') clearFlt();
