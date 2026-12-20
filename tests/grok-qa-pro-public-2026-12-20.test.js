@@ -1,42 +1,86 @@
 /**
  * tests/grok-qa-pro-public-2026-12-20.test.js
  *
- * Grok's Dec 20 2026 pass over the public NBD Pro pages (J-037):
- * the facts these pages state must match the product and each other.
+ * Grok's Dec 20 2026 pass over the public NBD Pro pages (J-037): what these
+ * pages state must match the product and each other. Pages are parsed (not
+ * pattern-matched); the register banner and the document catalog are run.
  * Run: node tests/grok-qa-pro-public-2026-12-20.test.js
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const K = require('./lib/src-kit');
+const H = require('./helpers/clause-v1-harness');
+
 let passed = 0, failed = 0;
-function ok(name, cond) { if (cond) { passed++; console.log('  ✓ ' + name); } else { failed++; console.log('  ✗ ' + name); } }
-const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+function ok(name, cond, d) { if (cond) { passed++; console.log('  ✓ ' + name); } else { failed++; console.log('  ✗ ' + name + (d ? ' — ' + d : '')); } }
+const page = (p) => K.parseTags(K.read(p));
+const words = (el) => (el ? (el.text != null ? el.text : (el.$('body') || { text: '' }).text).replace(/\s+/g, ' ').trim() : '');
 
-const reg = read('docs/pro/register.html');
-ok('register: the portal tracker is 9 steps, as /pro and portal.js say', /a 9-step tracker/.test(reg) && !/a 5-step tracker/.test(reg) && /9-step tracker/.test(read('docs/pro/index.html')));
-ok('register: the title no longer promises a trial for the free tier', /<title>Join NBD Pro — Start Free<\/title>/.test(reg));
-const rjs = read('docs/pro/js/pages/register.js');
-ok('register banner: Team and Growth state the 14-day trial and card up front', (rjs.match(/Includes a 14-day free trial\. Stripe asks for a card up front; cancel before day 14 and you are not charged\./g) || []).length === 2);
-ok('register banner: Starter states it has no trial', /Starter has no free trial\./.test(rjs) && /meta\.trial/.test(rjs));
-ok('pricing FAQ says the same (Starter has no trial)', /Starter has no trial/.test(read('docs/pro/pricing.html')));
+console.log('Register');
+{
+  const reg = page('docs/pro/register.html');
+  ok('the title no longer promises a trial for the free tier', words(reg.$('title')) === 'Join NBD Pro — Start Free', words(reg.$('title')));
+  const tracker = (doc) => (words(doc).match(/a (\d+)-step tracker/i) || [])[1];
+  ok('the portal tracker is 9 steps, as /pro says', tracker(reg) === '9' && /9-step tracker/.test(words(page('docs/pro/index.html'))), tracker(reg));
+  // The real renderPlanBanner + PLAN_DISPLAY, run for each plan.
+  const RJ = K.read('docs/pro/js/pages/register.js');
+  const pAt = RJ.indexOf('const PLAN_DISPLAY = {');
+  const plans = RJ.slice(pAt, K.matchBrace(RJ, RJ.indexOf('{', pAt)) + 1) + ';';
+  const banner = (plan) => {
+    const host = { textContent: '', style: {} };
+    const c = { window: { location: { search: '?plan=' + plan } }, URLSearchParams, document: { getElementById: (id) => (id === 'regPlanBanner' ? host : null) },
+      sessionStorage: { getItem: () => null }, inviteIntent: false, PLAN_INTENTS: ['starter', 'team', 'growth'] };
+    vm.createContext(c);
+    vm.runInContext(plans + '\n' + K.sliceFn(RJ, 'renderPlanBanner') + '\nrenderPlanBanner();', c);
+    return host.textContent;
+  };
+  const TRIAL = 'Includes a 14-day free trial. Stripe asks for a card up front; cancel before day 14 and you are not charged.';
+  ok('Team and Growth state the 14-day trial and the card up front', banner('team').endsWith(TRIAL) && banner('growth').endsWith(TRIAL), banner('team'));
+  ok('Starter states it has no trial', banner('starter').endsWith('Starter has no free trial.'), banner('starter'));
+  const faq = words(page('docs/pro/pricing.html'));
+  ok('the pricing page says the same', faq.indexOf('Starter has no trial') !== -1 && faq.indexOf('cancel before day 14 and you are not charged') !== -1);
+}
 
-const login = read('docs/pro/login.html');
-ok('login: both plan links go to /pro/pricing', (login.match(/<a href="\/pro\/pricing">See membership plans/g) || []).length === 2 && !/View plans<\/a>/.test(login));
-ok('pricing footer carries the © line', /© 2026 No Big Deal Home Solutions · nobigdealwithjoedeal\.com/.test(read('docs/pro/pricing.html')));
-ok('/pro: the phone screenshot has alt text', /pl-hero-phone"><img src="\/assets\/images\/pro\/pro-today\.webp"[^>]*alt="[^"]+"/.test(read('docs/pro/index.html')));
+console.log('Login, pricing, /pro');
+{
+  const login = page('docs/pro/login.html');
+  const plansLinks = login.$$('a').filter((a) => /membership plans|view plans/i.test(words(a)));
+  ok('every plans link goes to /pro/pricing', plansLinks.length === 3 && plansLinks.every((a) => a.attr('href') === '/pro/pricing'), plansLinks.map((a) => a.attr('href') + ' ' + words(a)).join(' | '));
+  const foot = page('docs/pro/pricing.html').$('.footer');
+  ok('pricing footer carries the © line', words(foot).indexOf('© 2026 No Big Deal Home Solutions') !== -1, words(foot));
+  const img = page('docs/pro/index.html').$('.pl-hero-phone img');
+  ok('/pro: the phone screenshot has alt text', !!img && (img.attr('alt') || '').length > 10);
+}
 
-const dir = 'docs/pro/blog/';
-const posts = fs.readdirSync(path.join(__dirname, '..', dir)).filter((f) => f.endsWith('.html'));
-const blogs = posts.map((f) => read(dir + f));
-ok('blog: no made-up "Services" (Local Authority System, Sales Training…)', blogs.every((h) => !/Local Authority System|Marketing Blueprints|Sales Training|Business Systems/.test(h)));
-ok('blog: CTAs say Start free → /pro/register, with Log in', blogs.every((h) => !/Open NBD Pro &rarr;|Open the App/.test(h) && /href="\/pro\/register"[^>]*>Start free/.test(h) && /href="\/pro\/login">Log in</.test(h)));
-ok('blog hub has og:title / og:url / og:image', /og:title/.test(read(dir + 'index.html')) && /og:url/.test(read(dir + 'index.html')) && /og:image/.test(read(dir + 'index.html')));
+console.log('Pro blog');
+{
+  const dir = 'docs/pro/blog/';
+  const docs = fs.readdirSync(path.join(K.ROOT, dir)).filter((f) => f.endsWith('.html')).map((f) => ({ f, d: page(dir + f) }));
+  const MADE_UP = ['Local Authority System', 'Marketing Blueprints', 'Sales Training', 'Business Systems'];
+  ok('no made-up "Services" links', docs.every(({ d }) => d.$$('a').every((a) => MADE_UP.indexOf(words(a)) === -1)));
+  ok('no "Open NBD Pro" / "Open the App" buttons', docs.every(({ d }) => d.$$('a').every((a) => !/^Open (NBD Pro|the App)/.test(words(a)))));
+  ok('every page has Start free → /pro/register and Log in → /pro/login', docs.every(({ d }) => d.$$('a[href="/pro/register"]').some((a) => /^Start free/.test(words(a))) && d.$$('a[href="/pro/login"]').some((a) => words(a) === 'Log in')),
+    docs.filter(({ d }) => !d.$$('a[href="/pro/register"]').length).map((x) => x.f).join());
+  const hub = docs.find((x) => x.f === 'index.html').d;
+  ok('blog hub has og:title / og:url / og:image', ['og:title', 'og:url', 'og:image'].every((p) => !!hub.$('meta[property="' + p + '"]')));
+}
 
-const how = read('docs/pro/how-to.html');
-ok('how-to: Lien Waiver is listed as shipped, not "Coming soon"', /<strong>Lien Waiver<\/strong> — Conditional or unconditional/.test(how) && !/Lien Release \/ Waiver<\/strong> — Coming soon/.test(how));
-ok('lien_waiver really is a document type', /lien_waiver:\s*\{ name: 'Lien Waiver'/.test(read('docs/pro/js/document-generator-library.js')));
-ok('how-to: Scope of Work no longer "planned but not shipped"', !/<li>Scope of Work \(SOW\) document — separate from contract<\/li>/.test(how) && /scope_of_work/.test(read('docs/pro/js/document-generator-templates.js')));
-ok('how-to: Billing lists Team $149 and matches pricing (you + 2 reps, you + 5 reps)', /Team \(\$149\/mo, 150 leads\/mo, 100 AI calls, you \+ 2 reps\)/.test(how) && /Growth \(\$299\/mo, 500 leads\/mo, you \+ 5 reps\)/.test(how));
+console.log('How-to');
+{
+  const how = page('docs/pro/how-to.html');
+  const lis = how.$$('li').map(words);
+  ok('Lien Waiver is listed as shipped, not "Coming soon"', lis.some((t) => /^Lien Waiver — Conditional or unconditional/.test(t)) && !lis.some((t) => /Lien Release \/ Waiver — Coming soon/.test(t)));
+  ok('Scope of Work is not in "planned but not yet shipped"', !lis.some((t) => /^Scope of Work \(SOW\) document/.test(t)));
+  // The CRM really has both document types.
+  const env = H.docs({});
+  H.load(env, 'docs/pro/js/document-generator-library.js');
+  const T = env.win.NBDDocGen.DOCUMENT_TYPES;
+  ok('lien_waiver and scope_of_work really are document types', !!(T.lien_waiver && T.scope_of_work));
+  const lede = words(how.$$('p.section-lede').find((p) => /Starter \(\$99\/mo\)/.test(words(p))));
+  ok('Billing lists Team $149 and matches pricing (you + 2 reps, you + 5 reps)', lede.indexOf('Team ($149/mo, 150 leads/mo, 100 AI calls, you + 2 reps)') !== -1 && lede.indexOf('Growth ($299/mo, 500 leads/mo, you + 5 reps)') !== -1, lede);
+}
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
