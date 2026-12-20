@@ -44,9 +44,6 @@
       var snap = await window.getDoc(ownerDoc('lead_spend'));
       var d = snap && snap.exists() ? (snap.data() || {}) : {};
       _spend = { months: (d.months && typeof d.months === 'object') ? d.months : {} };
-      // LEGACY (2026-12-12, Yelp dropped): spend saved under the old 'yelp' key counts as
-      // Other's, so every reader sees one Other number; saving Other zeroes 'yelp' (below).
-      for (var m in _spend.months) { var r = _spend.months[m]; if (r && r.yelp != null) { r.other = (+r.other || 0) + (+r.yelp || 0); delete r.yelp; } }
     } catch (e) {
       _spend = { months: {} };
     }
@@ -57,7 +54,6 @@
 
   async function _writeMonths(months) {
     if (!ready() || !isOwner() || !window.setDoc) return false;
-    for (var m in months) if ('other' in months[m]) months[m].yelp = 0;   // the legacy Yelp spend loaded into Other's (loadSpend)
     try {
       await window.setDoc(ownerDoc('lead_spend'), {
         months: months,

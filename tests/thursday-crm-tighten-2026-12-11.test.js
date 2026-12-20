@@ -3,8 +3,8 @@
  * Thursday ↔ NBD Pro tightening (2026-12-11):
  *   A. a long call with no words caught (the transcript never reached us) alerts
  *      instead of filing quietly as "Hung up — call back?";
- *   B. "heard about us: Yelp" no longer maps to a Yelp lead source (Jo's rule:
- *      drop Yelp everywhere);
+ *   B. "heard about us: Yelp" maps to the Yelp lead source again (Joe,
+ *      2026-12-16: Yelp is active; from 2026-12-11 it mapped elsewhere);
  *   C. a throw while filing the call (lead read / writes) still sends the
  *      email + push, and the call is marked failed with routeError;
  *      alertProcessingFailure sends them when processCall itself throws;
@@ -98,9 +98,10 @@ const AT = require(path.join(ROOT, 'functions/missed-call-autotext.js'));
   const spokeLong = T.silentExtraction(T.normalizeCall({ call_id: 'tightspoke', transcripts: [{ user: 'user', text: 'Hello?' }], call_length: 2 }));
   ok('a caller who said "Hello?" is never long_silent', !spokeLong.long_silent);
 
-  console.log('B. no Yelp lead source from Thursday');
-  ok('"found you on Yelp" no longer maps to Yelp', T.mapHeardAboutToSource('found you on Yelp') !== 'Yelp', T.mapHeardAboutToSource('found you on Yelp'));
-  ok('…and still maps to a canonical source', T.CANONICAL_SOURCES.indexOf(T.mapHeardAboutToSource('found you on Yelp')) !== -1);
+  console.log('B. Yelp is a Thursday lead source again');
+  ok('"found you on Yelp" maps to Yelp', T.mapHeardAboutToSource('found you on Yelp') === 'Yelp', T.mapHeardAboutToSource('found you on Yelp'));
+  ok('…which is a canonical source', T.CANONICAL_SOURCES.indexOf('Yelp') !== -1);
+  ok('a word that only contains the letters does not map to Yelp', T.mapHeardAboutToSource('my friend yelped about you') !== 'Yelp');
   ok('control: Thumbtack still maps', T.mapHeardAboutToSource('Thumbtack') === 'Thumbtack');
 
   console.log('C. a filing failure still alerts');

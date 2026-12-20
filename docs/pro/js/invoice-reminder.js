@@ -54,7 +54,8 @@
     var hold = (typeof opts.holdFn === 'function') ? (opts.holdFn(lead || null, inv, now) || {}) : {};
     var balance = (inv.balanceDue != null && inv.balanceDue !== '') ? Number(inv.balanceDue) : Number(inv.total) || 0;
     var due = toDate(inv.dueDate);
-    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || '';
+    // A linked outside invoice (external-invoice.js) is known by its own number.
+    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
     var company = opts.company || 'us';
     var who = firstName(inv, lead);
     // ky-insurance-law.js payUrlOf: stripePaymentLink OR stripeHostedUrl (a

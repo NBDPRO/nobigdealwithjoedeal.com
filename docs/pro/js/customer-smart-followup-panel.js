@@ -145,9 +145,13 @@
     const channel = sug.channel || 'sms';
     const draft = sug.draft || '';
     // Live test 2026-12-12: the card showed the raw "{portalUrl}" token. A
-    // portal link is minted (a write) only when the draft is sent, so the
-    // card names it in words; the confirm step shows the real link.
-    const shownDraft = draft.split('{portalUrl}').join('[portal link]');
+    // portal link is minted (a write) only when the draft is sent. J-021 bug 14
+    // (2026-12-14): the card no longer shows a "[portal link]" placeholder
+    // either; it shows the words, and says the link is added when it sends.
+    const split = (window.SmartFollowup && typeof window.SmartFollowup.splitPortalLink === 'function')
+      ? window.SmartFollowup.splitPortalLink(draft)
+      : { text: draft.split('{portalUrl}').join('').trim(), hadLink: draft.indexOf('{portalUrl}') !== -1 };
+    const shownDraft = split.text;
 
     // Determine which channel button is the primary.
     // Primary = the suggestion's channel (tinted in the priority tone);
@@ -181,6 +185,7 @@
           Suggested ${escapeHtml(channel === 'email' ? 'email' : 'SMS')} · SMS/Email show it to you before anything sends
         </div>
         <div data-csf-draft class="csf-draft-text">${escapeHtml(shownDraft)}</div>
+        ${split.hadLink ? '<div class="csf-draft-label">+ Their project portal link is added when it sends</div>' : ''}
       </div>` : '';
 
     host.innerHTML = `
@@ -205,7 +210,7 @@
         </div>
       </div>`;
     // The draft as written (token intact) for the send; the card shows it
-    // with "[portal link]" in its place.
+    // without the token.
     host.__csfDraft = draft;
     host.style.display = '';
     wireActions(host, lead);
@@ -215,17 +220,32 @@
     // Review before it sends (Jo's live test, 2026-12-10: the AI's SMS / Email buttons sent the draft on the tap). The sheet
     // (js/send-confirm.js, lazy) shows who and what, lets the rep edit, and sends nothing until Send. null = not confirmed
     // (cancelled, or the sheet could not load): the caller sends nothing.
-    const _confirmSend = async (channel, lead, draft) => {
+    // J-021 bug 14 (2026-12-14): an email also shows who it goes out from (the
+    // server's sender, read-only) and offers the customer's newest Quick Quote,
+    // whose own send screen attaches the PDF and can add a card payment link.
+    const _quickQuotes = () => {
+      const rows = window.NBDCustomerEstimateRows;
+      const money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return (window._customerEstimates || [])
+        .filter((e) => e && e.id && e.type === 'quick_quote' && !e.deleted
+          && !(rows && typeof rows.isJunkEstimate === 'function' && rows.isJunkEstimate(e)))
+        .map((e) => ({ id: e.id, label: (e.title ? String(e.title) : 'Quick Quote') + ' · ' + money(e.grandTotal != null ? e.grandTotal : e.amount) }));
+    };
+    const _confirmSend = async (channel, lead, draft, hadLink) => {
       const first = String(lead.firstName || '').trim();
       const email = channel === 'email';
       try {
-        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=2');
+        await window.ScriptLoader.load('/pro/js/send-confirm.js?v=3');
+        const C = window.NBDComms;
         return await window.NBDSendConfirm.ask({
           channel: channel,
           name: ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || lead.name,
           to: String((email ? lead.email : lead.phone) || '').trim(),
           draft: draft || ('Hi' + (first ? ' ' + first : '') + (email ? ',\n\nWanted to check in on your project. When is a good time to connect?\n' : ', checking in on your project — any questions?')),
-          subject: 'Quick note about your roof project' + (first ? ', ' + first : '')
+          subject: 'Quick note about your roof project' + (first ? ', ' + first : ''),
+          portalLink: !!hadLink,
+          from: email ? ((C && typeof C.peekEmailSender === 'function') ? C.peekEmailSender().catch(() => null) : null) : undefined,
+          quotes: email && typeof window.openQuickQuote === 'function' ? _quickQuotes() : undefined
         });
       } catch (e) { return null; }
     };
@@ -246,15 +266,31 @@
           btn.disabled = true;
           try {
             const channel = action === 'email' ? 'email' : 'sms';
-            // The sheet shows "[portal link]" where the token is (the link is
-            // only made when it sends); the approved words keep the token.
-            const shown = String(draftText || '').split('{portalUrl}').join('[portal link]');
-            const okd = await _confirmSend(channel, lead, shown);
+            // The sheet shows the words without the link token and asks, with a
+            // ticked box, whether to add the portal link (made only when it
+            // sends). No placeholder is ever shown or sent (J-021 bug 14).
+            const SFx = window.SmartFollowup;
+            const strip = (s) => ((SFx && typeof SFx.splitPortalLink === 'function')
+              ? SFx.splitPortalLink(s)
+              : { text: String(s || '').split('{portalUrl}').join('').split('[portal link]').join('').trim(), hadLink: /\{portalUrl\}|\[portal link\]/.test(String(s || '')) });
+            const shown = strip(draftText);
+            const okd = await _confirmSend(channel, lead, shown.text, shown.hadLink);
+            if (okd && okd.openQuote && typeof window.openQuickQuote === 'function') {
+              const est = (window._customerEstimates || []).find((e) => e && String(e.id) === String(okd.openQuote));
+              if (est) window.openQuickQuote(est);
+              return;
+            }
+            if (okd && okd.newQuote && typeof window.openQuickQuote === 'function') { window.openQuickQuote(); return; }
             if (!okd || typeof okd.draft !== 'string' || !okd.draft.trim()) return;
-            const approved = okd.draft.split('[portal link]').join('{portalUrl}');
+            const addLink = okd.addPortalLink === true;
+            const approved = strip(okd.draft).text + (addLink ? '\n\n{portalUrl}' : '');
+            // A portal suggestion sent without its link is a plain follow-up,
+            // not a portal_link (transactional) email.
+            const sendSug = (!addLink && liveSug && liveSug.action === 'send-portal')
+              ? Object.assign({}, liveSug, { action: channel === 'email' ? 'email' : 'text' }) : liveSug;
             const to = String((channel === 'email' ? lead.email : lead.phone) || '').trim();
             if (window.SmartFollowup && typeof window.SmartFollowup.executeSuggestion === 'function') {
-              const result = await window.SmartFollowup.executeSuggestion(lead, liveSug, {
+              const result = await window.SmartFollowup.executeSuggestion(lead, sendSug, {
                 channel: channel,
                 draft: approved,
                 subject: okd.subject,

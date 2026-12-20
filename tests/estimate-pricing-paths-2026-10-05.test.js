@@ -593,7 +593,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
 // ════════════════════════════════════════════════════════════════════
 {
   const R = RULE;
-  // Cash ≥ $2,000: 50% → nearest $25.
+  // Cash over $2,000: 50% → nearest $25 (exactly $2,000 takes none, 2026-12-17).
   const d = (total) => R.compute({ total, mode: 'cash' }).depositCents;
   ok('$2,000.01 cash → 50% = $1,000.005 → $1,000', d(2000.01) === 100000, d(2000.01));
   ok('$2,012.50 cash → $1,006.25 → $1,000', d(2012.5) === 100000, d(2012.5));
@@ -614,7 +614,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
   p = R.compute({ total: 15000, mode: 'insurance', deductible: 2000, overridePct: 50, address: KY_ADDR });
   ok('KY insurance + a 50% PERCENT override → $0, override ignored', p.depositCents === 0 && /override ignored/i.test(p.repNote));
   // The engine adapter (estimate-builder-v2.js calcDeposit) and the engine result.
-  ok('V2 calcDeposit: $1,975 cash → no deposit; $2,000 cash → $1,000', EB.calcDeposit(1975, 'cash').amount === 0 && EB.calcDeposit(2000, 'cash').amount === 1000);
+  ok('V2 calcDeposit: $1,975 and exactly $2,000 cash → no deposit; $2,000.01 cash → $1,000', EB.calcDeposit(1975, 'cash').amount === 0 && EB.calcDeposit(2000, 'cash').amount === 0 && EB.calcDeposit(2000.01, 'cash').amount === 1000);
   ok('V2 calcDeposit: KY insurance (address passed) → $0', EB.calcDeposit(15000, 'insurance', { deductible: 2000, address: KY_ADDR }).amount === 0);
   // 3 SQ economy cash, blank county: 2170 + 7% (151.90) = 2321.90 → 2325 → floored 2500 → deposit 50% of the FLOORED total.
   const fl = perSq({ tier: 'economy', rawSqft: 300, mode: 'cash' });
@@ -623,7 +623,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
   const norm = (s) => s.replace(/\r\n/g, '\n');
   ok('functions/deposit-rule.js is identical to docs/pro/js/deposit-rule.js', norm(read('functions/deposit-rule.js')) === norm(read('docs/pro/js/deposit-rule.js')));
   const FR = require(path.join(ROOT, 'functions', 'deposit-rule.js'));
-  ok('functions copy gives the same boundary answers', FR.compute({ total: 1999.99, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000, mode: 'cash' }).depositCents === 100000 && FR.compute({ total: 2025, mode: 'cash' }).depositCents === 102500);
+  ok('functions copy gives the same boundary answers', FR.compute({ total: 1999.99, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000.01, mode: 'cash' }).depositCents === 100000 && FR.compute({ total: 2025, mode: 'cash' }).depositCents === 102500);
 }
 
 // ════════════════════════════════════════════════════════════════════

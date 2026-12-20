@@ -2883,13 +2883,15 @@ exports.getEstimateForView = onRequest(
     const _evTenantKey = (tokLead && tokLead.companyId) || tok.ownerUid;
     const _evIsNbd = !_evTenantKey || String(_evTenantKey) === PORTAL_NBD_OWNER_UID;
     let company = { name: _evIsNbd ? 'No Big Deal Home Solutions' : '', isNbd: _evIsNbd, logoUrl: null, colors: null };
+    let _evProfile = null;   // the tenant's companyProfile, for the proposal order below
     try {
       const leadSnap = await db.doc(`leads/${tok.leadId}`).get();
       const tenantKey = (leadSnap.exists && (leadSnap.data() || {}).companyId) || tok.ownerUid;
       if (tenantKey) {
         const cpSnap = await db.doc(`companyProfile/${tenantKey}`).get();
         if (cpSnap.exists) {
-          const _b = (cpSnap.data() || {}).brand || {};
+          _evProfile = cpSnap.data() || {};
+          const _b = _evProfile.brand || {};
           const _ln = _b.legalName || '';
           if (_ln && _ln !== 'No Big Deal Home Solutions') {
             company.name = _ln;
@@ -2904,6 +2906,22 @@ exports.getEstimateForView = onRequest(
       }
     } catch (e) {
       logger.warn('[getEstimateForView] tenant resolve failed', { msg: e.message });
+    }
+
+    // Proposal order / package choice (2026-12-16, Joe): the tier cards in the
+    // company's own order (businessRules.tiers.proposalOrder) and only the
+    // packages it chose to show (proposalTiers), the selected package always
+    // kept — tenant-ops-logic.js proposalTierKeysFor, the server twin of
+    // tenant-rules.js presentTierKeys. Grand totals are passed through as they
+    // are; a hidden package's total is dropped from the response. No setting
+    // (or an unreadable profile) = every tier, cheapest first, as before.
+    if (safeEstimate.tiers) {
+      const shownTiers = require('./tenant-ops-logic').proposalTierKeysFor(
+        PORTAL_TIERS.filter((k) => safeEstimate.tiers[k]), _evProfile, safeEstimate.tier);
+      const keptTiers = {};
+      shownTiers.forEach((k) => { keptTiers[k] = safeEstimate.tiers[k]; });
+      safeEstimate.tiers = keptTiers;
+      safeEstimate.tierOrder = shownTiers;
     }
 
     res.status(200).json({ estimate: safeEstimate, company });
