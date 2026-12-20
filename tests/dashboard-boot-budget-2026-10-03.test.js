@@ -295,6 +295,9 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // not together. Main 2,675,976 B + #3506 +948 B + #3507 +330 B + #3510 +902 B = 2,678,156 B, 396 B over; the rest leaves room for the
 // Upgrade-buttons-hidden-from-reps fix. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
+// and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -492,6 +495,11 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
   localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024 + 768, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
+// +3 KB shipped, deliberate (2026-12-20, Joe: "Merge both and raise the limit"): Grok's Dec 20 CRM QA fixes. #3553
+// (+ New invoice on the customer page), #3554 (P1s: the typed-address merge, the company-day dates, the Edit Info
+// discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
+// files; one raise for the three, landing with the first to merge. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

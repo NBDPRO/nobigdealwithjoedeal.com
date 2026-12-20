@@ -85,6 +85,8 @@
     'NBDLeadAI.askReview',
     // record a payment (may create the job's invoice) / send a balance (2026-10-03)
     'NBDCustomerInvoices.recordPayment', 'NBDCustomerInvoices.sendBalance',
+    // start an invoice from the Invoices & Payments panel (2026-12-20)
+    'NBDCustomerInvoices.newInvoice',
     // email a payment's drafted receipt to the customer (2026-10-04)
     'NBDCustomerInvoices.sendReceipt',
     // the rep's note on the homeowner portal's Today card (2026-11-04)
