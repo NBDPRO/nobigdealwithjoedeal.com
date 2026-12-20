@@ -119,6 +119,8 @@ class Ref {
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
 let failTrailRead = false; // the merge trail cannot be read (one case below)
+let trailReadCount = 0;    // how many merge-trail queries ran (31 pins that an ordinary link costs none)
+const authClaims = {};     // uid -> custom claims, what firebase-admin/auth getUser answers (the homeowner photo's tenant key reads one)
 let failUserRead = false;  // users/{uid} cannot be read (one case below)
 let failSetPath = null;    // a direct set() on exactly this path fails (the signed-document stamp, one case below)
 let failBatch = false;     // every batch commit fails (the flag-and-bell write, one case below)
@@ -133,6 +135,7 @@ class Q {
   select() { return this; }
   async get() {
     if (this.col.path === 'customer_merges') {
+      trailReadCount++;
       if (failTrailRead || trailReadsLeft === 0) throw new Error('trail unreadable');
       if (trailReadsLeft !== null) trailReadsLeft--;
     }
@@ -198,7 +201,7 @@ const storage = {
 const origLoad = Module._load;
 Module._load = function (req) {
   if (req === 'firebase-admin/firestore') return { getFirestore: () => db, FieldValue: FV, Timestamp: { now: () => ({ toMillis: () => Date.now() }), fromMillis: (m) => ({ toMillis: () => m }), fromDate: (d) => ({ toMillis: () => d.getTime() }) } };
-  if (req === 'firebase-admin/auth') return { getAuth: () => ({}) };
+  if (req === 'firebase-admin/auth') return { getAuth: () => ({ getUser: async (uid) => { if (!authClaims[uid]) throw new Error('no such user'); return { customClaims: authClaims[uid] }; } }) };
   if (req === 'firebase-admin/storage') return { getStorage: () => storage };
   if (req === 'firebase-admin/app') return { initializeApp: () => ({}), getApps: () => [{}] };
   if (req === 'resend') return { Resend: class { constructor() { this.emails = { send: async () => ({ data: { id: 'm1' } }) }; } } };
@@ -221,6 +224,7 @@ const ESEND = require(path.join(FN, 'estimate-send.js'));
 const SR = require(path.join(FN, 'report-sharing.js'));
 const DLS = require(path.join(FN, 'doc-link-serve.js'));
 const PORTAL = require(path.join(FN, 'portal.js'));
+const CA = require(path.join(FN, 'customer-audit.js'));
 const IPS = require(path.join(FN, 'in-person-signing-logic.js'));
 const PAPER = require(path.join(FN, 'paper-cert-logic.js'));
 const PING = require(path.join(FN, 'doc-link-ping.js'));
@@ -283,6 +287,13 @@ app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
 app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 app.post('/portalview', (req, res) => PORTAL.getHomeownerPortalView(req, res));
+app.post('/portalupload', (req, res) => PORTAL.uploadHomeownerPhoto(req, res));
+app.post('/portalcallback', (req, res) => PORTAL.requestCallback(req, res));
+app.post('/portalwarranty', (req, res) => PORTAL.reportWarrantyClaim(req, res));
+app.post('/portalrating', (req, res) => PORTAL.submitCustomerRating(req, res));
+app.post('/portalmessage', (req, res) => PORTAL.sendPortalMessage(req, res));
+app.post('/estimateview', (req, res) => PORTAL.getEstimateForView(req, res));
+app.post('/customerevent', (req, res) => CA.recordCustomerEvent(req, res));
 app.post('/esignsubmit', (req, res) => ES.submitEsignEnvelope(req, res));
 app.post('/esigndecline', (req, res) => ES.declineEsignEnvelope(req, res));
 app.post('/signsubmit', (req, res) => RS.submitSignature(req, res));
@@ -2192,6 +2203,177 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('portal_tokens/PORTALPLAINTOKEN', { leadId: 'keepL', ownerUid: REPB, companyId: OWNER, maxUses: 100, uses: 0 });
   g = await galleryOf('PORTALPLAINTOKEN');
   ok('a link carrying no merge stamp keeps the old gallery (only its own owner\'s photos), even on another rep\'s customer', g.code === 200 && g.urls.length === 0, JSON.stringify(g));
+
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n31. what the homeowner does on a moved portal link is told to the KEPT customer\'s owner (Joe, round 7b)');
+  // Every homeowner action on a portal link (callback, message, photo, rating, warranty claim, estimate view, the visit log) was addressed to the
+  // link's ownerUid, the rep the link was made under. A merge leaves that uid where it is (the files sit under it) and stamps mergedFromLeadId, so after
+  // rep B's customer is merged into the owner's, the bell, the activity row and the row a rep reads by uid went to rep B and the customer's own owner
+  // heard nothing. They now follow path-owner.js keptCustomerOwner (the link's company, or the server's merge trail), and fall back to the link's own
+  // owner on any doubt. Tenant keys, storage paths and the rep card are NOT re-pointed. Every link below is written by the real portal-token writer and
+  // every merge is the real handler.
+  const REPC = 'repCUid8';
+  const OTHER_REP = 'otherRepUid5';
+  const EST31 = 'EST31';
+  const sharp31 = require(path.join(FN, 'node_modules', 'sharp'));
+  const PHOTO31 = 'data:image/png;base64,' + (await sharp31({ create: { width: 2, height: 2, channels: 3, background: '#ffffff' } }).png().toBuffer()).toString('base64');
+  const rowsAt = (prefix) => [...store.entries()].filter(([k]) => k.startsWith(prefix + '/') && !k.slice(prefix.length + 1).includes('/')).map(([, v]) => v);
+  const notifTo = (type) => rowsAt('notifications').filter((v) => v.type === type).map((v) => v.userId);
+  const homeownerPhotos = () => rowsAt('photos').filter((p) => p.source === 'homeowner');
+  /** The homeowner's seven actions: the bell, the activity row and the row a rep reads by uid each one writes (`fields` of them). */
+  const ACTIONS31 = [
+    { name: 'photo upload', url: '/portalupload', ok: 200, body: (t) => ({ token: t, dataUrl: PHOTO31, caption: 'ridge' }), notif: 'homeowner_upload', rowOwners: () => homeownerPhotos().map((p) => p.userId) },
+    { name: 'callback request', url: '/portalcallback', ok: 200, body: (t) => ({ token: t, slot: 'today', note: 'after 5' }), notif: 'homeowner_callback', act: 'callback_request' },
+    { name: 'warranty claim', url: '/portalwarranty', ok: 200, body: (t) => ({ token: t, issueDescription: 'Drip by the chimney' }), notif: 'homeowner_warranty_claim', act: 'warranty_claim_reported' },
+    { name: 'rating', url: '/portalrating', ok: 200, body: (t) => ({ token: t, stars: 5, comment: 'Great crew' }), notif: 'customer_rating', act: 'customer_rating' },
+    { name: 'message', url: '/portalmessage', ok: 200, body: (t) => ({ token: t, text: 'Is Thursday still on?' }), notif: 'portal_message', act: 'portal_message_in',
+      rowOwners: (w) => rowsAt('leads/' + w.leadId + '/portal_messages').map((m) => m.ownerUid) },
+    { name: 'estimate view', url: '/estimateview', ok: 200, body: (t) => ({ token: t, estimateId: EST31 }), act: 'estimate_viewed' },
+    { name: 'portal visit log', url: '/customerevent', ok: 204, body: (t) => ({ token: t, type: 'portal_open' }), rowOwners: () => rowsAt('customerAuditEvents').map((e) => e.ownerUid) },
+  ];
+  const fieldsOf = (a) => (a.notif ? 1 : 0) + (a.act ? 1 : 0) + (a.rowOwners ? 1 : 0);
+  /**
+   * kind 'own'     rep B's own customer, nothing merged
+   *      'team'    rep B's customer merged into the owner's; the link names the company (it was minted for a customer that had one)
+   *      'chain'   A (rep B) -> B (the owner) -> C (a third rep); the link is on A
+   *      'keeper'  the KEPT customer's own link (the owner's), after the merge
+   *      'plain'   a link of rep B's on the owner's customer that no merge moved (no stamp)
+   * opt.legacy: the link was minted before the customer had a companyId, so it names none and the merge trail is the only proof.
+   */
+  async function actionWorld(kind, opt) {
+    const o = opt || {};
+    reset();
+    [REPB, REPC, OWNER].forEach((u) => { put('users/' + u, { companyId: OWNER, displayName: u === REPB ? 'Rep Bee' : 'Someone' }); authClaims[u] = { companyId: OWNER }; });
+    if (o.claims) Object.assign(authClaims, o.claims);
+    const lead = (uid) => Object.assign({ userId: uid, companyId: OWNER }, plainLead31());
+    const chain = kind === 'chain';
+    put('leads/' + (chain ? 'aL' : 'dupL'), lead(REPB));
+    put('leads/' + (chain ? 'bL' : 'keepL'), lead(OWNER));
+    if (chain) put('leads/cL', lead(REPC));
+    const first = chain ? 'aL' : (kind === 'keeper' || kind === 'plain') ? 'keepL' : 'dupL';
+    const maker = kind === 'keeper' ? OWNER : REPB;
+    const mintLead = Object.assign({}, store.get('leads/' + first), { userId: maker });
+    if (o.legacy) delete mintLead.companyId;
+    const minted = await PM.writePortalToken(db, first, mintLead, maker, 30);
+    delete store.get('portal_tokens/' + minted.token).expiresAt;   // the in-memory store cannot hold a Timestamp
+    put('estimates/' + EST31, { leadId: first, userId: maker, companyId: OWNER, sharedWithHomeowner: true, total: 12000, grandTotal: 12000 });
+    if (kind === 'team' || kind === 'keeper') await merge('keepL', 'dupL');
+    if (chain) { await merge('bL', 'aL'); await merge('cL', 'bL'); }
+    if (o.after) o.after();
+    return { token: minted.token, leadId: store.get('portal_tokens/' + minted.token).leadId, made: store.get('portal_tokens/' + minted.token) };
+  }
+  const plainLead31 = () => Object.assign({ stage: 'final_payment' }, LEAD_FIELDS);
+  /** One action in a fresh world: who every rep-addressed field names, how many such fields were written, and what the endpoint answered. */
+  async function runAction(a, kind, opt, during) {
+    const w = await actionWorld(kind, opt);
+    trailReadCount = 0;
+    const restore = during ? during() : null;
+    const res = await hit('POST', a.url, a.body(w.token));
+    if (restore) restore();
+    const uids = [].concat(a.notif ? notifTo(a.notif) : [], a.act ? activityOf(w.leadId, a.act).map((x) => x.userId) : [], a.rowOwners ? a.rowOwners(w) : []);
+    return { w, code: res.code, uids, trailReads: trailReadCount, json: res.json };
+  }
+  const named = (r, a, uid) => r.code === a.ok && r.uids.length === fieldsOf(a) && r.uids.every((u) => u === uid);
+  const show = (r) => JSON.stringify({ code: r.code, uids: r.uids, err: r.json && r.json.error });
+
+  // 31a. premise: the link the real writer makes carries the rep's uid and the company, nothing about a merge
+  let a31 = await actionWorld('team');
+  ok('premise: the real writer\'s link names rep B as owner and minter and the company, and the merge moved it and stamped it', a31.made.ownerUid === REPB && a31.made.mintedBy === REPB && a31.made.companyId === OWNER && a31.made.leadId === 'keepL' && a31.made.mergedFromLeadId === 'dupL', JSON.stringify(a31.made));
+  ok('premise: the kept customer is the owner\'s and the trail row exists', store.get('leads/keepL').userId === OWNER && rowsAt('customer_merges').some((m) => m.dupId === 'dupL' && m.keepId === 'keepL' && m.companyId === OWNER));
+
+  // 31b. controls: a link nobody merged. Same answer as always, and not one merge-trail query.
+  for (const a of ACTIONS31) {
+    let r = await runAction(a, 'own');
+    ok('control, ' + a.name + ' on rep B\'s own customer: everything goes to rep B, no trail read', named(r, a, REPB) && r.trailReads === 0, show(r) + ' trailReads=' + r.trailReads);
+    r = await runAction(a, 'keeper');
+    ok('control, ' + a.name + ' on the KEPT customer\'s own link: everything goes to the owner, no trail read', named(r, a, OWNER) && r.trailReads === 0, show(r) + ' trailReads=' + r.trailReads);
+    r = await runAction(a, 'plain');
+    ok('control, ' + a.name + ' on a link with no merge stamp: the link\'s owner stays the one told (never widened), no trail read', named(r, a, REPB) && r.trailReads === 0, show(r) + ' trailReads=' + r.trailReads);
+  }
+
+  // 31c. a moved link the company vouches for, and one only the merge trail vouches for
+  for (const a of ACTIONS31) {
+    let r = await runAction(a, 'team');
+    ok('moved link, ' + a.name + ': the kept customer\'s owner is told, rep B is not', named(r, a, OWNER), show(r));
+    r = await runAction(a, 'team', { legacy: true });
+    ok('moved link with no company on it (the trail is the proof), ' + a.name + ': the kept customer\'s owner is told', named(r, a, OWNER), show(r));
+    r = await runAction(a, 'chain');
+    ok('chain A (rep B) -> B (owner) -> C (a third rep), ' + a.name + ': C\'s owner is told', named(r, a, REPC), show(r));
+    r = await runAction(a, 'chain', { legacy: true });
+    ok('chain, link with no company, ' + a.name + ': C\'s owner is told (the trail walks both hops)', named(r, a, REPC), show(r));
+  }
+
+  // 31d. unproven: the link was moved (it carries the stamp) but nothing the server wrote vouches for it -> alerts stay with the link's own owner, exactly as today
+  const trailRows = () => [...store.keys()].filter((k) => k.startsWith('customer_merges/'));
+  const unproven = [
+    ['a stamp with no merge trail row, and a client-written mergedInto / mergedLeadIds on the leads (forgeable fields)', () => { trailRows().forEach((k) => store.delete(k)); store.get('leads/dupL').mergedInto = 'keepL'; store.get('leads/keepL').mergedLeadIds = ['dupL']; }],
+    ['a trail row of ANOTHER company', () => { trailRows().forEach((k) => { store.get(k).companyId = OTHER; }); }],
+    ['the kept lead id now created again by ANOTHER company (its owner is a stranger)', () => { put('leads/keepL', { userId: OTHER_REP, companyId: OTHER, stage: 'final_payment', firstName: 'Sam', lastName: 'Roe' }); }],
+  ];
+  for (const [what, breakIt] of unproven) {
+    for (const a of ACTIONS31) {
+      const r = await runAction(a, 'team', { legacy: true, after: breakIt });
+      const strangers = r.uids.some((u) => u === OTHER_REP || u === OTHER);
+      ok('unproven (' + what.slice(0, 48) + '...), ' + a.name + ': the link\'s own owner, never the lead\'s owner and never a stranger', !strangers && r.uids.every((u) => u === REPB) && (r.code >= 400 || named(r, a, REPB)), show(r));
+    }
+  }
+  for (const a of ACTIONS31) {
+    const r = await runAction(a, 'team', { legacy: true }, () => { failTrailRead = true; return () => { failTrailRead = false; }; });
+    ok('unproven (the merge trail cannot be read), ' + a.name + ': the answer is the link\'s own owner, and the homeowner is still served', named(r, a, REPB), show(r));
+  }
+
+  // 31e. what must NOT move: the tenant keys, the storage path and the rep card
+  const up = await runAction(ACTIONS31[0], 'team');
+  const ph = homeownerPhotos()[0] || {};
+  ok('the uploaded photo\'s storage path stays under the link\'s own uid and the kept lead', typeof ph.path === 'string' && ph.path.indexOf('homeowner-uploads/' + REPB + '/keepL/') === 0, ph.path);
+  ok('...its company key is still the owner\'s company claim, and the photo is the kept owner\'s to read by userId', ph.companyId === OWNER && ph.userId === OWNER && ph.leadId === 'keepL', JSON.stringify(ph));
+  const msg = await runAction(ACTIONS31.find((x) => x.name === 'message'), 'team');
+  ok('the message thread keeps the lead\'s company as its tenant key (the owner field alone moved)', rowsAt('leads/keepL/portal_messages').every((m) => m.companyId === OWNER && m.ownerUid === OWNER), JSON.stringify(rowsAt('leads/keepL/portal_messages')));
+  const pageReq = await hit('POST', '/portalview', { token: msg.w.token });
+  ok('the rep card on the page stays the link\'s owner (decision pending), as in 30', pageReq.code === 200 && pageReq.json && pageReq.json.rep && pageReq.json.rep.displayName === 'Rep Bee', JSON.stringify(pageReq.json && pageReq.json.rep));
+
+  // 31f. the real-time "strike" push of an estimate_view audit event follows the row's owner
+  const strikeW = await actionWorld('team');
+  const evRes = await hit('POST', '/customerevent', { token: strikeW.token, type: 'estimate_view', resourceId: EST31 });
+  const evRow = rowsAt('customerAuditEvents').find((e) => e.type === 'estimate_view');
+  ok('the estimate_view audit row is the kept owner\'s', evRes.code === 204 && !!evRow && evRow.ownerUid === OWNER && evRow.leadId === 'keepL', JSON.stringify([evRes.code, evRow]));
+  await CA.onEstimateViewedStrike.run({ data: { data: () => evRow } });
+  const strikes = rowsAt('notifications');
+  ok('...so the real-time strike lands on the kept owner and nobody else', strikes.length === 1 && strikes[0].userId === OWNER && strikes[0].leadId === 'keepL', JSON.stringify(strikes.map((n) => [n.type, n.userId, n.leadId])));
+
+  // 31g. the tenant key of a homeowner photo is still read from the LINK owner's claims (what it always was); only the row owner moved
+  await runAction(ACTIONS31[0], 'team', { claims: { [REPB]: { companyId: 'repBClaim' } } });
+  ok('a moved link\'s photo: userId is the kept owner\'s, companyId is still the claim of the uid the link was made under', homeownerPhotos().length === 1 && homeownerPhotos()[0].userId === OWNER && homeownerPhotos()[0].companyId === 'repBClaim', JSON.stringify(homeownerPhotos()));
+
+  // 31h. the helper on its own: one answer per request, no read for a link nobody merged, and never an error
+  const PO31 = require(path.join(FN, 'path-owner.js'));
+  let leadReads = 0; let leadBoom = false;
+  const spyDb = { collection: (n) => db.collection(n), doc: (pth) => { const r = db.doc(pth); if (!pth.startsWith('leads/')) return r; return { get: async () => { leadReads++; if (leadBoom) throw new Error('lead unreadable'); return r.get(); } }; } };
+  const moved = (await actionWorld('team', { legacy: true })).made;
+  let q = await PO31.keptOwnerForRequest(spyDb, {}, { ownerUid: REPB }, 'keepL');
+  ok('a link with no merge stamp: its own owner, with no read at all', q === REPB && leadReads === 0);
+  const reqA = {};
+  trailReadCount = 0;
+  q = await PO31.keptOwnerForRequest(spyDb, reqA, moved, 'keepL');
+  const first = q;
+  q = await PO31.keptOwnerForRequest(spyDb, reqA, moved, 'keepL');
+  ok('a moved link: the kept owner, asked twice in one request but read once (the lead once, the trail once)', first === OWNER && q === OWNER && leadReads === 1 && trailReadCount === 1, JSON.stringify([first, q, leadReads, trailReadCount]));
+  q = await PO31.keptOwnerForRequest(spyDb, {}, moved, 'keepL');
+  ok('...and a different request asks again', q === OWNER && leadReads === 2);
+  q = await PO31.keptOwnerForRequest(spyDb, undefined, moved, 'keepL');
+  ok('...a caller with no request object still gets the answer', q === OWNER);
+  leadReads = 0;
+  q = await PO31.keptOwnerForRequest(spyDb, {}, moved, 'keepL', store.get('leads/keepL'));
+  ok('the lead the caller already holds is not read again', q === OWNER && leadReads === 0);
+  leadBoom = true;
+  q = await PO31.keptOwnerForRequest(spyDb, {}, moved, 'keepL');
+  leadBoom = false;
+  ok('a lead that cannot be read: the link\'s own owner, no error', q === REPB);
+  store.get('leads/keepL').userId = '';
+  q = await PO31.keptOwnerForRequest(spyDb, {}, moved, 'keepL');
+  ok('a kept lead with no owner: the link\'s own owner', q === REPB);
+  q = await PO31.keptOwnerForRequest(spyDb, {}, Object.assign({}, moved, { mergedFromLeadId: 'a/b' }), 'keepL');
+  ok('a stamp that is not a lead id: the link\'s own owner, nothing read for it', q === REPB);
   }
 
   srv.close();

@@ -251,6 +251,32 @@ async function keptCustomerOwner(db, row, leadId, knownLead) {
   return agrees ? lead.userId : own;
 }
 
+/**
+ * keptCustomerOwner for a handler that answers ONE homeowner request: whose uid the bell, the activity row and the owner field of
+ * a row a rep reads by uid should carry. The uid of a portal link that a merge moved to another rep's customer is the old rep's
+ * (the link's files and uploads sit under it), so what the homeowner does on that link is told to the kept customer's owner.
+ *
+ * Asked once per request (`req` keys the answer, so a second site in the same handler costs nothing), costs NO read for a link
+ * that carries no merge stamp (the ordinary case: the answer is the link's own ownerUid, unchanged), and never rejects: a lead or
+ * trail that cannot be read, a stamp nothing the server wrote vouches for, or a lead with no owner all answer the link's own
+ * ownerUid, exactly as before this existed. A homeowner's action must never fail because a rep's alert could not be addressed.
+ * `row` is { ownerUid, mergedFromLeadId, companyId } (the portal_tokens document, or those three fields of it); `knownLead`, when
+ * the caller already has the lead's document, spares the one lead read a moved link costs.
+ *
+ * Only for an ALERT or for the owner field of a row. Never a tenant key, a storage path or the "your rep" card: those keep
+ * the link's own uid on purpose (documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md, Round 7b).
+ */
+const keptOwnerAsked = new WeakMap();
+function keptOwnerForRequest(db, req, row, leadId, knownLead) {
+  const own = row && row.ownerUid;
+  if (!row || !validId(row.mergedFromLeadId)) return Promise.resolve(own);
+  const key = req !== null && typeof req === 'object' ? req : null;
+  if (key && keptOwnerAsked.has(key)) return keptOwnerAsked.get(key);
+  const asked = keptCustomerOwner(db, row, leadId, knownLead).then((uid) => (typeof uid === 'string' && uid ? uid : own), () => own);
+  if (key) keptOwnerAsked.set(key, asked);
+  return asked;
+}
+
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
 async function nextKeeper(db, fromId, tenant) {
   const snap = await db.collection('customer_merges').where('dupId', '==', fromId).limit(5).get();
@@ -371,5 +397,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, mergedAwayState, keeperHeldState, removedMergedDups,
 };
