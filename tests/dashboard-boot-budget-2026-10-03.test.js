@@ -295,6 +295,10 @@ SHIPPED_CEILING.localBytes += 3 * 1024;
 // not together. Main 2,675,976 B + #3506 +948 B + #3507 +330 B + #3510 +902 B = 2,678,156 B, 396 B over; the rest leaves room for the
 // Upgrade-buttons-hidden-from-reps fix. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
+// dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
+// banner's grace (about 2.2 KB readable, less shipped). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
