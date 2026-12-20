@@ -449,6 +449,7 @@
     "inbound-sms-route.test.js",
     "instantroofer-field-wiring.test.js",
     "instantroofer-measurement.test.js",
+    "measure-plan-gate-2026-12-20.test.js",
     "public-measure.test.js",
     "solar-measure.test.js",
     "instantroofer-v3-estimate-e2e-2026-12-12.test.js",
