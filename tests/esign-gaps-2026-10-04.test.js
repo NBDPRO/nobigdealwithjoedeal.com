@@ -215,6 +215,7 @@ function load(db, storage, extraStubs) {
     './esign-stamp': require(path.join(FN, 'esign-stamp.js')),
     './esign-logic': require(path.join(FN, 'esign-logic.js')),
     './doc-evidence': require(path.join(FN, 'doc-evidence.js')),
+    './path-owner': require(path.join(FN, 'path-owner.js')),
     './estimate-esign-pdf': require(path.join(FN, 'estimate-esign-pdf.js')),
     './ky-insurance-law': require(path.join(FN, 'ky-insurance-law.js')),
     './customer-estimate-rows': require(path.join(FN, 'customer-estimate-rows.js')),
