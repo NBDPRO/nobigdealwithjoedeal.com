@@ -6140,10 +6140,7 @@
         <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Warranty Cert Filed</label><input type="checkbox" id="lWarrantyCertFiled" class="ac-orange"></div>
         <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Certificate of Completion Filed</label><input type="checkbox" id="lCocFiled" class="ac-orange"></div>
       </div>
-      <!-- 2026-12-20: Warranty applies. Ticked = this job carries a warranty, so
-           closing it asks for the warranty certificate (crm-stages.js
-           warrantyCertRequired), on any job type but a warranty callback. Left
-           unticked, the job's estimate and sub-type decide. -->
+      <!-- Warranty applies: crm-stages.js warrantyCertRequired -->
       <div class="mrow">
         <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label for="lWarrantyApplies" style="margin:0;">Warranty applies</label><input type="checkbox" id="lWarrantyApplies" class="ac-orange"></div>
       </div>
