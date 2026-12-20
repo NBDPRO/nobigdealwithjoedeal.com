@@ -1785,9 +1785,19 @@ window.NBDDocGen = {
       }));
       const addedTotal = itemsAdded.reduce((s, x) => s + x.lineTotal, 0);
       const removedTotal = itemsRemoved.reduce((s, x) => s + x.lineTotal, 0);
-      const netChange = addedTotal - removedTotal;
-      const originalTotal = Number(data.originalTotal || 0);
-      const newTotal = originalTotal + netChange;
+      // Same rule as the client renderer (renderChangeOrder), in cents: the
+      // pre-flight collects one Change Amount and an optional New Total with no
+      // item rows, so without items those figures drive the math; a typed New
+      // Total wins, blank means original + change. Non-numbers count as 0, never
+      // NaN (Grok QA 2026-12-20).
+      const _c = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) : 0; };
+      const _hasCoItems = itemsAdded.length > 0 || itemsRemoved.length > 0;
+      const _netC = _hasCoItems ? Math.round((addedTotal - removedTotal) * 100) : _c(data.changeAmount);
+      const _origC = _c(data.originalTotal);
+      const _repNewC = _c(data.newTotal);
+      const netChange = _netC / 100;
+      const originalTotal = _origC / 100;
+      const newTotal = ((!_hasCoItems && _repNewC !== 0) ? _repNewC : _origC + _netC) / 100;
       return {
         coverTagline: 'Scope changed.<br>Amended in writing.',
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
@@ -1988,6 +1998,26 @@ window.NBDDocGen = {
   // interpolation (matches the escaped termsNote at the proposal terms block).
   _escClause(s) {
     return this._escHtml(s).replace(/\n/g, '<br/>');
+  },
+
+  // A typed money figure as people read it (Grok QA 2026-12-20: the proposal
+  // printed a raw "12000"). Plain numbers, with or without $ and commas, become
+  // "$12,000.00"; anything else ("TBD", blank) passes through untouched.
+  _moneyText(v) {
+    if (typeof v === 'number') return isFinite(v) ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    const s = String(v == null ? '' : v).trim();
+    if (!/^-?\$?\s*-?[\d,]*\.?\d+$/.test(s)) return s;
+    const n = Number(s.replace(/[$,\s]/g, ''));
+    return isFinite(n) ? (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : s;
+  },
+
+  // A date-input value ("2026-12-28") written out ("December 28, 2026").
+  // Anything else passes through.
+  _longDateText(v) {
+    const s = String(v == null ? '' : v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return s;
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   },
 
   mergeFields(template, data = {}) {
@@ -3081,7 +3111,7 @@ window.NBDDocGen = {
     lineItemsHTML += `
       <tr class="total-row">
         <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
-        <td class="price-column"><span class="total-price">${merged.totalPrice}</span></td>
+        <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
 
@@ -3249,7 +3279,9 @@ window.NBDDocGen = {
     // The contract form supplies `contractPrice`, but the template uses the
     // {{totalPrice}} token — thread it through so a binding contract shows the
     // rep-entered price, never the $0.00 mergeFields placeholder.
-    merged.totalPrice = merged.contractPrice || merged.totalPrice || data.total || '';
+    merged.totalPrice = this._moneyText(merged.contractPrice || merged.totalPrice || data.total || '');
+    merged.startDate = this._longDateText(merged.startDate);
+    merged.estimatedCompletion = this._longDateText(merged.estimatedCompletion);
 
     // Itemized scope & pricing: the contract collects line items (required in the
     // pre-flight modal) — render them so the binding contract states exactly what
@@ -3542,12 +3574,12 @@ window.NBDDocGen = {
 
           <div class="document-content" style="font-size: 10px;">
             <!-- OVERALL CONDITION -->
-            <div class="section">
+            ${merged.overallDescription ? `<div class="section">
               <div class="section-title">Overall Condition</div>
               <div class="summary-text">
                 {{overallDescription}}
               </div>
-            </div>
+            </div>` : ''}
 
             <!-- ROOF CONDITION -->
             ${merged.roofCondition ? `<div class="section">
@@ -3639,6 +3671,11 @@ window.NBDDocGen = {
     // Re-resolve after spread, in case `data` carried explicit null/empty.
     merged.codeCycle = data.codeCycle || cp.codeCycle;
     merged.codeJurisdiction = data.codeJurisdiction || cp.codeJurisdiction;
+    // Grok QA 2026-12-20: no form field is named claimantName and the cost the
+    // rep types is estimatedRepairCost, so the report printed a blank claimant
+    // and $0.00. The homeowner is the claimant; the typed cost is the cost.
+    if (!merged.claimantName) merged.claimantName = merged.homeownerName || '';
+    const _repairCostText = this._moneyText(merged.estimatedRepairCost || merged.totalPrice || '');
 
     // Restoration scope — render the assessor's scope items (array or newline
     // text); never the old hardcoded 7-item list.
@@ -3694,7 +3731,7 @@ window.NBDDocGen = {
               <div class="section-title">Damage Assessment & Cause</div>
               <div style="margin: 0.1in 0;">
                 ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
-                <strong>Estimated Repair Cost:</strong> {{totalPrice}}
+                <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
               </div>
               ${merged.damageNotes ? `<div class="summary-text" style="margin-top: 0.1in;">
                 {{damageNotes}}

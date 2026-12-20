@@ -3411,6 +3411,25 @@
    * Validate, persist, and fire the document generator.
    */
   async function submit() {
+    // A money or number box holding something that isn't a number reads as
+    // blank to the page, so a typo silently became $0 on a signed change order
+    // (Grok QA 2026-12-20). Name the box and stop instead.
+    var notNumbers = [];
+    var _root = document.getElementById(MODAL_ID);
+    if (_root && _root.querySelectorAll) {
+      Array.prototype.forEach.call(_root.querySelectorAll('input[type="number"][data-field]'), function (el) {
+        if (el.validity && el.validity.badInput) {
+          var fk = el.getAttribute('data-field');
+          var fdef = state.fieldIndex[fk];
+          notNumbers.push((fdef && fdef.label) || fk);
+        }
+      });
+    }
+    if (notNumbers.length) {
+      toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
     // Validate required fields
     var missing = [];
     Object.keys(state.fieldIndex).forEach(function (k) {
