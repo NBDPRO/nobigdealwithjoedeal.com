@@ -2491,6 +2491,9 @@
         total: rt,
         unset: unset,
         category: l.category,
+        // The roof package tags (2026-12-19): the paper prints an included
+        // scope line as "Included" and the package price in Total only.
+        tags: Array.isArray(l.tags) ? l.tags : undefined,
         base: !unset && !l.upgrade && !l.memberDiscount && rt != null && rt > 0
       };
     });

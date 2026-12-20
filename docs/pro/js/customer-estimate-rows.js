@@ -138,9 +138,19 @@
         // worked out, job-templates.js applyUpgrades) and a pass-through
         // (SVC fee, aerial report: added outside the O&P base) carry no
         // O&P, so none is spread onto them; they print exactly as quoted.
-        _face: isFaceValueRow(row)
+        _face: isFaceValueRow(row),
+        // A scope row a job template's roof package price covers (2026-12-19):
+        // it has a cost and a fixed customer price of 0, because the package
+        // row carries the price.
+        _included: explicitRetail === 0 && Number(row.fixedRetail) === 0
+          && ((Number(row.materialTotal) || 0) > 0 || (Number(row.laborTotal) || 0) > 0)
       };
     });
+    // The homeowner's paper never lists a covered scope row at $0.00: with a
+    // package row on the estimate, it is the one priced line.
+    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]._included) rows.splice(i, 1);
+    }
 
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
@@ -160,7 +170,7 @@
     rows.forEach(function (r) {
       // Flat rate, never hourly: one JOB at the line's price.
       if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
-      delete r._retail; delete r._hourly; delete r._face;
+      delete r._retail; delete r._hourly; delete r._face; delete r._included;
     });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;

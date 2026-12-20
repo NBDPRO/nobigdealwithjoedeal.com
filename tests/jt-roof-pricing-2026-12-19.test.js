@@ -74,6 +74,10 @@ const book = (crew) => ({ jobItem: () => ({ materialCost: FAKE.mat, laborCost: F
     ok('good < better < best on the same roof', sub('jt_fr_asphalt_good') < sub('jt_fr_asphalt_better') && sub('jt_fr_asphalt_better') < sub('jt_fr_asphalt_best'));
     const ins = JT.resolveSelection([{ templateId: 'jt_fr_asphalt_better' }], { jobMode: 'insurance' });
     ok('insurance keeps its itemized line prices: no package line', !ins.lines.some((l) => /^JT PKG-/.test(l.code)) && !ins.perSq);
+    const CER = require('../functions/customer-estimate-rows.js');
+    const shown = CER.buildDisplayRows(JT.buildEstimatePayload(r, {})).filter((x) => !/^(TAX|ADJ)$/.test(x.code) && x.total !== 0);
+    ok('homeowner paper: the package is the one priced line, no covered row at $0.00', shown.length === 1 && /^JT PKG-/.test(shown[0].code)
+      && !CER.buildDisplayRows(JT.buildEstimatePayload(r, {})).some((x) => x.total === 0 && Number(String(x.qty).replace(/[^\d.]/g, '')) > 0), shown.map((x) => x.code));
     const rep = win.NBD_JOB_TEMPLATES.find((t) => t.jobType === 'repair');
     ok('a repair template gets no package line', !JT.resolveSelection([{ templateId: rep.id }], {}).lines.some((l) => /^JT PKG-/.test(l.code)));
   }
