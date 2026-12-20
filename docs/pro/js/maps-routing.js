@@ -280,14 +280,17 @@ function initDrawMap() {
   setTimeout(function() { if(drawMap) drawMap.invalidateSize(); }, 1500);
   // Grok QA 2026-12-20: imagery filled only half the canvas until the window
   // was resized, because the panel grew (maximize, a side panel closing) after
-  // the timed retries above. Follow the container itself from now on.
+  // the timed retries above. Follow the container itself from now on. The
+  // default invalidateSize() keeps the map's centre where it was; pan:false
+  // would leave the top-left fixed and drift the centre whenever the panel
+  // changes size (closing ☰ Tools after a Go moved the pin off the address).
   try {
     if (typeof ResizeObserver === 'function') {
       const _dmEl = document.getElementById('drawMap');
       let _dmRaf = 0;
       if (_dmEl) new ResizeObserver(function () {
         if (_dmRaf) return;
-        _dmRaf = requestAnimationFrame(function () { _dmRaf = 0; if (drawMap) drawMap.invalidateSize({ pan: false }); });
+        _dmRaf = requestAnimationFrame(function () { _dmRaf = 0; if (drawMap) drawMap.invalidateSize(); });
       }).observe(_dmEl);
     }
   } catch (_) {}
