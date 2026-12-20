@@ -298,6 +298,9 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
 // and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
+// 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
+SHIPPED_CEILING.localBytes += 256;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -498,6 +501,9 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
   localBytes: 2491 * 1024, blockingBytes: 29 * 1024, shippedLocalBytes: 1402 * 1024 + 768, shippedBlockingBytes: 16 * 1024 };
 // +1 KB shipped, deliberate (2026-11-18, evidence and clause foundation): company-profile.js carries the three legal-entity
 // defaults (entityName, dbaName, signerTitle), ~0.4 KB minified. No new tag; doc-send-checks.js rides the lazy docgen bundle. Own line.
+// +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
+// measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

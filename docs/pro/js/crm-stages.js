@@ -682,7 +682,7 @@ export const JOB_TYPE_META = {
   finance:   { label: 'Finance',    icon: '🏦', color: '#0891b2', description: 'Job funded through a lender' },
   warranty:  { label: 'Warranty',   icon: '🛠️', color: '#0369a1', description: 'Callback or service under existing warranty' },
   service:   { label: 'Service',    icon: '🔧', color: '#ea580c', description: 'Small repair or maintenance, not a full replacement' },
-  repair:    { label: 'Repair',     icon: '🔨', color: '#b45309', description: 'A repair; no warranty certificate unless Warranty applies is ticked' },
+  repair:    { label: 'Repair',     icon: '🔨', color: '#b45309', description: 'Repair work on the Service track' },
 };
 
 export function jobTypeLabel(jobType) {
@@ -1181,17 +1181,11 @@ export const REQUIRED_FIELDS_BY_TYPE = {
     [S.MATERIALS_ORDERED]:  ['permitFiledAt'],
     [S.CREW_SCHEDULED]:     ['scheduledDate'],
   },
-  // Repair (2026-12-20): the Service track's gates. No warranty certificate
-  // at Closed unless the job's Warranty applies box is ticked
-  // (missingRequiredFields / warrantyCertRequired).
-  repair: {
-    [S.SERVICE_QUOTED]:     ['jobValue'],
-    [S.SERVICE_APPROVED]:   ['jobValue'],
-    [S.JOB_CREATED]:        ['contractFiledAt'],
-    [S.MATERIALS_ORDERED]:  ['permitFiledAt'],
-    [S.CREW_SCHEDULED]:     ['scheduledDate'],
-  },
 };
+// Repair (2026-12-20): the Service track's gates, the same table. No warranty
+// certificate at Closed unless the job's Warranty applies box is ticked
+// (missingRequiredFields / warrantyCertRequired).
+REQUIRED_FIELDS_BY_TYPE.repair = REQUIRED_FIELDS_BY_TYPE.service;
 
 // Human labels for the gate fields above — a rep reads "Carrier", not
 // "insCarrier". crm-pipeline.js's card chip keeps its own short copy.
@@ -1312,9 +1306,8 @@ export function warrantyEstimateFor(lead, estimates) {
   const list = pool.filter(e => {
     if (!e || e.deleted === true || e.deletedAt) return false;
     if (e.leadId !== lead.id && e.customerId !== lead.id) return false;
-    const key = e.id || JSON.stringify([e.createdAt, e.updatedAt]);
-    if (seen[key]) return false;
-    seen[key] = true;
+    if (seen[e.id]) return false;
+    if (e.id) seen[e.id] = true;
     return true;
   }).sort((a, b) => _wcMillis(b.updatedAt || b.createdAt) - _wcMillis(a.updatedAt || a.createdAt));
   const signed = e => !!(e.signedPrice || e.signedAt || e.status === 'signed');
@@ -1344,9 +1337,7 @@ export function estimateCarriesWarranty(est0, rows) {
   if (!w) {
     // Per-SQ roof estimate, or one the row reader can't classify: a tier
     // means a roof system was sold.
-    if (tier) return true;
-    if (!R && est.workKind === 'repair') return est.repairWarranty === true;
-    return null;
+    return tier ? true : null;
   }
   if (w.kind === 'roof') return true;
   return !!w.text;
