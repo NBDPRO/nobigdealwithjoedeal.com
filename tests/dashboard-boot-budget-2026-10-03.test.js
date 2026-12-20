@@ -509,6 +509,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +1 tag, deliberate (2026-12-20, J-041, PENDING Joe's OK, flagged in the PR): job-classification.js (deferred) carries
+// the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
+CUSTOMER_CEILING.localScripts += 1;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

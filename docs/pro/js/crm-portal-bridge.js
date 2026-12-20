@@ -634,6 +634,9 @@ function editLead(id){
   setChecked('lWarrantyCertFiled', l.warrantyCertFiledAt);
   setChecked('lCocFiled', l.cocFiledAt);
   { const wa = document.getElementById('lWarrantyApplies'); if (wa) wa.checked = l.warrantyApplies === true; }
+  // J-041: Funding / Work Type / Loss Cause / Property (and the Warranty
+  // applies default for the Work Type).
+  if (window.NBDJobClass) window.NBDJobClass.fillLeadFields(l);
   setV('lNotes',l.notes||'');
   const editId=document.getElementById('lEditId'); if(editId) editId.value=id;
   const title=document.getElementById('leadModalTitle'); if(title) title.textContent='Edit Lead';

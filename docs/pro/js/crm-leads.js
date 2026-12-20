@@ -189,6 +189,8 @@ function _leadModalReset(){
   // a fresh contractFiledAt/etc. on a brand-new lead that was never filed.
   ['lContractFiled','lPermitFiled','lAobFiled','lWarrantyCertFiled','lCocFiled'].forEach(id=>{ const e=document.getElementById(id); if(e){ e.checked=false; if(e.dataset) e.dataset.filedAt=''; } });
   { const wa = document.getElementById('lWarrantyApplies'); if (wa) wa.checked = false; }
+  // J-041: Funding / Work Type / Loss Cause / Property back to blank.
+  if (window.NBDJobClass) window.NBDJobClass.resetLeadFields();
   // Hide conditional field blocks. #jobFieldsBlock is NOT one of them since
   // 2026-09-30: it is always shown, so changing Stage no longer inserts it
   // mid-form (see toggleInsuranceFields in dashboard-bootstrap.module.js).
@@ -532,7 +534,13 @@ async function saveLead(){
       // Warranty applies (2026-12-20): a plain boolean, never a gate field
       // itself. Omitted when the box isn't on the page, so a stale cached
       // modal never clears a stored tick.
-      ...(document.getElementById('lWarrantyApplies') ? { warrantyApplies: document.getElementById('lWarrantyApplies').checked === true } : {}),
+      // J-041: saved only once a person ticks or unticks it (then marked
+      // warrantyAppliesManual), so a Work Type's default never becomes a
+      // stored tick. Without job-classification.js, as before.
+      ...((document.getElementById('lWarrantyApplies') && (!window.NBDJobClass || document.getElementById('lWarrantyApplies').getAttribute('data-manual') === '1'))
+        ? { warrantyApplies: document.getElementById('lWarrantyApplies').checked === true } : {}),
+      // J-041: Funding, Work Type, Loss Cause, Property (+ the manual mark).
+      ...(window.NBDJobClass ? window.NBDJobClass.readLeadFields() : {}),
       notes: document.getElementById('lNotes')?.value?.trim() || '',
       // Google Drive folder for this customer (approved additive field, CRM
       // audit 2026-11-06, CU-F07). Omitted when the field isn't on the page;
