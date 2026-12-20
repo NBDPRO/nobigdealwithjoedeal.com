@@ -870,6 +870,10 @@ exports.dormantLeadNudge = dormantLeads.dormantLeadNudge;
 const renderPdfMod = require('./render-pdf');
 exports.renderPdf = renderPdfMod.renderPdf;
 
+// Quick Quote (2026-12-14, J-021): preview / test-mode card link / send for
+// the flat-price quote built on the customer page. functions/quick-quote.js.
+exports.quickQuote = require('./quick-quote').quickQuote;
+
 // ═══════════════════════════════════════════════════════════════
 // ANNIVERSARY AUTO-TOUCH — daily 1-year customer touch nudge
 // ═══════════════════════════════════════════════════════════════

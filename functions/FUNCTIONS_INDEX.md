@@ -88,6 +88,7 @@ If you add a new export, list it here so the next audit doesn't have to re-deriv
 | `transcribeVoiceMemo` | onCall | Voice memo transcription — Groq Whisper via the shared `transcribeGroqBuffer` (same key + helpers as `dictate`), `isAiDisabled` kill switch, 20/hr/uid; writes a `voice_memo` activity on the lead (customer timeline). Deepgram removed 2026-10-04 |
 | `dictate` | onCall | Whisper unified transcribe + AI cleanup — Groq only (Deepgram fallback removed 2026-10-04) |
 | `renderPdf` | onCall | Server-side Puppeteer PDF render (warranty/inspection/estimate/etc.), 2GiB, minInstances:0 since 2026-09-05 — expect a ~10-20s Chromium cold start after an idle window |
+| `quickQuote` | onRequest | Quick Quote (2026-12-14): `preview` renders the flat-price quote PDF and returns the send screen (From/To/subject), `link` makes a Stripe card payment link with a 3% card-fee line (test-mode key only unless `QUICK_QUOTE_LIVE_LINKS=on`), `send` emails the PDF to the email on the customer record. 2GiB, Chromium cold start |
 | `sendVerificationCode` | onCall | SMS OTP via Twilio Verify (per-phone attempt cap) |
 | `verifyCode` | onCall | Verifies a Twilio Verify OTP |
 | `notifyNewLead` | onCall | Email + SMS to Joe when a new lead comes in |

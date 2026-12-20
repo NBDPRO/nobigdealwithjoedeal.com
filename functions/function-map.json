@@ -237,6 +237,7 @@
   "publicRoofMeasure": "./integrations/public-measure",
   "publicVisualizerAI": "./handlers/ai",
   "publishTenantSite": "./handlers/public-site",
+  "quickQuote": "./quick-quote",
   "recordAtticOverride": "./attic-override",
   "recordCustomerEvent": "./customer-audit",
   "recordEstimateShared": "./estimate-send",
