@@ -12,6 +12,10 @@
  *      it now prints "authorizes" (one word, grammar: "accepts" and "authorizes" agree with one signer). esignPdf.OH
  *      and esignPdf.KY have two signers, still say "authorize", and keep their hashes. Pinned by section E of
  *      tests/esign-pdf-format-2026-11-18.test.js.
+ *      2026-12-17: the six contract.* and two proposal.* hashes re-recorded for the deposit threshold edge
+ *      (Joe: exactly $2,000 is paid at completion; 50% only over $2,000). The one changed sentence is the
+ *      printed payment-terms line ("Cash jobs of $2,000 or less ... Cash jobs over $2,000 ..."); the
+ *      PDFs and work authorizations do not print it and are unchanged.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

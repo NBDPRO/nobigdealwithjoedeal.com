@@ -947,7 +947,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -978,6 +978,26 @@ window.NBDCustomerInvoices = {
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
       if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
+    }
+  },
+  // Link outside invoice (2026-12-16): an invoice made outside the CRM goes
+  // into the invoices collection marked source:'external' (external-invoice.js,
+  // loaded on the tap), so it counts in Total Owed and Money's A/R. Nothing is sent.
+  linkExternal: async function (leadId) {
+    leadId = leadId || window._customerId;
+    if (!leadId) return;
+    try {
+      if (!(window.NBDExternalInvoice && typeof window.NBDExternalInvoice.openLinkSheet === 'function')) {
+        if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
+        await Promise.all([window.ScriptLoader.load('css/external-invoice.css?v=1'), window.ScriptLoader.load('js/external-invoice.js?v=1')]);
+      }
+      if (!(window.NBDExternalInvoice && typeof window.NBDExternalInvoice.openLinkSheet === 'function')) throw new Error('NBDExternalInvoice missing after load');
+      const linked = await window.NBDExternalInvoice.openLinkSheet(leadId);
+      const reloadInvoices = window.loadInvoices;
+      if (linked && typeof reloadInvoices === 'function') await reloadInvoices(leadId);
+    } catch (err) {
+      console.error('[invoices] linkExternal failed', err);
+      if (typeof window.showToast === 'function') window.showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
     }
   },
   // "Send receipt" (2026-10-04): ONE tap sends that payment's drafted
@@ -1027,7 +1047,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1080,7 +1100,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=48');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1240,11 +1260,27 @@ window.loadInvoices = async function(leadId) {
       try { await window.ScriptLoader.load('/pro/js/customer-stage-invoice.js?v=3'); }
       catch (e) { console.warn('[invoices] outside-invoice helper did not load:', e && e.message); }
     }
-    const externals = (_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
-      ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [];
+    // Linked outside invoices (2026-12-16, external-invoice.js): real invoice
+    // docs marked source:'external'. Their helper (one copy per number) loads
+    // only when this customer has one.
+    const _linked = invoices.filter((inv) => inv && inv.source === 'external');
+    if (_linked.length && !window.NBDExternalInvoice && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('js/external-invoice.js?v=1'); }
+      catch (e) { console.warn('[invoices] linked-invoice helper did not load:', e && e.message); }
+    }
+    const _XI = window.NBDExternalInvoice || null;
+    // A linked copy of an invoice the CRM also has (same number) counts once.
+    const _shadowed = (_XI && typeof _XI.shadowedExternalIds === 'function') ? _XI.shadowedExternalIds(invoices) : {};
+    const _linkedKeys = _linked.map((inv) => (_XI ? _XI.numberKey(inv.externalNumber) : String(inv.externalNumber || '').trim().toUpperCase()));
+    // Edit Info's outside invoice that has since been linked is the same bill: shown once, as the linked invoice.
+    const externals = ((_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
+      ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [])
+      .filter((x) => !(x.number && _linkedKeys.indexOf(_XI ? _XI.numberKey(x.number) : String(x.number).trim().toUpperCase()) >= 0));
+    const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
+      + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>';
 
     if (!invoices.length && !externals.length) {
-      document.getElementById('invoiceList').innerHTML = recordBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
+      document.getElementById('invoiceList').innerHTML = recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
 
@@ -1310,7 +1346,7 @@ window.loadInvoices = async function(leadId) {
     const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
     const voidedN = invoices.filter(isVoided).length;
     const showVoided = window._nbdShowVoidInv === true;
-    let html = recordBtn;
+    let html = recordBtn + linkBtn;
     let draftTotal = 0;
     // CRM-006: per-invoice owed facts for the paid-in-full close prompt
     // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.
@@ -1326,12 +1362,17 @@ window.loadInvoices = async function(leadId) {
       const amount = parseFloat(inv.total != null ? inv.total : inv.amount) || 0;
       const bal = (inv.balanceDue != null) ? (parseFloat(inv.balanceDue) || 0) : (inv.status === 'paid' ? 0 : amount);
       const paidCash = paidCentsOf(inv) / 100;
+      // Linked outside the CRM (source:'external'); a second copy of a CRM invoice with its number is shown but not counted.
+      const linkedHere = inv.source === 'external';
+      const dupCopy = !!(linkedHere && inv.id && _shadowed[inv.id]);
 
-      totalAmount += amount;
-      totalPaid += paidCash;
-      const owedHere = panelOwedDollars(inv);
+      if (!dupCopy) {
+        totalAmount += amount;
+        totalPaid += paidCash;
+      }
+      const owedHere = dupCopy ? 0 : panelOwedDollars(inv);
       totalOwed += owedHere;
-      if (inv.deleted !== true && !isVoided(inv) && String(inv.status || '').toLowerCase() !== 'draft') {
+      if (!dupCopy && inv.deleted !== true && !isVoided(inv) && String(inv.status || '').toLowerCase() !== 'draft') {
         _closeRows.push({ countable: true, owedCents: Math.round(owedHere * 100) });
       }
       if (String(inv.status || '').toLowerCase() === 'draft' && inv.deleted !== true) draftTotal += amount;
@@ -1349,7 +1390,8 @@ window.loadInvoices = async function(leadId) {
       // Invoices are stamped `createdAt`; fall back to a legacy `date` if any
       // old doc carried one. Guard against an unparseable value so a single bad
       // row can't render "Invalid Date".
-      const rawDate = inv.createdAt || inv.date;
+      // A linked invoice shows its own invoice date (YYYY-MM-DD, read at noon so it never slips a day).
+      const rawDate = (linkedHere && /^\d{4}-\d{2}-\d{2}$/.test(String(inv.invoiceDate || ''))) ? inv.invoiceDate + 'T12:00:00' : (inv.createdAt || inv.date);
       const d = rawDate && rawDate.toDate ? rawDate.toDate() : (rawDate ? new Date(rawDate) : null);
       const dateStr = (d && !isNaN(d.getTime())) ? d.toLocaleDateString() : '';
       html += `
@@ -1357,6 +1399,8 @@ window.loadInvoices = async function(leadId) {
           <div class="invoice-left">
             <div class="invoice-date">${esc(dateStr)}</div>
             <div class="invoice-desc">${esc(inv.description || 'Invoice')}</div>
+            ${linkedHere ? '<span class="ipx-draft-chip" data-linked-invoice>Billed outside the CRM</span>' : ''}
+            ${dupCopy ? '<span class="ipx-draft-chip" data-linked-dup>Same number as a CRM invoice: counted once</span>' : ''}
             ${stripeBadge(inv)}
             ${supChip(inv)}
             ${depDraft ? '<span class="ipx-draft-chip" data-deposit-draft>Draft deposit — review &amp; send</span>' : ''}
@@ -1372,6 +1416,9 @@ window.loadInvoices = async function(leadId) {
             ${safeStatus !== 'paid' && safePayUrl ? `
               <a href="${esc(safePayUrl)}" target="_blank" rel="noopener noreferrer" class="doc-btn">Pay</a>
               ${(typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true) ? '<div class="invoice-paynote" data-pay-by-bank>Pay by bank (ACH) — lower fees</div>' : ''}
+            ` : ''}
+            ${(linkedHere && _XI && _XI.safePdfUrl(inv.externalPdfUrl)) ? `
+              <a href="${esc(_XI.safePdfUrl(inv.externalPdfUrl))}" target="_blank" rel="noopener noreferrer" class="doc-btn" data-linked-pdf>PDF</a>
             ` : ''}
             ${achPendingHtml(inv)}
             ${receiptBtns(inv)}
@@ -2566,7 +2613,7 @@ window.deletePhoto = async function(photoId) {
 // ══════════════════════════════════════════════════════════════════
 
 const DOC_PREREQUISITES = {
-  proposal:             { needs: ['estimate'], label: 'Proposal / Estimate', msg: 'Build an estimate first in the Estimates tab.' },
+  proposal:             { needs: ['estimate'], label: 'Proposal / Estimate', msg: 'Make a Quick Quote or log an estimate first (Estimates panel).' },
   contract:             { needs: ['estimate','contact'], label: 'Roofing Contract', msg: 'Build an estimate and add customer contact info.' },
   work_authorization:   { needs: ['address','scope'], label: 'Work Authorization', msg: 'Add property address and scope of work.' },
   scope_of_work:        { needs: ['estimate'], label: 'Scope of Work', msg: 'Build an estimate to generate scope details.' },
@@ -3020,6 +3067,14 @@ window.generateCustomerDoc = async function(type) {
     return;
   }
 
+  // J-021 Bug 13: never refuse on a stale list. A Quick Quote or a logged
+  // estimate saved moments ago refreshes the list without waiting, so read it
+  // again before saying "Build an estimate".
+  const _needsEst = ((DOC_PREREQUISITES[type] || {}).needs || []).indexOf('estimate') !== -1;
+  const _reloadEstimates = window.loadEstimates;
+  if (_needsEst && !(window._customerEstimates || []).length && typeof _reloadEstimates === 'function' && window._customerId) {
+    try { await _reloadEstimates(window._customerId); } catch (_) { /* the check below still runs */ }
+  }
   const data = getCustomerDocData();
   const check = checkPrerequisites(type, data);
 

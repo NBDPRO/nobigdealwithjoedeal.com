@@ -36,6 +36,10 @@
  *                  STOP register, or on the company's Do Not Text list; the
  *                  register could not be read (fail closed)
  *   text_refused   the wording gate or the company-name check refused it
+ *   no_appointment an appointment reminder (ar_*, flag apptReminders) and the
+ *                  lead has no booking or timed scheduled visit that reminder is
+ *                  due for right now (the server reads the time; the client
+ *                  never sends one)
  *
  * Idempotent: the item id is pxd_<template>_<lead>_<company-local day>, written
  * with create(), so a double click, a second tab or a second device files
@@ -52,6 +56,9 @@ const L = require('./agent-mcp-logic');
 const P = require('./pixel-draft-logic');
 const EstimateFollow = require('./estimate-follow-templates');
 const FollowUp = require('./follow-up-templates');
+const NearJobs = require('./near-job-templates');
+const ApptReminder = require('./appt-reminder-templates');
+const SW = require('./schedule-window');
 const OptOut = require('./sms-optout');
 const TextingGate = require('./sms-texting-gate');
 
@@ -72,6 +79,7 @@ const MESSAGES = Object.freeze({
   not_your_lead: 'That is a teammate\'s lead. Ask them or an admin to draft it.',
   feature_off: 'Estimate follow-up drafts are not turned on yet.',
   text_refused: 'That message could not be drafted for this customer.',
+  no_appointment: 'No appointment with a set time is due for this reminder right now, so nothing was drafted.',
 });
 
 function callerOf(request) {
@@ -132,6 +140,26 @@ async function fileLeadTextDraft(request) {
     }
   }
 
+  // The Near my jobs wording (nj_*) is dark behind its own flag, nearJobsList, checked the same way.
+  if (NearJobs.TEMPLATE_KEYS.indexOf(template) !== -1) {
+    const njFlagDocId = c.uid;
+    const [njDefault, njMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + njFlagDocId)]);
+    if (!Object.assign({}, njDefault || {}, njMine || {}).nearJobsList) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
+      return notAllowed('feature_off');
+    }
+  }
+  // The appointment reminders (ar_*) are dark behind their own flag, apptReminders, checked the same way.
+  const isApptReminder = ApptReminder.TEMPLATE_KEYS.indexOf(template) !== -1;
+  if (isApptReminder) {
+    const arFlagDocId = c.uid;
+    const [arDefault, arMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + arFlagDocId)]);
+    if (!Object.assign({}, arDefault || {}, arMine || {}).apptReminders) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
+      return notAllowed('feature_off', 'Appointment reminder drafts are not turned on yet.');
+    }
+  }
+
   try {
     await enforceRateLimit('callable:fileLeadTextDraft:uid', c.uid, DRAFTS_PER_HOUR, 60 * 60000);
   } catch (e) {
@@ -151,7 +179,31 @@ async function fileLeadTextDraft(request) {
 
   const profile = await readDoc('companyProfile/' + c.company);
   const names = L.companyNames(profile, c.isNbd);
-  const built = P.buildLeadTextDraft(template, lead, names);
+  let merge = null;
+  if (isApptReminder) {
+    // {day} and {time} come from the lead's OWN appointment, never from the client: its live Cal.com
+    // bookings (appointments/{id}.leadId) and its timed scheduledDate + scheduledStart, in the company's
+    // zone (America/New_York, schedule-window's default, when the profile sets none). The soonest one
+    // this reminder is due for right now; none = nothing drafted.
+    const zone = L.companyTimeZone(profile, c.isNbd, null);
+    const tz = zone.set ? zone.tz : SW.DEFAULT_TZ;
+    let bookings = [];
+    try {
+      const snap = await db().collection('appointments').where('leadId', '==', leadId).limit(20).get();
+      snap.forEach((d) => bookings.push(d.data() || {}));
+    } catch (e) {
+      logger.warn('[fileLeadTextDraft] appointments read failed', { msg: e && e.message });
+      throw new HttpsError('unavailable', 'Could not read that customer\'s appointments just now. Try again in a moment.');
+    }
+    const now = Date.now();
+    const start = ApptReminder.pickStart(template, ApptReminder.appointmentStarts(lead, bookings, tz, SW), now);
+    if (start == null) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'no_appointment' });
+      return notAllowed('no_appointment');
+    }
+    merge = ApptReminder.whenWords(start, now, tz);
+  }
+  const built = P.buildLeadTextDraft(template, lead, names, merge);
   if (built.error) {
     logger.info('[fileLeadTextDraft] skipped', { template, why: built.code });
     return notAllowed('text_refused', built.error);

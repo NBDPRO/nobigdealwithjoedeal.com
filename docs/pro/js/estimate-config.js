@@ -427,8 +427,8 @@
     // Deposit rule thresholds (Jo, 2026-09-25). Read by deposit-rule.js — the
     // ONE function every quote, contract, invoice, portal and deal-room
     // deposit comes from (the app had a 50/50, a 25%, a $0 and a "Fifty
-    // percent" deposit live at once). Cash under $2,000: no deposit; cash
-    // $2,000+: 50% at signing, rounded to the nearest $25; insurance: the
+    // percent" deposit live at once). Cash $2,000 or less: no deposit; cash
+    // over $2,000: 50% at signing, rounded to the nearest $25; insurance: the
     // deductible + the ACV payment (not a threshold, so not configured here).
     // Defaults only — tenant-overridable later. deposit-rule.js carries a copy
     // for pages that don't load this file (customer.html);
