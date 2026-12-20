@@ -1,0 +1,17 @@
+/* Claim timing strip on the Claim Details card (js/claim-timing.js, 2026-12-17).
+   Loaded by claim-timing.js through ScriptLoader, never at boot. Internal CRM only. */
+.ctm.ctm { margin-top: 14px; padding: 10px 0 0 10px; border-top: 1px solid var(--br,rgba(255,255,255,.08)); border-left: 3px solid transparent; }
+.ctm.ctm-attn { border-left-color: var(--gold,#d97706); }
+.ctm-head.ctm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ctm-title.ctm-title { font-family: 'Barlow Condensed',sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--m,#9ca3af); }
+.ctm-btn.ctm-btn { background: none; border: 1px solid var(--br,rgba(255,255,255,.15)); border-radius: 8px; color: var(--t); font-size: 13px; cursor: pointer; padding: 6px 10px; min-height: 36px; }
+.ctm-status.ctm-status { color: var(--t); font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.ctm-attn .ctm-status.ctm-status, .ctm-warn.ctm-warn { color: var(--ui-warn-text,#d97706); }
+.ctm-warn.ctm-warn { font-size: 12px; margin: 0 0 4px; }
+.ctm-row.ctm-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid var(--br,rgba(255,255,255,.06)); }
+.ctm-label.ctm-label { color: var(--m,#9ca3af); font-size: 12px; flex: 0 1 auto; }
+.ctm-value.ctm-value { color: var(--t); font-size: 13px; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.ctm-muted.ctm-muted { color: var(--m,#9ca3af); font-weight: 400; }
+.ctm-field.ctm-field { margin-bottom: 10px; }
+.ctm-hint.ctm-hint { color: var(--m,#9ca3af); font-size: 12px; margin: 4px 0 10px; }
+.ctm-sr.ctm-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
