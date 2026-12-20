@@ -1224,6 +1224,15 @@ if (altCounty) {
 const pMeta = JT.buildEstimatePayload(r7, { name: 'Lead meta', owner: 'Jane Smith', addr: '12 Oak St' });
 ok('payload stamps meta.owner', pMeta && pMeta.owner === 'Jane Smith', 'got ' + (pMeta && pMeta.owner));
 ok('payload stamps meta.addr', pMeta && pMeta.addr === '12 Oak St', 'got ' + (pMeta && pMeta.addr));
+// "Charge sales tax" off (2026-12-14, J-021): the saved estimate carries the
+// choice, so the V2 builder does not re-add county tax when it is reopened.
+const rNoTax = JT.resolveSelection([{ templateId: t7.id }], smokeOpts(t7, { taxOn: false }));
+const pNoTax = JT.buildEstimatePayload(rNoTax, { name: 'Tax off' });
+ok('tax off: no tax on the resolve', rNoTax.totals && Number(rNoTax.totals.tax || 0) === 0, 'got ' + (rNoTax.totals && rNoTax.totals.tax));
+ok('tax off: the payload saves taxOn false', pNoTax && pNoTax.taxOn === false, 'got ' + (pNoTax && pNoTax.taxOn));
+const pTaxOn = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: t7.id }], smokeOpts(t7, { taxOn: true })), { name: 'Tax on' });
+ok('tax on: the payload saves taxOn true', pTaxOn && pTaxOn.taxOn === true, 'got ' + (pTaxOn && pTaxOn.taxOn));
+ok('no tax choice: the payload carries no taxOn (as before)', p7 && !('taxOn' in p7), 'got ' + (p7 && p7.taxOn));
 // Min-floor binding: shrink a floored template to one near-zero line so
 // minJobCharge binds, then check the flag surfaces end-to-end.
 const floorTpl = TPLS.find(function (t) {
@@ -1333,7 +1342,7 @@ if (floorTpl) {
   catch (e) { refusal = e; }
   ok('createEstimate refuses an unpriced custom line and saves nothing',
     !!refusal && Array.isArray(refusal.unpricedLines) &&
-    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, color-matched)') !== -1 && savedPayloads.length === nBefore,
+    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, closest available color)') !== -1 && savedPayloads.length === nBefore,
     refusal ? String(refusal.message) : 'did not throw');
   const typed = await JT.createEstimate([{ templateId: patchTpl.id, itemChoices: { 1: { unitPriceOverride: 25 }, 2: { unitPriceOverride: 2 } } }],
     smokeOpts(patchTpl, { name: 'Typed price probe' }));

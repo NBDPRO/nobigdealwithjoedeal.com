@@ -695,6 +695,24 @@
     return () => acted;
   }
 
+  // The customer page's ?lead= hand-offs (Build Estimate, Job Templates) ran
+  // before loadLeads() had filled window._leads, so the builder's
+  // prefillFromLead found no lead: a blank customer and an estimate saved
+  // with no customer (J-021, NBD-9417 live test, 2026-12-14). Resolves true
+  // once the lead is in the cache, false once the load finished without it
+  // or after maxMs — never hangs the link.
+  function _whenLeadReady(id, maxMs) {
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      (function poll() {
+        const has = (window._leads || []).some(l => l && l.id === id);
+        if (has) return resolve(true);
+        if (window._leadsLoaded === true || Date.now() - t0 >= maxMs) return resolve(false);
+        setTimeout(poll, 150);
+      })();
+    });
+  }
+
   function _logLeadActivity(leadId, actionId, label) {
     // Append a lightweight activity entry. We use updateDoc with
     // arrayUnion so concurrent activity entries from other tabs don't
@@ -2422,7 +2440,9 @@
       //    (loads the 'estimates' bundle if JobTemplatesUI isn't ready) —
       //    the SAME entry point the dashboard's own card-detail "Template
       //    Quote" button calls, not a second picker.
-      setTimeout(() => {
+      setTimeout(async () => {
+        // The picker pre-selects the customer from window._leads (J-021).
+        await _whenLeadReady(leadParam, 10000);
         goTo('crm');
         if (typeof window.openJobTemplatesForLead === 'function') {
           window.openJobTemplatesForLead(leadParam);
@@ -2542,6 +2562,8 @@
           // the old classic-DOM pre-fill (estAddr/estOwner + updateEstCalc)
           // is gone with it. startNewEstimate() remains the fallback and
           // itself routes to V2 (or the picker if V2 failed to load).
+          // prefillFromLead reads window._leads: wait for it (J-021).
+          if (leadParam) await _whenLeadReady(leadParam, 10000);
           if (typeof window.openEstimateV2Builder === 'function') {
             window.openEstimateV2Builder(leadParam ? { leadId: leadParam } : {});
           } else if (typeof startNewEstimate === 'function') {

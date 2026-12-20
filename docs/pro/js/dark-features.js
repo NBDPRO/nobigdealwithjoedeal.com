@@ -20,6 +20,9 @@
  *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
+ *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
+ *                                              old leads and past customers near a job
+ *                                              in production, 2026-12-17)
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
@@ -57,6 +60,7 @@
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
+    nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=2', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1']
   };
   var FLAG_BUNDLES = {
@@ -68,6 +72,7 @@
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     recordVisitTab: 'recordvisittab',
+    nearJobsList: 'nearjobs',
     apptReminders: 'apptreminders'
   };
   var requested = {};

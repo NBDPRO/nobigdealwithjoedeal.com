@@ -250,6 +250,18 @@
     // { code, desc, amount, source }. Rendered as a removable chip
     // in the scope pane and included verbatim in the retail quote.
     passThru: [],
+    // Custom lines (J-021, NBD-9417 live test, 2026-12-14): the rep's own
+    // words at one flat price. A base line is a passThru entry with
+    // source 'custom' (code 'SVC CUSTOM-<n>'), so it saves, reopens and
+    // prints like any flat fee. An OPTIONAL add-on lives here instead: listed
+    // with its price, never in the total ({ code, desc, amount }).
+    optionalLines: [],
+    // Overhead & profit, per estimate. null = as before (the shop's O&P
+    // rates); false = no O&P (the "No overhead & profit" box); true = on. The
+    // first custom line on a NEW estimate (empty catalog scope) sets it false
+    // and noSalesTax true; the rep can untick either (addCustomLine / setOptIn).
+    // Sales tax is #3523's noSalesTax box (Joe 2026-12-19: keep #3523's switches).
+    ohpOn: null,
     // Upgrades & Add-ons rows (stage 2, 2026-09-25): the homeowner's picks
     // from a Job Template estimate, restored from the saved doc's
     // `upgrade: true` rows. Like passThru they are added AFTER the engine at
@@ -316,6 +328,7 @@
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
     floorPerSq: state.floorPerSq,
+    optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
   });
 
@@ -732,6 +745,24 @@
         flex:1; font-size:9px; text-transform:uppercase;
         letter-spacing:.1em; color:var(--m,#888);
       }
+      /* J-021 (2026-12-14): custom flat lines + optional add-ons. */
+      .v2-custom-row { display:flex; gap:8px; margin-bottom:6px; }
+      .v2-custom-row input#v2customDesc { flex:2; }
+      .v2-custom-row input#v2customAmt { flex:1; min-width:80px; }
+      .v2-custom-add {
+        background:var(--bg,#0a0c0f); border:1px solid var(--br,#2a2f35);
+        color:inherit; border-radius:4px; padding:8px 12px; cursor:pointer;
+        min-height:44px; margin-bottom:6px;
+      }
+      .v2-custom-msg { font-size:12px; color:var(--m,#888); min-height:0; }
+      .v2-opt-row { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:13px; }
+      .v2-opt-name { flex:1; }
+      .v2-opt-amt { white-space:nowrap; }
+      .v2-opt-rm {
+        background:none; border:none; color:var(--m,#888); cursor:pointer;
+        min-width:44px; min-height:44px; font-size:16px;
+      }
+      .v2-opt-total { font-size:12px; color:var(--m,#888); padding:4px 0 8px; }
       /* estimate#4: an empty measurement field showed a grey "3900" / "120"
          that read like a value already entered. The hints now say "e.g.";
          italic makes an unfilled field obviously unfilled at a glance. */
@@ -1370,6 +1401,24 @@
             <div class="nbd-empty" style="padding:24px 8px;"><div class="ne-icon">🧾</div><div class="ne-msg">No items selected yet</div><div class="ne-sub">Pick from the catalog or load a preset.</div></div>
           </div>
 
+          <!-- Custom lines (J-021, 2026-12-14): the rep's own words at one flat
+               price, an optional add-on kept out of the total, and this
+               estimate's overhead & profit / sales tax opt-in. -->
+          <div class="v2-field v2-custom" id="v2customLines">
+            <label for="v2customDesc">Custom line: your words, one flat price</label>
+            <div class="v2-custom-row">
+              <input type="text" id="v2customDesc" maxlength="120" placeholder="e.g. Seal and flash the wall joint" autocomplete="off">
+              <input type="text" id="v2customAmt" inputmode="decimal" placeholder="$ price" autocomplete="off">
+            </div>
+            <label class="v2-field inline v2-check" for="v2customOpt">
+              <span>Optional add-on (listed apart, not in the total)</span>
+              <input type="checkbox" id="v2customOpt">
+            </label>
+            <button type="button" class="v2-custom-add" data-action="add-custom-line">+ Add line</button>
+            <div class="v2-custom-msg" id="v2customMsg" role="status" aria-live="polite"></div>
+            <div id="v2optionalList"></div>
+          </div>
+
           <!-- Ohio ORC 4722.04 payment terms (2026-10-11, deposit-rule.js): on an
                Ohio job over $25,000 only 10% may be taken before work
                begins, plus 75% of any special-order, non-returnable item. Both
@@ -1397,6 +1446,10 @@
             <label class="v2-field inline v2-check" for="v2ohpInPrices">
               <span>Include overhead &amp; profit in the line prices (same total, no O&amp;P line)</span>
               <input type="checkbox" id="v2ohpInPrices" data-state="ohpInPrices">
+            </label>
+            <label class="v2-field inline v2-check" for="v2noOhp">
+              <span>No overhead &amp; profit on this estimate (the total drops by the O&amp;P)</span>
+              <input type="checkbox" id="v2noOhp" data-optin="ohpOn">
             </label>
             <label class="v2-field inline v2-check" for="v2noSalesTax">
               <span>No sales tax on this estimate (the total drops by the tax)</span>
@@ -1598,6 +1651,20 @@
         case 'close':
           close();
           break;
+        case 'add-custom-line': {
+          // J-021: a custom line in the rep's words at one flat price.
+          const d = document.getElementById('v2customDesc');
+          const a = document.getElementById('v2customAmt');
+          const o = document.getElementById('v2customOpt');
+          const msg = document.getElementById('v2customMsg');
+          const ok = addCustomLine({ desc: d && d.value, amount: a && a.value, optional: !!(o && o.checked) });
+          if (msg) msg.textContent = ok ? '' : 'Type what the line is and a price, like 450 or 450.00.';
+          if (ok) { if (d) d.value = ''; if (a) a.value = ''; if (o) o.checked = false; }
+          break;
+        }
+        case 'remove-optional':
+          if (target.dataset.code) removeOptionalLine(target.dataset.code);
+          break;
         case 'pick-customer':
           pickCustomer();
           break;
@@ -1790,6 +1857,11 @@
       // Search input → setSearch
       if (el.dataset.action === 'search') {
         setSearch(el.value);
+        return;
+      }
+      // J-021: this estimate's "No overhead & profit" box (ticked = O&P off).
+      if (el.dataset.optin) {
+        if (ev.type === 'change') setOptIn(el.dataset.optin, !el.checked);   // render() autosaves
         return;
       }
       // W142: customer/claim/top-level state inputs
@@ -2883,7 +2955,15 @@
     }, shopLineItemRates(), _lineChoiceSettings());
     const floor = (state.minJobCharge != null) ? Number(state.minJobCharge) : shopRepairMinimum();
     if (Number.isFinite(floor) && floor > 0) out.minJobCharge = floor;
-    return out;
+    return _applyOptIns(out);
+  }
+
+  // This estimate's O&P opt-out (J-021): only an explicit false changes
+  // anything, so every estimate built before (null) prices exactly as it did.
+  // The engine already takes both as settings — no engine default moves.
+  function _applyOptIns(settings) {
+    if (state.ohpOn === false) { settings.overheadPct = 0; settings.profitPct = 0; }
+    return settings;
   }
 
   // Does the per-SQ customer-total overlay in getCurrentEstimate apply? The
@@ -3100,6 +3180,7 @@
       const shopMin = shopRepairMinimum();
       if (shopMin > 0) settings.minJobCharge = shopMin;
     }
+    _applyOptIns(settings);   // J-021: O&P / tax off only when the rep turned them off
     // "Use this price": this estimate's own raise to the margin floor, over
     // the shop's rates. Never on an insurance scope (exempt from the floor).
     if (state.jobMode !== 'insurance') {
@@ -3224,7 +3305,143 @@
     // estimateWarranty() gives a repair the repair warranty in every document
     // and the deal room, not roofing's tier sentence.
     if (state.workKind === 'repair' || state.workKind === 'replacement') estimate.workKind = state.workKind;
+    _applyCustomLineTotals(estimate, settings);
     return _stampDeposit(estimate);
+  }
+
+  // Custom lines (J-021, 2026-12-14). The base lines are already in the total
+  // at face (the passThru loop above). Here: sales tax on them whenever this
+  // estimate charges tax ("Add sales tax" ticked; a new custom-line estimate
+  // starts unticked) on a cash, line-item estimate, at the rate the engine
+  // resolves for this job; and the optional add-ons,
+  // listed with their price and a "total with option", never in the total.
+  // Cents throughout; the deposit is stamped on the base total after this.
+  function _applyCustomLineTotals(estimate, settings) {
+    const customCents = (state.passThru || []).filter((p) => p && p.source === 'custom')
+      .reduce((s, p) => s + Math.round((Number(p.amount) || 0) * 100), 0);
+    let rate = 0;
+    if (state.noSalesTax !== true && customCents > 0 && state.jobMode !== 'insurance' && estimate.priceMode !== 'per-sq') {
+      if (estimate.taxRate != null) rate = Number(estimate.taxRate) || 0;
+      else if (window.EstimateLogic) {
+        // No catalog lines: ask the engine for this job's rate (an empty scope
+        // prices $0, and no floor is passed, so nothing else comes back).
+        const probe = window.EstimateLogic.resolveEstimate([], state.measurements, Object.assign({}, settings, { minJobCharge: 0 }));
+        rate = Number(probe && probe.taxRate) || 0;
+        estimate.taxRate = rate;
+      }
+      if (rate > 0 && customCents > 0) {
+        const t = Math.round(customCents * rate);
+        estimate.tax = (Math.round((Number(estimate.tax) || 0) * 100) + t) / 100;
+        estimate.total = (Math.round((Number(estimate.total) || 0) * 100) + t) / 100;
+      }
+    }
+    const opts = (state.optionalLines || []).filter((o) => o && Math.round((Number(o.amount) || 0) * 100) > 0);
+    if (!opts.length) return;
+    let oc = 0;
+    estimate.optionalLines = opts.map((o) => {
+      const c = Math.round(Number(o.amount) * 100);
+      oc += c;
+      return { code: o.code, name: o.desc, amount: c / 100, cents: c };
+    });
+    estimate.optionalCents = oc;
+    const ot = rate > 0 ? Math.round(oc * rate) : 0;
+    estimate.optionalTaxCents = ot;
+    estimate.totalWithOptions = (Math.round((Number(estimate.total) || 0) * 100) + oc + ot) / 100;
+  }
+
+  // ── Custom lines + opt-ins: the builder's own actions (J-021) ──────────
+  // Dollars as typed ("$1,250.50") → cents, or null for blank / bad / ≤ 0.
+  function _customCents(v) {
+    const s = String(v == null ? '' : v).replace(/[$,\s]/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+    const c = Math.round(Number(s) * 100);
+    return (c > 0 && c < 100000000) ? c : null;
+  }
+  function _nextCustomCode() {
+    const used = {};
+    (state.passThru || []).concat(state.optionalLines || []).forEach((p) => { if (p && p.code) used[p.code] = true; });
+    let n = 1;
+    while (used['SVC CUSTOM-' + n]) n++;
+    return 'SVC CUSTOM-' + n;
+  }
+  /** Add one custom line: { desc, amount, optional }. True when added. */
+  function addCustomLine(opts) {
+    opts = opts || {};
+    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const cents = _customCents(opts.amount);
+    if (!desc || cents == null) return false;
+    // A new estimate built from custom lines starts with no O&P and no sales tax.
+    // An estimate that already has catalog lines (or was reopened) keeps
+    // whatever it priced with.
+    const isNew = !(state.scope || []).length && !_stateFromSavedDoc
+      && !(state.passThru || []).some((p) => p && p.source === 'custom') && !(state.optionalLines || []).length;
+    if (isNew) {
+      if (state.ohpOn == null) state.ohpOn = false;
+      state.noSalesTax = true;
+    }
+    const line = { code: _nextCustomCode(), desc: desc, amount: cents / 100 };
+    if (opts.optional === true) {
+      state.optionalLines = (state.optionalLines || []).concat([line]);
+    } else {
+      state.passThru = (state.passThru || []).concat([Object.assign(line, { source: 'custom' })]);
+    }
+    state._reopenedClean = false;
+    render();
+    return true;
+  }
+  /** Remove one optional add-on by its code. True when removed. */
+  function removeOptionalLine(code) {
+    const before = (state.optionalLines || []).length;
+    state.optionalLines = (state.optionalLines || []).filter((o) => o && o.code !== code);
+    if (state.optionalLines.length === before) return false;
+    state._reopenedClean = false;
+    render();
+    return true;
+  }
+  /** Turn this estimate's O&P ('ohpOn') on or off. */
+  function setOptIn(key, on) {
+    if (key !== 'ohpOn') return false;
+    state[key] = on === true;
+    state._reopenedClean = false;
+    render();
+    return true;
+  }
+  // The custom-lines block under the scope list: the optional add-ons (built
+  // as DOM nodes, the rep's words as textContent) and the two opt-in boxes.
+  function renderCustomLines(estimate) {
+    const list = document.getElementById('v2optionalList');
+    if (list && typeof list.replaceChildren === 'function') {
+      list.replaceChildren();
+      (state.optionalLines || []).forEach((o) => {
+        const row = document.createElement('div');
+        row.className = 'v2-opt-row';
+        const name = document.createElement('span');
+        name.className = 'v2-opt-name';
+        name.textContent = 'Optional: ' + (o.desc || '');
+        const amt = document.createElement('span');
+        amt.className = 'v2-opt-amt';
+        amt.textContent = _fmtTotal(Number(o.amount) || 0);
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'v2-opt-rm';
+        rm.dataset.action = 'remove-optional';
+        rm.dataset.code = o.code;
+        rm.setAttribute('aria-label', 'Remove optional line');
+        rm.textContent = '×';
+        row.appendChild(name); row.appendChild(amt); row.appendChild(rm);
+        list.appendChild(row);
+      });
+      if (estimate && estimate.totalWithOptions != null) {
+        const tot = document.createElement('div');
+        tot.className = 'v2-opt-total';
+        tot.textContent = 'Total with options: ' + _fmtTotal(estimate.totalWithOptions) + ' (not in the grand total)';
+        list.appendChild(tot);
+      }
+    }
+    const noOhp = document.getElementById('v2noOhp');
+    if (noOhp) noOhp.checked = state.ohpOn === false;
+    const noTax = document.getElementById('v2noSalesTax');
+    if (noTax) noTax.checked = state.noSalesTax === true;
   }
 
   // ═════════════════════════════════════════════════════════
@@ -3754,7 +3971,8 @@
     (state.passThru || []).forEach(p => {
       rows.push({
         code: p.code, name: p.desc || 'Service', qty: 1, unit: 'ea',
-        total: Number(p.amount) || 0, overridden: false, passThru: true
+        total: Number(p.amount) || 0, overridden: false, passThru: true,
+        custom: p.source === 'custom'   // J-021: the rep's own flat line
       });
     });
     // Upgrade rows at their quoted face value (stage 2, 2026-09-25) — or,
@@ -3782,7 +4000,7 @@
         return `
         <div class="v2-item" data-code="${esc(r.code)}" style="border-color:var(--green,#2ecc8a);background:color-mix(in srgb, var(--green,#2ecc8a) 10%, var(--bg,#0a0c0f));">
           <div style="flex:1;min-width:0;">
-            <div class="code">${esc(r.code)}${r.passThru ? ' · PASS-THRU' : ''} ${_v2TierBadgeHtml(r.tier)}</div>
+            <div class="code">${esc(r.code)}${r.passThru ? (r.custom ? ' · CUSTOM' : ' · PASS-THRU') : ''} ${_v2TierBadgeHtml(r.tier)}</div>
             <div class="name">${esc((r.name || '').substring(0, 60))}${(r.name || '').length > 60 ? '…' : ''}</div>
             <div style="font-size:10px;color:var(--m,#98a0ab);margin-top:2px;">${qtyStr}${r.overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}</div>
             ${_v2TierMismatch(r.tier) ? '<div class="tier-warn">⚠ ' + esc(r.tier) + '-tier item on a ' + esc(state.tier) + '-tier job</div>' : ''}
@@ -3960,7 +4178,9 @@
 
     const taxDisplay = estimate.taxRate > 0
       ? `<br>Tax: <strong>$${Math.round(estimate.tax).toLocaleString()}</strong> (${(estimate.taxRate * 100).toFixed(2)}%)`
-      : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
+      : (state.noSalesTax === true && state.jobMode !== 'insurance')
+        ? '<br>Tax: <strong>Off</strong>'   // "No sales tax on this estimate" ticked
+        : '<br>Tax: <strong>Insurance mode (no tax)</strong>';
 
     // Reps see the tax and the margin percentage, not the cost breakdown (Jo, 2026-11-17).
     const ivBtn = document.querySelector ? document.querySelector('[data-action="finalize"][data-arg="internal-view"]') : null;
@@ -4222,6 +4442,7 @@
     if (_v2EnforceTierShingles(state.tier)) state._reopenedClean = false;
     renderCatalog();
     renderScope();
+    renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null);
     renderPhotos();
     _paintModeHint();
     _applyKySigningGate();
@@ -4278,6 +4499,13 @@
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
       upgradeLog: state.upgradeLog,
+      // J-021: custom add-ons and the O&P opt-out.
+      optionalLines: state.optionalLines,
+      ohpOn: state.ohpOn,
+      // Whose estimate this draft is, so a fresh open never restores another
+      // customer's or another saved estimate's work (J-021, 2026-12-14).
+      leadId: state.leadId || (state.customer && state.customer.leadId) || null,
+      estimateId: _stateFromSavedDoc || null,
       savedAt: Date.now()
     };
   }
@@ -4409,7 +4637,7 @@
   const MSG_KEEP_FAILED_REOPEN = 'Your unsaved estimate could not be kept as a draft, so the other estimate was not opened. Save this one first.';
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
-  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru',
+  const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
     'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
@@ -5330,12 +5558,18 @@
       const category = l.category || '';
       if (description && !scopeNames.some((n) => n.description === description && n.category === category)) scopeNames.push({ description, category });
     });
-    // Overhead & Profit as its own row, so the visible lines foot to the
-    // subtotal — the same Line Item Total → +O&P → Subtotal ladder the signed
-    // insurance scope shows (Σ retail lines == retailBeforeOHP by identity).
+    // Overhead & Profit is internal (Joe 2026-12-14): it is spread into the
+    // line prices, so the visible lines still foot to the subtotal
+    // (Σ retail lines == retailBeforeOHP by identity, + O&P) and no O&P row
+    // prints. A pass-through (fee, report) and a picked upgrade carry no O&P,
+    // so they keep their face value. Flat rate, never hourly: an hours line
+    // prints as one JOB at its price. The Internal View (owner and admin
+    // only, never a customer) keeps O&P as its own row, as before.
     const scopeLineCount = lines.length;   // stats card counts SCOPE lines, not the O&P row
     const _ohp = (Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0);
-    if (lines.length && _ohp > 0) {
+    const _cer = (typeof window !== 'undefined') ? window.NBDCustomerEstimateRows : null;
+    const _srcLines = estimate.lines || [];
+    if (lines.length && _ohp > 0 && format === 'internal-view') {
       const _ohpPct = Math.round(((Number(estimate.overheadPct) || 0) + (Number(estimate.profitPct) || 0)) * 100);
       lines.push({
         code: '', category: '',
@@ -5344,7 +5578,32 @@
         unitPrice: Math.round(_ohp * 100) / 100,
         lineTotal: Math.round(_ohp * 100) / 100,
       });
+    } else if (lines.length && _ohp > 0) {
+      const _isFace = (l) => (_cer && typeof _cer.isFaceValueRow === 'function')
+        ? _cer.isFaceValueRow(l) : !!(l && (l.upgrade === true || l.source === 'passthru' || /^SVC /.test(String(l.code || ''))));
+      let _take = lines.map((ln, i) => i).filter((i) => !_isFace(_srcLines[i]));
+      if (!_take.length) _take = lines.map((ln, i) => i);
+      const _base = _take.map((i) => Math.round(lines[i].lineTotal * 100));
+      const _add = Math.round(_ohp * 100);
+      let _spread;
+      if (_cer && typeof _cer.spreadCents === 'function') _spread = _cer.spreadCents(_base, _add);
+      else { // customer-estimate-rows.js not loaded: fold it into the largest line
+        _spread = _base.slice();
+        let big = 0; _spread.forEach((c, k) => { if (c > _spread[big]) big = k; });
+        _spread[big] += _add;
+      }
+      _take.forEach((i, k) => {
+        const qty = Number(lines[i].quantity) || 1;
+        lines[i].lineTotal = _spread[k] / 100;
+        lines[i].unitPrice = Math.round((lines[i].lineTotal / qty) * 100) / 100;
+      });
     }
+    const _hourlyRe = /^(hr|hrs|hour|hours|man ?hours?|labou?r ?hours?)$/i;
+    lines.forEach((ln) => {
+      const hourly = (_cer && typeof _cer.isHourlyUnit === 'function')
+        ? _cer.isHourlyUnit(ln.unit) : _hourlyRe.test(String(ln.unit || '').trim());
+      if (hourly) { ln.quantity = 1; ln.unit = 'JOB'; ln.unitPrice = ln.lineTotal; }
+    });
 
     // Job-type workmanship warranty (review 2026-09-25): a string for a Job
     // Template estimate that is not roofing ('' = the job carries none), null
@@ -5825,6 +6084,12 @@
       floorMarkupPct: _floorPctOrNull(state.floorMarkupPct),
       floorProfitPct: _floorPctOrNull(state.floorProfitPct),
       floorPerSq: _floorPerSqOrNull(state.floorPerSq),
+      // J-021 (2026-12-14): optional add-ons (not in grandTotal) and this
+      // estimate's O&P opt-out (null = the shop's usual pricing).
+      optionalLines: (state.optionalLines || []).filter((o) => o && o.code)
+        .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) || 0 })),
+      optionalCents: Number.isSafeInteger(estimate.optionalCents) ? estimate.optionalCents : 0,
+      ohpOn: state.ohpOn === true ? true : (state.ohpOn === false ? false : null),
     });
   }
 
@@ -6151,7 +6416,15 @@
     state.passThru = (doc.rows || [])
       .filter((r) => r && r.code && (/^SVC /.test(r.code) || r.source === 'passthru') && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({ code: r.code, desc: r.desc,
-        amount: Number(r.total) || Number(r.unitPrice) || 0, source: r.source || 'passthru' }));
+        amount: Number(r.total) || Number(r.unitPrice) || 0,
+        source: r.source || (/^SVC CUSTOM-\d+$/.test(r.code) ? 'custom' : 'passthru') }));
+    // J-021: optional add-ons and this estimate's O&P opt-out.
+    state.optionalLines = (Array.isArray(doc.optionalLines) ? doc.optionalLines : [])
+      .filter((o) => o && o.code && Number(o.amount) > 0)
+      .map((o) => ({ code: String(o.code), desc: String(o.desc || ''), amount: Number(o.amount) }));
+    state.ohpOn = (doc.ohpOn === true || doc.ohpOn === false) ? doc.ohpOn : null;
+    // A doc that carries the older taxOn:false (a job template's quote) reopens with no tax.
+    if (doc.taxOn === false && doc.noSalesTax !== true) state.noSalesTax = true;
     // The doc's own minimum job charge — never the previous session's
     // (finding 2, 2026-11-14). Read after state.passThru: an older doc infers
     // its floor from the saved total less those fees.
@@ -8267,6 +8540,10 @@
     addScopeEntries,
     // Roof Care Plan (2026-10-05): V3's Repair-or-roof choice lands here.
     setWorkKind,
+    // J-021 (2026-12-14): custom flat lines, optional add-ons, O&P / tax opt-in.
+    addCustomLine,
+    removeOptionalLine,
+    setOptIn,
     finalize,
     save,
     saveAsCopy,

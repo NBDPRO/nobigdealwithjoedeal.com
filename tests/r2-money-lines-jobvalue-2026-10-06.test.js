@@ -72,8 +72,8 @@ const sum = (rows) => rows.reduce((s, r) => s + cents(Number(r.total)), 0) / 100
   ok('the minimum job prints "Sales tax (7.5%)" then "Minimum job charge adjustment" $1,903.37 — the invoice\'s wording',
     r2.length === 3 && r2[1].desc === 'Sales tax (7.5%)' && r2[2].desc === 'Minimum job charge adjustment' && r2[2].total === 1903.37,
     JSON.stringify(r2));
-  ok('the tax and adjustment rows come AFTER the O&P row (lines → O&P → tax → adjustment)',
-    r1.map((r) => r.code).join(',') === ',,O&P,TAX,ADJ', r1.map((r) => r.code).join(','));
+  ok('the tax and adjustment rows come after the lines, and no O&P row prints (O&P is spread into the lines, Joe 2026-12-14)',
+    r1.map((r) => r.code).join(',') === ',,TAX,ADJ', r1.map((r) => r.code).join(','));
 
   // Agreement with the invoice (#2200): same adjustment cents, same label,
   // and lines + tax == the invoice's total, for every fixture.

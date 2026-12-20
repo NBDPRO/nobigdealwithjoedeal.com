@@ -56,6 +56,7 @@ const L = require('./agent-mcp-logic');
 const P = require('./pixel-draft-logic');
 const EstimateFollow = require('./estimate-follow-templates');
 const FollowUp = require('./follow-up-templates');
+const NearJobs = require('./near-job-templates');
 const ApptReminder = require('./appt-reminder-templates');
 const SW = require('./schedule-window');
 const OptOut = require('./sms-optout');
@@ -139,6 +140,15 @@ async function fileLeadTextDraft(request) {
     }
   }
 
+  // The Near my jobs wording (nj_*) is dark behind its own flag, nearJobsList, checked the same way.
+  if (NearJobs.TEMPLATE_KEYS.indexOf(template) !== -1) {
+    const njFlagDocId = c.uid;
+    const [njDefault, njMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + njFlagDocId)]);
+    if (!Object.assign({}, njDefault || {}, njMine || {}).nearJobsList) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
+      return notAllowed('feature_off');
+    }
+  }
   // The appointment reminders (ar_*) are dark behind their own flag, apptReminders, checked the same way.
   const isApptReminder = ApptReminder.TEMPLATE_KEYS.indexOf(template) !== -1;
   if (isApptReminder) {

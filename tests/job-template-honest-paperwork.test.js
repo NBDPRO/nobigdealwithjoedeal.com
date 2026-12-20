@@ -638,7 +638,9 @@ function throughPreflight(env, type, est) {
     input({ jtAction: 'set-repair-warranty' }, { checked: true, type: 'checkbox' });
     ok('ticking the box re-renders it checked', /set-repair-warranty" checked>/.test((click('back-to-preconfirm'), body())));
     click('go-preview');
-    ok('repair preview after ticking: prints the 1-year warranty', /jt-prop-warranty[\s\S]*1-year workmanship warranty\./.test(body()));
+    // The paper names no warranty length (Joe 2026-12-14): the line prints, without the years.
+    ok('repair preview after ticking: prints the warranty line, with no years',
+      /jt-prop-warranty"><b>Workmanship warranty:<\/b> Included\./.test(body()) && !/\d+-year|\byears?\b/i.test((body().match(/jt-prop-warranty[^<]*<b>[^<]*<\/b>[^<]*/) || [''])[0]));
     click('create-estimate');
     await new Promise((r) => setTimeout(r, 30));
     const last = saved[saved.length - 1];
@@ -657,8 +659,8 @@ function throughPreflight(env, type, est) {
 
     start('jt_gi_k5_seamless_full');
     click('go-preview');
-    ok('gutter preview: the 5-year warranty line and no tier line',
-      /jt-prop-warranty[\s\S]*5-year workmanship warranty\./.test(body()) && !/ tier</.test(body()));
+    ok('gutter preview: the warranty line with no years, and no tier line',
+      /jt-prop-warranty"><b>Workmanship warranty:<\/b> Included\./.test(body()) && !/5-year/.test(body()) && !/ tier</.test(body()));
   }
 
   // ══════════════════════════════════════════════════════════════════
