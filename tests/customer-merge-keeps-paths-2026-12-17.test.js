@@ -46,6 +46,12 @@
  * uploaded (docs/<repB>/<dup>_*.pdf), certifying a paper copy rep B uploaded, and the "viewed" alert of a review, signing or portal link the merge moved now work, only
  * while the folder's uid / the link's company is somebody in the kept customer's company, and fail closed for everything else (both delete orders, a two-hop chain).
  *
+ * Joe (2026-12-20, real signing links): 27 the rows are minted by the real code (createSignRequest, createEstimateReviewLink, createEsignEnvelope / saveEsignFields /
+ * sendEsignEnvelope, writePortalToken), so a signing link carries only ownerUid + mintedBy and a legacy portal link or envelope carries companyId null. The merge moves
+ * a row that names no company and no user only when its leadId is the duplicate AND its ownerUid is proven in the duplicate's company (the lead's owner, the company id,
+ * or a users record of that company); another company's rows, a ghost owner, a self-claimed stamp and a freed-and-recreated lead id stay put; an unreadable users
+ * record stops the merge before any write. (seedLead and 15b now write the signing link the way the real mint does; they used to stamp a companyId and hid this.)
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -240,7 +246,8 @@ function seedLead(leadId, tag, repUid) {
   put(`leads/${leadId}/documents/doc-${t}`, { typeName: 'Contract', type: 'estimate', htmlPath: hp });
   put(`leads/${leadId}/documents/inv-${t}`, { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
   put(`report_share_tokens/REVIEW${t}TOKEN1`, { kind: 'lead_document', purpose: 'estimate_review', leadId, ownerUid: U, companyId: OWNER, documentId: 'inv-' + t, storagePath: pp, filename: 'Invoice.pdf', status: 'active' });
-  put(`doc_sign_tokens/SIGN${t}TOKEN12345`, { leadId, ownerUid: U, companyId: OWNER, docId: 'doc-' + t, htmlPath: hp, status: 'pending', docType: 'estimate', consentAsked: false });
+  // As the real mint writes it (remote-signing.js createSignRequest): an owner and the minter, NO companyId or userId (a companyId here hid the merge's gap, see 27).
+  put(`doc_sign_tokens/SIGN${t}TOKEN12345`, { leadId, ownerUid: U, mintedBy: U, docId: 'doc-' + t, htmlPath: hp, status: 'pending', docType: 'estimate', consentAsked: false });
   put(`esign_envelopes/ENV${t}0001`, { leadId, ownerUid: U, companyId: OWNER, status: 'sent', sourcePath: sp, title: 'Agreement',
     signers: [{ id: 's1', name: 'Pat Doe', email: 'pat@example.test', status: 'pending', order: 1 }], fields: [], audit: [] });
   put(`esign_tokens/ESIGN${t}TOKEN1234`, { envelopeId: `ENV${t}0001`, signerId: 's1', status: 'pending', ownerUid: U });
@@ -868,9 +875,9 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   const signHp = htmlPathFor(OWNER, 'dupL', 'doc-S');
   putFile(signHp, SIGN_ORIGINAL);
   put('leads/dupL/documents/doc-S', { typeName: 'Contract', type: 'estimate', status: 'sent', htmlPath: signHp });
-  put('doc_sign_tokens/SIGNSUBTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-S', htmlPath: signHp, status: 'pending', docType: 'estimate', consentAsked: false, signerName: 'Pat Doe' });
+  put('doc_sign_tokens/SIGNSUBTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, mintedBy: OWNER, docId: 'doc-S', htmlPath: signHp, status: 'pending', docType: 'estimate', consentAsked: false, signerName: 'Pat Doe' });
   seedLead('thirdL', 'T');
-  put('doc_sign_tokens/SIGNSUBBADTOKEN1', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER, docId: 'doc-S', htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), status: 'pending', docType: 'estimate', consentAsked: false });
+  put('doc_sign_tokens/SIGNSUBBADTOKEN1', { leadId: 'dupL', ownerUid: OWNER, mintedBy: OWNER, docId: 'doc-S', htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), status: 'pending', docType: 'estimate', consentAsked: false });
   await merge('keepL', 'dupL');
   ok('the signing link was re-pointed to the kept customer and stamped', store.get('doc_sign_tokens/SIGNSUBTOKEN1234').leadId === 'keepL' && store.get('doc_sign_tokens/SIGNSUBTOKEN1234').pathLeadId === 'dupL');
   // The same link, but aimed at a third customer's file: the stamp names dupL and the file is not dupL's.
@@ -1670,6 +1677,236 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   await removeFromTrash('cL');
   r = await reviewLink('REVIEWATOKEN1');
   ok('keeper removed from Trash: no alert is raised for a customer that is gone', notes('cL').length === 1 && notes('bL').length === 0 && notes('aL').length === 0, JSON.stringify({ r, c: notes('cL').length }));
+
+  {
+  // ══════════════════════════════════════════════════════════════════════════
+  console.log('\n27. rows exactly as the REAL mint code writes them (Joe, 2026-12-20): a signing link names no company and still moves with its customer');
+  // seedLead above writes a companyId on every row, which hid a gap: the real signing-link mint (remote-signing.js createSignRequest)
+  // writes ownerUid and mintedBy and NO companyId or userId, and the portal link and the e-sign envelope of a customer with no companyId
+  // (an older solo account) write companyId: null. The merge's tenant filter skipped those rows, so the link stayed on the trashed
+  // duplicate and died ("Invalid link") when the duplicate left Trash. Every row below is made by the real handler (signing link, review
+  // link, e-sign envelope) or the real writer (portal link, portal-token-mint.js), not by a fixture.
+  const PM = require(path.join(FN, 'portal-token-mint.js'));
+  const asUser = (uid, claims) => ({ uid, token: claims || {} });
+  const ADMIN = asUser(OWNER, { role: 'company_admin', companyId: OWNER });
+  const LEAD_FIELDS = { firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' };
+  const rowAt = (coll, id) => store.get(coll + '/' + id);
+  const isMoved = (row, keepId, dupId) => !!row && row.leadId === keepId && row.mergedFromLeadId === dupId;
+  const hasCompany = (row) => (typeof row.companyId === 'string' && row.companyId !== '') || (typeof row.userId === 'string' && row.userId !== '');
+  /** A customer's own files and links, made by the real code as `a` (the lead's owner). → the token ids and the files. */
+  async function mintReal(leadId, tag, a) {
+    const U = a.uid;
+    const hp = htmlPathFor(U, leadId, 'doc-' + tag);
+    const pp = `documents/${U}/${leadId}/inv-${tag}.pdf`;
+    const envId = 'ENV' + tag + '9001';
+    const sp = `esign/${U}/${leadId}/${envId}/source.pdf`;
+    putFile(hp, HTML(leadId, 'doc-' + tag)); putFile(pp, PDF, 'application/pdf'); putFile(sp, realPdf, 'application/pdf');
+    put(`leads/${leadId}/documents/doc-${tag}`, { typeName: 'Contract', type: 'estimate', htmlPath: hp });
+    put(`leads/${leadId}/documents/inv-${tag}`, { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
+    const sign = await callable(RS.createSignRequest, { auth: a, data: { leadId, docId: 'doc-' + tag, signerEmail: 'pat@example.test' }, rawRequest: {} });
+    const review = await sendForReview(leadId, 'inv-' + tag, a);
+    const portal = await PM.writePortalToken(db, leadId, store.get('leads/' + leadId), U, 30);
+    delete store.get('portal_tokens/' + portal.token).expiresAt;   // the in-memory store cannot hold a Timestamp (every other field is the real writer's)
+    const made = await callable(ES.createEsignEnvelope, { auth: a, data: { leadId, envelopeId: envId, sourcePath: sp, title: 'Agreement', cancelFormsIncluded: true }, rawRequest: {} });
+    const laid = await callable(ES.saveEsignFields, { auth: a, data: { envelopeId: envId, signers: [{ name: 'Pat Doe', email: 'pat@example.test' }],
+      fields: [{ id: 'sig', type: 'signature', page: 0, x: 72, y: 100, w: 200, h: 50, required: true, label: '', role: 'signer' }] }, rawRequest: {} });
+    const sent = await callable(ES.sendEsignEnvelope, { auth: a, data: { envelopeId: envId, sendEmail: false }, rawRequest: {} });
+    const errs = [['sign', sign], ['review', review], ['create', made], ['fields', laid], ['send', sent]].filter(([, x]) => x.e).map(([n, x]) => n + ': ' + x.e.message);
+    return { hp, pp, sp, envId, errs, sign: sign.v && sign.v.token, review: review.v && review.v.token, portal: portal.token, esignTok: sent.v && sent.v.token };
+  }
+  /** What the homeowner, the signer and the rep can still do with those five things. */
+  async function opens(m, ownerAuth) {
+    const out = {};
+    let q = await homeownerSigns(m.sign); out.signingLink = q.code === 200 && q.hasHtml;
+    q = await signerOpens(m.esignTok); out.signer = q.code === 200 && q.hasPdf;
+    q = await reviewLink(m.review); out.reviewLink = q.code === 200 && q.isPdf;
+    q = await portalView(m.portal); out.portal = q.ok;
+    q = await callable(ES.getEsignEnvelopeForOwner, { auth: ownerAuth, data: { envelopeId: m.envId }, rawRequest: {} }); out.ownerEnvelope = !q.e && !!q.v.pdf;
+    return out;
+  }
+  const allOpen = (o) => Object.keys(o).every((k) => o[k] === true);
+  const teamWorld = async () => {          // rep B's customer (a team company) goes into the owner's customer
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD_FIELDS));
+    return mintReal('dupL', 'D', asUser(REPB));
+  };
+  const soloWorld = async () => {          // an older solo account: neither customer has a companyId
+    reset();
+    put('leads/dupL', Object.assign({ userId: OWNER }, LEAD_FIELDS));
+    put('leads/keepL', Object.assign({ userId: OWNER }, LEAD_FIELDS));
+    return mintReal('dupL', 'D', asUser(OWNER));
+  };
+
+  // 27a. the pure rule: which rows need an owner proof at all
+  const ML = require(path.join(FN, 'customer-merge-logic.js'));
+  ok('a row naming neither a company nor a user is judged by its owner', ML.ownerOnlyUid({ ownerUid: 'u1' }) === 'u1' && ML.ownerOnlyUid({ ownerUid: 'u1', companyId: null }) === 'u1' && ML.ownerOnlyUid({ ownerUid: 'u1', companyId: '', userId: '' }) === 'u1');
+  ok('a row that names a company or a user is judged by that, never by its owner', ML.ownerOnlyUid({ ownerUid: 'u1', companyId: 'co' }) === '' && ML.ownerOnlyUid({ ownerUid: 'u1', userId: 'u2' }) === '');
+  ok('no owner, a non-string owner or no row: no proof to make', ML.ownerOnlyUid({}) === '' && ML.ownerOnlyUid({ ownerUid: 7 }) === '' && ML.ownerOnlyUid({ ownerUid: '' }) === '' && ML.ownerOnlyUid(null) === '');
+
+  // 27b. a team company: rep B's customer is merged into the owner's. The real signing link names no company.
+  let m = await teamWorld();
+  ok('every real mint worked (signing link, review link, portal link, e-sign envelope)', !m.errs.length && !!m.sign && !!m.review && !!m.portal && !!m.esignTok, JSON.stringify(m.errs));
+  ok('premise: the real signing-link mint writes an owner and NO company or user', rowAt('doc_sign_tokens', m.sign).ownerUid === REPB && !hasCompany(rowAt('doc_sign_tokens', m.sign)), JSON.stringify(rowAt('doc_sign_tokens', m.sign)));
+  ok('premise: the review link, portal link and envelope of a customer with a company carry that company', rowAt('report_share_tokens', m.review).companyId === OWNER && rowAt('portal_tokens', m.portal).companyId === OWNER && rowAt('esign_envelopes', m.envId).companyId === OWNER);
+  r = await opens(m, ADMIN);
+  ok('baseline: before the merge all five open', allOpen(r), JSON.stringify(r));
+  const dryReal = await merge('keepL', 'dupL', true);
+  ok('the preview counts the signing link (and the other three) and writes nothing', dryReal.repointed.doc_sign_tokens === 1 && dryReal.repointed.report_share_tokens === 1 && dryReal.repointed.portal_tokens === 1 && dryReal.repointed.esign_envelopes === 1 && rowAt('doc_sign_tokens', m.sign).leadId === 'dupL' && !store.get('leads/dupL').deleted, JSON.stringify(dryReal.repointed));
+  await merge('keepL', 'dupL');
+  const sg = rowAt('doc_sign_tokens', m.sign);
+  ok('the merge moved the signing link to the kept customer and stamped it', isMoved(sg, 'keepL', 'dupL') && sg.pathLeadId === 'dupL', JSON.stringify(sg));
+  ok('...and left its owner (rep B, whose uid the files sit under) alone', sg.ownerUid === REPB && sg.mintedBy === REPB && sg.htmlPath === m.hp);
+  ok('the review link, portal link and envelope moved too', isMoved(rowAt('report_share_tokens', m.review), 'keepL', 'dupL') && isMoved(rowAt('portal_tokens', m.portal), 'keepL', 'dupL') && isMoved(rowAt('esign_envelopes', m.envId), 'keepL', 'dupL'));
+  let n0 = notes('keepL').length;
+  const toRepB = () => [...store.values()].filter((v) => v.type === 'estimate_viewed' && v.userId === REPB).length;
+  const repBBefore = toRepB();   // the opens before the merge were rightly his: the customer was his then
+  r = await homeownerSigns(m.sign);
+  ok('the homeowner opens the signing link on the kept customer, and the kept customer\'s owner is told', r.code === 200 && r.hasHtml && notes('keepL').length === n0 + 1 && notes('keepL')[n0].userId === OWNER && notes('keepL')[n0].source === 'remote_sign', JSON.stringify({ r, n: notes('keepL').length - n0 }));
+  ok('...and rep B is not told (the customer is no longer his)', toRepB() === repBBefore, String(toRepB() - repBBefore));
+  r = await opens(m, ADMIN);
+  ok('after the merge all five still open on the kept customer', allOpen(r), JSON.stringify(r));
+  await removeFromTrash('dupL');
+  ok('the duplicate leaves Trash: the signing link is NOT swept with it', !!rowAt('doc_sign_tokens', m.sign) && rowAt('doc_sign_tokens', m.sign).leadId === 'keepL');
+  r = await opens(m, ADMIN);
+  ok('...and all five still open (the link that used to answer "Invalid link")', allOpen(r), JSON.stringify(r));
+  // the same two sides of a delete, the other way round: the kept customer leaves Trash first
+  m = await teamWorld();
+  await merge('keepL', 'dupL');
+  await removeFromTrash('keepL');
+  r = await homeownerSigns(m.sign);
+  ok('kept customer removed first: the signing link goes with its customer (nothing outlives it), not left on the trashed duplicate', r.code === 404 && !rowAt('doc_sign_tokens', m.sign), JSON.stringify(r));
+  await removeFromTrash('dupL');
+  ok('...then the duplicate: its files are reaped like a plain delete', !objects.has(m.hp) && !objects.has(m.pp) && !store.has('doc_sign_tokens/' + m.sign));
+
+  // 27c. a solo account with no companyId: the portal link and the envelope carry companyId null
+  m = await soloWorld();
+  ok('every real mint worked for a customer with no companyId', !m.errs.length && !!m.sign && !!m.portal && !!m.esignTok, JSON.stringify(m.errs));
+  ok('premise: the portal link and the envelope of such a customer carry companyId null', rowAt('portal_tokens', m.portal).companyId === null && rowAt('esign_envelopes', m.envId).companyId === null && !hasCompany(rowAt('doc_sign_tokens', m.sign)));
+  put('customerAuditEvents/AUDIT00000001', { leadId: 'dupL', ownerUid: OWNER, tokenId: m.portal, type: 'portal_open', resourceId: null, resourceVerified: false, ip: '203.0.113.9', userAgent: 'test-agent', createdAt: 'TS' });
+  r = await opens(m, auth);
+  ok('baseline: all five open', allOpen(r), JSON.stringify(r));
+  await merge('keepL', 'dupL');
+  ok('the signing link, portal link and envelope all moved', isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL') && isMoved(rowAt('portal_tokens', m.portal), 'keepL', 'dupL') && isMoved(rowAt('esign_envelopes', m.envId), 'keepL', 'dupL')
+    && rowAt('doc_sign_tokens', m.sign).pathLeadId === 'dupL' && rowAt('esign_envelopes', m.envId).pathLeadId === 'dupL');
+  ok('the portal visit log row (it carries only an owner, like the signing link) moved too', isMoved(rowAt('customerAuditEvents', 'AUDIT00000001'), 'keepL', 'dupL'));
+  ok('no company was written onto a row that had none (a portal link\'s tenant is read from the lead)', rowAt('portal_tokens', m.portal).companyId === null && !hasCompany(rowAt('doc_sign_tokens', m.sign)));
+  r = await opens(m, auth);
+  ok('all five open on the kept customer', allOpen(r), JSON.stringify(r));
+  await removeFromTrash('dupL');
+  r = await opens(m, auth);
+  ok('the duplicate leaves Trash: all five still open', allOpen(r) && !!rowAt('doc_sign_tokens', m.sign) && !!rowAt('portal_tokens', m.portal), JSON.stringify(r));
+  m = await soloWorld();
+  await merge('keepL', 'dupL');
+  await removeFromTrash('keepL');
+  await removeFromTrash('dupL');
+  ok('both removed (kept customer first): the links went with their customer and the duplicate\'s files are reaped', !store.has('doc_sign_tokens/' + m.sign) && !store.has('portal_tokens/' + m.portal) && !objects.has(m.hp) && !objects.has(m.pp));
+
+  // 27d. a chain: rep B's customer into the owner's, that one into a third. The proof is made at each hop.
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD_FIELDS));
+  m = await mintReal('aL', 'A', asUser(REPB));
+  await merge('bL', 'aL'); await merge('cL', 'bL');
+  ok('A -> B -> C: the signing link ends on C with the first customer\'s stamp', isMoved(rowAt('doc_sign_tokens', m.sign), 'cL', 'bL') && rowAt('doc_sign_tokens', m.sign).pathLeadId === 'aL', JSON.stringify(rowAt('doc_sign_tokens', m.sign)));
+  ok('...and so do the portal link and the envelope', rowAt('portal_tokens', m.portal).leadId === 'cL' && rowAt('esign_envelopes', m.envId).leadId === 'cL' && rowAt('esign_envelopes', m.envId).pathLeadId === 'aL');
+  r = await opens(m, ADMIN);
+  ok('all five open on C', allOpen(r), JSON.stringify(r));
+  n0 = notes('cL').length;
+  await homeownerSigns(m.sign);
+  ok('...and C\'s owner is told when the signing link is opened', notes('cL').length === n0 + 1 && notes('cL')[n0].userId === OWNER, JSON.stringify(notes('cL').map((x) => [x.source, x.userId])));
+  await removeFromTrash('aL'); await removeFromTrash('bL');
+  r = await opens(m, ADMIN);
+  ok('A and B removed from Trash while C lives: all five still open', allOpen(r), JSON.stringify(r));
+
+  // 27e. what must NOT move: a row of another company, a claim nothing backs, a lead id freed and created again
+  m = await teamWorld();
+  const realSign = rowAt('doc_sign_tokens', m.sign), realPortal = rowAt('portal_tokens', m.portal), realEnv = rowAt('esign_envelopes', m.envId);
+  put('users/outsiderUid4', { companyId: OTHER });
+  put('users/soloUid6', {});
+  const clone = (coll, id, base, patch) => put(coll + '/' + id, Object.assign({}, base, patch));
+  const rowsThatStay = [
+    ['doc_sign_tokens', 'ALIENOWNER000001', realSign, { ownerUid: OTHER }],                                  // another company's owner, no users record
+    ['doc_sign_tokens', 'ALIENUSERDOC0001', realSign, { ownerUid: 'outsiderUid4' }],                         // a uid whose users record says ANOTHER company
+    ['doc_sign_tokens', 'GHOSTNOUSER00001', realSign, { ownerUid: 'ghostUid5' }],                            // a uid nobody knows
+    ['doc_sign_tokens', 'CLAIMLESSUSER001', realSign, { ownerUid: 'soloUid6' }],                             // a users record with no company
+    ['doc_sign_tokens', 'NAMESOTHERCO0001', realSign, { ownerUid: REPB, companyId: OTHER }],                 // a company stamp decides, whoever the owner is
+    ['doc_sign_tokens', 'NAMESOTHERUSER01', realSign, { ownerUid: REPB, userId: OTHER }],                    // so does a user stamp
+    ['doc_sign_tokens', 'SELFCLAIMED00001', realSign, { ownerUid: 'ghostUid5', mergedFromLeadId: 'dupL', pathLeadId: 'dupL' }], // a stamp in the row is not a proof
+    ['doc_sign_tokens', 'NOOWNER000000001', realSign, { ownerUid: '' }],
+    ['portal_tokens', 'ALIENPORTAL00001', realPortal, { ownerUid: OTHER, companyId: null }],
+    ['portal_tokens', 'GHOSTPORTAL00001', realPortal, { ownerUid: 'ghostUid5', companyId: null }],
+    ['esign_envelopes', 'ALIENENV00000001', realEnv, { ownerUid: OTHER, companyId: null }],
+    ['esign_envelopes', 'GHOSTENV00000001', realEnv, { ownerUid: 'ghostUid5', companyId: null }],
+  ];
+  rowsThatStay.forEach(([coll, id, base, patch]) => clone(coll, id, base, patch));
+  put('customerAuditEvents/AUDITALIEN001', { leadId: 'dupL', ownerUid: OTHER, type: 'portal_open', createdAt: 'TS' });
+  const snapshots = {};
+  rowsThatStay.forEach(([coll, id]) => { snapshots[coll + '/' + id] = JSON.stringify(rowAt(coll, id)); });
+  snapshots['customerAuditEvents/AUDITALIEN001'] = JSON.stringify(rowAt('customerAuditEvents', 'AUDITALIEN001'));
+  await merge('keepL', 'dupL');
+  ok('control: the real rows of the same customer moved in that same merge', isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL') && isMoved(rowAt('portal_tokens', m.portal), 'keepL', 'dupL') && isMoved(rowAt('esign_envelopes', m.envId), 'keepL', 'dupL'));
+  rowsThatStay.forEach(([coll, id]) => ok('stays put, untouched: ' + coll + '/' + id + ' (' + JSON.stringify(rowAt(coll, id) && { ownerUid: rowAt(coll, id).ownerUid, companyId: rowAt(coll, id).companyId, userId: rowAt(coll, id).userId }) + ')', JSON.stringify(rowAt(coll, id)) === snapshots[coll + '/' + id] && rowAt(coll, id).leadId === 'dupL'));
+  ok('stays put, untouched: another company\'s portal visit log row', JSON.stringify(rowAt('customerAuditEvents', 'AUDITALIEN001')) === snapshots['customerAuditEvents/AUDITALIEN001']);
+
+  // a lead id another company used before: its rows (an envelope always outlives its lead) name the id this company now holds
+  reset();
+  put('leads/dupL', Object.assign({ userId: OTHER }, LEAD_FIELDS));   // another company's solo customer
+  const old = await mintReal('dupL', 'X', asUser(OTHER));
+  ok('premise: the other company\'s links were made by the real code', !old.errs.length, JSON.stringify(old.errs));
+  store.delete('leads/dupL');
+  [...store.keys()].filter((k) => k.startsWith('leads/dupL/')).forEach((k) => store.delete(k));   // a lead delete sweeps its subcollections; its envelopes and any link the clean-up missed stay
+  put('leads/dupL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD_FIELDS));              // this company creates the id again
+  const fresh = await mintReal('dupL', 'N', asUser(OWNER));
+  ok('premise: this company\'s own links on the re-created id were made by the real code', !fresh.errs.length, JSON.stringify(fresh.errs));
+  const oldRows = [['doc_sign_tokens', old.sign], ['portal_tokens', old.portal], ['esign_envelopes', old.envId], ['report_share_tokens', old.review]];
+  const oldBefore = oldRows.map(([c, id]) => JSON.stringify(rowAt(c, id)));
+  await merge('keepL', 'dupL');
+  ok('this company\'s own links on the re-created id moved', isMoved(rowAt('doc_sign_tokens', fresh.sign), 'keepL', 'dupL') && isMoved(rowAt('portal_tokens', fresh.portal), 'keepL', 'dupL') && isMoved(rowAt('esign_envelopes', fresh.envId), 'keepL', 'dupL'));
+  ok('the OTHER company\'s signing link, portal link, envelope and review link still name the old id, untouched (a bare lead id match would have moved three of them)', oldRows.every(([c, id], i) => JSON.stringify(rowAt(c, id)) === oldBefore[i] && rowAt(c, id).leadId === 'dupL'), JSON.stringify(oldRows.map(([c, id]) => rowAt(c, id).leadId)));
+
+  // 27f. who proves a row: the lead's owner, the company id itself, or a user whose own record is in the company
+  m = await teamWorld();
+  put('users/mgrUid5', { companyId: OWNER });
+  clone('doc_sign_tokens', 'COMPANYOWNER0001', rowAt('doc_sign_tokens', m.sign), { ownerUid: OWNER });
+  clone('doc_sign_tokens', 'MANAGERLINK00001', rowAt('doc_sign_tokens', m.sign), { ownerUid: 'mgrUid5' });
+  await merge('keepL', 'dupL');
+  ok('a link made under the company owner\'s own uid moves (the uid IS the company id)', isMoved(rowAt('doc_sign_tokens', 'COMPANYOWNER0001'), 'keepL', 'dupL') && rowAt('doc_sign_tokens', 'COMPANYOWNER0001').pathLeadId === 'dupL');
+  ok('a link made by a user whose own record is in the company moves', isMoved(rowAt('doc_sign_tokens', 'MANAGERLINK00001'), 'keepL', 'dupL'));
+  // the customer was reassigned to the owner after rep B made the link: rep B is no longer the lead's userId
+  m = await teamWorld();
+  store.get('leads/dupL').userId = OWNER;
+  await merge('keepL', 'dupL');
+  ok('a link of a rep still in the company moves even when the customer has been reassigned since', isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL'));
+  m = await teamWorld();
+  store.get('leads/dupL').userId = OWNER;
+  store.delete('users/' + REPB);                                       // rep B has left the company
+  const sumLeft = await merge('keepL', 'dupL');
+  ok('a link of a rep who has LEFT the company, on a customer reassigned since, cannot be proven: it stays (fails closed)', rowAt('doc_sign_tokens', m.sign).leadId === 'dupL' && !('pathLeadId' in rowAt('doc_sign_tokens', m.sign)) && !sumLeft.repointed.doc_sign_tokens, JSON.stringify(sumLeft.repointed));
+  ok('...while the rows that DO carry the company moved in that same merge', rowAt('portal_tokens', m.portal).leadId === 'keepL' && rowAt('esign_envelopes', m.envId).leadId === 'keepL' && rowAt('report_share_tokens', m.review).leadId === 'keepL');
+
+  // 27g. an unreadable users record stops the merge before anything is written: the row is never skipped silently
+  m = await teamWorld();
+  store.get('leads/dupL').userId = OWNER;                              // proving rep B's link takes a users read
+  const before27 = JSON.stringify([...store.entries()].filter(([k]) => !k.startsWith('users/')));
+  failUserRead = true;
+  let refusedRead = null;
+  try { await merge('keepL', 'dupL'); } catch (e) { refusedRead = e; }
+  let refusedDry = null;
+  try { await merge('keepL', 'dupL', true); } catch (e) { refusedDry = e; }
+  failUserRead = false;
+  ok('a users record that cannot be read stops the merge with a retryable error, and the preview too', !!refusedRead && refusedRead.code === 'unavailable' && !!refusedDry && refusedDry.code === 'unavailable', JSON.stringify([refusedRead && refusedRead.code, refusedDry && refusedDry.code]));
+  ok('...nothing was written: no trail row, the duplicate is still live, no row moved', JSON.stringify([...store.entries()].filter(([k]) => !k.startsWith('users/'))) === before27 && ![...store.keys()].some((k) => k.startsWith('customer_merges/')));
+  await merge('keepL', 'dupL');
+  ok('...and once it can be read again, the same merge moves the link', isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL'));
+  // a stamped row never needs the users read, so a failing read does not stop a merge with no unstamped rows
+  m = await teamWorld();
+  failUserRead = true;
+  let okAnyway = null;
+  try { await merge('keepL', 'dupL'); okAnyway = true; } catch (e) { okAnyway = e.message; }
+  failUserRead = false;
+  ok('rep B\'s own link needs no users read (its owner IS the customer\'s owner): the merge goes through', okAnyway === true && isMoved(rowAt('doc_sign_tokens', m.sign), 'keepL', 'dupL'), String(okAnyway));
+  }
 
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

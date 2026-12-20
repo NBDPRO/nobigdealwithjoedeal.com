@@ -128,8 +128,24 @@ function docInTenant(doc, companyId) {
   return false;
 }
 
+/**
+ * The uid that has to vouch for a top-level doc that names neither a company nor a user, or ''
+ * when docInTenant already decides it. A signing link (doc_sign_tokens) is minted with only
+ * ownerUid and mintedBy; a portal link, e-sign envelope or portal visit log row of a customer
+ * with no companyId carries companyId null and an ownerUid. docInTenant said no to all of them,
+ * so the merge left them on the trashed duplicate and they died when it left Trash. The merge
+ * proves such a row's owner against the duplicate's company (customer-merge.js); this only
+ * says which rows need that proof, so a row that names ANOTHER company or user is never rescued by it.
+ */
+function ownerOnlyUid(doc) {
+  if (!doc) return '';
+  if (typeof doc.companyId === 'string' && doc.companyId) return '';
+  if (typeof doc.userId === 'string' && doc.userId) return '';
+  return typeof doc.ownerUid === 'string' ? doc.ownerUid : '';
+}
+
 module.exports = {
   FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS,
   PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
-  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant,
+  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid,
 };

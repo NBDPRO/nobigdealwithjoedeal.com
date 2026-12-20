@@ -20,8 +20,9 @@
  */
 'use strict';
 
-const { onCall } = require('firebase-functions/v2/https');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const M = require('./customer-merge-logic');
+const PO = require('./path-owner');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const READ_CAP = 500;          // docs read per collection (a customer never has more)
@@ -30,6 +31,24 @@ const BATCH_MAX = 400;         // writes per batch (Firestore's cap is 500)
 async function readCompany(db, companyId) {
   const snap = await db.collection('companies').doc(companyId).get();
   return snap.exists ? (snap.data() || {}) : null;
+}
+
+/**
+ * A row that names neither a company nor a user (a signing link, a portal link or e-sign envelope of a customer with no
+ * companyId) is the duplicate's own when its leadId is the duplicate (the query) AND its ownerUid is somebody in the
+ * duplicate's company, by the proof the file-path readers use for the uid in a stored path (path-owner.js
+ * uidProvenInTenant: the lead's owner, the company id, or a users record whose companyId is the lead's). Never a bare
+ * leadId match: a lead id freed and created again by another company still has the old company's rows naming it.
+ * No owner, or one the proof does not name: the row stays where it is. A users record that cannot be read stops the
+ * merge (nothing is written yet): skipping the row would let the merge report success and leave a link to die.
+ */
+async function ownerInDupCompany(db, uid, dup, cache) {
+  if (!uid) return false;
+  if (!cache.has(uid)) {
+    try { cache.set(uid, await PO.uidProvenInTenant(db, uid, dup)); }
+    catch (e) { throw new HttpsError('unavailable', 'Could not check who made one of this customer\'s links just now. Nothing was merged. Try again in a moment.'); }
+  }
+  return cache.get(uid);
 }
 
 /** Everything the merge would touch, read once, no writes. */
@@ -57,9 +76,14 @@ async function loadPlan(db, keep, dup, companyId) {
   }
 
   const repoint = {};
+  const ownerProofs = new Map();   // uid -> is it somebody in the duplicate's company (one users read per uid)
   for (const name of M.REPOINT_COLLECTIONS) {
     const snap = await db.collection(name).where('leadId', '==', dup.id).limit(READ_CAP).get();
-    const docs = snap.docs.filter((d) => M.docInTenant(d.data(), companyId));
+    const docs = [];
+    for (const d of snap.docs) {
+      const row = d.data();
+      if (M.docInTenant(row, companyId) || await ownerInDupCompany(db, M.ownerOnlyUid(row), dup, ownerProofs)) docs.push(d);
+    }
     if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
 

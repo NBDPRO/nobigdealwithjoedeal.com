@@ -169,12 +169,22 @@ async function ownerForClientRow(db, row, leadId, lead, path, check) {
 async function pathUidInTenant(db, uid, lead, callerUid) {
   if (typeof uid !== 'string' || !uid || uid.indexOf('/') !== -1 || !lead) return false;
   if (typeof callerUid === 'string' && callerUid === uid) return true;
+  try { return await uidProvenInTenant(db, uid, lead); } catch (_) { return false; }
+}
+
+/**
+ * The test pathUidInTenant runs (the lead's owner, its company id, or a users/{uid} whose own
+ * companyId is the lead's), without the caller exemption and without turning a failed
+ * users/{uid} read into a "no": that read's error is thrown. For a caller that must tell
+ * "provably not this company's" from "could not check" (the customer merge, which refuses to
+ * run on a guess either way).
+ */
+async function uidProvenInTenant(db, uid, lead) {
+  if (typeof uid !== 'string' || !uid || uid.indexOf('/') !== -1 || !lead) return false;
   if (uidInLeadTenant(uid, lead, null)) return true;
   if (typeof lead.companyId !== 'string' || !lead.companyId) return false;
-  try {
-    const u = await db.doc('users/' + uid).get();
-    return uidInLeadTenant(uid, lead, u.exists ? (u.data() || {}) : null);
-  } catch (_) { return false; }
+  const u = await db.doc('users/' + uid).get();
+  return uidInLeadTenant(uid, lead, u.exists ? (u.data() || {}) : null);
 }
 
 /**
@@ -319,5 +329,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, tokenOwnerMatchesLead, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, mergedAwayState, keeperHeldState, removedMergedDups,
 };
