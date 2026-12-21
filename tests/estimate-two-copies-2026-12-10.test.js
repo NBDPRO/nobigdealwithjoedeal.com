@@ -436,10 +436,14 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const item = await click(app, 'insurance-scope');
     const est = item.estimate, doc = item.screen;
     const row = doc ? doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Material Delivery/.test(flat(tds[1].text))) : null;
+    // The jt_fr_* roofs are priced on the per-square tier rates (Joe 2026-12-19): one package row carries the price
+    // and the delivery line is included in it, printed "Included".
+    const pkgRoof = /^jt_fr_/.test(id);
     ok(label + ': reopened from its saved rows, priced by line, with the delivery line on it (gate)', saved.builder === 'template' && est.priceMode === 'line-item' && est.total > 5000
-      && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - 125) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
+      && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - (pkgRoof ? 0 : 125)) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
     ok(label + ': the money adds up to the total', footing(doc, est) === '', footing(doc, est));
-    ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+    if (pkgRoof) ok(label + ': the delivery row prints "Included" in the package', !!row && flat(row[3].text) === '—' && flat(row[5].text) === 'Included', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+    else ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
   }
 
   // ════════════════════════════════════════════════════════════════════
