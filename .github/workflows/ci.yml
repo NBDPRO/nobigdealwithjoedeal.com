@@ -2052,3 +2052,14 @@ jobs:
             tests/e2e/visual-regression.spec.js-snapshots/
             tests/test-results/
           retention-days: 14
+      # TEMPORARY (#3607 only, removed in the next commit): print the
+      # landing screenshots from this run so the session that cannot
+      # download artifacts can commit them as the re-blessed baselines.
+      - name: TEMP print landing actuals for re-bless
+        if: failure()
+        run: |
+          for f in $(find tests/test-results -path '*-chromium/*' -name 'landing--*-actual.png' | sort); do
+            echo "BEGIN-PNG $(basename "$f") $(sha256sum < "$f" | cut -c1-64)"
+            base64 -w 1000 "$f"
+            echo "END-PNG"
+          done
