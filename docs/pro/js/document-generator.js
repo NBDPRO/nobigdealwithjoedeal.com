@@ -1224,6 +1224,15 @@ window.NBDDocGen = {
           if (typeof showToast === 'function') {
             if (attemptedPersist && !attachedToLead) {
               showToast('\u26a0 Document generated but NOT saved to the customer \u2014 Print or Download PDF to keep a copy, then try again', 'error');
+            } else if (!attachedToLead) {
+              // No customer was known (Grok QA 2026-12-20): the green "generated"
+              // toast read as saved. Nothing was filed, so say that.
+              showToast('\u26a0 Not saved to a customer: open this document from the customer, or Print or Download PDF to keep a copy', 'error');
+            } else if (type === 'invoice') {
+              // The Invoice document is paper filed under Documents. Billing,
+              // Total Owed and the pay link live on invoice records, made from
+              // the customer's Invoices & Payments panel (+ New invoice).
+              showToast('\u2713 Invoice saved to the customer\u2019s documents. To bill it, use + New invoice in Invoices & Payments', 'success');
             } else {
               showToast('\u2713 Document generated \u2014 use Print or Download PDF to save a copy', 'success');
             }
@@ -3932,7 +3941,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [

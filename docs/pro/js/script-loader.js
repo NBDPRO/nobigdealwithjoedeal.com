@@ -124,7 +124,7 @@
       'css/proof-photos.css?v=1', 'js/proof-photos.js?v=1',
       'css/sub-payments.css?v=2', 'js/sub-payments-logic.js?v=2', 'js/sub-payments.js?v=2',
       // Month close (2026-10-19): inert until the monthClose flag is on.
-      'css/month-close.css?v=1', 'js/month-close-logic.js?v=2', 'js/month-close.js?v=1',
+      'css/month-close.css?v=1', 'js/month-close-logic.js?v=3', 'js/month-close.js?v=2',
       // Customer payment backfill (2026-10-19): inert until the paymentBackfill flag is on (owner only).
       'css/payment-backfill.css?v=1', 'js/payment-backfill-logic.js?v=2', 'js/payment-backfill.js?v=2',
       // Sub paperwork tracker (2026-10-19): inert until the subPaperwork flag is on (owner / company_admin write).
@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=52',
+      'js/document-generator.js?v=54',
       'js/document-generator-templates.js?v=34',
       'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=31',
+      'js/doc-preflight.js?v=32',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,7 +349,7 @@
       'js/estimate-finalization.js?v=26',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=118',
+      'js/estimate-v2-ui.js?v=121',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -423,7 +423,7 @@
       'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
-      'js/d2d-tracker-core-2026b.js?v=19',
+      'js/d2d-tracker-core-2026b.js?v=20',
       'js/d2d-tracker-ui-2026b.js?v=13',
       'js/d2d-tracker-2026b.js?v=6'
     ],
@@ -535,7 +535,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=20',
+      'js/maps-routing.js?v=21',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off

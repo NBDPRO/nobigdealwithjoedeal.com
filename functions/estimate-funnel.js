@@ -39,6 +39,7 @@
 
 const crypto = require('crypto');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLead } = require('./lead-bridge-alias');
 const TCPA = require('./tcpa-consent');
 
 // Mirrors public-lead-photos.js (GRANTS, GRANT_TTL_MS, hashToken); pinned equal
@@ -152,42 +153,61 @@ function buildCrmPatch(card, prev, merged, pub, a) {
   const c = card || {};
   const p = prev || {};
   const patch = {};
+  // The card the bridge made for this request is the homeowner's: what they
+  // change on the website follows onto it (name, address, phone, point,
+  // consent). An attached request (a repeat customer's existing card,
+  // lead-bridge-alias.js) is not: the visitor is anonymous and the card is the
+  // CRM's record of the customer, so their edits stay on the public lead and
+  // the card keeps its fill-only email, the notes and the finish.
+  const follow = !a.attached;
   // Contact fields the rep has not edited (the card still shows what the
   // public lead said) follow the homeowner's change.
   for (const k of ['firstName', 'address']) {
-    if (pub[k] !== undefined && String(c[k] || '') === String(p[k] || '')) patch[k] = String(pub[k]);
+    if (follow && pub[k] !== undefined && String(c[k] || '') === String(p[k] || '')) patch[k] = String(pub[k]);
   }
-  if (pub.phone !== undefined && String(c.phone || '') === String(p.phone || '')) {
+  if (follow && pub.phone !== undefined && String(c.phone || '') === String(p.phone || '')) {
     patch.phone = String(pub.phone);
     patch.phoneDigits = phoneDigits10(pub.phone);
   }
-  // Fill-only: never overwrite what a rep typed.
-  if (pub.lastName && !c.lastName) patch.lastName = String(pub.lastName);
+  // Fill-only: never overwrite what a rep typed. An attached request fills the
+  // email only (attachPatch's own rule): it matched on a phone or an email
+  // whatever name it carried, so the visitor does not get to set a surname.
+  if (follow && pub.lastName && !c.lastName) patch.lastName = String(pub.lastName);
   if (pub.email && !c.email) patch.email = String(pub.email);
-  if ((pub.lat !== undefined || pub.lon !== undefined) && c.lat === p.lat && c.lng === p.lon
+  if (follow && (pub.lat !== undefined || pub.lon !== undefined) && c.lat === p.lat && c.lng === p.lon
       && isFinite(Number(merged.lat)) && isFinite(Number(merged.lon))) {
     patch.lat = Number(merged.lat);
     patch.lng = Number(merged.lon);
   }
   // Consent: the card is what the CRM's send gates read, so it follows every
   // change (and, from the update trigger, any change it missed).
-  if (pub.tcpaConsent !== undefined && c.tcpaConsent !== pub.tcpaConsent) patch.tcpaConsent = pub.tcpaConsent;
+  if (follow && pub.tcpaConsent !== undefined && c.tcpaConsent !== pub.tcpaConsent) patch.tcpaConsent = pub.tcpaConsent;
   for (const k of ['tcpaConsentAt', 'tcpaConsentText', 'tcpaConsentSource', 'tcpaConsentRenewedAt', 'tcpaConsentWithdrawnAt']) {
-    if (pub[k] !== undefined && !sameStamp(c[k], pub[k])) patch[k] = pub[k];
+    if (follow && pub[k] !== undefined && !sameStamp(c[k], pub[k])) patch[k] = pub[k];
   }
   let notes = typeof c.notes === 'string' ? c.notes : '';
   let notesChanged = false;
-  if ((pub.address !== undefined || pub.lat !== undefined || pub.lon !== undefined)
+  if (follow && (pub.address !== undefined || pub.lat !== undefined || pub.lon !== undefined)
       && notes.split(/\r?\n/).indexOf(LOCATION_CHANGED_NOTE) === -1) {
     notes = (notes ? notes + '\n' : '') + LOCATION_CHANGED_NOTE;
     notesChanged = true;
   }
   // Finishing: once (a card already marked completed is left alone, so the
-  // inline write and the update trigger can both run this).
-  if (a.stage === L.ESTIMATE_STAGE_COMPLETED && c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED) {
+  // inline write and the update trigger can both run this). An attached
+  // request (a repeat customer's existing card, lead-bridge-alias.js) has a
+  // stage of its own from earlier work, and the card may hold other open
+  // estimates, so for that card the request's own "started" line (the shared
+  // line plus its request id) says whether its finish is still to come, and
+  // only that line is removed. A card's own request still has the exact
+  // shared line when an attached request finished first and marked the card
+  // completed, so the line keeps that request's own finish open too.
+  const startedLine = a.attached ? L.startedEstimateNoteFor(a.publicId) : L.STARTED_ESTIMATE_NOTE;
+  const hasStartedLine = notes.split(/\r?\n/).indexOf(startedLine) !== -1;
+  const finishOpen = a.attached ? hasStartedLine : (c.estimateStage !== L.ESTIMATE_STAGE_COMPLETED || hasStartedLine);
+  if (a.stage === L.ESTIMATE_STAGE_COMPLETED && finishOpen) {
     patch.estimateStage = L.ESTIMATE_STAGE_COMPLETED;
     patch.estimateCompletedAt = a.ts;
-    const kept = notes.split(/\r?\n/).filter((line) => line !== L.STARTED_ESTIMATE_NOTE).join('\n');
+    const kept = notes.split(/\r?\n/).filter((line) => line !== startedLine).join('\n');
     const lines = ['Finished the estimate on the website.'].concat(L.estimateContextLines(merged));
     notes = (kept ? kept + '\n' : '') + lines.join('\n');
     notesChanged = true;
@@ -218,20 +238,27 @@ function sameStamp(x, y) {
  * write is never lost). The bridge makes the card on the step-1 create,
  * normally long before anything changes; if it is not there yet, `tries` > 1
  * waits briefly between reads — never create it here (the bridge's create()
- * would then fail and lose the lead). → true when the card was found.
+ * would then fail and lose the lead). → true when the card was found, false
+ * when it is not there (yet), 'gone' when it is a customer's card the request
+ * was attached to: the alias is only recorded after the attach read that card,
+ * so it was deleted since and waiting will not bring it back.
  */
 async function patchCard(db, publicId, build, wait, tries) {
-  const leadRef = db.collection('leads').doc(L.bridgeDocId(COLLECTION, publicId));
   for (let i = 0; i < tries; i++) {
     if (i) await wait(CRM_LEAD_WAIT_MS);
+    // The card the bridge made, or (a repeat customer) the existing card the
+    // request was attached to; looked up on every try, the bridge may land mid-wait.
+    const target = await resolveCrmLead(db, COLLECTION, publicId);
+    const leadRef = db.collection('leads').doc(target.id);
     const found = await db.runTransaction(async (tx) => {
       const snap = await tx.get(leadRef);
       if (!snap.exists) return false;
-      const patch = build(snap.data() || {});
+      const patch = build(snap.data() || {}, target.attached);
       if (patch) tx.update(leadRef, patch);
       return true;
     });
     if (found) return true;
+    if (target.attached) return 'gone';
   }
   return false;
 }
@@ -311,8 +338,10 @@ async function applyEstimateUpdate(db, a) {
     // retried update trigger's job (leadBridgeEstimateUpdate), which fires on
     // this same commit.
     crm = await patchCard(db, out.publicId,
-      (card) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage }, helpers)), wait, 1);
-    if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
+      (card, attached) => buildCrmPatch(card, out.prev, merged, out.patch, Object.assign({ stage, attached, publicId: out.publicId }, helpers)), wait, 1);
+    if (crm === 'gone') log.warn('estimateFunnel: the customer card this request was attached to is gone — public lead updated, nothing to retry', { publicId: out.publicId, stage });
+    else if (!crm) log.warn('estimateFunnel: CRM card not found — public lead updated; the update trigger retries', { publicId: out.publicId, stage });
+    crm = crm === true;
   } catch (e) {
     log.error('estimateFunnel: CRM card update failed — public lead updated; the update trigger retries', { publicId: out.publicId, stage, err: e && e.message });
   }
@@ -323,7 +352,8 @@ async function applyEstimateUpdate(db, a) {
  * Second chance for the card (estimate_leads update trigger): rebuild the same
  * patch from the stored before/after of the public lead. buildCrmPatch is
  * idempotent, so running after a successful inline write changes nothing.
- * → 'skipped' | 'synced' | 'no_card'
+ * → 'skipped' | 'synced' | 'no_card'  ('skipped' also when the customer card the
+ * request was attached to is gone: logged, and nothing for the trigger to retry)
  */
 async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const o = opts || {};
@@ -342,7 +372,12 @@ async function syncCardFromUpdate(db, publicId, before, after, opts) {
   const FV = o.FieldValue;
   const helpers = { ts: FV.serverTimestamp(), del: FV.delete() };
   const wait = typeof o.wait === 'function' ? o.wait : (ms) => new Promise((r) => setTimeout(r, ms));
-  const found = await patchCard(db, String(publicId), (card) => buildCrmPatch(card, b, af, pub, Object.assign({ stage }, helpers)), wait, CRM_LEAD_TRIES);
+  const log = o.log || { warn() {} };
+  const found = await patchCard(db, String(publicId), (card, attached) => buildCrmPatch(card, b, af, pub, Object.assign({ stage, attached, publicId: String(publicId) }, helpers)), wait, CRM_LEAD_TRIES);
+  if (found === 'gone') {
+    log.warn('syncCardFromUpdate: the customer card this request was attached to is gone — skipped', { publicId: String(publicId) });
+    return 'skipped';
+  }
   return found ? 'synced' : 'no_card';
 }
 

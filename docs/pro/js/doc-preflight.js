@@ -3576,6 +3576,14 @@
       return;
     }
 
+    // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
+    // files the document on leads/{id}/documents only when it knows the lead:
+    // data.leadId, data.customer.id, else window._customerId, which only the
+    // customer page sets. Opened from the dashboard (Documents window, a
+    // pipeline card), mergedData carried none of them, so "Save to Customer"
+    // filed nothing and the invoice was gone after a reload.
+    if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
+
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {
       try {

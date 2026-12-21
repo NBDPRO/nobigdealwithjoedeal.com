@@ -633,6 +633,7 @@ function editLead(id){
   setChecked('lAobFiled', l.aobFiledAt);
   setChecked('lWarrantyCertFiled', l.warrantyCertFiledAt);
   setChecked('lCocFiled', l.cocFiledAt);
+  { const wa = document.getElementById('lWarrantyApplies'); if (wa) wa.checked = l.warrantyApplies === true; }
   setV('lNotes',l.notes||'');
   const editId=document.getElementById('lEditId'); if(editId) editId.value=id;
   const title=document.getElementById('leadModalTitle'); if(title) title.textContent='Edit Lead';
