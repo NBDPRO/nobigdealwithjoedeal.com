@@ -43,12 +43,12 @@ const codes = (sc) => sc.map((x) => x.code).join(',');
 console.log('\nSWP-003 — each tier swaps its own parts');
 const base = [
   { code: 'RFG 240-GAF-HDZ' },
-  { code: 'RFG SYN', savedCost: { materialCost: 20, laborCost: 5 } },
+  { code: 'RFG SYN', savedCost: { materialCost: 7.89, laborCost: 0.12 } },
   { code: 'RFG IWS', overrides: { qty: 4 } },
   { code: 'RFG RIDG' },
   { code: 'RFG RIDG-VNT' },
   { code: 'RFG NAIL-C' },
-  { code: 'RFG DRPE-AL', savedCost: { materialCost: 3, laborCost: 1 } },
+  { code: 'RFG DRPE-AL', savedCost: { materialCost: 3.21, laborCost: 6.54 } },
 ];
 const st = { mode: 'line-item', jobMode: 'cash', tier: 'good', scope: base };
 const w = world(st);
@@ -59,7 +59,7 @@ ok('Best swaps underlayment, ice & water, ridge, vent and nails',
 ok('the shingle is left to its own rule (HDZ stays on Best)', best[0].code === 'RFG 240-GAF-HDZ');
 ok('a swapped line drops the old part\'s saved cost', best[1].savedCost === undefined);
 ok('a swapped line keeps the rep\'s quantity override', best[2].overrides && best[2].overrides.qty === 4);
-ok('a line outside the slots (drip edge) keeps its saved cost', best[6].savedCost && best[6].savedCost.materialCost === 3);
+ok('a line outside the slots (drip edge) keeps its saved cost', best[6].savedCost && best[6].savedCost.materialCost === 3.21);
 ok('Better swaps only the ridge cap (its other parts are Good\'s)', codes(w.scope(base, 'better')).split(',')[3] === 'RFG RIDG-ARC');
 const beyond = w.scope(base, 'beyond');
 ok('Beyond takes the TAMKO system parts', beyond[1].code === 'RFG SYN-TAMKO' && beyond[5].code === 'RFG NAIL-LUMA');
@@ -77,7 +77,7 @@ st.mode = 'line-item';
 ok('the current tier\'s price uses the scope as it stands', w.forTier(base, 'good') === base);
 
 console.log('\nSWP-003 — the Beyond shingle lock drops the old shingle\'s saved cost');
-const st2 = { scope: [{ code: 'RFG 240-GAF-HDZ', savedCost: { materialCost: 115, laborCost: 65 } }] };
+const st2 = { scope: [{ code: 'RFG 240-GAF-HDZ', savedCost: { materialCost: 1.23, laborCost: 4.56 } }] };
 const w2 = world(st2);
 ok('Beyond swaps the shingle', w2.lock('beyond') === 1);
 ok('the HailGuard line carries no saved cost', st2.scope[0].code === 'RFG 240-TAMKO-HAIL' && st2.scope[0].savedCost === undefined);
