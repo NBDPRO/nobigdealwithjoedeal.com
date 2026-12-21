@@ -43,7 +43,9 @@ function walk(dir, out = []) {
 function serviceName(n) {
   const a = n.areaServed;
   const st = a && a['@type'] === 'City' && a.containedInPlace && STATE[a.containedInPlace.name];
-  return (a && a['@type'] === 'City' && a.name && st) ? `${n.serviceType} in ${a.name}, ${st}` : n.serviceType;
+  // Customer copy says "Roof Check", not "Roof Inspection" (Lincoln, J-049 2026-12-21).
+  const svc = n.serviceType.replace(/Roof Inspection/g, 'Roof Check');
+  return (a && a['@type'] === 'City' && a.name && st) ? `${svc} in ${a.name}, ${st}` : svc;
 }
 
 // Insert `"key": value` straight after the node's "@type" pair, in the block's own style.
