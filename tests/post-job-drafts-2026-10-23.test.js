@@ -128,8 +128,9 @@ function sandbox(lead) {
   s.win.JobCloseout.render();
   ok('negative control: not paid in full shows no draft buttons', !/data-jco-draft/.test(s.panel.innerHTML));
   const src = read('docs/pro/js/post-job-drafts-logic.js') + read('docs/pro/js/job-closeout.js');
-  // job-closeout.js's "none on this job" cost tick (2026-12-17) is a lead write, not draft code.
-  ok('no send calls anywhere in the draft code', !/sendSMS|sendEmail|sendReview|sendReferral|fetch\(|updateDoc|setDoc|addDoc|sms:|mailto:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/async function markCostNone[\s\S]*?\n  \}\n/, '')));
+  // job-closeout.js's "Mark review received" tick (2026-12-16) and "none on this job" cost tick
+  // (2026-12-17) are lead writes, not draft code.
+  ok('no send calls anywhere in the draft code', !/sendSMS|sendEmail|sendReview|sendReferral|fetch\(|updateDoc|setDoc|addDoc|sms:|mailto:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/async function markReviewReceived[\s\S]*?\n  \}\n/, '').replace(/async function markCostNone[\s\S]*?\n  \}\n/, '')));
   ok('wired: customer.html loads the logic before the card', /post-job-drafts-logic\.js\?v=\d+"><\/script>\s*<script defer src="js\/job-closeout\.js/.test(read('docs/pro/customer.html')));
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

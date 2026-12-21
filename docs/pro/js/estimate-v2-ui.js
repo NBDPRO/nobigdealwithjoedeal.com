@@ -88,7 +88,13 @@
       const it = cat.find(x.code);
       if (!it || !cfg.isShingleItem(it) || it.code === swap.to || !swap.when(it)) return x;
       swapped++;
-      return Object.assign({}, x, { code: swap.to });
+      // The saved cost basis was the OLD shingle's (a reopened estimate pins
+      // each line to what it was quoted at, withSavedCost): carried onto the
+      // new code it priced HailGuard at the old shingle's cost (J-006 sweep,
+      // SWP-003). The swapped line prices from the catalog.
+      const n = Object.assign({}, x, { code: swap.to });
+      delete n.savedCost;
+      return n;
     }).filter(x => { if (seen.has(x.code)) return false; seen.add(x.code); return true; });
     if (swapped && typeof window.showToast === 'function') {
       window.showToast(tier === 'beyond'
@@ -1981,6 +1987,12 @@
       } else if (!(state.scope && state.scope.length)) {
         msg = 'Add the roofing system from Items — Per-SQ then prices the job at your tier rate.';
       }
+    } else if (state.mode === 'line-item' && state.jobMode !== 'insurance' && (state.scope || []).length) {
+      // J-006 SWP-003: in Line-item mode the price is the sum of the lines,
+      // so switching Economy → Best changed nothing on screen and read as a
+      // broken tier button. The tier sets the warranty terms and the shingle
+      // rules (Beyond → HailGuard); say so where the rep is looking.
+      msg = 'Line-item prices come from the lines in the scope. The tier sets the warranty and shingle rules. To price by package, switch to Per-SQ.';
     }
     el.textContent = msg;
     el.hidden = !msg;
@@ -2448,6 +2460,7 @@
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
+      reportSqft: numOr(m.rawSqft, 0),   // the measure's own area, for "(measured)": any measure counts (Joe, 2026-12-15), and it prints only while rawSqft still equals it
       ridgeLf:  numOr(m.ridge  || m.ridgeLf,  state.measurements.ridgeLf),
       eaveLf:   numOr(m.eave   || m.eaveLf,   state.measurements.eaveLf),
       hipLf:    numOr(m.hip    || m.hipLf,    state.measurements.hipLf),
@@ -5387,6 +5400,23 @@
   // Maps the estimate builder's internal data to the new estimate.hbs
   // payload shape. Centralized so the template stays the only place
   // that knows the doc structure.
+  // The roof-covering line's name, for the PDF's Material tile (J-006 SWP-001).
+  // Same test as estimate-finalization.js _roofCovering: the catalog
+  // subcategory says which line is the roof covering; a reopened line with no
+  // subcategory is looked up by its code. The catalog's trailing note in
+  // brackets is dropped: "TAMKO HailGuard (Class 4, tested beyond)" prints
+  // "TAMKO HailGuard". '' when no line is a roof covering.
+  function _v2MaterialName(estimate) {
+    const cat = window.NBD_XACT_CATALOG, byCode = (cat && cat.byCode) || {};
+    const line = ((estimate && estimate.lines) || []).find((l) => {
+      const sub = String((l && (l.subcategory || (byCode[l.code] && byCode[l.code].sub))) || '');
+      return /^shingles/.test(sub) || /^(metal|low-slope|wood|tile|slate)$/.test(sub);
+    });
+    if (!line) return '';
+    const name = line.name || (byCode[line.code] && byCode[line.code].name) || '';
+    return String(name).replace(/\s*\([^)]*\)\s*$/, '').trim();
+  }
+
   function _buildEstimatePayload(format, estimate, meta) {
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
@@ -5614,9 +5644,11 @@
     const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text : null;
 
     // Stats card row — surface the headline numbers above the table. The
-    // 'GAF Timberline' fallback is a roofing default: a gutter or repair job
-    // with no material named gets no Material tile rather than a shingle.
-    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
+    // Material tile names the roof-covering line on the estimate (J-006
+    // SWP-001: it used to print a fixed 'GAF Timberline', even on a TAMKO
+    // HailGuard Beyond scope). No covering line, no tile: blank beats wrong.
+    // A gutter or repair job (jobWarranty is a string) never gets one.
+    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? _v2MaterialName(estimate) : '');
     const stats = [
       { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
@@ -5758,8 +5790,7 @@
       // from the preview. null for a Job Template estimate or without the module.
       scope: (function () {
         const ef = window.EstimateFinalization;
-        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
-        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, meta) : null;
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,
@@ -5959,6 +5990,7 @@
         : null,
       // Measurements (echoed so the estimate list can show them)
       raw:              Math.round(ctx.rawSqft || 0),
+      reportSqft:       Math.round(Number(state.measurements.reportSqft) || 0),
       adj:              Math.round(ctx.adjustedSqft || 0),
       sq:               Number((ctx.sq || 0).toFixed(2)),
       wf:               ctx.waste || 1.17,
@@ -6352,6 +6384,7 @@
     // that this doc doesn't carry can't bleed into the reopened estimate.
     state.measurements = {
       rawSqft: Number(doc.raw) || 0,
+      reportSqft: Number(doc.reportSqft) || 0,
       pitch: _parsePitchRise(doc.pl),
       waste: Number(doc.wf) || 1.15,
       ridgeLf: Number(doc.ridge) || 0,
@@ -8588,6 +8621,7 @@
       effectiveEstimate: effectiveEstimate,
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,
