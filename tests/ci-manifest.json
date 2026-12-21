@@ -508,6 +508,7 @@
     "goto-single-route-2026-11-26.test.js",
     "scheduling-logic.test.js",
     "secret-stub-guard.test.js",
+    "template-pricing-crew-load-2026-12-21.test.js",
     "seo-surface.test.js",
     "schema-entity-address-2026-10-06.test.js",
     "tamko-page-rename.test.js",
@@ -1468,7 +1469,9 @@
     "repeat-request-attach-alias-2026-12-16.test.js",
     "real-phone-flows-2026-12-17.test.js",
     "profit-roi-scoreboard-2026-12-16.test.js",
-    "caption-hint-cost-per-sold-2026-12-17.test.js"
+    "caption-hint-cost-per-sold-2026-12-17.test.js",
+    "nbd-doc-templates-2026-12-19.test.js",
+    "jt-roof-pricing-2026-12-19.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
