@@ -81,13 +81,10 @@ function section(name) { console.log('\n' + name); }
     // Parts written after the packet, waiting on the attorney's Review 1 (2026-12-19, Joe: an NBD job on a
     // Kentucky property is heard in Kenton County; Ohio keeps the property's county, ORC 4113.62(D)).
     const POST_PACKET = { 'DISP-4': ['nbd_ky'] };
-    // Second deliberate difference (Joe, 2026-12-21): NBD prints no d/b/a until its attorney confirms it, so PARTY-1
-    // names the LLC alone; the packet, the record of what went to the attorney, keeps its words.
-    const noDba = (x) => x.replace(', doing business as No Big Deal Home Solutions', '');
     const ids = Object.keys(TXT.CLAUSES);
     ok('40 text clauses registered (plus the by-reference ones: PAY-2, WAR-4, INS-1, INS-3, INS-4, LIEN-3, CANC-1)', ids.length === 40 && CS.V1_IDS.length === 47, ids.length + '/' + CS.V1_IDS.length);
     ids.forEach((id) => {
-      const pk = paras(id).map(norm).map(noDba);
+      const pk = paras(id).map(norm);
       const parts = TXT.CLAUSES[id].parts.filter((p) => p.only !== 'tenant' && (POST_PACKET[id] || []).indexOf(p.only) === -1);
       parts.forEach((p, i) => {
         const t = norm(fill(p.text));
@@ -197,7 +194,7 @@ function section(name) { console.log('\n' + name); }
     Object.keys(H.VARIANTS).forEach((k) => { out[k] = withTerms(on, H.VARIANTS[k]); });
     const t = {}; Object.keys(out).forEach((k) => { t[k] = strip(out[k]); });
 
-    ok('the party block names the LLC with no d/b/a and signs "By: Jonathan Deal, Managing Member"', Object.keys(t).every((k) => /No Big Deal Solutions LLC, a Kentucky limited liability company \("NBD"/.test(t[k]) && !/d\/b\/a|doing business as/i.test(t[k]) && /No Big Deal Solutions LLC - By: Jonathan Deal, Managing Member/.test(out[k].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '))));
+    ok('the party block names the LLC d/b/a and signs "By: Jonathan Deal, Managing Member"', Object.keys(t).every((k) => /No Big Deal Solutions LLC, a Kentucky limited liability company, doing business as No Big Deal Home Solutions/.test(t[k]) && /No Big Deal Solutions LLC d\/b\/a No Big Deal Home Solutions - By: Jonathan Deal, Managing Member/.test(out[k].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '))));
     ok('NBD is defined once, as the Contractor, and the homeowner and address are the contract\'s own', /\("NBD" or "Contractor"\), and Jane Smith \("you" or "Homeowner"\), the owner\(s\) of the property at 1 Elm St, Cincinnati, OH 45202\./.test(t.oh_cash) && /Contract date: November 18, 2026/.test(t.oh_cash));
     ok('the legacy contradictory clauses are replaced, not stacked (no cash ban, finance charge, arbitration, KRS 367.390, unilateral price change)',
       Object.keys(t).every((k) => !/No cash payments|finance charge|binding arbitration|367\.390|reserves the right to adjust|LEGACY-ENTIRE-AGREEMENT/i.test(t[k])));
@@ -296,7 +293,7 @@ function section(name) { console.log('\n' + name); }
     };
     const nbdProfile = { paymentTerms: { deckingPerSheetCents: 10000, cardFeePct: 0 }, brand: { contact: { mailingAddress: H.BIZ_ADDR } } };
     const oh = await build('OH', 'cash', nbdProfile, true);
-    ok('PDF flag on: the party block, the clause text and the signer line print', /(?<!PARTY-1 )Parties\. This contract is between No Big Deal Solutions LLC, a Kentucky limited liability company \("NBD"/.test(oh.text) && !/d\/b\/a|doing business as/i.test(oh.text) && /By: Jonathan Deal, Managing Member/.test(oh.text));
+    ok('PDF flag on: the party block, the clause text and the signer line print', /(?<!PARTY-1 )Parties\. This contract is between No Big Deal Solutions LLC, a Kentucky limited liability company, doing business as No Big Deal Home Solutions/.test(oh.text) && /No Big Deal Solutions LLC d\/b\/a No Big Deal Home Solutions/.test(oh.text) && /By: Jonathan Deal, Managing Member/.test(oh.text));
     ok('PDF flag on: the shipped Payment clause and the cancellation forms are still there', oh.text.includes(KyLaw.PAYMENT_CLAUSE.replace(/\u2019/g, "'")) && /NOTICE OF CANCELLATION/.test(oh.text) && oh.text.includes(KyLaw.FTC_STATEMENT));
     ok('PDF flag on: late interest, mediation, decking at $100.00 and the Ohio lien text print; no Kentucky text on an Ohio job',
       /within 15 days after its due date, simple interest at 8% per year/.test(oh.text) && /mediation before filing suit/.test(oh.text) && /\$100\.00 per sheet/.test(oh.text) && /Ohio law lets a contractor/.test(oh.text) && !/BUYER'S RIGHT TO CANCEL/.test(oh.text));

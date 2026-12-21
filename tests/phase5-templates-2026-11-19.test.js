@@ -22,8 +22,7 @@ function ok(name, cond, detail) {
 function section(name) { console.log('\n' + name); }
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-// NBD prints no d/b/a until its attorney confirms it (Joe, 2026-12-21): the legal party is the LLC alone.
-const NBD_PARTY = 'No Big Deal Solutions LLC';
+const NBD_PARTY = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
 const OAKS = { legalName: 'Oaks Roofing & Construction', entityName: 'Oaks Roofing LLC', displayName: 'Oaks Roofing & Construction', seal: 'ORC', docPrefix: 'OAK', colors: {}, contact: { email: 'o@oaks.test', phone: '(513) 555-0100' } };
 const ALL = ['property_condition', 'decking_authorization', 'emergency_services_request', 'final_walkthrough', 'ohio_insurance_ack'];
 const decode = (h) => String(h).replace(/&#0*39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
@@ -97,7 +96,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     const disp6 = CS.textV1('DISP-6', { terms, party })[0];
     ok('SCH-2 prints verbatim from the registry', sch2 && sch2.length > 80 && tx.indexOf(sch2.replace(/\*\*/g, '')) !== -1);
     ok('DISP-6 (specific limits) prints verbatim from the registry', disp6 && tx.indexOf(disp6.replace(/\*\*/g, '')) !== -1);
-    ok('party block names the legal party', tx.indexOf(NBD_PARTY) !== -1 && !/d\/b\/a|doing business as/i.test(tx));
+    ok('party block names the legal party', tx.indexOf(NBD_PARTY) !== -1);
     ok('signature caption: By: Jonathan Deal, Managing Member (NBD only)', h.indexOf('By: Jonathan Deal, Managing Member') !== -1);
     const req = reqIds(h);
     const items = ['driveway', 'landscaping', 'gutters', 'satellite_dish', 'solar', 'skylights', 'wall_items', 'attic_items', 'ceilings', 'pets', 'utilities', 'parking'];
@@ -144,7 +143,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     ok('CO-2 prints verbatim from the registry, with the per-sheet price from payment terms', co2 && co2.indexOf('$100.00 per sheet') !== -1 && tx.indexOf(co2.replace(/\*\*/g, '')) !== -1);
     ok('sheets, price per sheet and the total (4 x $100.00 = $400.00) are shown', /Sheets to replace\s+4/.test(tx) && /Price per sheet\s+\$100\.00/.test(tx) && /Total for these sheets\s+\$400\.00/.test(tx), tx.slice(tx.indexOf('Sheets to replace') - 20, tx.indexOf('Sheets to replace') + 200));
     ok('photos are referenced by id (a thumbnail when a url is known)', h.indexOf('dk1.jpg') !== -1 && tx.indexOf('dk2') !== -1);
-    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && !/d\/b\/a|doing business as/i.test(tx) && h.indexOf('By: Jonathan Deal, Managing Member') !== -1);
+    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1);
     ok('approve / decline is a recorded Yes/No pair, plus one required tick', /data-nbd-ack="rec:decking:yes"/.test(h) && /data-nbd-ack="rec:decking:no"/.test(h) && reqIds(h).join() === 'ack:decking_read' && ackIds(h).length === 3, ackIds(h).join());
     ok('neither answer is pre-selected and no initials', !/checked/.test(h.replace(/<style[\s\S]*?<\/style>/g, '')) && !/initial/i.test(h));
     ok('no placeholder on the good copy; never "licensed" or a claim promise', !/\{\{|\[[A-Z][A-Za-z ]+\]/.test(textOf(h).replace(/\[ \]/g, '')) && !/licensed|we handle|guarantee/i.test(tx));
@@ -189,7 +188,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     const sch1 = CS.textV1('SCH-1', { terms: CS.paymentTermsFor(TERMS, true), party })[0];
     ok('SCH-1 (the emergency-request sentence, by reference to CANC-1) prints verbatim from the registry', sch1 && /separate emergency request/.test(sch1) && tx.indexOf(sch1.replace(/\*\*/g, '')) !== -1);
     ok('the work being requested is on the form', tx.indexOf('Tarp the north slope and dry in the opening over the kitchen.') !== -1);
-    ok('party block names the legal party', tx.indexOf(NBD_PARTY) !== -1 && !/d\/b\/a|doing business as/i.test(tx));
+    ok('party block names the legal party', tx.indexOf(NBD_PARTY) !== -1);
     ok('exactly one signature block (the homeowner), and no contractor By-line', (h.match(/data-nbd-sig="/g) || []).length === 1 && /data-nbd-sig="homeowner"/.test(h) && h.indexOf('By: Joe Deal') === -1);
     ok('three required recorded ticks (the request, the notice received, the emergency service terms 2026-11-27), no initials', reqIds(h).join() === 'ack:em_request,ack:em_notice,ack:em_terms' && ackIds(h).length === 3 && !/initial/i.test(h), ackIds(h).join());
     ok('Ohio property: the sign-by-hand and write-the-date instruction, and a date line for a paper copy', /sign this request by hand and write the date yourself/i.test(tx) && h.indexOf('class="p5-blank"') !== -1);
@@ -233,7 +232,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     ok('the completion and walkthrough dates are shown', /Completion date\s+November 19, 2026/.test(tx) && /Walkthrough date\s+November 19, 2026/.test(tx), tx.slice(tx.indexOf('Completion date') - 5, tx.indexOf('Completion date') + 120));
     ok('the listed items and the amount held back (cents: $150.00) are shown', tx.indexOf('Touch up paint on the drip edge, rear') !== -1 && tx.indexOf('Re-seal the pipe boot on the garage') !== -1 && /\$150\.00/.test(tx));
     ok('with items: the "listed items are all" tick, not the "no open items" tick', reqIds(h).join() === 'ack:fw_walked,ack:fw_items_listed' && /final_walkthrough items PAY-4_V1 -->/.test(h.replace(/<!-- nbd:p5 P5_FORMS_V1 /, '')), reqIds(h).join());
-    ok('party block and signature caption (By: Jonathan Deal, Managing Member)', tx.indexOf(NBD_PARTY) !== -1 && !/d\/b\/a|doing business as/i.test(tx) && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
+    ok('party block and signature caption (By: Jonathan Deal, Managing Member)', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
     const none = await gen(env, T, { completionDate: '2026-11-19', walkthroughDate: '2026-11-19', punchItems: [] });
     ok('no open items: the "no open items" tick and variant', reqIds(none.html || '').join() === 'ack:fw_walked,ack:fw_no_items' && /final_walkthrough none PAY-4_V1/.test(none.html || ''), none.toasts.join('|'));
     const unset = await gen(env, T, { completionDate: '2026-11-19', walkthroughDate: '2026-11-19' });
@@ -278,7 +277,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
       ['INS-2', 'CO-3', 'INS-5'].every((id) => { const t = CS.textV1(id, o)[0]; return t && t.length > 40 && tx.indexOf(t.replace(/\*\*/g, '')) !== -1; }));
     ok('four required recorded ticks, one per statement; no initials', reqIds(h).join() === 'ack:ins_claim,ack:ins_deductible,ack:ins_supplement,ack:ins_assignment' && ackIds(h).length === 4 && !/initial/i.test(h), ackIds(h).join());
     ok('the homeowner\'s own carrier and claim number are shown as theirs', /Your insurance company\s+Example Mutual/.test(tx) && /Your claim number\s+CLM-55/.test(tx));
-    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && !/d\/b\/a|doing business as/i.test(tx) && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
+    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
     ok('honesty: never "licensed", never "we handle", no outcome or guarantee wording', !/licensed|we handle|handle your claim|guarantee|approved by your insurer|we will get/i.test(tx));
     ok('no placeholder on the good copy', !/\{\{|\[[A-Z][A-Za-z ]+\]/.test(tx));
     ok('a marker names the type and the four refs', /<!-- nbd:p5 P5_FORMS_V1 ohio_insurance_ack base INS-1_V1,INS-2_V1,CO-3_V1,INS-5_V1 -->/.test(h));
