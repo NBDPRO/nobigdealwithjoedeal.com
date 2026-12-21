@@ -171,7 +171,8 @@
     [['Name', c.name], ['Address', c.address], ['Email', c.email], ['Phone', c.phone], ['CRM ID', c.crmId]].forEach(function (kv) {
       var row = el('div', 'qq-kv');
       row.appendChild(el('span', 'qq-k', kv[0]));
-      row.appendChild(el('span', kv[1] ? 'qq-v' : 'qq-v qq-missing', kv[1] || 'Not on the record'));
+      // An empty CRM ID is a record not given one yet (Joe, 2026-12-21, J-006 SWP-019).
+      row.appendChild(el('span', kv[1] ? 'qq-v' : 'qq-v qq-missing', kv[1] || (kv[0] === 'CRM ID' ? 'Not assigned yet' : 'Not on the record')));
       cust.appendChild(row);
     });
     if (!c.email) cust.appendChild(el('div', 'ui-hint qq-warn', 'No email on the record, so the quote can be saved and printed but not emailed. Add it with Edit Info.'));

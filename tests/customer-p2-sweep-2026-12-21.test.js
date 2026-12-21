@@ -74,5 +74,12 @@ console.log('\nSWP-015 — a timeline filter with no matches says so');
   ok('All shows every entry and no empty line', empty.hidden === true && items.every((i) => !i.classList.contains('tl-hidden')));
 }
 
+// SWP-019 (Joe, 2026-12-21: option 1): the label stays "CRM ID"; an empty ID reads "Not assigned yet".
+{
+  const QQ = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/quick-quote.js'), 'utf8');
+  ok('Quick Quote: an empty CRM ID reads "Not assigned yet", other empty rows keep "Not on the record"',
+    QQ.includes("['CRM ID', c.crmId]") && QQ.includes("kv[0] === 'CRM ID' ? 'Not assigned yet' : 'Not on the record'"));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
