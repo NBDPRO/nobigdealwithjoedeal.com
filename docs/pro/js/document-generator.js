@@ -625,6 +625,20 @@ window.NBDDocGen = {
   },
 
   /**
+   * YYYY-MM-DD in the company's own time zone (Settings, NBDCompanyTimeZone), else the
+   * device's. SWP-024 (Joe, 2026-12-20): a document's file name carries the day it was
+   * made and, once the homeowner signs in person, the day they signed. A UTC date
+   * (toISOString) named an evening ET contract for tomorrow.
+   */
+  _fileDay(d) {
+    const when = d instanceof Date && !isNaN(d) ? d : new Date();
+    let tz;
+    try { tz = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(window._companyProfile)) || undefined; } catch (_) { tz = undefined; }
+    try { return when.toLocaleDateString('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    catch (_) { return when.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
+  },
+
+  /**
    * Doc-number / filename prefix for the active tenant (brand.docPrefix).
    * 'NBD' for NBD — byte-identical. Phase B-2.
    */
@@ -1070,7 +1084,7 @@ window.NBDDocGen = {
       // filename is PERSISTED to leads/{id}/documents (:489) and rendered by
       // customer-documents.js, so a wrong brand sticks. _docPrefix() itself
       // stays synchronous for the template layer; only the filename moves.
-      const _fnBase = slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      const _fnBase = slug + '-' + this._fileDay(new Date()) + '.pdf';
       const _filename = window._tenantFileName ? await window._tenantFileName(_fnBase) : _fnBase;
       // Hoisted so onPersistFinalized (called after the user signs in
       // the viewer) can re-upload to the same Storage path and update
@@ -1313,10 +1327,17 @@ window.NBDDocGen = {
           if (_cxl && _cxl.stale && typeof showToast === 'function') {
             showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
           }
+          // SWP-024 (Joe, 2026-12-20): the signed copy is named for the day the homeowner signed.
+          let _signedFilename = null;
+          try {
+            const _sb = slug + '-' + this._fileDay(_signedAt) + '.pdf';
+            _signedFilename = window._tenantFileName ? await window._tenantFileName(_sb) : _sb;
+          } catch (_) { _signedFilename = null; }
           try {
             if (_docMetaRef && window.updateDoc) {
               await window.updateDoc(_docMetaRef, {
                 status: 'signed',
+                ...(_signedFilename ? { filename: _signedFilename } : {}),
                 signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
                 // Keep the doc metadata lean: strip the PNG dataURLs (they
                 // live in the signed HTML in Storage and in the per-role
@@ -1491,7 +1512,7 @@ window.NBDDocGen = {
     const slug = customerName.replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
     // render-pdf.js takes this verbatim — tenant-resolved, never a wrong brand.
     const _srvBase = (this.DOCUMENT_TYPES[type]?.name || type).replace(/\s+/g, '-')
-      + '-' + slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      + '-' + slug + '-' + this._fileDay(new Date()) + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_srvBase) : _srvBase;
 
     const fn = window._httpsCallable(window._functions, 'renderPdf');
