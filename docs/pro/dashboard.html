@@ -4160,10 +4160,11 @@
 
         <!-- ▸ Save/Reset -->
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-          <button class="btn btn-orange" data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
-          <button class="btn btn-ghost fs-11" data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
+          <button class="btn btn-orange" id="v2saveAll" disabled data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
+          <button class="btn btn-ghost fs-11" id="v2resetAll" disabled data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
           <button class="btn btn-ghost" data-action="call" data-fn="openEstimateV2Builder" style="font-size:11px;color:var(--orange);">✨ Open V2 Builder →</button>
         </div>
+        <div id="v2load-msg" class="fs-11 mt-14" role="status">Loading your saved rates… Save turns on when they are in.</div>
         <div id="v2save-msg" style="display:none;margin-top:10px;font-size:11px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#4caf82;">✓ Estimate settings saved</div>
 
       </div><!-- /stab-panel-estimates -->
@@ -7487,7 +7488,7 @@
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
-<script defer src="js/today-plan.js?v=15"></script>
+<script defer src="js/today-plan.js?v=16"></script>
 <script defer src="js/crm-leads.js?v=13"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
@@ -7564,7 +7565,7 @@
 <!-- W139: Hot-lead threshold-crossing alert -->
 <script defer src="js/lead-score-alert.js?v=3"></script>
 <script defer src="js/smart-followup-briefing.js?v=2"></script>
-<script defer src="js/home-attention.js?v=28"></script>
+<script defer src="js/home-attention.js?v=29"></script>
 <!-- Send from Jo's own phone (share sheet / Messages) + the estimate follow-up
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
@@ -7594,7 +7595,7 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=11"></script>
+<script defer src="js/layout-system.js?v=12"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>

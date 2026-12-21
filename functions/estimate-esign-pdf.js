@@ -246,7 +246,7 @@ async function buildEstimateContractPdf(input) {
 
   // ── Acceptance + signatures (kept together with the FTC statement) ─────
   const accept = 'By signing below, the homeowner' + (signers.length > 1 ? 's' : '') +
-    ' accept' + (signers.length > 1 ? '' : 's') + ' this proposal as a contract and authorize ' + company +
+    ' accept' + (signers.length > 1 ? '' : 's') + ' this proposal as a contract and authorize' + (signers.length > 1 ? '' : 's') + ' ' + company +
     ' to perform the work described above for the contract price shown, on the payment terms above.';
   const SIG_BLOCK = 92;
   // KRS 367.430(2): a Kentucky (or unreadable-state) property also carries the

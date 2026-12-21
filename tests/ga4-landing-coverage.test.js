@@ -61,8 +61,12 @@ const pages = tool.scopePages();
      pages.filter((p) => /docs[\\/](blog|our-work)[\\/]/.test(p)).length + ' blog + our-work pages in scope');
   ok('scope is the 160+ landing pages the audit counted', pages.length >= 160, String(pages.length));
   ok('the three untagged top-level public pages are in scope', ['careers.html', 'partners.html', 'storm-alerts.html'].every((f) => tool.SCOPE_FILES.includes(f)));
+  // 2026-12-20: the six public NBD Pro marketing pages (sitemap-pro.xml) are in scope; the CRM app is not.
+  const proPublic = new Set((tool.PRO_PUBLIC_FILES || []).map((f) => 'docs/' + f));
+  ok('the six public NBD Pro pages are in scope', ['index', 'pricing', 'playbook', 'sandbox', 'how-to', 'terms'].every((f) => proPublic.has('docs/pro/' + f + '.html') && pages.some((p) => rel(p) === 'docs/pro/' + f + '.html')));
   ok('the CRM, admin, tenant microsites and the 404 are NOT in scope',
-     !pages.some((p) => /[\\/]docs[\\/](pro|admin|dev|sites)[\\/]/.test(p) || /404\.html$|offline\.html$/.test(p)));
+     !pages.some((p) => (/[\\/]docs[\\/](pro|admin|dev|sites)[\\/]/.test(p) && !proPublic.has(rel(p))) || /404\.html$|offline\.html$/.test(p)));
+  ok('…not dashboard, login or the customer page', !pages.some((p) => /[\\/]pro[\\/](dashboard|login|register|customer|portal)\.html$/.test(p)));
 }
 
 console.log('\nCOVERAGE — every in-scope page, exactly one loader, the shared init');
