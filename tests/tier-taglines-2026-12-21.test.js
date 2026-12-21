@@ -26,7 +26,7 @@ const TAGLINES = {
   economy: 'A solid, honest roof that does the job.',
   good: 'The roof most homes need, done right.',
   better: 'Extra protection where Ohio Valley weather hits hardest.',
-  best: 'The roof you never think about again.',
+  best: 'Our top roof package, built for lasting peace of mind.',
   beyond: 'Every upgrade we offer, nothing held back.',
 };
 

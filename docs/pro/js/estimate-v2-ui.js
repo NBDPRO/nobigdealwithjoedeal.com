@@ -5468,7 +5468,7 @@
       // Tier taglines (Joe, 2026-12-21: "Use all five"): one short line under each package name on the
       // proposal. NBD marketing copy, so it prints for the platform tenant only, like the System Plus bullet below.
       const _TAGLINES = { economy: 'A solid, honest roof that does the job.', good: 'The roof most homes need, done right.',
-        better: 'Extra protection where Ohio Valley weather hits hardest.', best: 'The roof you never think about again.',
+        better: 'Extra protection where Ohio Valley weather hits hardest.', best: 'Our top roof package, built for lasting peace of mind.',
         beyond: 'Every upgrade we offer, nothing held back.' };
       const _trTl = window.NBDTenantRules;
       const _tlOn = !_trTl || typeof _trTl.isPlatformTenant !== 'function' || _trTl.isPlatformTenant();
