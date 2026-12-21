@@ -9,7 +9,7 @@
  *   A. functions/portal.js getEstimateForView: owner and address fall back to the token's own lead; the company
  *      block carries the tenant's own brand.contact phone and email, NBD's only for NBD, none for a tenant that
  *      set none.
- *   B. docs/pro/js/estimate-view.js: "Good until" = issued + 30 days beside "Issued"; the footer names the
+ *   B. docs/pro/js/estimate-view.js: "Valid through" = the saved validThrough, else issued + 30 days, beside "Issued"; the footer names the
  *      company with tel: / mailto: links; the loading state is placeholder bars; a load gives up after 10 s.
  *   C. getHomeownerPortalView sends the same phone / email for the portal footer.
  *
@@ -96,13 +96,19 @@ async function clientSection() {
   const nbd = { name: 'No Big Deal Home Solutions', isNbd: true, logoUrl: null, colors: null, phone: '(859) 420-7382', email: 'info@nobigdealwithjoedeal.com' };
   let r = await renderView({ estimate: { number: 'E-12', grandTotal: 100, createdAt: '2026-12-01T15:00:00.000Z' }, company: nbd });
   ok('the meta line has the number, issued day and the day it stops being good',
-    r.html.includes('E-12 · Issued December 1, 2026 · Good until December 31, 2026'), r.html.slice(0, 600));
+    r.html.includes('E-12 · Issued December 1, 2026 · Valid through December 31, 2026'), r.html.slice(0, 600));
   ok('the footer names the company with a tap-to-call and a mail link',
     r.html.includes('<span class="ev-foot-contact">No Big Deal Home Solutions · <a href="tel:8594207382">(859) 420-7382</a> · <a href="mailto:info@nobigdealwithjoedeal.com">info@nobigdealwithjoedeal.com</a></span>'),
     (r.html.match(/<div class="ev-foot">[\s\S]*$/) || [''])[0]);
+  r = await renderView({ estimate: { number: 'E-13', grandTotal: 100, createdAt: '2026-12-01T15:00:00.000Z', validThrough: '2027-01-15' }, company: nbd });
+  ok('a saved valid-through date wins over issued + 30 (Lincoln J-049 X2)',
+    r.html.includes('E-13 · Issued December 1, 2026 · Valid through January 15, 2027'), r.html.slice(0, 600));
+  r = await renderView({ estimate: { number: 'E-14', grandTotal: 100, createdAt: '2026-12-01T15:00:00.000Z', validThrough: '2027-02-30' }, company: nbd });
+  ok('a saved date that is not a real day falls back to issued + 30',
+    r.html.includes('Valid through December 31, 2026') && !r.html.includes('Good until'));
   r = await renderView({ estimate: { grandTotal: 100 }, company: { name: 'Oaks Roofing', isNbd: false, phone: '', email: '' } });
-  ok('a company with no phone or email: no contact line, no Good until without an issue date',
-    !r.html.includes('ev-foot-contact') && !r.html.includes('Good until'));
+  ok('a company with no phone or email: no contact line, no Valid through without a date',
+    !r.html.includes('ev-foot-contact') && !r.html.includes('Valid through'));
 
   r = await renderView(null, { hang: true });
   ok('while loading: placeholder bars, with the words kept for screen readers',

@@ -265,11 +265,20 @@
     // The day it was issued (the server already sends createdAt), so the
     // homeowner can tell which estimate this is.
     var _issued = '';
-    // And the day it stops being good: the footer says 30 days from the date
-    // issued, so the page says which day that is (Grok QA 2026-12-20, 4D).
+    // And the day it stops being good, in the same words and from the same date
+    // as the footer and the proposal (Lincoln, J-049 X2): the estimate's saved
+    // validThrough (YYYY-MM-DD, a real calendar day) first, else 30 days from the
+    // estimate's created day read as a local calendar day.
     var _validTo = '';
     var _dOpts = { month: 'long', day: 'numeric', year: 'numeric' };
-    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) { _issued = 'Issued ' + _d.toLocaleDateString('en-US', _dOpts); _validTo = 'Good until ' + new Date(_d.getTime() + 30 * 86400000).toLocaleDateString('en-US', _dOpts); } } } catch (_) { _issued = ''; _validTo = ''; }
+    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) _issued = 'Issued ' + _d.toLocaleDateString('en-US', _dOpts); } } catch (_) { _issued = ''; }
+    try {
+      var _vm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(est.validThrough || ''));
+      var _vt = null;
+      if (_vm) { var _vy = +_vm[1], _vmo = +_vm[2] - 1, _vd = +_vm[3], _vx = new Date(Date.UTC(_vy, _vmo, _vd)); if (_vx.getUTCFullYear() === _vy && _vx.getUTCMonth() === _vmo && _vx.getUTCDate() === _vd) _vt = _vx.getTime(); }
+      if (_vt == null && est.createdAt) { var _c = new Date(est.createdAt); if (!isNaN(_c.getTime())) _vt = Date.UTC(_c.getFullYear(), _c.getMonth(), _c.getDate() + 30); }
+      if (_vt != null) _validTo = 'Valid through ' + new Date(_vt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    } catch (_) { _validTo = ''; }
     html +=     '<div class="ev-doc-meta">' + escHtml([est.number || '', _issued, _validTo].filter(Boolean).join(' · ')) + '</div>';
     html +=   '</div>';
     html += '</div>';
