@@ -188,6 +188,7 @@ function _leadModalReset(){
   // checked when the modal reopened blank for "Add Lead", silently stamping
   // a fresh contractFiledAt/etc. on a brand-new lead that was never filed.
   ['lContractFiled','lPermitFiled','lAobFiled','lWarrantyCertFiled','lCocFiled'].forEach(id=>{ const e=document.getElementById(id); if(e){ e.checked=false; if(e.dataset) e.dataset.filedAt=''; } });
+  { const wa = document.getElementById('lWarrantyApplies'); if (wa) wa.checked = false; }
   // Hide conditional field blocks. #jobFieldsBlock is NOT one of them since
   // 2026-09-30: it is always shown, so changing Stage no longer inserts it
   // mid-form (see toggleInsuranceFields in dashboard-bootstrap.module.js).
@@ -528,6 +529,10 @@ async function saveLead(){
       aobFiledAt: filedStamp('lAobFiled'),
       warrantyCertFiledAt: filedStamp('lWarrantyCertFiled'),
       cocFiledAt: filedStamp('lCocFiled'),
+      // Warranty applies (2026-12-20): a plain boolean, never a gate field
+      // itself. Omitted when the box isn't on the page, so a stale cached
+      // modal never clears a stored tick.
+      ...(document.getElementById('lWarrantyApplies') ? { warrantyApplies: document.getElementById('lWarrantyApplies').checked === true } : {}),
       notes: document.getElementById('lNotes')?.value?.trim() || '',
       // Google Drive folder for this customer (approved additive field, CRM
       // audit 2026-11-06, CU-F07). Omitted when the field isn't on the page;

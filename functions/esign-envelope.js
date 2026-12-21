@@ -75,6 +75,7 @@ const { spineAfterEsign } = require('./job-spine');
 const ESL = require('./esign-logic');
 const IO = require('./esign-io');
 const CW = require('./cancel-window');
+const PO = require('./path-owner');
 
 const { RESEND_API_KEY, EMAIL_FROM, TTL_DAYS, sha256 } = IO;
 
@@ -99,6 +100,17 @@ function isOwnEnvelopePath(p, uid, leadId, envelopeId) {
   if (typeof p !== 'string' || p.length > 400) return false;
   if (p.includes('..')) return false;
   return p === `esign/${uid}/${leadId}/${envelopeId}/source.pdf`;
+}
+
+/**
+ * The lead whose folder this envelope's source.pdf is in, or null when the
+ * stored path is not the envelope's own. An envelope only the server writes, so
+ * the lead it was merged away from (pathLeadId, stamped by the customer merge)
+ * counts besides its current leadId; the uid segment is still env.ownerUid.
+ */
+function envelopePathOwner(env, envelopeId) {
+  return PO.ownerForServerRow(env, env.leadId, env.sourcePath,
+    (id) => isOwnEnvelopePath(env.sourcePath, env.ownerUid, id, envelopeId));
 }
 
 /** Where a signer's values wait for the last signer. No client can read or write it. */
@@ -452,7 +464,7 @@ exports.getEsignEnvelopeForOwner = onCall(
 
     const db = getFirestore();
     const { env } = await loadOwnedEnvelope(db, request.data && request.data.envelopeId, uid, request.auth.token);
-    if (!isOwnEnvelopePath(env.sourcePath, env.ownerUid, env.leadId, request.data.envelopeId)) {
+    if (!envelopePathOwner(env, request.data.envelopeId)) {
       throw new HttpsError('failed-precondition', 'Document path is not readable');
     }
     let buf;
@@ -915,7 +927,7 @@ exports.getEsignEnvelope = onRequest(
     if (signer.status === 'signed') {
       res.status(410).json({ error: 'You have already signed this document.', reason: 'signed' }); return;
     }
-    if (!isOwnEnvelopePath(env.sourcePath, env.ownerUid, env.leadId, tok.envelopeId)) {
+    if (!envelopePathOwner(env, tok.envelopeId)) {
       logger.error('[getEsignEnvelope] sourcePath outside owner prefix', { envelopeId: tok.envelopeId });
       res.status(500).json({ error: 'This document could not be loaded.' }); return;
     }
@@ -1027,7 +1039,8 @@ exports.submitEsignEnvelope = onRequest(
     const env = envSnap.data();
     if (env.status === 'voided') { res.status(410).json({ error: 'This document was cancelled.' }); return; }
     if (env.status === 'declined') { res.status(410).json({ error: 'This document was declined.', reason: 'declined' }); return; }
-    if (!isOwnEnvelopePath(env.sourcePath, env.ownerUid, env.leadId, tok.envelopeId)) {
+    const pathOwner = envelopePathOwner(env, tok.envelopeId);
+    if (!pathOwner) {
       logger.error('[submitEsignEnvelope] sourcePath outside owner prefix', { envelopeId: tok.envelopeId });
       res.status(500).json({ error: 'This document could not be processed.' }); return;
     }
@@ -1224,7 +1237,8 @@ exports.submitEsignEnvelope = onRequest(
     // The SOURCE IS NEVER OVERWRITTEN — the signed copy is a new object. The
     // HTML path wrote the counterparty's bytes over the served original and
     // had to archive it aside first to have anything left to compare against.
-    const signedPath = `esign/${env.ownerUid}/${env.leadId}/${tok.envelopeId}/signed.pdf`;
+    // Beside source.pdf: a merged envelope's folder is still the original customer's.
+    const signedPath = `esign/${env.ownerUid}/${pathOwner}/${tok.envelopeId}/signed.pdf`;
     // The 3-day right to cancel (2026-10-04). An envelope that IS the
     // contract (envelopeIsContract — the same test that moves the job to
     // Contract Signed) gets the Notice of Right to Cancel and the two

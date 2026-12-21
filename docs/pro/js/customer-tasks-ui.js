@@ -601,7 +601,19 @@ window.saveTask = async function() {
     input.addEventListener('change', async () => {
       if (!input.value) return;
       input.disabled = true;
-      const patch = ev ? { eventAt: new Date(input.value).toISOString() } : { dueDate: input.value };
+      // A moved event clears the sent marker (null: this page has no deleteField;
+      // the reminder cron skips only a truthy one), so it reminds for the new time.
+      // The same instant picked again is not a move: the marker stays, so the
+      // next tick does not push twice for a time that never changed. endAt
+      // (lead-events.js: eventAt + durationMin) follows the start.
+      let patch;
+      if (ev) {
+        const when = new Date(input.value).toISOString();
+        patch = { eventAt: when };
+        if (Date.parse(when) !== Date.parse(t.eventAt)) patch.reminderSentAt = null;
+        const len = Number(t.durationMin);
+        if (isFinite(len) && len > 0) patch.endAt = new Date(Date.parse(when) + len * 60000).toISOString();
+      } else patch = { dueDate: input.value };
       const ok = await _write(window.updateDoc(_ref(t.id), patch), ev ? 'Event moved' : 'Task rescheduled');
       if (ok) { Object.assign(t, patch); render(_leadId, _rows); }
       else input.disabled = false;
@@ -980,6 +992,22 @@ window.NBDCustomerInvoices = {
       if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
     }
   },
+  // New invoice (2026-12-20, Grok QA P0): the panel had no way to start an
+  // invoice. Opens invoice-pipeline.js createInvoiceUI (pick one of this
+  // customer's estimates; one live invoice per job), then repaints the panel.
+  newInvoice: async function (leadId) {
+    leadId = leadId || window._customerId;
+    if (!leadId) return;
+    try {
+      const IP = await _nbdInvoicePipeline('createInvoiceUI');
+      await IP.createInvoiceUI(leadId);
+      const reload = window.loadInvoices;
+      if (typeof reload === 'function') await reload(leadId);
+    } catch (err) {
+      console.error('[invoices] newInvoice failed', err);
+      if (typeof window.showToast === 'function') window.showToast('Could not open the invoice form. Reload and try again.', 'error');
+    }
+  },
   // Link outside invoice (2026-12-16): an invoice made outside the CRM goes
   // into the invoices collection marked source:'external' (external-invoice.js,
   // loaded on the tap), so it counts in Total Owed and Money's A/R. Nothing is sent.
@@ -1276,11 +1304,13 @@ window.loadInvoices = async function(leadId) {
     const externals = ((_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
       ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [])
       .filter((x) => !(x.number && _linkedKeys.indexOf(_XI ? _XI.numberKey(x.number) : String(x.number).trim().toUpperCase()) >= 0));
+    const newInvBtn = '<button type="button" class="btn btn-orange" data-inv-new'
+      + ' data-action="NBDCustomerInvoices.newInvoice" data-arg="' + esc(leadId) + '">+ New invoice</button>';
     const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
       + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>';
 
     if (!invoices.length && !externals.length) {
-      document.getElementById('invoiceList').innerHTML = recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
+      document.getElementById('invoiceList').innerHTML = newInvBtn + recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
 
@@ -1346,7 +1376,7 @@ window.loadInvoices = async function(leadId) {
     const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
     const voidedN = invoices.filter(isVoided).length;
     const showVoided = window._nbdShowVoidInv === true;
-    let html = recordBtn + linkBtn;
+    let html = newInvBtn + recordBtn + linkBtn;
     let draftTotal = 0;
     // CRM-006: per-invoice owed facts for the paid-in-full close prompt
     // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.

@@ -19,6 +19,7 @@ import {
   preferredActionFor as _preferredActionFor,
   liveRoleHelpers as _liveRoleHelpers,
   requiredFieldLabel as _requiredFieldLabel,
+  trackOf as _trackOf,
   subTypeOptionsFor as _subTypeOptionsFor,
 } from "./crm-stages.js";
 import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stageMoveNeedsConfirm } from "./stage-write.js";
@@ -67,7 +68,8 @@ window.isTerminalStage = _liveRoles.isTerminalStage;
 // insurance ladder — a cash / finance / custom-stage lead matched nothing
 // there and showed no milestone reached at all.
 function _pipelineFor(lead) {
-  const jobType = (lead && lead.jobType) || 'insurance';
+  // Repair rides the Service track (crm-stages.js trackOf, 2026-12-20).
+  const jobType = _trackOf((lead && lead.jobType) || 'insurance');
   const resolved = _resolvePipelineConfig(window._companyProfile && window._companyProfile.pipelines);
   const view = resolved.views[jobType] || resolved.views.insurance || { stages: [] };
   let pipeline = (view.stages || []).slice();
@@ -1060,7 +1062,7 @@ async function loadCustomerData(id) {
     // Adding warranty + service here so the detail page displays them
     // correctly (previously they fell to '—').
     const jobType = lead.jobType || '';
-    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Cash', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service' };
+    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Cash', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
     document.getElementById('infoJobType').textContent = jobTypeLabels[jobType] || jobType || '—';
 
     // Cover photo hero (RoofLink "Set Cover") — typeof-guarded: the

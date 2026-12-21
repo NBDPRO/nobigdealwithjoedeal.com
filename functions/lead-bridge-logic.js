@@ -178,6 +178,10 @@ function isStartedEstimate(collection, data) {
 // The first line of a started lead's CRM note. Removed again, exactly, when
 // the homeowner finishes (estimate-funnel.js).
 const STARTED_ESTIMATE_NOTE = 'Started an estimate on the website and has not finished it yet (left after the first step). No message was sent to them.';
+// The same line for a request attached to a customer's existing card
+// (lead-bridge.js): that card can hold several open estimates, so each line
+// carries its request id and a finish finds and removes only its own.
+const startedEstimateNoteFor = (sourceId) => STARTED_ESTIMATE_NOTE + ' [request ' + String(sourceId || '') + ']';
 
 // What the homeowner picked in the estimator, as CRM note lines. Shared by the
 // bridge (a lead saved finished) and the finish update (a started lead).
@@ -419,6 +423,7 @@ module.exports = {
   ESTIMATE_STAGE_STARTED,
   ESTIMATE_STAGE_COMPLETED,
   STARTED_ESTIMATE_NOTE,
+  startedEstimateNoteFor,
   looksLikeUid,
   resolveBridgeTarget,
   bridgeDocId,

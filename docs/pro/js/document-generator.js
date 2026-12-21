@@ -1236,6 +1236,15 @@ window.NBDDocGen = {
           if (typeof showToast === 'function') {
             if (attemptedPersist && !attachedToLead) {
               showToast('\u26a0 Document generated but NOT saved to the customer \u2014 Print or Download PDF to keep a copy, then try again', 'error');
+            } else if (!attachedToLead) {
+              // No customer was known (Grok QA 2026-12-20): the green "generated"
+              // toast read as saved. Nothing was filed, so say that.
+              showToast('\u26a0 Not saved to a customer: open this document from the customer, or Print or Download PDF to keep a copy', 'error');
+            } else if (type === 'invoice') {
+              // The Invoice document is paper filed under Documents. Billing,
+              // Total Owed and the pay link live on invoice records, made from
+              // the customer's Invoices & Payments panel (+ New invoice).
+              showToast('\u2713 Invoice saved to the customer\u2019s documents. To bill it, use + New invoice in Invoices & Payments', 'success');
             } else {
               showToast('\u2713 Document generated \u2014 use Print or Download PDF to save a copy', 'success');
             }
@@ -1897,7 +1906,32 @@ window.NBDDocGen = {
    * @param {string} type - Document type
    */
   fillAndGenerate(type) {
+    // 2026-12-18: an uploaded PDF template can stand in for the built-in
+    // Roofing Contract (/pro/pdf-templates). Any failure keeps the built-in.
+    if (type === 'contract' && !this._ptChecked) {
+      this._ptChecked = true;
+      return this._pdfTemplateFor('contract').then((id) => {
+        if (id) { location.href = '/pro/pdf-templates?use=' + encodeURIComponent(id); return; }
+        this.renderFillFormModal(type);
+      }, () => this.renderFillFormModal(type));
+    }
+    if (type === 'contract' && this._ptContract) {
+      location.href = '/pro/pdf-templates?use=' + encodeURIComponent(this._ptContract);
+      return;
+    }
     this.renderFillFormModal(type);
+  },
+
+  async _pdfTemplateFor(builtin) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const r = await window._httpsCallable(window._functions, 'listPdfTemplates')({});
+    const t = ((r && r.data && r.data.templates) || []).find((x) => x && x.replaces === builtin);
+    this._ptContract = t ? t.id : '';
+    return this._ptContract;
   },
 
   /**
@@ -3919,7 +3953,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [
@@ -4478,3 +4512,30 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) { console.error('[doc-generator] dispatch ' + action + ' failed:', e); }
   });
 })();
+
+// "Your PDF Templates" (/pro/pdf-templates, 2026-12-18): one row under the
+// Library's Roofing Contract. Built here, in the lazy docgen bundle, because
+// dashboard.html and the boot scripts sit at their size ceilings
+// (tests/dashboard-boot-budget). Runs when this bundle loads and again from
+// dashboard-ui.js _injectBlankButtons when the Library opens. Idempotent.
+window._injectPdfTemplatesRow = function () {
+  var c = document.querySelector('.tl-doc-row[data-target="contract"]'), p = c && c.parentNode;
+  if (!p || p.querySelector('a[href="/pro/pdf-templates"]')) return;
+  // [tag, class, text, parent index]: built with textContent, no markup strings.
+  var made = [];
+  [['a', 'tl-doc-row'], ['div', 'tl-doc-icon chip-green', '\uD83D\uDCCE', 0], ['div', 'tl-doc-info', '', 0],
+   ['div', 'tl-doc-name', 'Your PDF Templates', 2],
+   ['div', 'tl-doc-desc', 'Upload your own contract PDF, fill it for a customer, and make a signing link to share yourself', 2],
+   ['div', 'tl-doc-arrow', '\u2192', 0]].forEach(function (s) {
+    var n = document.createElement(s[0]);
+    n.className = s[1];
+    if (s[2]) n.textContent = s[2];
+    if (made.length) made[s[3]].appendChild(n);
+    made.push(n);
+  });
+  made[0].setAttribute('href', '/pro/pdf-templates');
+  p.insertBefore(made[0], p.children[[].indexOf.call(p.children, c) + 1] || null);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+};
+try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }

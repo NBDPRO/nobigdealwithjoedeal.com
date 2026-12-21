@@ -312,7 +312,7 @@
     const subPatch = !clear && window.NBDProduction && typeof window.NBDProduction.rowSubPatch === 'function' ? window.NBDProduction.rowSubPatch(row, leadNow) : {};
     const subOnly = !clear && !input.date && !input.week && Object.keys(subPatch).length > 0;
     if (!clear && !input.date && !input.week && !subOnly) { msg.textContent = 'Pick a week or a day first.'; return; }
-    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input);
+    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input, leadNow);
     if (!out.ok) { msg.textContent = out.message; return; }
     Object.assign(out.fields, subPatch);
     if (!window.updateDoc || !window.doc || !window.db) { msg.textContent = 'Not connected yet — try again in a moment.'; return; }
@@ -440,7 +440,7 @@
   // It renders itself once loaded; ScriptLoader de-dupes repeat calls.
   function loadCalendarPanel() {
     if (window.NBDScheduleCalendar || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
-    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=2');
+    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=4');
   }
   // Sub job board (flag subJobBoard, 2026-11-19, js/sub-job-board.js): fetched ONLY when the flag is on, so
   // with it off nothing loads. It needs the payments rules first, then its own rules, then the panel.
