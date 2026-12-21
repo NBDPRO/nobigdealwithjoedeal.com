@@ -806,7 +806,7 @@
     {"date":"2019-04-12","kind":"wind","kt":61,"basis":"estimated","place":"South Fort Mitchell","km":5.9,"noaa":808048},
     {"date":"2019-03-14","kind":"hail","hailIn":1,"place":"Erlanger","km":6.9,"noaa":802778}
    ]},
-   "permit": {"status":"unknown","authority":"City of Independence Building & Zoning","url":"https://www.cityofindependence.org/209/Permits","summary":"Independence runs its own building and zoning office instead of sending permits to PDS of Kenton County. Its permits page and residential fee schedule do not mention roofing, and I have not found a written re-roof rule.","ask":"the City of Independence Building Inspector"},
+   "permit": {"status":"unknown","authority":"City of Independence Building & Zoning","url":"https://www.cityofindependence.org/279/Building-Zoning","summary":"Independence runs its own building and zoning office instead of sending permits to PDS of Kenton County. Its permits page and residential fee schedule do not mention roofing, and I have not found a written re-roof rule.","ask":"the City of Independence Building Inspector"},
    "facts": [
     {"cat":"history","text":"Independence was incorporated in 1842, two years after Kenton County was split from Campbell County, and the name honors that break. It still shares the county seat with Covington.","url":"https://en.wikipedia.org/wiki/Independence,_Kentucky"},
     {"cat":"growth","text":"The city grew from 14,982 residents in 2000 to 24,757 in 2010 and 28,676 in 2020.","url":"https://en.wikipedia.org/wiki/Independence,_Kentucky"}

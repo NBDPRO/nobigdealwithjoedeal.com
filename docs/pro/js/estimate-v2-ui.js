@@ -2038,6 +2038,12 @@
       } else if (!(state.scope && state.scope.length)) {
         msg = 'Add the roofing system from Items — Per-SQ then prices the job at your tier rate.';
       }
+    } else if (state.mode === 'line-item' && state.jobMode !== 'insurance' && (state.scope || []).length) {
+      // J-006 SWP-003: in Line-item mode the price is the sum of the lines,
+      // so switching Economy → Best changed nothing on screen and read as a
+      // broken tier button. The tier sets the warranty terms and the shingle
+      // rules (Beyond → HailGuard); say so where the rep is looking.
+      msg = 'Line-item prices come from the lines in the scope. The tier sets the warranty and shingle rules. To price by package, switch to Per-SQ.';
     }
     el.textContent = msg;
     el.hidden = !msg;
