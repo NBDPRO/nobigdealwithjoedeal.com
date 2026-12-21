@@ -496,7 +496,7 @@ let kit = null; try { kit = require('./lib/doc-evidence-kit'); } catch (_) { kit
     const b = win._brand();
     ok('NBD defaults: entityName "No Big Deal Solutions LLC"', b.entityName === 'No Big Deal Solutions LLC');
     ok('NBD defaults: dbaName "No Big Deal Home Solutions"', b.dbaName === 'No Big Deal Home Solutions');
-    ok('NBD defaults: signerTitle "Manager"', b.signerTitle === 'Manager');
+    ok('NBD defaults: signerTitle "Managing Member" (Joe 2026-12-19)', b.signerTitle === 'Managing Member');
     ok('legalName is untouched (nothing prints the new fields yet)', b.legalName === 'No Big Deal Home Solutions');
     await win._saveCompanyProfile({ brand: { legalName: 'Oaks Roofing & Construction' } });
     const ob = win._brand();
