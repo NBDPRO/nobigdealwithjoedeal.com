@@ -399,8 +399,10 @@ function runV2() {
   let W;
   try { W = v2Env(); } catch (e) { ok('V2 builder stack loads', false, String(e && e.stack)); return; }
   const P = v2Priced(W);
-  ok('control: the tier-priced line prices each tier differently (Good $5,350 / Better $6,450 / Best $8,325)',
-    P.totals.good === 5350 && P.totals.better === 6450 && P.totals.best === 8325, j(P.totals));
+  // Best also swaps in its own underlayment (Joe 2026-12-21, J-006 "Swap the parts"):
+  // RFG SYN-TAMKO → RFG SYN-P at Best; Economy/Good/Better take RFG SYN, priced the same.
+  ok('control: the tier-priced line prices each tier differently (Good $5,350 / Better $6,450 / Best $8,550)',
+    P.totals.good === 5350 && P.totals.better === 6450 && P.totals.best === 8550, j(P.totals));
   const tr = P.payload && P.payload.tierRows;
   ok('the saved estimate carries per-tier rows (tierRows v1) with the basis it was built on',
     !!tr && tr.v === 1 && tr.basis && tr.basis.tier === 'better' && tr.basis.totalCents === 645000 && (!hasHelpers || tr.basis.rowsKey === DAT.rowsKey(P.payload.rows)), j(tr && tr.basis));
@@ -408,23 +410,24 @@ function runV2() {
   ok('…one build per OTHER offered tier — Beyond left out (TAMKO HailGuard lock: this scope has another shingle)',
     j(tiers) === j(['best', 'economy', 'good']), j(tiers));
   const best = tr && tr.tiers && tr.tiers.best;
-  ok('…Best\'s build: $8,325 total, its own rows (the shingle line repriced), subtotal + tax + rounding consistent',
-    !!best && c(best.grandTotal) === 832500 && Array.isArray(best.rows) && best.rows.length === P.payload.rows.length
+  ok('…Best\'s build: $8,550 total, its own rows (the shingle line repriced, premium underlayment), subtotal + tax + rounding consistent',
+    !!best && c(best.grandTotal) === 855000 && best.rows[1].code === 'RFG SYN-P' && Array.isArray(best.rows) && best.rows.length === P.payload.rows.length
       && best.rows[0].code === 'TEST TIER-SHINGLE' && best.rows[0].total > P.payload.rows[0].total
       && Math.abs(c(best.subtotal) + c(best.tax) - c(best.grandTotal)) < 2500, j(best && [best.grandTotal, best.subtotal, best.tax, best.rows.map((r) => r.total)]));
   ok('…the build carries no live per-tier price map (it never makes the estimate "tier-priced")', P.payload && P.payload.prices == null && P.payload.priceMode === 'line-item');
   if (hasHelpers && P.payload && tr) {
     const saved = Object.assign({ userId: 'u1', leadId: 'L1' }, P.payload);
-    ok('the server reads the saved builds: offerable = Economy $5,350 / Good $5,350 / Better $6,450 / Best $8,325',
-      j(DAT.offerableTierPrices(saved)) === j({ economy: 5350, good: 5350, better: 6450, best: 8325 }), j(DAT.offerableTierPrices(saved)));
-    const pick = DAT.planUseAcceptedTier({ lead: { primaryEstimateId: 'E1' }, estimate: Object.assign({}, saved, { acceptedTier: 'best', acceptedPrice: 8325 }), estimateId: 'E1', depositRule: DR });
+    ok('the server reads the saved builds: offerable = Economy $5,350 / Good $5,350 / Better $6,450 / Best $8,550',
+      j(DAT.offerableTierPrices(saved)) === j({ economy: 5350, good: 5350, better: 6450, best: 8550 }), j(DAT.offerableTierPrices(saved)));
+    const pick = DAT.planUseAcceptedTier({ lead: { primaryEstimateId: 'E1' }, estimate: Object.assign({}, saved, { acceptedTier: 'best', acceptedPrice: 8550 }), estimateId: 'E1', depositRule: DR });
     ok('…and "Use it" at Best rebuilds to exactly what the builder prices at Best',
-      pick.reason === 'applied' && c(pick.estimate.grandTotal) === 832500 && j(pick.estimate.rows.map((r) => r.total)) === j(best.rows.map((r) => r.total)), j(pick.reason));
+      pick.reason === 'applied' && c(pick.estimate.grandTotal) === 855000 && j(pick.estimate.rows.map((r) => r.total)) === j(best.rows.map((r) => r.total)), j(pick.reason));
   }
   ok('the deal room offers exactly those tiers (no Beyond) — FIXED: it no longer offers tiers it cannot rebuild',
-    j(P.deal) === j({ economy: 5350, good: 5350, better: 6450, best: 8325 }), j(P.deal));
-  // No per-tier variation (the shipping catalog: no line carries a materialId).
-  const flat = v2Priced(W, (st) => { st.scope = [{ code: 'RFG 240-TAMKO-TITAN' }, { code: 'RFG SYN-TAMKO' }]; });
+    j(P.deal) === j({ economy: 5350, good: 5350, better: 6450, best: 8550 }), j(P.deal));
+  // No per-tier variation: no line carries a materialId and none sits on a tier part slot
+  // (drip edge is the same at every tier).
+  const flat = v2Priced(W, (st) => { st.scope = [{ code: 'RFG 240-TAMKO-TITAN' }, { code: 'RFG DRPE-AL' }]; });
   ok('a scope that prices the same at every tier stores no builds (tierRows null) and offers one price',
     flat.payload && flat.payload.tierRows === null && j(Object.keys(flat.deal || {})) === j(['better']), j([flat.payload && flat.payload.tierRows, flat.deal]));
   const ins = v2Priced(W, (st) => { st.jobMode = 'insurance'; });
