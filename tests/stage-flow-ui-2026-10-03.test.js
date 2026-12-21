@@ -131,7 +131,10 @@ console.log('\n2/3. stage-gate sheet: only the missing fields, pre-filled, re-ch
     ['insurance', 'cash', 'finance', 'warranty', 'service'].every((jt) => missingRequiredFields({ jobType: jt, permitNotRequired: true, stage: 'materials_ordered' }).length === 0));
   ok('gate: permitNotRequired does NOT clear the contract at Job Created', JSON.stringify(missingRequiredFields(Object.assign({}, base, { stage: 'job_created' }))) === '["contractFiledAt"]');
   ok('gate: …nor Crew Scheduled', JSON.stringify(missingRequiredFields(Object.assign({}, base, { stage: 'crew_scheduled' }))) === '["scheduledDate"]');
-  ok('gate: …nor insurance Closed', missingRequiredFields(Object.assign({}, base, { stage: 'closed' })).length === 2);
+  // A job that carries a warranty (here an extended manufacturer warranty) still
+  // owes the certificate and the COC; a no-warranty job owes the COC only
+  // (warranty-cert-gate-2026-12-20.test.js).
+  ok('gate: …nor insurance Closed', missingRequiredFields(Object.assign({}, base, { stage: 'closed', extendedWarranty: 'GAF System Plus' })).length === 2);
   ok('gate: a truthy-but-not-true flag ("yes") does not count', missingRequiredFields({ jobType: 'cash', permitNotRequired: 'yes', stage: 'materials_ordered' }).length === 1);
   ok('gate: no flag → permit still required', missingRequiredFields({ jobType: 'cash', stage: 'materials_ordered' }).length === 1);
 

@@ -297,7 +297,7 @@
     'financeCompany', 'loanAmount', 'loanStatus', 'preQualLink',
     'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
     'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
-    'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
+    'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
     'installCompletedAt',
     'externalInvoice',
   ];
@@ -307,6 +307,22 @@
     JOB_FIELDS.forEach(function (f) { v[f] = j[f] === undefined ? null : j[f]; });
     if (j.property && typeof j.property.address === 'string' && j.property.address) v.address = j.property.address;
     return v;
+  }
+
+  // Is this job lost? Moving a lead to Lost keeps its scheduledDate, so the job
+  // is dropped here, as the morning brief does (2026-12-16). Same rule as
+  // functions/stage-roles.js isLost, whose role list and aliases this mirrors,
+  // with the in-memory role first the way numbers-logic.js roleOf reads it:
+  // moveCard rewrites _stageRole (never the persisted stageRole) on a drag and the
+  // lead book is not live. Then the persisted stageRole, then the stage name. An
+  // OTHER job's view is laid over its customer's lead, so only the job's own
+  // stage counts (never the customer's _stageKey or _stageRole).
+  function isLostJob(view, other) {
+    var r = (!other && view._stageRole) || view.stageRole;
+    if (r === 'lost') return true;
+    if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
+    var s = String((!other && view._stageKey) || view.stage || '').trim();
+    return s === 'Closed Lost' || s.toLowerCase() === 'lost';
   }
 
   /**
@@ -357,7 +373,7 @@
     var bookedToday = new Set(appts.filter(function (a) { return a.leadId; }).map(function (a) { return String(a.leadId); }));
     views.forEach(function (x) {
       var view = x.view;
-      if (SW.coversDay(view, today) && !(bookedToday.has(x.leadId) && !x.other)) {
+      if (!isLostJob(view, x.other) && SW.coversDay(view, today) && !(bookedToday.has(x.leadId) && !x.other)) {
         var w = SW.normalize(view);
         var dayN = SW.parseYmd(today).day - SW.parseYmd(w.date).day + 1;
         var timed = w.start != null;
@@ -373,7 +389,8 @@
           timeLabel: bits.join(' · '),
         });
       }
-      var adj = normalizeAdjusterMeeting(view, SW);
+      // A lost job's adjuster meeting is off too (Joe, 2026-12-20), by the job's own stage.
+      var adj = isLostJob(view, x.other) ? null : normalizeAdjusterMeeting(view, SW);
       if (adj && adj.date === today) {
         items.push({
           key: 'adj:' + x.leadId + '/' + (x.jobId || '-'), source: 'adjuster', type: TYPE.ADJUSTER,

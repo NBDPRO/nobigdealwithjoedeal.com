@@ -291,6 +291,7 @@ function _pipelineCounts(all, opts) {
     const jt = l.jobType || '';
     // Same tests as the view filter in renderLeads below
     if (!jt) tabs.insurance++;
+    else if (jt === 'repair') tabs.service++; // Repair sits on the Service board
     else if (_TRACKS.indexOf(jt) !== -1) tabs[jt]++;
     else out.otherType++;
     const sk = l._stageKey || (typeof o.normalize === 'function' ? o.normalize(l.stage) : l.stage || 'new');
@@ -422,7 +423,8 @@ function renderLeads(leads, filtered){
   } else if (_view === 'warranty') {
     list = list.filter(l => l.jobType === 'warranty');
   } else if (_view === 'service') {
-    list = list.filter(l => l.jobType === 'service');
+    // Repair jobs (2026-12-20) work the Service track and sit on its board.
+    list = list.filter(l => l.jobType === 'service' || l.jobType === 'repair');
   } else if (_view === 'jobs') {
     list = list.filter(l => {
       const sk = l._stageKey || (_norm ? _norm(l.stage) : l.stage || 'new');
@@ -956,7 +958,7 @@ function renderLeads(leads, filtered){
   } else if (document.getElementById('sortCustomersWrap') && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
     try {
       const SL = window.ScriptLoader;
-      if (SL.bundles && !SL.bundles.sortcustomers) SL.bundles.sortcustomers = ['js/sort-customers.js?v=3'];
+      if (SL.bundles && !SL.bundles.sortcustomers) SL.bundles.sortcustomers = ['js/sort-customers.js?v=4'];
       Promise.resolve(SL.loadBundle('sortcustomers')).then(() => {
         const sc = window.NBDSortCustomers;
         if (sc && typeof sc.refresh === 'function') sc.refresh();

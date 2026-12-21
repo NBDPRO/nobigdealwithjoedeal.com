@@ -302,6 +302,11 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
+  // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
+  // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
+  function isIncludedRow(l, markup) {
+    return lineRowPrice(l, markup) === 0 && (lineMatTotal(l) > 0 || lineLabTotal(l) > 0);
+  }
   function lineRetailTotal(l, markup) {
     const row = lineRowPrice(l, markup);
     if (row != null) return row;
@@ -314,8 +319,12 @@
     // the scope still sums to RCV. (getCurrentEstimate adds the same face amount
     // straight onto subtotal+total, so Line Item Total + O&P still == Subtotal.)
     if (mat === 0 && lab === 0) {
-      if (l.lineTotal != null) return Number(l.lineTotal) || 0;
+      if (Number(l.lineTotal) > 0) return Number(l.lineTotal);
       if (l.unitPrice != null) return (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+      // A package row (a job template's roof system, 2026-12-19): no cost of its
+      // own and a lineTotal of 0; its price is the engine's row price.
+      if (l.retailTotal != null) return Number(l.retailTotal) || 0;
+      if (l.lineTotal != null) return 0;
     }
     return mat * (1 + markup) + lab;
   }
@@ -869,7 +878,10 @@
               ${repNote}
               ${codeRefsHtml}
             </td>
-            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : `
+            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : isIncludedRow(line, markup) ? `
+            <td class="num">—</td>
+            <td class="num">—</td>
+            <td class="num"><strong>Included</strong></td>` : `
             <td class="num">${fmtMoney(lineMatRetailPerUnit(line, markup))}</td>
             <td class="num">${fmtMoney(line.laborCostPerUnit)}</td>
             <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>`}

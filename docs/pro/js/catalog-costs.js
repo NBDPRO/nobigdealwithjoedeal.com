@@ -110,7 +110,10 @@
   // `jtRetail` (2026-12-14): the company's own CUSTOMER prices for job-template
   // lines, keyed like jtCosts. Retail, never cost: it overrides the preset
   // fixedRetail a template line ships with (job-templates.js customLineItem).
-  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail'];
+  // `crewDayRates` (2026-12-19): what the company pays a crew per day, keyed
+  // one / two (a full day) and oneShort / twoShort (a half or short day). COST
+  // data: job-templates.js reads it for the gross-margin floor check.
+  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates'];
   const hasAnyMap = function (o) {
     return !!o && typeof o === 'object' &&
       BOOK_MAPS.some(function (f) { return o[f] && typeof o[f] === 'object'; });
@@ -146,6 +149,8 @@
     if (!isFinite(n) || n < 0 || n > MAX_RETAIL) return null;
     return Math.round(n * 100) / 100;
   }
+
+  const CREW_RATE_KEYS = ['one', 'two', 'oneShort', 'twoShort'];
 
   let book = null;        // { version, defaults, costs, jtCosts, jtRetail, priceSetup }
   let tenantKey = null;   // resolved companyId
@@ -791,6 +796,41 @@
       const entries = {};
       entries[id] = Object.assign({}, window.NBDCatalogCosts.laborOp(id) || {}, clean);
       return writeEntries('laborOps', entries);
+    },
+
+    /**
+     * The company's crew day rates (2026-12-19), in dollars: { one, two,
+     * oneShort, twoShort }, each present only when set. null when none is
+     * set, which keeps the job-template margin-floor check off. Cost data:
+     * never printed on customer paper.
+     */
+    crewDayRates: function () {
+      const map = book && book.crewDayRates;
+      if (!map || typeof map !== 'object') return null;
+      const out = {};
+      CREW_RATE_KEYS.forEach(function (k) {
+        const v = cleanRetail(map[k]);
+        if (v !== null && v > 0) out[k] = v;
+      });
+      return Object.keys(out).length ? out : null;
+    },
+
+    /**
+     * Save crew day rates. `rates` maps one / two / oneShort / twoShort to a
+     * dollar figure, or to null to clear it. Resolves false for a caller
+     * without write permission, like every other write here.
+     */
+    recordCrewDayRates: function (rates) {
+      if (!rates || typeof rates !== 'object') return Promise.resolve(false);
+      const entries = {};
+      CREW_RATE_KEYS.forEach(function (k) {
+        if (!(k in rates)) return;
+        if (rates[k] === null || rates[k] === '') { entries[k] = null; return; }
+        const v = cleanRetail(rates[k]);
+        if (v !== null) entries[k] = v;
+      });
+      if (!Object.keys(entries).length) return Promise.resolve(false);
+      return writeEntries('crewDayRates', entries);
     },
 
     /**
