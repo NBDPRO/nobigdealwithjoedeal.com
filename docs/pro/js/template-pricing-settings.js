@@ -31,6 +31,34 @@
   const put = (id, v) => { const el = box(id); if (el) el.value = (v == null || !Number.isFinite(Number(v))) ? '' : v; };
   const pricingOf = (p) => (p && p.pricing) || {};
   function costBook() { const C = window.NBDCatalogCosts; return (C && typeof C.crewDayRates === 'function') ? C : null; }
+  // The cost book rides the estimates bundle. With Settings opened first it was not on the page,
+  // so the crew boxes showed blank and Save skipped them (2026-12-21). Load and read it here.
+  const COST_BOOK_JS = 'js/catalog-costs.js?v=7';
+  let bookReady = null;
+  function ensureCostBook() {
+    if (bookReady) return bookReady;
+    bookReady = (async function () {
+      try {
+        const SL = window.ScriptLoader;
+        if (!costBook() && SL && typeof SL.load === 'function') await SL.load(COST_BOOK_JS);
+        const C = costBook();
+        if (C && typeof C.hydrate === 'function') await C.hydrate();
+      } catch (e) { /* handled below: no book */ }
+      const C = costBook();
+      if (!C) bookReady = null; // let the next fill or save try again
+      return C;
+    })();
+    return bookReady;
+  }
+  // A crew box the user typed in since the last fill keeps what they typed.
+  document.addEventListener('input', function (e) {
+    const t = e.target;
+    if (t && CREW.some(([id]) => id === t.id)) t.dataset.touched = '1';
+  });
+  function fillCrew(C) {
+    const cr = (C && C.crewDayRates()) || {};
+    CREW.forEach(([id, k]) => { const el = box(id); if (el && !el.dataset.touched) put(id, cr[k]); });
+  }
 
   window._templatePricingFill = function (profile) {
     const pr = pricingOf(profile);
@@ -38,9 +66,9 @@
     SR.forEach(([id, k]) => put(id, sr[k]));
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
-    const C = costBook();
-    const cr = (C && C.crewDayRates()) || {};
-    CREW.forEach(([id, k]) => put(id, cr[k]));
+    CREW.forEach(([id]) => { const el = box(id); if (el) delete el.dataset.touched; });
+    fillCrew(costBook());
+    ensureCostBook().then(fillCrew);
   };
 
   // -> the companyProfile.pricing keys to merge into this save ({} when none changed).
@@ -59,16 +87,22 @@
 
   // Writes the crew boxes that differ from the cost book. Resolves null (nothing
   // to write), true (saved) or false (refused: only an owner or admin may).
-  window._templatePricingSaveCrew = function () {
-    const C = costBook();
-    if (!C || typeof C.recordCrewDayRates !== 'function' || !box(CREW[0][0])) return Promise.resolve(null);
+  window._templatePricingSaveCrew = async function () {
+    if (!box(CREW[0][0])) return null;
+    const C = await ensureCostBook();
+    if (!C || typeof C.recordCrewDayRates !== 'function') {
+      if (CREW.some(([id]) => num(id, 0.01, 100000) !== null) && typeof window.showToast === 'function') {
+        window.showToast('Crew day rates not saved: the price book did not load. Press Save again.', 'warning');
+      }
+      return null;
+    }
     const cur = C.crewDayRates() || {};
     const changed = {};
     CREW.forEach(([id, k]) => {
       const next = num(id, 0.01, 100000);
       if (next !== (cur[k] != null ? cur[k] : null)) changed[k] = next;
     });
-    return Object.keys(changed).length ? C.recordCrewDayRates(changed) : Promise.resolve(null);
+    return Object.keys(changed).length ? C.recordCrewDayRates(changed) : null;
   };
 
   // The form may have been filled before this file arrived: show the stored values now.
