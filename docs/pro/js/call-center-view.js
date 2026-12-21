@@ -87,10 +87,15 @@
   function claims() { return window._userClaims || {}; }
   function isViewer() { return claims().role === 'viewer'; }
   // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps): the pipeline
-  // health line and "Said you'd do" read through callables that answer only the owner
-  // (by uid, claims or not) or a platform admin. A team role (company admin, manager,
-  // rep, viewer) is refused every time, so it no longer calls them or sees them.
-  function ownerPanels() { var r = claims().role || ''; return r === '' || r === 'admin'; }
+  // health line and "Said you'd do" are the owner's. They show for a platform admin,
+  // an account with no team role, and a company's own owner (company_admin whose
+  // companyId is their uid). A teammate (another company admin, manager, rep,
+  // viewer) never calls them (no silent 403) and never sees them.
+  function ownerPanels() {
+    var c = claims(), r = c.role || '';
+    var me = (window._user && window._user.uid) || (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null;
+    return r === '' || r === 'admin' || (r === 'company_admin' && !!me && c.companyId === me);
+  }
   // A Thursday call's phone_calls copy (source 'thursday', roadmap step 17C):
   // filed, confirmed and reprocessed from the Thursday inbox on Home, so its
   // card offers only what callCenterAction takes for it (Handled, labels, tasks).

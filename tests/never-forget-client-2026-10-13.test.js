@@ -285,6 +285,8 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   const ccInit = async (claims) => { const cc = await callCenter({ phone_calls: [handledCall], phone_text_days: [] }, claims); cc.CC.init(); for (let i = 0; i < 6; i++) await flush(); return cc; };
   const ownerCC = await ccInit();
   ok('SWP-027: the owner reads the pipeline health and the said-you\'d-do list', ownerCC.calls.includes('callPipelineHealth') && ownerCC.calls.includes('callPromisesList'), ownerCC.calls.join());
+  const soloCC = await ccInit({ role: 'company_admin', companyId: 'u1' });
+  ok('SWP-027: a company\'s own owner (company_admin, companyId is their uid) reads both', soloCC.calls.includes('callPipelineHealth') && soloCC.calls.includes('callPromisesList'), soloCC.calls.join());
   for (const role of ['company_admin', 'manager', 'sales_rep']) {
     const team = await ccInit({ role, companyId: 'co1' });
     ok('SWP-027: a ' + role + ' never calls the owner-only callables (they refuse it every time)', !team.calls.includes('callPipelineHealth') && !team.calls.includes('callPromisesList'), team.calls.join());
