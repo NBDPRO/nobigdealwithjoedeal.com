@@ -46,7 +46,7 @@ if (typeof dashboardTileFor !== 'function') { console.log('\n' + passed + ' pass
 
 const EXPECT = {
   new: 'new',
-  contacted: 'working', inspected: 'working',
+  contacted: 'working', qualified: 'working', inspected: 'working',
   claim_filed: 'working', adjuster_meeting_scheduled: 'working', adjuster_inspection_done: 'working',
   scope_received: 'estimate', estimate_submitted: 'estimate', supplement_requested: 'estimate', supplement_approved: 'estimate',
   estimate_sent_cash: 'estimate', negotiating: 'estimate', prequal_sent: 'estimate', service_quoted: 'estimate',
