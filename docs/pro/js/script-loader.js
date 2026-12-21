@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=54',
-      'js/document-generator-templates.js?v=34',
-      'js/document-generator-library.js?v=22', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=32',
+      'js/document-generator.js?v=55',
+      'js/document-generator-templates.js?v=36',
+      'js/document-generator-library.js?v=24', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=34',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -254,14 +254,14 @@
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.
-      'js/clause-set-text.js?v=3',
-      'js/clause-set.js?v=14',
+      'js/clause-set-text.js?v=4',
+      'js/clause-set.js?v=15',
       // 2026-11-18 attic acknowledgment (flag docAtticAckV1): wording, then logic. Same group, loaded together.
       'js/attic-ack-text.js?v=1',
       'js/attic-ack.js?v=5',
       'js/attic-panel.js?v=6',
       // 2026-11-18 card fee v1 (flag docCardFeeV1): pure fee rules, read by the invoice and receipt at call time. No fee is charged.
-      'js/card-fee.js?v=1',
+      'js/card-fee.js?v=2',
       // 2026-11-19 phase 5 forms (flag docClauseSetV1): wording + specs shared with the server. Read at render time.
       'js/p5-forms.js?v=2'
     ],
@@ -304,7 +304,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=6',
+      'js/catalog-costs.js?v=7',
       'js/product-library.js?v=26',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -320,7 +320,7 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=17',
+      'js/estimate-builder-v2.js?v=18',
       'js/estimate-catalog-xactimate.js?v=6',
       'js/estimate-logic-engine.js?v=11',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
@@ -334,7 +334,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=16',
+      'js/estimates.js?v=17',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -345,8 +345,8 @@
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=8',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
-      'js/form-numbers.js?v=2',
-      'js/estimate-finalization.js?v=26',
+      'js/form-numbers.js?v=3',
+      'js/estimate-finalization.js?v=27',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=123',
@@ -356,18 +356,18 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=7',
-      'js/supplement-ui.js?v=6',
+      'js/estimate-supplement.js?v=8',
+      'js/supplement-ui.js?v=7',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=12',
-      'js/job-templates.js?v=16',
+      'js/job-templates-data.js?v=13',
+      'js/job-templates.js?v=17',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=41',
+      'js/job-templates-ui.js?v=42',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -567,7 +567,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=3',
-      'js/tenant-account-ui.js?v=22',
+      'js/tenant-account-ui.js?v=24',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
