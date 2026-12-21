@@ -89,7 +89,7 @@ const DATE_FIELDS = ['dateOfLoss', 'adjusterMeetingYmd'];
 // The default stages, key and label, mirrored from docs/pro/js/crm-stages.js
 // STAGE_META (tests/call-brief-logic-2026-11-09.test.js pins the copy).
 const DEFAULT_STAGES = [
-  ['new', 'New Lead'], ['contacted', 'Contacted'], ['inspected', 'Inspected'],
+  ['new', 'New Lead'], ['contacted', 'Contacted'], ['qualified', 'Qualified'], ['inspected', 'Inspected'],
   ['claim_filed', 'Claim Filed'], ['adjuster_meeting_scheduled', 'Adjuster Mtg'], ['adjuster_inspection_done', 'Adjuster Done'],
   ['scope_received', 'Scope Received'], ['estimate_submitted', 'Estimate Sent'], ['supplement_requested', 'Supplement'],
   ['supplement_approved', 'Supp. Approved'], ['estimate_sent_cash', 'Est. Sent'], ['negotiating', 'Negotiating'],
