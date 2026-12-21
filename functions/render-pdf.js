@@ -753,6 +753,13 @@ async function htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) {
     // Cap setContent so a stalled remote asset (Google Fonts, logo) can't
     // burn the whole 60s function budget before failing.
     await page.setContent(html, { waitUntil: ['load', 'networkidle0'], timeout: 25_000 });
+    // A letterhead logo that failed to load (a 404, a Storage link with no
+    // token, a relative path on this about:blank page) would print Chrome's
+    // broken-image icon (J-006 SWP-002). Drop it; the company name still
+    // prints beside where it sat.
+    await page.evaluate(() => document.querySelectorAll('img.brand-mark').forEach((i) => {
+      if (!i.complete || !i.naturalWidth) i.remove();
+    })).catch(() => {});
     // Wait for fonts to decode, but race a never-resolving font-face
     // against a short ceiling so it can't hang the render.
     stageRef.stage = 'fonts';

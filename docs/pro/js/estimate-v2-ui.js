@@ -5400,6 +5400,23 @@
   // Maps the estimate builder's internal data to the new estimate.hbs
   // payload shape. Centralized so the template stays the only place
   // that knows the doc structure.
+  // The roof-covering line's name, for the PDF's Material tile (J-006 SWP-001).
+  // Same test as estimate-finalization.js _roofCovering: the catalog
+  // subcategory says which line is the roof covering; a reopened line with no
+  // subcategory is looked up by its code. The catalog's trailing note in
+  // brackets is dropped: "TAMKO HailGuard (Class 4, tested beyond)" prints
+  // "TAMKO HailGuard". '' when no line is a roof covering.
+  function _v2MaterialName(estimate) {
+    const cat = window.NBD_XACT_CATALOG, byCode = (cat && cat.byCode) || {};
+    const line = ((estimate && estimate.lines) || []).find((l) => {
+      const sub = String((l && (l.subcategory || (byCode[l.code] && byCode[l.code].sub))) || '');
+      return /^shingles/.test(sub) || /^(metal|low-slope|wood|tile|slate)$/.test(sub);
+    });
+    if (!line) return '';
+    const name = line.name || (byCode[line.code] && byCode[line.code].name) || '';
+    return String(name).replace(/\s*\([^)]*\)\s*$/, '').trim();
+  }
+
   function _buildEstimatePayload(format, estimate, meta) {
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
@@ -5627,9 +5644,11 @@
     const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text : null;
 
     // Stats card row — surface the headline numbers above the table. The
-    // 'GAF Timberline' fallback is a roofing default: a gutter or repair job
-    // with no material named gets no Material tile rather than a shingle.
-    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
+    // Material tile names the roof-covering line on the estimate (J-006
+    // SWP-001: it used to print a fixed 'GAF Timberline', even on a TAMKO
+    // HailGuard Beyond scope). No covering line, no tile: blank beats wrong.
+    // A gutter or repair job (jobWarranty is a string) never gets one.
+    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? _v2MaterialName(estimate) : '');
     const stats = [
       { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
