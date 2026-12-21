@@ -125,7 +125,7 @@ The two states treat storm contracts differently. Here's what applies in each, a
 > Ohio has no roofing-specific insurance-claim law like Kentucky's yet. Your deductible is still yours to pay: hiding it from your insurer can be insurance fraud.
 
 > [!PLEDGE] Our promise on every job
-> For as long as you own the home, we'll come back and make it right. That's the NBD Pledge: a promise, not a warranty term. Your written labor warranty comes by package and is spelled out in your contract.
+> If something we worked on isn't right, we'll come back and make it right. That's the NBD Pledge: a promise, not a warranty term. Your written labor warranty comes by package and is spelled out in your contract.
 
 # Red flags after a storm
 

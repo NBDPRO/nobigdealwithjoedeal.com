@@ -96,7 +96,7 @@ Two warranties usually apply: the manufacturer's on the material, and the contra
 The manufacturer's warranty on siding or gutter material is set by the manufacturer, and its terms (and any registration it needs) are in their documents. Your contract and warranty certificate are the final word on your job.
 
 > [!PLEDGE] A promise, not a warranty term
-> On every job and every package: for as long as you own the home, we'll come back and make it right.
+> On every job and every package: if something we worked on isn't right, we'll come back and make it right.
 
 # Questions to ask any installer
 

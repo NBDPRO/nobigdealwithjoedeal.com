@@ -194,20 +194,25 @@ console.log('\n5. no "Licensed" claim (it is "Fully insured")');
   ok('the transparency-strip generator emits "Fully insured", not "Licensed"', /Fully insured/.test(read('scripts/add-transparency-strip-services.js')) && !/Licensed/.test(read('scripts/add-transparency-strip-services.js')));
 }
 
-// ── 6. The Pledge lasts as long as the homeowner owns the home ─────────
-// 2026-11-14 (Joe, wave-3 review): "as long as you own the home" is the true
-// promise and replaces "as long as I'm in business" everywhere (the CRM's
-// rules carry the same wording). It is still a promise, never "forever".
-console.log('\n6. Pledge duration matches the Pledge page');
+// ── 6. The Pledge on the public site carries no time promise ─────────────
+// 2026-11-14 (Joe, wave-3 review): "as long as you own the home" replaced
+// "as long as I'm in business". 2026-12-21 (Joe: "Reword it", Lincoln J-049):
+// the public site drops the duration too: no lifetime, "while you own" or
+// "as long as" promise. It is still a promise, never "forever". (CRM paperwork
+// keeps its own wording until the attorney review; see the warranty tests.)
+console.log('\n6. Pledge carries no duration on the public site');
 {
   const pledge = stripComments(read('docs/the-pledge/index.html'), 'x.html');
-  ok('the Pledge page defines it: "as long as you own the home"', /as long as you own the home/.test(pledge));
+  ok('the Pledge page defines it with no duration', /if something we worked on isn't right, we'll come back and make it right/.test(pledge) && !/as long as you own|while you own the home/i.test(pledge));
+  // A manufacturer's own transfer term (Ply Gem siding: "defects, fade and hail for as long as you own the home") is not the Pledge.
+  const owns = hits(/(?<!hail for |hail )(?:for )?as long as you own (?:the|this|your) (?:home|house)|while you own the home/i);
+  ok('no public page ties the Pledge to "as long as you own the home"', owns.length === 0, show(owns));
   const inBusiness = hits(/as long as (I['’]m|I am|he is|he&rsquo;s|I&rsquo;m) (still )?in business|while (I['’]m|I&rsquo;m) in business/i);
   ok('no page ties the Pledge to "as long as I\'m in business"', inBusiness.length === 0, show(inBusiness));
   const forever = hits(/✓ Forever|reactive, forever|applies forever|free, forever|backed personally, forever|anytime, forever|Layer 2 · Forever|come back forever|honest answer forever/i);
   ok('no page says the Pledge lasts "forever"', forever.length === 0, show(forever));
   const g = stripComments(read('docs/services/the-nbd-guarantee/index.html'), 'x.html');
-  ok('the Guarantee table says "While you own the home" in all three tiers', (g.match(/✓ While you own the home/g) || []).length === 3);
+  ok('the Guarantee table says "On every job" in all three tiers', (g.match(/✓ On every job/g) || []).length === 3);
 }
 
 // ── 7. Pledge FAQ: JSON-LD questions = the visible questions ───────────
@@ -296,7 +301,7 @@ console.log('\n10. no carrier-pays / claim-approval promises');
 // still trips the ban.
 console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warranty');
 {
-  const PROMISE = "NBD Pledge: for as long as you own the home, we'll come back and make it right";
+  const PROMISE = "NBD Pledge: if something we worked on isn't right, we'll come back and make it right";
   const untag = (t) => t.replace(/<[^>]+>/g, ' ').replace(/&rsquo;|&#8217;|’/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   // "lifetime" glued to a warranty word, with any product qualifiers between.
   const LIFETIME_WARRANTY = [
@@ -359,7 +364,7 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
   }
   for (const t of ['batavia', 'loveland', 'mason', 'west-chester']) {
     const src = read('docs/services/roof-replacement-' + t + '-oh.html');
-    ok('roof-replacement-' + t + ': included list + schema carry the Pledge', /<strong>The NBD Pledge\.<\/strong> For as long as you own the home, we'll come back and make it right\./.test(src) && /"description": "Roof replacement in [^"]*Backed by the NBD Pledge\."/.test(src));
+    ok('roof-replacement-' + t + ': included list + schema carry the Pledge', /<strong>The NBD Pledge\.<\/strong> If something we worked on isn't right, we'll come back and make it right\./.test(src) && /"description": "Roof replacement in [^"]*Backed by the NBD Pledge\."/.test(src));
   }
   // 2026-11-26: the hail-damage-<town> pages were merged into their storm twins (GSC content merge); storm-damage-maineville takes hail-damage-maineville's slot.
   const TOWNS = ['storm-damage-maineville',

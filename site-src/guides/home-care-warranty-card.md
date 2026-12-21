@@ -95,7 +95,7 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 Your contract and your warranty certificate are the final word on your job. Keep them with this card.
 
 > [!PLEDGE] A promise, not a warranty term
-> On every job and every package: for as long as you own the home, we'll come back and make it right.
+> On every job and every package: if something we worked on isn't right, we'll come back and make it right.
 
 # Keep these handy
 
