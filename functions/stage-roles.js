@@ -85,7 +85,7 @@ function payoffAdvanceAllowed(lead) {
   const key = normKey(lead._stageKey || lead.stage);
   if (key === 'final_payment') return false;
   const jt = String(lead.jobType || '').toLowerCase();
-  if (jt === 'warranty' || jt === 'service') return false;
+  if (jt === 'warranty' || jt === 'service' || jt === 'repair') return false;
   if (/^(warranty|service)_/.test(key) || lead.openWarrantyClaimId) return false;
   const role = roleFor(lead);
   if (role === ROLE.NEW || role === ROLE.ACTIVE || role === ROLE.JOB) return true;

@@ -168,7 +168,8 @@ const SITE_LOCKUP = /nbd-logo\.png/; // white lettering, for dark headers only
     ok('it is the navy print logo from nbd-logo-asset.js', !!w.NBD_LOGO_DATA_URI && env.logo === w.NBD_LOGO_DATA_URI, short(env.logo));
     ok('same logo the document generator prints for this brand', env.logo === env.docLogo, short(env.logo) + ' vs ' + short(env.docLogo));
     const name = env.prop && env.prop.$('.jt-prop-co-sm');
-    ok('the legal name still prints under the logo', !!name && name.text.trim() === 'No Big Deal Home Solutions', name && name.text);
+    // 2026-12-14 (J-021): the paper prints the entity name (brand.entityName), not the d/b/a.
+    ok('the legal name still prints under the logo', !!name && name.text.trim() === 'No Big Deal Solutions LLC', name && name.text);
   }
 
   // ════════════════════════════════════════════════════════════════════

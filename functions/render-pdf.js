@@ -73,7 +73,7 @@ const CORS_ORIGINS = [
 // they add lines here — that's the only API surface change.
 const TEMPLATES = {
   warranty:   { file: 'warranty.hbs',   docType: 'Warranty Certificate', seal: 'NBD Pledge' },
-  inspection: { file: 'inspection.hbs', docType: 'Inspection Report',    seal: 'Inspection' },
+  inspection: { file: 'inspection.hbs', docType: 'Roof Condition Report', seal: 'Roof Check' },
   estimate:   { file: 'estimate.hbs',   docType: 'Project Estimate',     seal: 'Estimate' },
   photoReport:{ file: 'photoReport.hbs',docType: 'Photo Report',         seal: 'Photo Report' },
   invoice:    { file: 'invoice.hbs',    docType: 'Invoice',              seal: 'Invoice' },

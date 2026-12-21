@@ -451,6 +451,9 @@ exports.attestWetSigned = require('./paper-cert').attestWetSigned;
 // esign-envelope.js and the pure stamping engine in functions/esign-stamp.js.
 const esignEnvelopeFunctions = require('./esign-envelope');
 Object.assign(exports, esignEnvelopeFunctions);
+// Uploaded PDF templates (2026-12-18): a company's own contract PDF as a
+// template, and a filled copy per customer saved as an e-sign draft.
+Object.assign(exports, require('./pdf-templates'));
 // 2026-10-04: BoldSign (integrations/esign.js — sendEstimateForSignature +
 // esignWebhook) is retired. The estimate builder's "Send for signature" is
 // sendEstimateEnvelope above; reminders + link expiry run here, daily.
@@ -866,6 +869,10 @@ exports.dormantLeadNudge = dormantLeads.dormantLeadNudge;
 // window is now ~10-20s instead of ~1.5s.
 const renderPdfMod = require('./render-pdf');
 exports.renderPdf = renderPdfMod.renderPdf;
+
+// Quick Quote (2026-12-14, J-021): preview / test-mode card link / send for
+// the flat-price quote built on the customer page. functions/quick-quote.js.
+exports.quickQuote = require('./quick-quote').quickQuote;
 
 // ═══════════════════════════════════════════════════════════════
 // ANNIVERSARY AUTO-TOUCH — daily 1-year customer touch nudge

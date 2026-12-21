@@ -25,7 +25,7 @@
     VIEW_SIMPLE, VIEW_INSURANCE, VIEW_CASH, VIEW_FINANCE, VIEW_WARRANTY, VIEW_SERVICE, VIEW_JOBS, VIEW_JOBS_BOARD,
     normalizeStage, stageLabel, stageColor, resolveColumn, partitionLeadsByColumn,
     stageRole, isWonStage, isLostStage, isJobStage, isTerminalStage, ROLE, resolvePipelineConfig,
-    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel,
+    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel, trackOf,
     SUB_TYPES, subTypeOptionsFor, subTypeLabel,
     TRADES, tradeLabel, tradesLabel,
     STAGE_ACTIONS, actionsForStage, preferredActionFor,
@@ -207,6 +207,8 @@
     // custom stages absent, renamed stages showing their old label, the ✓
     // current-stage marker never matching, and hidden stages still offered.
     window.stageOptionsForType = function (jobType) {
+      // Repair rides the Service track (crm-stages.js trackOf, 2026-12-20).
+      jobType = trackOf(jobType);
       const view = resolved.views[jobType] || resolved.views.insurance || { stages: [] };
       let keys = (view.stages || []).slice();
       // Warranty + Service terminate on their own; every other track converges
@@ -693,6 +695,24 @@
     const on = (e) => { if (e.isTrusted) acted = true; };
     ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, on, { capture: true, once: true }));
     return () => acted;
+  }
+
+  // The customer page's ?lead= hand-offs (Build Estimate, Job Templates) ran
+  // before loadLeads() had filled window._leads, so the builder's
+  // prefillFromLead found no lead: a blank customer and an estimate saved
+  // with no customer (J-021, NBD-9417 live test, 2026-12-14). Resolves true
+  // once the lead is in the cache, false once the load finished without it
+  // or after maxMs — never hangs the link.
+  function _whenLeadReady(id, maxMs) {
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      (function poll() {
+        const has = (window._leads || []).some(l => l && l.id === id);
+        if (has) return resolve(true);
+        if (window._leadsLoaded === true || Date.now() - t0 >= maxMs) return resolve(false);
+        setTimeout(poll, 150);
+      })();
+    });
   }
 
   function _logLeadActivity(leadId, actionId, label) {
@@ -1289,6 +1309,7 @@
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
   // Tranche 3 T3-C, 2026-09-18), no longer a bare window global.
   function filterStageDropdownByJobType(jobType) {
+    jobType = trackOf(jobType); // Repair shows the Service track's stages
     const sel = document.getElementById('lStage');
     if (!sel) return;
     const currentVal = sel.value;
@@ -2422,7 +2443,9 @@
       //    (loads the 'estimates' bundle if JobTemplatesUI isn't ready) —
       //    the SAME entry point the dashboard's own card-detail "Template
       //    Quote" button calls, not a second picker.
-      setTimeout(() => {
+      setTimeout(async () => {
+        // The picker pre-selects the customer from window._leads (J-021).
+        await _whenLeadReady(leadParam, 10000);
         goTo('crm');
         if (typeof window.openJobTemplatesForLead === 'function') {
           window.openJobTemplatesForLead(leadParam);
@@ -2542,6 +2565,8 @@
           // the old classic-DOM pre-fill (estAddr/estOwner + updateEstCalc)
           // is gone with it. startNewEstimate() remains the fallback and
           // itself routes to V2 (or the picker if V2 failed to load).
+          // prefillFromLead reads window._leads: wait for it (J-021).
+          if (leadParam) await _whenLeadReady(leadParam, 10000);
           if (typeof window.openEstimateV2Builder === 'function') {
             window.openEstimateV2Builder(leadParam ? { leadId: leadParam } : {});
           } else if (typeof startNewEstimate === 'function') {
@@ -3184,12 +3209,8 @@
       // Archive (2026-11-14): archived leads leave the board, kanban, map,
       // search and every other reader of window._leads; the Archived drawer
       // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
-      // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
-      // as 'Other' on every board, report and picker, and the next save of the
-      // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
-      const _legacySrc = (l) => { if (/^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
-        .map(d => _legacySrc({id:d.id,...d.data()}))
+        .map(d => ({id:d.id,...d.data()}))
         .filter(l => !l.deleted)
         .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
         .filter(l => {
@@ -6404,6 +6425,14 @@
     const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
+    // Referral thank-you (2026-12-16): blank by default, no amount built in.
+    // Written only when the box holds a whole-dollar 1-100, or to clear one
+    // that is set now, so a company that never touches it stores nothing.
+    const rrNow = (window._companyProfile && window._companyProfile.referrals && window._companyProfile.referrals.rewardUsd) || null;
+    const rrRaw = String(document.getElementById('cp_referrals_rewardUsd')?.value || '').trim();
+    const rrN = Number(rrRaw);
+    const rrUsd = (rrRaw !== '' && Number.isInteger(rrN) && rrN >= 1 && rrN <= 100) ? rrN : null;
+    if (rrUsd !== null || rrNow != null) out.referrals = { rewardUsd: rrUsd };
     // Estimate margin floor (2026-11-17): off unless set, no default. Written
     // only when a box is filled in, or to clear a floor that is set now, so a
     // company that never touches it stores nothing.
@@ -6416,6 +6445,11 @@
     const mfTarget = mfFloor === null ? null : mfPct('cp_pricing_marginFloor_targetPct');
     if (mfFloor !== null || (mfNow && mfNow.floorPct != null)) {
       out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget } });
+    }
+    // Template job pricing (2026-12-19): the lazy template-pricing-settings.js reads its own boxes.
+    if (typeof window._templatePricingRead === 'function') {
+      const tp = window._templatePricingRead();
+      if (Object.keys(tp).length) out.pricing = Object.assign({}, out.pricing, tp);
     }
     // Supplier price compare (2026-11-17): same rule, off unless set, no default.
     const scNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.supplierCompare) || null;
@@ -6530,6 +6564,7 @@
     });
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
+    if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6560,6 +6595,9 @@
     const sl = p.salesLinks || defaults.salesLinks || {};
     const slEl = document.getElementById('cp_salesLinks_dealLinkDays');
     if (slEl) slEl.value = sl.dealLinkDays != null ? sl.dealLinkDays : '';
+    const rr = p.referrals || {};
+    const rrEl = document.getElementById('cp_referrals_rewardUsd');
+    if (rrEl) rrEl.value = rr.rewardUsd != null ? rr.rewardUsd : '';
     const mf = (p.pricing && p.pricing.marginFloor) || {};
     const mfFloorEl = document.getElementById('cp_pricing_marginFloor_floorPct');
     if (mfFloorEl) mfFloorEl.value = mf.floorPct != null ? mf.floorPct : '';
@@ -6852,11 +6890,15 @@
     }
     const overrides = _cpReadFormToProfile();
     if (scopeRes.write) overrides.estimateScope = scopeRes.write;
+    if (typeof scopeRes.monthlyLine === 'boolean') overrides.showMonthlyPaymentLine = scopeRes.monthlyLine; // "as low as" switch, same lazy file
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');
       }
       await window._saveCompanyProfile(overrides);
+      if (typeof window._templatePricingSaveCrew === 'function' && (await window._templatePricingSaveCrew()) === false && typeof showToast === 'function') {
+        showToast('Crew day rates not saved: only an owner or admin can change them.', 'warning');
+      }
       const msg = document.getElementById('cp-save-msg');
       if (msg) {
         msg.style.display = 'block';

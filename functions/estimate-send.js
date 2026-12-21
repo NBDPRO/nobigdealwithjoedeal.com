@@ -45,6 +45,7 @@ const { FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestor
 const { getStorage } = require('firebase-admin/storage');
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const L = require('./estimate-send-logic');
+const PO = require('./path-owner');
 const DLL = require('./doc-link-logic');
 
 const CORS_ORIGINS = [
@@ -111,10 +112,25 @@ async function resolveReviewPdf(db, { uid, isAdmin, lead, leadId, documentId }, 
   const row = rowSnap.data() || {};
   if (row.deleted === true) throw new HttpsError('not-found', 'Document not found');
   const storagePath = L.storagePathFromRow(row);
-  const cls = L.classifyLeadPdfPath(storagePath, leadId, lead);
+  let cls = L.classifyLeadPdfPath(storagePath, leadId, lead);
+  // A PDF a customer merge copied here still sits under the folder of the
+  // customer it came from. That owner counts only when the server's merge
+  // trail says it was merged into this lead (path-owner.js); the token minted
+  // below then records it (pathLeadId) so the homeowner's link serves it.
+  let pathLeadId = null;
+  if (!cls.ok && cls.reason === 'not_this_lead') {
+    const owner = await PO.ownerForClientRow(db, row, leadId, lead, storagePath, (id) => L.classifyLeadPdfPath(storagePath, id, lead).ok);
+    if (owner) { cls = L.classifyLeadPdfPath(storagePath, owner, lead); pathLeadId = owner; }
+  }
   if (!cls.ok) {
     throw new HttpsError('failed-precondition',
       cls.reason === 'not_pdf' ? 'Only a PDF can be sent for review.' : 'This file cannot be sent as a link.');
+  }
+  // A filed PDF (documents/<uid>/<lead>/...) names its lead by an id another company can re-create once
+  // the lead is removed, so its uid segment must be somebody in this lead's tenant (the uploads under
+  // docs/ already had to be the lead owner's own folder).
+  if (cls.kind === 'filed' && !(await PO.pathUidInTenant(db, storagePath.split('/')[1], lead, uid))) {
+    throw new HttpsError('failed-precondition', 'This file cannot be sent as a link.');
   }
   let meta;
   try {
@@ -135,7 +151,7 @@ async function resolveReviewPdf(db, { uid, isAdmin, lead, leadId, documentId }, 
     }
   }
   const name = String(row.name || row.filename || 'Estimate.pdf').slice(0, 200);
-  return { row, storagePath, contentType: String(meta.contentType), size: Number(meta.size || 0) || 0, name };
+  return { row, storagePath, contentType: String(meta.contentType), size: Number(meta.size || 0) || 0, name, pathLeadId };
 }
 
 // `opts` (Secure Document Link, 2026-11-04): { ttlDays, extra } — absent for the
@@ -163,7 +179,7 @@ async function mintReviewToken(db, { uid, lead, leadId, documentId, pdf }, nowMs
     filename: pdf.name,
     reportNumber: '',
     docLabel: pdf.name.slice(0, 160),
-  }, o.extra || {}));
+  }, pdf.pathLeadId ? { pathLeadId: pdf.pathLeadId } : {}, o.extra || {}));
   await db.doc(`leads/${leadId}/documents/${documentId}`).set({
     shareToken: token,
     shareUrl: REPORT_URL_BASE + token,

@@ -1764,6 +1764,8 @@ const openUploadDoc = function(){
 // Blank button ever existed. goTo('docs') now calls it after hydration; it
 // reads data-target from the data-action="docgen" rows and is idempotent.
 function _injectBlankButtons() {
+  // The "Your PDF Templates" row (document-generator.js, lazy docgen bundle).
+  if (typeof window._injectPdfTemplatesRow === 'function') window._injectPdfTemplatesRow();
   // CRM audit 2026-11-06 (VW-F56): rows and category headers are divs with
   // data-action. Make them reachable by Tab and open them with Enter / Space.
   document.querySelectorAll('.tl-doc-row, .tl-cat-header').forEach(function(el) {

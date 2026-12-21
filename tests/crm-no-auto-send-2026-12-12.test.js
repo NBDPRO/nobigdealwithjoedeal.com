@@ -324,18 +324,20 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
       querySelector: () => null,
     };
     P.renderSuggestion(host, lead, Object.assign({ priority: 'today', confidence: 70, headline: 'h', reasoning: 'r' }, emailSug));
-    ok('the card shows "[portal link]", never the raw token',
-      host.html.includes('your portal: [portal link]') && !host.html.includes('{portalUrl}'), host.html.slice(0, 400));
+    // J-021 bug 14 (2026-12-14): no "[portal link]" placeholder either; the
+    // card shows the words and says the link is added when it sends.
+    ok('the card shows the words without the raw token or a "[portal link]" placeholder',
+      host.html.includes('Hi Sam, your portal.') && !host.html.includes('[portal link]') && !host.html.includes('{portalUrl}'), host.html.slice(0, 400));
     ok('...while the send keeps the token to fill in', host.__csfDraft === emailSug.draft);
 
     await fire(btn, 'click');
-    ok('Email opens the review sheet first, naming the customer and the address, with "[portal link]" shown',
-      asked.length === 1 && asked[0].name === 'Sam Lee' && asked[0].to === 'sam@example.com'
-        && asked[0].draft.includes('[portal link]') && !asked[0].draft.includes('{portalUrl}'), JSON.stringify(asked[0]));
+    ok('Email opens the review sheet first, naming the customer and the address, with the add-the-portal-link box',
+      asked.length === 1 && asked[0].name === 'Sam Lee' && asked[0].to === 'sam@example.com' && asked[0].portalLink === true
+        && !asked[0].draft.includes('[portal link]') && !asked[0].draft.includes('{portalUrl}'), JSON.stringify(asked[0]));
     ok('a Cancel on the sheet sends nothing, and no different message goes instead',
       sentEmail.calls.length === 0 && win.PortalLinkHelpers.emailForLead.calls.length === 0);
 
-    answer = (o) => ({ draft: o.draft, subject: o.subject });
+    answer = (o) => ({ draft: o.draft, subject: o.subject, addPortalLink: true });
     await fire(btn, 'click');
     ok('a Send on the sheet sends exactly once, with the real link filled in',
       sentEmail.calls.length === 1 && sentEmail.calls[0][0].to === 'sam@example.com'
@@ -343,10 +345,10 @@ const fire = async (e, type) => { for (const fn of (e.listeners[type] || []).sli
         && !sentEmail.calls[0][0].body.includes('[portal link]'), JSON.stringify(sentEmail.calls[0] && sentEmail.calls[0][0]));
     ok('...and the sheet is the only ask (no second confirm)', nbdAsked.length === 0, nbdAsked.length);
 
-    answer = (o) => ({ draft: 'Edited words, see [portal link]', subject: 'Edited subject' });
+    answer = (o) => ({ draft: 'Edited words, see below.', subject: 'Edited subject', addPortalLink: true });
     await fire(btn, 'click');
     ok('words the rep edits on the sheet are the words that go',
-      sentEmail.calls.length === 2 && sentEmail.calls[1][0].body === 'Edited words, see https://x.test/p?token=Z'
+      sentEmail.calls.length === 2 && sentEmail.calls[1][0].body === 'Edited words, see below.\n\nhttps://x.test/p?token=Z'
         && sentEmail.calls[1][0].subject === 'Edited subject', JSON.stringify(sentEmail.calls[1] && sentEmail.calls[1][0]));
 
     const M = new Function(sliceFn(PANEL, 'matchesApproved', { unique: true }) + '\nreturn matchesApproved;')();
