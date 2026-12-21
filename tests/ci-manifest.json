@@ -220,6 +220,7 @@
     "tier-pricing-premium-claim-2026-09-16.test.js",
     "never-forget-client-2026-10-13.test.js",
     "estimate-settings-hydrate-2026-11-06.test.js",
+    "estimate-settings-save-gate-2026-12-21.test.js",
     "home-strip-failed-reads-2026-10-13.test.js",
     "today-ux-walk-2026-10-13.test.js",
     "crm-walk-spacing-polish-2026-11-07.test.js",
