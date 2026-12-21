@@ -101,7 +101,7 @@ async function emailLink(env, signer, link, opts) {
   try {
     const m = ESL.linkEmail({
       brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: signer.name, title: env.title, link,
-      ttlDays: TTL_DAYS, reminder: !!(opts && opts.reminder),
+      ttlDays: (opts && opts.ttlDays) || TTL_DAYS, reminder: !!(opts && opts.reminder),
     });
     const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html });
     return Object.assign({ error: null }, r);
