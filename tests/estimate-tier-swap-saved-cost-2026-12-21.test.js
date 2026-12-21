@@ -44,15 +44,15 @@ function world(st) {
 
 console.log('\nSWP-003 — the Beyond swap drops the old shingle\'s saved cost');
 const st = { scope: [
-  { code: 'RFG 240-GAF-HDZ', savedCost: { materialCost: 115, laborCost: 65 } },
-  { code: 'RFG SYN', savedCost: { materialCost: 20, laborCost: 5 } },
+  { code: 'RFG 240-GAF-HDZ', savedCost: { materialCost: 1.23, laborCost: 4.56 } },
+  { code: 'RFG SYN', savedCost: { materialCost: 7.89, laborCost: 0.12 } },
 ] };
 const w = world(st);
 ok('switching to Beyond swaps one shingle line', w.swap('beyond') === 1);
 const hail = st.scope.find((x) => x.code === 'RFG 240-TAMKO-HAIL');
 ok('the HailGuard line carries no saved cost (prices from the catalog)', !!hail && hail.savedCost === undefined);
 ok('a line the lock did not touch keeps its saved cost',
-  (st.scope.find((x) => x.code === 'RFG SYN') || {}).savedCost.materialCost === 20);
+  (st.scope.find((x) => x.code === 'RFG SYN') || {}).savedCost.materialCost === 7.89);
 
 console.log('\nSWP-003 — line-item mode says the tier does not move the price');
 const cash = world({ mode: 'line-item', jobMode: 'cash', scope: [{ code: 'RFG SYN' }] }).hint();
