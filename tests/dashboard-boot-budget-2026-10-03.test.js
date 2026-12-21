@@ -301,6 +301,9 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
 // 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
 SHIPPED_CEILING.localBytes += 256;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
+// templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -509,6 +512,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
+// (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
