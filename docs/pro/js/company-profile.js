@@ -926,7 +926,10 @@
   function _resolveLegal() {
     const profile = window._companyProfile || NBD_COMPANY_PROFILE_DEFAULTS;
     const brand = profile.brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
-    if (_isNbdBrand(brand)) return profile; // NBD / unconfigured → untouched (byte-identical)
+    // SWP-007 (Lincoln, 2026-12-21): a signed-in company that never set brand.legalName looks like NBD by brand,
+    // so it got NBD's own legal and marketing defaults ("NBD Pledge", "up to 20 years", "Damage inspection").
+    // Once the identity is known, only the NBD platform tenant keeps them; before sign-in nothing changes.
+    if (_isNbdBrand(brand) && !_knownNonPlatform()) return profile; // NBD / pre-auth → untouched (byte-identical)
     const D = NBD_COMPANY_PROFILE_DEFAULTS;
     const tenantName = (brand && brand.legalName) || '';
     const out = Object.assign({}, profile);
@@ -968,6 +971,15 @@
     return out;
   }
   const _NBD_ONLY_MARKETING = ['financePartner', 'services', 'valueProps', 'tagline'];
+  // A signed-in identity (claims or a current user) that is not the NBD platform tenant.
+  function _knownNonPlatform() {
+    try {
+      const claims = window._userClaims || null;
+      const cur = (window.auth && window.auth.currentUser) || window._user || null;
+      const known = !!(cur && cur.uid) || !!(claims && claims.companyId);
+      return known && !_isNbdPlatformTenant();
+    } catch (_) { return false; }
+  }
   function _sameValue(a, b) {
     if (a === b) return true;
     try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }

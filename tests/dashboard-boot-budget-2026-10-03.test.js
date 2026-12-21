@@ -310,9 +310,10 @@ SHIPPED_CEILING.localBytes += 256;
 // rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
 // (+653 B, 440 B over). Own line.
 SHIPPED_CEILING.localBytes += 653;
-// +1395 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3576 SWP-007, neutral Company Profile defaults for other companies in dashboard-bootstrap.module.js.
-// Measured with the pinned esbuild: main 2,679,851 B -> 2,681,246 B (+1,395 B). Own line.
-SHIPPED_CEILING.localBytes += 1395;
+// +1691 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3576 SWP-007, neutral Company Profile defaults for
+// other companies (dashboard-bootstrap.module.js) and Lincoln's item 1 (company-profile.js: a signed-in company with no legal name gets
+// no NBD document defaults). Measured with the pinned esbuild: main de82378b5 2,680,504 B -> 2,682,195 B (+1,691 B). Own line.
+SHIPPED_CEILING.localBytes += 1691;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {

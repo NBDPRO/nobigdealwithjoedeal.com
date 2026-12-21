@@ -79,5 +79,30 @@ w = world(null);
 w.populate();
 ok('no tenant rules on the page: old behaviour', w.box('cp_financePartner').value === 'Acorn Finance');
 
+// ── SWP-007 item 1 (Lincoln, 2026-12-21): generated documents ─────────────
+// company-profile.js _legal(): a signed-in company with no brand.legalName looked like NBD by brand and got NBD's
+// own marketing defaults. The real file, run in a sandbox.
+console.log('\nSWP-007 — documents of a company with no legal name');
+function profileWorld(ident) {
+  const store = {};
+  const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const win = Object.assign({ addEventListener() {}, removeEventListener() {}, localStorage: ls }, ident || {});
+  win.window = win;
+  vm.runInNewContext(K.read('docs/pro/js/company-profile.js'), { window: win, localStorage: ls, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON }, { filename: 'company-profile.js' });
+  win._companyProfile = win.NBD_COMPANY_PROFILE_DEFAULTS;
+  return win;
+}
+const OWNER = '1phDvAVXHSg82wDLegAbQFq14Ci1';
+const nbdDefaults = profileWorld().NBD_COMPANY_PROFILE_DEFAULTS;
+const nbdHasPledge = JSON.stringify(nbdDefaults.valueProps || []).indexOf('20 years') !== -1;
+ok('control: NBD defaults carry the "up to 20 years" Pledge', nbdHasPledge);
+const stranger = profileWorld({ _user: { uid: 'acme1' }, _userClaims: { companyId: 'acme1' } })._legal();
+ok('a signed-in company with no legal name gets no NBD value props or services', Array.isArray(stranger.valueProps) && stranger.valueProps.length === 0 && Array.isArray(stranger.services) && stranger.services.length === 0);
+ok('...nor NBD\'s Kentucky cancellation statute', stranger.cancellationStatute === '');
+const nbd = profileWorld({ _user: { uid: OWNER }, _userClaims: { companyId: OWNER, owner: true, role: 'admin' } })._legal();
+ok('NBD itself keeps its own defaults (byte-identical)', JSON.stringify(nbd.valueProps) === JSON.stringify(nbdDefaults.valueProps));
+const preAuth = profileWorld()._legal();
+ok('before sign-in nothing changes (NBD defaults)', JSON.stringify(preAuth.valueProps) === JSON.stringify(nbdDefaults.valueProps));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

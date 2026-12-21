@@ -111,8 +111,22 @@
       host.removeAttribute('data-readonly');
     }
     host.setAttribute('data-state', 'ready');
+    relabelTierRates(r, TR);
     _paintedKey = loadedKey();
     return true;
+  }
+
+  // SWP-030 (Lincoln, 2026-12-21): another company's Tier Rates name each tier the way its customers see it
+  // (the top tier is "Premium" for them, "Beyond" for NBD). NBD's labels stay exactly as they are.
+  var RATE_IDS = { economy: 'v2rateEconomy', good: 'v2rateGood', better: 'v2rateBetter', best: 'v2rateBest', beyond: 'v2rateBeyond' };
+  function relabelTierRates(r, TR) {
+    if (typeof TR.isPlatformTenant !== 'function' || TR.isPlatformTenant()) return;
+    Object.keys(RATE_IDS).forEach(function (t) {
+      var input = $(RATE_IDS[t]);
+      var lab = input && input.parentNode && input.parentNode.querySelector ? input.parentNode.querySelector('label') : null;
+      var name = r && r.tiers && r.tiers[t] && r.tiers[t].label;
+      if (lab && name) lab.textContent = name + ' Tier ($/SQ)';
+    });
   }
 
   // Who may save business rules: owner, company_admin, platform admin; never a
