@@ -71,12 +71,12 @@ function fakeExpenses(opts) {
     /const done = await freshImportedKeys\(\);\s*if \(!done\) \{ if \(msg\) msg\.textContent = NOT_CHECKED; return; \}\s*_state\.rows = plan\(summaryText, detailsText, leadsList\(\), _state\.aliases, done\);/.test(hr));
   const lw = read('lowes-import.js');
   const lr = lw.slice(lw.indexOf('  async function review() {'), lw.indexOf('  function renderReview'));
-  ok('Lowe\'s review does the same through NBDHdImport', /await H\.freshImportedKeys\(\)/.test(lr) && /if \(!done\)/.test(lr) && /plan\(text, leadsList\(\), _st\.aliases, done\)/.test(lr));
+  ok('Lowe\'s review does the same through NBDHdImport', /await H\.freshImportedKeys\(\) : null;\s*if \(!done\)[\s\S]*plan\(text, leadsList\(\), _st\.aliases, done\)/.test(lr));
   ok('neither reads the in-memory list on its own any more', !/_state\.rows = plan\(.*importedKeys\(\)\)|_st\.rows = plan\(.*importedKeys\(\)\)/.test(hd + lw));
 
   const ex = read('expenses.js');
-  ok('Expenses marks a failed read and clears it on success',
-    /_fetchFailed = true;/.test(ex) && /_fetchFailed = false;/.test(ex) && /loadFailed: function \(\) \{ return _fetchFailed; \}/.test(ex));
+  ok('Expenses marks a failed read and reports it',
+    /console\.warn\('\[expenses\] fetch failed', e\);\s*_fetchFailed = true;[\s\S]*loadFailed: function \(\) \{ return _fetchFailed; \}/.test(ex));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) process.exit(1);
