@@ -113,6 +113,14 @@ const book = (crew) => ({ jobItem: () => ({ materialCost: FAKE.mat, laborCost: F
     const rep = win.NBD_JOB_TEMPLATES.find((t) => t.jobType === 'repair');
     const fr = win.NBD_JOB_TEMPLATES.find((t) => t.id === 'jt_fr_asphalt_better');
     ok('one person on a repair, two on a replacement', JT.crewSizeOf(rep) === 1 && JT.crewSizeOf(fr) === 2);
+    // Joe, 2026-12-21: these six short installs are one-person jobs; the other four stay two.
+    const byId = (id) => win.NBD_JOB_TEMPLATES.find((t) => t.id === id);
+    const SOLO = ['jt_gr_downspout_ext_4ea', 'jt_gr_guard_install_50lf', 'jt_gi_downspout_only', 'jt_vt_turbine_vent_install', 'jt_vt_power_attic_fan', 'jt_vt_solar_attic_fan'];
+    const PAIR = ['jt_lf_kickout_install', 'jt_gi_partial_run_60', 'jt_vt_bath_fan_termination', 'jt_ex_window_replace_1'];
+    ok('Joe\'s six one-person installs count 1 person; the other four short installs stay 2',
+      SOLO.every((id) => byId(id) && JT.crewSizeOf(byId(id)) === 1) && PAIR.every((id) => byId(id) && JT.crewSizeOf(byId(id)) === 2),
+      SOLO.concat(PAIR).map((id) => id + ':' + (byId(id) ? JT.crewSizeOf(byId(id)) : 'missing')).join(' '));
+    ok('only those six templates name their own crew', win.NBD_JOB_TEMPLATES.filter((t) => t.crew != null).map((t) => t.id).sort().join() === SOLO.slice().sort().join());
     ok('durations: hours up to 4 or a half day is a short day; days round up', JT.crewDaysOf({ durationHint: '2-3 hours' }).short === true
       && JT.crewDaysOf({ durationHint: 'Half day' }).short === true && JT.crewDaysOf({ durationHint: '1-2 days' }).days === 2
       && JT.crewDaysOf({ durationHint: '6 hours' }).short === false);
