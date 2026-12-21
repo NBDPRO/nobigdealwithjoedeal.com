@@ -248,7 +248,8 @@
   function partyFor(brand, isNbd) {
     var b = brand || {};
     var entity = String(b.entityName || '').trim() || (isNbd ? 'No Big Deal Solutions LLC' : String(b.legalName || '').trim());
-    var dba = String(b.dbaName || '').trim() || (isNbd ? 'No Big Deal Home Solutions' : '');
+    // NBD prints no d/b/a until its attorney confirms it (Joe, 2026-12-21): the party is the LLC alone.
+    var dba = isNbd ? '' : String(b.dbaName || '').trim();
     var title = String(b.signerTitle || '').trim() || (isNbd ? 'Managing Member' : '');
     var signer = isNbd ? 'Jonathan Deal' : '';
     var nameLine = dba && dba !== entity ? entity + ' d/b/a ' + dba : entity;

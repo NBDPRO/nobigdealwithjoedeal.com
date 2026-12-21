@@ -18,7 +18,7 @@
       "prints": "all",
       "parts": [
         {
-          "text": "**Parties.** This contract is between **No Big Deal Solutions LLC, a Kentucky limited liability company, doing business as No Big Deal Home Solutions** (\"NBD\" or \"Contractor\"), and {{owner name(s)}} (\"you\" or \"Homeowner\"), the owner(s) of the property at {{property address}}. Contract date: {{date}}. NBD accepts this contract by signing it or by starting the work.",
+          "text": "**Parties.** This contract is between **No Big Deal Solutions LLC, a Kentucky limited liability company** (\"NBD\" or \"Contractor\"), and {{owner name(s)}} (\"you\" or \"Homeowner\"), the owner(s) of the property at {{property address}}. Contract date: {{date}}. NBD accepts this contract by signing it or by starting the work.",
           "only": "nbd"
         },
         {

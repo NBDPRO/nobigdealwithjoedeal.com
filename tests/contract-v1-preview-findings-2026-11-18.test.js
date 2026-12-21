@@ -19,7 +19,8 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  FAIL ' + name + (detail !== undefined ? ' - ' + detail : '')); }
 }
 function section(n) { console.log('\n' + n); }
-const LEGAL = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
+// NBD prints no d/b/a until its attorney confirms it (Joe, 2026-12-21): the legal party is the LLC alone.
+const LEGAL = 'No Big Deal Solutions LLC';
 const CAPTION = LEGAL + ' - By: Jonathan Deal, Managing Member';
 function visible(h) { return String(h).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' '); }
 const withTerms = (env, v, extra) => H.render(env, 'renderContract', v, Object.assign({

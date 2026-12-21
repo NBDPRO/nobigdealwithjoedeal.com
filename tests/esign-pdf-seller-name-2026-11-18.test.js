@@ -25,7 +25,8 @@ const count = (s, sub) => s.split(sub).length - 1;
   const drawn = [];
   const orig = pdfLib.PDFPage.prototype.drawText;
   pdfLib.PDFPage.prototype.drawText = function (t, o) { drawn.push(String(t)); return orig.call(this, t, o); };
-  const FULL = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
+  // NBD prints no d/b/a until its attorney confirms it (Joe, 2026-12-21): the full party is the LLC alone.
+  const FULL = 'No Big Deal Solutions LLC';
   const build = async (state, profile, tenantKey, companyName) => {
     drawn.length = 0;
     const addr = state === 'KY' ? H.KY_ADDR : H.OH_ADDR;
