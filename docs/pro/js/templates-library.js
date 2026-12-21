@@ -245,6 +245,32 @@ Bookmark it; the link stays live as we work through the project.
     return { body, subject };
   }
 
+  // ─── Send-time footers (Grok QA 2026-12-20, 4B) ─────────────────────
+  // A portal text names the company and says how to stop; a portal email
+  // ends with how to reach the company. Applied to every body at send time
+  // (seeded, rep-written or fallback), only when the body lacks it. The
+  // company is the tenant's own (window._brand); a blank part is left out.
+  function _co() {
+    let b = {};
+    try { b = (typeof window._brand === 'function' && window._brand()) || {}; } catch (_) {}
+    const c = b.contact || {};
+    return { name: b.dbaName || b.legalName || b.displayName || '', phone: c.phone || '', email: c.email || '', site: c.website || '' };
+  }
+  function smsFooter(body) {
+    const t = String(body || '').trim();
+    if (!t || /\bSTOP\b/.test(t)) return t;
+    const n = _co().name;
+    return t + (n && t.toLowerCase().indexOf(n.toLowerCase()) === -1 ? ' – ' + n + '.' : '') + ' Reply STOP to opt out.';
+  }
+  function emailFooter(body) {
+    const t = String(body || '').replace(/\s+$/, '');
+    const co = _co();
+    const digits = co.phone.replace(/\D/g, '');
+    if (!t || (digits && t.replace(/\D/g, '').indexOf(digits) !== -1)) return t;
+    const line = [co.phone, co.email, co.site].filter(Boolean).join(' · ');
+    return line ? t + '\n\n' + (co.name ? co.name + '\n' : '') + line : t;
+  }
+
   // ─── Manager modal (basic CRUD UI) ──────────────────────────────
   let _modalOpen = false;
   function openManager(channel) {
@@ -601,5 +627,7 @@ Bookmark it; the link stays live as we work through the project.
     apply,
     pickAndRender,
     openManager,
+    smsFooter,
+    emailFooter,
   };
 })();
