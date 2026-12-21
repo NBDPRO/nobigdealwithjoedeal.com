@@ -7,6 +7,11 @@
  *      renderer changed: client contract / proposal / work authorization HTML, the server e-sign PDF)
  *      2026-12-11: the six contract.* hashes re-recorded when the shipped dispute default moved from
  *      "mediation or binding arbitration" to mediation first, then courts (DISP-3); nothing else changed.
+ *      2026-12-16: esignPdf.OH.bare re-recorded, and only that one of the three e-sign PDFs. The acceptance sentence
+ *      above the signature block printed "...as a contract and authorize <Company>..." for a single homeowner;
+ *      it now prints "authorizes" (one word, grammar: "accepts" and "authorizes" agree with one signer). esignPdf.OH
+ *      and esignPdf.KY have two signers, still say "authorize", and keep their hashes. Pinned by section E of
+ *      tests/esign-pdf-format-2026-11-18.test.js.
  *      2026-12-17: the six contract.* and two proposal.* hashes re-recorded for the deposit threshold edge
  *      (Joe: exactly $2,000 is paid at completion; 50% only over $2,000). The one changed sentence is the
  *      printed payment-terms line ("Cash jobs of $2,000 or less ... Cash jobs over $2,000 ..."); the

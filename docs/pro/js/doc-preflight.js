@@ -3016,7 +3016,7 @@
   // shows the words that were said and "Copy into scope", which only adds a
   // fixed phrase to the visible scope list: nothing is written until the
   // person presses Generate, and nothing here ever stops Generate (Q10).
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=3';
   function saidProposal() {
     var v = state.values || {};
     return { projectDescription: v.projectDescription, scopeItems: v.scopeItems, termsNote: v.termsNote, lineItems: v.lineItems };

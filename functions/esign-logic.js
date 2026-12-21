@@ -312,6 +312,7 @@ function linkEmail(o) {
   // p.tenantKey: the envelope's companyId || ownerUid (see senderName).
   const brand = escHtml(senderName(p.brand, p.tenantKey));
   const title = escHtml(p.title || 'a document');
+  const days = Number(p.ttlDays) || 14;
   const lead = p.reminder
     ? (brand
       ? `A friendly reminder: <strong>${title}</strong> from ${brand} is still waiting for your signature.`
@@ -328,7 +329,7 @@ function linkEmail(o) {
             <p style="text-align:center;margin:28px 0;">
               <a href="${escHtml(p.link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
             </p>
-            <p style="font-size:12px;color:#666;">This secure link expires in ${Number(p.ttlDays) || 14} days and can only be used once.
+            <p style="font-size:12px;color:#666;">This secure link expires in ${days} day${days === 1 ? '' : 's'} and can only be used once.
                If you'd rather not sign, the page has a Decline option. If you weren't expecting this, you can ignore this email.</p>
           </div>`,
   };

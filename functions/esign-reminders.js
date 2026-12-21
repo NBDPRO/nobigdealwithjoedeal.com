@@ -41,7 +41,7 @@ const SendWindow = require('./send-window');
 
 const OPEN = ['sent', 'viewed'];
 
-/** The live token for the signer whose turn it is, or null. */
+/** The live token for the signer whose turn it is ({ token, expiresAt in ms }), or null. */
 async function liveTokenFor(db, envelopeId, signerId, now) {
   const snap = await db.collection('esign_tokens')
     .where('envelopeId', '==', envelopeId).where('status', '==', 'pending').get();
@@ -50,7 +50,7 @@ async function liveTokenFor(db, envelopeId, signerId, now) {
     const t = d.data() || {};
     const exp = t.expiresAt && t.expiresAt.toMillis ? t.expiresAt.toMillis() : 0;
     const sid = t.signerId || ESL.DEFAULT_SIGNER_ID;
-    if (!found && exp > now && sid === signerId) found = d.id;
+    if (!found && exp > now && sid === signerId) found = { token: d.id, expiresAt: exp };
   });
   return found;
 }
@@ -113,8 +113,8 @@ async function runSweep(db, now) {
       out.cleared++;
       continue;
     }
-    const token = await liveTokenFor(db, d.id, signer.id, now);
-    if (!token) {
+    const live = await liveTokenFor(db, d.id, signer.id, now);
+    if (!live) {
       await d.ref.set({ remindNextAt: FieldValue.delete() }, { merge: true }).catch(() => {});
       out.cleared++;
       continue;
@@ -127,7 +127,9 @@ async function runSweep(db, now) {
       out.deferred++;
       continue;
     }
-    const mail = await IO.emailLink(env, signer, IO.SIGN_URL_BASE + token, { reminder: true });
+    // A reminder re-sends the link minted at send time, so say how long THAT link has left, not a fresh link's 14 days.
+    const ttlDays = Math.max(1, Math.ceil((live.expiresAt - now) / 86_400_000));
+    const mail = await IO.emailLink(env, signer, IO.SIGN_URL_BASE + live.token, { reminder: true, ttlDays });
     // A reminder that did not actually go out (paused, bad address, provider error) must NOT use up a
     // reminder slot: keep the count, try again tomorrow, and give up after a few misses.
     if (!mail.emailed && !mail.stubbed) {
