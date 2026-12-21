@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
     "checkout-owner-admin-only-2026-12-16.test.js",
     "ready-to-build-2026-12-17.test.js",
