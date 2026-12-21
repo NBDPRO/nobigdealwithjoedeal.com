@@ -143,7 +143,7 @@ ok('blank type + carrier → insurance_claim; Storm Damage cause left for review
 r = P({ jobType: '', loanAmount: 12000 });
 ok('blank type + loan → financed', r.proposed.fundingType === 'financed');
 r = P({ jobType: '', notes: 'Category: Roof Repair or Maintenance · ZIP 45202' });
-ok('blank type, no signs → Funding for review; Work Type from the Thumbtack Category line', !r.proposed.fundingType && r.proposed.workType === 'repair' && r.review.some((x) => /Funding/.test(x)));
+ok('blank type, no signs → Retail (Jo, 2026-12-20), not listed for Funding; Work Type from the Thumbtack Category line', r.proposed.fundingType === 'retail' && r.proposed.workType === 'repair' && !r.review.some((x) => /Funding/.test(x)));
 r = P({ jobType: 'gutterz' });
 ok('an unknown job type is listed for review, never guessed', r.review.some((x) => /Unknown job type/.test(x)) && r.proposed.legacyJobType === 'gutterz');
 ok('subType → Loss Cause table', ['storm_hail', 'storm_wind', 'storm_combo', 'fire', 'water', 'other'].map((s) => P({ jobType: 'insurance', subType: s }).proposed.lossCause).join() === 'hail,wind,hail_and_wind,fire,leak_water,other');

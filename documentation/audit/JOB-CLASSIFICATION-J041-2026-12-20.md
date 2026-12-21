@@ -63,6 +63,15 @@ person already set is never proposed again (a disagreement is listed as a
 conflict), trades are only added, and anything that can't be mapped with
 confidence is left blank and listed for review.
 
+**Update 2026-12-20 (after the live dry run):** the read-only run against
+production found that most leads have no job type and no claim or loan
+details. Jo chose to migrate those as Funding = Retail rather than leave them
+blank for review, so the map now proposes `retail` when the old type is blank
+and nothing on the record points to a claim or a loan. Work Type, storm-damage
+Loss Cause and unknown damage types are still left blank and listed for review.
+The private report (first name + last initial, never phone or email) stays
+off the repo.
+
 Run read-only against production (needs the admin credentials the other
 scripts use; this sandbox has none):
 

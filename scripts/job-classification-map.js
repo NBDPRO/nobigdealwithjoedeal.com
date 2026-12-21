@@ -135,7 +135,7 @@ function proposeClassification(rec, ctx) {
   } else {
     if (claimSigns(rec)) funding = 'insurance_claim';
     else if (loanSigns(rec)) funding = 'financed';
-    else review.push('Funding: no job type and no claim or loan details');
+    else funding = 'retail'; // Joe, 2026-12-20: no job type and no claim or loan details migrate as Retail
     work = dmgWork;
     if (!work) review.push('Work Type: nothing on the job says what work it is');
   }
