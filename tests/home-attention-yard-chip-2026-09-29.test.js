@@ -26,11 +26,14 @@ function ok(label, cond, detail) {
 }
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-console.log('\n1. who sees the Stripe count (same rule as the ledger panel)');
+console.log('\n1. who sees the Stripe count (SWP-027, Joe 2026-12-20: owner and admins only)');
 {
   const roles = ['', 'admin', 'company_admin', 'manager', 'sales_rep', 'viewer', 'owner'];
-  const same = roles.every((r) => HA.canSeeStripe({ role: r, companyId: 'co' }, 'u1') === SL.canRead({ role: r, companyId: 'co' }, 'u1'));
-  ok('every role agrees with stripe-ledger-ui-logic canRead', same);
+  const sees = roles.filter((r) => HA.canSeeStripe({ role: r, companyId: 'co' }, 'u1'));
+  ok('only a platform admin or the company admin sees it', sees.join() === 'admin,company_admin', sees.join());
+  ok('never wider than the ledger panel', sees.every((r) => SL.canRead({ role: r, companyId: 'co' }, 'u1')));
+  ok('a company admin with no company (a read the rules refuse) does not', !HA.canSeeStripe({ role: 'company_admin' }, 'u1'));
+  ok('a solo account with no role does not (its companyId query is always refused)', !HA.canSeeStripe({}, 'u1'));
   ok('signed out sees nothing', HA.canSeeStripe({}, null) === false && SL.canRead({}, null) === false);
   ok('tenant is the same as the panel\'s', HA.tenantOf({ companyId: 'co' }, 'u1') === SL.tenantOf({ companyId: 'co' }, 'u1') && HA.tenantOf({}, 'u1') === SL.tenantOf({}, 'u1'));
   ok('review count skips the platform\'s own subscription rows', HA.reviewCount([{ needsReview: true }, { needsReview: true, kind: 'platform_subscription' }, { needsReview: false }]) === 1);

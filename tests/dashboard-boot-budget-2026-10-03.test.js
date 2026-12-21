@@ -310,6 +310,11 @@ SHIPPED_CEILING.localBytes += 256;
 // rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
 // (+653 B, 440 B over). Own line.
 SHIPPED_CEILING.localBytes += 653;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise it and add #3601"): #3605 keeps a lead with a signed
+// document in the Deleted bin (the signed-document check in boot-loaded dashboard-bootstrap.module.js and its toast
+// in crm-portal-bridge.js). Measured with the pinned esbuild: main b869d0b56 2,680,640 B, #3605 2,680,831 B (+191 B,
+// 114 B over). The rest leaves room for the next sweep merges. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {

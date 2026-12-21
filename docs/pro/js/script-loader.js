@@ -238,7 +238,7 @@
       'js/document-generator.js?v=55',
       'js/document-generator-templates.js?v=36',
       'js/document-generator-library.js?v=24', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=34',
+      'js/doc-preflight.js?v=35',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,7 +349,7 @@
       'js/estimate-finalization.js?v=27',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=121',
+      'js/estimate-v2-ui.js?v=122',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -365,9 +365,9 @@
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=13',
-      'js/job-templates.js?v=17',
+      'js/job-templates.js?v=18',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=42',
+      'js/job-templates-ui.js?v=43',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -554,7 +554,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=51'
+      'js/call-center-view.js?v=52'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -566,8 +566,8 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=3',
-      'js/tenant-account-ui.js?v=23',
+      'js/tenant-rules-settings.js?v=4',
+      'js/tenant-account-ui.js?v=25',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
