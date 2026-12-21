@@ -195,6 +195,12 @@ function registerHelpersOnce() {
   // ourselves and hand back a SafeString so the paragraph breaks the rep typed
   // survive; a bare {{{triple-stache}}} on this would be an HTML injection
   // straight into a customer-facing PDF, since the text is user input.
+  // The cover's display line (J-052): the payload's coverTagline was put on
+  // the page as raw HTML, inside a headless Chromium with JavaScript on. Only
+  // the <br> line breaks every tagline uses come through; the rest is escaped.
+  Handlebars.registerHelper('taglineHtml', (v) => new Handlebars.SafeString(
+    hbsEsc(v == null ? '' : v).replace(/&lt;br\s*\/?&gt;/gi, '<br>')));
+
   Handlebars.registerHelper('nl2br', (v) => {
     const esc = hbsEsc(v == null ? '' : v);
     return new Handlebars.SafeString(
