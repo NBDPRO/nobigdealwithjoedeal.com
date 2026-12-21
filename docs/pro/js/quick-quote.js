@@ -256,7 +256,9 @@
 
     var actions = el('div', 'qq-actions');
     actions.appendChild(button('Preview PDF', 'btn btn-ghost', previewLocal));
-    actions.appendChild(button('Save quote', 'btn btn-ghost', function () { save(false); }));
+    var saveBtn = button('Save quote', 'btn btn-ghost', function () { save(false); });
+    saveBtn.id = 'qqSave';
+    actions.appendChild(saveBtn);
     var sendBtn = button('Save and open send screen', 'btn btn-orange', function () { save(true); });
     sendBtn.id = 'qqSaveSend';
     actions.appendChild(sendBtn);
@@ -319,7 +321,10 @@
     if (hits.length) { toast('Change "' + hits[0].word + '" before saving: ' + hits[0].hint + '.', 'error'); refresh(); return; }
     var u = window.auth && window.auth.currentUser;
     if (!u || !window.db) { toast('Sign in again, then try once more.', 'error'); return; }
-    var btn = $('qqSaveSend'); if (btn) btn.disabled = true;
+    // Both save buttons wait for the write: a second press before s.estId was
+    // set made a second quote document.
+    var btns = [$('qqSaveSend'), $('qqSave')].filter(Boolean);
+    btns.forEach(function (b) { b.disabled = true; });
     try {
       var ref = s.estId ? window.doc(window.db, 'estimates', s.estId) : window.doc(window.collection(window.db, 'estimates'));
       if (!s.number) s.number = QQ.quoteNumber(model.customer.crmId, model.quoteDate, ref.id);
@@ -342,12 +347,14 @@
       }
       toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents), 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
-      if (thenSend) openSend();
+      // "Save quote" closes the sheet so the toast and the refreshed list are
+      // what the rep sees (J-006 SWP-020: it stayed open, looking unsaved).
+      if (thenSend) openSend(); else close();
     } catch (e) {
       console.error('Quick Quote save failed', e);
       toast('Could not save the quote: ' + ((e && e.message) || 'unknown error'), 'error');
     } finally {
-      if (btn) btn.disabled = false;
+      btns.forEach(function (b) { b.disabled = false; });
     }
   }
 
