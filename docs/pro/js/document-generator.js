@@ -637,7 +637,7 @@ window.NBDDocGen = {
    * (toISOString) named an evening ET contract for tomorrow.
    */
   _fileDay(d) {
-    const when = d instanceof Date && !isNaN(d) ? d : new Date();
+    const when = (d && typeof d.getTime === 'function' && !isNaN(d.getTime())) ? d : new Date();
     let tz;
     try { tz = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(window._companyProfile)) || undefined; } catch (_) { tz = undefined; }
     try { return when.toLocaleDateString('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
