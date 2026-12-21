@@ -107,10 +107,10 @@ Each term is written on your contract and warranty certificate, and they're the 
 
 # Send a neighbor our way
 
-Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/inspect. They get the same free inspection everyone gets, and a contractor you've already vetted.
+Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/inspect. They get the same free Roof Check everyone gets, and a contractor you've already vetted.
 
 > [!KY] Kentucky insurance jobs
-> State law limits what a contractor may give an insured homeowner on an insurance job to $100 in value, so the referral credit is never more than that and never tied to a claim.
+> State law limits what a contractor may give an insured homeowner on an insurance job to $100 in value, so nothing given for a referral is ever more than that, and it is never tied to a claim.
 
 ## Reviews are separate
 

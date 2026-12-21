@@ -15,7 +15,7 @@ faq_chapter: Questions homeowners ask
 howto_chapter: From the claim to a finished roof
 howto_name: From a storm to a finished roof, step by step
 compliance:
-  - The homeowner files and owns the claim. NBD documents the damage and meets the adjuster; NBD never negotiates with the carrier, never acts as a public adjuster, never promises coverage or approval.
+  - The homeowner files and owns the claim. NBD documents the damage and, if the homeowner asks, is at the home to point it out; NBD never negotiates with the carrier, never acts as a public adjuster, never promises coverage or approval.
   - Approved lines (Wording Rules) used verbatim.
   - Kentucky facts verified against KRS 367.620-.628 (as amended by 2025 HB 233 and 2026 SB 153), opened 2026-10-16. Nothing due at signing on NBD's Kentucky insurance jobs.
   - Ohio facts verified against ORC 1345.21-.23 (home solicitation, 3 business days) and ORC 4722.01/4722.04 (10% down payment cap on home construction service contracts over $25,000), opened 2026-10-16. Where a rule's reach is a legal question, the guide says "ask us / check your contract".
@@ -33,7 +33,7 @@ A hailstorm or a wind storm leaves a lot of people knocking on doors and a lot o
 :::
 
 > [!NOTE] Who this is from
-> I'm Joe Deal, owner of No Big Deal Home Solutions, a roofing, siding and gutter company in Greater Cincinnati and Northern Kentucky. I document storm damage and meet adjusters every season. I'm not an insurance company, a lawyer or a public adjuster. This is general information, not legal advice.
+> I'm Joe Deal, owner of No Big Deal Home Solutions, a roofing, siding and gutter company in Greater Cincinnati and Northern Kentucky. I document storm damage every season, and if you ask me to, I can be at the home to point out the damage I documented. I'm not an insurance company, a lawyer or a public adjuster. This is general information, not legal advice.
 
 ## If water is coming in
 

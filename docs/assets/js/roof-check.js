@@ -394,7 +394,7 @@
     } else if (stormy && (oldRoof || hasSigns || ((hailNear || c.tornado) && severe))) {
       headline = 'Storm activity near you is worth a free inspection.';
       detail = 'Documented storms near your home plus ' + (hasSigns ? 'the signs you described' : (oldRoof ? 'your roof’s age' : 'how severe they were')) +
-        ' is a good reason to get a trained eye on the roof. Only an inspection can show whether there’s real damage. Joe documents anything he finds and writes the estimate; if you file and ask him to, he can be at the home to point out the damage he documented. The claim stays yours.';
+        ' is a good reason to get a trained eye on the roof. Only a roof check can show whether there’s real damage. Joe documents anything he finds and writes the estimate; if you file and ask him to, he can be at the home to point out the damage he documented. The claim stays yours.';
     } else if (stormy || hasSigns) {
       headline = 'It’s worth a free inspection.';
       detail = 'There’s enough here to get a trained eye on it. Joe will get on the roof, document what he finds and tell you straight, so you can decide what to do next. No pressure.';

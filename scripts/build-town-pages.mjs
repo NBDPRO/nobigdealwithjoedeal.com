@@ -427,7 +427,7 @@ function faqHail(t) {
       q = v === 0 ? `Has ${T} had big hail recently?` : `Has there been large hail near ${T}?`;
       segs = [seg(`Yes. ${count}`), bigSeg];
     }
-    segs.push(seg(pick(t, 'q2o', ['A report near town doesn’t mean your roof was hit; that takes someone on the roof.', 'Whether your roof took any of it is a separate question, and only an inspection answers it.', 'Storm cells are narrow, so a report down the road says nothing certain about your street.']), { opt: true }));
+    segs.push(seg(pick(t, 'q2o', ['A report near town doesn’t mean your roof was hit; that takes someone on the roof.', 'Whether your roof took any of it is a separate question, and only a roof check answers it.', 'Storm cells are narrow, so a report down the road says nothing certain about your street.']), { opt: true }));
     segs.push(seg('Hail that size can bruise shingles without leaving anything you’d see from the yard.', { pad: true }));
     return answer(t, segs, q);
   }
