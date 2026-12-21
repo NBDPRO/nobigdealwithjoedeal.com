@@ -508,6 +508,7 @@
     "goto-single-route-2026-11-26.test.js",
     "scheduling-logic.test.js",
     "secret-stub-guard.test.js",
+    "template-pricing-crew-load-2026-12-21.test.js",
     "seo-surface.test.js",
     "schema-entity-address-2026-10-06.test.js",
     "tamko-page-rename.test.js",
