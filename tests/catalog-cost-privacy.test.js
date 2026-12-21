@@ -236,12 +236,9 @@ const STRICT_EXEMPT = {
   // wholesale until 2026-08-19 and, measured, scores ZERO raw strict hits — the
   // skip bought nothing. An exemption here would be vacuous and would fail the
   // non-vacuity assertion below, which is the correct outcome.
-  'blog/owens-corning-duration-vs-tamko-hailguard.html': {
-    why: 'Prose false positive: "…through a TAMKO Pro Gold certified contractor: ' +
-         '20-year Full Start…". A sentence colon before a numeral, not a ' +
-         '`contractor:` buy-price key. Marketing copy, no figure.',
-    allow: /certified contractor/i,
-  },
+  // blog/owens-corning-duration-vs-tamko-hailguard.html had a prose exemption
+  // ("certified contractor: 20-year Full Start") until 2026-12-21, when the
+  // warranty years came off the site (J-046) and the false positive went with them.
 };
 
 // Layer 4. THE COST-BASIS SWEEP — the whole published tree, not a fixed list.
