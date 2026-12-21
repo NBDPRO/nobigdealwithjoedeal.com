@@ -47,6 +47,7 @@ const A = require('./integrations/price-adapter');
 const HD = require('./integrations/price-adapter-serpapi-homedepot');
 const { ApifyMenardsAdapter, ApifyLowesAdapter } = require('./integrations/price-adapter-apify');
 const Store = require('./price-ledger-store');
+const L = require('./price-logic');
 
 const DAY_MS = 86400000;
 const DEFAULTS = { staleAfterDays: 7, maxRequestsPerRun: 20, monthlyRequestCap: 100, refreshOfferCap: 40 };
@@ -118,10 +119,10 @@ async function release(db, companyId, supplier, nowMs) {
 /** The ledger row a priced answer becomes. */
 function shelfRow(offerId, res, zip) {
   return {
-    offerId, kind: 'live_shelf', priceMicros: res.priceCents * 10000, priceType: res.priceType,
+    offerId, kind: 'live_shelf', priceMicros: L.centsToMicros(res.priceCents), priceType: res.priceType,
     uomRaw: res.unit || '', observedOn: dayKey(res.checkedAt),
     doc: { type: 'api', ref: [res.source, zip || res.storeId || '', dayKey(res.checkedAt)].join(':') },
-    note: res.listCents != null ? 'sale price; regular ' + (res.listCents / 100).toFixed(2) : '',
+    note: res.listCents != null ? 'sale price; regular price ' + res.listCents + ' cents' : '',
   };
 }
 
