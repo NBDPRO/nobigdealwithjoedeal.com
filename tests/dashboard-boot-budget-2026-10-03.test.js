@@ -301,6 +301,9 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
 // 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
 SHIPPED_CEILING.localBytes += 256;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3572 SWP-006, the Estimate Settings Save gate in
+// dashboard-bootstrap.module.js, about +0.9 KB minified (uglify estimate; esbuild not installed in the authoring sandbox). Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
