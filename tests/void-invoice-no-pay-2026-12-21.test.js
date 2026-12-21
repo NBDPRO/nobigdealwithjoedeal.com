@@ -97,7 +97,7 @@ function ok(name, cond, detail) {
   ok('sendEmail refuses an invoice email for a void invoice before sending', guard > 0 && guard < sendAt, [guard, sendAt]);
   const ip = read('docs/pro/js/invoice-pipeline.js');
   const fn = ip.indexOf('async function sendInvoice(invoiceId, method)');
-  const g = ip.indexOf("if (/^(void|cancelled)$/.test(invoice.status)) {", fn);
+  const g = ip.indexOf("if (/^(void|cancelled)$/.test(invoice.status)) throw", fn);
   const lock = ip.indexOf("status: 'sending'", fn);
   ok('sendInvoice refuses a void invoice before taking the send lock', fn > 0 && g > fn && (lock === -1 || g < lock), [fn, g, lock]);
 }
