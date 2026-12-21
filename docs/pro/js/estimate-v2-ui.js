@@ -5465,6 +5465,14 @@
     let tierList = null;
     if (!isSingleQuote && meta.tiers && _v2Tiers().some(t => meta.tiers[t])) {
       const recommended = meta.tiers.recommended || 'better';
+      // Tier taglines (Joe, 2026-12-21: "Use all five"): one short line under each package name on the
+      // proposal. NBD marketing copy, so it prints for the platform tenant only, like the System Plus bullet below.
+      const _TAGLINES = { economy: 'A solid, honest roof that does the job.', good: 'The roof most homes need, done right.',
+        better: 'Extra protection where Ohio Valley weather hits hardest.', best: 'The roof you never think about again.',
+        beyond: 'Every upgrade we offer, nothing held back.' };
+      const _trTl = window.NBDTenantRules;
+      const _tlOn = !_trTl || typeof _trTl.isPlatformTenant !== 'function' || _trTl.isPlatformTenant();
+      const _tagline = (k) => (_tlOn && _TAGLINES[k]) || null;
       const buildTier = (key, name, subtitle, features) => {
         const src = meta.tiers[key];
         if (!src) return null;
@@ -5478,6 +5486,7 @@
         return {
           name,
           subtitle,
+          tagline: _tagline(key),
           total: tierTotal,
           features,
           priceNote: (tierPlan && tierPlan.totalCents > 0) ? (tierPlan.label + ': ' + tierPlan.valueText) : null,
