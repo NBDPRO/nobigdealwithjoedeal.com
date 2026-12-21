@@ -1415,6 +1415,12 @@ exports.createStripePaymentLink = onRequest(
       // product-line floor — so it is not a product line: a positive one is
       // charged as its own line, a negative one nets off like a credit.
       let roundDownCents = 0;
+      // A negative line that is neither a credit nor an adjustment is a
+      // discount: the Roof Care Plan member line (care-plan-discount.js) is
+      // saved as an ordinary row at a negative total. It nets off like a
+      // credit; as a product line it fell under the $1 floor and refused
+      // every pay link and Stripe invoice for a member's repair (J-052).
+      let discountCents = 0;
       for (const item of (invoice.items || [])) {
         if (item && item.credit === true) {
           const c = Math.round(Number(item.total || 0) * 100);
@@ -1444,6 +1450,10 @@ exports.createStripePaymentLink = onRequest(
             quantity: 1,
           });
           continue;
+        }
+        if (item && !item.productId) {
+          const d = Math.round(Number(item.total || 0) * 100);
+          if (Number.isFinite(d) && d < 0 && -d <= MAX_CENTS) { creditCents += -d; discountCents += -d; continue; }
         }
         let cents;
         if (item.productId) {
@@ -1601,7 +1611,8 @@ exports.createStripePaymentLink = onRequest(
         }];
       } else if (amountPaidCents > 0 || creditCents > 0) {
         const _after = [];
-        if (creditCents - roundDownCents > 0) _after.push(`$${((creditCents - roundDownCents) / 100).toFixed(2)} deposit credited`);
+        if (creditCents - roundDownCents - discountCents > 0) _after.push(`$${((creditCents - roundDownCents - discountCents) / 100).toFixed(2)} deposit credited`);
+        if (discountCents > 0) _after.push(`$${(discountCents / 100).toFixed(2)} discount`);
         if (roundDownCents > 0) _after.push(`$${(roundDownCents / 100).toFixed(2)} rounding`);
         if (amountPaidCents > 0) _after.push(`$${(amountPaidCents / 100).toFixed(2)} already paid`);
         chargeLineItems = [{
