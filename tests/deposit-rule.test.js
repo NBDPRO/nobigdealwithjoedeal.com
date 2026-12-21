@@ -1164,6 +1164,11 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('fromEstimate (invoice + contract pre-flight path): cash estimate, KY claim lead → $0', fe.depositCents === 0 && fe.kyHold === true, fe.summary);
     const feOh = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OHA }, { lead: { address: OHA, claimNumber: 'CLM-1' } });
     ok('fromEstimate: OH claim lead, cash estimate → 50% unchanged', feOh.depositCents === 600000, feOh.summary);
+    // The Itemized estimate copy (estimate-finalization.js) calls a job an insurance job by this answer, so the
+    // contract it relies on is pinned: a Cash estimate on a Kentucky claim lead is the insurance-ky plan in
+    // insurance mode, and the same estimate on an Ohio claim lead is a plain cash split.
+    ok('fromEstimate: a Cash estimate on a KY claim lead is the insurance-ky plan (kyHold, mode insurance)', fe.rule === 'insurance-ky' && fe.mode === 'insurance' && fe.kyHold === true, JSON.stringify([fe.rule, fe.mode, fe.kyHold]));
+    ok('fromEstimate: the same Cash estimate on an OH claim lead is cash-percent, not held', feOh.rule === 'cash-percent' && feOh.mode === 'cash' && feOh.kyHold !== true, JSON.stringify([feOh.rule, feOh.mode, feOh.kyHold]));
 
     // The builder + on-screen quote, for real: a cash-mode V2 estimate linked
     // to the KY claim lead.
