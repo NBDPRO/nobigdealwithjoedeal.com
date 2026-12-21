@@ -3942,7 +3942,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     // fallback for a load order this file can't otherwise guarantee.
     const STAGE_LABELS = {
       new: 'New', contacted: 'Contacted', inspected: 'Inspected',
-      claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Meeting',
+      claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Mtg',
       adjuster_inspection_done: 'Adjuster Done', scope_received: 'Scope Received',
       estimate_submitted: 'Estimate Submitted', supplement_requested: 'Supplement Requested',
       supplement_approved: 'Supplement Approved', contract_signed: 'Contract Signed',
