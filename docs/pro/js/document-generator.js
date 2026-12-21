@@ -4524,6 +4524,15 @@ window._injectPdfTemplatesRow = function () {
   made[0].setAttribute('href', '/pro/pdf-templates');
   p.insertBefore(made[0], p.children[[].indexOf.call(p.children, c) + 1] || null);
   var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
-  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+  var count = p.querySelectorAll('.tl-doc-row').length;
+  if (n) n.textContent = count + ' docs';
+  // The filter chips count the same rows (J-006 SWP-022: "Contracts 5" sat
+  // over a section reading "6 docs", and All stayed one short).
+  var cat = p.closest && p.closest('.tl-category');
+  var key = cat ? cat.getAttribute('data-cat') : '';
+  var chip = key && document.querySelector('.tl-filter-btn[data-arg="' + key + '"] .tl-filter-count');
+  if (chip) chip.textContent = String(count);
+  var all = document.querySelector('.tl-filter-btn[data-arg="all"] .tl-filter-count');
+  if (all) all.textContent = String(document.querySelectorAll('#tlCategories .tl-doc-row').length);
 };
 try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }
