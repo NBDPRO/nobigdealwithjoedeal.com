@@ -728,6 +728,7 @@
     "next-step-wiring-2026-12-03.test.js",
     "reengage-logic-2026-12-10.test.js",
     "yelp-lead-source-2026-12-17.test.js",
+    "edit-lead-keeps-stored-values-2026-12-21.test.js",
     "reengage-queue-2026-12-10.test.js",
     "ai-fence-2026-11-22.test.js",
     "call-center-provider-outage-2026-10-13.test.js",
