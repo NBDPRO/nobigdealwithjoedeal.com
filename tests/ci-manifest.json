@@ -508,6 +508,7 @@
     "goto-single-route-2026-11-26.test.js",
     "scheduling-logic.test.js",
     "secret-stub-guard.test.js",
+    "template-pricing-crew-load-2026-12-21.test.js",
     "seo-surface.test.js",
     "schema-entity-address-2026-10-06.test.js",
     "tamko-page-rename.test.js",
@@ -629,6 +630,8 @@
     "price-ledger-photos-2026-11.test.js",
     "estimate-follow-callable-2026-10-19.test.js",
     "follow-up-board-2026-11-03.test.js",
+    "proposal-touches-2026-12-21.test.js",
+    "lead-qualify-2026-12-21.test.js",
     "appt-reminders-2026-12-17.test.js",
     "follow-up-board-sync-2026-11-04.test.js",
     "lead-buckets-cadence-2026-12-17.test.js",
@@ -1050,6 +1053,7 @@
     "contract-v1-preview-findings-2026-11-18.test.js",
     "invoice-late-line-v1-2026-11-18.test.js",
     "card-fee-v1-2026-11-18.test.js",
+    "paylink-member-discount-2026-12-21.test.js",
     "attic-ack-v1-2026-11-18.test.js",
     "attic-ack-server-2026-11-18.test.js",
     "attic-ack-review-2026-11-18.test.js",
@@ -1470,7 +1474,8 @@
     "profit-roi-scoreboard-2026-12-16.test.js",
     "caption-hint-cost-per-sold-2026-12-17.test.js",
     "nbd-doc-templates-2026-12-19.test.js",
-    "jt-roof-pricing-2026-12-19.test.js"
+    "jt-roof-pricing-2026-12-19.test.js",
+    "jt-package-tier-pitch-2026-12-21.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [

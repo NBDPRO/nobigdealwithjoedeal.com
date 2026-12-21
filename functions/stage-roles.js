@@ -96,7 +96,7 @@ function payoffAdvanceAllowed(lead) {
 // tests/numbers-you-can-trust-2026-10-04.test.js pins this list to the client
 // config, so a stage added there without a mirror here fails CI.
 const BUILTIN_KEYS = new Set([
-  'new', 'contacted', 'inspected',
+  'new', 'contacted', 'qualified', 'inspected',
   'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done', 'scope_received',
   'estimate_submitted', 'supplement_requested', 'supplement_approved',
   'estimate_sent_cash', 'negotiating', 'prequal_sent', 'loan_approved',
