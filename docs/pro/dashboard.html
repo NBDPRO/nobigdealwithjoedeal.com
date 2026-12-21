@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=85"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=86"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4160,10 +4160,11 @@
 
         <!-- ▸ Save/Reset -->
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-          <button class="btn btn-orange" data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
-          <button class="btn btn-ghost fs-11" data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
+          <button class="btn btn-orange" id="v2saveAll" disabled data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
+          <button class="btn btn-ghost fs-11" id="v2resetAll" disabled data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
           <button class="btn btn-ghost" data-action="call" data-fn="openEstimateV2Builder" style="font-size:11px;color:var(--orange);">✨ Open V2 Builder →</button>
         </div>
+        <div id="v2load-msg" class="fs-11" role="status" style="margin-top:8px;">Loading your saved rates… Save turns on when they are in.</div>
         <div id="v2save-msg" style="display:none;margin-top:10px;font-size:11px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#4caf82;">✓ Estimate settings saved</div>
 
       </div><!-- /stab-panel-estimates -->
