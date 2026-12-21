@@ -1235,6 +1235,7 @@
     "subcontracting-honesty.test.js",
     "leads-loaded-account-switch.test.js",
     "failopen-destructive-false-success-2026-09-18.test.js",
+    "bin-keeps-signed-docs-2026-12-21.test.js",
     "close-board-per-uid-storage-2026-09-18.test.js",
     "no-duplicate-stylesheets-2026-10-26.test.js",
     "close-board-deferred-auth-repaint.test.js",
