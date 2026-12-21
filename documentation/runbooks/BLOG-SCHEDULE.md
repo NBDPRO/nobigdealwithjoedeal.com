@@ -34,6 +34,13 @@ Those posts are not queued: each waits for Jo's read in its own draft PR before 
    (Update 2026-11-28: the sitemap only became date-gated in this change. Before it, build-sitemap.js listed every
    post on disk, so 17 queued posts were in docs/sitemap.xml ahead of their dates. Guard:
    tests/sitemap-future-posts-2026-11-28.test.js.)
+   (Update 2026-12-21, J-037: the post page itself was still crawlable and indexable before its date; the Dec 20
+   SEO sweep found 14 queued posts open to Google, one already indexed. A queued post now carries
+   `<meta name="robots" content="noindex, follow" data-nbd-queued>` until its date: run
+   `node scripts/stamp-queued-posts.mjs --write` when you queue one, and the deploy's own `--write` (before the
+   sitemap step) drops the tag on the run that publishes it. CI's dry run fails a queued post without the tag.
+   The sitemap and the SEO audit ignore the marked tag, because the POSTS date already decides those posts.
+   Guard: tests/queued-posts-noindex-2026-12-21.test.js.)
 
 Projects in `docs/assets/data/projects.json` work the same way: a future `published` date stages the job
 ([PUBLISH-PROJECT](PUBLISH-PROJECT.md)).
