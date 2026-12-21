@@ -166,6 +166,10 @@ async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun, owne
     return { invoiceId: elsewhere.invoiceId, created: false, credited: false, why: 'already_credited_' + elsewhere.via };
   }
   const pick = L.pickInvoice(invs, { stripeInvoiceId: stripeInvoice && stripeInvoice.id, chargeId: mv.key, amountCents: mv.amountCents });
+  if (pick.why === 'linked_invoice_closed') {
+    return { invoiceId: null, created: false, credited: false, why: pick.why, needsReview: true,
+      message: 'This payment was made on invoice ' + pick.closedInvoiceId + ', which is marked void or cancelled. Refund it in Stripe, or assign it to the invoice it belongs to.' };
+  }
   let invoiceId = pick.invoiceId;
   let created = false;
   // Already recorded by hand (Mark Paid) → link it, never count it twice.
