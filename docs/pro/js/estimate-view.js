@@ -162,10 +162,16 @@
   }
 
   // A load that never answers (Grok QA 2026-12-20: "Loading your estimate…"
-  // sat 4-8 s, with no way out if it hung) gives up after 15 s with Try again.
-  var LOAD_TIMEOUT_MS = 15000;
+  // sat 4-8 s, with no way out if it hung) gives up after 10 s with Try again.
+  // While it loads, grey placeholder bars in the estimate's shape (header,
+  // customer, three lines, the total) instead of one line of text.
+  var LOAD_TIMEOUT_MS = 10000;
   function load() {
-    root.innerHTML = '<div class="ev-loading" aria-busy="true">Loading your estimate…</div>';
+    root.innerHTML = '<div class="ev-loading" aria-busy="true" role="status">'
+      + '<span class="ev-sr">Loading your estimate…</span>'
+      + '<div class="ev-skel ev-skel-title"></div><div class="ev-skel ev-skel-meta"></div>'
+      + '<div class="ev-skel ev-skel-line"></div><div class="ev-skel ev-skel-line"></div><div class="ev-skel ev-skel-line"></div>'
+      + '<div class="ev-skel ev-skel-total"></div></div>';
     var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, LOAD_TIMEOUT_MS) : null;
     var done = function () { if (timer) clearTimeout(timer); };
@@ -259,8 +265,12 @@
     // The day it was issued (the server already sends createdAt), so the
     // homeowner can tell which estimate this is.
     var _issued = '';
-    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) _issued = 'Issued ' + _d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); } } catch (_) { _issued = ''; }
-    html +=     '<div class="ev-doc-meta">' + escHtml([est.number || '', _issued].filter(Boolean).join(' · ')) + '</div>';
+    // And the day it stops being good: the footer says 30 days from the date
+    // issued, so the page says which day that is (Grok QA 2026-12-20, 4D).
+    var _validTo = '';
+    var _dOpts = { month: 'long', day: 'numeric', year: 'numeric' };
+    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) { _issued = 'Issued ' + _d.toLocaleDateString('en-US', _dOpts); _validTo = 'Good until ' + new Date(_d.getTime() + 30 * 86400000).toLocaleDateString('en-US', _dOpts); } } } catch (_) { _issued = ''; _validTo = ''; }
+    html +=     '<div class="ev-doc-meta">' + escHtml([est.number || '', _issued, _validTo].filter(Boolean).join(' · ')) + '</div>';
     html +=   '</div>';
     html += '</div>';
 
@@ -360,6 +370,16 @@
     html += '<div class="ev-foot">';
     html +=   'This estimate is good for 30 days from the date issued. ';
     html +=   'Questions? Reply to your rep&#39;s message or call them directly.';
+    // How to reach the company (Grok QA 2026-12-20, 4D): the server sends the
+    // tenant's own phone / email, NBD's only on NBD's estimates.
+    var _ph = company && company.phone ? String(company.phone) : '';
+    var _em = company && company.email ? String(company.email) : '';
+    if (_ph || _em) {
+      html += '<span class="ev-foot-contact">' + (coName ? escHtml(coName) : '')
+        + (_ph ? (coName ? ' · ' : '') + '<a href="tel:' + escHtml(_ph.replace(/[^\d+]/g, '')) + '">' + escHtml(_ph) + '</a>' : '')
+        + (_em ? (coName || _ph ? ' · ' : '') + '<a href="mailto:' + escHtml(_em) + '">' + escHtml(_em) + '</a>' : '')
+        + '</span>';
+    }
     html += '</div>';
 
     root.innerHTML = html;
