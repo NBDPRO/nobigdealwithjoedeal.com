@@ -52,7 +52,8 @@
     var all = Array.isArray(w._leads) ? w._leads : [], uid = w._user && w._user.uid;
     return role() === 'sales_rep' ? all.filter(function (l) { return l && l.userId === uid; }) : all;
   }
-  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds }); }
+  function cadenceMode() { var b = w.NBDEstimateFollowBoard; return b && typeof b.cadenceMode === 'function' ? b.cadenceMode() : ''; }
+  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }); }
   function fmt(c) { return EB().fmtMoney(c); }
 
   function syncButton() {
