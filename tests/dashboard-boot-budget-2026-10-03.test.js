@@ -47,6 +47,10 @@ const CEILING = {
   templateScripts: 9,           // 2026-10-12: scripts inside <template> (hydrate with their view); also pinned by name below
   templateBytes: 136 * 1024,    // measured 130 KB LF
 };
+// +3 KB, deliberate (2026-12-19, Joe's locked template pricing): the Settings "Template Job Pricing" panel
+// (small-roof minimum, company line-item rates, crew day rates) is markup in dashboard.html, no script. Main sat
+// at 532478 of 532480 B; this PR measures ~535100, so the ceiling keeps ~0.4 KB of slack.
+CEILING.htmlBytes += 3 * 1024;
 // The <template>-contained script set, pinned by name: adding to it is a conscious change (edit here).
 const KNOWN_TEMPLATE_SCRIPTS = [
   'js/dashboard-accessory-panel-init.js', 'js/dashboard-billing-tab.js', 'js/dashboard-connect-tab.js',
@@ -301,6 +305,11 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
 // 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
 SHIPPED_CEILING.localBytes += 256;
+// +653 B shipped local, deliberate (2026-12-21, Joe: "Yes" to raising it by exactly what #3543 adds): template job pricing
+// (#3543) adds the Template Job Pricing settings hooks in boot-loaded dashboard-bootstrap.module.js and the roof-package
+// rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
+// (+653 B, 440 B over). Own line.
+SHIPPED_CEILING.localBytes += 653;
 // +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
 // Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
 SHIPPED_CEILING.localBytes += 1447;

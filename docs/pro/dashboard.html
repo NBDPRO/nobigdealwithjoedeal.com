@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=394"></script>
+<script src="js/script-loader.js?v=398"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -4614,6 +4614,38 @@
           </div>
         </div>
 
+        <!-- Template job pricing (2026-12-19): pricing.smallRoofMinimum + lineItemRates; crew rates in catalogCosts. Blank = off. -->
+        <div class="panel mb-md">
+          <div class="panel-hdr"><div><div class="panel-label">A template job under your margin floor against the crew cost needs an owner or admin's yes. Blank = off.</div><div class="panel-title">Template Job Pricing</div></div></div>
+          <div class="panel-body">
+            <div class="sf-row">
+              <div class="sf"><label>Small-roof minimum: roofs under (SQ)</label>
+                <input type="number" id="cp_pricing_smallRoof_underSq" min="1" max="1000" step="1" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Small-roof minimum price ($ before tax)</label>
+                <input type="number" id="cp_pricing_smallRoof_amount" min="1" step="25" placeholder="Off" inputmode="decimal"></div>
+            </div>
+            <div class="sf-row">
+              <div class="sf"><label>Material markup % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_markupPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+              <div class="sf"><label>Overhead % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_overheadPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+              <div class="sf"><label>Profit % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_profitPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+            </div>
+            <div class="sf-row">
+              <div class="sf"><label>Crew day rate, 1 person ($)</label>
+                <input type="number" id="cp_crew_one" min="0" step="25" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Crew day rate, 2 people ($)</label>
+                <input type="number" id="cp_crew_two" min="0" step="25" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Short day, 1 person ($)</label>
+                <input type="number" id="cp_crew_oneShort" min="0" step="25" placeholder="Full day rate" inputmode="decimal"></div>
+              <div class="sf"><label>Short day, 2 people ($)</label>
+                <input type="number" id="cp_crew_twoShort" min="0" step="25" placeholder="Full day rate" inputmode="decimal"></div>
+            </div>
+            <p class="meta-12-mb16">Crew rates are private and never print on customer paper.</p>
+          </div>
+        </div>
+
         <!-- Supplier price compare (2026-11-17, supplier pricing slice 3):
              companyProfile.pricing.supplierCompare, read by js/price-compare-ui.js.
              Blank = off; there is no default. -->
@@ -6478,7 +6510,7 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=14"></script>
+<script defer src="js/customer-estimate-rows.js?v=15"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
 <script defer src="js/customer-photo-hub.js?v=4"></script>
@@ -7610,7 +7642,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/production-logic.js?v=3"></script>
-<script defer src="js/production.js?v=11"></script>
+<script defer src="js/production.js?v=12"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7643,7 +7675,7 @@
 <script defer src="js/review-engine.js?v=13"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=16"></script>
+<script defer src="js/company-profile.js?v=17"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
