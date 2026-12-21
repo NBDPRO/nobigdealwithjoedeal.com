@@ -56,7 +56,7 @@
     reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     followupboard: [
-      'js/estimate-follow-board.js?v=4',
+      'js/estimate-follow-board.js?v=3',
       'js/follow-up-board-logic.js?v=3',
       'js/follow-up-board.js?v=6',
       'js/opp-approval-logic.js?v=1',
