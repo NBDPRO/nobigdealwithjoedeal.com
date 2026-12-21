@@ -18,6 +18,11 @@ export const S = {
   // ── Shared lead stages ──
   NEW:                'new',
   CONTACTED:          'contacted',
+  // 2026-12-21 (J-045, flag qualifyLeads): the four first-call questions sorted
+  // this lead as ready now or later. Role ACTIVE. In NO default view: a board
+  // shows a Qualified column only once the company adds it in its pipeline
+  // settings; until then a qualified lead sits in Contacted (or New).
+  QUALIFIED:          'qualified',
   INSPECTED:          'inspected',
 
   // ── Insurance track ──
@@ -94,6 +99,7 @@ export const STAGE_META = {
   // ── Lead stages ──────────────────────────
   [S.NEW]:                { label: 'New Lead',           color: '#374151', headerClass: 'kh-new',       track: 'shared',    type: 'lead', icon: '🆕' },
   [S.CONTACTED]:          { label: 'Contacted',          color: '#2563eb', headerClass: 'kh-contacted', track: 'shared',    type: 'lead', icon: '📞' },
+  [S.QUALIFIED]:          { label: 'Qualified',          color: '#1d4ed8', headerClass: 'kh-contacted', track: 'shared',    type: 'lead', icon: '✅' },
   [S.INSPECTED]:          { label: 'Inspected',          color: '#2d5a8e', headerClass: 'kh-insp',      track: 'shared',    type: 'lead', icon: '🔍' },
 
   [S.CLAIM_FILED]:        { label: 'Claim Filed',        color: '#7c3aed', headerClass: 'kh-claim',     track: 'insurance', type: 'lead', icon: '📋' },
@@ -539,6 +545,8 @@ export function resolveColumn(stageKey, viewStages) {
 
   // ── Cross-track collapse for the cash / finance tracks ──────────────────
   if (normalized === S.CONTACTED && !viewStages.includes(S.CONTACTED)) return S.NEW;
+  // Qualified (J-045) is in no default view: Contacted when the board has it, else New.
+  if (normalized === S.QUALIFIED) return viewStages.includes(S.CONTACTED) ? S.CONTACTED : S.NEW;
   if (normalized === S.ESTIMATE_SENT_CASH && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
   if (normalized === S.NEGOTIATING && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
   if (normalized === S.PREQUAL_SENT && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
@@ -933,6 +941,9 @@ export const STAGE_ACTIONS = {
   [S.CONTACTED]: [
     { id: 'sched_inspect',   label: 'Schedule Inspection',     icon: '📅',  kind: 'action' },
     { id: 'photo_intake',    label: 'Capture Photos',          icon: '📸',  kind: 'action' },
+  ],
+  [S.QUALIFIED]: [
+    { id: 'sched_inspect',   label: 'Schedule Inspection',     icon: '📅',  kind: 'action' },
   ],
   [S.INSPECTED]: [
     { id: 'photo_report',    label: 'Photo Report',            icon: '📸',  kind: 'doc' },
