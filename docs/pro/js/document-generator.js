@@ -750,12 +750,12 @@ window.NBDDocGen = {
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
                                { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
-    inspectionHomeowner:   { name: 'Inspection Report (Homeowner)',   template: 'renderInspectionHomeowner',
+    inspectionHomeowner:   { name: 'Roof Condition Report (Homeowner)', template: 'renderInspectionHomeowner',
                              defaultSigners: [
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
                                { role: 'rep',       label: 'NBD Inspector',                   required: true },
                              ] },
-    inspectionInsurance:   { name: 'Inspection Report (Insurance)',   template: 'renderInspectionInsurance' },
+    inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
     // document-generator-templates.js. Each produces a fully branded,
     // professional document specific to its purpose. Falls back to
@@ -3696,7 +3696,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Insurance Claim Report</title>
+        <title>${this._docTitleCompany()} - Roof Damage Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -3707,7 +3707,7 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Insurance Damage Report</div>
+          <div class="document-title">Roof Damage Report</div>
 
           <div class="document-subtitle">
             <div><strong>Claim Number:</strong> {{claimNumber}}</div>
