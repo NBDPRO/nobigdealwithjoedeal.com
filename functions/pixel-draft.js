@@ -63,6 +63,7 @@ const EstimateFollow = require('./estimate-follow-templates');
 const FollowUp = require('./follow-up-templates');
 const NearJobs = require('./near-job-templates');
 const ApptReminder = require('./appt-reminder-templates');
+const ProposalTouch = require('./proposal-touch-templates');
 const SW = require('./schedule-window');
 const Recap = require('./unsold-recap-logic');
 const Suppress = require('./email-suppression');
@@ -156,6 +157,15 @@ async function fileLeadTextDraft(request) {
     if (!Object.assign({}, njDefault || {}, njMine || {}).nearJobsList) {
       logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
       return notAllowed('feature_off');
+    }
+  }
+  // The post-proposal touches (pt_*, days 1/3/7/14) are dark behind their own flag, proposalTouches, checked the same way.
+  if (ProposalTouch.TEMPLATE_KEYS.indexOf(template) !== -1) {
+    const ptFlagDocId = c.uid;
+    const [ptDefault, ptMine] = await Promise.all([readDoc('feature_flags/_default'), readDoc('feature_flags/' + ptFlagDocId)]);
+    if (!Object.assign({}, ptDefault || {}, ptMine || {}).proposalTouches) {
+      logger.info('[fileLeadTextDraft] skipped', { template, why: 'feature_off' });
+      return notAllowed('feature_off', 'Proposal follow-up drafts are not turned on yet.');
     }
   }
   // The appointment reminders (ar_*) are dark behind their own flag, apptReminders, checked the same way.
