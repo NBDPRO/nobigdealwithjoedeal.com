@@ -113,6 +113,7 @@
     "company-docs-2026-10-18.test.js",
     "catalog-price-floor-30-2026-11-17.test.js",
     "job-closeout-2026-10-22.test.js",
+    "review-qr-closeout-2026-12-16.test.js",
     "closeout-costs-2026-12-17.test.js",
     "post-job-drafts-2026-10-23.test.js",
     "referral-reward-setting-2026-12-16.test.js",
