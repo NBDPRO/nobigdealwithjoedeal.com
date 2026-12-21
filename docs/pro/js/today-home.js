@@ -302,6 +302,7 @@
     return '<button type="button" class="tp-btn' + (extra ? ' ' + extra : '') + '" data-tp-act="' + act + '" data-tp-key="' + esc(key) + '">' + label + '</button>';
   }
   // A button that names one task (a promise / waiting item) inside its row.
+  function PLx() { return w.NBDPromiseLogic || null; }
   function pbtn(act, key, id, label, extra) {
     return '<button type="button" class="tp-btn' + (extra ? ' ' + extra : '') + '" data-tp-act="' + act + '" data-tp-key="' + esc(key) + '" data-tp-id="' + esc(id) + '">' + label + '</button>';
   }
@@ -365,9 +366,10 @@
       var sub = why;
       var kept = '', promised = '';
       if (r.promise) {
-        promised = 'Promised: ' + esc(r.promise.text) + (r.promise.missLabel ? ' <span class="tp-miss' + (r.promise.hot ? ' is-hot' : '') + '">' + esc(r.promise.missLabel) + '</span>' : '');
+        promised = (r.promise.overdue ? '<b class="tp-hot">overdue</b> ' : '') + 'Promised: ' + esc(r.promise.text) + (r.promise.missLabel ? ' <span class="tp-miss' + (r.promise.hot ? ' is-hot' : '') + '">' + esc(r.promise.missLabel) + '</span>' : '');
         // A promise cannot be dismissed: it is kept, or it gets a new date.
-        kept = ro ? '' : pbtn('ckept', r.key, r.promise.callId, '✓ Kept it', 'tp-go') + pbtn('cmove', r.key, r.promise.callId, 'Move');
+        var cd = !ro && !r.promise.waiting && r.phone && PLx() && PLx().promiseDraft({ kind: r.promise.kind });
+        kept = ro ? '' : pbtn('ckept', r.key, r.promise.callId, '✓ Kept it', 'tp-go') + pbtn('cmove', r.key, r.promise.callId, 'Move') + (cd ? pbtn('cdraft', r.key, r.promise.callId, '✉ Draft text') : '');
       }
       // Per-number label (2026-10-12): a chip when one is set, and a 🏷 Label
       // button for anyone who may write labels (not a viewer, not a rep).
@@ -391,14 +393,21 @@
       var lines = r.promiseTasks.map(function (t) {
         var miss = t.missLabel ? ' <span class="tp-miss' + (t.hot ? ' is-hot' : '') + '">' + esc(t.missLabel) + '</span>' : '';
         var late = t.overdue ? '<b class="tp-hot">overdue</b> ' : '';
-        var b = ro ? '' : '<div class="tp-prom-btns">' + pbtn('pkept', r.key, t.id, '✓ Kept it', 'tp-go') + pbtn('pmove', r.key, t.id, 'Move') + '</div>';
-        return '<div class="tp-prom-line"><div class="tp-prom-text">' + late + esc(t.text) + miss + '</div>' + b + '</div>';
+        // J-043: a draft text to keep it, opened in your own phone (never sent from here).
+        var canDraft = !ro && !t.waiting && (r.phone || r.email) && PLx() && PLx().promiseDraft({ kind: t.kind });
+        var b = ro ? '' : '<div class="tp-prom-btns">' + pbtn('pkept', r.key, t.id, '✓ Kept it', 'tp-go') + pbtn('pmove', r.key, t.id, 'Move') + (canDraft ? pbtn('pdraft', r.key, t.id, '✉ Draft text') : '') + '</div>';
+        return '<div class="tp-prom-line' + (t.overdue ? ' is-late' : '') + '"><div class="tp-prom-text">' + late + esc(t.text) + miss + '</div>' + b + '</div>';
       }).join('');
       var tag = r.hiddenNumber ? ' <span class="tp-tag" title="You labeled this number hidden. Your promise still shows.">number hidden</span>' : '';
       var more = r.tasks.length ? '<div class="tp-sub">' + r.tasks.slice(0, 2).map(function (t) { return esc(t.text || t.title || 'Task'); }).join(' · ') + '</div>' : '';
       var acts = link(tel(r.phone), 'Call') + link(r.phone ? 'sms:+1' + r.phone : '', 'Text') + link(custUrl(r.leadId), 'Open');
-      return '<div class="tp-row tp-promise" data-tp-row="' + esc(r.key) + '"><div class="tp-main"><div class="tp-name">' + esc(r.name) + tag + '</div><div class="tp-prom">' + lines + '</div>' + more + ucalls(r, ro) + '</div><div class="tp-acts">' + acts + '</div></div>';
+      var hot = r.promiseTasks.some(function (t) { return t.overdue; });
+      var html = '<div class="tp-row tp-promise' + (hot ? ' is-late' : '') + '" data-tp-row="' + esc(r.key) + '"><div class="tp-main"><div class="tp-name">' + esc(r.name) + tag + '</div><div class="tp-prom">' + lines + '</div>' + more + ucalls(r, ro) + '</div><div class="tp-acts">' + acts + '</div></div>';
+      return { html: html, late: hot };
     });
+    // Overdue promises go to the top of Today (J-043); the rest stay in Promises.
+    var pmLate = pm.filter(function (x) { return x.late; }).map(function (x) { return x.html; });
+    pm = pm.filter(function (x) { return !x.late; }).map(function (x) { return x.html; });
     // Waiting on them (2026-10-13): ONE row per PERSON, the count says people.
     // Each item inside keeps its own Nudge / Still waiting / Mark dead (they
     // can go to different recipients); the handlers look the item up by its
@@ -476,7 +485,7 @@
     // number that already IS a customer (the 'lead' evidence kind) is noise.
     sugList = (sugList || []).filter(function (s) { return s && s.evidence !== 'lead'; }).slice(0, 1);
     var sugHtml = sugList.length ? '<div class="tp-sec tp-sugs" data-tp-sec="suggestions">' + sugList.map(function (s) { return CS.chipHtml(s); }).join('') + '</div>' : '';
-    var body = section('appts', 'Appointments', a) + section('promises', 'Promises', pm) + section('calls', 'Calls owed', c) + section('promised', 'Promised follow-ups', pr) + section('estimates', 'Estimates to follow up', e) +
+    var body = section('late', 'Overdue promises', pmLate) + section('appts', 'Appointments', a) + section('promises', 'Promises', pm) + section('calls', 'Calls owed', c) + section('promised', 'Promised follow-ups', pr) + section('estimates', 'Estimates to follow up', e) +
       section('money', 'Money to collect', m) + section('waiting', 'Waiting on them', wt, wdays) + section('stalled', 'Stalled leads', s, deck) +
       // Thursday's calls + the daily "handled" recap (js/thursday-handled.js; '' until loaded, flag-gated).
       (w.NBDThursdayHandled ? w.NBDThursdayHandled.todayHtml() : '');
@@ -846,7 +855,7 @@
       return;
     }
     if (isViewer()) return;
-    if (/^(pkept|pmove|pdead|pstill|pnudge|ckept|cmove)$/.test(a)) { promiseAct(a, key, t.getAttribute('data-tp-id') || ''); return; }
+    if (/^(pkept|pmove|pdead|pstill|pnudge|pdraft|ckept|cmove|cdraft)$/.test(a)) { promiseAct(a, key, t.getAttribute('data-tp-id') || ''); return; }
     if (a === 'label') { openLabel(key); return; }
     if (a === 'rehide') { rehide(key); return; }
     // Handled is one tap with an Undo (UX walk H3); "I promised something" is
@@ -861,7 +870,7 @@
   // blocking script with no byte headroom: dashboard-boot-budget). This
   // deferred file always runs before the Call Center / customer page load it.
   if (w.ScriptLoader && w.ScriptLoader.bundles && !w.ScriptLoader.bundles.promise) {
-    w.ScriptLoader.bundles.promise = ['css/promise.css?v=3', 'js/promise-logic.js?v=2', 'js/promise-ui.js?v=6'];
+    w.ScriptLoader.bundles.promise = ['css/promise.css?v=3', 'js/promise-logic.js?v=3', 'js/promise-ui.js?v=7'];
   }
   var promiseLoad = null;
   function ensurePromise() {
@@ -913,13 +922,13 @@
       if (acting[key]) return;
       acting[key] = true;
       try {
-        try { ok2(await callable('callCenterAction', { id: id, action: 'handled' })); } finally { delete acting[key]; }
+        try { ok2(await callable('callCenterAction', { id: id, action: 'handled', kept: true })); } finally { delete acting[key]; }
         mirrorCall(id, Date.now());
         leaveThen(key, render);
         refreshStrip();
         undoToast('Kept it' + (r.name ? ': ' + r.name : ''), async function () {
           try {
-            await callable('callCenterAction', { id: id, action: 'unhandled' });
+            await callable('callCenterAction', { id: id, action: 'unhandled', reopenPromise: true });
             mirrorCall(id, null);
           } catch (e) { toast("Couldn't undo that - open the Call Center to reopen it", 'error'); }
           render(); refreshStrip();
@@ -928,14 +937,15 @@
       return;
     }
     if (a === 'cmove') {
-      NP.openSheet({ mode: 'move', name: r.name, moveText: r.promise ? r.promise.text : '', move: { type: 'call', callId: id }, onDone: function () { unmarkHandled(key); schedule(); if (w.NBDHomeAttention && w.NBDHomeAttention.render) w.NBDHomeAttention.render(true); } });
+      NP.openSheet({ mode: 'move', name: r.name, moveText: r.promise ? r.promise.text : '', move: { type: 'call', callId: id, timed: !!(r.promise && !r.promise.waiting), dueBy: r.promise ? r.promise.dueBy : '' }, onDone: function () { unmarkHandled(key); schedule(); if (w.NBDHomeAttention && w.NBDHomeAttention.render) w.NBDHomeAttention.render(true); } });
       return;
     }
+    if (a === 'cdraft') { if (r.promise) await NP.draftText(r, r.promise.kind); return; }
     var task = taskOf(r.leadId, id);
     if (!task) { toast("Couldn't find that promise - refresh and try again", 'error'); return; }
     if (a === 'pmove') {
       var pt = (r.promiseTasks || []).filter(function (p) { return p.id === id; })[0];
-      NP.openSheet({ mode: 'move', name: r.name, moveText: pt ? pt.text : '', move: { type: 'task', leadId: r.leadId, task: task }, onDone: schedule });
+      NP.openSheet({ mode: 'move', name: r.name, moveText: pt ? pt.text : '', move: { type: 'task', leadId: r.leadId, task: task, timed: !!(pt && !pt.waiting), dueBy: pt ? pt.dueBy : '' }, onDone: schedule });
       return;
     }
     if (a === 'pdead') {
@@ -947,7 +957,8 @@
     var fn = { pkept: NP.keep, pdead: NP.dead, pstill: NP.stillWaiting }[a];
     // promise-ui offers the 6 s Undo itself (it owns the task patch it restores).
     if (fn) { await fn(r.leadId, task); schedule(); return; }
-    if (a === 'pnudge') { await NP.nudge(r); schedule(); }
+    if (a === 'pnudge') { await NP.nudge(r); schedule(); return; }
+    if (a === 'pdraft') { await NP.draftText(r, task.promiseKind); }
   }
   doc.addEventListener('change', function (ev) {
     var s = ev.target && ev.target.closest ? ev.target.closest('[data-tp-wdays]') : null;
