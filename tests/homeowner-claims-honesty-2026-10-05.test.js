@@ -356,6 +356,17 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
     if (m) lengths.push(f.rel + ': ' + u.slice(Math.max(0, m.index - 30), m.index + m[0].length + 20));
   }
   ok('no page prints a length for NBD\'s own labor warranty', lengths.length === 0, show(lengths));
+  // 2026-12-21 (Joe: "Yes"): manufacturer warranty lengths come off too (GAF,
+  // TAMKO HailGuard/ProShield, StainGuard, WindProven, Pivot boot, OC, Atlas,
+  // siding makers). A roof's age or a product's lifespan is not a warranty term.
+  const MAKER_LENGTH = /\b\d+(?:[–-]\d+)?[- ]?(?:years?|yrs?)\b[^.|]{0,40}(?:warrant|Full Start|hail (?:term|coverage)|material coverage|transferab|algae)|(?:warrant\w*|Full Start|StainGuard[^.|]{0,20}|WindProven[^.|]{0,40})[^.|]{0,25}?\b\d+[- ]?(?:years?|yrs?)\b/i;
+  const makerLengths = [];
+  for (const f of FILES) {
+    if (LENGTH_SKIP.has(f.rel)) continue;
+    const u = untag(f.own.replace(/<[^>]+>/g, " | ")); const m = MAKER_LENGTH.exec(u); // cells stay apart
+    if (m) makerLengths.push(f.rel + ': ' + u.slice(Math.max(0, m.index - 30), m.index + m[0].length + 20));
+  }
+  ok('no page prints a manufacturer warranty length', makerLengths.length === 0, show(makerLengths));
   // 2026-10-15 (Joe, wording decision 5) gave gutter, siding and repair pages
   // their own trade's years; 2026-12-21 (Joe) took every length off. Each page
   // still states its own written labor warranty, with no number.
