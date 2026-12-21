@@ -3161,7 +3161,7 @@
     // we spread a fresh object so the catalog's original item stays
     // untouched and other consumers see clean data.
     const items = state.scope.map(s => {
-      const found = cat.find(s.code);
+      const found = cat.find(s.code) || s.savedItem;
       if (!found) return null;
       const base = withSavedCost(found, s);
       const ov = s.overrides && s.overrides.qty;
@@ -6440,7 +6440,13 @@
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
           (r.note ? { note: String(r.note) } : {})
-        )
+        ),
+        // A job template's roof package line (JT PKG-<TIER>, #3543) is in no
+        // catalog: getCurrentEstimate rebuilds it from the saved row at its
+        // saved package price, or the first edit after reopening dropped it
+        // and the estimate fell to $0 (its scope rows are included at $0).
+        savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
+          unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
       }));
     // Repopulate pass-through fees (measurement report, e-sign, permit upcharge)
     // from the saved SVC/passthru rows — else the FIRST edit after reopen drops
@@ -6650,7 +6656,7 @@
         // resolveEstimate, so without it the non-selected tier cards would price
         // a reopened estimate off today's catalog.
         const items = state.scope
-          .map(s => { const f = cat.find(s.code); return f ? withSavedCost(f, s) : null; })
+          .map(s => { const f = cat.find(s.code) || s.savedItem; return f ? withSavedCost(f, s) : null; })
           .filter(Boolean);
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
