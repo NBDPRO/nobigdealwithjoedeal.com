@@ -165,10 +165,12 @@ const CASH_STAGES = ['estimate_sent_cash', 'negotiating'];
 function jobTypeOf(lead) {
   if (!lead) return '';
   const jt = normJobType(lead.jobType);
+  // Repair (2026-12-20) works the Service track (crm-stages.js trackOf).
+  if (jt === 'repair') return 'service';
   if (jt) return jt;
   if (String(lead.jobType || '').trim()) return '';
   if (lead.insCarrier || lead.insuranceCarrier || lead.claimNumber
-      || lead.claimStatus === 'Filed' || lead.claimStatus === 'Approved') return 'insurance';
+      || lead.claimStatus === 'Filed' || lead.claimStatus === 'Claim Filed' || lead.claimStatus === 'Approved') return 'insurance';
   if (lead.loanAmount || lead.softPullStatus || lead.preQualLink) return 'finance';
   const st = normalizeStageKey(lead.stage);
   if (INSURANCE_STAGES.includes(st)) return 'insurance';

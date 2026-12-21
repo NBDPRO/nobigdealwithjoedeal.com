@@ -20,6 +20,12 @@
  *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
+ *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
+ *                                              old leads and past customers near a job
+ *                                              in production, 2026-12-17)
+ *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
+ *                                              the Reminders due section of the Follow-up
+ *                                              board, 2026-12-17)
  *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
  *                                              Rehash and visit recap sections of the
  *                                              Follow-up board, 2026-12-17)
@@ -42,14 +48,14 @@
   // boards read) stays an eager tag in dashboard.html.
   var BUNDLES = {
     staleleads: ['js/stale-leads-cleanup.js?v=2'],
-    leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=15'],
+    leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
     reputation: ['js/reputation.js?v=3'],
     estimatefollowboard: ['js/estimate-follow-board.js?v=2'],
     followupboard: [
       'js/estimate-follow-board.js?v=2',
       'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=3',
+      'js/follow-up-board.js?v=5',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1',
       'js/lead-cadence-logic.js?v=1',
@@ -57,6 +63,8 @@
     ],
     supplierpricing: ['js/price-materials.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
+    nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
+    apptreminders: ['js/estimate-follow-board.js?v=2', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1']
   };
   var FLAG_BUNDLES = {
@@ -68,6 +76,8 @@
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
     recordVisitTab: 'recordvisittab',
+    nearJobsList: 'nearjobs',
+    apptReminders: 'apptreminders',
     rehashRecap: 'rehashrecap'
   };
   var requested = {};

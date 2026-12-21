@@ -399,6 +399,7 @@ const SEND_PATHS = Object.freeze({
   'estimate-email.js': 'transactional',       // homeowner explicitly asked "Email My Estimate"
   'storm-report-email.js': 'transactional',   // homeowner asked for their storm report copy
   'guide-copy-email.js': 'transactional',     // homeowner asked for a copy of one guide (PDF attached, 2026-11-26)
+  'quick-quote.js': 'transactional',           // Quick Quote: the quote the rep built with the customer, to the email on their record (2026-12-14)
   'lead-alert.js': 'transactional',           // tenant alert (internal) + homeowner ack of their own request
   'esign-io.js': 'transactional',             // signing link / reminder / signed copy (esign-envelope.js + esign-reminders.js send through it)
   'remote-signing.js': 'transactional',       // document signing link

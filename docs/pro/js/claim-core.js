@@ -129,6 +129,31 @@
   }
   function dt(s) { return s ? esc(s) : '—'; }
 
+  // The "Claim timing" strip (2026-12-17, claim-timing.js): loaded the first
+  // time a card paints (not at boot), then appended under the card after each
+  // paint. Queued a microtask so it lands after render's innerHTML write;
+  // two renders of one card in a row paint the strip once, from the latest lead.
+  var TIMING_SRC = '/pro/js/claim-timing.js?v=1';
+  var timingLoad = null;
+  var timingQueued = {};
+  function paintTimingSoon(containerId, lead) {
+    var id = containerId || 'insurancePanel';
+    var queued = Object.prototype.hasOwnProperty.call(timingQueued, id);
+    timingQueued[id] = lead;
+    if (queued) return;
+    Promise.resolve().then(function () {
+      if (window.ClaimTiming) return null;
+      if (!timingLoad && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+        timingLoad = Promise.resolve(window.ScriptLoader.load(TIMING_SRC)).then(function () { if (!window.ClaimTiming) timingLoad = null; });
+      }
+      return timingLoad;
+    }).then(function () {
+      var latest = timingQueued[id];
+      delete timingQueued[id];
+      if (window.ClaimTiming) window.ClaimTiming.paint(id, latest || window._currentLead || {});
+    }).catch(function () { delete timingQueued[id]; });
+  }
+
   // "Tue, Oct 6 · 10:00 am" via schedule-window.js when it is loaded (both
   // pages load it); the raw values otherwise. Returned ESCAPED — the date and
   // time are rep-typed fields on the lead doc.
@@ -180,10 +205,17 @@
            '<div class="ccx-taright-minw0">' + inner + '</div></div>';
   }
 
+  // The claim evidence checklist + carrier-response log (2026-12-17) live in
+  // claim-evidence-log.js, loaded the first time a card paints (not at boot);
+  // once it is in, the card repaints with its two blocks.
+  var evLoad = null;
+
   function render(containerId, lead) {
+    paintTimingSoon(containerId, lead);
     var el = document.getElementById(containerId || 'insurancePanel');
     if (!el) return;
-    var c = normalizeClaim(lead || window._currentLead || {});
+    var L = lead || window._currentLead || {};
+    var c = normalizeClaim(L);
     var color = STATUS_COLORS[c.status] || '#9ca3af';
     el.innerHTML =
       '<div class="ccx-dflex-jcspacebet-aistart">' +
@@ -216,7 +248,35 @@
         contactRow('Adjuster', c.adjuster, 'adjuster') +
         contactRow('Claim Handler', c.claimHandler, 'handler') +
         contactRow('Mortgage Company', c.mortgageCompany, 'mortgage') +
-      '</div>';
+      '</div>' +
+      (window.ClaimEvidence ? window.ClaimEvidence.blocks(L, !containerId || containerId === 'insurancePanel') : '');
+    if (!window.ClaimEvidence && !evLoad && window.ScriptLoader) {
+      evLoad = Promise.resolve(window.ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1')).then(function () { if (window.ClaimEvidence) render(containerId, lead); }, function () {});
+    }
+    paintStalledSoon(containerId, lead);
+  }
+
+  // The "Stalled claim" note (2026-12-17, claim-stalled.js): dark behind the
+  // claimStalledCheck client flag, customer.html's card only. Flag off: nothing
+  // is fetched (a flag that lands later is looked at again). Flag on: the file
+  // loads the first time the card paints, not at boot.
+  var stalledLoad = null, stalledListen = false;
+  function paintStalledSoon(id, lead) {
+    if ((id || 'insurancePanel') !== 'insurancePanel') return;
+    var F = window.NBDFlags, SL = window.ScriptLoader;
+    if (!(F && F.enabled && F.enabled('claimStalledCheck'))) {
+      if (!stalledListen && window.addEventListener) {
+        stalledListen = true;
+        window.addEventListener('nbd:flags-loaded', function () { if (document.getElementById('insurancePanel')) paintStalledSoon('', window._currentLead); });
+      }
+      return;
+    }
+    if (!window.ClaimStalled && !stalledLoad && SL && SL.load) {
+      stalledLoad = Promise.resolve(SL.load('/pro/js/claim-stalled.js?v=1')).then(function () { if (!window.ClaimStalled) stalledLoad = null; });
+    }
+    Promise.resolve(stalledLoad).then(function () {
+      if (window.ClaimStalled) window.ClaimStalled.paint('insurancePanel', window._currentLead || lead || {});
+    }).catch(function () {});
   }
 
   // Re-fetch the lead (the workflow widget writes claimStage/claimStatus
@@ -235,7 +295,8 @@
     }
   }
 
-  window.ClaimPanel = { render: render, refresh: refresh };
+  // _form: the editor's field helpers, shared with claim-evidence-log.js's two modals.
+  window.ClaimPanel = { render: render, refresh: refresh, _form: { field: field, selectField: selectField, row: row, section: section } };
 
   /* ── Claim editor modal ──────────────────────────────────────────── */
 
@@ -363,6 +424,7 @@
       return;
     }
     try {
+      var wasStatus = normalizeClaim(window._currentLead || {}).status;
       var updates = {
         claimNumber: val('clmNumber'),
         claimStatus: val('clmStatus') || 'No Claim',
@@ -393,6 +455,9 @@
         mortgageCompanyPhone: val('clmMortgagePhone'),
         updatedAt: new Date()
       };
+      // When the status changed (2026-12-17): the stalled-claim note counts
+      // it as movement on the claim (claim-stalled.js).
+      if (updates.claimStatus !== wasStatus) updates.claimStatusChangedAtMs = Date.now();
       await window.updateDoc(window.doc(window.db, 'leads', window._customerId), updates);
       if (window._currentLead) Object.assign(window._currentLead, updates);
       render('insurancePanel', window._currentLead);

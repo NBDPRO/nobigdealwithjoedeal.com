@@ -38,7 +38,7 @@ const JOB_FIELDS = Object.freeze([
   'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
   'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
   // paperwork
-  'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
+  'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
   // done (2026-11-09: per job, so a second job never inherits the first one's date)
   'installCompletedAt',
   // billed outside the CRM (2026-12-12 live test): { number, date, amountCents }

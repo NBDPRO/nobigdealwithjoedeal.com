@@ -323,6 +323,16 @@ exports.createCheckoutSession = onRequest(
       // instead of stranding it under the admin's own uid.
       const billingKey = decoded.companyId || decoded.uid;
 
+      // Owner / company_admin / platform admin only (Jo 2026-12-16), the same
+      // people billingPortalRefusal admits to the billing portal: a rep or
+      // manager must not buy the company's plan on their own card (the
+      // subscription is filed under the company, and they could not then manage
+      // or cancel it). The company doc is always read, as the portal does, so a
+      // company handed off to someone else is not a solo owner's any more.
+      const companySnap = await getFirestore().doc('companies/' + billingKey).get();
+      const planRefusal = billingPortalRefusal(decoded, companySnap.exists ? (companySnap.data() || {}).ownerId || null : null);
+      if (planRefusal) { res.status(planRefusal.status).json(planRefusal.body); return; }
+
       // DOUBLE-BILL GUARD (server chokepoint). #977 gates the billing-tab
       // client-side, but the pricing-page plan-intent auto-resume
       // (#975/#976/#978) reaches this endpoint without that guard: a tenant
@@ -2225,6 +2235,12 @@ exports.invoiceWebhook = onRequest(
             // closedAt, timeline note and stage-entry task every client
             // stage move writes, exactly once per invoice.
           }
+        } else if (metadata.nbdProduct === 'quick_quote' && metadata.quoteId) {
+          // A Quick Quote card link was paid (J-021, Joe 2026-12-14): mark the
+          // quote paid when the payment matches its saved link
+          // (functions/quick-quote-paid.js). Throws only on a Firestore
+          // failure, so the outer catch lets Stripe retry.
+          await require('./quick-quote-paid').markPaid(db, paymentIntent, { logger });
         }
       } else if (event.type === 'charge.dispute.created'
                  || event.type === 'charge.dispute.funds_withdrawn') {

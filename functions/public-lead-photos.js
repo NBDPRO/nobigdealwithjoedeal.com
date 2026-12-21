@@ -21,9 +21,11 @@
  *   3. It lands exactly where portal homeowner uploads land —
  *      homeowner-uploads/{ownerUid}/{crmLeadId}/web-*.jpg (owner-only
  *      storage read; signImageUrl already re-signs this prefix) — with a
- *      /photos doc on the CRM lead the bridge creates for this submission
- *      (id bridgeDocId(collection, publicId)), so the rep's gallery shows
- *      it with no CRM change, even if the photo beats the lead by a second.
+ *      /photos doc on the CRM lead for this request: the matched customer
+ *      card when the bridge attached it (attachedLeadId), else the card the
+ *      bridge created (id bridgeDocId(collection, publicId)), so the rep's
+ *      gallery shows it with no CRM change, even if the photo beats the
+ *      lead by a second.
  *
  * Owner = the same target the lead bridge uses (resolveBridgeTarget):
  * NBD's forms → Joe; a tenant microsite → that tenant's owner.
@@ -39,6 +41,7 @@ const { CORS_ORIGINS } = require('./handlers/_shared');
 const { enforceRateLimit, clientIp } = require('./integrations/upstash-ratelimit');
 const { rateLimitIpKey } = require('./rate-limit');
 const L = require('./lead-bridge-logic');
+const { resolveCrmLead, resolveCrmLeadSettled } = require('./lead-bridge-alias');
 const { reencodePhoto } = require('./photo-reencode');
 
 const GRANTS = 'public_lead_photo_grants';
@@ -204,7 +207,15 @@ exports.uploadPublicLeadPhoto = onRequest(
       }
       const target = L.resolveBridgeTarget(grant.companyId, companyDoc, { nbdOwnerUid: NBD_OWNER_UID });
       if (!target) { res.status(409).json({ error: helpLine('attachFailed', contact) }); return; }
-      const leadId = L.bridgeDocId(grant.collection, grant.publicId);
+      // The card the bridge made, or the customer's card the request was attached
+      // to. A photo that beats the bridge waits a few seconds for one or the other
+      // (a photo filed under the bridge id of a request that is then attached would
+      // belong to a card that never exists). OPEN OWNER DECISION: a request is
+      // attached to a customer on a phone or email alone, so anyone who knows one
+      // can add up to MAX_PHOTOS photos per request (not per customer) to that
+      // customer's gallery as 'Before' photos, unreviewed; the per-IP limits are the
+      // only brake. Details and the options: lead-bridge-alias.js.
+      const { id: leadId } = await resolveCrmLeadSettled(db, grant.collection, grant.publicId, { tries: CRM_LEAD_TRIES, waitMs: CRM_LEAD_WAIT_MS });
       const path = `homeowner-uploads/${target.ownerUid}/${leadId}/web-${Date.now()}-${grant.n}.jpg`;
       const file = getStorage().bucket().file(path);
       await file.save(jpeg, { contentType: 'image/jpeg', resumable: false });
@@ -251,10 +262,12 @@ exports.uploadPublicLeadPhoto = onRequest(
 //
 // Authorisation is the grant submitPublicLead already mints for this exact
 // submission (wantsFollowUp → the same 60-minute photoToken): the browser can
-// only ever touch the one public lead + its bridged CRM card, never choose a
-// document. Answers go through sanitizeIntake — the SAME allowlist, caps and
-// enums submitPublicLead applies — and at most INTAKE_MAX_UPDATES saves per
-// grant. Nothing here alerts anyone; the lead already did.
+// only ever touch the one public lead + the CRM lead for this request (the
+// matched customer card when the bridge attached it, attachedLeadId, else the
+// card the bridge created, id bridgeDocId), never choose a document. Answers
+// go through sanitizeIntake — the SAME allowlist, caps and enums
+// submitPublicLead applies — and at most INTAKE_MAX_UPDATES saves per grant.
+// Nothing here alerts anyone; the lead already did.
 // ═════════════════════════════════════════════════════════════
 const { sanitizeIntake, sanitizeFollowUpExtras, FOLLOWUP_EXTRA_COLLECTIONS } = require('./public-lead-intake-spec');
 const INTAKE_MAX_UPDATES = 3;
@@ -332,11 +345,11 @@ async function _applyIntake(db, grant, fields, extras, wait) {
   await db.collection(grant.collection).doc(grant.publicId)
     .set(Object.assign({}, fields, extra, { intakeUpdatedAt: FieldValue.serverTimestamp() }), { merge: true });
 
-  // The CRM card the bridge made for this submission. The bridge runs on the
-  // lead's create, normally seconds before anyone reaches the thank-you
+  // The CRM lead for this submission: the matched customer card when the bridge
+  // attached it (attachedLeadId), else the card the bridge made (id
+  // bridgeDocId). The bridge runs on the lead's create, normally seconds before anyone reaches the thank-you
   // screen; if it has not landed yet, wait briefly — never create the card
   // here (that would make the bridge's create() fail and lose the lead).
-  const leadRef = db.collection('leads').doc(L.bridgeDocId(grant.collection, grant.publicId));
   const lines = L.intakeNoteLines(fields);
   if (extra.story) lines.push('What happened: ' + extra.story);
   if (extra.email) lines.push('Email: ' + extra.email);
@@ -344,20 +357,38 @@ async function _applyIntake(db, grant, fields, extras, wait) {
   let crm = false;
   for (let i = 0; i < CRM_LEAD_TRIES && !crm; i++) {
     if (i) await wait(CRM_LEAD_WAIT_MS);
-    const snap = await leadRef.get();
-    if (!snap.exists) continue;
-    const cur = snap.data() || {};
-    const prior = typeof cur.notes === 'string' ? cur.notes : '';
-    const patch = {
-      notes: (prior ? prior + '\n' : '') + 'Added on the thank-you screen:\n' + lines.join('\n'),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
-    // Fill-only: never overwrite an email or referral code already on the card
-    // (a rep's edit, or one typed at submit).
-    if (extra.email && !cur.email) patch.email = extra.email;
-    if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
-    await leadRef.update(patch);
+    // A repeat customer's request is attached to their existing card (no card
+    // at the bridge id); looked up on every try, the bridge may land mid-wait.
+    const target = await resolveCrmLead(db, grant.collection, grant.publicId);
+    const leadRef = db.collection('leads').doc(target.id);
+    // Read, build and write in one transaction (as estimate-funnel.js patchCard):
+    // the notes go back whole, and the card is a live customer's that a rep may be
+    // editing, so an edit made between the read and the write must not be lost.
+    const found = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(leadRef);
+      if (!snap.exists) return false;
+      const cur = snap.data() || {};
+      const prior = typeof cur.notes === 'string' ? cur.notes : '';
+      const patch = {
+        notes: (prior ? prior + '\n' : '') + 'Added on the thank-you screen:\n' + lines.join('\n'),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      // An attached request lands on an EXISTING customer's card, which an
+      // anonymous visitor does not own: only the notes block goes there (it lists
+      // the scheduling choice, email and referral code for a rep to apply by hand).
+      if (!target.attached) {
+        if (fields.scheduling) patch.schedulingPreference = fields.scheduling;
+        // Fill-only: never overwrite an email or referral code already on the card
+        // (a rep's edit, or one typed at submit).
+        if (extra.email && !cur.email) patch.email = extra.email;
+        if (extra.referralCode && !cur.redeemReferralCode) patch.redeemReferralCode = extra.referralCode;
+      }
+      tx.update(leadRef, patch);
+      return true;
+    });
+    // An attached request's customer card is not coming later: it was there when
+    // the alias was recorded, so a missing one was deleted, and waiting is for nothing.
+    if (!found) { if (target.attached) break; continue; }
     crm = true;
   }
   if (!crm) {

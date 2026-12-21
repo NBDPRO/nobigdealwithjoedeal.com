@@ -2586,6 +2586,7 @@ body[data-nbd-size="comfortable"] .crm-icon-btn { width: calc(32px * var(--nbd-s
 .tl-category.tl-collapsed .tl-cat-body{display:none;}
 .tl-doc-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--br);cursor:pointer;transition:background .15s,padding-left .15s;-webkit-tap-highlight-color:transparent;}
 .tl-doc-row:last-child{border-bottom:none;}
+a.tl-doc-row{color:inherit;text-decoration:none;}
 .tl-doc-row:hover{background:var(--s2);padding-left:20px;}
 .tl-doc-row:active{background:color-mix(in srgb, var(--orange) 6%, transparent);}
 .tl-doc-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;transition:transform .15s;}
@@ -4300,8 +4301,13 @@ body {
      theme-bridge.css's phone heights and pushed the D2D Knock / Heat / Hail
      row under the bottom nav on an iPhone. theme-bridge.css now sizes the
      map in dvh at every breakpoint, which is what this rule was for. */
-  /* Prevent overscroll bounce that breaks map pan */
-  html, body { overscroll-behavior: none; }
+  /* Prevent overscroll bounce that breaks map pan. The ROOT only (2026-12-19):
+     on a phone (<=768px, below) the page scrolls on <html> and <body> is an
+     overflow-y:auto box with nothing of its own to scroll. Newer Chrome on
+     Android honours overscroll-behavior on such a box, so `none` on body
+     stopped every swipe there and nothing scrolled in the installed app
+     (Joe's OnePlus, Job Templates / Home / D2D). Body gets none of it. */
+  html { overscroll-behavior: none; }
   /* Safe area insets for notched devices */
   header { padding-top: env(safe-area-inset-top, 0); }
   .mn { padding-bottom: env(safe-area-inset-bottom, 0); }

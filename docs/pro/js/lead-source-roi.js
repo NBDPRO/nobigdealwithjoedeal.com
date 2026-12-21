@@ -23,6 +23,12 @@
  * compute() keeps the old field names (total / closed / collectedRev /
  * bookedRev / conversionRate / avgDealSize, in dollars) beside the new ones.
  *
+ * Owner only, below the table (2026-12-16): "Profit by confirmed source" —
+ * leads, appointments, sales, CAC, GM % and profit ROI per confirmed source,
+ * then each sold job's gross profit on collected money. A job missing its crew
+ * / sub cost or materials reads "costs missing" and is out of every ratio
+ * (job-cost-audit-logic.js sourceScoreboard).
+ *
  * IIFE exposed as window.LeadSourceROI.
  */
 (function() {
@@ -102,12 +108,18 @@
   // VW-F11): before, every lead save/load re-read the owner's whole expense
   // history even with Reports closed.
   let _stale = false;
+  // Profit scoreboard (2026-12-16, owner only): job cost rows by lead id, from the
+  // SAME expenses read as the marketing spend (no second read). null = not read
+  // or the read failed: every job then reads "costs missing", never $0 of cost.
+  let _costsByLead = null;
+  let _sbState = '';   // '' not asked | 'loading' | 'done' (loaded, or the load failed)
 
   // Resolves {spendKey: cents}, or null when the read failed (unknown).
   async function _fetchMarketing() {
     const db = window.db || window._db;
     const uid = window._user && window._user.uid;
     const out = {};
+    _costsByLead = null;
     if (!db || !uid || !window.getDocs || !window.query || !window.where || !window.collection || !N()) return out;
     // Rule-safe scope, the same as expenses.js fetchExpenses(): staff read the
     // whole tenant (companyId), so a teammate's marketing expenses count too;
@@ -119,14 +131,17 @@
       const snap = await window.getDocs(window.query(
         window.collection(db, 'expenses'),
         staff ? window.where('companyId', '==', cl.companyId) : window.where('userId', '==', uid)));
+      const byLead = {};
       snap.docs.forEach(function (d) {
         const e = d.data();
+        if (e && e.leadId && e.costType === 'direct') (byLead[e.leadId] = byLead[e.leadId] || []).push(Object.assign({ id: d.id }, e));
         if (!e || e.category !== 'marketing') return;
         const c = parseInt(e.amountCents, 10) || 0;
         const k = N().spendKey(e.marketingSource);
         // A marketing credit / refund row (flag costCredits, stored positive) nets the source's spend down.
         if (k && c > 0) out[k] = (out[k] || 0) + (e.entryType === 'credit' ? -c : c);
       });
+      _costsByLead = byLead;
     } catch (e) { return null; /* unknown, not "no expenses" */ }
     return out;
   }
@@ -134,6 +149,33 @@
   function _ownerSees() {
     const D = window.NBDNumbersData;
     return !!(D && D.isOwner());
+  }
+
+  // ────────────────────────────────────────────────────────────────────
+  // Profit by confirmed source (2026-12-16). OWNER ONLY (the same
+  // NBDNumbersData.isOwner gate as the spend columns): gross profit, margin
+  // and CAC are cost figures, never on a customer surface. The rules are
+  // job-cost-audit-logic.js sourceScoreboard; the confirmed-source list is
+  // lead-source-fixer.js's (its pure part only; its button keeps its own flag).
+  // ────────────────────────────────────────────────────────────────────
+  const SB_FILES = ['js/job-cost-audit-logic.js?v=4', 'js/lead-source-fixer.js?v=16', 'js/lead-source-scoreboard.js?v=1'];
+  function _sbLoad() {
+    const L = window.ScriptLoader;
+    if (_sbState || !L || typeof L.load !== 'function') return;
+    _sbState = 'loading';
+    SB_FILES.reduce((p, f) => p.then(() => L.load(f)), Promise.resolve())
+      .catch(function () { /* the section says it could not load */ })
+      .then(function () { _sbState = 'done'; if (_targetId && document.getElementById(_targetId)) render(_targetId); });
+  }
+  // Payments not read yet (invsReady false) -> the scoreboard says so; never $0 collected.
+  function scoreboardHtml(collectedDollarsByLead, invsReady) {
+    const S = window.NBDSourceScoreboard;
+    if (S && S.ready()) {
+      return S.html({ collectedDollarsByLead, invsReady, costsByLead: _costsByLead, spend: _spend, fetching: _fetching, esc: escHtml, N: N(),
+        rerender: () => { if (_targetId && document.getElementById(_targetId)) render(_targetId); } });
+    }
+    _sbLoad();
+    return '<div class="lsroi-sb"><div class="nb-foot" role="status">' + (_sbState === 'done' ? 'Profit could not load. Refresh the page.' : 'Loading profit…') + '</div></div>';
   }
 
   function render(targetId) {
@@ -159,7 +201,8 @@
       }).catch(function () { _spend = { months: {} }; _marketingByKey = {}; _marketingUnknown = true; })
         .then(function () { _fetching = false; if (_targetId && document.getElementById(_targetId)) render(_targetId); });
     }
-    const m = computeMetrics(leads, _invs ? _R.collectedByLead(_invs, null, null) : {}, owner ? _spend : null, owner ? _marketingByKey : null, jobRecs(leads));
+    const collByLead = _invs ? _R.collectedByLead(_invs, null, null) : {};
+    const m = computeMetrics(leads, collByLead, owner ? _spend : null, owner ? _marketingByKey : null, jobRecs(leads));
 
     if (m.totals.total === 0) {
       el.innerHTML =
@@ -233,7 +276,8 @@
         '</table>' +
       '</div>' +
       '<div class="nb-foot">Won % = won ÷ (won + lost); a signed contract counts as won. Booked is job value — projected, not money in hand.' +
-        (owner ? ' Spend: your monthly spend per source where entered (Sunday review → Lead spend), else each lead’s own cost.' : '') + '</div>';
+        (owner ? ' Spend: your monthly spend per source where entered (Sunday review → Lead spend), else each lead’s own cost.' : '') + '</div>' +
+      (owner ? scoreboardHtml(collByLead, !!_invs) : '');
   }
 
   // ────────────────────────────────────────────────────────────────────
