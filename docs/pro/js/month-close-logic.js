@@ -331,10 +331,13 @@
   }
   function totalsOk(t) {
     if (!t || typeof t !== 'object') return false;
-    var money = ['grossCents', 'refundsCents', 'directCents', 'overheadCents'];
+    var money = ['grossCents', 'refundsCents', 'overheadCents'];
     for (var i = 0; i < money.length; i++) if (!intIn(t[money[i]], 0, CENTS_MAX)) return false;
-    // Refunds can exceed payments in a month, so collected and profit may be negative.
+    // Refunds can exceed payments in a month, so collected and profit may be negative. So can direct
+    // cost: a vendor return or credit (flag costCredits) subtracts, and a month whose returns are bigger
+    // than its purchases has a negative net direct cost. Profit stays collected - direct - overhead.
     if (!intIn(t.collectedCents, -CENTS_MAX, CENTS_MAX)) return false;
+    if (!intIn(t.directCents, -CENTS_MAX, CENTS_MAX)) return false;
     if (!intIn(t.profitCents, -CENTS_MAX, CENTS_MAX)) return false;
     if (t.depositsCents != null && !intIn(t.depositsCents, 0, CENTS_MAX)) return false;
     if (t.rateBp != null && !intIn(t.rateBp, 0, 10000)) return false;

@@ -30,7 +30,7 @@ const MATCH_FIELDS = [
   'firstName', 'lastName', 'name', 'customerName', 'address', 'street', 'city', 'state', 'zip',
   'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'phone2', 'secondaryPhone', 'mobilePhone',
   'cellPhone', 'homePhone', 'workPhone', 'alternatePhones', 'email', 'altEmail', 'email2',
-  'source', 'publicLeadCollection', 'deleted', 'mergedInto', 'createdAt', 'customerId', 'companyId', 'userId',
+  'source', 'publicLeadCollection', 'deleted', 'mergedInto', 'archived', 'createdAt', 'customerId', 'companyId', 'userId',
 ];
 
 /**

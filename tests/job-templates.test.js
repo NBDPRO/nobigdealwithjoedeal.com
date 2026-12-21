@@ -576,6 +576,9 @@ function checkPayload(label, built) {
     // may sit below its modelled cost. Its own test is in estimate-pricing.
     const _fx = (XACT && typeof XACT.find === 'function') ? XACT.find(r.code) : null;
     if (_fx && _fx.fixedRetail != null) return;
+    // A full-roof template's scope line rides inside the roof package price
+    // (fixedRetail 0 on the saved row, Joe 2026-12-19): priced on purpose.
+    if (r.fixedRetail != null) return;
     if (markup > 0 &&
         Number.isFinite(r.materialTotal) && r.materialTotal > 0 &&
         Number.isFinite(r.laborTotal) && Number.isFinite(r.total)) {
@@ -597,8 +600,11 @@ function checkPayload(label, built) {
 
 // Representative picks.
 const repairA = TPLS.find(function (t) { return t && t.jobType === 'repair'; });
-const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement'; }) ||
-                 TPLS.find(function (t) { return t && t.jobType === 'replacement'; });
+// The cost-plus payload contract needs a cost-plus replacement: the jt_fr_*
+// roofs price on the tier rates since 2026-12-19 (pricing 'tierRates', their
+// own suite: nbd-doc-templates-2026-12-19), so the pick skips them.
+const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement' && t.pricing !== 'tierRates'; }) ||
+                 TPLS.find(function (t) { return t && t.jobType === 'replacement' && t.pricing !== 'tierRates'; });
 // For the pair, prefer two repairs that EACH carry LAB MOB so the dedupe
 // assertion ("exactly one") is well-posed.
 const repairsWithMob = TPLS.filter(function (t) {
@@ -1218,6 +1224,15 @@ if (altCounty) {
 const pMeta = JT.buildEstimatePayload(r7, { name: 'Lead meta', owner: 'Jane Smith', addr: '12 Oak St' });
 ok('payload stamps meta.owner', pMeta && pMeta.owner === 'Jane Smith', 'got ' + (pMeta && pMeta.owner));
 ok('payload stamps meta.addr', pMeta && pMeta.addr === '12 Oak St', 'got ' + (pMeta && pMeta.addr));
+// "Charge sales tax" off (2026-12-14, J-021): the saved estimate carries the
+// choice, so the V2 builder does not re-add county tax when it is reopened.
+const rNoTax = JT.resolveSelection([{ templateId: t7.id }], smokeOpts(t7, { taxOn: false }));
+const pNoTax = JT.buildEstimatePayload(rNoTax, { name: 'Tax off' });
+ok('tax off: no tax on the resolve', rNoTax.totals && Number(rNoTax.totals.tax || 0) === 0, 'got ' + (rNoTax.totals && rNoTax.totals.tax));
+ok('tax off: the payload saves taxOn false', pNoTax && pNoTax.taxOn === false, 'got ' + (pNoTax && pNoTax.taxOn));
+const pTaxOn = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: t7.id }], smokeOpts(t7, { taxOn: true })), { name: 'Tax on' });
+ok('tax on: the payload saves taxOn true', pTaxOn && pTaxOn.taxOn === true, 'got ' + (pTaxOn && pTaxOn.taxOn));
+ok('no tax choice: the payload carries no taxOn (as before)', p7 && !('taxOn' in p7), 'got ' + (p7 && p7.taxOn));
 // Min-floor binding: shrink a floored template to one near-zero line so
 // minJobCharge binds, then check the flag surfaces end-to-end.
 const floorTpl = TPLS.find(function (t) {
@@ -1327,7 +1342,7 @@ if (floorTpl) {
   catch (e) { refusal = e; }
   ok('createEstimate refuses an unpriced custom line and saves nothing',
     !!refusal && Array.isArray(refusal.unpricedLines) &&
-    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, color-matched)') !== -1 && savedPayloads.length === nBefore,
+    refusal.unpricedLines.indexOf('Vinyl siding panels (D4, closest available color)') !== -1 && savedPayloads.length === nBefore,
     refusal ? String(refusal.message) : 'did not throw');
   const typed = await JT.createEstimate([{ templateId: patchTpl.id, itemChoices: { 1: { unitPriceOverride: 25 }, 2: { unitPriceOverride: 2 } } }],
     smokeOpts(patchTpl, { name: 'Typed price probe' }));

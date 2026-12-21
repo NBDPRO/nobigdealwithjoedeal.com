@@ -219,7 +219,7 @@
   //   - claimPanelMode (below, the customer page's claim panel): the job TYPE
   //     decides when it is set; the signals only decide while it is unset.
   //   - crm-stages inferJobType reads the type through normJobType too.
-  var JOB_TYPES = ['insurance', 'cash', 'finance', 'warranty', 'service'];
+  var JOB_TYPES = ['insurance', 'cash', 'finance', 'warranty', 'service', 'repair'];
   /** 'Insurance ' → 'insurance'; anything not a known type → ''. */
   function normJobType(v) {
     var s = _str(v).trim().toLowerCase();

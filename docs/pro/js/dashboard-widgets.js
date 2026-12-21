@@ -59,13 +59,18 @@ function _isLoggedEstimate(e) {
 function _renderRecentEstimates(ests, esc) {
   const rc = document.getElementById('recentEsts');
   if (!rc) return;
-  if (!ests || !ests.length) {
+  // Test entries (isJunkEstimate, 2026-12-14) stay off this short list; the
+  // Estimates view can show them.
+  const rowsApi = window.NBDCustomerEstimateRows;
+  const latest = (ests && rowsApi && typeof rowsApi.partitionEstimates === 'function')
+    ? rowsApi.partitionEstimates(ests).shown : ests;
+  if (!latest || !latest.length) {
     // Deleting the last estimate must clear the old cards, not leave them up.
     rc.innerHTML = '<div class="empty">No estimates yet.</div>';
     return;
   }
   // Each card opens that specific estimate.
-  rc.innerHTML=ests.slice(0,4).map(e=>`
+  rc.innerHTML=latest.slice(0,4).map(e=>`
     <div class="est-card nbd-recent-est dwx-mb8px-curpointer" data-id="${esc(e.id)}">
       <div class="dwx-fs18px">📋</div>
       <div><div class="est-addr dwx-fs12px">${esc(e.addr||e.name||e.title||'No address')}</div>
@@ -154,7 +159,19 @@ function renderEstimatesList(ests) {
     return 'Untitled estimate';
   };
 
-  wrap.innerHTML = ests.map(e => {
+  // Test entries (2026-12-14, J-021) are hidden, never deleted: the rule is
+  // NBDCustomerEstimateRows.isJunkEstimate. "Show N hidden" lists them too.
+  const rowsApi = window.NBDCustomerEstimateRows;
+  const parts = (rowsApi && typeof rowsApi.partitionEstimates === 'function')
+    ? rowsApi.partitionEstimates(ests) : { shown: ests, hidden: [] };
+  const showHidden = window._nbdShowHiddenEstimates === true;
+  const nHidden = parts.hidden.length;
+  const hiddenToggle = nHidden
+    ? '<button type="button" class="est-act-btn nbd-est-hidden-toggle" title="Hidden: ' + esc(rowsApi.JUNK_RULE_TEXT || '') + '. Nothing is deleted.">'
+      + (showHidden ? 'Hide ' + nHidden + ' test entr' + (nHidden === 1 ? 'y' : 'ies') : 'Show ' + nHidden + ' hidden') + '</button>'
+    : '';
+
+  wrap.innerHTML = (showHidden ? ests : parts.shown).map(e => {
     const lead = e.leadId ? findLead(e.leadId) : null;
     const leadTag = lead
       ? '<span class="est-lead-chip assigned" data-act="open-lead" data-lead="' + esc(lead.id) + '">'
@@ -224,7 +241,10 @@ function renderEstimatesList(ests) {
           + '<button class="est-act-btn danger" data-act="delete" title="Archive estimate" aria-label="Archive estimate">🗄</button>'
         + '</div>'
       + '</div>';
-  }).join('');
+  }).join('') + hiddenToggle;
+  wrap.querySelectorAll('.nbd-est-hidden-toggle').forEach(btn => {
+    btn.addEventListener('click', () => { window._nbdShowHiddenEstimates = !showHidden; renderEstimatesList(ests); });
+  });
 
   // Single delegated handler for every action button on every
   // card. Walks up to .nbd-est-card to get the id, then dispatches

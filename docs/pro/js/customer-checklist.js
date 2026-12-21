@@ -129,9 +129,31 @@
       (untracked ? '<details><summary>Not kept on this closed job (' + items.length + ' items)</summary>' + rows + '</details>' : rows);
     panel.style.display = 'block';
     try { if (window.JobCloseout) window.JobCloseout.render(lead); } catch (e) {}
+    readyToBuild(lead);
     // Customer page only: lazy fixes card (claim facts in notes, closed-job actions, missing contact, orphan estimates).
     if (window.ScriptLoader && /customer/.test(location.pathname)) window.ScriptLoader.load('/pro/js/customer-live-fixes.js?v=1').then(function () { if (window.NBDLiveFixes) window.NBDLiveFixes.apply(lead); }, function () {});
   }
+
+  // Ready to build (flag readyToBuildCheck, off by default): the card's code loads on first use, customer page only.
+  // Its panel is added here, just above the checklist, so customer.html stays inside its boot byte budget.
+  function readyToBuildPanel() {
+    var el = document.getElementById('readyToBuildPanel');
+    if (el || !/customer/.test(location.pathname) || typeof document.createElement !== 'function') return el;
+    var cl = document.getElementById('checklistPanel');
+    if (!cl || !cl.parentNode) return null;
+    el = document.createElement('div');
+    el.className = 'panel';
+    el.id = 'readyToBuildPanel';
+    el.hidden = true;
+    cl.parentNode.insertBefore(el, cl);
+    return el;
+  }
+  function readyToBuild(lead) {
+    var F = window.NBDFlags;
+    if (!window.ScriptLoader || !F || typeof F.enabled !== 'function' || !F.enabled('readyToBuildCheck') || !readyToBuildPanel()) return;
+    window.ScriptLoader.load('/pro/js/ready-to-build.js?v=1').then(function () { if (window.NBDReadyToBuild) window.NBDReadyToBuild.render(lead); }, function () {});
+  }
+  if (typeof window.addEventListener === 'function') window.addEventListener('nbd:flags-loaded', function () { if (window._currentLead) readyToBuild(window._currentLead); });
 
   // data-change-action handler — el is the checkbox (data-pass-el).
   window.toggleJobChecklistItem = async function (key, el) {
