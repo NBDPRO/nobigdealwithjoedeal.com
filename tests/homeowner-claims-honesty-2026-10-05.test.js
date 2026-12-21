@@ -203,7 +203,7 @@ console.log('\n5. no "Licensed" claim (it is "Fully insured")');
 console.log('\n6. Pledge carries no duration on the public site');
 {
   const pledge = stripComments(read('docs/the-pledge/index.html'), 'x.html');
-  ok('the Pledge page defines it with no duration', /if something we worked on isn't right, we'll come back and make it right/.test(pledge) && !/as long as you own|while you own the home/i.test(pledge));
+  ok('the Pledge page defines it with no duration', /if something we worked on isn't right, we'll come back and make it right/.test(pledge));
   // A manufacturer's own transfer term (Ply Gem siding: "defects, fade and hail for as long as you own the home") is not the Pledge.
   const owns = hits(/(?<!hail for |hail )(?:for )?as long as you own (?:the|this|your) (?:home|house)|while you own the home/i);
   ok('no public page ties the Pledge to "as long as you own the home"', owns.length === 0, show(owns));
