@@ -1341,7 +1341,9 @@
       const m = measurements;
       perSq = perSqEngine().calculatePerSq({
         tier: settings.tier, mode: 'cash', county: county,
-        rawSqft: m.rawSqft, pitch: m.pitch, stories: m.stories, tearOffLayers: m.tearOffLayers,
+        // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
+        // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
+        rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
         hasSkylightFlash: Number(m.skylights) > 0
       });
