@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=85"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=86"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4403,9 +4403,9 @@
             </div>
             <div class="sf-row">
               <div class="sf"><label>Letterhead Address (one line, optional)</label>
-                <input type="text" id="cp_businessAddress" placeholder="123 Main St, Goshen OH 45122"></div>
+                <input type="text" id="cp_businessAddress" placeholder="Street, city, state ZIP"></div>
               <div class="sf"><label>License # (shown in footer disclaimer)</label>
-                <input type="text" id="cp_businessLicense" placeholder="OH-HIC-12345 / KY-CON-98765"></div>
+                <input type="text" id="cp_businessLicense" placeholder="Your license or registration numbers"></div>
             </div>
           </div>
         </div>
@@ -4417,7 +4417,7 @@
               <div class="sf"><label>Cancellation Window (short phrase used inline)</label>
                 <input type="text" id="cp_cancellationWindowText" placeholder="three (3) business days"></div>
               <div class="sf"><label>State Statute Reference</label>
-                <input type="text" id="cp_cancellationStatute" placeholder="Kentucky Revised Statutes § 367.390"></div>
+                <input type="text" id="cp_cancellationStatute" placeholder="The cancellation law for your state"></div>
             </div>
             <div class="sf"><label>Cancellation / Rescission Rights — Contract clause</label>
               <textarea id="cp_cancellationContractClause" rows="3"></textarea></div>
@@ -4475,7 +4475,7 @@
           <div class="panel-hdr"><div><div class="panel-label">Three tiers shown on every Financing Options document.</div><div class="panel-title">Financing</div></div></div>
           <div class="panel-body">
             <div class="sf"><label>Financing Partner Name</label>
-              <input type="text" id="cp_financePartner" placeholder="Acorn Finance"></div>
+              <input type="text" id="cp_financePartner" placeholder="Your financing partner, if any"></div>
             <div class="sf-row" style="margin-top:8px;">
               <div class="sf" style="flex:0 0 80px;"><label>APR % (Tier 1)</label>
                 <input type="number" id="cp_tier0_apr" placeholder="0" step="0.01" min="0" max="99"></div>
@@ -4582,7 +4582,7 @@
               <div class="sf"><label>Code Cycle</label>
                 <input type="text" id="cp_codeCycle" placeholder="2021 International Building Code (IBC)"></div>
               <div class="sf"><label>Jurisdictional Code</label>
-                <input type="text" id="cp_codeJurisdiction" placeholder="Kentucky Building Code (KBC)"></div>
+                <input type="text" id="cp_codeJurisdiction" placeholder="Your local building code"></div>
             </div>
           </div>
         </div>
