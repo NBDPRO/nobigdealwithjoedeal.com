@@ -7,7 +7,9 @@
      invoice  — a final invoice exists (anything not draft / void / cancelled)
      paid     — paid in full (ReviewEngine.paidInFullFor: the one shared rule,
                 so this card, the review ask and the referral credit agree)
-     warranty — the certificate is filed (lead.warrantyCertFiledAt)
+     warranty — the certificate is filed (lead.warrantyCertFiledAt). Left off
+                when the job carries no warranty (ctx.warrantyRequired false,
+                from crm-stages.js warrantyCertRequired, 2026-12-20).
      review   — a review was asked (lead.reviewRequested)
 
    Pure part: evaluate(). Browser part: render(), called from
@@ -43,8 +45,11 @@
   }
 
   /**
-   * ctx: { photos: array|null, invoices: array|null, paidInFull: boolean }
+   * ctx: { photos: array|null, invoices: array|null, paidInFull: boolean,
+   *        warrantyRequired: boolean|undefined }
    * null photos / invoices = not loaded yet: the row is "unknown", never "done".
+   * warrantyRequired false = a repair or small job with no warranty: no
+   * certificate row. Anything else keeps the row.
    */
   function baseEvaluate(lead, ctx) {
     ctx = ctx || {};
@@ -62,7 +67,7 @@
       row('paid', 'Balance collected', invoices === null ? 'unknown' : (ctx.paidInFull === true ? 'done' : 'todo'), 'Record the final payment'),
       row('warranty', 'Warranty certificate filed', lead.warrantyCertFiledAt ? 'done' : 'todo', 'Generate the warranty certificate'),
       row('review', 'Review asked', (lead.reviewRequested === true || lead.reviewRequestedAt) ? 'done' : 'todo', 'Send the review ask once paid in full')
-    ];
+    ].filter(function (r) { return !(r.key === 'warranty' && ctx.warrantyRequired === false); });
     var done = rows.filter(function (r) { return r.state === 'done'; }).length;
     return { rows: rows, done: done, total: rows.length, complete: done === rows.length, next: rows.filter(function (r) { return r.state === 'todo'; })[0] || null };
   }
@@ -283,7 +288,9 @@
       link = kind === 'review' ? await RE.getReviewLink() : await RE.referralLinkFor(lead.id);
     } catch (e) { link = ''; }
     var p = root._companyProfile;
-    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name) });
+    // The referral thank-you is the company's own setting (blank = no amount named).
+    var reward = typeof PD.rewardUsd === 'function' ? PD.rewardUsd(p) : null;
+    var d = PD.build(kind, lead, { link: link, company: p && (p.companyName || p.name), rewardUsd: reward });
     if (!d) { if (typeof root.showToast === 'function') root.showToast('No link set up yet for this draft', 'error'); return; }
     panel.__jcoDraft = { lead: lead.id, draft: d };
     api.render(lead);
@@ -332,7 +339,7 @@
 
   // job-cost-audit-logic.js rides the Expenses bundle, not the customer page's
   // boot: load it here, only while the flag is on and a finished job is open.
-  var COST_LOGIC_SRC = 'js/job-cost-audit-logic.js?v=3';
+  var COST_LOGIC_SRC = 'js/job-cost-audit-logic.js?v=4';
   function ensureCostLogic() {
     // Once a load has resolved it is not tried again (no reload loop if the file
     // did not define the logic); a failed fetch is retried on the next render.
@@ -439,7 +446,9 @@
       } catch (e) { colBy = null; }
       costCtx = { costsCheck: true, costs: costsFor(panel, lead.id), collectedCents: colBy ? Math.round((Number(colBy[lead.id]) || 0) * 100) : null };
     }
-    var res = evaluate(lead, Object.assign({ photos: Array.isArray(root._customerPhotos) && (root._customerPhotos.length || (opts && opts.photosLoaded)) ? root._customerPhotos : null, invoices: inv, paidInFull: paid }, costCtx));
+    var warrantyRequired;
+    try { warrantyRequired = typeof root.warrantyCertRequired === 'function' ? !!root.warrantyCertRequired(lead) : undefined; } catch (e) { warrantyRequired = undefined; }
+    var res = evaluate(lead, Object.assign({ photos: Array.isArray(root._customerPhotos) && (root._customerPhotos.length || (opts && opts.photosLoaded)) ? root._customerPhotos : null, invoices: inv, paidInFull: paid, warrantyRequired: warrantyRequired }, costCtx));
     var costsBlock = res.costs && res.costs.state !== 'unknown' && canSeeCosts() ? costsHtml(res.costs, true) : '';
     if (res.costs && !canSeeCosts()) res.rows.forEach(function (r) { if (r.key === 'costs') r.hint = 'The owner logs this job’s costs'; });
 

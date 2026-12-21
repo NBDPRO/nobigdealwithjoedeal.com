@@ -246,10 +246,14 @@ async function deleteOwned(snaps, { db, watch, label, res, alwaysStrict, onDelet
  * @param {object}   [o.deletedLead] the deleted lead's data, when no watch is passed
  * @param {number}   [o.deadlineAt] Date.now() ms after which no new page or row starts
  * @param {Set<string>} [o.deletedPaths] shared with the caller's later steps
+ * @param {boolean}  [o.keepStorage] delete the rows but none of the Storage objects they
+ *                   name (a lead a customer merge copied from: the kept customer's own
+ *                   copies of those rows still name the same files)
  * @returns {Promise<object>} counts + failures; never throws
  */
 async function sweepLeadSubtree(o) {
   const { db, bucket, leadId } = o;
+  const keepStorage = o.keepStorage === true;
   const cutoffNs = o.cutoffNs;
   const deadlineAt = typeof o.deadlineAt === 'number' ? o.deadlineAt : Infinity;
   const deletedPaths = o.deletedPaths || new Set();
@@ -369,7 +373,7 @@ async function sweepLeadSubtree(o) {
         if (late()) { res.deadlineHit = true; break; }
         if (!watch.owns(d)) { res.skippedNewer++; continue; }
         let storageOk = true;
-        for (const p of storageRefsIn(d.data() || {})) {
+        for (const p of (keepStorage ? [] : storageRefsIn(d.data() || {}))) {
           if (!isReapableLeadArtifactPath(p, leadId)) { res.refusedRefs++; continue; }
           if (deletedPaths.has(p)) continue;
           const r = await deleteNamedObject(p, label);

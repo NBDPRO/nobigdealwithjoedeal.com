@@ -212,8 +212,10 @@ function buildCalcomLeadFields({ payload, bookingId } = {}) {
 /**
  * M-1: does this booker already exist in the rep's pipeline? Matches on email
  * (case-insensitive) or on the last-10-digit phone key. `leads` is an array of
- * { id, data } — the webhook passes query docs mapped to that shape.
- * Returns the matching lead id or null.
+ * { id, data } — the webhook passes query docs mapped to that shape. An
+ * archived card never matches (it is out of the board, so a booking linked to
+ * it is lost; the customer gets a fresh card, Joe 2026-12-16, the same rule as
+ * the shared customer check). Returns the matching lead id or null.
  */
 function matchExistingLead(leads, { email, phoneDigits } = {}) {
   const e = String(email || '').toLowerCase().trim();
@@ -221,6 +223,7 @@ function matchExistingLead(leads, { email, phoneDigits } = {}) {
   if (!e && p.length !== 10) return null;
   for (const lead of leads || []) {
     const d = (lead && lead.data) || {};
+    if (d.archived === true) continue;
     if (e && String(d.email || '').toLowerCase().trim() === e) return lead.id;
     if (p.length === 10 && (String(d.phoneDigits || '') === p || phoneDigits10(d.phone) === p)) return lead.id;
   }

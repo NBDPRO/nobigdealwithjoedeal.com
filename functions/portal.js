@@ -113,6 +113,7 @@ function scheduleWindowFor(lead) {
 // claim, crew or note — and the reader's browser decides past/future.
 const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
+const PO = require('./path-owner');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -1474,8 +1475,14 @@ exports.getPortalDocumentHtml = onRequest(
 
       // Same lead-prefix confinement as getDocumentHtml — htmlPath is
       // client-written, so without this a malformed/tampered row could
-      // point anywhere in the bucket.
-      if (!/^documents\/[^/]+\/[^/]+\//.test(htmlPath) || htmlPath.split('/')[2] !== tok.leadId) {
+      // point anywhere in the bucket. A document a customer merge copied onto
+      // this lead still sits under the original customer's folder; that owner
+      // counts only when the server's merge trail agrees (path-owner.js).
+      // Its uid segment must be somebody in this lead's tenant: a lead id can be re-created by another
+      // company once the lead is removed, and the files a merge kept must not open through that id.
+      const htmlOwner = await PO.ownerForClientRow(db, meta, tok.leadId, link.lead, htmlPath,
+        (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
+      if (!htmlOwner || !(await PO.pathUidInTenant(db, htmlPath.split('/')[1], link.lead))) {
         logger.error('[getPortalDocumentHtml] htmlPath outside lead prefix', { leadId: tok.leadId, docId, htmlPath });
         res.status(500).json({ error: 'Document path is not readable' });
         return;
@@ -2883,13 +2890,15 @@ exports.getEstimateForView = onRequest(
     const _evTenantKey = (tokLead && tokLead.companyId) || tok.ownerUid;
     const _evIsNbd = !_evTenantKey || String(_evTenantKey) === PORTAL_NBD_OWNER_UID;
     let company = { name: _evIsNbd ? 'No Big Deal Home Solutions' : '', isNbd: _evIsNbd, logoUrl: null, colors: null };
+    let _evProfile = null;   // the tenant's companyProfile, for the proposal order below
     try {
       const leadSnap = await db.doc(`leads/${tok.leadId}`).get();
       const tenantKey = (leadSnap.exists && (leadSnap.data() || {}).companyId) || tok.ownerUid;
       if (tenantKey) {
         const cpSnap = await db.doc(`companyProfile/${tenantKey}`).get();
         if (cpSnap.exists) {
-          const _b = (cpSnap.data() || {}).brand || {};
+          _evProfile = cpSnap.data() || {};
+          const _b = _evProfile.brand || {};
           const _ln = _b.legalName || '';
           if (_ln && _ln !== 'No Big Deal Home Solutions') {
             company.name = _ln;
@@ -2904,6 +2913,22 @@ exports.getEstimateForView = onRequest(
       }
     } catch (e) {
       logger.warn('[getEstimateForView] tenant resolve failed', { msg: e.message });
+    }
+
+    // Proposal order / package choice (2026-12-16, Joe): the tier cards in the
+    // company's own order (businessRules.tiers.proposalOrder) and only the
+    // packages it chose to show (proposalTiers), the selected package always
+    // kept — tenant-ops-logic.js proposalTierKeysFor, the server twin of
+    // tenant-rules.js presentTierKeys. Grand totals are passed through as they
+    // are; a hidden package's total is dropped from the response. No setting
+    // (or an unreadable profile) = every tier, cheapest first, as before.
+    if (safeEstimate.tiers) {
+      const shownTiers = require('./tenant-ops-logic').proposalTierKeysFor(
+        PORTAL_TIERS.filter((k) => safeEstimate.tiers[k]), _evProfile, safeEstimate.tier);
+      const keptTiers = {};
+      shownTiers.forEach((k) => { keptTiers[k] = safeEstimate.tiers[k]; });
+      safeEstimate.tiers = keptTiers;
+      safeEstimate.tierOrder = shownTiers;
     }
 
     res.status(200).json({ estimate: safeEstimate, company });

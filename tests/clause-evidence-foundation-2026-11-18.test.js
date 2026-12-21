@@ -298,7 +298,7 @@ let kit = null; try { kit = require('./lib/doc-evidence-kit'); } catch (_) { kit
       const signedPage = ORIGINAL.replace(/<canvas class="nbd-sig-canvas"><\/canvas>/, `<img src="${PNG}" alt="Homeowner" class="nbd-sig-img" style="max-width:100%;height:auto;display:block;background:#fff;">`)
         .replace(/<div class="nbd-sig-controls">[\s\S]*?<\/span>\s*<\/div>/, '<div class="nbd-sig-date">Signed November 18, 2026</div>')
         .replace('data-nbd-sig="homeowner"', 'data-nbd-sig="homeowner" data-nbd-sig-finalized="1" data-nbd-sig-signed-at="2026-11-18T15:00:00.000Z"');
-      const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
+      const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
       const world = (flag, extraTok) => {
         const o = {
           'leads/L1': { userId: 'U1', companyId: 'C1', firstName: 'Dana', email: 'dana@example.test', address: '12 Oak St, Cincinnati, OH 45202', jobType: 'cash' },
@@ -407,7 +407,7 @@ let kit = null; try { kit = require('./lib/doc-evidence-kit'); } catch (_) { kit
     if (!kit || !DE) ok('deal harness available', false);
     else {
       const DEAL_PATH = 'deal_rooms/U1/d1.html';
-      const REAL = ['./ky-insurance-law', './cancel-window', './cancel-notice-pdf', './job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', 'crypto'];
+      const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './cancel-notice-pdf', './job-spine-logic', './deal-packet-logic', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './portal-after-signing', './signed-price', 'crypto'];
       const db = kit.makeDb({
         'deal_accept_tokens/TOKDEAL00001': { status: 'pending', dealId: 'd1', ownerUid: 'U1', leadId: 'L1', htmlPath: DEAL_PATH, tierPrices: { better: 13000 }, pageSha256: kit.sha256('<html><body><p>Deal page</p></body></html>') },
         'deal_rooms/d1': { status: 'sent', userId: 'U1' },
@@ -496,7 +496,7 @@ let kit = null; try { kit = require('./lib/doc-evidence-kit'); } catch (_) { kit
     const b = win._brand();
     ok('NBD defaults: entityName "No Big Deal Solutions LLC"', b.entityName === 'No Big Deal Solutions LLC');
     ok('NBD defaults: dbaName "No Big Deal Home Solutions"', b.dbaName === 'No Big Deal Home Solutions');
-    ok('NBD defaults: signerTitle "Manager"', b.signerTitle === 'Manager');
+    ok('NBD defaults: signerTitle "Managing Member" (Joe 2026-12-19)', b.signerTitle === 'Managing Member');
     ok('legalName is untouched (nothing prints the new fields yet)', b.legalName === 'No Big Deal Home Solutions');
     await win._saveCompanyProfile({ brand: { legalName: 'Oaks Roofing & Construction' } });
     const ob = win._brand();
@@ -553,7 +553,7 @@ let kit = null; try { kit = require('./lib/doc-evidence-kit'); } catch (_) { kit
         + '<div data-nbd-sig="homeowner" data-nbd-sig-required="1"><canvas width="300" height="100"></canvas></div></body></html>';
       const PROFILE = { brand: { legalName: 'Acme Roofing LLC', entityName: 'Acme Roofing LLC', contact: { mailingAddress: '1 Main St, Cincinnati, OH 45202' } } };
       const leadX = { userId: 'U1', companyId: 'U1', firstName: 'Dana', lastName: 'Whitfield', email: 'dana@example.test', address: '12 Oak St, Cincinnati, OH 45202', jobType: 'cash', primaryEstimateId: 'E1' };
-      const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
+      const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
       const rsStubs = () => ({ './cancel-window': require(path.join(FN, 'cancel-window.js')), './ky-insurance-law': K, './lead-artifact-paths': require(path.join(FN, 'lead-artifact-paths.js')),
         './esign-logic': ESL, './doc-evidence': DE, './await-briefly': require(path.join(FN, 'await-briefly.js')), './signed-price': require(path.join(FN, 'signed-price.js')) });
       const seedRS = (flag, o) => {

@@ -939,10 +939,13 @@ test('the printed lines, the subtotal and the grand total each move by EXACTLY t
   eq(est.upgrades[0].id, 'alurex', 'payload.upgrades');
 });
 
-test('the O&P row is untouched: upgrades never re-enter markup or O&P', () => {
+test('the O&P is untouched: upgrades never re-enter markup or O&P', () => {
   const est = U.applyToEstimate(basePayload, U.price(['alurex'], ctxFor(K5, k5)));
-  const op = (rows) => rows.find((r) => r.code === 'O&P');
-  eq(op(CR.buildDisplayRows(est)).total, op(CR.buildDisplayRows(basePayload)).total, 'O&P row');
+  // O&P prints inside the base lines (Joe 2026-12-14), never on the upgrade:
+  // the base lines print the same with or without the upgrade picked.
+  const base = (rows) => rows.filter((r) => !/^Upgrade/.test(r.desc) && r.code !== 'TAX' && r.code !== 'ADJ').map((r) => r.total);
+  eq(JSON.stringify(base(CR.buildDisplayRows(est))), JSON.stringify(base(CR.buildDisplayRows(basePayload))), 'base lines');
+  eq(CR.buildDisplayRows(est).some((r) => r.code === 'O&P'), false, 'no O&P row');
   eq(est.overhead, basePayload.overhead, 'overhead'); eq(est.profit, basePayload.profit, 'profit');
 });
 
