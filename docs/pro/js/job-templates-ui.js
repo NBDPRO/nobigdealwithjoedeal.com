@@ -104,7 +104,17 @@
   };
 
   var TIERS = ['good', 'better', 'best'];
-  var TIER_LABELS = { good: 'Good', better: 'Better', best: 'Best' };
+  var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
+  // The tiers the picker offers: Good/Better/Best, plus a selected roof
+  // package template's own tier when it sits outside them (HailGuard is Beyond).
+  function tierChoices() {
+    var out = TIERS.slice();
+    state.selected.forEach(function (id) {
+      var t = getTpl(id);
+      if (t && t.pricing === 'tierRates' && TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
+    });
+    return out;
+  }
 
   // Default measurements used to seed the editable panel when every selected
   // template is measurement-driven (measurements: null in the schema).
@@ -423,8 +433,19 @@
 
   function toggleSelect(id, on) {
     var idx = state.selected.indexOf(id);
-    if (on && idx === -1) state.selected.push(id);
-    if (!on && idx !== -1) state.selected.splice(idx, 1);
+    if (on && idx === -1) {
+      // The first roof package template sets the tier to its own (Good, Best,
+      // HailGuard's Beyond): the picker's 'better' default priced them all at Better.
+      var t = getTpl(id);
+      var pkgAlready = state.selected.some(function (o) { var ot = getTpl(o); return ot && ot.pricing === 'tierRates'; });
+      if (t && t.pricing === 'tierRates' && !pkgAlready) state.tier = t.defaultTier || 'better';
+      state.selected.push(id);
+    }
+    if (!on && idx !== -1) {
+      state.selected.splice(idx, 1);
+      // Removing HailGuard must not leave the rest priced at Beyond.
+      if (tierChoices().indexOf(state.tier) === -1) state.tier = 'better';
+    }
   }
 
   function seedChoices(tid) {
@@ -1488,7 +1509,7 @@
     // printed "Preferred" on the paperwork (2026-09-25).
     var tierSeg = tiersApplyNow()
       ? '<div><span class="jt-ctl-lbl">Tier</span><div class="jt-seg">' +
-        TIERS.map(function (t) {
+        tierChoices().map(function (t) {
           return '<button type="button" class="' + (state.tier === t ? 'on' : '') + '" data-jt-action="set-tier" data-id="' + t + '">' + TIER_LABELS[t] + '</button>';
         }).join('') + '</div></div>'
       : '';
@@ -2852,7 +2873,7 @@
     var res;
     try {
       res = JT.resolveSelection([{ templateId: id }], {
-        tier: 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
+        tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
       });
     } catch (e) { return null; }
     if (!res || !res.totals) return null;
@@ -3624,7 +3645,7 @@
           if (id) { state.collapsed[id] = !state.collapsed[id]; paintModal(); }
           break;
         case 'set-tier':
-          if (id && TIERS.indexOf(id) !== -1) { state.tier = id; paintModal(); }
+          if (id && tierChoices().indexOf(id) !== -1) { state.tier = id; paintModal(); }
           break;
         case 'set-warranty-package':
           // Warranty terms only — no price change, so no re-resolve.
