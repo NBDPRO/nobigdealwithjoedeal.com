@@ -2675,9 +2675,6 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
 
       const invoice = invSnap.data();
       priorStatus = _priorStatusOf(invoice);
-      // A void / cancelled invoice is never sent (J-052); the Send modal
-      // toasts this message.
-      if (/^(void|cancelled)$/.test(invoice.status)) throw new Error('A void invoice can\'t be sent.');
 
       // ── Idempotency guard ──────────────────────────────────
       // Refuse to re-send an invoice that's already been sent. Without

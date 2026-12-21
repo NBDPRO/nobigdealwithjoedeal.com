@@ -10,7 +10,10 @@
  *     the rules (invoiceVoidMoveOk) forbid money on a void invoice, but the
  *     server skips the rules.
  * Now each of those refuses, and a payment that does arrive is not credited:
- * the owner is told to refund it or put it on the right invoice.
+ * the owner is told to refund it or put it on the right invoice. A Send of a
+ * void invoice is refused by the server (sendEmail, and the pay link an SMS
+ * send would mint); the client keeps no copy of the check, which the
+ * dashboard boot budget had no room for.
  *
  * Zero deps. Run: node tests/void-invoice-no-pay-2026-12-21.test.js
  */
@@ -95,11 +98,6 @@ function ok(name, cond, detail) {
   const guard = em.indexOf("req.body.kind === 'invoice' && /^(void|cancelled)$/i.test(String(invoice.status || ''))");
   const sendAt = em.indexOf('SendGuard.recipientOnRecord(to, lead, invoice)');
   ok('sendEmail refuses an invoice email for a void invoice before sending', guard > 0 && guard < sendAt, [guard, sendAt]);
-  const ip = read('docs/pro/js/invoice-pipeline.js');
-  const fn = ip.indexOf('async function sendInvoice(invoiceId, method)');
-  const g = ip.indexOf("if (/^(void|cancelled)$/.test(invoice.status)) throw", fn);
-  const lock = ip.indexOf("status: 'sending'", fn);
-  ok('sendInvoice refuses a void invoice before taking the send lock', fn > 0 && g > fn && (lock === -1 || g < lock), [fn, g, lock]);
 }
 
 function finish() {
