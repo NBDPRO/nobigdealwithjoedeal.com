@@ -1927,6 +1927,13 @@ async function callAction({ db, auth, data, nowMs }) {
     if (!leadInCallTenant(lead, call)) throw new HttpsError('permission-denied', 'That customer is not in your company.');
     // Re-filing a filed call elsewhere: its Call Brief leaves the old customer too.
     if (call.leadId && String(call.leadId) !== leadId) await moveBriefOff({ db, id, fromId: String(call.leadId), toId: leadId });
+    // J-043: an adjuster's call filed on one claim ("Which claim?" on the label
+    // sheet) files THIS call only. The adjuster's number is not the customer's
+    // phone and their other calls are about other claims, so nothing else moves.
+    if (data && data.only === true) {
+      await fileCallOnLead({ db, call, leadId, uid: auth.uid, nowMs });
+      return { ok: true, leadId, phoneAdded: false, refiled: 0, only: true };
+    }
     const r = await attachCallToLead({ db, call, lead, leadId, uid: auth.uid, nowMs });
     return { ok: true, leadId, phoneAdded: r.phoneAdded, refiled: r.refiled };
   }

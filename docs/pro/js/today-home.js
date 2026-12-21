@@ -379,6 +379,9 @@
       var chip = lab && LG ? LG.chipFor(lab) : null;
       if (r.resurfaced) sub += (sub ? ' · ' : '') + '<b class="tp-hot">' + (r.resurfaced === 'lead' ? 'hidden number matches a customer' : 'hidden number is calling a lot') + '</b>';
       if (chip) sub += (sub ? ' · ' : '') + '<span class="cl-chip cl-chip-' + chip.tone + '" title="' + esc(chip.title) + '">🏷 ' + esc(chip.text) + '</span>';
+      // Renter flag (J-043), set on the label sheet: the customer rents the home.
+      var rl = r.leadId ? (w._leads || []).filter(function (l) { return l && l.id === r.leadId; })[0] : null;
+      if (rl && rl.isRenter === true) sub += (sub ? ' · ' : '') + '<b class="tp-hot">renter</b>';
       // The summary gets its own two lines (whole words, … when longer); the
       // full text opens with a tap on the card (today-card-detail.js).
       if (r.summary) sub += '<span class="tp-sum">' + esc(r.summary) + '</span>';
@@ -870,7 +873,7 @@
   // blocking script with no byte headroom: dashboard-boot-budget). This
   // deferred file always runs before the Call Center / customer page load it.
   if (w.ScriptLoader && w.ScriptLoader.bundles && !w.ScriptLoader.bundles.promise) {
-    w.ScriptLoader.bundles.promise = ['css/promise.css?v=3', 'js/promise-logic.js?v=3', 'js/promise-ui.js?v=7'];
+    w.ScriptLoader.bundles.promise = ['css/promise.css?v=3', 'js/promise-logic.js?v=3', 'js/call-settings.js?v=1', 'js/promise-ui.js?v=7'];
   }
   var promiseLoad = null;
   function ensurePromise() {
@@ -979,7 +982,7 @@
     var lead = r.leadId ? (w._leads || []).filter(function (l) { return l && l.id === r.leadId; })[0] : null;
     var leadName = lead ? (((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()) : '';
     var open = function () {
-      if (w.NBDContactLabels) w.NBDContactLabels.openSheet({ digits: r.phone, name: r.name, leadName: leadName });
+      if (w.NBDContactLabels) w.NBDContactLabels.openSheet({ digits: r.phone, name: r.name, leadName: leadName, callIds: r.callIds || [], leadId: r.leadId || '' });
       else toast("Couldn't open labels — try again in a moment", 'error');
     };
     if (w.NBDContactLabels) { open(); return; }
