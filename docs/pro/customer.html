@@ -67,7 +67,7 @@
      hides write controls for a viewer and makes a refused write say so. Must
      stay BEFORE customer-bootstrap.module.js: it installs the accessors the
      bootstrap then assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=10"></script>
+<script defer src="js/role-gate.js?v=11"></script>
 <script defer src="js/standalone-compat.js?v=3"></script>
 <!-- The ONE vocabulary for /photos.damageType (window.NBD_PHOTO_DAMAGE).
      Four surfaces wrote this field in four spellings until 2026-09-08, so
@@ -2391,7 +2391,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
           <div class="doc-template-card ui-tile" role="button" tabindex="0" data-action="generateCustomerDoc" data-doc-type="proposal_options">
             <button type="button" class="dt-preview-btn" data-action="_previewBlankDoc" data-doc-type="proposal_options" aria-label="Preview blank template" title="Preview blank template">&#9432;</button>
             <div class="ui-tile-icon">&#9878;&#65039;</div>
-            <div class="ui-tile-title">Good-Better-Best Options</div>
+            <div class="ui-tile-title">Roof System Options</div>
             <div class="ui-tile-sub">One-page comparison of every priced package</div>
           </div>
           <div class="doc-template-card ui-tile" role="button" tabindex="0" data-action="generateCustomerDoc" data-doc-type="contract">
@@ -2952,7 +2952,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      html2pdf (~1.1 MB combined) no longer load at boot — they fetch via the
      `pdfexport` bundle on the first PDF export (exportCustomer* handlers +
      NBDDocViewer.handlePdf, which already load-then-runs the bundle). -->
-<script defer src="js/script-loader.js?v=384"></script>
+<script defer src="js/script-loader.js?v=397"></script>
 <script defer src="js/icons.js"></script>
 <!-- Canonical modal driver — window.nbdModal owns open/close + Esc/backdrop
      for every .modal-bg on this page (batch-4 modal consolidation). Loaded
@@ -2963,7 +2963,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Retail line-item derivation for the portal estimate export — pre-sweep V2
      docs persist the internal COST basis in rows[].rate/total; this maps them
      to customer prices (exportCustomerEstimate fails closed without it). -->
-<script defer src="js/customer-estimate-rows.js?v=14"></script>
+<script defer src="js/customer-estimate-rows.js?v=15"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule — the invoice, the
      contract / proposal pre-flight and company-profile.js's payment-terms
      defaults all read it. This page loads no estimate-config.js, so the
@@ -2972,15 +2972,15 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- ky-insurance-law.js (2026-09-27): which law a contract is written under —
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager and small; the lazy docgen bundle reads it. -->
-<script defer src="js/ky-insurance-law.js?v=8"></script>
+<script defer src="js/ky-insurance-law.js?v=9"></script>
 <script defer src="js/booking-events.js?v=2"></script>
 <script defer src="js/customer-quick-actions.js?v=3"></script>
 <script defer src="js/customer-phone-order.js?v=1"></script>
 <!-- Stage gate bottom sheet: progressStage asks for missing required fields here (2026-10-03). -->
-<script defer src="js/stage-gate-sheet.js?v=2"></script>
+<script defer src="js/stage-gate-sheet.js?v=3"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=10"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=66"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=67"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -3000,7 +3000,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-numbers.js?v=6"></script>
 <!-- Where it stands (2026-12-17): outcome, objection, next step on every lead. -->
 <script defer src="js/lead-disposition.js?v=1"></script>
-<script defer src="js/customer-tasks-ui.js?v=68"></script>
+<script defer src="js/customer-tasks-ui.js?v=72"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=2"></script>
 <script defer src="js/promise-ui.js?v=5"></script>
@@ -3032,8 +3032,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/invoice-supplement-chip-logic.js?v=1"></script>
 <script defer src="js/yard-signs-logic.js?v=3"></script>
 <script defer src="js/customer-yard-sign-chip.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=7"></script>
-<script defer src="js/customer-jobs.js?v=7"></script>
+<script defer src="js/jobs-store.js?v=8"></script>
+<script defer src="js/customer-jobs.js?v=8"></script>
 <script defer src="js/stripe-ledger-customer.js?v=1"></script>
 <!-- PR 2b3: html2pdf is LAZY — NBDDocViewer.handlePdf loads the `pdfexport`
      ScriptLoader bundle on demand (~1.1 MB off the customer-page boot path). -->
@@ -3074,7 +3074,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/lead-scoring.js?v=3"></script>
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
 <script defer src="js/post-job-drafts-logic.js?v=2"></script>
-<script defer src="js/job-closeout.js?v=6"></script>
+<script defer src="js/job-closeout.js?v=7"></script>
 <script defer src="js/customer-checklist.js?v=61"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
@@ -3083,7 +3083,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      (the Adjuster Meeting cell) and insurance-claim.js, which format with it. -->
 <script defer src="js/schedule-window.js?v=2"></script>
 <script defer src="js/claim-core.js?v=9"></script>
-<script defer src="js/insurance-claim.js?v=8"></script>
+<script defer src="js/insurance-claim.js?v=9"></script>
 <script defer src="js/offline-manager.js?v=61"></script>
 <script defer src="js/customer-dnd-upload.js?v=3"></script>
 <script defer src="js/customer-quick-action-bar.js?v=5"></script>
@@ -3134,7 +3134,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
      above, which it needs) loads on the first photo tap (2026-12-12, boot
      weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
-<script defer src="js/company-profile.js?v=16"></script>
+<script defer src="js/company-profile.js?v=17"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it
@@ -3336,11 +3336,11 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->
-<script defer src="js/schedule-planner-logic.js?v=4"></script>
+<script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/po-name.js?v=1"></script>
-<script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=8"></script>
+<script defer src="js/production-logic.js?v=3"></script>
+<script defer src="js/production.js?v=12"></script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      Voice Intelligence mount (C4)
@@ -3390,7 +3390,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=6"></script>
+<script defer src="/pro/js/supplement-ui.js?v=7"></script>
 
 </body>
 </html>

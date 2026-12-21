@@ -25,7 +25,7 @@
     VIEW_SIMPLE, VIEW_INSURANCE, VIEW_CASH, VIEW_FINANCE, VIEW_WARRANTY, VIEW_SERVICE, VIEW_JOBS, VIEW_JOBS_BOARD,
     normalizeStage, stageLabel, stageColor, resolveColumn, partitionLeadsByColumn,
     stageRole, isWonStage, isLostStage, isJobStage, isTerminalStage, ROLE, resolvePipelineConfig,
-    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel,
+    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel, trackOf,
     SUB_TYPES, subTypeOptionsFor, subTypeLabel,
     TRADES, tradeLabel, tradesLabel,
     STAGE_ACTIONS, actionsForStage, preferredActionFor,
@@ -207,6 +207,8 @@
     // custom stages absent, renamed stages showing their old label, the ✓
     // current-stage marker never matching, and hidden stages still offered.
     window.stageOptionsForType = function (jobType) {
+      // Repair rides the Service track (crm-stages.js trackOf, 2026-12-20).
+      jobType = trackOf(jobType);
       const view = resolved.views[jobType] || resolved.views.insurance || { stages: [] };
       let keys = (view.stages || []).slice();
       // Warranty + Service terminate on their own; every other track converges
@@ -1307,6 +1309,7 @@
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
   // Tranche 3 T3-C, 2026-09-18), no longer a bare window global.
   function filterStageDropdownByJobType(jobType) {
+    jobType = trackOf(jobType); // Repair shows the Service track's stages
     const sel = document.getElementById('lStage');
     if (!sel) return;
     const currentVal = sel.value;
@@ -6443,6 +6446,11 @@
     if (mfFloor !== null || (mfNow && mfNow.floorPct != null)) {
       out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget } });
     }
+    // Template job pricing (2026-12-19): the lazy template-pricing-settings.js reads its own boxes.
+    if (typeof window._templatePricingRead === 'function') {
+      const tp = window._templatePricingRead();
+      if (Object.keys(tp).length) out.pricing = Object.assign({}, out.pricing, tp);
+    }
     // Supplier price compare (2026-11-17): same rule, off unless set, no default.
     const scNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.supplierCompare) || null;
     const scPct = (id, lo, hi) => {
@@ -6556,6 +6564,7 @@
     });
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
+    if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6887,6 +6896,9 @@
         throw new Error('company-profile.js not loaded');
       }
       await window._saveCompanyProfile(overrides);
+      if (typeof window._templatePricingSaveCrew === 'function' && (await window._templatePricingSaveCrew()) === false && typeof showToast === 'function') {
+        showToast('Crew day rates not saved: only an owner or admin can change them.', 'warning');
+      }
       const msg = document.getElementById('cp-save-msg');
       if (msg) {
         msg.style.display = 'block';

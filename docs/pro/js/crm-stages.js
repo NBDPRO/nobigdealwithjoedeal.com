@@ -631,6 +631,7 @@ export function stageOptionsForType(jobType) {
     case 'finance':   stages = [...VIEW_FINANCE]; break;
     case 'warranty':  stages = [...VIEW_WARRANTY]; appendJobs = false; break;
     case 'service':   stages = [...VIEW_SERVICE];  appendJobs = false; break;
+    case 'repair':    stages = [...VIEW_SERVICE];  appendJobs = false; break; // rides the Service track (trackOf)
     default:          stages = [...VIEW_INSURANCE]; break; // default to insurance
   }
   // Add job stages after contract_signed for tracks that converge there
@@ -660,7 +661,17 @@ export const JOB_TYPES = {
   FINANCE: 'finance',
   WARRANTY: 'warranty',
   SERVICE: 'service',
+  REPAIR: 'repair',
 };
+
+/**
+ * The pipeline track a job type uses. Repair (2026-12-20) is its own job type
+ * (no warranty certificate at close) but works the Service track: the same
+ * stages, board and next actions. Every other type is its own track.
+ */
+export function trackOf(jobType) {
+  return jobType === JOB_TYPES.REPAIR ? JOB_TYPES.SERVICE : jobType;
+}
 
 /**
  * Metadata for each job type — drives labels, icons, default behaviors.
@@ -671,6 +682,7 @@ export const JOB_TYPE_META = {
   finance:   { label: 'Finance',    icon: '🏦', color: '#0891b2', description: 'Job funded through a lender' },
   warranty:  { label: 'Warranty',   icon: '🛠️', color: '#0369a1', description: 'Callback or service under existing warranty' },
   service:   { label: 'Service',    icon: '🔧', color: '#ea580c', description: 'Small repair or maintenance, not a full replacement' },
+  repair:    { label: 'Repair',     icon: '🔨', color: '#b45309', description: 'Repair work on the Service track' },
 };
 
 export function jobTypeLabel(jobType) {
@@ -1072,7 +1084,7 @@ export function actionsForStage(stage, jobType) {
   const normalized = normalizeStage(stage);
   const list = STAGE_ACTIONS[normalized] || [];
   if (!jobType) return list.filter(a => !a.jobTypes);
-  return list.filter(a => !a.jobTypes || a.jobTypes.includes(jobType));
+  return list.filter(a => !a.jobTypes || a.jobTypes.includes(trackOf(jobType)));
 }
 
 // 2026-09-15 (driven-UX foundation): "which ONE action matters most for
@@ -1123,6 +1135,8 @@ export function preferredActionFor(stage, jobType) {
 // shape. warrantyCertFiledAt is deliberately ABSENT from warranty/service at
 // CLOSED — JOB_TYPE_META.warranty/service describe a callback or small
 // repair, neither issues a NEW warranty on close (not an oversight).
+// Where it IS listed, missingRequiredFields only asks for it when the job
+// carries a warranty (warrantyCertRequired, 2026-12-20).
 export const REQUIRED_FIELDS_BY_TYPE = {
   insurance: {
     // aobFiledAt dropped 2026-09-27: the AOB is retired in both states (it
@@ -1168,6 +1182,10 @@ export const REQUIRED_FIELDS_BY_TYPE = {
     [S.CREW_SCHEDULED]:     ['scheduledDate'],
   },
 };
+// Repair (2026-12-20): the Service track's gates, the same table. No warranty
+// certificate at Closed unless the job's Warranty applies box is ticked
+// (missingRequiredFields / warrantyCertRequired).
+REQUIRED_FIELDS_BY_TYPE.repair = REQUIRED_FIELDS_BY_TYPE.service;
 
 // Human labels for the gate fields above — a rep reads "Carrier", not
 // "insCarrier". crm-pipeline.js's card chip keeps its own short copy.
@@ -1200,8 +1218,11 @@ export function requiredFieldsFor(jobType, stage) {
  * `jobType` itself is returned as a missing field — the rep has to pick a
  * type before the per-type required fields are even visible in the modal,
  * so listing the downstream fields first is misleading.
+ *
+ * ctx (optional): { estimates, rows } for the warranty-certificate check
+ * (warrantyCertRequired). Without it the browser's loaded estimates are read.
  */
-export function missingRequiredFields(lead) {
+export function missingRequiredFields(lead, ctx) {
   if (!lead) return [];
   const jobType = lead.jobType || inferJobType(lead);
   if (!jobType) {
@@ -1211,16 +1232,137 @@ export function missingRequiredFields(lead) {
     );
     return anyTypeRequires ? ['jobType'] : [];
   }
-  const required = requiredFieldsFor(jobType, lead.stage);
+  let required = requiredFieldsFor(jobType, lead.stage);
+  // Warranty applies (2026-12-20): a ticked box asks for the certificate at
+  // Closed on a track that never listed it (Service, Repair).
+  if (normalizeStage(lead.stage) === S.CLOSED && !required.includes('warrantyCertFiledAt')
+      && lead.warrantyApplies === true && warrantyCertRequired({ ...lead, jobType }, ctx)) {
+    required = required.concat('warrantyCertFiledAt');
+  }
   return required.filter(f => {
     // "No permit required" (2026-10-03, stage-flow lane) answers the permit
     // question as fully as a filed permit does: plenty of KY/OH re-roofs need
     // none, and the gate used to force a false "Permit filed" tick. Only this
     // one field has an alternative answer — every other gate field is unchanged.
     if (f === 'permitFiledAt' && lead.permitNotRequired === true) return false;
+    // Warranty certificate (2026-12-20): only a job that carries a warranty
+    // needs one to close. See warrantyCertRequired() below.
+    if (f === 'warrantyCertFiledAt' && !warrantyCertRequired({ ...lead, jobType }, ctx)) return false;
     const v = lead[f];
     return v === undefined || v === null || v === '';
   });
+}
+
+// ─────────────────────────────────────────────
+// WARRANTY CERTIFICATE AT CLOSE (2026-12-20, Jo's rule via the Board spec)
+// Most repairs and small jobs carry no warranty, yet every insurance / cash /
+// finance job needed "Warranty Cert Filed" to close. warranty-cert.js already
+// refuses to make a certificate for an estimate with no workmanship warranty
+// ("no warranty to certify"), so a paid repair could never close: a deadlock.
+//
+// The certificate is now required only when the job carries a warranty:
+//   0. the job's "Warranty applies" box is ticked (lead.warrantyApplies true):
+//      any type but a warranty callback, Service and Repair included. OR
+//   1. the job type lists it at Closed (insurance / cash / finance; warranty
+//      callbacks, service and repair jobs don't), AND
+//   2. one of:
+//      a. the job's estimate carries a warranty: a roof tier, a siding
+//         package, a job-type warranty with years (gutters, guards), a ticked
+//         repair-warranty box, or an extended manufacturer warranty (WAR line).
+//         The estimate is picked the way warranty-cert.js picks it: the
+//         primary, else the newest signed, else the newest, read as signed.
+//      b. the job's sub-type is Full Replacement, or the job carries an
+//         explicit extendedWarranty.
+// Anything else (a repair estimate with the box unticked, an inspection, a
+// job with no estimate and no Full Replacement sub-type) closes without one.
+// Pure: ctx { estimates, rows } in tests; the browser falls back to
+// window._customerEstimates / window._estimates and NBDCustomerEstimateRows.
+// ─────────────────────────────────────────────
+
+function _wcMillis(t) {
+  if (!t) return 0;
+  if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t.seconds === 'number') return t.seconds * 1000;
+  const n = Date.parse(t);
+  return Number.isFinite(n) ? n : 0;
+}
+
+// extendedWarranty is a string or a list of strings (tenant-rules.js _extended).
+function _wcHasText(x) {
+  return [].concat(x == null ? [] : x).some(v => typeof v === 'string' && v.trim() !== '');
+}
+
+function _wcGlobal() {
+  return (typeof window !== 'undefined' && window) ? window : {};
+}
+
+// The job's estimate: primary, else newest signed, else newest. null = none.
+export function warrantyEstimateFor(lead, estimates) {
+  if (!lead || !lead.id) return null;
+  const g = _wcGlobal();
+  const pool = Array.isArray(estimates) ? estimates
+    : [].concat(Array.isArray(g._customerEstimates) ? g._customerEstimates : [], Array.isArray(g._estimates) ? g._estimates : []);
+  const seen = {};
+  const list = pool.filter(e => {
+    if (!e || e.deleted === true || e.deletedAt) return false;
+    if (e.leadId !== lead.id && e.customerId !== lead.id) return false;
+    if (seen[e.id]) return false;
+    if (e.id) seen[e.id] = true;
+    return true;
+  }).sort((a, b) => _wcMillis(b.updatedAt || b.createdAt) - _wcMillis(a.updatedAt || a.createdAt));
+  const signed = e => !!(e.signedPrice || e.signedAt || e.status === 'signed');
+  return (lead.primaryEstimateId && list.find(e => e.id === lead.primaryEstimateId))
+    || list.find(signed) || list[0] || null;
+}
+
+/**
+ * Does this estimate carry a warranty? true | false | null (can't tell:
+ * an estimate with no tier and no readable warranty kind).
+ */
+export function estimateCarriesWarranty(est0, rows) {
+  if (!est0) return null;
+  const R = rows || _wcGlobal().NBDCustomerEstimateRows || null;
+  let est = est0;
+  try {
+    if (R && typeof R.hasUnsignedChanges === 'function' && typeof R.signedView === 'function' && R.hasUnsignedChanges(est0)) est = R.signedView(est0);
+  } catch (_) { est = est0; }
+  // An extended manufacturer warranty sold on the estimate (a WAR line, not
+  // the registration / labor paperwork lines) is a warranty the customer bought.
+  const lines = [].concat(Array.isArray(est.rows) ? est.rows : [], Array.isArray(est.lineItems) ? est.lineItems : []);
+  if (lines.some(li => li && /^WAR\b/.test(String(li.code || '')) && !/^WAR\s*(MFG|LAB)\b/.test(String(li.code || '')))) return true;
+  if (_wcHasText(est.extendedWarranty)) return true;
+  let w = null;
+  try { w = (R && typeof R.estimateWarranty === 'function') ? R.estimateWarranty(est) : null; } catch (_) { w = null; }
+  const tier = String(est.tier || est.selectedTier || est.tierName || '').trim();
+  if (!w) {
+    // Per-SQ roof estimate, or one the row reader can't classify: a tier
+    // means a roof system was sold.
+    return tier ? true : null;
+  }
+  if (w.kind === 'roof') return true;
+  return !!w.text;
+}
+
+export function warrantyCertRequired(lead, ctx) {
+  if (!lead) return false;
+  const jobType = inferJobType(lead);
+  // A warranty callback works under an existing warranty: never a new one.
+  if (!jobType || jobType === JOB_TYPES.WARRANTY) return false;
+  // The Warranty applies box on the job: the rep says this job carries one.
+  if (lead.warrantyApplies === true) return true;
+  // Otherwise only a type that lists the certificate at Closed (insurance /
+  // cash / finance) can need one. Service and Repair never do unticked.
+  if (!(REQUIRED_FIELDS_BY_TYPE[jobType]?.[S.CLOSED] || []).includes('warrantyCertFiledAt')) return false;
+  // The job qualifies: a full replacement always carries one.
+  if (lead.subType === 'full_replace') return true;
+  // A warranty was chosen on the job or on its estimate.
+  if (_wcHasText(lead.extendedWarranty)) return true;
+  const est = warrantyEstimateFor(lead, ctx && ctx.estimates);
+  return estimateCarriesWarranty(est, ctx && ctx.rows) === true;
+}
+
+if (typeof window !== 'undefined' && window && !window.warrantyCertRequired) {
+  window.warrantyCertRequired = warrantyCertRequired;
 }
 
 // ─────────────────────────────────────────────
