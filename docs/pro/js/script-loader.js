@@ -238,7 +238,7 @@
       'js/document-generator.js?v=57',
       'js/document-generator-templates.js?v=37',
       'js/document-generator-library.js?v=24', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=36',
+      'js/doc-preflight.js?v=37',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -365,9 +365,9 @@
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=13',
-      'js/job-templates.js?v=17',
+      'js/job-templates.js?v=18',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=42',
+      'js/job-templates-ui.js?v=43',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -554,7 +554,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=51'
+      'js/call-center-view.js?v=52'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -567,7 +567,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=3',
-      'js/tenant-account-ui.js?v=23',
+      'js/tenant-account-ui.js?v=24',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
