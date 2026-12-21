@@ -198,6 +198,11 @@
       entityName:  'No Big Deal Solutions LLC',
       dbaName:     'No Big Deal Home Solutions',
       signerTitle: 'Managing Member',
+      // Legal identity (J-053, 2026-12-21): Settings > Company Profile > Legal name & d/b/a. clause-set.js identityFor
+      // reads these with dbas / dbaPrint / dbaOn (no defaults: absent = no d/b/a list, printing off, every paper).
+      entityType:     'llc',
+      formationState: 'KY',
+      signerName:     'Jonathan Deal',
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —
@@ -796,7 +801,8 @@
   // worse failure than a wrong colour. Blanked to '' like the rest of the
   // identity surface; the badge renderer treats '' / [] / undefined as "no
   // badges" so a tenant that has not set its own simply prints none.
-  const _IDENTITY_TOP     = ['seal', 'docPrefix', 'tagline', 'smsSignOff', 'logoUrl', 'affiliates', 'entityName', 'dbaName', 'signerTitle'];
+  const _IDENTITY_TOP     = ['seal', 'docPrefix', 'tagline', 'smsSignOff', 'logoUrl', 'affiliates', 'entityName', 'dbaName', 'signerTitle',
+    'entityType', 'formationState', 'signerName', 'dbas', 'dbaPrint', 'dbaOn'];
   // 'mailingAddress' belongs here for the same reason as the rest: it is a
   // postal address that identifies a specific business. Left to deep-merge, a
   // stranger tenant would inherit NBD's the moment NBD sets one.

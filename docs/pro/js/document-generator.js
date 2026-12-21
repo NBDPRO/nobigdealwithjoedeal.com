@@ -425,7 +425,7 @@ window.NBDDocGen = {
     if (this._clauseV1On()) {
       try {
         const g = this._nbdGate();
-        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd).nameLine;
+        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd, { state: (j && j.state) || '', kind: 'cancelNotice' }).nameLine;
         if (pn) sellerName = pn;
       } catch (_) { /* keep the legalName */ }
     }
@@ -546,7 +546,7 @@ window.NBDDocGen = {
     const jt = J && typeof J.normJobType === 'function' ? J.normJobType(merged.jobType || lead.jobType) : '';
     const state = j.state || '';
     const source = state ? (j.insurance ? 'insurance' : (jt === 'finance' ? 'financed' : 'cash')) : '';
-    const party = CS.partyFor(g.brand || {}, g.isNbd);
+    const party = CS.partyFor(g.brand || {}, g.isNbd, { state: state, kind: 'contract' });
     // Review 2026-11-18, item 1: a by-reference clause is recorded only when its block is in this document. The cancel
     // packet is how a v1 contract carries CANC-1; with no packet the contract is not built.
     if (!stat.cancelPacket) throw new Error('The cancellation notice did not load. Reload the page and try again.');
@@ -672,6 +672,21 @@ window.NBDDocGen = {
   },
 
   /**
+   * The company's own signer line from Settings > Company Profile > Legal name & d/b/a (J-053):
+   * "<signer>, <title>, <legal name>". NBD's blanks are its own (NBD_REP_SIGNER exactly); '' when
+   * another company has not set all three, or the clause registry did not load (callers keep their
+   * fallback). Never a d/b/a: the legal entity signs.
+   */
+  _companySignerLine(gate) {
+    try {
+      const CS = (typeof window !== 'undefined') && window.NBDClauseSet;
+      if (!CS || typeof CS.signerLineFor !== 'function') return '';
+      const g = gate || this._nbdGate();
+      return CS.signerLineFor(g.brand || {}, g.isNbd) || '';
+    } catch (_) { return ''; }
+  },
+
+  /**
    * Tenant-aware company signer label. NBD → its named signer,
    * NBD_REP_SIGNER (Joe 2026-12-19: Jonathan Deal signs as Managing Member of
    * the LLC, never "Owner"). A non-NBD tenant → "Authorized <seal>
@@ -679,6 +694,8 @@ window.NBDDocGen = {
    */
   _repSignerLabel() {
     const g = this._nbdGate();
+    const line = this._companySignerLine(g);
+    if (line) return line;
     if (g.isNbd) return this.NBD_REP_SIGNER;
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     return 'Authorized ' + who + ' Representative';
@@ -691,6 +708,8 @@ window.NBDDocGen = {
    */
   _contractorSignerLabel() {
     const g = this._nbdGate();
+    const line = this._companySignerLine(g);
+    if (line) return 'Contractor - ' + line;
     if (g.isNbd) return 'Contractor - ' + this.NBD_REP_SIGNER;
     return 'Contractor - ' + ((g.brand && g.brand.legalName) || '');
   },

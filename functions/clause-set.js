@@ -36,7 +36,8 @@
 })(typeof window !== 'undefined' ? window : null, function (K, TX) {
   'use strict';
 
-  var CLAUSE_SET_VERSION = 'CS-2026-11-18.2';
+  // CS-2026-12-21.1: PARTY-1 v2 names the party from the company's legal identity (no d/b/a unless the company turns it on).
+  var CLAUSE_SET_VERSION = 'CS-2026-12-21.1';
 
   // Variants a clause can apply under. 'all' = every contract; 'ky' = Kentucky or
   // an unreadable state; 'ky_insurance' = Kentucky (or unreadable) AND insurance
@@ -225,7 +226,7 @@
   // defined term NBD -> Contractor is applied to the template BEFORE any value goes in, and replacements are
   // functions, so a dollar-ampersand in a name prints as typed.
   function _reEsc(s) { return String(s).replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'); }
-  var FILL_TOKENS = '\\{\\{cfg(\\$?):([A-Za-z]+)\\}\\}|\\{\\{(owner name\\(s\\)|property address|date|company phone|entity)\\}\\}';
+  var FILL_TOKENS = '\\{\\{cfg(\\$?):([A-Za-z]+)\\}\\}|\\{\\{(owner name\\(s\\)|property address|date|company phone|entity|party)\\}\\}';
   function _fill(text, terms, facts, party) {
     var f = facts || {};
     var ms = f.milestones && f.milestones.length ? f.milestones.join(', ') : null;
@@ -239,21 +240,109 @@
       if (name === 'date') return f.date == null ? m : String(f.date);
       if (name === 'company phone') return f.companyPhone ? String(f.companyPhone) : m;
       if (name === 'entity') return party && party.entity ? String(party.entity) : m;
+      if (name === 'party') return party && party.description ? String(party.description) : m;
       return m;
     });
   }
   /** A user-supplied string made safe to carry into a document that is scanned for {{tokens}}: the braces are separated. */
   function plain(v) { return String(v == null ? '' : v).split('{{').join('{\u200b{'); }
-  /** The party block: names and the signature line, from the brand (no NBD names for another tenant). */
-  function partyFor(brand, isNbd) {
+  // ── Company legal identity (J-053, Joe 2026-12-21) ─────────────────────────────────────────────────────────────────
+  // Settings > Company Profile > Legal name & d/b/a writes these on companyProfile.brand: entityName, entityType,
+  // formationState, signerName, signerTitle, dbas [{ name, states }], dbaPrint, dbaOn. A d/b/a prints only when
+  // ALL of these hold: dbaPrint is true, the kind of paper is in dbaOn, and a d/b/a lists the job state (or ALL).
+  // Anything else, an unread state included, prints the legal name alone (fail closed). Every company starts with
+  // dbaPrint off. A blank field of NBD falls back to its own legal identity; a blank of any other company stays blank.
+  var NBD_IDENTITY = { entity: 'No Big Deal Solutions LLC', entityType: 'llc', formationState: 'KY', signer: 'Jonathan Deal', signerTitle: 'Managing Member' };
+  // The papers a d/b/a can print on: the contract (and its e-sign PDF), the cancellation notice, the phase 5 forms.
+  var DBA_KINDS = ['contract', 'cancelNotice', 'forms'];
+  // entityType -> the words after "a <State>". A sole proprietor is not an entity, so it gets no phrase.
+  var ENTITY_TYPES = { llc: 'limited liability company', corporation: 'corporation', partnership: 'partnership', sole_proprietor: '' };
+  var STATE_NAMES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado',
+    CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho',
+    IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+    MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska',
+    NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina',
+    ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina',
+    SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington',
+    WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
+  var DBA_MAX = 5, NAME_MAX = 120;
+  function _str(v, max) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max || NAME_MAX) : ''; }
+  function _stateCode(v) { var s = _str(v, 3).toUpperCase(); return s === 'ALL' || STATE_NAMES[s] ? s : ''; }
+  function _formedIn(v) { var c = _stateCode(v); return c === 'ALL' ? '' : c; }
+  /** The d/b/a list of the company, cleaned: at most DBA_MAX, each { name, states }, states known two-letter codes or ALL. */
+  function dbaListOf(brand) {
     var b = brand || {};
-    var entity = String(b.entityName || '').trim() || (isNbd ? 'No Big Deal Solutions LLC' : String(b.legalName || '').trim());
-    var dba = String(b.dbaName || '').trim() || (isNbd ? 'No Big Deal Home Solutions' : '');
-    var title = String(b.signerTitle || '').trim() || (isNbd ? 'Managing Member' : '');
-    var signer = isNbd ? 'Jonathan Deal' : '';
-    var nameLine = dba && dba !== entity ? entity + ' d/b/a ' + dba : entity;
-    var by = 'By: ' + (signer ? signer : '______________') + (title ? ', ' + title : '');
-    return { isNbd: !!isNbd, entity: entity, dba: dba, signer: signer, signerTitle: title, nameLine: nameLine, byLine: by, signerLabel: nameLine + ' - ' + by };
+    var out = [];
+    if (Array.isArray(b.dbas)) {
+      b.dbas.forEach(function (d) {
+        var name = _str(d && d.name);
+        if (!name || out.length >= DBA_MAX || out.some(function (x) { return x.name === name; })) return;
+        var states = [];
+        (Array.isArray(d.states) ? d.states : []).forEach(function (s) { var c = _stateCode(s); if (c && states.indexOf(c) === -1) states.push(c); });
+        out.push({ name: name, states: states });
+      });
+    } else if (_str(b.dbaName)) {
+      // The older single field: kept as a d/b/a with no state, so it never prints until a state is ticked.
+      out.push({ name: _str(b.dbaName), states: [] });
+    }
+    return out;
+  }
+  /** The legal identity of the company, every field read from the brand (NBD defaults where NBD left one blank). */
+  function identityFor(brand, isNbd) {
+    var b = brand || {};
+    var N = isNbd ? NBD_IDENTITY : {};
+    var type = _str(b.entityType, 20).toLowerCase();
+    return {
+      isNbd: !!isNbd,
+      entity: _str(b.entityName) || N.entity || _str(b.legalName),
+      entityType: Object.prototype.hasOwnProperty.call(ENTITY_TYPES, type) ? type : (N.entityType || ''),
+      formationState: _formedIn(b.formationState) || N.formationState || '',
+      signer: _str(b.signerName) || N.signer || '',
+      signerTitle: _str(b.signerTitle, 60) || N.signerTitle || '',
+      dbas: dbaListOf(b),
+      dbaPrint: b.dbaPrint === true,
+      dbaOn: Array.isArray(b.dbaOn) ? DBA_KINDS.filter(function (k) { return b.dbaOn.indexOf(k) !== -1; }) : DBA_KINDS.slice()
+    };
+  }
+  /** The d/b/a this paper prints, or '' (switch off, kind not chosen, or no d/b/a for this state). */
+  function dbaFor(id, opts) {
+    var o = opts || {};
+    if (!id || id.dbaPrint !== true) return '';
+    var kind = DBA_KINDS.indexOf(o.kind) !== -1 ? o.kind : 'contract';
+    if (id.dbaOn.indexOf(kind) === -1) return '';
+    var st = _stateCode(o.state);
+    var hit = id.dbas.filter(function (d) {
+      return d.name !== id.entity && (d.states.indexOf('ALL') !== -1 || (st && st !== 'ALL' && d.states.indexOf(st) !== -1));
+    })[0];
+    return hit ? hit.name : '';
+  }
+  /** The Parties clause name: legal name, then "a Kentucky limited liability company", then the d/b/a if any. */
+  function describeParty(id, dba) {
+    if (!id || !id.entity) return '';
+    var phrase = ENTITY_TYPES[id.entityType] || '';
+    var stName = STATE_NAMES[id.formationState] || '';
+    var kind = phrase && stName ? ', ' + (/^[AEIOU]/.test(stName) ? 'an ' : 'a ') + stName + ' ' + phrase : '';
+    return id.entity + kind + (dba ? ', doing business as ' + dba : '');
+  }
+  /**
+   * The company signer line on signed paper: signer, title, legal name (NBD: Jonathan Deal, Managing Member, the LLC). Blank if the
+   * signer, title or legal name is not set (the caller keeps "Authorized <seal> Representative").
+   */
+  function signerLineFor(brand, isNbd) {
+    var id = identityFor(brand, isNbd);
+    return id.signer && id.signerTitle && id.entity ? id.signer + ', ' + id.signerTitle + ', ' + id.entity : '';
+  }
+  /**
+   * The party block: names and the signature line, from the brand (no NBD names for another tenant).
+   * opts.state is the job state, opts.kind one of DBA_KINDS (default contract): together they decide the d/b/a.
+   */
+  function partyFor(brand, isNbd, opts) {
+    var id = identityFor(brand, isNbd);
+    var dba = dbaFor(id, opts);
+    var nameLine = dba ? id.entity + ' d/b/a ' + dba : id.entity;
+    var by = 'By: ' + (id.signer ? id.signer : '______________') + (id.signerTitle ? ', ' + id.signerTitle : '');
+    return { isNbd: !!isNbd, entity: id.entity, dba: dba, signer: id.signer, signerTitle: id.signerTitle, nameLine: nameLine,
+      description: describeParty(id, dba), byLine: by, signerLabel: nameLine + ' - ' + by };
   }
 
   /**
@@ -302,7 +391,7 @@
     if (partyClause) {
       var wantNbd = party ? !!party.isNbd : true;
       var pp = partyClause.parts.filter(function (p) { return p.only === (wantNbd ? 'nbd' : 'tenant'); })[0];
-      partyItem = { id: 'PARTY-1', ref: 'PARTY-1_V1', byRef: false, paragraphs: [_fill(pp.text, terms, o.facts, party)] };
+      partyItem = { id: 'PARTY-1', ref: 'PARTY-1_V' + partyClause.version, byRef: false, paragraphs: [_fill(pp.text, terms, o.facts, party)] };
       refs.push(partyItem.ref);
     }
     SECTIONS.forEach(function (sec) {
@@ -375,6 +464,14 @@
     paymentTermsFor: paymentTermsFor,
     variantOf: variantOf,
     partyFor: partyFor,
+    identityFor: identityFor,
+    dbaListOf: dbaListOf,
+    dbaFor: dbaFor,
+    describeParty: describeParty,
+    signerLineFor: signerLineFor,
+    DBA_KINDS: DBA_KINDS.slice(),
+    ENTITY_TYPES: Object.keys(ENTITY_TYPES),
+    STATE_NAMES: STATE_NAMES,
     renderV1: renderV1,
     missingConfig: missingConfig,
     describeV1: describeV1,

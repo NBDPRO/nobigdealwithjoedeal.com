@@ -330,6 +330,8 @@
   // The company's signer line. NBD names its signer (NBDDocGen.NBD_REP_SIGNER,
   // Joe 2026-12-19); every other tenant keeps "Authorized <SEAL> Representative".
   function repSigner() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');   // J-053: the company's own signer, from Settings
+    if (own) return own;
     let nbd = true;
     try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
     return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : 'Authorized ' + SEAL + ' Representative';
