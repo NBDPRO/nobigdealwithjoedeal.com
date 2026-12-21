@@ -310,6 +310,9 @@ SHIPPED_CEILING.localBytes += 256;
 // rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
 // (+653 B, 440 B over). Own line.
 SHIPPED_CEILING.localBytes += 653;
+// +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
+// Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
+SHIPPED_CEILING.localBytes += 1447;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
