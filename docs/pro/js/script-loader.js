@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=55',
-      'js/document-generator-templates.js?v=36',
-      'js/document-generator-library.js?v=24', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator.js?v=58',
+      'js/document-generator-templates.js?v=38',
+      'js/document-generator-library.js?v=26', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=35',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
