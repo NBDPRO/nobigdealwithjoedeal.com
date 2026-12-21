@@ -336,6 +336,13 @@
     try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
     return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : 'Authorized ' + SEAL + ' Representative';
   }
+  // The contractor line on a change order, scope of work and supplement request (Joe 2026-12-21, J-053: "Yes, match
+  // contracts"): the company's own signer from Settings, as the contract signs ("Contractor — Jonathan Deal, Managing
+  // Member, No Big Deal Solutions LLC"). A company that has not set its signer keeps "Contractor — <company>".
+  function contractorLine() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');
+    return 'Contractor — ' + (own ? esc(own) : C.name);
+  }
   function sigBlock(labels, data) {
     const signers = data && Array.isArray(data.signers) ? data.signers.filter(Boolean) : [];
     if (signers.length && typeof DG.renderSignatureBlock === 'function') {
@@ -860,8 +867,8 @@
         // DRAFTER WORDING: attorney to confirm. Neutral: the homeowner has read the request and lets the contractor pass a copy on.
         // No claim-handling language and no statement about what the insurer will do.
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
-          + sigBlock(['Homeowner authorization', 'Contractor — ' + C.name], d)
-        : sigBlock(['Contractor — '+C.name])}
+          + sigBlock(['Homeowner authorization', contractorLine()], d)
+        : sigBlock([contractorLine()])}
       ${footer('Supplement Request — Claim #' + d.claimNumber)}
     `);
   };
@@ -949,7 +956,7 @@
         <p style="font-size:14px;color:#666;">${esc(d.exclusions)}</p>
       </div>
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Scope of Work')}
     `);
@@ -1208,7 +1215,7 @@
         original contract remain in full force and effect.</p>
       </div>
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Change Order #'+d.changeOrderNumber)}
     `);

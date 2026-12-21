@@ -109,6 +109,17 @@ section('D. signed paper through the real generator');
   ok('a company that set its signer: "Sam Oak, Owner, Oaks Roofing LLC" on the completion certificate', coSet.indexOf('Sam Oak, Owner, Oaks Roofing LLC') !== -1 && coSet.indexOf('Authorized OAKS Representative') === -1);
   const ctSet = H.render(set, 'renderContract', v, {});
   ok('...and "Contractor - Sam Oak, Owner, Oaks Roofing LLC" on the contract', ctSet.indexOf('Contractor - Sam Oak, Owner, Oaks Roofing LLC') !== -1, (ctSet.match(/Contractor - [^<]{0,60}/) || [''])[0]);
+  // Joe 2026-12-21 ("Yes, match contracts"): change orders, scopes of work and supplement requests sign the same way.
+  const NBD_LINE = 'Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC';
+  ['renderChangeOrder', 'renderScopeOfWork', 'renderSupplementRequest'].forEach((m) => {
+    const hN = H.render(nbd, m, v, {}), hU = H.render(unset, m, v, {}), hS = H.render(set, m, v, {});
+    ok(m + ': NBD signs "' + NBD_LINE + '", not the brand', hN.indexOf(NBD_LINE) !== -1 && hN.indexOf('Contractor — No Big Deal Home Solutions') === -1);
+    ok(m + ': a company with no signer set keeps "Contractor — <company>"', /Contractor — Oaks Roofing</.test(hU) && !/Jonathan Deal/.test(hU), (hU.match(/Contractor — [^<]{0,60}/) || [''])[0]);
+    ok(m + ': a company with its signer set signs "Contractor — Sam Oak, Owner, Oaks Roofing LLC"', hS.indexOf('Contractor — Sam Oak, Owner, Oaks Roofing LLC') !== -1);
+  });
+  const odd = H.docs({ brand: Object.assign({}, base, { entityName: 'A<b>&C LLC', signerName: 'Sam', signerTitle: 'Owner' }) });
+  const hOdd = H.render(odd, 'renderChangeOrder', v, {});
+  ok('the signer line from Settings is escaped on the paper', hOdd.indexOf('Contractor — Sam, Owner, A&lt;b&gt;&amp;C LLC') !== -1 && hOdd.indexOf('A<b>') === -1);
   ok('the generator answers the same signer line clause-set.js does', set.win.NBDDocGen._companySignerLine() === 'Sam Oak, Owner, Oaks Roofing LLC' && nbd.win.NBDDocGen._companySignerLine() === CS.signerLineFor({}, true));
 }
 

@@ -30,10 +30,13 @@ A d/b/a prints only when **all** hold: `dbaPrint === true`, the paper's kind is 
 
 `NBDDocGen._companySignerLine()` reads `signerLineFor`. NBD's is `NBD_REP_SIGNER` to the byte. Another company that set its signer, title and legal name prints "Sam Oak, Owner, Oaks Roofing LLC" where it printed "Authorized OAKS Representative" (rep line, contract execution line, library and template signer lines). A company that set none keeps the old line.
 
+## Change orders, scopes of work, supplement requests (Joe 2026-12-21: "Yes, match contracts")
+
+Their contractor line was "Contractor — No Big Deal Home Solutions" (the brand). It is now "Contractor — " plus the company signer line, so NBD's reads "Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC". A company that has not set its signer keeps "Contractor — <company>". The supplement request golden (`tests/fixtures/paper-cert-signers-golden.json`) was regenerated on purpose; that line is its only change.
+
 ## Not changed (decisions for Joe)
 
 - Flag `docClauseSetV1` stays off; with it off, contracts never printed the d/b/a and still don't.
-- The change order and two other templates label the contractor line "Contractor — No Big Deal Home Solutions" (the brand). Left as is.
 - Invoices print the brand on the letterhead and no legal party line; no d/b/a line was added there.
 - The website footer d/b/a sentence is the Templates thread's removal PR, not this one.
 - No Firestore rule change: the fields are tenant config on `companyProfile/{companyId}`, which rules already scope to the owner and company admins.
