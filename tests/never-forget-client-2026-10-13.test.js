@@ -173,8 +173,14 @@ const joP = [{ who: 'jo', text: 'call back with the number' }];
   {
     const leadF = { id: 'L7', firstName: 'Flow', lastName: 'Cust', phone: '(513) 555-0707' };
     const rowsF = [call('cube_FLOW01', { leadId: 'L7', phoneDigits: '5135550707', bucket: 'customer', urgent: true, summary: 'flow call' })];
+    // Pin the clock to 10 AM today: a promise saved after end of day (5 PM) rolls to
+    // tomorrow (J-043 due times), which is not a Today row. The flow under test is
+    // the same-day save, so the test must not depend on the hour CI runs at.
+    const T10 = (() => { const d = new Date(NOW); d.setHours(10, 0, 0, 0); return d.getTime(); })();
+    class MorningDate extends Date { constructor(...a) { super(...(a.length ? a : [T10])); } static now() { return T10; } }
     const haF = { lastRows: rowsF, lastCounts: {}, groupNeeds: HA.groupNeeds, callerKey: HA.callerKey, hiddenPeople: HA.hiddenPeople, render() {} };
     const env = sandbox({
+      Date: MorningDate,
       _user: { uid: 'u1' }, _userClaims: {}, _leads: [leadF], _leadsLoaded: true, _taskCache: {}, showToast() {},
       NBDTasks: { loaded: () => true }, NBDTodayPlan: TP, NBDHomeAttention: haF,
       _functions: {}, _httpsCallable: () => async () => ({ data: { ok: true, on: 'task', taskId: 'promise-cube_FLOW01', dueDate: TODAY } }),
