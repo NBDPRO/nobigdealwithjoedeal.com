@@ -47,6 +47,10 @@ const CEILING = {
   templateScripts: 9,           // 2026-10-12: scripts inside <template> (hydrate with their view); also pinned by name below
   templateBytes: 136 * 1024,    // measured 130 KB LF
 };
+// +3 KB, deliberate (2026-12-19, Joe's locked template pricing): the Settings "Template Job Pricing" panel
+// (small-roof minimum, company line-item rates, crew day rates) is markup in dashboard.html, no script. Main sat
+// at 532478 of 532480 B; this PR measures ~535100, so the ceiling keeps ~0.4 KB of slack.
+CEILING.htmlBytes += 3 * 1024;
 // The <template>-contained script set, pinned by name: adding to it is a conscious change (edit here).
 const KNOWN_TEMPLATE_SCRIPTS = [
   'js/dashboard-accessory-panel-init.js', 'js/dashboard-billing-tab.js', 'js/dashboard-connect-tab.js',
@@ -298,6 +302,14 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +1 KB shipped local more, deliberate (2026-12-20, Joe: "Raise the limit"): after #3503, #3507, #3508, #3509, #3510, #3514
 // and #3540 landed, the calendar fix (#3506, +948 B) measured 2,679,371 B, 587 B over the raise above. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
+// 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
+SHIPPED_CEILING.localBytes += 256;
+// +653 B shipped local, deliberate (2026-12-21, Joe: "Yes" to raising it by exactly what #3543 adds): template job pricing
+// (#3543) adds the Template Job Pricing settings hooks in boot-loaded dashboard-bootstrap.module.js and the roof-package
+// rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
+// (+653 B, 440 B over). Own line.
+SHIPPED_CEILING.localBytes += 653;
 // +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
 // dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
 // banner's grace (about 2.2 KB readable, less shipped). Own line.
@@ -413,6 +425,9 @@ function measure(html, root) {
   out.tplDepthAtEof = tplDepth;
   return out;
 }
+// +1 KB dashboard.html, deliberate (2026-12-20, Joe: "Add both" on #3562): the lead modal's Warranty applies
+// checkbox and a Repair option in the three job-type selects (about 0.5 KB; main sat 15 B under 520 KB). Own line.
+CEILING.htmlBytes += 1 * 1024;
 console.log('\nDASHBOARD BOOT BUDGET');
 const m = measure(fs.readFileSync(path.join(PRO, 'dashboard.html'), 'utf8'), PRO);
 const kb = (n) => Math.round(n / 1024) + ' KB';
@@ -504,6 +519,9 @@ const CUSTOMER_CEILING = { localScripts: 128, blockingScripts: 1, htmlBytes: 197
 // discard guard, the attic gate button) and #3555 (draft estimate share guard) all grow boot-loaded customer page
 // files; one raise for the three, landing with the first to merge. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
+// +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
+// measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

@@ -34,6 +34,7 @@
     { value: 'finance', label: 'Finance' },
     { value: 'warranty', label: 'Warranty' },
     { value: 'service', label: 'Service' },
+    { value: 'repair', label: 'Repair' },
   ];
 
   // How each gate field is asked for. Anything not listed is a text box.

@@ -2670,7 +2670,7 @@ const DOC_PREREQUISITES = {
   lien_waiver:          { needs: ['address'], label: 'Lien Waiver', msg: 'Add the property address first.' },
   right_to_cancel:      { needs: ['address'], label: 'Right to Cancel', msg: 'Add the property address first.' },
   material_selection:   { needs: ['address'], label: 'Material & Color Selection', msg: 'Add the property address first.' },
-  proposal_options:     { needs: ['estimate'], label: 'Good-Better-Best Options', msg: 'Build an estimate first — its package prices fill the page.' },
+  proposal_options:     { needs: ['estimate'], label: 'Roof System Options', msg: 'Build an estimate first — its package prices fill the page.' },
   insurance_next_steps: { needs: ['address'], label: 'Insurance Next Steps', msg: 'Add the property address first.' },
   // Phase 5 (flag docClauseSetV1): only reachable while the flag is on.
   property_condition:   { needs: ['address'], label: 'Property Condition & Access', msg: 'Add the property address first.' },
@@ -2949,7 +2949,7 @@ window._DOC_TEMPLATE_CATALOG = [
   { type:'lien_waiver',               icon:'🔐', name:'Lien Waiver',              desc:'Conditional / unconditional, progress / final (OH & KY)', cats:['closeout','claim'], kw:'lien waiver release mortgage check endorse conditional unconditional progress final', draft:true },
   { type:'right_to_cancel',           icon:'⏱️', name:'Right to Cancel',          desc:'3-business-day cancellation notice + forms', cats:['sales'],          kw:'cancel cancellation rescind 3 day three day notice home solicitation ftc cooling off', draft:true },
   { type:'material_selection',        icon:'🎨', name:'Material & Color Selection', desc:'Shingle, drip edge, vents, gutters — homeowner sign-off', cats:['sales','install'], kw:'color colour shingle drip edge vent gutter selection materials sign off' },
-  { type:'proposal_options',          icon:'⚖️', name:'Good-Better-Best Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
+  { type:'proposal_options',          icon:'⚖️', name:'Roof System Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
   { type:'insurance_next_steps',      icon:'📬', name:'Insurance Next Steps',     desc:'Homeowner letter: who does what on an insurance job', cats:['claim','inspection'], kw:'insurance claim letter next steps scope adjuster homeowner kentucky' },
   { type:'before_after_report',       icon:'📷', name:'Before & After Report',    desc:'Visual transformation with photos',         cats:['closeout','sales'],  kw:'before after photos comparison transformation review' },
   { type:'financing_options',         icon:'💳', name:'Financing Options',        desc:'Payment plan options for customer',         cats:['sales'],             kw:'finance financing loan payment plan monthly' },

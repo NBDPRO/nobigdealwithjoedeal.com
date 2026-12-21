@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "warranty-cert-gate-2026-12-20.test.js",
     "checkout-owner-admin-only-2026-12-16.test.js",
     "ready-to-build-2026-12-17.test.js",
     "claim-timing-2026-12-17.test.js",
@@ -448,6 +449,7 @@
     "inbound-sms-route.test.js",
     "instantroofer-field-wiring.test.js",
     "instantroofer-measurement.test.js",
+    "measure-plan-gate-2026-12-20.test.js",
     "public-measure.test.js",
     "solar-measure.test.js",
     "instantroofer-v3-estimate-e2e-2026-12-12.test.js",
@@ -506,6 +508,7 @@
     "goto-single-route-2026-11-26.test.js",
     "scheduling-logic.test.js",
     "secret-stub-guard.test.js",
+    "template-pricing-crew-load-2026-12-21.test.js",
     "seo-surface.test.js",
     "schema-entity-address-2026-10-06.test.js",
     "tamko-page-rename.test.js",
@@ -1043,6 +1046,7 @@
     "clause-set-v1-2026-11-18.test.js",
     "esign-pdf-seller-name-2026-11-18.test.js",
     "clause-set-v1-review-2026-11-18.test.js",
+    "clause-set-flag-off-2026-12-20.test.js",
     "contract-v1-preview-findings-2026-11-18.test.js",
     "invoice-late-line-v1-2026-11-18.test.js",
     "card-fee-v1-2026-11-18.test.js",
@@ -1150,6 +1154,7 @@
     "blog-dates-not-backdated-2026-11-04.test.js",
     "date-gated-checks-2026-11-09.test.js",
     "sitemap-future-posts-2026-11-28.test.js",
+    "queued-posts-noindex-2026-12-21.test.js",
     "llms-blog-region-2026-11-09.test.js",
     "seo-hub-vs-town-2026-10-06.test.js",
     "seo-gsc-titles-2026-10-07.test.js",
@@ -1315,6 +1320,7 @@
     "pipeline-rich-cards-2026-10-11.test.js",
     "r4-silent-jobs-2026-10-06.test.js",
     "invoice-due-7-days-2026-10-05.test.js",
+    "grok-qa-crm-p2-2026-12-20.test.js",
     "grok-qa-crm-p1-2026-12-20.test.js",
     "invoice-save-new-button-2026-12-20.test.js",
     "grok-qa-mobile-2026-12-20.test.js",
@@ -1463,7 +1469,9 @@
     "repeat-request-attach-alias-2026-12-16.test.js",
     "real-phone-flows-2026-12-17.test.js",
     "profit-roi-scoreboard-2026-12-16.test.js",
-    "caption-hint-cost-per-sold-2026-12-17.test.js"
+    "caption-hint-cost-per-sold-2026-12-17.test.js",
+    "nbd-doc-templates-2026-12-19.test.js",
+    "jt-roof-pricing-2026-12-19.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
