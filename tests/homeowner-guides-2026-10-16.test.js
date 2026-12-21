@@ -63,7 +63,7 @@ const REQUIRED = {
     'Date: ____',
   ],
   'compare-roofing-quotes-checklist': [
-    '| Written labor warranty | 5 years | 10 years | 20 years |',
+    '| Written labor warranty | In your estimate | In your estimate | In your estimate |', // 2026-12-21 Joe: no warranty lengths in marketing
     '| Transfers when you sell | No | Once, within 30 days of the sale | Fully |',
     "It doesn't cover workmanship; that's what the written labor warranty is for.",
     'UL 2218 Class 4',
@@ -101,10 +101,10 @@ const REQUIRED = {
   ],
   'siding-gutter-buyers-guide': [
     "We're a James Hardie Alliance member",
-    '| Siding replacement | 5 years | 10 years | 20 years |',
-    '| Gutter system | 5 years |',
-    '| Gutter guards only | 2 years |',
-    "| Repairs | 1 year, when it's written on your invoice |",
+    '| Siding replacement | In your estimate | In your estimate | In your estimate |', // 2026-12-21 Joe: no warranty lengths in marketing
+    '| Gutter system | Yes, in your estimate |',
+    '| Gutter guards only | Yes, in your estimate |',
+    "| Repairs | When it's written on your invoice |",
     'Are you fully insured?',
     'A promise, not a warranty term',
     'Your written estimate is the real number for your house.',
