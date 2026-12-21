@@ -163,6 +163,9 @@ function pickInvoice(invoices, ref) {
   const r = ref || {};
   const linked = live.find((i) => (r.stripeInvoiceId && i.stripeInvoiceId === r.stripeInvoiceId)
     || (r.chargeId && Array.isArray(i.stripeCreditKeys) && i.stripeCreditKeys.includes(r.chargeId)));
+  // A void / cancelled invoice takes no money (J-052): the payment goes to
+  // review instead of writing 'paid' over the void.
+  if (linked && /^(void|cancelled)$/i.test(String(linked.status || ''))) return { invoiceId: null, why: 'linked_invoice_closed', closedInvoiceId: linked.id };
   if (linked) return { invoiceId: linked.id, why: 'linked' };
   const open = live.filter((i) => cents(i.balanceDue) > 0 && i.status !== 'void');
   const exact = open.filter((i) => cents(i.balanceDue) === r.amountCents);
