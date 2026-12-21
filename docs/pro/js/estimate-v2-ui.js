@@ -442,6 +442,17 @@
     });
   }
 
+  // Tier buttons show the builder name and, under it, the name the homeowner
+  // reads (Joe, 2026-12-21, J-006 SWP-016: "Good · Standard"). The second
+  // name is the company's own customer label, so it is HTML-escaped; it is
+  // left off when it matches the builder name (Economy, Beyond).
+  function _v2TierButtonLabel(key, name) {
+    const cust = String(_v2TierLabel(key) || '');
+    if (!cust || cust.toLowerCase() === String(name).toLowerCase()) return name;
+    const esc = cust.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return name + '<span class="v2-tier-cust"><span class="v2-tier-sr"> · </span>' + esc + '</span>';
+  }
+
   function ensureModal() {
     if (document.getElementById('estV2Modal')) return;
 
@@ -795,6 +806,8 @@
       /* Five tiers in one row (2026-10-02): tighter padding + tracking so
          "ECONOMY" fits a 320px phone; 44px tall for a thumb. */
       #v2tierTabs button { padding:10px 2px; letter-spacing:.03em; min-height:44px; min-width:0; }
+      #v2tierTabs .v2-tier-cust { display:block; font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; opacity:.8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      #v2tierTabs .v2-tier-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
       .v2-cat-tabs {
         display:flex; gap:4px; margin-bottom:10px; flex-wrap:wrap;
       }
@@ -1154,11 +1167,11 @@
                tiers from inside the modal at all. -->
           <div class="v2-section">Tier</div>
           <div class="v2-tabs" id="v2tierTabs">
-            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">Economy</button>
-            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">Good</button>
-            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">Better</button>
-            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">Best</button>
-            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">Beyond</button>
+            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">${_v2TierButtonLabel('economy', 'Economy')}</button>
+            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">${_v2TierButtonLabel('good', 'Good')}</button>
+            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">${_v2TierButtonLabel('better', 'Better')}</button>
+            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">${_v2TierButtonLabel('best', 'Best')}</button>
+            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">${_v2TierButtonLabel('beyond', 'Beyond')}</button>
           </div>
 
           <!-- Wave 142: County / jurisdiction selector. Drives permit
