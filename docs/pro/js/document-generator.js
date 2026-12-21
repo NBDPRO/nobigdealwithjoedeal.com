@@ -17,6 +17,12 @@ window.NBDDocGen = {
   // SECTION 1: CONSTANTS & CONFIGURATION
   // ============================================================================
 
+  // NBD's company signer on every document it signs (contracts, liens, work
+  // authorizations, change orders, payment agreements, notices). Joe 2026-12-19:
+  // the LLC signs through its Managing Member, never "Owner". Other tenants keep
+  // "Authorized <seal> Representative".
+  NBD_REP_SIGNER: 'Jonathan Deal, Managing Member, No Big Deal Solutions LLC',
+
   /**
    * Company branding and contact information
    */
@@ -666,25 +672,26 @@ window.NBDDocGen = {
   },
 
   /**
-   * Tenant-aware "Authorized <X> Representative" signer label. NBD →
-   * 'Authorized NBD Representative' (byte-identical). A non-NBD tenant → their
-   * seal, falling back to legalName when the seal is unset ('' guarded).
+   * Tenant-aware company signer label. NBD → its named signer,
+   * NBD_REP_SIGNER (Joe 2026-12-19: Jonathan Deal signs as Managing Member of
+   * the LLC, never "Owner"). A non-NBD tenant → "Authorized <seal>
+   * Representative", falling back to legalName when the seal is unset ('' guarded).
    */
   _repSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Authorized NBD Representative';
+    if (g.isNbd) return this.NBD_REP_SIGNER;
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     return 'Authorized ' + who + ' Representative';
   },
 
   /**
    * Tenant-aware "Contractor - <X>" signer label for the contract execution
-   * block. NBD → 'Contractor - NBD Home Solutions' (byte-identical). A non-NBD
+   * block. NBD → 'Contractor - ' + NBD_REP_SIGNER (Joe 2026-12-19). A non-NBD
    * tenant → their legalName.
    */
   _contractorSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Contractor - NBD Home Solutions';
+    if (g.isNbd) return 'Contractor - ' + this.NBD_REP_SIGNER;
     return 'Contractor - ' + ((g.brand && g.brand.legalName) || '');
   },
 
@@ -701,7 +708,12 @@ window.NBDDocGen = {
   _deBrandSignerLabel(label) {
     const s = String(label == null ? '' : label);
     const g = this._nbdGate();
-    if (g.isNbd) return s;
+    // NBD keeps every label but its own rep line, which names the signer.
+    if (g.isNbd) {
+      if (s === 'Authorized NBD Representative') return this.NBD_REP_SIGNER;
+      if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
+      return s;
+    }
     if (s === 'Authorized NBD Representative') return this._repSignerLabel();
     if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
     // Inspection-doc signer labels that embed the literal 'NBD' as the company
@@ -1224,6 +1236,15 @@ window.NBDDocGen = {
           if (typeof showToast === 'function') {
             if (attemptedPersist && !attachedToLead) {
               showToast('\u26a0 Document generated but NOT saved to the customer \u2014 Print or Download PDF to keep a copy, then try again', 'error');
+            } else if (!attachedToLead) {
+              // No customer was known (Grok QA 2026-12-20): the green "generated"
+              // toast read as saved. Nothing was filed, so say that.
+              showToast('\u26a0 Not saved to a customer: open this document from the customer, or Print or Download PDF to keep a copy', 'error');
+            } else if (type === 'invoice') {
+              // The Invoice document is paper filed under Documents. Billing,
+              // Total Owed and the pay link live on invoice records, made from
+              // the customer's Invoices & Payments panel (+ New invoice).
+              showToast('\u2713 Invoice saved to the customer\u2019s documents. To bill it, use + New invoice in Invoices & Payments', 'success');
             } else {
               showToast('\u2713 Document generated \u2014 use Print or Download PDF to save a copy', 'success');
             }
@@ -2069,7 +2090,7 @@ window.NBDDocGen = {
         }
 
         html, body {
-          font-family: 'Georgia', serif;
+          font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: #333;
           line-height: 1.6;
           background: white;
@@ -2161,7 +2182,7 @@ window.NBDDocGen = {
           margin: 0.08in 0 0 0;
         }
         .header-tagline {
-          font: italic 400 11px/1.3 Georgia, serif;
+          font: italic 400 11px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: ${this._resolveCompany().colors.accent};
           margin-top: 2px;
         }
@@ -3969,7 +3990,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [
@@ -4059,7 +4080,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   .doc-hdr-contact{font:600 10.5px/1.5 Barlow,sans-serif;text-align:right;color:rgba(255,255,255,.92);letter-spacing:.02em;}
   .doc-hdr-contact > div + div{margin-top:1px;}
   .doc-hdr-co{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin-top:10px;}
-  .doc-hdr-tag{font:italic 400 12px/1.3 Georgia,serif;color:${C.colors.accent};margin-top:2px;}
+  .doc-hdr-tag{font:italic 400 12px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;color:${C.colors.accent};margin-top:2px;}
   .doc-hdr-row{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.18);font:600 10.5px/1.4 Barlow,sans-serif;color:rgba(255,255,255,.86);letter-spacing:.02em;}
 
   .doc-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:2px;font-size:26px;color:${C.colors.secondary};text-align:center;margin:18px 36px 4px 36px;padding-bottom:10px;border-bottom:3px solid ${C.colors.accent};}

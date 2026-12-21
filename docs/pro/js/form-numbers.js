@@ -38,7 +38,7 @@
     lien_waiver: [211, 'Lien Waiver'],
     right_to_cancel: [212, 'Notice of Right to Cancel'],
     material_selection: [213, 'Material and Color Selection'],
-    proposal_options: [214, 'Good-Better-Best Options'],
+    proposal_options: [214, 'Roof System Options'],
     insurance_next_steps: [215, 'Insurance Job: Scope and Next Steps'],
     supplement_request: [216, 'Supplement Request'],
     inspectionHomeowner: [217, 'Roof Condition Report (Homeowner)'],

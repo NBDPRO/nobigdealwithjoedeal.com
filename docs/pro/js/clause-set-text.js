@@ -390,11 +390,16 @@
       ]
     },
     "DISP-4": {
-      "version": 1,
+      "version": 2,
       "title": "Venue",
       "prints": "all",
       "parts": [
         {
+          "only": "nbd_ky",
+          "text": "Any court case will be filed in the state courts of Kenton County, Kentucky (or in small claims court there). A mechanic's lien is still recorded, and a lien case filed, in the county where the property is located."
+        },
+        {
+          "only": "not_nbd_ky",
           "text": "Any court case will be filed in the county where the property is located (or in small claims there)."
         }
       ]
