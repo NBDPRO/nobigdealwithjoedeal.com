@@ -301,9 +301,9 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
 // 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
 SHIPPED_CEILING.localBytes += 256;
-// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3576 SWP-007, neutral Company Profile defaults for
-// other companies in dashboard-bootstrap.module.js, about +0.9 KB minified (uglify estimate; esbuild not installed in the authoring sandbox). Own line.
-SHIPPED_CEILING.localBytes += 1 * 1024;
+// +1395 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3576 SWP-007, neutral Company Profile defaults for other companies in dashboard-bootstrap.module.js.
+// Measured with the pinned esbuild: main 2,679,851 B -> 2,681,246 B (+1,395 B). Own line.
+SHIPPED_CEILING.localBytes += 1395;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
