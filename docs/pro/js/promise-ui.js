@@ -332,7 +332,7 @@
     var el = ensureDom();
     var title = el.querySelector('#prTitle'), who = el.querySelector('#prWho'), body = el.querySelector('#prBody');
     if (S.mode === 'move') { title.textContent = 'Move this promise'; who.textContent = (S.name ? S.name + ' - ' : '') + (S.moveText || ''); }
-    else if (S.mode === 'handle') { title.textContent = 'What did you promise' + (S.name ? ' ' + firstName(S.name) : '') + '?'; who.textContent = S.summary ? String(S.summary).slice(0, 120) : ''; }
+    else if (S.mode === 'handle') { title.textContent = 'What did you promise' + (S.name ? ' ' + firstName(S.name) : '') + '?'; who.textContent = S.summary ? String(S.summary) : ''; }
     else { title.textContent = 'Add a promise' + (S.name ? ' for ' + firstName(S.name) : ''); who.textContent = ''; }
     body.innerHTML = S.mode === 'move' || S.kind ? stepDetail() : stepKind();
   }

@@ -420,6 +420,15 @@
   function actionId(c) { return String((c && c.id) || '').replace(/^text:/, ''); }
   function joPromises(c) { return ((c && c.promises) || []).filter(function (p) { return p && p.who === 'jo'; }); }
   function promiseText(p) { return String((p && (p.text || p.what || p.summary)) || '').trim(); }
+  // A call summary for a Today card: whole words only, with … when cut (Joe,
+  // 2026-12-20: cards cut mid-word like "insu"). The card shows two lines;
+  // tapping it opens the full summary.
+  function clipWords(s, n) {
+    var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    if (t.length <= n) return t;
+    var cut = t.slice(0, n + 1), sp = cut.lastIndexOf(' ');
+    return (sp > n * 0.6 ? cut.slice(0, sp) : t.slice(0, n)).replace(/[\s,;:.\-]+$/, '') + '…';
+  }
 
   /**
    * The whole Today plan.
@@ -524,7 +533,7 @@
         text: open.some(function (c) { return c.channel === 'text' || /^text:/.test(String(c.id || '')); }),
         // A hidden number that came back (home-attention.js resurfacedNumbers).
         resurfaced: g.resurfaced || '',
-        summary: String(latest.summary || '').slice(0, 140),
+        summary: clipWords(latest.summary, 240),
         latestMs: toMs(latest.startedAtMs) || 0,
         // What Jo said he would do (the AI's note), to pre-fill the promise sheet's why.
         said: open.reduce(function (acc, c) { return acc.concat(joPromises(c).map(promiseText).filter(Boolean)); }, []).slice(0, 3),

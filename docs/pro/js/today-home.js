@@ -362,10 +362,10 @@
     });
     var c = p.calls.map(function (r) {
       var why = [r.urgent ? '<b class="tp-hot">urgent</b>' : '', r.missed ? 'missed call' : '', r.text && !r.missed ? 'texts' : '', r.count > 1 ? r.count + ' open' : ''].filter(Boolean).join(' · ');
-      var sub = why + (r.summary ? (why ? ' · ' : '') + esc(r.summary) : '');
-      var kept = '';
+      var sub = why;
+      var kept = '', promised = '';
       if (r.promise) {
-        sub += (sub ? ' · ' : '') + 'Promised: ' + esc(r.promise.text) + (r.promise.missLabel ? ' <span class="tp-miss' + (r.promise.hot ? ' is-hot' : '') + '">' + esc(r.promise.missLabel) + '</span>' : '');
+        promised = 'Promised: ' + esc(r.promise.text) + (r.promise.missLabel ? ' <span class="tp-miss' + (r.promise.hot ? ' is-hot' : '') + '">' + esc(r.promise.missLabel) + '</span>' : '');
         // A promise cannot be dismissed: it is kept, or it gets a new date.
         kept = ro ? '' : pbtn('ckept', r.key, r.promise.callId, '✓ Kept it', 'tp-go') + pbtn('cmove', r.key, r.promise.callId, 'Move');
       }
@@ -377,6 +377,10 @@
       var chip = lab && LG ? LG.chipFor(lab) : null;
       if (r.resurfaced) sub += (sub ? ' · ' : '') + '<b class="tp-hot">' + (r.resurfaced === 'lead' ? 'hidden number matches a customer' : 'hidden number is calling a lot') + '</b>';
       if (chip) sub += (sub ? ' · ' : '') + '<span class="cl-chip cl-chip-' + chip.tone + '" title="' + esc(chip.title) + '">🏷 ' + esc(chip.text) + '</span>';
+      // The summary gets its own two lines (whole words, … when longer); the
+      // full text opens with a tap on the card (today-card-detail.js).
+      if (r.summary) sub += '<span class="tp-sum">' + esc(r.summary) + '</span>';
+      if (promised) sub += '<span class="tp-sum-promise">' + promised + '</span>';
       var canLabel = !ro && r.phone && (((w._userClaims || {}).role || '') !== 'sales_rep');
       var acts = link(tel(r.phone), 'Call') + link(r.phone ? 'sms:+1' + r.phone : '', 'Text') + (canLabel && r.resurfaced ? btn('rehide', r.key, 'Keep hidden') : '') + (canLabel ? btn('label', r.key, '🏷 Label') : '') + (r.promise ? kept : (ro ? '' : btn('handled', r.key, '✓ Handled', 'tp-go') + btn('promised', r.key, 'I promised something')));
       return row(r.key, esc(r.name || fmtPhone(r.phone) || 'Unknown caller'), sub + ucalls(r, ro), acts);
@@ -801,7 +805,7 @@
   // 'todaydetail' bundle (today-card-detail.js paints it and loads the next-step
   // files itself); one card open at a time; tap again to close.
   var openKey = '';
-  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=5'];
+  if (w.ScriptLoader && w.ScriptLoader.bundles) w.ScriptLoader.bundles.todaydetail = ['css/today-card-detail.css?v=1', 'js/today-card-detail.js?v=6'];
   function toggleOpen(k) {
     openKey = openKey === k ? '' : k;
     if (openKey && !w.NBDTodayDetail && w.ScriptLoader) w.ScriptLoader.loadBundle('todaydetail').then(render, render); else render();
@@ -857,7 +861,7 @@
   // blocking script with no byte headroom: dashboard-boot-budget). This
   // deferred file always runs before the Call Center / customer page load it.
   if (w.ScriptLoader && w.ScriptLoader.bundles && !w.ScriptLoader.bundles.promise) {
-    w.ScriptLoader.bundles.promise = ['css/promise.css?v=2', 'js/promise-logic.js?v=2', 'js/promise-ui.js?v=5'];
+    w.ScriptLoader.bundles.promise = ['css/promise.css?v=3', 'js/promise-logic.js?v=2', 'js/promise-ui.js?v=6'];
   }
   var promiseLoad = null;
   function ensurePromise() {
