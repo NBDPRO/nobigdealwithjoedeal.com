@@ -121,9 +121,9 @@ ok('unknown charge amount: all principal', L.refundSplit(0, 3000, 40000).princip
 for (let r = 1; r <= 103000; r += 997) { const s = L.refundSplit(103000, 3000, r); if (s.feeCents > 3000 || s.principalCents < 0 || s.principalCents + s.feeCents !== r) { ok('refund split sane at ' + r, false, s); break; } }
 
 // ---- quote line (shown before Pay)
-ok('credit line names the fee and the total', L.quoteLine({ feeCents: 2981, totalCents: 102981, pct: 3 }) === 'Credit card surcharge (3%): $29.81. Card total: $1,029.81.');
-ok('debit line says no fee', L.quoteLine({ feeCents: 0, totalCents: 100000, funding: 'debit' }) === 'No surcharge on a debit card. Card total: $1,000.00.');
-ok('other no-fee line', L.quoteLine({ feeCents: 0, totalCents: 100000, funding: 'credit' }) === 'No card surcharge on this payment. Card total: $1,000.00.');
+ok('credit line names the fee and the total', L.quoteLine({ feeCents: 2981, totalCents: 102981, pct: 3 }) === 'Credit card fee (3%): $29.81. Card total: $1,029.81.');
+ok('debit line says no fee', L.quoteLine({ feeCents: 0, totalCents: 100000, funding: 'debit' }) === 'No credit card fee on a debit card. Card total: $1,000.00.');
+ok('other no-fee line', L.quoteLine({ feeCents: 0, totalCents: 100000, funding: 'credit' }) === 'No credit card fee on this payment. Card total: $1,000.00.');
 
 // ---- G. the real endpoints (fake Firestore + fake Stripe; tests/helpers/card-pay-harness.js)
 const H = require('./helpers/card-pay-harness');
@@ -158,7 +158,7 @@ const CARDS = { pm_credit12345678: { funding: 'credit' }, pm_debit123456789: { f
   const pi = st.body.paymentIntentId;
   const qc = await h.call('cardPayQuote', { token: TOK, paymentIntentId: pi, paymentMethodId: 'pm_credit12345678' });
   const cap = L.costCapCents(100000, { costPctBps: 290, costFixedCents: 30 });
-  ok('quote, credit card: fee = lower of 3% and the cost setting, as its own line', qc.statusCode === 200 && qc.body.feeCents === Math.min(3000, cap) && qc.body.totalCents === 100000 + qc.body.feeCents && /^Credit card surcharge \(3%\)/.test(qc.body.line), qc.body);
+  ok('quote, credit card: fee = lower of 3% and the cost setting, as its own line', qc.statusCode === 200 && qc.body.feeCents === Math.min(3000, cap) && qc.body.totalCents === 100000 + qc.body.feeCents && /^Credit card fee \(3%\)/.test(qc.body.line), qc.body);
   const last = h.stripe.calls.filter((c) => c[0] === 'update').pop();
   ok('quote: fee sent to Stripe as amount_details.surcharge on the preview API', last[2].amount === qc.body.totalCents && last[2].amount_details.surcharge.amount === qc.body.feeCents && last[3].apiVersion === L.SURCHARGE_API_VERSION);
   const qd = await h.call('cardPayQuote', { token: TOK, paymentIntentId: pi, paymentMethodId: 'pm_debit123456789' });

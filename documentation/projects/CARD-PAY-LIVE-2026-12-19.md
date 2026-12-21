@@ -1,5 +1,7 @@
 # Live credit card surcharge: the card page (2026-12-19, J-034)
 
+> **Update 2026-12-21:** on-screen wording is "credit card fee" (Joe's pick over "surcharge") on the card page, the portal and the fee line; the addendum lead-in no longer prints "doing business as" (Joe: no d/b/a in print until the attorney confirms). Stripe's own receipt may still label the line "surcharge"; that text is Stripe's.
+
 Joe, 2026-12-19: "get live card charging on asap." Builds on [card fee v1](CARD-FEE-V1-2026-11-18.md), whose rules (`computeCardFee`) decide every fee here.
 
 **Switched off.** `CHARGING_LIVE` in `card-fee.js` (both copies) is still `false`. While it is false every new endpoint answers 404 `CARD_PAY_OFF` before reading anything, the portal shows no new button, and nothing about any existing payment changes.
@@ -9,7 +11,7 @@ Joe, 2026-12-19: "get live card charging on asap." Builds on [card fee v1](CARD-
 - **New homeowner page** `docs/pro/card-pay.html` (+ `docs/pro/js/card-pay.js`), opened from the portal's Balance card ("Pay by card"). Cards only, Stripe's Payment Element.
 - **Server** `functions/card-pay.js` (three endpoints, portal-token auth like `portal.js`), rules in `functions/card-pay-logic.js`:
   1. `cardPayStart`: what is due now (`invoice-charge.js chargeDueNow`), a PaymentIntent for it with no fee. The client secret is never sent.
-  2. `cardPayQuote`: the browser makes a PaymentMethod; the server reads its **funding type** (credit / debit / prepaid) from Stripe, attaches it, asks Stripe whether a surcharge is allowed on it (`amount_details.surcharge.status`, `maximum_amount`, API `2026-03-25.preview`), and works out the fee. Only then does the page show the line ("Credit card surcharge (3%): $X. Card total: $Y.") and the Pay button with the exact total.
+  2. `cardPayQuote`: the browser makes a PaymentMethod; the server reads its **funding type** (credit / debit / prepaid) from Stripe, attaches it, asks Stripe whether a surcharge is allowed on it (`amount_details.surcharge.status`, `maximum_amount`, API `2026-03-25.preview`), and works out the fee. Only then does the page show the line ("Credit card fee (3%): $X. Card total: $Y.") and the Pay button with the exact total.
   3. `cardPayConfirm`: the server confirms, only for the card that was quoted and the total the homeowner saw (`confirmRefusal`); 3-D Secure is handled by Stripe.js `handleNextAction`.
 - **Fee** = 0 unless every gate passes: credit card (never debit, prepaid or unknown), not a Kentucky insurance job (unreadable state or source counts as one), a **completed e-sign envelope** of this company carries a `cardFeeTerms` stamp (`functions/card-fee-terms.js`: the contract really printed the credit card fee paragraph, at that percent; the fee then uses the lower of that and today's percent), `paymentTerms.cardFeePct` above 0, Stripe says the card can carry it, and the company's **private cost setting** exists. Then fee = the lower of 3% and the cost of accepting the card (`costCapCents`), never above Stripe's maximum.
 - **Gates before any card is taken**: flag `docCardFeeV1` on, NBD platform account only (no Connect tenant), no Kentucky hold, a signed agreement (`pay-agreement-gate-logic.js`), no bank payment processing, something due now.
@@ -23,7 +25,7 @@ Joe, 2026-12-19: "get live card charging on asap." Builds on [card fee v1](CARD-
 ## Before switching on (Joe)
 
 1. Notice of surcharging to Stripe (the acquirer) and to Visa, at least 30 days before the first surcharge (Visa's rule; Mastercard has its own). Ask Stripe support from the Dashboard how they take the notice for this account.
-2. Attorney: Ohio and Kentucky surcharge rules, the "surcharge" wording on the card page and receipt, and the PAY-7 contract paragraph (packet questions AQ12, AQ13).
+2. Attorney: Ohio and Kentucky surcharge rules, the "credit card fee" wording on the card page and receipt (Joe chose it over "surcharge" on 2026-12-21; Visa's rules use the word "surcharge", so the attorney should confirm it), and the PAY-7 contract paragraph (packet questions AQ12, AQ13).
 3. Lincoln checks the card page and portal wording.
 4. Set `cardFeeConfig/{NBD uid}` and `paymentTerms.cardFeePct` = 3, flip `docCardFeeV1`, then one reviewed commit sets `CHARGING_LIVE = true` in both copies.
 5. Stripe test mode run first (test key in `cardFeeConfig`): a credit test card shows the fee, a debit test card shows none, the invoice is credited the principal.

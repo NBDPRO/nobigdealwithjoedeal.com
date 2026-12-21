@@ -33,7 +33,7 @@ const VERSION = 1;
 const CLAUSE_ID = 'PAY-7';
 // The one new sentence: it names the parties the paragraph calls "NBD" and "you", because an
 // uploaded agreement may define them differently. FOR LINCOLN AND THE ATTORNEY.
-const ADDENDUM_LEAD_IN = 'This page is part of the agreement you are signing with No Big Deal Solutions LLC, doing business as No Big Deal Home Solutions ("NBD").';
+const ADDENDUM_LEAD_IN = 'This page is part of the agreement you are signing with No Big Deal Solutions LLC ("NBD").';
 const ADDENDUM_TITLE = 'Credit card fee';
 const INITIALS_LABEL = 'Homeowner initials';
 

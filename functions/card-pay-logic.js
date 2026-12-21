@@ -177,12 +177,12 @@ function refundSplit(chargeCents, feeCents, refundCents) {
 function quoteLine(q) {
   const money = (c) => '$' + (Math.round(c) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   if (q && q.feeCents > 0) {
-    // "Surcharge" is the word Visa's rules ask for on the screen and the receipt.
-    return 'Credit card surcharge (' + String(Number(Number(q.pct).toFixed(2))) + '%): ' + money(q.feeCents) + '. Card total: ' + money(q.totalCents) + '.';
+    // "Credit card fee" is Joe's pick (2026-12-21), matching the PAY-7 contract paragraph; attorney check pending.
+    return 'Credit card fee (' + String(Number(Number(q.pct).toFixed(2))) + '%): ' + money(q.feeCents) + '. Card total: ' + money(q.totalCents) + '.';
   }
   const f = q && q.funding;
-  if (f === 'debit' || f === 'prepaid') return 'No surcharge on a ' + f + ' card. Card total: ' + money(q.totalCents) + '.';
-  return 'No card surcharge on this payment. Card total: ' + money(q ? q.totalCents : 0) + '.';
+  if (f === 'debit' || f === 'prepaid') return 'No credit card fee on a ' + f + ' card. Card total: ' + money(q.totalCents) + '.';
+  return 'No credit card fee on this payment. Card total: ' + money(q ? q.totalCents : 0) + '.';
 }
 
 module.exports = {

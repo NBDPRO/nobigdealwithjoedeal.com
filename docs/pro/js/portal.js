@@ -1436,7 +1436,7 @@
       // Card page with the credit-card-only fee (functions/card-pay.js): only when the server says so.
       const cardPayLine = view.balance.cardPay === true && TOKEN
         ? '<a class="btn portal-pay-btn" href="/pro/card-pay.html?token=' + encodeURIComponent(TOKEN) + '" data-metric="pay-card">Pay by card →</a>'
-          + '<p class="portal-pay-note" data-pay-card>Credit cards carry a surcharge, shown before you pay. Debit and prepaid cards, check, bank transfer and Zelle have none.</p>'
+          + '<p class="portal-pay-note" data-pay-card>Paying with a credit card adds a credit card fee, shown before you pay. Debit and prepaid cards, check, bank transfer and Zelle have none.</p>'
         : '';
       const zelleLine = view.balance.zelle
         ? '<p class="portal-pay-note" data-zelle>Zelle: ' + esc(view.balance.zelle) + '</p>' : '';
