@@ -1101,8 +1101,10 @@
     const taxCents = Math.round(subtotalCents * taxRate);
     const tax = taxCents / 100;
 
-    let total = (subtotalCents + taxCents) / 100;
-    total = Math.round(total / roundTo) * roundTo;
+    // Round UP to the next step, in cents (Joe, 2026-12-20): nearest-step
+    // rounding quoted $775 on a $780.12 subtotal. An exact multiple stays.
+    const roundToCents = Math.round(roundTo * 100) || 2500;
+    let total = (Math.ceil((subtotalCents + taxCents) / roundToCents) * roundToCents) / 100;
 
     let minJobApplied = false;
     if (total < minJobCharge) {

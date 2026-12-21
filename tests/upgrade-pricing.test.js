@@ -984,28 +984,28 @@ test('a $720 guard on a floored job: the floor gap is NOT billed on top — the 
   const priced = U.price([{ id: 'amerimax_lockin_mesh', qty: 120 }], ctxFor(RESEAL, small, { taxRate: smallPayload.taxRate }));
   eq(priced.upgradeCents, 72000, 'quote');
   const est = U.applyToEstimate(smallPayload, priced, { minJobCharge: small.minJobCharge });
-  const unfloored = Math.round((smallPayload.subtotal + smallPayload.tax) / 25) * 25;
+  const unfloored = Math.ceil((smallPayload.subtotal + smallPayload.tax) / 25) * 25;   // the engine rounds UP (2026-12-20)
   truthy(unfloored < 350, 'fixture: the engine total sits under the floor');
   eq(cents(est.grandTotal), cents(unfloored) + 72000 + priced.taxCents, 'grand total = engine total + quote');
   truthy(cents(est.grandTotal) < 35000 + 72000 + priced.taxCents, 'the floor gap was billed on top');
   eq(est.minJobApplied, false, 'minJobApplied cleared');
 });
 
-test('the floor unwind rounds exactly as the engine does (a total that rounds DOWN to the $25)', () => {
+test('the engine rounds UP to the $25 (2026-12-20), and upgrades add on top of exactly that', () => {
   // Mobilization + two end caps: $333.36 before rounding. (Both start at 0
   // since 2026-12-14, so the counts are given here.)
-  // The engine (estimate-logic-engine.js) rounds that to $325 and floors it
-  // to $350; a Math.ceil unwind would say $350 and bill $25 that the engine
-  // never charged. The fixture above ($321 → $325) cannot tell the two apart.
+  // UPDATED 2026-12-20 (Joe): totals round UP to the next $25. The engine now
+  // quotes $350 (was nearest: $325, then floored to $350), which meets the
+  // $350 floor, so the job is not floored and the upgrade adds on top of $350.
   const r = resolve(RESEAL, { 0: { qty: 1 }, 1: { include: false }, 2: { qty: 2 }, 3: { include: false } });
-  const pay = JT.buildEstimatePayload(r, { name: 'floored, rounds down' });
-  eq(pay.minJobApplied, true, 'fixture floored');
+  const pay = JT.buildEstimatePayload(r, { name: 'rounds up to the floor' });
   const raw = pay.subtotal + pay.tax;
-  eq(Math.round(raw / 25) * 25, 325, 'fixture: engine rounds down to 325');
-  truthy(Math.ceil(raw / 25) * 25 !== 325, 'fixture: ceil would disagree');
+  eq(Math.ceil(raw / 25) * 25, 350, 'fixture: engine rounds up to 350');
+  eq(cents(pay.grandTotal), 35000, 'the saved total is the rounded-up $350');
+  eq(pay.minJobApplied, false, 'meets the floor, so not floored');
   const priced = U.price([{ id: 'amerimax_lockin_mesh', qty: 120 }], ctxFor(RESEAL, r, { taxRate: pay.taxRate }));
   const est = U.applyToEstimate(pay, priced, { minJobCharge: r.minJobCharge });
-  eq(cents(est.grandTotal), 32500 + 72000 + priced.taxCents, 'grand total = the engine\'s own $325 + quote');
+  eq(cents(est.grandTotal), 35000 + 72000 + priced.taxCents, 'grand total = the engine\'s own $350 + quote');
 });
 
 test('applyToEstimate refuses a payload that does not match the quote', () => {

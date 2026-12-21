@@ -16,6 +16,10 @@
  * cost find() sums through the tenant's own cost book.
  *
  * Pins:
+ *   UPDATED 2026-12-20 (Joe, "always round UP to the next $25"): 210 of the values
+ *      below moved by the total alone (the first number), up to the next $25; every
+ *      cost, material, labor and pre-O&P figure is unchanged. Best at default
+ *      measurements: $20,275 -> $20,300; Designer $18,525 -> $18,550.
  *   UPDATED 2026-11-06 (CRM audit OR-F06, MONEY/LOGIC PR #2941, Jo OK 2026-11-09): 198 of the 390
  *      values below, every selection that includes the Best asphalt template,
  *      moved because RFG IWS-HT stopped billing ice & water over the WHOLE deck
@@ -155,41 +159,41 @@ function snapshot(root) {
 // wallLf 0, so only the coil nails move these totals.
 // BASELINE:START
 const BASELINE = {
-  "tpl|nobook|best|default|cash|economy": "20275,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|cash|good": "20275,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|cash|better": "20275,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|cash|best": "20275,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|cash|beyond": "20275,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|insurance|economy": "18950,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|insurance|good": "18950,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|insurance|better": "18950,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|insurance|best": "18950,1387424,855144,532280,1579335",
-  "tpl|nobook|best|default|insurance|beyond": "18950,1387424,855144,532280,1579335",
-  "tpl|nobook|best|big|cash|economy": "32975,2243184,1388459,854725,2568423",
-  "tpl|nobook|best|big|cash|good": "32975,2243184,1388459,854725,2568423",
-  "tpl|nobook|best|big|cash|better": "32975,2243184,1388459,854725,2568423",
-  "tpl|nobook|best|big|cash|best": "32975,2243184,1388459,854725,2568423",
-  "tpl|nobook|best|big|cash|beyond": "32975,2243184,1388459,854725,2568423",
+  "tpl|nobook|best|default|cash|economy": "20300,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|cash|good": "20300,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|cash|better": "20300,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|cash|best": "20300,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|cash|beyond": "20300,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|insurance|economy": "18975,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|insurance|good": "18975,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|insurance|better": "18975,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|insurance|best": "18975,1387424,855144,532280,1579335",
+  "tpl|nobook|best|default|insurance|beyond": "18975,1387424,855144,532280,1579335",
+  "tpl|nobook|best|big|cash|economy": "33000,2243184,1388459,854725,2568423",
+  "tpl|nobook|best|big|cash|good": "33000,2243184,1388459,854725,2568423",
+  "tpl|nobook|best|big|cash|better": "33000,2243184,1388459,854725,2568423",
+  "tpl|nobook|best|big|cash|best": "33000,2243184,1388459,854725,2568423",
+  "tpl|nobook|best|big|cash|beyond": "33000,2243184,1388459,854725,2568423",
   "tpl|nobook|best|big|insurance|economy": "30825,2243184,1388459,854725,2568423",
   "tpl|nobook|best|big|insurance|good": "30825,2243184,1388459,854725,2568423",
   "tpl|nobook|best|big|insurance|better": "30825,2243184,1388459,854725,2568423",
   "tpl|nobook|best|big|insurance|best": "30825,2243184,1388459,854725,2568423",
   "tpl|nobook|best|big|insurance|beyond": "30825,2243184,1388459,854725,2568423",
-  "tpl|nobook|best|small|cash|economy": "11875,823805,492420,331385,925035",
-  "tpl|nobook|best|small|cash|good": "11875,823805,492420,331385,925035",
-  "tpl|nobook|best|small|cash|better": "11875,823805,492420,331385,925035",
-  "tpl|nobook|best|small|cash|best": "11875,823805,492420,331385,925035",
-  "tpl|nobook|best|small|cash|beyond": "11875,823805,492420,331385,925035",
-  "tpl|nobook|best|small|insurance|economy": "11100,823805,492420,331385,925035",
-  "tpl|nobook|best|small|insurance|good": "11100,823805,492420,331385,925035",
-  "tpl|nobook|best|small|insurance|better": "11100,823805,492420,331385,925035",
-  "tpl|nobook|best|small|insurance|best": "11100,823805,492420,331385,925035",
-  "tpl|nobook|best|small|insurance|beyond": "11100,823805,492420,331385,925035",
-  "tpl|nobook|designer|default|cash|economy": "18525,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|default|cash|good": "18525,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|default|cash|better": "18525,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|default|cash|best": "18525,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|default|cash|beyond": "18525,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|best|small|cash|economy": "11900,823805,492420,331385,925035",
+  "tpl|nobook|best|small|cash|good": "11900,823805,492420,331385,925035",
+  "tpl|nobook|best|small|cash|better": "11900,823805,492420,331385,925035",
+  "tpl|nobook|best|small|cash|best": "11900,823805,492420,331385,925035",
+  "tpl|nobook|best|small|cash|beyond": "11900,823805,492420,331385,925035",
+  "tpl|nobook|best|small|insurance|economy": "11125,823805,492420,331385,925035",
+  "tpl|nobook|best|small|insurance|good": "11125,823805,492420,331385,925035",
+  "tpl|nobook|best|small|insurance|better": "11125,823805,492420,331385,925035",
+  "tpl|nobook|best|small|insurance|best": "11125,823805,492420,331385,925035",
+  "tpl|nobook|best|small|insurance|beyond": "11125,823805,492420,331385,925035",
+  "tpl|nobook|designer|default|cash|economy": "18550,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|default|cash|good": "18550,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|default|cash|better": "18550,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|default|cash|best": "18550,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|default|cash|beyond": "18550,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|default|insurance|economy": "17325,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|default|insurance|good": "17325,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|default|insurance|better": "17325,1272800,768100,504700,1442950", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
@@ -200,21 +204,21 @@ const BASELINE = {
   "tpl|nobook|designer|big|cash|better": "30825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|big|cash|best": "30825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|big|cash|beyond": "30825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|big|insurance|economy": "28800,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|big|insurance|good": "28800,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|big|insurance|better": "28800,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|big|insurance|best": "28800,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|big|insurance|beyond": "28800,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|big|insurance|economy": "28825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|big|insurance|good": "28825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|big|insurance|better": "28825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|big|insurance|best": "28825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|big|insurance|beyond": "28825,2102685,1278055,824630,2400324", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|small|cash|economy": "10975,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|small|cash|good": "10975,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|small|cash|better": "10975,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|small|cash|best": "10975,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|designer|small|cash|beyond": "10975,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|small|insurance|economy": "10250,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|small|insurance|good": "10250,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|small|insurance|better": "10250,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|small|insurance|best": "10250,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|designer|small|insurance|beyond": "10250,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|small|insurance|economy": "10275,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|small|insurance|good": "10275,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|small|insurance|better": "10275,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|small|insurance|best": "10275,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|designer|small|insurance|beyond": "10275,764998,446218,318780,854677", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|better|default|cash|economy": "14475,1010260,554160,456100,1126925",
   "tpl|nobook|better|default|cash|good": "14475,1010260,554160,456100,1126925",
   "tpl|nobook|better|default|cash|better": "14475,1010260,554160,456100,1126925",
@@ -225,11 +229,11 @@ const BASELINE = {
   "tpl|nobook|better|default|insurance|better": "13525,1010260,554160,456100,1126925",
   "tpl|nobook|better|default|insurance|best": "13525,1010260,554160,456100,1126925",
   "tpl|nobook|better|default|insurance|beyond": "13525,1010260,554160,456100,1126925",
-  "tpl|nobook|better|big|cash|economy": "23875,1655675,904570,751105,1859942",
-  "tpl|nobook|better|big|cash|good": "23875,1655675,904570,751105,1859942",
-  "tpl|nobook|better|big|cash|better": "23875,1655675,904570,751105,1859942",
-  "tpl|nobook|better|big|cash|best": "23875,1655675,904570,751105,1859942",
-  "tpl|nobook|better|big|cash|beyond": "23875,1655675,904570,751105,1859942",
+  "tpl|nobook|better|big|cash|economy": "23900,1655675,904570,751105,1859942",
+  "tpl|nobook|better|big|cash|good": "23900,1655675,904570,751105,1859942",
+  "tpl|nobook|better|big|cash|better": "23900,1655675,904570,751105,1859942",
+  "tpl|nobook|better|big|cash|best": "23900,1655675,904570,751105,1859942",
+  "tpl|nobook|better|big|cash|beyond": "23900,1655675,904570,751105,1859942",
   "tpl|nobook|better|big|insurance|economy": "22325,1655675,904570,751105,1859942",
   "tpl|nobook|better|big|insurance|good": "22325,1655675,904570,751105,1859942",
   "tpl|nobook|better|big|insurance|better": "22325,1655675,904570,751105,1859942",
@@ -240,16 +244,16 @@ const BASELINE = {
   "tpl|nobook|better|small|cash|better": "8125,577928,304648,273280,632214",
   "tpl|nobook|better|small|cash|best": "8125,577928,304648,273280,632214",
   "tpl|nobook|better|small|cash|beyond": "8125,577928,304648,273280,632214",
-  "tpl|nobook|better|small|insurance|economy": "7575,577928,304648,273280,632214",
-  "tpl|nobook|better|small|insurance|good": "7575,577928,304648,273280,632214",
-  "tpl|nobook|better|small|insurance|better": "7575,577928,304648,273280,632214",
-  "tpl|nobook|better|small|insurance|best": "7575,577928,304648,273280,632214",
-  "tpl|nobook|better|small|insurance|beyond": "7575,577928,304648,273280,632214",
-  "tpl|nobook|bestPlusDesigner|default|cash|economy": "37600,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|default|cash|good": "37600,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|default|cash|better": "37600,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|default|cash|best": "37600,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|default|cash|beyond": "37600,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|better|small|insurance|economy": "7600,577928,304648,273280,632214",
+  "tpl|nobook|better|small|insurance|good": "7600,577928,304648,273280,632214",
+  "tpl|nobook|better|small|insurance|better": "7600,577928,304648,273280,632214",
+  "tpl|nobook|better|small|insurance|best": "7600,577928,304648,273280,632214",
+  "tpl|nobook|better|small|insurance|beyond": "7600,577928,304648,273280,632214",
+  "tpl|nobook|bestPlusDesigner|default|cash|economy": "37625,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|default|cash|good": "37625,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|default|cash|better": "37625,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|default|cash|best": "37625,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|default|cash|beyond": "37625,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|default|insurance|economy": "35150,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|default|insurance|good": "35150,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|default|insurance|better": "35150,2555724,1579244,976480,2928660", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
@@ -260,36 +264,36 @@ const BASELINE = {
   "tpl|nobook|bestPlusDesigner|big|cash|better": "62600,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|big|cash|best": "62600,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|big|cash|beyond": "62600,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|big|insurance|economy": "58500,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|big|insurance|good": "58500,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|big|insurance|better": "58500,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|big|insurance|best": "58500,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|big|insurance|beyond": "58500,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|big|insurance|economy": "58525,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|big|insurance|good": "58525,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|big|insurance|better": "58525,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|big|insurance|best": "58525,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|big|insurance|beyond": "58525,4241369,2622514,1618855,4875122", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|small|cash|economy": "21650,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|small|cash|good": "21650,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|small|cash|better": "21650,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|small|cash|best": "21650,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|bestPlusDesigner|small|cash|beyond": "21650,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|small|insurance|economy": "20225,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|small|insurance|good": "20225,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|small|insurance|better": "20225,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|small|insurance|best": "20225,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|nobook|bestPlusDesigner|small|insurance|beyond": "20225,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|small|insurance|economy": "20250,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|small|insurance|good": "20250,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|small|insurance|better": "20250,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|small|insurance|best": "20250,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|nobook|bestPlusDesigner|small|insurance|beyond": "20250,1484303,894638,589665,1686087", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|nobook|betterPlusBest|default|cash|economy": "33550,2293184,1365304,927880,2612635",
   "tpl|nobook|betterPlusBest|default|cash|good": "33550,2293184,1365304,927880,2612635",
   "tpl|nobook|betterPlusBest|default|cash|better": "33550,2293184,1365304,927880,2612635",
   "tpl|nobook|betterPlusBest|default|cash|best": "33550,2293184,1365304,927880,2612635",
   "tpl|nobook|betterPlusBest|default|cash|beyond": "33550,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|default|insurance|economy": "31350,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|default|insurance|good": "31350,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|default|insurance|better": "31350,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|default|insurance|best": "31350,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|default|insurance|beyond": "31350,2293184,1365304,927880,2612635",
-  "tpl|nobook|betterPlusBest|big|cash|economy": "55650,3794358,2249028,1545330,4334741",
-  "tpl|nobook|betterPlusBest|big|cash|good": "55650,3794358,2249028,1545330,4334741",
-  "tpl|nobook|betterPlusBest|big|cash|better": "55650,3794358,2249028,1545330,4334741",
-  "tpl|nobook|betterPlusBest|big|cash|best": "55650,3794358,2249028,1545330,4334741",
-  "tpl|nobook|betterPlusBest|big|cash|beyond": "55650,3794358,2249028,1545330,4334741",
+  "tpl|nobook|betterPlusBest|default|insurance|economy": "31375,2293184,1365304,927880,2612635",
+  "tpl|nobook|betterPlusBest|default|insurance|good": "31375,2293184,1365304,927880,2612635",
+  "tpl|nobook|betterPlusBest|default|insurance|better": "31375,2293184,1365304,927880,2612635",
+  "tpl|nobook|betterPlusBest|default|insurance|best": "31375,2293184,1365304,927880,2612635",
+  "tpl|nobook|betterPlusBest|default|insurance|beyond": "31375,2293184,1365304,927880,2612635",
+  "tpl|nobook|betterPlusBest|big|cash|economy": "55675,3794358,2249028,1545330,4334741",
+  "tpl|nobook|betterPlusBest|big|cash|good": "55675,3794358,2249028,1545330,4334741",
+  "tpl|nobook|betterPlusBest|big|cash|better": "55675,3794358,2249028,1545330,4334741",
+  "tpl|nobook|betterPlusBest|big|cash|best": "55675,3794358,2249028,1545330,4334741",
+  "tpl|nobook|betterPlusBest|big|cash|beyond": "55675,3794358,2249028,1545330,4334741",
   "tpl|nobook|betterPlusBest|big|insurance|economy": "52025,3794358,2249028,1545330,4334741",
   "tpl|nobook|betterPlusBest|big|insurance|good": "52025,3794358,2249028,1545330,4334741",
   "tpl|nobook|betterPlusBest|big|insurance|better": "52025,3794358,2249028,1545330,4334741",
@@ -305,29 +309,29 @@ const BASELINE = {
   "tpl|nobook|betterPlusBest|small|insurance|better": "17575,1297233,753068,544165,1463625",
   "tpl|nobook|betterPlusBest|small|insurance|best": "17575,1297233,753068,544165,1463625",
   "tpl|nobook|betterPlusBest|small|insurance|beyond": "17575,1297233,753068,544165,1463625",
-  "insert|nobook|best|default": "20275,1387424",
-  "insert|nobook|best|big": "32975,2243184",
-  "insert|nobook|best|small": "11875,823805",
-  "insert|nobook|designer|default": "18525,1272800", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|nobook|best|default": "20300,1387424",
+  "insert|nobook|best|big": "33000,2243184",
+  "insert|nobook|best|small": "11900,823805",
+  "insert|nobook|designer|default": "18550,1272800", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|nobook|designer|big": "30825,2102685", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|nobook|designer|small": "10975,764998", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|nobook|better|default": "14475,1010260",
-  "insert|nobook|better|big": "23875,1655675",
+  "insert|nobook|better|big": "23900,1655675",
   "insert|nobook|better|small": "8125,577928",
-  "insert|nobook|bestPlusDesigner|default": "31200,2113024", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|nobook|bestPlusDesigner|default": "31225,2113024", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|nobook|bestPlusDesigner|big": "52525,3539769", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "insert|nobook|bestPlusDesigner|small": "17975,1228668", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|nobook|bestPlusDesigner|small": "18000,1228668", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|nobook|betterPlusBest|default": "29550,2007584",
-  "insert|nobook|betterPlusBest|big": "49025,3317108",
-  "insert|nobook|betterPlusBest|small": "17075,1171608",
-  "persq|a|cash|economy": "10325",
-  "persq|a|cash|good": "12675",
-  "persq|a|cash|better": "15025",
+  "insert|nobook|betterPlusBest|big": "49050,3317108",
+  "insert|nobook|betterPlusBest|small": "17100,1171608",
+  "persq|a|cash|economy": "10350",
+  "persq|a|cash|good": "12700",
+  "persq|a|cash|better": "15050",
   "persq|a|cash|best": "17400",
   "persq|a|cash|beyond": "19750",
   "lineitem|a|cash|economy": "10875",
   "lineitem|a|cash|good": "10875",
-  "lineitem|a|cash|better": "11700",
+  "lineitem|a|cash|better": "11725",
   "lineitem|a|cash|best": "13675",
   "lineitem|a|cash|beyond": "13675",
   "persq|a|insurance|economy": "9650",
@@ -335,111 +339,111 @@ const BASELINE = {
   "persq|a|insurance|better": "14050",
   "persq|a|insurance|best": "16250",
   "persq|a|insurance|beyond": "18450",
-  "lineitem|a|insurance|economy": "10150",
-  "lineitem|a|insurance|good": "10150",
+  "lineitem|a|insurance|economy": "10175",
+  "lineitem|a|insurance|good": "10175",
   "lineitem|a|insurance|better": "10950",
   "lineitem|a|insurance|best": "12775",
   "lineitem|a|insurance|beyond": "12775",
   "persq|b|cash|economy": "21350",
   "persq|b|cash|good": "26025",
-  "persq|b|cash|better": "30700",
-  "persq|b|cash|best": "35375",
+  "persq|b|cash|better": "30725",
+  "persq|b|cash|best": "35400",
   "persq|b|cash|beyond": "40075",
   "lineitem|b|cash|economy": "19700",
   "lineitem|b|cash|good": "19700",
-  "lineitem|b|cash|better": "21350",
-  "lineitem|b|cash|best": "25250",
-  "lineitem|b|cash|beyond": "25250",
+  "lineitem|b|cash|better": "21375",
+  "lineitem|b|cash|best": "25275",
+  "lineitem|b|cash|beyond": "25275",
   "persq|b|insurance|economy": "19950",
   "persq|b|insurance|good": "24325",
   "persq|b|insurance|better": "28700",
   "persq|b|insurance|best": "33075",
   "persq|b|insurance|beyond": "37450",
-  "lineitem|b|insurance|economy": "18400",
-  "lineitem|b|insurance|good": "18400",
-  "lineitem|b|insurance|better": "19950",
-  "lineitem|b|insurance|best": "23600",
-  "lineitem|b|insurance|beyond": "23600",
-  "persq|c|cash|economy": "7125",
+  "lineitem|b|insurance|economy": "18425",
+  "lineitem|b|insurance|good": "18425",
+  "lineitem|b|insurance|better": "19975",
+  "lineitem|b|insurance|best": "23625",
+  "lineitem|b|insurance|beyond": "23625",
+  "persq|c|cash|economy": "7150",
   "persq|c|cash|good": "8700",
   "persq|c|cash|better": "10250",
-  "persq|c|cash|best": "11800",
-  "persq|c|cash|beyond": "13350",
+  "persq|c|cash|best": "11825",
+  "persq|c|cash|beyond": "13375",
   "lineitem|c|cash|economy": "7850",
   "lineitem|c|cash|good": "7850",
-  "lineitem|c|cash|better": "8400",
+  "lineitem|c|cash|better": "8425",
   "lineitem|c|cash|best": "9700",
   "lineitem|c|cash|beyond": "9700",
   "persq|c|insurance|economy": "6675",
   "persq|c|insurance|good": "8125",
-  "persq|c|insurance|better": "9575",
-  "persq|c|insurance|best": "11025",
+  "persq|c|insurance|better": "9600",
+  "persq|c|insurance|best": "11050",
   "persq|c|insurance|beyond": "12500",
-  "lineitem|c|insurance|economy": "7325",
-  "lineitem|c|insurance|good": "7325",
-  "lineitem|c|insurance|better": "7850",
-  "lineitem|c|insurance|best": "9050",
-  "lineitem|c|insurance|beyond": "9050",
-  "tpl|book|best|default|cash|economy": "20350,1392924,858144,534780,1585585",
-  "tpl|book|best|default|cash|good": "20350,1392924,858144,534780,1585585",
-  "tpl|book|best|default|cash|better": "20350,1392924,858144,534780,1585585",
-  "tpl|book|best|default|cash|best": "20350,1392924,858144,534780,1585585",
-  "tpl|book|best|default|cash|beyond": "20350,1392924,858144,534780,1585585",
-  "tpl|book|best|default|insurance|economy": "19025,1392924,858144,534780,1585585",
-  "tpl|book|best|default|insurance|good": "19025,1392924,858144,534780,1585585",
-  "tpl|book|best|default|insurance|better": "19025,1392924,858144,534780,1585585",
-  "tpl|book|best|default|insurance|best": "19025,1392924,858144,534780,1585585",
-  "tpl|book|best|default|insurance|beyond": "19025,1392924,858144,534780,1585585",
-  "tpl|book|best|big|cash|economy": "33050,2248684,1391459,857225,2574673",
-  "tpl|book|best|big|cash|good": "33050,2248684,1391459,857225,2574673",
-  "tpl|book|best|big|cash|better": "33050,2248684,1391459,857225,2574673",
-  "tpl|book|best|big|cash|best": "33050,2248684,1391459,857225,2574673",
-  "tpl|book|best|big|cash|beyond": "33050,2248684,1391459,857225,2574673",
+  "lineitem|c|insurance|economy": "7350",
+  "lineitem|c|insurance|good": "7350",
+  "lineitem|c|insurance|better": "7875",
+  "lineitem|c|insurance|best": "9075",
+  "lineitem|c|insurance|beyond": "9075",
+  "tpl|book|best|default|cash|economy": "20375,1392924,858144,534780,1585585",
+  "tpl|book|best|default|cash|good": "20375,1392924,858144,534780,1585585",
+  "tpl|book|best|default|cash|better": "20375,1392924,858144,534780,1585585",
+  "tpl|book|best|default|cash|best": "20375,1392924,858144,534780,1585585",
+  "tpl|book|best|default|cash|beyond": "20375,1392924,858144,534780,1585585",
+  "tpl|book|best|default|insurance|economy": "19050,1392924,858144,534780,1585585",
+  "tpl|book|best|default|insurance|good": "19050,1392924,858144,534780,1585585",
+  "tpl|book|best|default|insurance|better": "19050,1392924,858144,534780,1585585",
+  "tpl|book|best|default|insurance|best": "19050,1392924,858144,534780,1585585",
+  "tpl|book|best|default|insurance|beyond": "19050,1392924,858144,534780,1585585",
+  "tpl|book|best|big|cash|economy": "33075,2248684,1391459,857225,2574673",
+  "tpl|book|best|big|cash|good": "33075,2248684,1391459,857225,2574673",
+  "tpl|book|best|big|cash|better": "33075,2248684,1391459,857225,2574673",
+  "tpl|book|best|big|cash|best": "33075,2248684,1391459,857225,2574673",
+  "tpl|book|best|big|cash|beyond": "33075,2248684,1391459,857225,2574673",
   "tpl|book|best|big|insurance|economy": "30900,2248684,1391459,857225,2574673",
   "tpl|book|best|big|insurance|good": "30900,2248684,1391459,857225,2574673",
   "tpl|book|best|big|insurance|better": "30900,2248684,1391459,857225,2574673",
   "tpl|book|best|big|insurance|best": "30900,2248684,1391459,857225,2574673",
   "tpl|book|best|big|insurance|beyond": "30900,2248684,1391459,857225,2574673",
-  "tpl|book|best|small|cash|economy": "11950,829305,495420,333885,931285",
-  "tpl|book|best|small|cash|good": "11950,829305,495420,333885,931285",
-  "tpl|book|best|small|cash|better": "11950,829305,495420,333885,931285",
-  "tpl|book|best|small|cash|best": "11950,829305,495420,333885,931285",
-  "tpl|book|best|small|cash|beyond": "11950,829305,495420,333885,931285",
-  "tpl|book|best|small|insurance|economy": "11175,829305,495420,333885,931285",
-  "tpl|book|best|small|insurance|good": "11175,829305,495420,333885,931285",
-  "tpl|book|best|small|insurance|better": "11175,829305,495420,333885,931285",
-  "tpl|book|best|small|insurance|best": "11175,829305,495420,333885,931285",
-  "tpl|book|best|small|insurance|beyond": "11175,829305,495420,333885,931285",
-  "tpl|book|designer|default|cash|economy": "18600,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|default|cash|good": "18600,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|default|cash|better": "18600,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|default|cash|best": "18600,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|default|cash|beyond": "18600,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|best|small|cash|economy": "11975,829305,495420,333885,931285",
+  "tpl|book|best|small|cash|good": "11975,829305,495420,333885,931285",
+  "tpl|book|best|small|cash|better": "11975,829305,495420,333885,931285",
+  "tpl|book|best|small|cash|best": "11975,829305,495420,333885,931285",
+  "tpl|book|best|small|cash|beyond": "11975,829305,495420,333885,931285",
+  "tpl|book|best|small|insurance|economy": "11200,829305,495420,333885,931285",
+  "tpl|book|best|small|insurance|good": "11200,829305,495420,333885,931285",
+  "tpl|book|best|small|insurance|better": "11200,829305,495420,333885,931285",
+  "tpl|book|best|small|insurance|best": "11200,829305,495420,333885,931285",
+  "tpl|book|best|small|insurance|beyond": "11200,829305,495420,333885,931285",
+  "tpl|book|designer|default|cash|economy": "18625,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|default|cash|good": "18625,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|default|cash|better": "18625,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|default|cash|best": "18625,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|default|cash|beyond": "18625,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|designer|default|insurance|economy": "17400,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|designer|default|insurance|good": "17400,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|designer|default|insurance|better": "17400,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|designer|default|insurance|best": "17400,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|designer|default|insurance|beyond": "17400,1278300,771100,507200,1449200", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|cash|economy": "30900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|cash|good": "30900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|cash|better": "30900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|cash|best": "30900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|cash|beyond": "30900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|insurance|economy": "28875,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|insurance|good": "28875,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|insurance|better": "28875,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|insurance|best": "28875,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|big|insurance|beyond": "28875,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|cash|economy": "11050,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|cash|good": "11050,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|cash|better": "11050,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|cash|best": "11050,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|cash|beyond": "11050,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|insurance|economy": "10325,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|insurance|good": "10325,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|insurance|better": "10325,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|insurance|best": "10325,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|designer|small|insurance|beyond": "10325,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|cash|economy": "30925,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|cash|good": "30925,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|cash|better": "30925,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|cash|best": "30925,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|cash|beyond": "30925,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|insurance|economy": "28900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|insurance|good": "28900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|insurance|better": "28900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|insurance|best": "28900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|big|insurance|beyond": "28900,2108185,1281055,827130,2406574", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|cash|economy": "11075,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|cash|good": "11075,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|cash|better": "11075,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|cash|best": "11075,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|cash|beyond": "11075,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|insurance|economy": "10350,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|insurance|good": "10350,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|insurance|better": "10350,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|insurance|best": "10350,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|designer|small|insurance|beyond": "10350,770498,449218,321280,860927", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|better|default|cash|economy": "14475,1010260,554160,456100,1126925",
   "tpl|book|better|default|cash|good": "14475,1010260,554160,456100,1126925",
   "tpl|book|better|default|cash|better": "14475,1010260,554160,456100,1126925",
@@ -450,11 +454,11 @@ const BASELINE = {
   "tpl|book|better|default|insurance|better": "13525,1010260,554160,456100,1126925",
   "tpl|book|better|default|insurance|best": "13525,1010260,554160,456100,1126925",
   "tpl|book|better|default|insurance|beyond": "13525,1010260,554160,456100,1126925",
-  "tpl|book|better|big|cash|economy": "23875,1655675,904570,751105,1859942",
-  "tpl|book|better|big|cash|good": "23875,1655675,904570,751105,1859942",
-  "tpl|book|better|big|cash|better": "23875,1655675,904570,751105,1859942",
-  "tpl|book|better|big|cash|best": "23875,1655675,904570,751105,1859942",
-  "tpl|book|better|big|cash|beyond": "23875,1655675,904570,751105,1859942",
+  "tpl|book|better|big|cash|economy": "23900,1655675,904570,751105,1859942",
+  "tpl|book|better|big|cash|good": "23900,1655675,904570,751105,1859942",
+  "tpl|book|better|big|cash|better": "23900,1655675,904570,751105,1859942",
+  "tpl|book|better|big|cash|best": "23900,1655675,904570,751105,1859942",
+  "tpl|book|better|big|cash|beyond": "23900,1655675,904570,751105,1859942",
   "tpl|book|better|big|insurance|economy": "22325,1655675,904570,751105,1859942",
   "tpl|book|better|big|insurance|good": "22325,1655675,904570,751105,1859942",
   "tpl|book|better|big|insurance|better": "22325,1655675,904570,751105,1859942",
@@ -465,11 +469,11 @@ const BASELINE = {
   "tpl|book|better|small|cash|better": "8125,577928,304648,273280,632214",
   "tpl|book|better|small|cash|best": "8125,577928,304648,273280,632214",
   "tpl|book|better|small|cash|beyond": "8125,577928,304648,273280,632214",
-  "tpl|book|better|small|insurance|economy": "7575,577928,304648,273280,632214",
-  "tpl|book|better|small|insurance|good": "7575,577928,304648,273280,632214",
-  "tpl|book|better|small|insurance|better": "7575,577928,304648,273280,632214",
-  "tpl|book|better|small|insurance|best": "7575,577928,304648,273280,632214",
-  "tpl|book|better|small|insurance|beyond": "7575,577928,304648,273280,632214",
+  "tpl|book|better|small|insurance|economy": "7600,577928,304648,273280,632214",
+  "tpl|book|better|small|insurance|good": "7600,577928,304648,273280,632214",
+  "tpl|book|better|small|insurance|better": "7600,577928,304648,273280,632214",
+  "tpl|book|better|small|insurance|best": "7600,577928,304648,273280,632214",
+  "tpl|book|better|small|insurance|beyond": "7600,577928,304648,273280,632214",
   "tpl|book|bestPlusDesigner|default|cash|economy": "37775,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|bestPlusDesigner|default|cash|good": "37775,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|bestPlusDesigner|default|cash|better": "37775,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
@@ -480,36 +484,36 @@ const BASELINE = {
   "tpl|book|bestPlusDesigner|default|insurance|better": "35300,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|bestPlusDesigner|default|insurance|best": "35300,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "tpl|book|bestPlusDesigner|default|insurance|beyond": "35300,2566724,1585244,981480,2941160", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|cash|economy": "62750,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|cash|good": "62750,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|cash|better": "62750,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|cash|best": "62750,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|cash|beyond": "62750,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|insurance|economy": "58650,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|insurance|good": "58650,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|insurance|better": "58650,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|insurance|best": "58650,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|big|insurance|beyond": "58650,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|cash|economy": "21800,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|cash|good": "21800,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|cash|better": "21800,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|cash|best": "21800,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|cash|beyond": "21800,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|insurance|economy": "20375,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|insurance|good": "20375,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|insurance|better": "20375,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|insurance|best": "20375,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|bestPlusDesigner|small|insurance|beyond": "20375,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "tpl|book|betterPlusBest|default|cash|economy": "33625,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|cash|good": "33625,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|cash|better": "33625,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|cash|best": "33625,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|cash|beyond": "33625,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|insurance|economy": "31425,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|insurance|good": "31425,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|insurance|better": "31425,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|insurance|best": "31425,2298684,1368304,930380,2618885",
-  "tpl|book|betterPlusBest|default|insurance|beyond": "31425,2298684,1368304,930380,2618885",
+  "tpl|book|bestPlusDesigner|big|cash|economy": "62775,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|cash|good": "62775,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|cash|better": "62775,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|cash|best": "62775,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|cash|beyond": "62775,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|insurance|economy": "58675,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|insurance|good": "58675,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|insurance|better": "58675,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|insurance|best": "58675,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|big|insurance|beyond": "58675,4252369,2628514,1623855,4887622", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|cash|economy": "21825,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|cash|good": "21825,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|cash|better": "21825,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|cash|best": "21825,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|cash|beyond": "21825,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|insurance|economy": "20400,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|insurance|good": "20400,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|insurance|better": "20400,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|insurance|best": "20400,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|bestPlusDesigner|small|insurance|beyond": "20400,1495303,900638,594665,1698587", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "tpl|book|betterPlusBest|default|cash|economy": "33650,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|cash|good": "33650,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|cash|better": "33650,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|cash|best": "33650,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|cash|beyond": "33650,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|insurance|economy": "31450,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|insurance|good": "31450,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|insurance|better": "31450,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|insurance|best": "31450,2298684,1368304,930380,2618885",
+  "tpl|book|betterPlusBest|default|insurance|beyond": "31450,2298684,1368304,930380,2618885",
   "tpl|book|betterPlusBest|big|cash|economy": "55750,3799858,2252028,1547830,4340991",
   "tpl|book|betterPlusBest|big|cash|good": "55750,3799858,2252028,1547830,4340991",
   "tpl|book|betterPlusBest|big|cash|better": "55750,3799858,2252028,1547830,4340991",
@@ -530,20 +534,20 @@ const BASELINE = {
   "tpl|book|betterPlusBest|small|insurance|better": "17650,1302733,756068,546665,1469875",
   "tpl|book|betterPlusBest|small|insurance|best": "17650,1302733,756068,546665,1469875",
   "tpl|book|betterPlusBest|small|insurance|beyond": "17650,1302733,756068,546665,1469875",
-  "insert|book|best|default": "20350,1392924",
-  "insert|book|best|big": "33050,2248684",
-  "insert|book|best|small": "11950,829305",
-  "insert|book|designer|default": "18600,1278300", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "insert|book|designer|big": "30900,2108185", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "insert|book|designer|small": "11050,770498", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|book|best|default": "20375,1392924",
+  "insert|book|best|big": "33075,2248684",
+  "insert|book|best|small": "11975,829305",
+  "insert|book|designer|default": "18625,1278300", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|book|designer|big": "30925,2108185", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
+  "insert|book|designer|small": "11075,770498", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|book|better|default": "14475,1010260",
-  "insert|book|better|big": "23875,1655675",
+  "insert|book|better|big": "23900,1655675",
   "insert|book|better|small": "8125,577928",
   "insert|book|bestPlusDesigner|default": "31300,2118524", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|book|bestPlusDesigner|big": "52600,3545269", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
   "insert|book|bestPlusDesigner|small": "18075,1234168", // 2026-11-09 Designer nail + step-flashing lines (Jo OK)
-  "insert|book|betterPlusBest|default": "29625,2013084",
-  "insert|book|betterPlusBest|big": "49100,3322608",
+  "insert|book|betterPlusBest|default": "29650,2013084",
+  "insert|book|betterPlusBest|big": "49125,3322608",
   "insert|book|betterPlusBest|small": "17175,1177108"
 };
 // BASELINE:END
@@ -562,8 +566,8 @@ const NOW = snapshot();
 compareTotals(NOW, 'templates × measurements × modes × 5 tiers (± tenant book), insert-into-V2, V2 per-SQ + line-item');
 // 2026-11-09 Designer gained nail + step-flashing lines (Jo OK): $18,375 -> $18,525.
 // 2026-11-09 #2941 (Jo OK): Best's ice & water is an eave band now: $24,125 -> $20,275.
-ok('the two templates that carried the line still total exactly $20,275 / $18,525 at default measurements, every tier',
-  TIERS.every((t) => NOW['tpl|nobook|best|default|cash|' + t].split(',')[0] === '20275' && NOW['tpl|nobook|designer|default|cash|' + t].split(',')[0] === '18525'));
+ok('the two templates that carried the line still total exactly $20,300 / $18,550 at default measurements, every tier',
+  TIERS.every((t) => NOW['tpl|nobook|best|default|cash|' + t].split(',')[0] === '20300' && NOW['tpl|nobook|designer|default|cash|' + t].split(',')[0] === '18550'));
 ok('…and at the big and small roofs too (fixed $/job fold — no drift with size)',
   ['big', 'small'].every((mk) => TIERS.every((t) => NOW['tpl|nobook|best|' + mk + '|cash|' + t] === BASELINE['tpl|nobook|best|' + mk + '|cash|' + t]
     && NOW['tpl|nobook|designer|' + mk + '|cash|' + t] === BASELINE['tpl|nobook|designer|' + mk + '|cash|' + t])));
