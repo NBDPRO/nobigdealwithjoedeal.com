@@ -301,11 +301,11 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +256 B shipped local, deliberate (2026-12-20, Joe: "Raise both"): #3562 Warranty applies + Repair job type measured
 // 2,679,818 B, 10 B over (main 2,679,371 B had 437 B of room). Own line.
 SHIPPED_CEILING.localBytes += 256;
-// +9 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
+// +9.25 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
 // Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
-// export changes). Readable boot bytes grew 15,095 B against main bd4e085; at the deploy's ~0.55 minify ratio that is
-// ~8.3 KB shipped, rounded up to the next KB. Own line.
-SHIPPED_CEILING.localBytes += 9 * 1024;
+// export changes). Measured with the pinned esbuild against main bd4e085: main 2,679,851 B (213 B of room), #3564
+// 2,689,465 B (+9,614 B), 9,401 B over. Own line.
+SHIPPED_CEILING.localBytes += 9 * 1024 + 256;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -517,9 +517,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
 // the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
 CUSTOMER_CEILING.localScripts += 1;
-// +9.5 KB shipped, deliberate (2026-12-21, Joe: "Raise it"): the same J-041 #3564 files on the customer page. Readable
-// boot bytes grew 15,745 B against main bd4e085 (~8.7 KB shipped at ~0.55); main had ~370 B of room. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 9 * 1024 + 512;
+// +7.5 KB shipped, deliberate (2026-12-21, Joe: "Raise it"): the same J-041 #3564 files on the customer page. Measured with
+// the pinned esbuild against main bd4e085: main 1,437,338 B (2,662 B of room), #3564 1,447,674 B (+10,336 B), 7,674 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 7 * 1024 + 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
