@@ -9,9 +9,9 @@ Settings > Company Profile > **Legal name & d/b/a** (built by `docs/pro/js/legal
 | Field | Meaning | NBD default |
 |---|---|---|
 | `entityName` | the legal name that signs | No Big Deal Solutions LLC |
-| `entityType` | `llc`, `corporation`, `partnership`, `sole_proprietor` | `llc` |
-| `formationState` | two-letter state it was formed in | KY |
-| `signerName`, `signerTitle` | who signs, and as what | Jonathan Deal, Managing Member |
+| `entityType` | `llc`, `corporation`, `partnership`, `sole_proprietor` | `llc` (from clause-set.js) |
+| `formationState` | two-letter state it was formed in | KY (from clause-set.js) |
+| `signerName`, `signerTitle` | who signs, and as what | Jonathan Deal (from clause-set.js), Managing Member |
 | `dbas` | up to 5 `{ name, states }`; states are two-letter codes or `ALL` | none (the older `dbaName` shows as a d/b/a with no state) |
 | `dbaPrint` | the switch | absent = **off** |
 | `dbaOn` | papers it prints on: `contract`, `cancelNotice`, `forms` | absent = all three (only matters with the switch on) |

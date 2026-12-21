@@ -5,7 +5,7 @@
  *   A  clause-set.js identityFor / dbaFor / describeParty / partyFor / signerLineFor: the d/b/a prints only with the
  *      switch on, on a ticked paper, in a state the d/b/a lists. Everything else names the legal entity alone.
  *   B  NBD stays as it is: its signer line is NBDDocGen.NBD_REP_SIGNER to the byte; no d/b/a by default.
- *   C  company-profile.js: NBD defaults, and another company never inherits NBD's legal identity.
+ *   C  company-profile.js: NBD's merged brand reads as its identity, and another company never inherits it.
  *   D  Signed paper (the real generator): a company that sets its signer prints "<signer>, <title>, <entity>"
  *      instead of "Authorized <seal> Representative"; one that has not keeps the old line.
  *   E  The Settings panel's pure half: parse, collect (and its refusals), previews.
@@ -87,8 +87,10 @@ section('C. company-profile.js defaults and tenant blanking');
 {
   const env = H.docs({});
   const D = env.win.NBD_COMPANY_PROFILE_DEFAULTS.brand;
-  ok('NBD defaults carry entityType llc, formationState KY, signerName Jonathan Deal', D.entityType === 'llc' && D.formationState === 'KY' && D.signerName === 'Jonathan Deal');
-  ok('NBD defaults set no d/b/a switch or list', !('dbaPrint' in D) && !('dbas' in D) && !('dbaOn' in D));
+  ok('NBD defaults set no d/b/a switch or list (boot bytes: identityFor fills NBD\'s own identity)', !('dbaPrint' in D) && !('dbas' in D) && !('dbaOn' in D));
+  const merged = CS.identityFor(D, true);
+  ok('NBD\'s merged brand reads as the LLC, LLC, Kentucky, Jonathan Deal, Managing Member, no d/b/a printing', merged.entity === NBD_LLC && merged.entityType === 'llc'
+    && merged.formationState === 'KY' && merged.signer === 'Jonathan Deal' && merged.signerTitle === 'Managing Member' && merged.dbaPrint === false, JSON.stringify(merged));
   const src = read('docs/pro/js/company-profile.js');
   const top = (src.match(/const _IDENTITY_TOP\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
   ok('every new identity field is blanked for another company', ['entityType', 'formationState', 'signerName', 'dbas', 'dbaPrint', 'dbaOn'].every((k) => top.indexOf("'" + k + "'") !== -1), top);

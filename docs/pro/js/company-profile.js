@@ -198,11 +198,9 @@
       entityName:  'No Big Deal Solutions LLC',
       dbaName:     'No Big Deal Home Solutions',
       signerTitle: 'Managing Member',
-      // Legal identity (J-053, 2026-12-21): Settings > Company Profile > Legal name & d/b/a. clause-set.js identityFor
-      // reads these with dbas / dbaPrint / dbaOn (no defaults: absent = no d/b/a list, printing off, every paper).
-      entityType:     'llc',
-      formationState: 'KY',
-      signerName:     'Jonathan Deal',
+      // Legal identity (J-053, 2026-12-21): Settings > Company Profile > Legal name & d/b/a also writes entityType,
+      // formationState, signerName, dbas, dbaPrint, dbaOn. No defaults here: clause-set.js identityFor fills NBD's own
+      // (LLC, Kentucky, Jonathan Deal) and leaves the d/b/a off, so the boot file stays inside its byte budget.
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —
