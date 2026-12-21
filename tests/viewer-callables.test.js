@@ -403,6 +403,8 @@ const CASES = [
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
   // 2026-11-18: the supplier document reader (slice 9): priceCaller refuses a viewer before anything is read or paid.
   { fn: 'priceDocRead', file: 'price-doc-read.js', kind: 'call', data: { file: 'data:application/pdf;base64,JVBERg==', fileName: 'q.pdf' } },
+  // 2026-12-20: the live retail price check (slice 6): priceCaller refuses a viewer before any read or provider call.
+  { fn: 'priceCheckRetail', file: 'price-retail-check.js', kind: 'call', data: { offerIds: ['homedepot_TEST-0001'] } },
   { fn: 'resolveAddress', file: 'handlers/geocode.js', kind: 'call', data: { mode: 'forward', address: '123 Main St, Cincinnati OH' } },
 ];
 
@@ -489,7 +491,7 @@ const VERDICTS = {
   getJobWeather: 'role-gated',
   createTeamMember: 'role-gated', deactivateUser: 'role-gated', dictate: 'read-paid',
   exportMyData: 'self', extractReceiptData: 'refused', submitInboxReceipt: 'refused', getAdjusterTacticBoard: 'read',
-  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused',
+  priceLedgerSave: 'refused', priceLedgerRecord: 'refused', priceDocRead: 'refused', priceCheckRetail: 'refused',
   getAdminAnalytics: 'role-gated', getAiTextingStats: 'read', getAiUsageAnalytics: 'role-gated',
   getConnectStatus: 'read', getDocumentHtml: 'read', getDocumentPdfUrl: 'read', getEsignEnvelopeForOwner: 'read',
   getHailHistory: 'read-paid',
