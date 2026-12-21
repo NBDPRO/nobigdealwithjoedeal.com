@@ -48,11 +48,11 @@
     leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
     reputation: ['js/reputation.js?v=3'],
-    estimatefollowboard: ['js/estimate-follow-board.js?v=2'],
+    estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     followupboard: [
-      'js/estimate-follow-board.js?v=2',
-      'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=4',
+      'js/estimate-follow-board.js?v=3',
+      'js/follow-up-board-logic.js?v=2',
+      'js/follow-up-board.js?v=5',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1',
       'js/lead-cadence-logic.js?v=1',
@@ -61,7 +61,7 @@
     supplierpricing: ['js/price-materials.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
-    apptreminders: ['js/estimate-follow-board.js?v=2', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1']
+    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
