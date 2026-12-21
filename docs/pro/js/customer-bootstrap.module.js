@@ -2271,9 +2271,9 @@ async function loadEstimates(leadId) {
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
-            <button class="nbd-est-export cbx-mini" data-est-id="${esc(est.id)}" title="Export PDF">📤</button>
-            <button class="nbd-est-share cbx-mini cbx-mini-teal" data-est-id="${esc(est.id)}" title="Copy customer view link">🔗</button>
-            <button class="nbd-est-cert cbx-mini cbx-mini-orange" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate">🛡️</button>
+            <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
+            <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
+            <button class="nbd-est-cert cbx-mini cbx-mini-orange cbx-mini-nw" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate" aria-label="Generate Warranty Certificate">🛡️ Warranty</button>
           </div>
         </div>
       `;
