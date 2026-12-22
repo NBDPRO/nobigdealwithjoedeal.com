@@ -756,7 +756,7 @@ exports.getHomeownerPortalView = onRequest(
       db.doc(`users/${tok.ownerUid}`).get(),
       db.collection('estimates')
         .where('leadId', '==', tok.leadId)
-        .limit(10)
+        .limit(PORTAL_READ_LIMIT)
         .get(),
       // Whoever on the team took it (2026-12-22): _companyPhotos keeps this
       // company's, by the record, once the lead is in hand.
@@ -776,13 +776,13 @@ exports.getHomeownerPortalView = onRequest(
       db.collection('esign_envelopes')
         .where('leadId', '==', tok.leadId)
         .where('status', '==', 'completed')
-        .limit(20)
+        .limit(PORTAL_READ_LIMIT)
         .get(),
       // Balance due (2026-09-16). Top-level collection, same
       // where('leadId', ...) pattern invoice-pipeline.js already queries by.
       db.collection('invoices')
         .where('leadId', '==', tok.leadId)
-        .limit(20)
+        .limit(PORTAL_READ_LIMIT)
         .get()
     ]);
 
@@ -895,7 +895,7 @@ exports.getHomeownerPortalView = onRequest(
     // Best-effort: a failed read only loses the deal-room signal.
     let _deals = [];
     try {
-      const ds = await db.collection('deal_rooms').where('leadId', '==', tok.leadId).limit(20).get();
+      const ds = await db.collection('deal_rooms').where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
       _deals = ds.docs.map((d) => d.data() || {}).filter((d) => recordInPortalTenant(d, ['userId'], tenant));
     } catch (e) {
       logger.warn('portal deal-room read failed', { err: e && e.message });
@@ -1083,7 +1083,9 @@ exports.getHomeownerPortalView = onRequest(
     // application/pdf) — the HTML-execution concern above doesn't apply, so
     // a short-lived signed URL is the right, standard tool here, same as
     // _refreshHomeownerPhotoUrls above.
-    const _esignDocs = (await Promise.all(envSnap.docs.map(async (d) => {
+    const _signedMs = (d) => d.data().signedAt?.toMillis?.() || 0;
+    const _newestSigned = envSnap.docs.slice().sort((a, b) => _signedMs(b) - _signedMs(a)).slice(0, 20);
+    const _esignDocs = (await Promise.all(_newestSigned.map(async (d) => {
       const e = d.data();
       if (!recordInPortalTenant(e, ['ownerUid'], tenant)) return null;
       if (typeof e.signedPath !== 'string' || !e.signedPath) return null;
@@ -1209,7 +1211,7 @@ exports.getHomeownerPortalView = onRequest(
     // Tenant-filtered like the deal rooms; a failed read only loses the card.
     let _booking = null;
     try {
-      const as = await db.collection('appointments').where('leadId', '==', tok.leadId).limit(10).get();
+      const as = await db.collection('appointments').where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
       _booking = PortalBooking.bookingCard(
         as.docs.map((d) => d.data() || {}).filter((a) => recordInPortalTenant(a, ['userId', 'repUid'], tenant)),
         hp.currentKey, Date.now()
@@ -2279,7 +2281,7 @@ exports.submitCustomerRating = onRequest(
     // _tenantInvoices the portal view builds the rating card from.
     let invDocs = [];
     try {
-      invDocs = (await db.collection('invoices').where('leadId', '==', tok.leadId).limit(20).get()).docs;
+      invDocs = (await db.collection('invoices').where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get()).docs;
     } catch (e) {
       logger.warn('[submitCustomerRating] invoice read failed', { msg: e && e.message });
       res.status(500).json({ error: 'Could not save rating. Try again.' });

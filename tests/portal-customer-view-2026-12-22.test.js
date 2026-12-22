@@ -11,6 +11,7 @@
  *   3. Refunds come off what the customer has paid
  *   4. Every unpaid invoice is shown
  *   5. Photos a teammate took
+ *   6. The newest item is never the one dropped
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -419,6 +420,26 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const url = (id) => v.photos.find((p) => p.id === id).url;
     ok('the customer\'s own upload keeps working after the lead changed hands', /homeowner-uploads\/uOwner\/lead-1\/1\.jpg$/.test(url('theirs')), url('theirs'));
     ok('nothing outside that folder is signed', url('planted') === 'https://files.example.invalid/p' && W.signed.length === 1, JSON.stringify(W.signed));
+  }
+
+  console.log('\n6. The newest item is never the one dropped');
+  {
+    // 60 of each, the newest with the last document id (an unordered read returns id order).
+    const many = {};
+    const id = (n) => String(n).padStart(3, '0');
+    for (let n = 0; n < 60; n++) {
+      const at = ago(100 - n);
+      many['photos/p' + id(n)] = photo({ createdAt: at });
+      many['estimates/e' + id(n)] = { leadId: 'lead-1', userId: REP, companyId: CO, sharedWithHomeowner: true, grandTotal: 1000 + n, createdAt: at };
+      many['invoices/i' + id(n)] = n === 59 ? inv({ invoiceNumber: 'T-59', createdAt: at }) : inv({ status: 'paid', amountPaid: 1000, balanceDue: 0, createdAt: at });
+      many['esign_envelopes/v' + id(n)] = { leadId: 'lead-1', ownerUid: REP, companyId: CO, status: 'completed', title: 'Doc ' + n, signedPath: 'esign/' + n + '.pdf', signedAt: at };
+    }
+    world(many, { stage: 'estimate_sent_cash' });
+    const v = await view();
+    ok('photos: the newest 50', v.photos.length === 50 && v.photos[0].id === 'p059' && !v.photos.some((p) => p.id === 'p009'), v.photos.length + ' ' + v.photos[0].id);
+    ok('estimate: the newest shared one', v.estimate.id === 'e059', v.estimate && v.estimate.id);
+    ok('invoice: the unpaid one is found', v.balance && v.balance.invoiceNumber === 'T-59');
+    ok('signed paperwork: the newest 20', v.documents.length === 20 && v.documents[0].name === 'Doc 59', v.documents.length + '');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
