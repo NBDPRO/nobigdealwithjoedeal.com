@@ -689,16 +689,16 @@
   }
 
   /** The cost-book key for one template item — the engine owns the definition. */
-  function costKeyFor(templateId, index) {
+  function costKeyFor(templateId, item, index) {
     var JT = engine();
-    return (JT && typeof JT.jtCostKey === 'function') ? JT.jtCostKey(templateId, index) : null;
+    return (JT && typeof JT.jtCostKey === 'function') ? JT.jtCostKey(templateId, JT.itemSlot(item, index)) : null;
   }
 
   /** This item's current company cost, or null when unset. */
-  function bookCostFor(templateId, index) {
+  function bookCostFor(templateId, item, index) {
     try {
       var cc = window.NBDCatalogCosts;
-      var key = costKeyFor(templateId, index);
+      var key = costKeyFor(templateId, item, index);
       if (!cc || !key || typeof cc.jobItem !== 'function') return null;
       return cc.jobItem(key);
     } catch (e) { return null; }
@@ -2858,6 +2858,12 @@
   function openEditor(id) {
     var t = id ? getTpl(id) : null;
     edState.tpl = t ? JSON.parse(JSON.stringify(t)) : blankTemplate();
+    // Each custom item takes its own number before any row can move, so its
+    // cost and company price stay with it (job-templates.js itemSlot).
+    var JT = engine();
+    if (JT && typeof JT.itemSlot === 'function') {
+      (edState.tpl.items || []).forEach(function (it, i) { if (it && it.custom) it.slot = JT.itemSlot(it, i); });
+    }
     edState.isFork = !!(t && !isCustom(t));
     // Reset staged cost edits. Without this, opening template B after typing a
     // cost into template A would carry A's pending COMPANY-WIDE change along
@@ -2938,9 +2944,9 @@
       var unsetBadge = '';
       var costFields = '';
       if (isCustomItem) {
-        var key = costKeyFor(t.id, i);
+        var key = costKeyFor(t.id, it, i);
         var staged = key && edState.costEdits[key];
-        var booked = bookCostFor(t.id, i);
+        var booked = bookCostFor(t.id, it, i);
         var priced = !!(staged || booked);
         // A pre-strip fork still carries its own embedded costs; that counts
         // as priced (customLineItem's legacy branch reads them).
@@ -3777,7 +3783,7 @@
           // item.custom either — that would re-embed cost data into the
           // uid-scoped template document, which is the leak this migration
           // removed.
-          var ckey = costKeyFor(edState.tpl.id, ii);
+          var ckey = costKeyFor(edState.tpl.id, item, ii);
           if (!ckey || !item.custom) return;
           // Built field-by-field rather than from a `{materialCost: 0,
           // laborCost: 0}` literal — that shape is a published cost pair as far
@@ -3785,7 +3791,7 @@
           // this line on the first run. The guard is right to be shape-based:
           // it cannot tell a placeholder from a real figure, and it should not
           // have to learn exceptions for one file's convenience.
-          var base = edState.costEdits[ckey] || bookCostFor(edState.tpl.id, ii) || null;
+          var base = edState.costEdits[ckey] || bookCostFor(edState.tpl.id, item, ii) || null;
           var next = {
             materialCost: Number(base && base.materialCost) || 0,
             laborCost: Number(base && base.laborCost) || 0

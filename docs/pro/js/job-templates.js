@@ -383,14 +383,13 @@
    * that these values do not live on the template document.
    */
   function withLiftedCosts(tpl, lifted) {
-    const keys = Object.keys(lifted || {});
-    if (!keys.length) return tpl;
+    if (!Object.keys(lifted || {}).length) return tpl;
     const copy = JSON.parse(JSON.stringify(tpl));
-    keys.forEach(function (i) {
-      const item = copy.items && copy.items[Number(i)];
-      if (item && item.custom) {
-        item.custom.materialCost = lifted[i].materialCost;
-        item.custom.laborCost = lifted[i].laborCost;
+    (copy.items || []).forEach(function (item, i) {
+      const cost = lifted[itemSlot(item, i)];
+      if (cost && item && item.custom) {
+        item.custom.materialCost = cost.materialCost;
+        item.custom.laborCost = cost.laborCost;
       }
     });
     return copy;
@@ -398,7 +397,7 @@
 
   /**
    * Remove materialCost/laborCost from every custom item on `tpl` (mutating
-   * the already-detached clone) and hand them back keyed by item index.
+   * the already-detached clone) and hand them back keyed by itemSlot().
    * Returns {} when the template carries none.
    */
   function liftCustomCosts(tpl) {
@@ -412,7 +411,7 @@
       const lab = Number(c.laborCost) || 0;
       delete c.materialCost;
       delete c.laborCost;
-      out[i] = { materialCost: mat, laborCost: lab };
+      out[itemSlot(item, i)] = { materialCost: mat, laborCost: lab };
     });
     return out;
   }
@@ -465,8 +464,9 @@
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
-        const entry = cc.jobItem(jtCostKey(src.id, i));
-        if (entry) carried[i] = entry;
+        const slot = itemSlot(item, i);
+        const entry = cc.jobItem(jtCostKey(src.id, slot));
+        if (entry) carried[slot] = entry;
       });
     }
     const saved = saveCustom(copy);
@@ -524,6 +524,19 @@
   // 'JT *' rows on reopen.
   function customCode(templateId, itemIndex) {
     return 'JT ' + slugify(templateId).toUpperCase() + '-' + itemIndex;
+  }
+
+  // The number that names an item in its cost-book key and its 'JT *' code.
+  // It is the item's position in the list until the template editor stamps
+  // `item.slot` on it (2026-12-22): keyed by position alone, moving or removing
+  // a line put one item's cost and company price on another. An item with no
+  // slot (every default, every template saved before) reads by position, so
+  // nothing already saved changes key. A NEW custom item in a template that has
+  // slots needs one no sibling uses. MUST match jtSlot() in
+  // functions/job-template-cost-logic.js and itemSlot() in company-prices.js.
+  function itemSlot(item, itemIndex) {
+    const s = item && item.slot;
+    return (typeof s === 'number' && s >= 0 && s % 1 === 0) ? s : itemIndex;
   }
 
   // The tenant cost-book key for one custom item. Same string
@@ -641,8 +654,9 @@
     const registered = [];
     tpl.items.forEach((item, i) => {
       if (!item || !item.custom || !item.custom.name) return;
-      const line = customLineItem(item.custom, tpl.id, i);
-      const key = jtCostKey(tpl.id, i);
+      const slot = itemSlot(item, i);
+      const line = customLineItem(item.custom, tpl.id, slot);
+      const key = jtCostKey(tpl.id, slot);
       // V2 catalog bridge — LAST write wins: saveCustom edits (new costs,
       // renamed items) must take effect immediately; first-registration-wins
       // kept resolving inserts at stale pre-edit prices.
@@ -737,7 +751,7 @@
       tpl.items.forEach(function (item, i) {
         const c = item && item.custom;
         if (!c || (c.materialCost == null && c.laborCost == null)) return;
-        const key = jtCostKey(tpl.id, i);
+        const key = jtCostKey(tpl.id, itemSlot(item, i));
         if (cc.jobItem(key)) return;              // the book already knows better
         const mat = Number(c.materialCost) || 0;
         const lab = Number(c.laborCost) || 0;
@@ -1205,7 +1219,7 @@
         if (item.custom) {
           const c = item.custom;
           if (!c.name) return;
-          const line = customLineItem(c, tpl.id, i);
+          const line = customLineItem(c, tpl.id, itemSlot(item, i));
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
             : (c.qty != null ? Number(c.qty) : 1);
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
@@ -1951,7 +1965,7 @@
         let code, qty;
         if (item.custom) {
           if (!item.custom.name) return;
-          code = customCode(tpl.id, i);
+          code = customCode(tpl.id, itemSlot(item, i));
           qty = (choice && choice.qty != null) ? choice.qty
             : (item.custom.qty != null ? item.custom.qty : 1);
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
@@ -2051,6 +2065,7 @@
     applyJtCostSeed,
     adoptLegacyCosts,
     jtCostKey,
+    itemSlot,
     isUnpriced,
     perSqPriced,
     dayRateFloor,
