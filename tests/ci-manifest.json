@@ -1348,6 +1348,7 @@
     "invoice-due-7-days-2026-10-05.test.js",
     "estimate-share-draft-2026-12-20.test.js",
     "grok-qa-doc-templates-2026-12-20.test.js",
+    "estimate-view-details-2026-12-21.test.js",
     "grok-qa-crm-p2-2026-12-20.test.js",
     "invoice-save-new-button-2026-12-20.test.js",
     "grok-qa-mobile-2026-12-20.test.js",
