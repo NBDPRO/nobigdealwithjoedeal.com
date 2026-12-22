@@ -35,7 +35,10 @@ console.log('\nSettings: off unless a company sets them');
 {
   ok('nothing set is off', F.sanitizeSettings(null).on === false && F.sanitizeSettings({}).on === false && F.sanitizeSettings({ floorPct: '' }).on === false);
   ok('a floor and a target are kept', NBD.on === true && NBD.floorPct === 30 && NBD.targetPct === 35, NBD);
-  ok('a floor with no target uses the floor as the target', F.sanitizeSettings({ floorPct: 25 }).targetPct === 25);
+  // Pin moved 2026-12-16 (tests/margin-check-quote-2026-12-16.test.js): a blank
+  // target is now the default v7 target (50), or the floor when the floor is at
+  // or over it. It used to be the floor itself.
+  ok('a floor with no target takes the default target, or the floor when the floor is higher', F.sanitizeSettings({ floorPct: 25 }).targetPct === 50 && F.sanitizeSettings({ floorPct: 60 }).targetPct === 60);
   ok('a target under the floor is lifted to the floor', F.sanitizeSettings({ floorPct: 30, targetPct: 20 }).targetPct === 30);
   ok('one decimal is kept, more are rounded', F.sanitizeSettings({ floorPct: 32.5 }).floorPct === 32.5 && F.sanitizeSettings({ floorPct: 32.54 }).floorPct === 32.5);
   ok('a string number is read; text, zero, a negative and 95 or more are off', F.sanitizeSettings({ floorPct: '30' }).on === true
