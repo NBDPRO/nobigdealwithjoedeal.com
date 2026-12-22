@@ -119,7 +119,7 @@ function build() {
   one(/<h2>Don't See <span style="color:#BD5728">Your City\?<\/span><\/h2>\n  <p>[^<]*<\/p>/,
     '<h2>Not Sure <span style="color:#BD5728">What You Need?</span></h2>\n  <p>That&rsquo;s what the free inspection is for. I look, take photos, and tell you straight what needs fixing now, what can wait, and what doesn&rsquo;t need anything.</p>', 'cta copy');
   one(/<a href="\/estimate" class="btn-ghost">\n\s*<svg class="btn-ico"[^\n]*\n\s*Instant Estimate\n\s*<\/a>/,
-    '<a href="/inspect" class="btn-ghost">\n      Book a free inspection\n    </a>', 'cta ghost');
+    '<a href="/roof-health-report" class="btn-ghost">\n      Book a free inspection\n    </a>', 'cta ghost');
   one(/<!-- nbd:updated -->[\s\S]*?<!-- \/nbd:updated -->\n?/, '', 'updated');
 
   return crlf ? s.replace(/\n/g, '\r\n') : s;

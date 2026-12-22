@@ -125,7 +125,7 @@ const TIERS = { v: 1, service: 'roof-replacement', tiers: { good: { min: 9800, m
     ok('…the roof size, the booking link and the phone', /~2,000 sq ft/.test(text) && /cal\.com\/nobigdeal\/roof-inspection/.test(text) && /\(859\) 420-7382/.test(text));
     ok('…and the financing line for a project over $3,000', /services\/financing/.test(text));
     const stormText = E.buildEstimateSummary(storm);
-    ok('storm damage: no dollar figure, the inspection link', !/\$\d/.test(stormText) && /\/inspect/.test(stormText), stormText);
+    ok('storm damage: no dollar figure, the inspection link', !/\$\d/.test(stormText) && /\/roof-health-report/.test(stormText), stormText);
     ok('a small job under $3,000 gets no financing line', !/financing/.test(E.buildEstimateSummary(S({ v: 1, service: 'roof-repair', range: { min: 400, max: 900 } }))));
     const gen = E.buildEstimateSummary(null);
     ok('no structured estimate (old page): a short summary with no numbers, the booking link and phone', !/\$\d/.test(gen) && /cal\.com/.test(gen) && /\(859\) 420-7382/.test(gen), gen);

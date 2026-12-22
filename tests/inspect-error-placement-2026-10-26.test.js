@@ -2,7 +2,7 @@
 // (it used to be appended at the form's far end, 900+ px below the focus).
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../docs/assets/js/inspect-form.js'), 'utf8');
-const html = fs.readFileSync(path.join(__dirname, '../docs/inspect.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../docs/roof-health-report.html'), 'utf8');
 let fail = 0;
 function ok(c, m) { if (!c) { fail++; console.log('FAIL', m); } }
 ok(/function showError\(btn, msg, anchor\)/.test(src), 'showError takes an anchor');

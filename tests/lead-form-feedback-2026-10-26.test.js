@@ -371,10 +371,10 @@ function fakeEls(ids) {
   }
   console.log('\nfunnel-4 — the pages carry the bumped cache keys and the font preloads');
   {
-    const sa = read('docs/storm-alerts.html'), ins = read('docs/inspect.html');
+    const sa = read('docs/storm-alerts.html'), ins = read('docs/roof-health-report.html');
     ok('storm-alerts.html loads c5a2295382.js under ?v=3 or later', +((sa.match(/c5a2295382\.js\?v=(\d+)/) || [])[1] || 0) >= 3);
     ok('inspect.html loads inspect-form.js under ?v=7 or later', +((ins.match(/inspect-form\.js\?v=(\d+)/) || [])[1] || 0) >= 7);
-    for (const [name, html] of [['storm-alerts.html', sa], ['inspect.html', ins]]) {
+    for (const [name, html] of [['storm-alerts.html', sa], ['roof-health-report.html', ins]]) {
       ok(`${name} preloads Bebas Neue and Montserrat (as /book does)`,
         /<link rel="preload" href="\/assets\/fonts\/bebas-neue-400-latin\.woff2" as="font" type="font\/woff2" crossorigin>/.test(html) &&
         /<link rel="preload" href="\/assets\/fonts\/montserrat-400-latin\.woff2" as="font" type="font\/woff2" crossorigin>/.test(html));

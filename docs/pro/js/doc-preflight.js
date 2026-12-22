@@ -611,7 +611,7 @@
   }
 
   // The quote's rule on a new line sum: tax at the estimate's saved rate,
-  // total to the nearest step, then the job minimum the estimate was floored
+  // total UP to the next step, then the job minimum the estimate was floored
   // to (estimate-builder-v2.js resolveEstimate). The floor is only known when
   // the estimate was floored — its saved grandTotal is that floor.
   function quoteTotalsCents(est, subtotalCents) {
@@ -619,7 +619,7 @@
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
     var step = quoteRoundStepCents();
-    var totalCents = Math.round((subtotalCents + taxCents) / step) * step;
+    var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
       floorCents = est.minJobCharge != null && Number(est.minJobCharge) > 0

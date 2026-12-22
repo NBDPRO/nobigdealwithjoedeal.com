@@ -142,7 +142,7 @@
       '<div class="ab-meta">Off stops every bot key of this company right away. Turn it back on and the same keys work again.</div>' +
       '<label class="ab-label" for="abTz">Timezone (what "today" means to your bots)</label>' +
       '<select class="ab-input" id="abTz">' + (d.timezoneSet ? '' : '<option value="">Not set — pick yours</option>') + opts + '</select>' +
-      (d.timezoneSet ? '' : '<div class="ab-warn">No timezone set yet — bots count days in UTC until you pick one.</div>') +
+      (d.timezoneSet ? '' : '<div class="ab-warn">No timezone set yet — bots count days in Eastern time until you pick one.</div>') +
       '<label class="ab-label" for="abRules">House rules for your bots (one per line)</label>' +
       '<textarea class="ab-input" id="abRules" rows="4" maxlength="3000" placeholder="e.g. Always offer gutter guards with a roof.&#10;Never quote a price over the phone.">' + esc(d.houseRules || '') + '</textarea>' +
       '<div class="ab-meta">Bots read these with the rules tool, along with your tiers, prices and deposit rule from Settings.</div>' +

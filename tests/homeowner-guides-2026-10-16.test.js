@@ -8,7 +8,7 @@
  *   B. the page: indexable + canonical, Article (#joe) + BreadcrumbList, FAQ /
  *      HowTo when the guide names those chapters, site chrome from partials,
  *      no inline script, PDF slot with no href until the PDF exists, a clear
- *      /inspect CTA and the main line
+ *      /roof-health-report CTA and the main line
  *   C. the words: the compliance phrases each guide must carry, and none of
  *      the Wording Rules' banned phrases (claim handling, coverage promises,
  *      deductible help, "licensed", lifetime warranties, rate quotes, star
@@ -185,7 +185,7 @@ const guides = B.GUIDES.filter((g) => g.page.startsWith('docs/guides/'));
     ok('no inline style attributes in the guide itself', !/\sstyle="/.test(mainHtml));
     ok('guide CSS and the PDF-slot script are cache-busted', /nbd-guide\.css\?v=\d+/.test(page) && /guide-pdf-slot\.js\?v=\d+/.test(page));
     ok('PDF slot: no href until the PDF exists, "coming soon" meanwhile', page.includes('data-pdf-slot data-pdf-href="/guides/pdf/' + g.slug + '.pdf" hidden>') && /data-pdf-soon>Printable PDF coming soon/.test(page) && !/\shref="\/guides\/pdf\//.test(page));
-    ok('a clear CTA to book the free inspection', (mainHtml.match(/href="\/inspect"/g) || []).length >= 2);
+    ok('a clear CTA to book the free inspection', (mainHtml.match(/href="\/roof-health-report"/g) || []).length >= 2);
     ok('the main line is tappable', mainHtml.includes('href="tel:+18594207382"'));
 
     // C. the words
