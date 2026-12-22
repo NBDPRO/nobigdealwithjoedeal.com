@@ -89,7 +89,8 @@ const _toCents   = (d) => Math.round(d * 100);
 const _fromCents = (c) => c / 100;
 const _roundUpTo = (cents, step) => Math.ceil(cents / step) * step;
 const _applyJobMin = (cents) => Math.max(cents, JOB_MINIMUM_CENTS);
-const _roundNearest25 = (cents) => Math.round(cents / ROUND_TO_CENTS) * ROUND_TO_CENTS;
+// Rounds UP to the next $25 since 2026-12-20 (Joe: a total never drops below its subtotal).
+const _roundNearest25 = (cents) => _roundUpTo(cents, ROUND_TO_CENTS);
 
 // ── Deprecation telemetry (Rock 2 PR 2) ─────────────────────────
 // Every classic pricing-math function below is duplicated by
