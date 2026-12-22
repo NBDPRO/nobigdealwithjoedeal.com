@@ -701,6 +701,8 @@
     'RFG PIPE-RTR':    'pipes',
     'RFG KICK':        'max(1, structures)',
     // Ventilation rules
+    'RFG VNT-FLOW':    '2',                                  // Joe's vent plan (roof-systems.js)
+    'RFG VNT-ROTO':    '1',
     'RFG BOX-STD':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG BOX-PRE':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG PWR':         '1',

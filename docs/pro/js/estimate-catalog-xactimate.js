@@ -570,6 +570,17 @@
   A({ code:'RFG BOX-PRE', name:'Premium Hail-Resistant Box Vent', sub:'ventilation', cat:'roofing', unit:'EA', mat:42, lab:25,
       tier:'best', reason:'Premium polypropylene hail-resistant box vent.',
       tags:['ventilation','box-vent','hail-resistant'] });
+  // Joe's vent plan by package (roof-systems.js VENTS).
+  A({ code:'RFG VNT-FLOW', name:'Roofivent Flow Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG BOX-PRE',
+      desc:'Low-profile passive attic vent.', tier:'any',
+      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Attic exhaust ventilation.',
+      tags:['ventilation','flow-vent','roofivent','passive'] });
+  A({ code:'RFG VNT-ROTO', name:'Roofivent Roto Attic Turbine', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG TURB14',
+      desc:'Wind-driven attic turbine.', tier:'any',
+      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Wind-driven attic exhaust ventilation.',
+      tags:['ventilation','turbine','roto','roofivent','wind-driven'] });
   A({ code:'RFG PWR', name:'Power Vent Roof-Mounted', sub:'ventilation', cat:'roofing', unit:'EA', mat:185, lab:125,
       desc:'Thermostat-controlled power attic ventilator.', tier:'better',
       oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',

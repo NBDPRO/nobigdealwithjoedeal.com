@@ -40,10 +40,31 @@ Nothing else may hold a lineup. `tests/roof-systems-2026-12-22.test.js` guards i
 - HailGuard's hail warranty needs Synthetic Guard and Moisture Guard, so Beyond's full deck is
   Moisture Guard. TAMKO's enhanced table lists Proline as HailGuard's ridge.
 
+## Vents (Joe's tier plan, locked)
+
+| Package | What loads |
+|---|---|
+| Economy | ventilation stays as it is: no vent line |
+| Standard, Preferred | two Roofivent Flow attic vents (`RFG VNT-FLOW`) |
+| Elite, Beyond | one Roofivent Roto attic turbine (`RFG VNT-ROTO`) |
+
+- Only the vents the plan put there move with the package. A ridge vent the rep picks stays at every
+  package, and "Ridge Vent" is a pick on every vent line for a home that already has one.
+- **Insurance scopes keep the ridge vent.** The claim pays for what was on the house.
+- Vents cost the customer nothing extra: every package price is the same with either. The line-by-line
+  total still follows the lines.
+- Both new lines borrow the vent they replace (`costLike`). No new figure was published.
+- NBD only. Another company keeps the ridge vent.
+
+## Sample prints
+
+`tests/roof-brand-real-pdf-2026-12-22.test.js` prints a GAF quote and a TAMKO quote through
+`functions/render-pdf.js` in CI and keeps the PDFs a week (artifact `roof-brand-pdf`).
+
 ## Left open
 
-- Vents: the templates load ridge vent; Joe's tier tree has two flow vents on Standard and Preferred
-  and one Roto turbine on Elite and Beyond. Not changed.
+- The vent counts are the plan's, not a calculation: two Flow or one Roto cover a small attic only
+  (Roofivent's own 2026 chart). The scope notes tell the rep to size the attic; the count is editable.
 - The Product Library still lists HD and Camelot II, because their price history hangs off them, and
   has no NS or UHDZ entry: those need Joe's prices.
 - `docs/services/roof-replacement-indian-hill-oh.html` still names Camelot and Grand Canyon.

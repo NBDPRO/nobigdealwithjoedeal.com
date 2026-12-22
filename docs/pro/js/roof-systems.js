@@ -65,6 +65,12 @@
   // LumaNails on Elite and Beyond only. Same nail for every maker.
   var NAILS = row('RFG NAIL-C', 'RFG NAIL-C', 'RFG NAIL-C', 'RFG NAIL-LUMA', 'RFG NAIL-LUMA');
   var NAIL_CODES = ['RFG NAIL-C', 'RFG NAIL-R', 'RFG NAIL-LUMA'];
+  // Joe's vent plan, at no extra charge: Economy leaves the attic vents as they
+  // are, Standard and Preferred get two flow vents, Elite and Beyond one Roto
+  // turbine. A ridge vent the rep picks (a home that has one) stays a ridge vent.
+  var VENTS = row(null, 'RFG VNT-FLOW', 'RFG VNT-FLOW', 'RFG VNT-ROTO', 'RFG VNT-ROTO');
+  var PLAN_VENT = /^RFG VNT-(FLOW|ROTO)$/, RIDGE_VENT = /^RFG RIDG-VNT/;
+  var EXHAUST_VENT = /^RFG (VNT-(FLOW|ROTO)|RIDG-VNT|HIP-VNT|BOX-|TURB|PWR$|SOLAR$)/;
   var SIX_NAIL_TIERS = ['better', 'best', 'beyond'];
   var PART_SLOTS = ['underlayment', 'iceWater', 'starter', 'ridge'];
   // Parts a rep can still pick that belong to a slot but to no tier's default.
@@ -118,6 +124,13 @@
     }) || null;
   }
 
+  /** The package a lineup shingle belongs to: the job's tier when it fits, else the shingle's own. */
+  function tierOfShingle(code, tier) {
+    var sys = SYSTEMS[makerOf(code)];
+    if (!sys || sys.shingle[tier] === code) return tier;
+    return TIERS.find(function (t) { return sys.shingle[t] === code; }) || tier;
+  }
+
   function inLineup(code) {
     return Object.keys(SYSTEMS).some(function (b) { return has(SYSTEMS[b].shingle, code); });
   }
@@ -159,6 +172,53 @@
       return true;
     });
     return changed ? out : list;
+  }
+
+  /**
+   * Scope lines moved onto the vent plan for a tier. NBD only. Swaps or drops
+   * the plan's own vents; opts.seed also takes over a preset's ridge vent, and
+   * opts.fill adds the vents when a roof with none leaves Economy.
+   * Returns the same array when nothing changes.
+   */
+  function ventPlan(scope, tier, opts) {
+    var list = scope || [], o = opts || {}, want = VENTS[tierOf(tier)], changed = false;
+    if (!isPlatform()) return list;
+    var out = [];
+    list.forEach(function (x) {
+      var c = String((x && x.code) || '');
+      if (c === want || !(PLAN_VENT.test(c) || (o.seed && RIDGE_VENT.test(c)))) { out.push(x); return; }
+      changed = true;
+      if (!want) return;
+      var n = Object.assign({}, x, { code: want });
+      delete n.savedCost;
+      if (n.overrides && n.overrides.qty != null) { n.overrides = Object.assign({}, n.overrides); delete n.overrides.qty; }
+      out.push(n);
+    });
+    if (want && o.fill && shingleOf(out) && !out.some(function (x) { return x && EXHAUST_VENT.test(x.code); })) {
+      changed = true;
+      out.push({ code: want, overrides: {} });
+    }
+    return changed ? out : list;
+  }
+  function ventFor(tier) { return VENTS[tierOf(tier)]; }
+
+  /**
+   * The vent bullet on a package card. A job whose rep kept a ridge vent keeps
+   * it at every tier, so every card says so.
+   */
+  function ventText(tier, lines, selected) {
+    var list = lines || [];
+    var has = function (re) { return list.find(function (x) { return x && re.test(x.code); }); };
+    if (!isPlatform() || has(RIDGE_VENT)) return (tier === 'best' || tier === 'beyond') ? 'Premium ridge vent' : 'Standard ridge vent + flashing';
+    if (tier === 'economy') return 'Attic ventilation stays as it is, roof metal replaced';
+    if (selected) {
+      var own = has(PLAN_VENT);
+      if (!own) return 'New flashing';
+      var q = Number(own.quantity != null ? own.quantity : own.qty) || (/FLOW/.test(own.code) ? 2 : 1);
+      var kind = /FLOW/.test(own.code) ? 'flow attic vent' : 'Roto attic turbine';
+      return (q === 1 ? 'One ' : q === 2 ? 'Two ' : q + ' ') + kind + (q === 1 ? '' : 's') + ', new flashing';
+    }
+    return (/FLOW/.test(VENTS[tier]) ? 'Two flow attic vents' : 'One Roto attic turbine') + ', new flashing';
   }
 
   function brandList() { return Object.keys(SYSTEMS).map(function (k) { return { key: k, label: SYSTEMS[k].label }; }); }
@@ -247,7 +307,7 @@
     } else if (tier !== 'good') {
       before.push('Synthetic underlayment', 'Ice & water shield on eaves + valleys');
     }
-    before.push(tier === 'best' ? 'Premium ridge vent' : 'Standard ridge vent + flashing');
+    before.push(ventText(tier, lines, opts.selected));
     var sys = '';
     if (nbd) {
       if (!own) sys = card.sys;
@@ -263,6 +323,8 @@
 
   /** Beyond's parts, as the card prints them. */
   function beyondParts(lines) {
+    // A HailGuard job without TAMKO's parts (an insurance scope) claims none.
+    if (shingleOf(lines) === HAIL && !lines.some(function (x) { return x && /^RFG SYN-TAMKO/.test(x.code); })) return [];
     var eavesOnly = (lines || []).some(function (x) { return x && x.code === 'RFG IWS-TAMKO'; }) && shingleOf(lines) === HAIL;
     return eavesOnly
       ? ['TAMKO Synthetic Guard + Moisture Guard (required for the hail warranty)', 'TAMKO starter + hip & ridge']
@@ -271,10 +333,10 @@
 
   var API = {
     TIERS: TIERS.slice(), SYSTEMS: SYSTEMS, GENERIC: GENERIC, NAILS: NAILS, SIX_NAIL_TIERS: SIX_NAIL_TIERS.slice(),
-    RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME,
+    VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME,
     isPlatform: isPlatform, makerOf: makerOf, isShingleCode: isShingleCode, shingleOf: shingleOf, brandOf: brandOf,
-    brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, offered: offered,
-    applyToScope: applyToScope, customerName: customerName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
+    brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, tierOfShingle: tierOfShingle, offered: offered,
+    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
     cardBrand: cardBrand, tierCard: tierCard, beyondParts: beyondParts
   };
   if (typeof window !== 'undefined') window.NBDRoofSystems = API;

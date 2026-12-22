@@ -47,6 +47,8 @@ suite. Strict CSP: no inline scripts, no inline handlers
 
   GAF is NS, HDZ and UHDZ only. HD, UHD, Armorshield, CS and Camelot II are not sold: their
   codes stay readable for saved estimates and never return to a picker, a template or a quote.
+  Vents (cash jobs): Economy as is, Standard/Preferred two flow vents, Elite/Beyond one Roto turbine,
+  no extra charge; a ridge vent is a pick. Insurance scopes keep the ridge vent.
   Guard: `tests/roof-systems-2026-12-22.test.js`. Ask Joe nothing about this again.
 - **Document templates**: `docs/pro/js/document-generator.js`,
   `document-generator-templates.js`, `document-generator-library.js` (OH/KY

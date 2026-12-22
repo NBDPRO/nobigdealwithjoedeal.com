@@ -511,6 +511,29 @@
     if (RS.isPlatform() || branded) applyRoofSystem(from === 'economy' ? state.roofBrand || 'gaf' : RS.brandOf(lines));
   }
 
+  // Joe's vents for the tier (roof-systems.js) on a cash roof package. ch.planVent
+  // marks a vent this plan set; one the rep picks (a ridge vent on a home that
+  // has one) loses the mark and stays. Insurance keeps the template's own vent.
+  function applyVentPlan(seedTid) {
+    var RS = roofSys();
+    if (!RS || !RS.isPlatform()) return;
+    var want = state.jobMode === 'insurance' ? undefined : RS.ventFor(state.tier);
+    state.selected.forEach(function (tid) {
+      var t = getTpl(tid);
+      if (!t || t.pricing !== 'tierRates') return;
+      (t.items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        if (!c || !it || !RS.isRidgeVent(it.code)) return;
+        if (tid === seedTid) c.planVent = true;
+        if (!c.planVent) return;
+        if (want === null) { if (c.included) { c.included = false; c.ventsStay = true; } return; }
+        var code = want || it.code;
+        if (c.brandCode !== code) { c.brandCode = code; c.qty = null; }
+        if (c.ventsStay) { c.included = true; c.ventsStay = false; }
+      });
+    });
+  }
+
   function seedChoices(tid) {
     var t = getTpl(tid);
     if (!t) return;
@@ -539,6 +562,7 @@
     if (RS.isPlatform() && takesRoofSystem(tid)) {
       applyRoofSystem(before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
     }
+    applyVentPlan(tid);
   }
 
   function ensureChoices() {
@@ -3758,7 +3782,7 @@
           if (id) { state.collapsed[id] = !state.collapsed[id]; paintModal(); }
           break;
         case 'set-tier':
-          if (id && tierChoices().indexOf(id) !== -1) { var fromTier = state.tier; state.tier = id; retierRoofSystem(fromTier); paintModal(); }
+          if (id && tierChoices().indexOf(id) !== -1) { var fromTier = state.tier; state.tier = id; retierRoofSystem(fromTier); applyVentPlan(); paintModal(); }
           break;
         case 'set-roof-brand':
           if (id && roofSys() && roofSys().SYSTEMS[id]) { applyRoofSystem(id); paintModal(); }
@@ -3768,7 +3792,7 @@
           if (id && WARRANTY_PACKAGES.indexOf(id) !== -1) { state.warrantyPackage = id; paintModal(); }
           break;
         case 'set-jobmode':
-          if (id === 'cash' || id === 'insurance') { state.jobMode = id; paintModal(); }
+          if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
 
@@ -3982,6 +4006,7 @@
       } else if (action === 'item-brand') {
         var RSb = roofSys(), was = ch.brandCode;
         ch.brandCode = el.value || null;
+        ch.planVent = false;
         // Another maker's shingle takes that maker's parts with it.
         if (RSb && RSb.isPlatform() && was !== ch.brandCode && takesRoofSystem(el.getAttribute('data-tid')) &&
             RSb.slotOf(ch.brandCode) === 'shingle' && RSb.makerOf(was) !== RSb.makerOf(ch.brandCode)) {

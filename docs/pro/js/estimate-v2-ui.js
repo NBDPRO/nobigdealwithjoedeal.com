@@ -194,7 +194,14 @@
   // For a price at another tier (the tier cards, the deal room, the stored
   // tierRows): that tier's parts, or the scope as it stands for the current one.
   function _v2ScopeForTier(scope, tier) {
-    return (_v2TierPartsApply() && tier !== state.tier) ? _v2TierScope(_v2LineupScope(scope, tier), tier) : scope;
+    return (_v2TierPartsApply() && tier !== state.tier) ? _v2VentScope(_v2TierScope(_v2LineupScope(scope, tier), tier), tier, state.tier) : scope;
+  }
+  // Joe's vents for the tier (roof-systems.js). Insurance keeps the vents the
+  // scope lists: the claim pays for what is on the house.
+  function _v2VentScope(scope, tier, from) {
+    const rs = window.NBDRoofSystems;
+    if (!rs || state.jobMode === 'insurance') return scope;
+    return rs.ventPlan(scope, tier, { fill: from === 'economy' && state.workKind !== 'repair' });
   }
   // GAF or TAMKO (Joe, 2026-12-22). The maker is read off the shingle on the
   // scope; state.roofBrand only remembers it where the shingle can't say
@@ -234,7 +241,8 @@
     const rs = window.NBDRoofSystems;
     if (!rs || !rs.SYSTEMS[brand]) return;
     state.roofBrand = brand;
-    const next = rs.applyToScope(state.scope, state.tier, brand);
+    // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
+    const next = rs.applyToScope(state.scope, rs.tierOfShingle(rs.shingleOf(state.scope), state.tier), brand);
     if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
     render();
     saveDraftDebounced();
@@ -2937,6 +2945,7 @@
     if (_rs && _rs.isPlatform() && state.workKind === 'replacement' && presetKey !== 'tamko-storm-hailguard') {
       state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' ? 'best' : state.tier, state.roofBrand || 'gaf');
     }
+    if (_rs && state.workKind === 'replacement' && state.jobMode !== 'insurance') state.scope = _rs.ventPlan(state.scope, state.tier, { seed: true });
     state._reopenedClean = false;   // 3B: loading a preset is an edit
     render();
   }
@@ -3857,6 +3866,7 @@
     if (_v2Tiers().indexOf(arg) === -1) return;
     const _rs = window.NBDRoofSystems;
     const _brand = _rs ? _v2RoofBrand() : null;   // read before the locks below swap the shingle
+    const _from = state.tier;
     state.tier = arg;
     state._reopenedClean = false;   // 3B: tier change → re-resolve
     if (_brand) state.roofBrand = _brand;
@@ -3869,6 +3879,7 @@
     }
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
     if (_v2TierPartsApply() && !_keep) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
+    if (!_keep) state.scope = _v2VentScope(state.scope, arg, _from);
     _v2Tiers().forEach(t => {
       const b = document.getElementById(_v2TierBtnId(t));
       if (b) b.classList.toggle('active', t === arg);
@@ -5772,12 +5783,12 @@
       };
       tierList = [
         buildTier('economy', _v2TierLabel('economy'), 'Economy-grade architectural shingle · standard install',
-          ['Economy-grade architectural shingle (never a 3-tab)', 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
+          ['Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
         _card('good', ', non-transferable', 'Full tear-off included'),
         _card('better', ', transferable to 1 subsequent owner', 'Full tear-off included'),
         _card('best', ', fully transferable', 'Annual courtesy inspection'),
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
-          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
+          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
       ].filter(Boolean);
     }
 

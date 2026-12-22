@@ -40,6 +40,7 @@
     { test: (c, s, u) => s === 'valley' && c !== 'RFG VLY-CLS' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
     { test: (c, s, u) => s === 'flashing' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
     { test: (c, s, u) => s === 'ventilation' && u === 'LF' && /RIDG-VNT|HIP-VNT|SMT/.test(c), per: 4, buyUnit: '4-ft pieces', store: HOME_DEPOT },
+    { test: (c) => /^RFG VNT-(FLOW|ROTO)$/.test(c), per: 1, buyUnit: null, store: 'Roofivent (order direct)' },
     { test: (c, s, u) => s === 'decking' && u === 'SF', per: 32, buyUnit: '4×8 sheets', store: HOME_DEPOT, note: '32 sq ft per sheet' },
     { test: (c, s) => /^shingles|^metal|^wood|^tile|^slate|^low-slope/.test(s), per: 1, buyUnit: null, store: DISTRIBUTOR },
   ];

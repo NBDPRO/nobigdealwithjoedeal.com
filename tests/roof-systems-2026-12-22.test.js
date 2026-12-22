@@ -24,45 +24,7 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      got: ' + JSON.stringify(detail) : '')); }
 }
 
-function world(platform) {
-  const listeners = {}, byId = {};
-  const el = (id) => ({
-    id: id || '', tagName: 'DIV', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, disabled: false, checked: false,
-    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
-    appendChild(c) { return c; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
-    querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, remove() {}, setSelectionRange() {},
-  });
-  const document = {
-    head: el(), body: el(), createElement: () => el(),
-    getElementById: (id) => (/^jt/.test(id) ? (byId[id] = byId[id] || el(id)) : null),
-    querySelector: () => null, querySelectorAll: () => [],
-    addEventListener(t, f) { (listeners[t] = listeners[t] || []).push(f); }, removeEventListener() {},
-  };
-  const store = {};
-  const storage = { getItem: (k) => (k in store ? store[k] : null), setItem(k, v) { store[k] = String(v); }, removeItem(k) { delete store[k]; } };
-  const win = {
-    document, localStorage: storage, sessionStorage: storage, location: { origin: 'https://example.test', hostname: 'example.test', href: '' },
-    showToast() {}, addEventListener() {}, _estimates: [], _leads: [],
-  };
-  win.window = win;
-  if (platform === false) {
-    win._userClaims = { companyId: 'someOtherCompany' };
-    win._companyProfile = { brand: { legalName: 'Oak Roofing LLC' } };
-  }
-  const box = vm.createContext({
-    window: win, document, localStorage: storage, sessionStorage: storage, location: win.location, navigator: { userAgent: 'node' },
-    console: { log() {}, warn() {}, error() {}, info() {}, debug() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    Date, Math, JSON, Promise, Intl, CSS: { escape: String },
-  });
-  ['tenant-rules.js', 'estimate-config.js', 'product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js',
-    'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'customer-estimate-rows.js', 'deposit-rule.js',
-    'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'job-templates-data.js', 'job-templates.js', 'job-templates-ui.js',
-    'materials-list.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), box, { filename: f }));
-  if (platform === false) win.NBDTenantRules.isPlatformTenant = () => false;
-  win.click = (action, id) => (listeners.click || []).forEach((f) => f({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id } }) }, preventDefault() {}, stopPropagation() {} }));
-  win.input = (target) => (listeners.input || []).forEach((f) => f({ target }));
-  return win;
-}
+const world = require('./lib/estimate-world');
 
 const W = world(true);
 const RS = W.NBDRoofSystems, CAT = W.NBD_XACT_CATALOG;
@@ -150,11 +112,55 @@ ok('Beyond is HailGuard with the full deck covered', scope().includes('RFG 240-T
 V._test.setTierChoice('good');
 ok('back to Standard: Heritage, not GAF', scope().includes('RFG 240-TAMKO-HERITAGE') && !scope().some((c) => /GAF/.test(c)), scope());
 S.tier = 'better'; V.loadPreset('hail-damage-insurance'); V.setRoofBrand('gaf');
-S.tier = 'best'; V.loadPreset('hail-damage-insurance');
+S.tier = 'better'; V.loadPreset('hail-damage-insurance'); V.setRoofBrand('tamko');
+ok('TAMKO on the hail preset is StormFighter FLEX, Class 4 too, whatever the tier says', scope().includes('RFG 240-TAMKO-SFFLEX') && scope().includes('RFG SYN-TAMKO-PLUS'), scope());
+S.roofBrand = null; S.tier = 'best'; V.loadPreset('hail-damage-insurance');
 ok('the hail preset is UHDZ on GAF', scope().includes('RFG 240-GAF-UHDZ'), scope());
 S.tier = 'better'; S.scope = [{ code: 'RFG 240-OC-DUR', overrides: {} }, { code: 'RFG SYN', overrides: {} }];
 V._test.setTierChoice('best');
 ok('another maker\'s shingle is the rep\'s pick and stays', scope().includes('RFG 240-OC-DUR') && scope().includes('RFG SYN-P'), scope());
+
+console.log('\nJoe\'s vent plan: flow vents on Standard and Preferred, a turbine on Elite and Beyond, Economy as is');
+const vents = (list) => list.filter((c) => /VNT/.test(c)).join();
+const qtyOf = (r, c) => (r.lines.find((l) => l.code === c) || {}).quantity;
+S.scope = []; S.roofBrand = null; S.tier = 'better'; V.loadPreset('standard-reroof');
+ok('a Preferred preset loads two flow vents, no ridge vent', vents(scope()) === 'RFG VNT-FLOW' && qtyOf(V._test.effectiveEstimate(), 'RFG VNT-FLOW') === 2, scope());
+S.scope.find((x) => x.code === 'RFG VNT-FLOW').overrides.qty = 6;
+V._test.setTierChoice('best');
+ok('Elite is one Roto turbine, not the flow vents\' count', vents(scope()) === 'RFG VNT-ROTO' && qtyOf(V._test.effectiveEstimate(), 'RFG VNT-ROTO') === 1, scope());
+V._test.setTierChoice('economy');
+ok('Economy leaves the vents alone', vents(scope()) === '', scope());
+V._test.setTierChoice('good');
+ok('back to Standard brings the flow vents', vents(scope()) === 'RFG VNT-FLOW', scope());
+S.scope = S.scope.filter((x) => x.code !== 'RFG VNT-FLOW').concat({ code: 'RFG RIDG-VNT', overrides: {} });
+V._test.setTierChoice('best'); V._test.setTierChoice('economy'); V._test.setTierChoice('better');
+ok('a ridge vent the rep picks stays through every package', vents(scope()) === 'RFG RIDG-VNT', scope());
+S.jobMode = 'insurance'; V.loadPreset('storm-claim');
+ok('an insurance scope keeps its ridge vent', vents(scope()) === 'RFG RIDG-VNT', scope());
+S.jobMode = 'cash'; S.tier = 'better';
+const perSq = (t) => { S.mode = 'per-sq'; V._test.setTierChoice(t); const total = V._test.effectiveEstimate().total; const keep = S.scope; S.scope = keep.map((x) => (/VNT-/.test(x.code) ? { code: 'RFG RIDG-VNT', overrides: {} } : x)); const ridge = V._test.effectiveEstimate().total; S.scope = keep; S.mode = 'line-item'; return [total, ridge]; };
+V.loadPreset('standard-reroof');
+const same = ['good', 'better', 'best', 'beyond'].map(perSq);
+ok('no package price moves with the vents', same.every((p) => p[0] > 0 && p[0] === p[1]), same);
+pick(['jt_fr_asphalt_good']);
+const tv = () => vents(tplCodes(W));
+ok('the Standard template opens on flow vents', tv() === 'RFG VNT-FLOW', tplCodes(W));
+const pkg = {}; ['good', 'better', 'economy', 'best'].forEach((t) => { W.click('set-tier', t); pkg[t] = tv(); });
+ok('the template follows the plan at every package', JSON.stringify(pkg) === JSON.stringify({ good: 'RFG VNT-FLOW', better: 'RFG VNT-FLOW', economy: '', best: 'RFG VNT-ROTO' }), pkg);
+W.click('set-jobmode', 'insurance');
+const insV = tv(); W.click('set-jobmode', 'cash');
+ok('a template on an insurance job keeps its ridge vent, and cash brings the plan back', insV === 'RFG RIDG-VNT' && tv() === 'RFG VNT-ROTO', [insV, tv()]);
+W.click('set-tier', 'better');
+const vi = W.NBD_JOB_TEMPLATES.find((t) => t.id === 'jt_fr_asphalt_good').items.findIndex((i) => /RIDG-VNT/.test(i.code || ''));
+const before = UI._resolved().totals.total;
+W.input({ dataset: { jtAction: 'item-brand', tid: 'jt_fr_asphalt_good', idx: String(vi) }, value: 'RFG RIDG-VNT', getAttribute: () => 'jt_fr_asphalt_good', closest: () => null });
+W.click('set-tier', 'best');
+ok('ridge vent is a pick on the template, and it stays', tv() === 'RFG RIDG-VNT', tplCodes(W));
+W.click('set-tier', 'better');
+ok('the template\'s package price is the same with either vent', UI._resolved().totals.total === before && before > 0, [before, UI._resolved().totals.total]);
+pick(['jt_fr_tamko_hailguard']);
+ok('HailGuard opens on the turbine', tv() === 'RFG VNT-ROTO', tplCodes(W));
+S.scope = []; S.tier = 'better';
 
 console.log('\nSaved estimates read the same');
 const saved = { id: 'e1', tier: 'good', mode: 'cash', priceMode: 'line-item', grandTotal: 9999, subtotal: 9999, materialMarkupPct: 0.25, materialCost: 110, laborCost: 55, tax: 0, customerName: 'Pat', address: '1 Main St', measurements: {},
@@ -179,8 +185,11 @@ ok('TAMKO Shield is on Preferred and Elite, not on Standard', /TAMKO Shield/.tes
 ok('a GAF quote names NS, HDZ and UHDZ with System Plus on all three', /Timberline NS/.test(card(gq, 'Standard').features[0]) && /Timberline HDZ/.test(card(gq, 'Preferred').features[0]) && /UHDZ, Class 4/.test(card(gq, 'Elite').features[0]) &&
   ['Standard', 'Preferred', 'Elite'].every((n) => /GAF System Plus/.test(card(gq, n).features.join())));
 ok('no card on either quote names a retired line', !RETIRED_NAME.test(flat(gq) + flat(tq)));
+ok('a HailGuard job without TAMKO\'s parts claims none', !/Synthetic Guard|Moisture Guard/.test(card(cards(W, ['RFG 240-TAMKO-HAIL', 'RFG SYN-GAF-TP', 'RFG IWS-GAF-WW'], 'beyond'), 'Beyond').features.join()));
 ok('no year count in the maker\'s part of a card', !/\d+-yr/.test(flat(gq) + flat(tq)));
 ok('Economy names no line', !/Heritage|Timberline/.test(card(tq, 'Economy').features.join() + card(gq, 'Economy').features.join()));
+ok('the cards state the vent plan', /Two flow attic vents/.test(flat(gq.slice(1, 3))) && /One Roto attic turbine/.test(card(gq, 'Elite').features.join()) && /One Roto attic turbine/.test(card(gq, 'Beyond').features.join()) && /ventilation stays as it is/.test(card(gq, 'Economy').features.join()) && !/ridge vent/i.test(flat(gq)), flat(gq));
+ok('a job that keeps its ridge vent says ridge vent on every card', /ridge vent/i.test(flat(cards(W, sys('gaf', 'better').concat('RFG RIDG-VNT'), 'better'))) && !/Roto|flow attic/.test(flat(cards(W, sys('gaf', 'better').concat('RFG RIDG-VNT'), 'better'))));
 S.roofBrand = null;
 const eq = cards(W, sys('gaf', 'economy'), 'economy');
 ok('an Economy quote does not turn the other cards into TAMKO', /Timberline HDZ/.test(card(eq, 'Preferred').features[0]) && /GAF System Plus/.test(card(eq, 'Preferred').features.join()), card(eq, 'Preferred').features);
@@ -204,7 +213,8 @@ const oq = flat(cards(O, sys('gaf', 'better'), 'better'));
 ok('its quote claims no System Plus, Shield, LumaNails or six nails', !/System Plus|Shield|LumaNails|Six nails/.test(oq.replace(/TAMKO HailGuard.*/, '')), oq);
 O.EstimateV2UI._test.getState().tier = 'better';
 O.EstimateV2UI.loadPreset('standard-reroof');
-ok('its presets load as before', O.EstimateV2UI._test.getState().scope.some((x) => x.code === 'RFG SYN'));
+ok('its presets load as before, ridge vent included', ['RFG SYN', 'RFG RIDG-VNT'].every((c) => O.EstimateV2UI._test.getState().scope.some((x) => x.code === c)));
+ok('its cards still say ridge vent', /ridge vent/i.test(oq) && !/flow attic|Roto/.test(oq), oq);
 
 console.log('\nThe supplier list still names the real shingle on an Economy job');
 const ml = W.NBDMaterials && W.NBDMaterials.buildList;
