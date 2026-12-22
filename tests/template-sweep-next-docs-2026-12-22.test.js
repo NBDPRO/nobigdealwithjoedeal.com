@@ -131,6 +131,17 @@ section('3. Classic Builder PDF: the lines add up to the total');
   ok('the rows saved with the estimate are not touched', cash.kept && ins.kept && small.kept);
 }
 
+section('8. Itemized insurance scope: the Date of Loss is written out, same day');
+{
+  const p = page('nbd', DOC_FILES.concat(['claim-wording-filter.js', 'estimate-finalization.js']));
+  const field = (dateOfLoss) => {
+    const out = p.win.EstimateFinalization.formatInsuranceScope({ mode: 'insurance', jobMode: 'insurance', insurance: true, lines: [], total: 1000, subtotal: 1000 }, { customer: { name: 'Margaret Testworth', address: ADDR }, claim: { carrier: 'Test Mutual', number: 'CLM-1', dateOfLoss }, estimate: {} });
+    return /Date of Loss<\/label><div class="v">([^<]*)</.exec(out.html || out)[1];
+  };
+  ok('2026-05-01 prints May 1, 2026', field('2026-05-01') === 'May 1, 2026', field('2026-05-01'));
+  ok('words the rep typed stay as typed, and blank stays a dash', field('Spring 2026') === 'Spring 2026' && field('') === '—' && field(undefined) === '—', [field('Spring 2026'), field('')]);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
