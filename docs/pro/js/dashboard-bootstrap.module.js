@@ -5449,6 +5449,9 @@
       ids.push('v2rate' + id);
       const _cpR = _cpRates[t];
       if (byId('v2rate' + id)) byId('v2rate' + id).value = (_cpR != null && _cpR !== '' && Number.isFinite(Number(_cpR))) ? _cpR : (s.tierRates?.[t] ?? _cfgRates[t] ?? '');
+      // Labels use the tier's customer name (Joe, 2026-12-22, J-006 SWP-016; another company's own label).
+      const _tl = window.NBD_ESTIMATE_CONFIG && typeof window.NBD_ESTIMATE_CONFIG.tierLabel === 'function' && window.NBD_ESTIMATE_CONFIG.tierLabel(t);
+      if (_tl) for (const [p, sfx] of [['v2rate', ' Tier ($/SQ)'], ['v2cost', ' Cost ($/SQ)']]) { const lab = byId(p + id)?.parentNode?.querySelector('label'); if (lab) lab.textContent = _tl + sfx; }
     }
 
     // Permit costs
