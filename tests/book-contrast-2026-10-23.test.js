@@ -5,8 +5,8 @@
  * #DD875F (the on-dark orange) on white (~2.7:1) and the brand-orange chips
  * were ~4.05:1 on their tint.
  *
- * 2026-11-25: /book was folded into /inspect (docs/book/index.html deleted,
- * /book 301s to /inspect#other-visits). The same guard now covers the visit
+ * 2026-11-25: /book was folded into /roof-health-report (docs/book/index.html deleted,
+ * /book 301s to /roof-health-report#other-visits). The same guard now covers the visit
  * list there: every text colour the list uses is read from the page's CSS and
  * computed against the background it actually sits on. Also checks the /book
  * redirect and that booking_click still fires for the new links.
@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(ROOT, 'docs/inspect.html'), 'utf8').replace(/\r\n/g, '\n');
+const html = fs.readFileSync(path.join(ROOT, 'docs/roof-health-report.html'), 'utf8').replace(/\r\n/g, '\n');
 
 let passed = 0, failed = 0;
 function ok(label, cond, detail) {
@@ -47,7 +47,7 @@ function ruleProp(selector, prop) {
   return ref ? vars[ref[1]] : v;
 }
 
-console.log('/inspect #other-visits contrast');
+console.log('/roof-health-report #other-visits contrast');
 const card = ruleProp('.ins-visit', 'background');
 const section = ruleProp('.ins-visits', 'background');
 const pairs = [
@@ -69,17 +69,17 @@ console.log('\nThe four visit types, the redirect and the click event');
 const links = [...html.matchAll(/<a class="ins-visit" href="([^"]+)"/g)].map((m) => m[1]);
 const slugs = links.map((h) => (/cal\.com\/nobigdeal\/([a-z-]+)/.exec(h) || [])[1]);
 // Jo, 2026-12-10: no adjuster wording in marketing copy, so the adjuster-meeting
-// card is off /inspect (the cal.com event itself is untouched).
+// card is off /roof-health-report (the cal.com event itself is untouched).
 ok('four visit links, each a nobigdeal cal.com event, and no adjuster card',
   links.length === 4 && slugs.every(Boolean) && !slugs.includes('adjuster-meeting') &&
   ['roof-question-call', 'estimate-walkthrough', 'gutter-siding-estimate', 'interior-repair-estimate'].every((s) => slugs.includes(s)), slugs.join(','));
 const fb = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
 const redirects = [].concat(fb.hosting || []).flatMap((h) => h.redirects || []);
 const to = (src) => (redirects.find((r) => r.source === src) || {});
-ok('/book and /book/** 301 to /inspect#other-visits',
-  to('/book').destination === '/inspect#other-visits' && to('/book').type === 301 &&
-  to('/book/**').destination === '/inspect#other-visits' && to('/book/**').type === 301);
-ok('the #other-visits anchor exists on /inspect', html.includes('id="other-visits"'));
+ok('/book and /book/** 301 to /roof-health-report#other-visits',
+  to('/book').destination === '/roof-health-report#other-visits' && to('/book').type === 301 &&
+  to('/book/**').destination === '/roof-health-report#other-visits' && to('/book/**').type === 301);
+ok('the #other-visits anchor exists on /roof-health-report', html.includes('id="other-visits"'));
 ok('the old /book page file is gone', !fs.existsSync(path.join(ROOT, 'docs/book/index.html')));
 
 // booking-clicks.js, executed: a click inside an .ins-visit link fires booking_click with the slug.
@@ -95,10 +95,10 @@ ok('the old /book page file is gone', !fs.existsSync(path.join(ROOT, 'docs/book/
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs/assets/js/booking-clicks.js'), 'utf8'), window);
   if (handler) handler({ target });
   const e = events[0];
-  ok('booking_click fires for an /inspect visit link with its slug and name',
+  ok('booking_click fires for an /roof-health-report visit link with its slug and name',
     !!e && e.n === 'booking_click' && e.p.booking_slug === 'adjuster-meeting' && e.p.booking_name === 'Insurance adjuster meeting', JSON.stringify(events));
 }
-ok('/inspect loads booking-clicks.js', /<script src="\/assets\/js\/booking-clicks\.js" defer><\/script>/.test(html));
+ok('/roof-health-report loads booking-clicks.js', /<script src="\/assets\/js\/booking-clicks\.js" defer><\/script>/.test(html));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

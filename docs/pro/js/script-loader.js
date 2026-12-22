@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=60',
+      'js/document-generator.js?v=66',
       'js/document-generator-templates.js?v=40',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=39',
+      'js/doc-preflight.js?v=48',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -320,9 +320,9 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=18',
+      'js/estimate-builder-v2.js?v=19',
       'js/estimate-catalog-xactimate.js?v=6',
-      'js/estimate-logic-engine.js?v=11',
+      'js/estimate-logic-engine.js?v=12',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -334,7 +334,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=17',
+      'js/estimates.js?v=18',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -346,10 +346,10 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=29',
+      'js/estimate-finalization.js?v=30',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=125',
+      'js/estimate-v2-ui.js?v=126',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -367,7 +367,7 @@
       'js/job-templates-data.js?v=14',
       'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=44',
+      'js/job-templates-ui.js?v=45',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -382,7 +382,7 @@
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
       'css/upgrade-price-settings.css?v=1',
       'js/upgrade-library.js?v=2',
-      'js/upgrade-pricing.js?v=2',
+      'js/upgrade-pricing.js?v=3',
       'js/upgrade-price-settings.js?v=3'
     ],
     // Photo + inspection engine (PR 2d). Camera capture / gallery / lightbox /

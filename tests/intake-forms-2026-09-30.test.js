@@ -139,7 +139,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm,
     ok('quick form (185 pages): address required, optional email, 10-digit phone, intake read',
       /Street address \*/.test(q) && /Email <em>\(optional\)<\/em>/.test(q) && /var phoneOk = /.test(q) && /NBDIntake\.read\(form, uid \+ 'i'\)/.test(q));
 
-    const insHtml = read('docs/inspect.html');
+    const insHtml = read('docs/roof-health-report.html');
     const ins = strip(read('docs/assets/js/inspect-form.js'));
     ok('/inspect: real photo upload replaces the file-names-only field', /data-nbd-intake="ins"/.test(insHtml) && !/photoNames/.test(ins) && !/inspectPhotoNote/.test(insHtml));
     // 2026-10-06 (shorter form): the choice is read on submit; photos moved to the

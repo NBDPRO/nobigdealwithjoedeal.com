@@ -1650,9 +1650,11 @@ function accessDecision(o) {
 
 // ── Timezone ───────────────────────────────────────────────────────────
 // The company profile's IANA zone (timezone / timeZone, or the brand's).
-// America/New_York is the default ONLY for NBD (Cincinnati + Northern KY);
-// any other company without one runs on UTC until the owner sets it (the
-// Bots & API page sets it from the owner's browser when the first bot is made).
+// One company time zone everywhere (Joe, 2026-12-22, J-006 SWP-031): a company
+// that has not set one counts days in Eastern time (America/New_York), the same
+// default the team numbers use, not UTC. set stays false so Settings still asks
+// the owner to pick one (the Bots & API page also sets it from the owner's
+// browser when the first bot is made).
 function validTimeZone(z) {
   if (!z || typeof z !== 'string' || z.length > 64) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: z }).format(0); return true; } catch (_) { return false; }
@@ -1664,7 +1666,7 @@ function companyTimeZone(profile, isNbd, settingsZone) {
   const b = p.brand || {};
   const c = [p.timezone, p.timeZone, b.timezone, b.timeZone, settingsZone].find(validTimeZone);
   if (c) return { tz: c, set: true };
-  return { tz: isNbd ? 'America/New_York' : 'UTC', set: false };
+  return { tz: 'America/New_York', set: false };
 }
 function dayInZone(t, tz) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: validTimeZone(tz) ? tz : 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));

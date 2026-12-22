@@ -154,12 +154,12 @@ const today = resolve();
     zeroOhp.total === resolve({ overheadPct: 0, profitPct: 0 }).total && zeroOhp.overhead === 0 && lineCents(zeroOhp) === 427399, j([zeroOhp.total, lineCents(zeroOhp)]));
 
   const noTax = resolve({ noSalesTax: true });
-  // 512,879¢ with no tax → $5,128.79 → nearest $25 = $5,125.
-  ok('noSalesTax: tax $0, rate 0, total $5,125 (subtotal $5,128.79 rounded) and the flag is stamped',
-    noTax.tax === 0 && noTax.taxRate === 0 && noTax.subtotal === 5128.79 && noTax.total === 5125 && noTax.noSalesTax === true, j([noTax.tax, noTax.taxRate, noTax.total]));
+  // 512,879¢ with no tax → $5,128.79 → rounds UP to $5,150 (UPDATED 2026-12-20: was nearest, $5,125).
+  ok('noSalesTax: tax $0, rate 0, total $5,150 (subtotal $5,128.79 rounded) and the flag is stamped',
+    noTax.tax === 0 && noTax.taxRate === 0 && noTax.subtotal === 5128.79 && noTax.total === 5150 && noTax.noSalesTax === true, j([noTax.tax, noTax.taxRate, noTax.total]));
   ok('noSalesTax on an insurance estimate: still $0 tax (insurance never had one)', resolve({ mode: 'insurance', noSalesTax: true }).tax === 0);
   const both = resolve({ noSalesTax: true, ohpInPrices: true });
-  ok('both: lines foot to $5,128.79, no O&P amount, no tax, total $5,125', lineCents(both) === 512879 && both.overhead === 0 && both.tax === 0 && both.total === 5125);
+  ok('both: lines foot to $5,128.79, no O&P amount, no tax, total $5,150', lineCents(both) === 512879 && both.overhead === 0 && both.tax === 0 && both.total === 5150);
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -169,9 +169,9 @@ section('B. Builder paths — estimate-builder-v2.js');
   const li = (extra) => EB.calculateLineItem(Object.assign({ mode: 'cash', tier: 'better', rawSqft: 0, county: '',
     lineItems: [{ code: 'TST LAB', name: 'Synthetic labor', unit: 'JOB', qty: 1, materialCost: 0, laborCost: 1000 }],
     settingsOverride: Object.assign(EB.getDefaultSettings(), { fallbackTaxRate: 0.07, countyTax: {}, minJobCharge: 0 }) }, extra || {}));
-  // $1,000 labor → +$100 +$100 = $1,200 → +7% $84 = $1,284 → $1,275.
+  // $1,000 labor → +$100 +$100 = $1,200 → +7% $84 = $1,284 → $1,300 (rounds UP since 2026-12-20).
   const a = li();
-  ok('calculateLineItem control: $1,200 + $84 tax = $1,284 → $1,275', a.subtotal === 1200 && a.tax === 84 && a.total === 1275, j([a.subtotal, a.tax, a.total]));
+  ok('calculateLineItem control: $1,200 + $84 tax = $1,284 → $1,300', a.subtotal === 1200 && a.tax === 84 && a.total === 1300, j([a.subtotal, a.tax, a.total]));
   const b = li({ noSalesTax: true });
   ok('calculateLineItem noSalesTax: $1,200, tax $0, total $1,200', b.tax === 0 && b.taxRate === 0 && b.total === 1200, j([b.tax, b.total]));
 
@@ -277,13 +277,13 @@ section('E. Claim version — like-kind scope only');
 // ════════════════════════════════════════════════════════════════════
 {
   const ins = resolve({ mode: 'insurance' });
-  // Insurance: no tax → $5,128.79 → nearest $25 = $5,125.
+  // Insurance: no tax → $5,128.79 → rounds UP to $5,150 (2026-12-20).
   const cmeta = Object.assign({}, META, { claim: { carrier: 'Test Mutual', number: 'CLM-1' } });
   const r = safe(() => FIN.formatEstimate(ins, 'claim-version', cmeta));
   const h = (r && r.html) || '';
   ok('formatEstimate(\'claim-version\') renders a document titled "Claim Version"', !!h && r.format === 'claim-version' && /Claim Version/.test(r.title) && /Claim Version/.test(h), j(r && (r.__threw || r.title)));
   ok('claim version: every like-kind line with its quantity', /Synthetic shingles/.test(h) && /Synthetic flashing/.test(h) && /20\.00 SQ|20 SQ/.test(h) && /33(\.00)? LF/.test(h));
-  ok('claim version: an obvious total ($5,125) in the header and the summary', (h.match(/\$5,125/g) || []).length >= 2);
+  ok('claim version: an obvious total ($5,150) in the header and the summary', (h.match(/\$5,150/g) || []).length >= 2);
   ok('claim version: no packages / tiers, no upgrade or upsell copy', !/tier-card|Good \/ Better|Better\/Best|three tiers|Our recommendation|upgrade/i.test(h.replace(/<style[\s\S]*?<\/style>/g, '')));
   ok('claim version: no deposit, payment-plan or financing copy', !/deposit|financing|finance|per month|\/mo\b|down payment|balance due/i.test(h));
   ok('claim version: no "matching", "inspection" or "assessment" wording', !/matching|inspection|assessment/i.test(h));
