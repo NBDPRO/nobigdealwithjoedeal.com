@@ -13,6 +13,7 @@
  *   5. Photos a teammate took
  *   6. The newest item is never the one dropped
  *   7. A customer in Trash, and an archived estimate
+ *   8. The rep the page names
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -473,6 +474,25 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     world({}, { deleted: true });
     const gone = await page();
     ok('the link-preview card is closed too', /Sam|Riley/.test(live.body) && !/Sam|Riley/.test(gone.body) && gone.statusCode === 404, live.statusCode + ' ' + gone.statusCode);
+  }
+
+  console.log('\n8. The rep the page names');
+  {
+    const member = (over) => ({ ['companies/' + CO + '/members/riley@example.invalid']: Object.assign({ uid: REP, status: 'active', active: true }, over || {}) });
+    world(member());
+    let v = await view();
+    ok('an active rep is named', v.rep.displayName === 'Riley Rep' && v.rep.phone === '5555550101');
+    world(Object.assign({}, member({ status: 'deactivated', active: false }), { ['users/' + REP]: { displayName: 'Riley Rep', phone: '5555550101', calcomUsername: 'riley' } }), { repName: 'Riley Rep' });
+    v = await view();
+    ok('a deactivated rep is replaced by the company owner, everywhere on the page', v.rep.displayName === 'Olive Owner' && v.rep.phone === '5555550100' && v.bookingUrl === null && !/Riley|riley|5555550101/.test(JSON.stringify(v)), JSON.stringify(v.rep));
+    world({}, { userId: OWNER, repName: 'Riley Rep' });
+    v = await view();
+    ok('a customer moved to somebody else: the link names the new rep', v.rep.displayName === 'Olive Owner' && !/Riley/.test(JSON.stringify(v)), JSON.stringify(v.rep));
+    world(Object.assign({}, member({ status: 'deactivated' }), { ['companies/' + CO]: {} }), { repName: 'Riley Rep' });
+    v = await view();
+    ok('nobody to name: the neutral wording, no phone', v.rep.displayName === 'Your Rep' && v.rep.phone === null);
+    world({ ['users/' + REP]: {} }, { repName: 'Riley R.' });
+    ok('the name saved on the customer still stands in for the same rep', (await view()).rep.displayName === 'Riley R.');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -62,6 +62,7 @@ const { callableRateLimit, assertNotViewer } = require('./shared');
 const { applyRepReplyEffects } = require('./portal-reply-effects');
 const PortalToday = require('./portal-today');
 const PortalPay = require('./portal-pay');
+const PRep = require('./portal-rep');
 const PortalBooking = require('./portal-booking');
 const EVA = require('./estimate-view-alert');
 const { reencodePhoto } = require('./photo-reencode');
@@ -798,7 +799,8 @@ exports.getHomeownerPortalView = onRequest(
       return;
     }
     const tenant = portalTenant(tok, lead);
-    const rep = repSnap.exists ? repSnap.data() : {};
+    // Who the page names as "your rep" today, not on the day the link was made.
+    const { user: rep, name: repName } = await PRep.portalRepFor(db, tok, lead, repSnap.exists ? repSnap.data() : {});
 
     // Multi-tenant branding: resolve the tenant's legal name from its
     // companyProfile so a non-NBD rep's homeowner sees THEIR company name,
@@ -969,7 +971,7 @@ exports.getHomeownerPortalView = onRequest(
     const tenantInvoices = _tenantInvoices(invSnap.docs, tenant);
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
-      repName: rep.displayName || lead.repName || '',
+      repName,
     });
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
@@ -1235,7 +1237,7 @@ exports.getHomeownerPortalView = onRequest(
 
     let _today = null;
     try {
-      _today = await PortalToday.loadToday(db, lead, { tenant: tenantKey, repName: rep.displayName || lead.repName || '' });
+      _today = await PortalToday.loadToday(db, lead, { tenant: tenantKey, repName });
     } catch (e) {
       logger.warn('portal today card failed', { err: e && e.message });
     }
@@ -1282,7 +1284,7 @@ exports.getHomeownerPortalView = onRequest(
         openWarrantyClaimId: lead.openWarrantyClaimId || null,
       } : null,
       rep: {
-        displayName:    rep.displayName || lead.repName || 'Your Rep',
+        displayName:    repName || 'Your Rep',
         calcomUsername: rep.calcomUsername || null,
         calcomEventSlug: rep.calcomEventSlug || 'roof-inspection',
         // Optional per-visit-type slugs ({ adjuster, estimate, gutters, ... }).
@@ -2404,8 +2406,7 @@ exports.submitCustomerRating = onRequest(
       // (Google's review policy; FTC 16 CFR 465.7 review suppression).
       let googleReviewUrl = null;
       try {
-        const repSnap = await db.doc(`users/${tok.ownerUid}`).get();
-        const raw = repSnap.exists ? (repSnap.data() || {}).googleReviewUrl : null;
+        const raw = (await PRep.portalRepFor(db, tok, ratedLead || {})).user.googleReviewUrl || null;
         // The view's rule exactly (reviewTenantKey). portalTenant() is an object, so String() of it
         // never matched NBD and read review_ask_tenants/[object Object] (security review, 2026-11-27).
         const t0 = reviewTenantKey(tok, ratedLead || {});
