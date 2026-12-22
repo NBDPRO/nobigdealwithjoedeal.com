@@ -879,6 +879,9 @@ thead th {
   border-bottom: 1pt solid var(--nbd-rule);
 }
 tbody tr + tr td { border-top: 0.5pt solid var(--nbd-rule); }
+/* The totals print once, after the last row. Left as a table footer, Chromium
+   repeats them at the bottom of every page, where they read as page totals. */
+tfoot { display: table-row-group; break-inside: avoid; page-break-inside: avoid; }
 tfoot td {
   font-weight: 700;
   border-top: 1pt solid var(--nbd-charcoal);
