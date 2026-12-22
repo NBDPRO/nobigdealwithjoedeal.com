@@ -1463,9 +1463,7 @@ jobs:
       - name: Print every server PDF and read page one
         run: |
           cd tests
-          NBD_PDF_OUT="$PWD/server-pdfs" node server-pdf-page-one-2026-12-22.test.js && r=0 || r=$?
-          for f in server-pdfs/*.pdf; do base64 -w 60000 "$f" | sed "s/^/PDFOUT $(basename "$f" .pdf) /"; done # TEMP: first look only
-          exit $r
+          NBD_PDF_OUT="$PWD/server-pdfs" node server-pdf-page-one-2026-12-22.test.js
       - name: Keep the server PDFs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

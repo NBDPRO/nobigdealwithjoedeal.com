@@ -1160,7 +1160,7 @@ table.findings td .findings-note {
 }
 /* With a photo the cover is a fixed height and the photo gives up whatever
    height the names and addresses need, so the page still fits. */
-.cover-v2:has(.cover-v2-hero) { height: 7.7in; }
+.cover-v2:has(.cover-v2-hero) { height: 7.5in; }
 .cover-v2:has(.cover-v2-hero) .cover-v2-tagline { font-size: 44pt; }
 .cover-v2:has(.cover-v2-hero) .cover-v2-sub { margin-bottom: var(--s-4); }
 .cover-v2:has(.cover-v2-hero) .cover-v2-parties { padding: var(--s-4) 0; }

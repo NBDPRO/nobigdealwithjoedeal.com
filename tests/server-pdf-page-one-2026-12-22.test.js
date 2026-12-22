@@ -89,6 +89,7 @@ window.readPdf = async (b64) => {
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), items = (await page.getTextContent()).items.filter((i) => i.str.trim()), ops = await page.getOperatorList();
     out.push({ text: items.map((i) => i.str).join('').replace(/\\s+/g, ''), images: ops.fnArray.filter((f) => f === pdfjs.OPS.paintImageXObject).length,
+      body: items.filter((i) => i.transform[5] > 45).map((i) => i.str).join('').length, // words above the running footer
       low: Math.min(...items.filter((i) => i.transform[5] > 45).map((i) => i.transform[5])),
       off: items.filter((i) => i.transform[4] < -1 || i.transform[4] + i.width > v.width + 1).map((i) => i.str) });
   }
@@ -139,7 +140,7 @@ window.ready = true;
     const ps = out[k].pages, name = /-other/.test(k) ? 'GreaterExample' : 'NoBigDeal', last = DOCS[out[k].key].projectMeta[2].value.replace(/\s+/g, '');
     console.log(`  · ${k}: ${ps.length} pages, lowest words on page one ${ps[0].low.toFixed(0)}pt up, ${ps[0].images} pictures there`);
     ok(`${k}: letterhead and the whole cover on page one`, isCover(ps[0]) && ps[0].text.toLowerCase().startsWith(name.toLowerCase()) && ps[0].text.includes(last) && !isCover(ps[1]), ps.map((p) => p.text.slice(0, 80)).join(' | '));
-    ok(`${k}: no empty page, no words past an edge`, ps.every((p) => (p.images || p.text.length > 120) && !p.off.length), JSON.stringify(ps.map((p) => [p.text.length, p.off])));
+    ok(`${k}: no empty page, no words past an edge`, ps.every((p) => (p.images || p.body > 20) && !p.off.length), JSON.stringify(ps.map((p) => [p.body, p.off])));
     ok(`${k}: the cover stays above the footer`, ps[0].low > 60, String(ps[0].low));
     if (/-photo/.test(k)) ok(`${k}: the cover photo is there`, ps[0].images >= 2, String(ps[0].images));
   }
