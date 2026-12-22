@@ -537,6 +537,9 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
   // (b) claim guide step 4.
   const guide = plain(htmlOf('claim_guide'));
   ok('J-049 (b): claim guide step 4 says "After you have filed, if you ask us to, ..."', guide.includes('After you have filed, if you ask us to, we can be at the home to point out the damage we documented.'), guide.slice(0, 200));
+  // Lincoln 2026-12-22: Insurance Next Steps step 2 offers the adjuster visit only after filing.
+  const nextSteps = plain(htmlOf('insurance_next_steps', { scopeOfWork: 'Roof replacement' }));
+  ok('J-049: Insurance Next Steps step 2 says "After you have filed, tell us the date ..."', nextSteps.includes('After you have filed, tell us the date if you would like us there too.') && !nextSteps.includes('damage. Tell us the date'), nextSteps.slice(0, 200));
   // (c) the pre-flight field and the insurance report name no "Damage Assessor".
   const fields = []; (W.DocPreflight.schemaFor('inspectionInsurance').sections || []).forEach((sec) => (sec.fields || []).forEach((x) => fields.push(x)));
   const ins = fields.find((x) => x.key === 'inspectorName') || {};

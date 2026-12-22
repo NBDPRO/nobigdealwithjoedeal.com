@@ -15,7 +15,7 @@
         }
 
         html, body {
-          font-family: 'Georgia', serif;
+          font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: #333;
           line-height: 1.6;
           background: white;
@@ -86,7 +86,7 @@
           margin: 0.08in 0 0 0;
         }
         .header-tagline {
-          font: italic 400 11px/1.3 Georgia, serif;
+          font: italic 400 11px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: #BD5728;
           margin-top: 2px;
         }
@@ -289,6 +289,11 @@
         .photo-grid.three-col {
           grid-template-columns: repeat(3, 1fr);
         }
+
+        
+        .photo-figure { break-inside: avoid; }
+        .photo-figure-cap { font-size: 9px; color: #555; line-height: 1.35; }
+        .photo-figure-cap .photo-figure-text { color: #222; }
 
         
         .signature-block {
@@ -555,10 +560,10 @@
             <div class="section">
               <div class="section-title">Claimant & Property Information</div>
               <div style="margin: 0.1in 0;">
-                <strong>Claimant Name:</strong> <br/>
+                <strong>Claimant Name:</strong> Test Homeowner<br/>
                 <strong>Property Address:</strong> 1 Test St, Testville, OH 45000<br/>
                 <strong>Claim Number:</strong> CLM-0004<br/>
-                <strong>Report Date:</strong> December 14, 2026
+                <strong>Report Date:</strong> December 22, 2026
               </div>
             </div>
 
@@ -567,7 +572,7 @@
               <div class="section-title">Damage Findings & Cause</div>
               <div style="margin: 0.1in 0;">
                 
-                <strong>Estimated Repair Cost:</strong> $0.00
+                <strong>Estimated Repair Cost:</strong> 
               </div>
               <div class="summary-text" style="margin-top: 0.1in;">
                 Creased shingles on the west slope.
@@ -577,7 +582,7 @@
             <!-- PHOTO EVIDENCE (left out when no photo was picked) -->
             <div class="section">
               <div class="section-title">Photographic Evidence</div>
-              <div class="photo-grid three-col"><div class="photo-figure" style="break-inside:avoid;"><div class="photo-zone has-image"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22120%22%3E%3Crect%20width%3D%22160%22%20height%3D%22120%22%20fill%3D%22%23DFE2E7%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%2264%22%20font-size%3D%2214%22%20text-anchor%3D%22middle%22%20fill%3D%22%234C4C4D%22%3EDamage%201%3C%2Ftext%3E%3C%2Fsvg%3E" alt="Damage slope, creased shingles" /></div><div style="font-size:9px;color:#555;line-height:1.35;"><strong>Photo 1</strong> &middot; Taken Oct 4, 2026<div style="color:#222;">Damage slope, creased shingles</div></div></div><div class="photo-figure" style="break-inside:avoid;"><div class="photo-zone has-image"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22120%22%3E%3Crect%20width%3D%22160%22%20height%3D%22120%22%20fill%3D%22%23DFE2E7%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%2264%22%20font-size%3D%2214%22%20text-anchor%3D%22middle%22%20fill%3D%22%234C4C4D%22%3EDamage%202%3C%2Ftext%3E%3C%2Fsvg%3E" alt="Damage ridge cap" /></div><div style="font-size:9px;color:#555;line-height:1.35;"><strong>Photo 2</strong> &middot; Uploaded Oct 6, 2026<div style="color:#222;">Damage ridge cap</div></div></div></div>
+              <div class="photo-grid three-col"><div class="photo-figure"><div class="photo-zone has-image"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22120%22%3E%3Crect%20width%3D%22160%22%20height%3D%22120%22%20fill%3D%22%23DFE2E7%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%2264%22%20font-size%3D%2214%22%20text-anchor%3D%22middle%22%20fill%3D%22%234C4C4D%22%3EDamage%201%3C%2Ftext%3E%3C%2Fsvg%3E" alt="Damage slope, creased shingles" /></div><div class="photo-figure-cap"><strong>Photo 1</strong> &middot; Taken Oct 4, 2026<div class="photo-figure-text">Damage slope, creased shingles</div></div></div><div class="photo-figure"><div class="photo-zone has-image"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22120%22%3E%3Crect%20width%3D%22160%22%20height%3D%22120%22%20fill%3D%22%23DFE2E7%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%2264%22%20font-size%3D%2214%22%20text-anchor%3D%22middle%22%20fill%3D%22%234C4C4D%22%3EDamage%202%3C%2Ftext%3E%3C%2Fsvg%3E" alt="Damage ridge cap" /></div><div class="photo-figure-cap"><strong>Photo 2</strong> &middot; Uploaded Oct 6, 2026<div class="photo-figure-text">Damage ridge cap</div></div></div></div>
             </div>
 
             <div class="section">

@@ -3204,6 +3204,27 @@
   }
 
   /**
+   * The estimate's own created day as YYYY-MM-DD (CRM-046 follow-up,
+   * Lincoln's third look, 2026-12-14): its createdAt (a Firestore Timestamp,
+   * a Date, an ISO string or epoch ms) read as a local calendar day, the
+   * rule estimate-view.js applies to the same createdAt. null when absent.
+   */
+  function estimateIssuedYmd(est) {
+    var c = est && est.createdAt;
+    if (c == null || c === '') return null;
+    // A bare day is taken as written: new Date('2026-11-20') is UTC midnight,
+    // which reads as Nov 19 in the evening hours of a US time zone.
+    if (typeof c === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c)) return c;
+    var d = null;
+    if (typeof c.toDate === 'function') d = c.toDate();
+    else if (typeof c.seconds === 'number') d = new Date(c.seconds * 1000);
+    else if (Object.prototype.toString.call(c) === '[object Date]' || typeof c === 'string' || typeof c === 'number') d = new Date(c);
+    if (!d || typeof d.getTime !== 'function' || isNaN(d.getTime())) return null;
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  /**
    * A re-totalled PRIMARY estimate moves the lead's jobValue (review R6-2-7,
    * 2026-10-07): the kanban, Home, Numbers and crm_summary read jobValue, not
    * the estimate. Same rules as window._saveEstimate's edit branch (R2-2-3):
@@ -3826,6 +3847,19 @@
     var _est = state.estimate || null;
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
+    }
+    // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
+    // saved valid-through date (YYYY-MM-DD), not a second "date + 30".
+    if (state.type === 'proposal' && data.validThrough == null && _est && /^\d{4}-\d{2}-\d{2}$/.test(String(_est.validThrough || ''))) {
+      data.validThrough = _est.validThrough;
+    }
+    // Lincoln's third look (2026-12-14): an older estimate with no saved date
+    // gives the proposal its own created day, so the proposal and the
+    // homeowner estimate page (estimate-view.js, same rule) count 30 days from
+    // the same day; only without it does the proposal count from its own date.
+    if (state.type === 'proposal' && data.validThrough == null && data.estimateIssuedYmd == null) {
+      var _issued = estimateIssuedYmd(_est);
+      if (_issued) data.estimateIssuedYmd = _issued;
     }
     // Good-Better-Best options: every tier price the estimate saved (dollars,
     // estimate-v2-ui.js `prices`) and the tier it was quoted at.

@@ -571,7 +571,7 @@
     ];
     var steps = [
       'Call your insurance company to report the damage. Write down your claim number.',
-      'Your insurer sends an adjuster to look at the damage. Tell us the date if you would like us there too.',
+      'Your insurer sends an adjuster to look at the damage. After you have filed, tell us the date if you would like us there too.',
       'Your insurer sends you a written decision explaining what it covers.',
       'If you decide to go ahead, you sign a contract with us that shows the price, the work and when payments are due.',
       'We schedule the work, finish it, and walk the job with you.'

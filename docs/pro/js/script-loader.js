@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=67',
+      'js/document-generator.js?v=68',
       'js/document-generator-templates.js?v=47',
       'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=45',
+      'js/doc-preflight.js?v=48',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -346,7 +346,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=29',
+      'js/estimate-finalization.js?v=30',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=126',
@@ -367,7 +367,7 @@
       'js/job-templates-data.js?v=18',
       'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=44',
+      'js/job-templates-ui.js?v=45',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
