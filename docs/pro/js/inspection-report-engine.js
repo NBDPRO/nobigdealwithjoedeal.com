@@ -712,7 +712,7 @@
             ` : ''}
 
             <!-- INTERIOR DAMAGE -->
-            ${Object.keys(interiorDamage).length > 0 ? `
+            ${this._hasAny(interiorDamage) ? `
             <div class="page">
               <h1>Interior Damage Assessment</h1>
 
@@ -740,7 +740,7 @@
             ` : ''}
 
             <!-- COLLATERAL DAMAGE -->
-            ${Object.keys(collateralDamage).length > 0 ? `
+            ${this._hasAny(collateralDamage) ? `
             <div class="page">
               <h1>Collateral Damage Evidence</h1>
 
@@ -1074,7 +1074,7 @@
             </div>
 
             <!-- MATERIALS USED -->
-            ${materials && Object.keys(materials).length > 0 ? `
+            ${this._hasAny(materials) ? `
             <div class="page">
               <h1>Materials Used</h1>
 
@@ -1160,7 +1160,7 @@
             </div>
 
             <!-- WARRANTY INFORMATION -->
-            ${warrantyInfo && Object.keys(warrantyInfo).length > 0 ? `
+            ${this._hasAny(warrantyInfo) ? `
             <div class="page">
               <h1>Warranty Information</h1>
 
@@ -1222,6 +1222,15 @@
     },
 
     /**
+    /**
+     * True when any field in a wizard group was filled in. The wizard always
+     * sends the whole group, blank keys included, so counting keys printed a
+     * heading over an empty page. Pure.
+     */
+    _hasAny(group) {
+      return Object.values(group || {}).some(v => String(v == null ? '' : v).trim());
+    },
+
      * Render a damage assessment section (helper for storm damage)
      */
     _renderDamageSection(title, damageData) {
