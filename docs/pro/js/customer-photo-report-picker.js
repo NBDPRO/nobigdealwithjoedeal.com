@@ -98,7 +98,44 @@
       order: SECTION_IDS.slice(),
       disabled: {},
       titles: {},
+      // Roof Health preset only: the rep's optional words (roof-health-photos.js).
+      rh: { summary: '', nextStep: '' },
     };
+  }
+
+  // Roof Health Report from the job's photos (2026-12-16). Its builder is
+  // roof-health-photos.js, loaded here on first use (never at boot).
+  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=1';
+  var RH_FIELDS = [
+    { field: 'summary', label: 'Condition summary (optional)', rows: 3, ph: 'A line or two in your words. Prints under the photo findings.' },
+    { field: 'nextStep', label: 'Recommended next step (optional)', rows: 2, ph: 'Replaces the standard next step for this condition.' },
+  ];
+  function renderRoofHealth(el) {
+    var html = '<div class="prp-group"><div class="prp-legend">Roof Health Report</div>'
+      + '<div class="prp-count prp-rh-intro">Every photo on this job prints with its date and caption'
+      + ' (only the ones marked shared with the homeowner, if you marked any).</div>';
+    RH_FIELDS.forEach(function (f) {
+      html += '<div class="prp-rh-field">'
+        + '<label class="prp-label" for="prpRh_' + esc(f.field) + '">'
+        + esc(f.label) + '</label>'
+        + '<textarea id="prpRh_' + esc(f.field) + '" data-rh="' + esc(f.field) + '" rows="' + f.rows + '"'
+        + ' placeholder="' + esc(f.ph) + '">' + esc(state.rh[f.field]) + '</textarea></div>';
+    });
+    el.innerHTML = html + '</div>';
+  }
+  function runRoofHealth(input) {
+    var leadId = window._customerId;
+    var go = function () {
+      var RR = window.RoofHealthPhotos;
+      if (RR && typeof RR.buildFromJobPhotos === 'function') return RR.buildFromJobPhotos(leadId, input);
+      if (typeof showToast === 'function') showToast('Roof report module failed to load — try again', 'error');
+    };
+    if (window.RoofHealthPhotos && typeof window.RoofHealthPhotos.buildFromJobPhotos === 'function') return go();
+    if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
+      if (typeof showToast === 'function') showToast('Report module unavailable — refresh and try again', 'error');
+      return;
+    }
+    return window.ScriptLoader.load(ROOF_REPORT_SRC).then(go);
   }
 
   function photoCounts() {
@@ -128,6 +165,7 @@
   function render() {
     var el = document.getElementById(BUILDER_ID);
     if (!el || !state) return;
+    if (state.mode === 'roofhealth') { renderRoofHealth(el); return; }
     var counts = photoCounts();
     var html = '';
 
@@ -244,6 +282,8 @@
       state.titles[t.getAttribute('data-sec-title')] = t.value;
     } else if (t.matches('[data-sec-on]')) {
       state.disabled[t.getAttribute('data-sec-on')] = !t.checked;
+    } else if (t.matches('[data-rh]')) {
+      state.rh[t.getAttribute('data-rh')] = t.value;
     }
   }
 
@@ -292,6 +332,7 @@
     if (!_reportOptionsFn()
         && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
       window.ScriptLoader.loadBundle('photos').then(function () {
+        if (state && state.mode === 'roofhealth') return; // Roof Health has its own form
         if (_reportOptionsFn() && state) setPreset(state.mode);
       }).catch(function () { /* builder still works on the report's own defaults */ });
     }
@@ -314,10 +355,25 @@
     }
   };
 
+  // The Roof Health card is added here, after the Adjuster card, so customer.html
+  // stays inside its boot byte budget (its styles are in css/customer-tasks.css).
+  function addRoofHealthCard(wrap) {
+    var adj = wrap.querySelector('[data-prp-preset="adjuster"]');
+    if (!adj || !adj.parentNode || wrap.querySelector('[data-prp-preset="roofhealth"]')) return;
+    var b = document.createElement('button');
+    b.setAttribute('type', 'button');
+    b.setAttribute('class', 'prp-card prp-card-wide ui-choice');
+    b.setAttribute('data-prp-preset', 'roofhealth');
+    b.innerHTML = '<div class="prp-card-ico">🏠</div><div class="ui-sec-title">Roof Health</div>'
+      + '<div class="prp-card-desc">Dated photos · condition summary · next step. Nothing goes to the homeowner until you say so.</div>';
+    adj.parentNode.appendChild(b);
+  }
+
   function bind() {
     var wrap = document.getElementById('photoReportPicker');
     if (!wrap || wrap.__prpBound) return;
     wrap.__prpBound = true;
+    addRoofHealthCard(wrap);
 
     wrap.addEventListener('click', function (e) {
       var preset = e.target && e.target.closest ? e.target.closest('[data-prp-preset]') : null;
@@ -334,6 +390,12 @@
       }
       if (e.target.closest('#prpGenerate')) {
         e.preventDefault();
+        if (state && state.mode === 'roofhealth') {
+          var rh = { summary: state.rh.summary, nextStep: state.rh.nextStep };
+          closePhotoReportPicker();
+          runRoofHealth(rh);
+          return;
+        }
         var build = state ? collect() : undefined;
         window.pickPhotoReport(state ? state.mode : 'homeowner', build);
         return;
