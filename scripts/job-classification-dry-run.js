@@ -47,7 +47,7 @@ function parseArgs(argv) {
     else if (k === '--rest') a.rest = argv[++i] || '';
     else if (k === '--companies') a.companies = true;
     else if (k === '--apply' || k === '--write' || k === '--yes') {
-      throw new Error('This is the dry run only. The write step is built after Jo approves the report.');
+      throw new Error('This is the dry run only. The write step is scripts/job-classification-migrate.js.');
     } else throw new Error('Unknown argument: ' + k);
   }
   return a;
@@ -179,7 +179,9 @@ const LEAD_FIELDS = ['companyId', 'userId', 'deleted', 'firstName', 'lastName', 
   'insCarrier', 'insuranceCarrier', 'insuranceCompany', 'claimNumber', 'claimStatus',
   'loanAmount', 'financeCompany', 'preQualLink', 'softPullStatus',
   'paidInFull', 'amountPaid', 'collectedCents', 'paidCents',
-  'fundingType', 'workType', 'lossCause', 'lenderKind', 'legacyJobType'];
+  'fundingType', 'workType', 'lossCause', 'lenderKind', 'legacyJobType',
+  // Read only for the migrate script's safety check (a pending referral on a paid or closed job).
+  'stage', 'paidInFull', 'referralRewardStatus'];
 const EST_FIELDS = ['leadId', 'customerId', 'companyId', 'deleted', 'deletedAt', 'workKind', 'tier', 'selectedTier',
   'tierName', 'signedPrice', 'signedAt', 'status', 'createdAt', 'updatedAt'];
 
@@ -215,6 +217,8 @@ async function restQuery(project, token, collectionId, fields, allDescendants) {
       const o = {}; Object.entries(d.fields || {}).forEach(([k, x]) => { o[k] = fromValue(x); });
       const parts = d.name.split('/documents/')[1].split('/');
       o.id = parts[parts.length - 1];
+      // For the migrate script: where the doc lives and the version that was read (a write precondition).
+      Object.defineProperty(o, '_name', { value: d.name }); Object.defineProperty(o, '_updateTime', { value: d.updateTime });
       if (collectionId === 'jobs') { if (parts[0] !== 'leads' || parts.length !== 4) return; o.leadId = parts[1]; }
       out.push(o);
     });
@@ -261,4 +265,4 @@ if (require.main === module) {
   })().catch((e) => { console.error(e && e.message ? e.message : e); process.exit(1); });
 }
 
-module.exports = { parseArgs, analyze, toMarkdown, estimateFor };
+module.exports = { parseArgs, analyze, toMarkdown, estimateFor, readRest };

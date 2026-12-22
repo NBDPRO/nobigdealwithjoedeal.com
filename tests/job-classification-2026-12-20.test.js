@@ -197,5 +197,31 @@ ok('a value off the list is refused', !res.ok && res.field === 'fundingType');
 res = SGS.buildPatch({}, 'estimate_sent_cash', fields, { fundingType: 'retail', workType: 'repair', trades: [] });
 ok('no trade picked is refused', !res.ok && res.field === 'trades');
 
+console.log('\n9. Migrate (the write step: dry by default, guarded, backed up)');
+const MIG = require(path.join(ROOT, 'scripts/job-classification-migrate.js'));
+const throwsMsg = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+ok('--apply without --expect is refused', throwsMsg(() => MIG.parseArgs(['--rest', 'p', '--company', 'c', '--backup', 'b.json', '--apply']), /--expect/));
+ok('no --backup is refused', throwsMsg(() => MIG.parseArgs(['--rest', 'p', '--company', 'c']), /--backup/));
+ok('no --company is refused', throwsMsg(() => MIG.parseArgs(['--rest', 'p', '--backup', 'b.json']), /--company/));
+ok('dry by default', MIG.parseArgs(['--rest', 'p', '--company', 'c', '--backup', 'b.json']).apply === false);
+ok('toValue: null, string, array, boolean', JSON.stringify(MIG.toValue(null)) === '{"nullValue":null}' && MIG.toValue('retail').stringValue === 'retail'
+  && MIG.toValue(['roofing']).arrayValue.values[0].stringValue === 'roofing' && MIG.toValue(true).booleanValue === true);
+const mkRec = (o, name) => { Object.defineProperty(o, '_name', { value: name }); Object.defineProperty(o, '_updateTime', { value: 't1' }); return o; };
+const mIn = { leads: [mkRec({ id: 'L1', companyId: 'c1', jobType: '', trades: ['roof'] }, 'n/L1'), mkRec({ id: 'L2', companyId: 'c1', jobType: 'cash', fundingType: 'retail', workType: 'repair', trades: ['roofing'], legacyJobType: 'cash' }, 'n/L2')],
+  jobs: [mkRec({ id: 'j1', leadId: 'L1', jobType: '' }, 'n/L1/j1')], estimates: [] };
+const mRep = DRY.analyze(mIn, { company: 'c1' });
+const byPath = { 'leads/L1': mIn.leads[0], 'leads/L2': mIn.leads[1], 'leads/L1/jobs/j1': mIn.jobs[0] };
+const writes = MIG.plan(mRep, byPath);
+ok('a record with nothing to add is not written', !writes.some((w) => w.path === 'leads/L2'));
+ok('jobs are written before leads', writes[0].isJob === true && writes[writes.length - 1].isJob === false);
+const wL1 = writes.find((w) => w.path === 'leads/L1');
+ok('no job type, no claim or loan → Retail; legacy kept; trade alias normalized', wL1.write.fundingType === 'retail' && wL1.write.legacyJobType === '' && eq(wL1.write.trades, ['roofing']));
+ok('backup keeps each old value, absent marked', wL1.before.fundingType.$absent === true && eq(wL1.before.trades, ['roof']));
+ok('only the write keys, never jobType / subType / damageType', writes.every((w) => Object.keys(w.write).every((k) => MIG.WRITE_KEYS.includes(k))));
+ok('precondition and doc name carried', wL1.name === 'n/L1' && wL1.updateTime === 't1');
+ok('a pending referral on a paid lead is a risk', eq(MIG.referralRisks([{ id: 'a', referralRewardStatus: 'pending', paidInFull: true }, { id: 'b', referralRewardStatus: 'pending', stage: 'lead' }], []), ['a']));
+ok('... or on a closed job of that lead', eq(MIG.referralRisks([{ id: 'b', referralRewardStatus: 'pending', stage: 'lead' }], [{ leadId: 'b', stage: 'closed' }]), ['b']));
+ok('no referral, no risk', MIG.referralRisks([{ id: 'c', paidInFull: true }], []).length === 0);
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
