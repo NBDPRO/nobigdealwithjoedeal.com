@@ -220,20 +220,38 @@
           // an html-only override — set on BOTH roots, override the derived
           // ramp, and pick a readable foreground for accent fills (a light
           // tenant accent would render white-on-light otherwise).
-          var acc = company.colors.accent;
-          var lum = (function (h) {
+          // 2026-12-22: portal.js's rule (WCAG AA, 4.5:1) in place of a rough
+          // light/dark cut-off, so both pages show a company the same buttons.
+          var toRgb = function (h) {
             h = h.replace('#', '');
             if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
-            var r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
-            var f = function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-          })(acc);
-          var fg = lum > 0.45 ? '#12223D' : '#ffffff';
+            return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
+          };
+          var toHex = function (rgb) { return '#' + rgb.map(function (v) { return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); };
+          var lum = function (rgb) {
+            var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+          };
+          var ratio = function (a, b) { a = lum(toRgb(a)); b = lum(toRgb(b)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+          var darken = function (hex, step, ok) {
+            var c = toRgb(hex);
+            for (var i = 0; i < 60 && !ok(hex); i++) { c = c.map(function (v) { return v * step; }); hex = toHex(c); }
+            return hex;
+          };
+          var acc = darken(company.colors.accent, 0.9, function (h) { return ratio(h, '#ffffff') >= 4.5 || ratio(h, '#12223D') >= 4.5; });
+          var fg = ratio(acc, '#ffffff') >= ratio(acc, '#12223D') ? '#ffffff' : '#12223D';
+          // The accent as type on the page's cream and white: darker until it reads.
+          var asText = function (k) {
+            return darken(toHex(toRgb(acc).map(function (v) { return v * k; })), 0.95, function (h) { return ratio(h, '#f0ede7') >= 4.5; });
+          };
           var applyAccent = function (st) {
             st.setProperty('--nbd-orange', acc);
-            st.setProperty('--nbd-orange-deep', 'color-mix(in srgb, ' + acc + ' 78%, #000)');
+            st.setProperty('--nbd-orange-cta', acc);
+            st.setProperty('--nbd-orange-cta-deep', 'color-mix(in srgb, ' + acc + ' 85%, ' + (fg === '#ffffff' ? '#000' : '#fff') + ')');
+            st.setProperty('--nbd-orange-text', asText(1));
+            st.setProperty('--nbd-orange-deep', asText(0.78));
             st.setProperty('--nbd-orange-medium', 'color-mix(in srgb, ' + acc + ' 88%, #000)');
-            st.setProperty('--nbd-orange-ink', 'color-mix(in srgb, ' + acc + ' 60%, #000)');
+            st.setProperty('--nbd-orange-ink', asText(0.6));
             st.setProperty('--nbd-orange-soft', 'color-mix(in srgb, ' + acc + ' 12%, transparent)');
             st.setProperty('--nbd-orange-glow', 'color-mix(in srgb, ' + acc + ' 30%, transparent)');
             st.setProperty('--nbd-ink-on-orange', fg);

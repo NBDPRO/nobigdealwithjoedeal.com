@@ -1033,6 +1033,15 @@
           }
           var _safeLum = _relLum(_hexToRgb(safeAccent));
           var _fg = _contrast(_safeLum, 1) >= _contrast(_safeLum, DARK_INK_LUM) ? '#ffffff' : '#12223D';
+          // The same colour as TEXT on this page's cream and white (the total,
+          // "See all steps", outline buttons): darker until it reads. A light
+          // colour that works under dark ink on a button does not work as type.
+          var PAGE_LUM = _relLum(_hexToRgb('#f0ede7'));   // --nbd-bg-sunken, the darkest of them
+          var _asText = function (k) {
+            var c = _hexToRgb(safeAccent).map(function (v) { return v * k; });
+            for (var j = 0; j < 60 && _contrast(_relLum(c), PAGE_LUM) < AA; j++) c = c.map(function (v) { return v * 0.95; });
+            return _rgbToHex(c);
+          };
 
           // Override the whole orange RAMP, not just the base token — the
           // tenant drill showed mixed blue/orange (progress dots, eyebrow,
@@ -1045,9 +1054,13 @@
           var _apply = function (st) {
             st.setProperty('--nbd-orange', safeAccent);
             st.setProperty('--accent', safeAccent);
-            st.setProperty('--nbd-orange-deep', 'color-mix(in srgb, ' + safeAccent + ' 78%, #000)');
+            st.setProperty('--nbd-orange-cta', safeAccent);
+            // Pressed: away from the ink on it, so the label stays readable.
+            st.setProperty('--nbd-orange-cta-deep', 'color-mix(in srgb, ' + safeAccent + ' 85%, ' + (_fg === '#ffffff' ? '#000' : '#fff') + ')');
+            st.setProperty('--nbd-orange-text', _asText(1));
+            st.setProperty('--nbd-orange-deep', _asText(0.78));
             st.setProperty('--nbd-orange-medium', 'color-mix(in srgb, ' + safeAccent + ' 88%, #000)');
-            st.setProperty('--nbd-orange-ink', 'color-mix(in srgb, ' + safeAccent + ' 60%, #000)');
+            st.setProperty('--nbd-orange-ink', _asText(0.6));
             st.setProperty('--nbd-orange-soft', 'color-mix(in srgb, ' + safeAccent + ' 12%, transparent)');
             st.setProperty('--nbd-orange-glow', 'color-mix(in srgb, ' + safeAccent + ' 30%, transparent)');
             st.setProperty('--nbd-ink-on-orange', _fg);
@@ -1680,7 +1693,7 @@
         '<div class="card-title">Upload a photo</div>' +
         '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Spotted storm damage? Mid-job concern? Want to show us the finished work? Snap a photo — your rep gets it in seconds.</p>' +
         '<input id="cuh-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">' +
-        '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
+        '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
         '<div id="cuh-preview" style="display:none;margin-top:12px;"></div>' +
         '<div id="cuh-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
       '</div>'
@@ -1739,7 +1752,7 @@
             ).join('') +
           '</div>' +
           '<textarea id="cr-comment" rows="2" maxlength="500" placeholder="Tell us a bit more (optional)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;resize:vertical;margin-bottom:10px;display:none;"></textarea>' +
-          '<button id="cr-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;display:none;">Send rating</button>' +
+          '<button id="cr-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;display:none;">Send rating</button>' +
           '<div id="cr-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
           '<div id="cr-thanks" style="display:none;margin-top:8px;padding:14px;border-radius:8px;background:rgba(46,204,138,0.08);border:1px solid rgba(46,204,138,0.45);"></div>' +
         '</div>'
@@ -1798,7 +1811,7 @@
         '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px;">' +
           '<div id="pm-counter" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">0 / 2000</div>' +
         '</div>' +
-        '<button id="pm-send" type="button" class="btn" disabled style="width:100%;padding:12px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Send</button>' +
+        '<button id="pm-send" type="button" class="btn" disabled style="width:100%;padding:12px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Send</button>' +
         '<div id="pm-status" style="display:none;margin-top:8px;padding:8px;border-radius:6px;font-size:12px;"></div>' +
       '</div>'
     );
@@ -1821,7 +1834,7 @@
           '<button type="button" class="cb-slot" data-slot="anytime">Anytime this week</button>' +
         '</div>' +
         '<textarea id="cb-note" rows="2" maxlength="280" placeholder="What\'s the best way to reach you? (optional)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>' +
-        '<button id="cb-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Pick a time first</button>' +
+        '<button id="cb-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Pick a time first</button>' +
         '<div id="cb-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
       '</div>'
     );
@@ -1859,7 +1872,7 @@
           '<div id="wc-form">' +
             '<textarea id="wc-issue" rows="2" maxlength="2000" placeholder="What\'s going on? (e.g. leak near the chimney, missing shingle)" ' +
               'style="width:100%;background:var(--bg,#0a1424);border:1px solid var(--br,#2a3344);border-radius:8px;padding:10px 12px;color:inherit;font:inherit;font-size:13px;resize:vertical;margin-bottom:10px;box-sizing:border-box;"></textarea>' +
-            '<button type="button" id="wc-send" style="display:block;width:100%;text-align:center;padding:12px;background:var(--accent,#A14A22);color:#fff;border:none;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;">🛟 Start a warranty claim</button>' +
+            '<button type="button" id="wc-send" style="display:block;width:100%;text-align:center;padding:12px;background:var(--accent,#A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;">🛟 Start a warranty claim</button>' +
             '<div id="wc-status" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;font-size:12px;"></div>' +
           '</div>'
         );
@@ -1952,7 +1965,7 @@
             '<button id="rf-copy" type="button" style="padding:0 14px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--surface-2,#13243d);color:var(--text);border:1px solid var(--br, #2a3344);border-radius:6px;cursor:pointer;white-space:nowrap;">Copy</button>' +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<a href="sms:?&body=' + smsBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--accent, #A14A22);color:#fff;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">💬 Text it</a>' +
+            '<a href="sms:?&body=' + smsBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">💬 Text it</a>' +
             '<a href="mailto:?subject=' + emailSubject + '&body=' + emailBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--surface-2,#13243d);color:var(--text);border:1px solid var(--br, #2a3344);border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">✉️ Email it</a>' +
           '</div>' +
           '<div id="rf-status" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;font-size:12px;background:rgba(46,204,138,.12);color:var(--nbd-success);border:1px solid rgba(46,204,138,.4);text-align:center;"></div>' +
@@ -2439,7 +2452,7 @@
       if (m._pending && !m._failed) return '<span style="opacity:.7;">Sending…</span>';
       if (m._failed)                 return '<span style="color:var(--nbd-danger);">Tap to retry</span>';
       const readMark = m.readByRecipient
-        ? '<span style="color:#fff;letter-spacing:-3px;">✓✓</span>'
+        ? '<span style="letter-spacing:-3px;">✓✓</span>'
         : '<span style="opacity:.7;">✓</span>';
       return time + ' · ' + readMark;
     }
@@ -2494,7 +2507,7 @@
           'max-width:80%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.4;' +
           'word-wrap:break-word;align-self:' + (isYou ? 'flex-end' : 'flex-start') + ';' +
           'background:' + (isYou ? accent : 'var(--nbd-bg-tint)') + ';' +
-          'color:' + (isYou ? '#fff' : 'inherit') + ';' +
+          'color:' + (isYou ? 'var(--nbd-ink-on-orange, #fff)' : 'inherit') + ';' +
           'opacity:' + dim + ';' +
           'border-bottom-' + (isYou ? 'right' : 'left') + '-radius:4px;';
 
@@ -2848,7 +2861,7 @@
         const isActive = b === btn;
         b.style.background = isActive ? 'var(--accent, #A14A22)' : 'var(--bg, #0a1424)';
         b.style.borderColor = isActive ? 'var(--accent, #A14A22)' : 'var(--br, #2a3344)';
-        b.style.color = isActive ? '#fff' : 'inherit';
+        b.style.color = isActive ? 'var(--nbd-ink-on-orange, #fff)' : 'inherit';
       });
       sendBtn.disabled = false;
       sendBtn.style.opacity = '1';
@@ -3057,7 +3070,7 @@
             '<img src="' + dataUrl + '" alt="Photo preview" style="width:80px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">' +
             '<div style="flex:1;">' +
               '<input id="cuh-caption" type="text" placeholder="Optional note (e.g. \'Spot in the back\')" maxlength="280" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;">' +
-              '<button id="cuh-send" type="button" class="btn" style="margin-top:8px;width:100%;padding:11px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:6px;cursor:pointer;">Send to your rep</button>' +
+              '<button id="cuh-send" type="button" class="btn" style="margin-top:8px;width:100%;padding:11px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:6px;cursor:pointer;">Send to your rep</button>' +
             '</div>' +
           '</div>';
         setStatus('Add an optional note, then send.', 'info');

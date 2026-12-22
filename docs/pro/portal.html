@@ -88,7 +88,7 @@
     font-size: var(--nbd-text-xs);
     letter-spacing: var(--nbd-tracking-widest);
     text-transform: uppercase;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (portal.js) */
     font-weight: 700;
     margin: 0;
   }
@@ -158,7 +158,7 @@
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-3xl);
     font-weight: 800;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange));
     line-height: 1;
   }
   .pill {
@@ -505,7 +505,7 @@
   .progress-all{ margin-top: var(--nbd-space-3); }
   .progress-all > summary{
     min-height:44px; display:flex; align-items:center; cursor:pointer;
-    font-size: var(--nbd-text-sm); font-weight:700; color: var(--nbd-orange);
+    font-size: var(--nbd-text-sm); font-weight:700; color: var(--nbd-orange-text, var(--nbd-orange));
     list-style:none;
   }
   .progress-all > summary::-webkit-details-marker{ display:none; }
@@ -533,7 +533,7 @@
     background: var(--nbd-success); border-color: var(--nbd-success); color:#fff;
   }
   .progress-item[data-state="current"] .progress-dot{
-    background: var(--nbd-orange); border-color: var(--nbd-orange); color:#fff;
+    background: var(--nbd-orange); border-color: var(--nbd-orange); color: var(--nbd-ink-on-orange);
     box-shadow:0 0 0 4px var(--nbd-orange-glow);
   }
   .progress-item[data-state="skipped"] .progress-dot{ border-style:dashed; }
