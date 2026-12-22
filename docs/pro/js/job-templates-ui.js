@@ -3283,20 +3283,23 @@
     return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
       + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
   }
-  function belowFloorRefused(f) {
+  // go: what a yes does; act: 'create' (the default) or 'send' words.
+  function belowFloorRefused(f, go, act) {
+    var refused = act === 'send' ? 'Not sent — ' : 'Not saved — ';
     var MF = window.NBDMarginFloor;
     var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
       && MF.canFinalizeUnder(MF.callerRole()));
     var facts = belowFloorFacts(f);
     if (!canOverride) {
-      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      state.createErr = refused + facts + ' Raise the price, or ask an owner or admin to ' + (act || 'create') + ' it.';
       toast(state.createErr, 'error');
       paintModal();
       return;
     }
     var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
-      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+    Promise.resolve(ask(facts + (act === 'send' ? ' Send' : ' Create') + ' it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = refused + facts; paintModal(); return; }
+      if (go) { go(); return; }
       _floorOkOnce = true;
       paintModal();
       // The customer card was already answered for this tap; do not ask again.
@@ -3543,6 +3546,11 @@
   // opens it from the sessionStorage hand-off below. Quick Quote saves the
   // quote when the rep saves or sends it there; nothing is saved here.
   var QQ_PREFILL_SLOT = 'nbd_qq_prefill_v1';
+  // How much of it, as the paper's Qty and Unit columns say; a one-job line says nothing.
+  function qtyWords(r) {
+    if (!r.qty || (r.qty === 1 && /^job$/i.test(r.unit))) return '';
+    return ', ' + (r.qty % 1 ? r.qty.toFixed(1) : r.qty) + (r.unit ? ' ' + r.unit : '');
+  }
   function quickQuoteRecord() {
     var paper = state.lastPaper;
     if (!paper || !paper.totals || paper.totals.total == null) return null;
@@ -3551,7 +3559,7 @@
     var targetC = Math.round(Number(t.total) * 100) - taxC;
     var lines = paper.rows
       .filter(function (r) { return !r.unset && r.total != null && Math.round(r.total * 100) > 0; })
-      .map(function (r) { return { text: r.name, cents: Math.round(r.total * 100) }; });
+      .map(function (r) { return { text: r.name + qtyWords(r), cents: Math.round(r.total * 100) }; });
     if (!lines.length) return null;
     // A quick quote's lines must foot to its price, and it takes no negative
     // line: the Rounding / minimum job charge row and a member discount ride
@@ -3565,6 +3573,10 @@
       var tpl = getTpl(tid);
       return tpl && tpl.description ? String(tpl.description) : '';
     }).filter(Boolean).join(' ');
+    // The scope lines a roof package price includes have no price of their own,
+    // so they go in the note above the lines, never as $0.00 rows.
+    var included = paper.rows.filter(inRoofPackage).map(function (r) { return '• ' + r.name + qtyWords(r); });
+    if (included.length) intro += (intro ? '\n\n' : '') + 'Included:\n' + included.join('\n');
     return {
       type: 'quick_quote',
       quickQuote: {
@@ -3577,7 +3589,7 @@
     };
   }
 
-  function sendViaQuickQuote() {
+  function sendViaQuickQuote(floorOk) {
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
@@ -3586,6 +3598,13 @@
     var paper = state.lastPaper;
     var nUnset = paper ? paper.rows.filter(function (r) { return r.unset; }).length : 0;
     if (nUnset) { showCreateErr('Not sent — ' + nUnset + ' item' + (nUnset === 1 ? ' has' : 's have') + ' no price. Type a $/unit on the line or set it in your cost book.'); return; }
+    // The crew day-rate floor Create estimate keeps (job-templates.js dayRateFloor).
+    var JT = engine();
+    var floor = JT && typeof JT.dayRateFloor === 'function' ? JT.dayRateFloor(state.lastResolved) : null;
+    if (floorOk !== true && floor && floor.on && floor.below) {
+      belowFloorRefused(floor, function () { sendViaQuickQuote(true); }, 'send');
+      return;
+    }
     var rec = quickQuoteRecord();
     if (!rec) { showCreateErr('Nothing to send yet — this quote has no priced lines.'); return; }
     showCreateErr('');
