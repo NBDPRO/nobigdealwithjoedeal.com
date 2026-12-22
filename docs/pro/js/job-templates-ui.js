@@ -104,7 +104,20 @@
   };
 
   var TIERS = ['good', 'better', 'best'];
-  var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
+  var TIER_LABELS = (function () {
+    // Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads
+    // (Standard / Preferred / Elite for NBD; another company's own labels). Read live, since
+    // the estimate config and company rules can load after this file. Keys stay good/better/best.
+    var NBD = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+    var o = {};
+    ['economy','good','better','best','beyond'].forEach(function (k) {
+      Object.defineProperty(o, k, { enumerable: true, get: function () {
+        var c = window.NBD_ESTIMATE_CONFIG;
+        return (c && typeof c.tierLabel === 'function' && c.tierLabel(k)) || NBD[k];
+      } });
+    });
+    return o;
+  })();
   // The tiers the picker offers: Good/Better/Best; with a roof package
   // template selected, Economy first (Joe, 2026-12-21, J-052) and the
   // template's own tier when it sits outside them (HailGuard is Beyond).
