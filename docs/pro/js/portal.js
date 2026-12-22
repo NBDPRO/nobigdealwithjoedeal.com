@@ -2497,7 +2497,7 @@
       const time = escMsg(fmtTime(m.createdAt || (m._pending ? Date.now() : 0)));
       if (!isYou) return time;
       if (m._pending && !m._failed) return '<span style="opacity:.7;">Sending…</span>';
-      if (m._failed)                 return '<span style="color:var(--nbd-danger);">Tap to retry</span>';
+      if (m._failed)                 return '<span style="font-weight:700;text-decoration:underline;">Tap to retry</span>';
       const readMark = m.readByRecipient
         ? '<span style="letter-spacing:-3px;">✓✓</span>'
         : '<span style="opacity:.7;">✓</span>';
@@ -2558,9 +2558,10 @@
           'opacity:' + dim + ';' +
           'border-bottom-' + (isYou ? 'right' : 'left') + '-radius:4px;';
 
-        const showTime = shouldShowTime(prev, m);
+        // A message that did not go says so, even right under the one before it.
+        const showTime = m._failed || shouldShowTime(prev, m);
         const statusLine = showTime
-          ? '<div style="font-size:10px;opacity:0.7;margin-top:4px;text-align:' + (isYou ? 'right' : 'left') + ';">' +
+          ? '<div style="font-size:10px;opacity:' + (m._failed ? '1' : '0.7') + ';margin-top:4px;text-align:' + (isYou ? 'right' : 'left') + ';">' +
               (isYou ? 'You' : esc(repFirst(true))) + ' · ' + bubbleStatusLine(m, isYou) +
             '</div>'
           : '';
@@ -2874,7 +2875,7 @@
           }
         }
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = chosenStars >= 4 ? 'Send my rating' : 'Send feedback';
       }
@@ -2968,7 +2969,7 @@
         if (noteEl) noteEl.disabled = true;
         sendBtn.style.display = 'none';
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = 'Send callback request';
       }
@@ -3027,7 +3028,7 @@
         issueEl.disabled = true;
         sendBtn.style.display = 'none';
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = '🛟 Start a warranty claim';
       }
@@ -3169,7 +3170,7 @@
               setStatus('Got more? Upload another.', 'info');
             }, 1500);
           } catch (err) {
-            setStatus('Network error: ' + (err.message || 'try again'), 'error');
+            setStatus('Check your connection and try again.', 'error');
             sendBtn.disabled = false;
             sendBtn.textContent = 'Send to your rep';
           }
