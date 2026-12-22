@@ -2903,7 +2903,7 @@
     // Style the slot chips inline so we don't need a separate CSS bundle.
     Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
       b.style.cssText =
-        'padding:9px 14px;border-radius:999px;border:1px solid var(--br, #2a3344);' +
+        'padding:9px 14px;min-height:44px;border-radius:999px;border:1px solid var(--br, #2a3344);' +
         'background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;' +
         'cursor:pointer;-webkit-tap-highlight-color:transparent;transition:all 120ms ease;';
       b.addEventListener('click', () => selectSlot(b));
