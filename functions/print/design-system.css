@@ -1107,8 +1107,11 @@ table.findings td .findings-note {
    surfaces THIS customer and THIS project. Homeowner recognizes
    the company at a glance; recognizes themselves a beat later.
    ═════════════════════════════════════════════════════════════════ */
+/* The letterhead above it takes up to 1.7in of the 9.6in a first page holds. At
+   8.4in the cover missed by a hair and moved to page two whole, leaving page one
+   with only the letterhead (seen in a real print, 2026-12-22). */
 .cover-v2 {
-  min-height: 8.4in;
+  min-height: 7.9in;
   display: flex;
   flex-direction: column;
   padding-top: var(--s-2);
@@ -1154,6 +1157,12 @@ table.findings td .findings-note {
   border-radius: 3pt;
 }
 .cover-v2-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* With a photo the words come first and the photo takes the room that is left, so
+   the cover still fits under the letterhead. */
+.cover-v2:has(.cover-v2-hero) { height: 7.9in; }
+.cover-v2:has(.cover-v2-hero) .cover-v2-tagline { font-size: 44pt; }
+.cover-v2 .cover-v2-hero { flex: 0 1 auto; min-height: 1.2in; }
+.cover-v2 > :not(.cover-v2-hero) { flex-shrink: 0; }
 .cover-v2-hero-overlay {
   position: absolute;
   inset: auto 0 0 0;

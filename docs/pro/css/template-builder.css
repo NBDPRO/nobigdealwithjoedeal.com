@@ -88,6 +88,7 @@ textarea.tb-in { resize: vertical; line-height: 1.45; }
 .tb-block.open { border-color: var(--es-ink); }
 .tb-pages { max-width: 760px; }
 .tb-pages + .tb-pages { margin-top: 18px; }
+.tb-meta + .tb-pages { margin-top: 12px; }
 .tb-page-row { padding: 12px 14px; }
 .tb-pagehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; }
 .tb-blockhead { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }

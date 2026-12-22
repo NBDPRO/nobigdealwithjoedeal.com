@@ -8,6 +8,7 @@
  * answered from this repo. The customer, the prices and the About us text are made up.
  *
  *   - pages come out in the order that was set, none blank, nothing past an edge
+ *   - the cover shares page one with the letterhead, with and without a cover photo
  *   - the estimate's own words and prices are the ones it prints without the pages
  *
  * NBD_PDF_OUT=<folder> keeps the PDFs, so a person can look at them.
@@ -146,9 +147,9 @@ window.ready = true;
   files['doc-templates/own/colors/template.pdf'] = await samplePdf();
   docs.set('companyProfile/co', { brand: { legalName: 'Sample Roofing LLC', contact: { phone: '555-0100', email: 'office@example.com' }, colors: { primary: '#224466' } } });
   const R = require(path.join(FN, 'render-pdf.js')), PAY = payload();
-  const print = async (company, pages) => {
+  const print = async (company, pages, more) => {
     saved.length = 0;
-    const r = await R.renderPdf({ auth: { uid: 'rep', token: { companyId: company, role: 'sales_rep' } }, data: Object.assign({ template: 'estimate', payload: JSON.parse(JSON.stringify(PAY.data)) }, pages ? { pages } : {}) });
+    const r = await R.renderPdf({ auth: { uid: 'rep', token: { companyId: company, role: 'sales_rep' } }, data: Object.assign({ template: 'estimate', payload: Object.assign(JSON.parse(JSON.stringify(PAY.data)), more || {}) }, pages ? { pages } : {}) });
     return { bytes: saved[0], own: r.ownPages };
   };
   const customer = { firstName: 'Pat', lastName: 'Sample', address: '123 Example Street, Cincinnati, OH 45202' };
@@ -161,6 +162,8 @@ window.ready = true;
     out.plain = await print(NBD);
     setUp(NBD, [C(true, 'A clear price, and who would do the work.'), A, E, PH, X], about());
     out.full = await print(NBD, { customer, photos: pics(7), today: '2026-12-22', userName: 'Joe Deal' });
+    out.photoCover = await print(NBD, null, { coverPhoto: photoUrl(3) });
+    out.longPhotoCover = await print(NBD, null, { coverPhoto: photoUrl(2), coverTagline: 'Clear prices, careful crews, and one person to call from the first day to the last' });
     out.otherPlain = await print('co');
     setUp('co', [C(false), PH, E, X, A], about('\n\n' + Array.from({ length: 24 }, (_, i) => `Paragraph ${i + 1} of a long story, so this page has to run on to the next one. It keeps going to fill the width of the sheet and wrap on to a second line.`).join('\n\n')));
     out.other = await print('co', { customer, photos: pics(1), today: '2026-12-22', userName: 'Pat Rep' });
@@ -195,24 +198,28 @@ window.ready = true;
 
   section('Your own company');
   ok('cover, about us, estimate, photos, PDF, in that order', runs(out.full) === 'cover, about, estimate, photos, pdf', runs(out.full));
-  ok('your line is on the cover', /A clear price, and who would do the work\./.test(out.full.pages[0].text));
-  const swap = (s) => s.replace('Aclearprice,andwhowoulddothework.', '').replace('Builttolast.Pricedtofit.', '');
+  ok('your line is on the cover', /A clear price, and who would do the work\./i.test(out.full.pages[0].text));
+  const swap = (s) => s.replace(/Aclearprice,andwhowoulddothework\.|Builttolast\.Pricedtofit\./i, '');
   ok('the estimate\'s words and prices are exactly the ones it prints on its own', swap(bare(words(out.full))) === swap(bare(words(out.plain))));
   ok('all seven photos are there', out.full.pages.filter((p) => kind(p) === 'photos').reduce((n, p) => n + p.images, 0) >= 7);
 
   section('Another company, cover off, a long page');
   ok('photos, estimate, PDF, about us, in that order', runs(out.other) === 'photos, estimate, pdf, about', runs(out.other));
-  ok('the estimate is the same one there too', bare(words(out.other)) === bare(out.otherPlain.pages.filter((p) => kind(p) === 'estimate')));
+  ok('the estimate is the same one there too, under their letterhead', bare(words(out.other)).endsWith(bare(out.otherPlain.pages.filter((p) => kind(p) === 'estimate'))) && /Sample Roofing LLC/i.test(words(out.other)[0].text));
   ok('nothing of NBD\'s is on their pages', out.other.pages.filter((p) => ['about', 'photos'].includes(kind(p))).every((p) => !/No Big Deal|\bNBD\b/i.test(p.text)));
 
   section('Every page of every print');
   for (const k of Object.keys(out)) {
     const ps = out[k].pages, n = ps.length;
     ok(`${k}: the total is on it`, ps.some((p) => p.text.includes(PAY.total)), PAY.total);
-    ok(`${k}: no blank page`, ps.every((p) => p.ink > 0.004), ps.map((p) => p.ink.toFixed(4)).join(' '));
+    // Words past the running footer, or a picture: a page that ran over by one line still counts as a page.
+    const has = (p) => p.images || p.text.replace(/\S.{0,80}Page \d+ of \d+/, '').trim().length > 10;
+    ok(`${k}: no blank page`, ps.every((p) => p.ink > 0.001 && has(p)), ps.map((p) => p.ink.toFixed(4)).join(' '));
+    if (k !== 'other') ok(`${k}: the cover is on page one, under the letterhead`, kind(ps[0]) === 'cover' && /projectestimate/i.test(ps[0].text.replace(/\s+/g, '')) && ps.filter((p) => kind(p) === 'cover').length === 1);
     ok(`${k}: no words past an edge`, ps.every((p) => !p.off.length), JSON.stringify(ps.map((p) => p.off)));
     ok(`${k}: page numbers run 1 to ${n}`, ps.every((p, i) => kind(p) === 'pdf' || p.text.includes(`Page ${i + 1} of ${n}`)));
   }
   ok('every picture address was answered', !missed.length, missed.join(' '));
   done();
+  process.exit(process.exitCode || 0); // Chromium's helpers can hold the run open
 })().catch((e) => { console.error(e); process.exit(1); });

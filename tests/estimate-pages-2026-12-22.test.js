@@ -105,12 +105,13 @@ const FN = path.join(__dirname, '..', 'functions');
       },
     };
     const asked = [];
-    const deps = { pdfLib: fakeLib, renderHtml: async (h) => make([h]), renderEstimate: async (css) => { asked.push(css === EP.PART_CSS.cover ? 'cover' : css === EP.PART_CSS.body ? 'body' : 'whole'); return make(css === EP.PART_CSS.cover ? ['cover'] : css ? ['e1', 'e2'] : ['cover', 'e1', 'e2']); } };
+    const deps = { pdfLib: fakeLib, renderHtml: async (h) => make([h]), renderEstimate: async (css) => { asked.push(css === EP.PART_CSS.cover ? 'cover' : css === EP.PART_CSS.body ? 'body' : css === EP.PART_CSS.rest ? 'rest' : 'whole'); return make(css === EP.PART_CSS.cover ? ['cover'] : css ? ['e1', 'e2'] : ['cover', 'e1', 'e2']); } };
     const run = async (blocks, o) => { asked.length = 0; const plan = P.plan(blocks, Object.assign({ photoCount: 1 }, o || {})); const pages = {}; plan.before.concat(plan.after).forEach((p) => { pages[p.id] = p.type === 'pdf' ? { pdf: make(['x1', 'x2']) } : { html: p.id }; }); return JSON.parse((await EP.build({ plan, pages }, deps)).toString()); };
     const T1 = { type: 'template', ref: 't1' }, X = { type: 'pdf', ref: 'p1' }, E = { type: 'estimate' };
     let r = await run([{ type: 'cover', on: true }, T1, E, X, { type: 'photos', on: true }]);
     ok('cover, about us, estimate, PDF, photos: in that order', r.map((x) => x[0]).join() === 'cover,template-t1,e1,e2,x1,x2,photos', JSON.stringify(r));
     ok('one run of page numbers, and the uploaded PDF is left unmarked', r.map((x) => x[1]).join('|') === 'Page 1 of 7|Page 2 of 7|Page 3 of 7|Page 4 of 7|||Page 7 of 7');
+    ok('the letterhead prints once: on the cover, not again on the estimate\'s first page', asked.join() === 'rest,cover' && /doc-band-top/.test(EP.PART_CSS.rest) && !/doc-band-top/.test(EP.PART_CSS.body), asked.join());
     r = await run([{ type: 'cover', on: true }, E, X]);
     ok('nothing before the estimate: it is rendered once, whole', asked.join() === 'whole' && r.map((x) => x[0]).join() === 'cover,e1,e2,x1,x2');
     r = await run([{ type: 'cover', on: false }, E, X]);
@@ -154,7 +155,7 @@ const FN = path.join(__dirname, '..', 'functions');
     ok('with pages set up but not asked for, the estimate prints exactly as before', plainOne.shots.length === 1 && JSON.stringify(notAsked.shots) === JSON.stringify(plainOne.shots) && plainOne.saved === 'pdf' && /class="pageNumber"/.test(plainOne.shots[0].foot));
     ok('no other document takes them', invoice.shots.length === 1 && invoice.saved === 'pdf');
     // Undo the only two things that may differ, the cover line and the part's styles, and the estimate is the same one.
-    const same = asked.shots.filter((x) => x.html.includes('Tear off')).map((x) => [EP.PART_CSS.cover, EP.PART_CSS.body].reduce((h, c) => h.split(JSON.stringify(c).slice(1, -1)).join(''), x.html).split('Our line').join('Usual'));
+    const same = asked.shots.filter((x) => x.html.includes('Tear off')).map((x) => [EP.PART_CSS.cover, EP.PART_CSS.rest].reduce((h, c) => h.split(JSON.stringify(c).slice(1, -1)).join(''), x.html).split('Our line').join('Usual'));
     ok('asked for: the same estimate, price and all, cut in two, with About us rendered beside it', asked.shots.length === 3 && same.length === 2 && same.every((h) => h === plainOne.shots[0].html) && asked.saved === 'merged' && asked.shots.some((x) => x.html.includes('We are Sample Roofing LLC.')));
     ok('page numbers wait until everything is together', asked.shots.every((x) => !/class="pageNumber"/.test(x.foot)));
     Module._load = load;

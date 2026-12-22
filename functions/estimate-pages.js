@@ -104,6 +104,8 @@ const PART_CSS = {
   cover: 'main>*:not(.cover-v2),.doc-band-bottom{display:none!important}',
   body: '.cover-v2{display:none!important}.cover-v2+section{break-before:auto!important;page-break-before:auto!important}',
 };
+// When the cover is printed on its own, it already carries the letterhead.
+PART_CSS.rest = PART_CSS.body + '.doc-band-top{display:none!important}';
 
 /**
  * → Buffer. deps: { renderEstimate(partCss) → Buffer, renderHtml(html) → Buffer,
@@ -113,7 +115,7 @@ async function build(prepared, deps) {
   const { plan, pages } = prepared, { renderEstimate, renderHtml, pdfLib } = deps;
   const split = !plan.cover || plan.before.length > 0;
   const files = {};
-  files.estimate = await renderEstimate(split ? PART_CSS.body : '');
+  files.estimate = await renderEstimate(!split ? '' : plan.cover ? PART_CSS.rest : PART_CSS.body);
   if (split && plan.cover) files.cover = await renderEstimate(PART_CSS.cover);
   const list = plan.before.concat(plan.after);
   await Promise.all(list.map(async (p) => { files[p.id] = pages[p.id].pdf || await renderHtml(pages[p.id].html); }));
