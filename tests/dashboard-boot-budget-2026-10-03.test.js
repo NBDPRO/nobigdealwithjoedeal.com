@@ -529,6 +529,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
 CUSTOMER_CEILING.htmlBytes += 512;
+// +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
+// about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
 // the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
 CUSTOMER_CEILING.localScripts += 1;
