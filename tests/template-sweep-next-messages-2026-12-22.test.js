@@ -211,6 +211,20 @@ test('no name set: the secure link notice (server)', async () => {
   ok('named company unchanged', /from Sample Oaks Roofing LLC\. It's tracked: Pat/.test(await run('oaks1', OAKS.profile, { companyId: 'oaks1', name: 'Pat Sample' })));
 });
 
+// ── 2. Storm report email with no storms ─────────────────────────────
+test('storm report email: nothing found at the address', async () => {
+  const S = require(path.join(ROOT, 'functions/storm-report-email.js'))._test;
+  const make = (story) => S.EMAIL_HTML({ firstName: 'Margaret', address: 'ZIP 45000', summary: S.summaryLine(story), gust: null, postalAddress: '', quiet: S.noStorms(story) }).replace(/<style>[\s\S]*?<\/style>/, '');
+  const zero = make('ROOF CHECK | 0 events/5yr (0 hail, 0 wind, 0 tornado, max 0″) | roof age: 10 | signs: none');
+  ok('no "storms like these", insurance, insurer, adjuster or claim', !/storms like these|insur|adjuster|\bclaim\b/i.test(zero), zero.slice(zero.indexOf('<div class="content">'), 1800));
+  ok('says what was found, in the page\'s own words', /No major storm reports logged near this address/.test(zero) && /That doesn't rule out damage\./.test(zero) && !/0 events/.test(zero));
+  ok('no offer of a storm map with nothing on it', !/event-by-event/.test(zero));
+  ok('still offers the free look', /it's free: I'll come out, get on the roof, and document any damage\. You'll get my photos and a written repair estimate\. No obligation\./.test(zero));
+  const some = make('ROOF CHECK | 12 events/5yr (4 hail, 8 wind, 0 tornado, max 1.25″) | roof age: 10 | signs: none');
+  ok('with storms the email is unchanged', /12 events\/5yr/.test(some) && /Storms like these are exactly what homeowners insurance/.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
+  ok('an unreadable summary is not "no storms"', S.noStorms('something else') === false && S.noStorms('') === false);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
