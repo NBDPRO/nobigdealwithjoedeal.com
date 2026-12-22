@@ -959,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -1075,7 +1075,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1128,7 +1128,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1460,7 +1460,7 @@ window.loadInvoices = async function(leadId) {
               <button type="button" class="doc-btn" data-void-invoice data-action="NBDCustomerInvoices.voidInvoice" data-arg="${esc(inv.id)}"
                       title="Nothing was paid on it: void it (kept with your reason)">Void</button>
             ` : ''}
-            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount) ? `
+            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount && !(inv.ohioHold === true && inv.milestoneReleased !== true)) ? `
               <button type="button" class="doc-btn ipx-send-balance" data-send-balance data-action="NBDCustomerInvoices.sendBalance" data-arg="${esc(inv.id)}"
                       title="Send the remaining balance — you pick email, text or portal">Send balance</button>
             ` : ''}

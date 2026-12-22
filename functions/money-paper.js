@@ -165,7 +165,7 @@ async function fileOne(deps, invRef, invoiceId, kind) {
     const plate = await plateFor(db, bucket, lead, leadId);
     const payload = kind === 'invoice'
       ? P.invoicePayload(inv, lead, c.id, nowMs, plate)
-      : P.receiptPayload(inv, lead, c.id, nowMs, plate);
+      : P.receiptPayload(inv, lead, c.id, nowMs, plate, { settles: (await settlesJob(deps, invoiceId, inv)).settles });
     // QR of the Stripe pay link (Jo OK'd the qrcode package 2026-09-30), so a
     // printed or emailed invoice can be paid from a phone camera. Best-effort:
     // no QR is better than no invoice.
