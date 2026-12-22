@@ -163,6 +163,9 @@ function pickInvoice(invoices, ref) {
   const r = ref || {};
   const linked = live.find((i) => (r.stripeInvoiceId && i.stripeInvoiceId === r.stripeInvoiceId)
     || (r.chargeId && Array.isArray(i.stripeCreditKeys) && i.stripeCreditKeys.includes(r.chargeId)));
+  // A void / cancelled invoice takes no money (J-052): the payment goes to
+  // review instead of writing 'paid' over the void.
+  if (linked && /^(void|cancelled)$/i.test(String(linked.status || ''))) return { invoiceId: null, why: 'linked_invoice_closed', closedInvoiceId: linked.id };
   if (linked) return { invoiceId: linked.id, why: 'linked' };
   const open = live.filter((i) => cents(i.balanceDue) > 0 && i.status !== 'void');
   const exact = open.filter((i) => cents(i.balanceDue) === r.amountCents);
@@ -561,9 +564,28 @@ function chargeEntry(ch, companyId, extra) {
     receiptUrl: ch.receipt_url || null,
     paymentIntentId: pi ? pi.id : (ch.payment_intent || null),
     crmInvoiceIdHint: (pi && pi.metadata && pi.metadata.invoiceId) || (ch.metadata && ch.metadata.invoiceId) || null,
+    // A Quick Quote card fee rides on the charge but is not job money (J-052).
+    cardSurchargeCents: quickQuoteSurchargeCents(ch),
     stripeInvoiceId: (ch.invoice && (ch.invoice.id || ch.invoice)) || null,
     party,
   }, extra || {});
+}
+
+/**
+ * The card fee a Quick Quote link added on top of the job (J-052, Joe
+ * 2026-12-21: "keep the 3% card fee out of job money"). quick-quote.js
+ * stamps nbdProduct 'quick_quote' and feeCents on the link's metadata; the
+ * fee is the customer's card surcharge, not job money, so the ledger books
+ * only amount - fee onto the job. 0 when it is not a Quick Quote charge or
+ * the stamp does not make sense (never more than the charge).
+ */
+function quickQuoteSurchargeCents(ch) {
+  const pi = ch && ch.payment_intent && typeof ch.payment_intent === 'object' ? ch.payment_intent : null;
+  const md = Object.assign({}, (ch && ch.metadata) || {}, (pi && pi.metadata) || {});
+  if (md.nbdProduct !== 'quick_quote') return 0;
+  const fee = Math.round(Number(md.feeCents));
+  const amt = ch.status === 'succeeded' ? (ch.amount_captured || ch.amount || 0) : 0;
+  return Number.isFinite(fee) && fee > 0 && fee < amt ? fee : 0;
 }
 
 function refundEntry(re, companyId, charge) {
@@ -728,5 +750,5 @@ module.exports = {
   cents, pickInvoice, findManualDuplicate, planCredit, findCreditedInvoice,
   CATCHUP_BASIS, isCatchUpPayment, findCatchUpInvoice, planCatchUpAbsorb, catchUpConflictMessage, handDuplicateMessage,
   methodOfCharge, partyFromCustomer, nbdNumberOf,
-  chargeEntry, refundEntry, disputeEntry, payoutEntry, outOfBandEntry, isPaidOutOfBand, oobAmountCents, mirrorInvoice, mirrorJobStamp,
+  chargeEntry, quickQuoteSurchargeCents, refundEntry, disputeEntry, payoutEntry, outOfBandEntry, isPaidOutOfBand, oobAmountCents, mirrorInvoice, mirrorJobStamp,
 };

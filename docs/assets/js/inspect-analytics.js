@@ -8,6 +8,9 @@
  *                        `fields` = the ids it marked aria-invalid (ids only)
  *   contact_tap          any tel:/sms: link; method 'tel'|'sms', place =
  *                        'hero' | 'form' | 'thanks' | 'sticky' | 'other'
+ *   phone_click          tel: taps only (2026-12-20): {link_location: place,
+ *                        page_path: '/inspect'}; a repeat tap on the same link
+ *                        within 2 s sends no second one (same as contact-tap.js)
  *
  * Shared form-funnel names (2026-11-26, same on /inspect, the quick form,
  * /storm-check and /estimate; documentation/projects/FORM-FUNNEL-EVENTS-2026-11-26.md):
@@ -44,11 +47,21 @@
     return 'other';
   }
 
+  var lastPhoneLink = null, lastPhoneAt = 0;
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href^="tel:"], a[href^="sms:"]') : null;
     if (!a) return;
     var href = a.getAttribute('href') || '';
-    send('contact_tap', { method: href.indexOf('sms:') === 0 ? 'sms' : 'tel', place: placeOf(a), page: 'inspect' });
+    var isSms = href.indexOf('sms:') === 0;
+    var place = placeOf(a);
+    send('contact_tap', { method: isSms ? 'sms' : 'tel', place: place, page: 'inspect' });
+    if (isSms) return;
+    var now = Date.now();
+    if (a !== lastPhoneLink || now - lastPhoneAt > 2000) {
+      send('phone_click', { link_location: place, page_path: '/inspect' });
+    }
+    lastPhoneLink = a;
+    lastPhoneAt = now;
   });
 
   function onReady() {
