@@ -94,6 +94,7 @@ function makeStore(user, claims, profileLoaded) {
   return {
     canEdit,
     fileable: role !== 'viewer',
+    pdfHref: '/pro/pdf-templates',
     notice: pageBrand().known ? '' : (profileLoaded
       ? 'Your company name isn’t set yet. Add it in Settings, Company Profile, so it prints at the top of your pages.'
       : 'Your company’s name and logo couldn’t be loaded. Reload before you print or save a page.'),

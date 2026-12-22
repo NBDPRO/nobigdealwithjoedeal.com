@@ -2,38 +2,34 @@
 // Template Builder (2026-12-22, J-055) in a real browser, signed in as a company
 // that is not NBD: switched off it opens nothing; switched on, a ready-made format
 // is made the company's own, saved, filled in for a customer and filed on that
-// customer's Documents tab. The page fits a phone and a desktop.
+// customer's Documents tab. A Word file opens as a template to edit. The page fits
+// a phone and a desktop.
 //
 // Runs in the emulator harness: npm run test:e2e:authed:emu
 // @engines
 
 const { test, expect } = require('@playwright/test');
 const { requireTestUser, loginAs, safeEvaluate, safeWaitForFunction } = require('./fixtures/auth');
+const { p, docx } = require('../lib/make-docx');
 
-// The switch is one field on this rep's own flags doc, written the way the console
-// would (the emulator's admin token), and put back at the end.
-async function setSwitch(uid, on) {
-  const host = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
-  const r = await fetch(`http://${host}/v1/projects/nobigdeal-pro/databases/(default)/documents/feature_flags/${uid}?updateMask.fieldPaths=templateBuilder`, {
-    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fields: { templateBuilder: { booleanValue: on } } }),
-  });
-  expect(r.ok, 'the flag write must land').toBe(true);
+// The customer and the switch are written with the emulator's admin SDK, as the other specs do.
+function admin() {
+  const { initializeApp, getApps } = require('firebase-admin/app');
+  if (!getApps().length) initializeApp({ projectId: 'nobigdeal-pro' });
+  return { db: require('firebase-admin/firestore').getFirestore(), auth: require('firebase-admin/auth').getAuth() };
 }
+// The switch is one field on this rep's own flags doc, and is put back at the end.
+const setSwitch = (uid, on) => admin().db.doc('feature_flags/' + uid).set({ templateBuilder: on }, { merge: true });
 
 test.describe('Template Builder @engines', () => {
   test('off, then on: format -> own template -> customer copy', async ({ page }) => {
     test.setTimeout(180_000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(String((e && e.message) || e)));
-    await loginAs(page, requireTestUser());
-    await safeWaitForFunction(page, () => !!window._user && typeof window.setDoc === 'function', null, { timeout: 30_000 });
-    const s = Date.now();
-    const uid = await safeEvaluate(page, async (a) => {
-      const u = window._user.uid;
-      await window.setDoc(window.doc(window.db, 'leads', 'zztb-' + a.s), { firstName: 'Pat', lastName: 'Builder' + a.s, address: '1 Sample St', userId: u, companyId: (window._userClaims || {}).companyId || u, stage: 'new', e2eTestData: true, createdAt: window.serverTimestamp() });
-      return u;
-    }, { s });
+    const creds = requireTestUser(), s = Date.now(), { db, auth } = admin();
+    const user = await auth.getUserByEmail(creds.email), uid = user.uid;
+    await db.doc('leads/zztb-' + s).set({ firstName: 'Pat', lastName: 'Builder' + s, address: '1 Sample St', userId: uid, companyId: (user.customClaims || {}).companyId || uid, stage: 'new', deleted: false, e2eTestData: true, createdAt: new Date() });
+    await loginAs(page, creds);
 
     try {
       await setSwitch(uid, false);
@@ -54,6 +50,16 @@ test.describe('Template Builder @engines', () => {
         expect(small, where + ' has a button too small to tap').toEqual([]);
       };
       await fits('the library');
+
+      // A Word file becomes a template in the browser, and nothing is saved until Save.
+      await page.locator('.tb-filebtn input').setInputFiles({ name: 'pool-notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer: docx(p('Pool care notes', { style: 'Title' }) + p('Pump room code: ________') + p('☐ Cover the pool')) });
+      await expect(page.getByLabel('Template name')).toHaveValue('Pool care notes', { timeout: 15_000 });
+      await expect(page.locator('#tbHost')).toContainText('Check it against the original');
+      await fits('a Word file in the editor');
+      page.once('dialog', (d) => d.accept());   // the browser's own "leave without saving?"
+      await page.reload();
+      await expect(card).toBeVisible({ timeout: 40_000 });
 
       // Make it the company's own, and save it.
       await card.getByRole('button', { name: 'Make it yours' }).click();

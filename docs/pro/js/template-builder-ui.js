@@ -1,8 +1,9 @@
 /**
  * template-builder-ui.js — the screens of /pro/template-builder (2026-12-22, J-055).
  *
- * Three screens: the library (ready-made formats and the company's own templates),
- * the editor (blocks, look, live page), and the fill form (one customer's copy).
+ * Three screens: the library (ready-made formats, the company's own templates, a
+ * Word file brought in), the editor (blocks, look, live page), and the fill form
+ * (one customer's copy).
  *
  * Everything it reads or saves goes through a `store` the page hands it
  * (template-builder.js talks to Firebase). That keeps this file free of network
@@ -11,6 +12,7 @@
  *
  * store = {
  *   canEdit: boolean, fileable: boolean, notice?: string (shown above the library),
+ *   pdfHref?: string (where a PDF goes instead),
  *   brand() → { brand, logoSrc, badgeArt }, userName() → string, today() → string, ymd() → string,
  *   load() → Promise<{ templates, looks }>,           saveTemplate(t) → Promise<id>,
  *   setStatus(id, 'active'|'archived') → Promise,       saveLook(name, look) → Promise<id>,
@@ -38,7 +40,7 @@
   function btn(text, cls, fn, more) { return el('button', Object.assign({ type: 'button', cls: 'tb-btn ' + (cls || ''), text: text, on: { click: fn } }, more || {})); }
 
   function mount(host, store) {
-    var S = { screen: 'library', templates: [], looks: [], showArchived: false, cur: null, dirty: false, tab: 'edit', answers: null, customer: null, customers: null, customerErr: '', filed: null, busy: false };
+    var S = { screen: 'library', templates: [], looks: [], showArchived: false, cur: null, dirty: false, tab: 'edit', answers: null, customer: null, customers: null, customerErr: '', filed: null, busy: false, notes: null };
     var status = el('p', { cls: 'tb-status', role: 'status', 'aria-live': 'polite' });
     var view = el('div', { cls: 'tb-view' });
     host.textContent = '';
@@ -77,7 +79,7 @@
       return el('li', { cls: 'tb-card' }, el('h3', { text: name }), meta && el('p', { cls: 'tb-meta', text: meta }), desc && el('p', { text: desc }), el('div', { cls: 'tb-row' }, actions));
     }
     function library() {
-      S.cur = null; S.dirty = false;
+      S.cur = null; S.dirty = false; S.notes = null;
       var mine = S.templates.filter(function (t) { return (t.status === 'archived') === S.showArchived; });
       var anyArchived = S.templates.some(function (t) { return t.status === 'archived'; });
       var own = el('section', { cls: 'tb-sec' },
@@ -95,6 +97,7 @@
       view.appendChild(own);
       if (S.showArchived) return;
       if (store.notice) view.insertBefore(el('p', { cls: 'tb-problems', text: store.notice }), own);
+      if (store.canEdit && root.NBDTemplateImport) view.appendChild(bringIn());
       var groups = [];
       FORMATS.forEach(function (f) { if (groups.indexOf(f.category) === -1) groups.push(f.category); });
       var ready = el('section', { cls: 'tb-sec' }, el('div', { cls: 'tb-sechead' }, el('h2', { text: 'Ready-made formats' })));
@@ -108,6 +111,34 @@
         })));
       });
       view.appendChild(ready);
+    }
+    function pdfLink(text) { return store.pdfHref ? el('a', { cls: 'tb-btn link', href: store.pdfHref, text: text }) : null; }
+    function bringIn() {
+      var file = el('input', { type: 'file', accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', on: { change: function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f || S.busy) return;
+        S.busy = true; say('Reading “' + f.name + '”…');
+        root.NBDTemplateImport.fromFile(f).then(function (r) {
+          S.busy = false;
+          openEdit(r.template, true); S.notes = r.notes; drawNotes();
+        }).catch(function (err) {
+          S.busy = false; e.target.value = '';
+          say(err && err.plain ? err.message : 'Couldn’t read that file. Save it again as .docx and try once more.', true);
+          var go = err && err.pdf && pdfLink('Open PDF Templates'); if (go) status.appendChild(go);
+        });
+      } } });
+      return el('section', { cls: 'tb-sec' }, el('div', { cls: 'tb-sechead' }, el('h2', { text: 'Bring in your own' })),
+        el('div', { cls: 'tb-card' },
+          el('p', { text: 'Pick a Word file and it turns into a template you can edit. Blank lines become boxes to fill in, and [Customer Name] fills itself in.' }),
+          el('div', { cls: 'tb-row' }, el('label', { cls: 'tb-btn main tb-filebtn' }, 'Choose a Word file', file), pdfLink('Have a PDF? Keep it as it is'))));
+    }
+    // What a Word file left behind, until the template is saved.
+    var notesBox = null;
+    function drawNotes() {
+      if (!notesBox) return;
+      notesBox.textContent = ''; notesBox.hidden = !S.notes;
+      if (!S.notes) return;
+      notesBox.appendChild(el('strong', { text: 'Your file is in. Check it against the original.' }));
+      notesBox.appendChild(el('ul', {}, S.notes.map(function (n) { return el('li', { text: n }); })));
     }
     function setStatus(t, to) {
       say('Saving…');
@@ -312,7 +343,7 @@
       if (!clean.name) { say('Give the template a name first.', true); var n = view.querySelector('#tbName'); if (n) n.focus(); return Promise.resolve(false); }
       S.busy = true; say('Saving…');
       return store.saveTemplate(Object.assign({}, clean, { id: S.cur.id || '' })).then(function (id) {
-        S.busy = false; S.cur.id = id; S.dirty = false;
+        S.busy = false; S.cur.id = id; S.dirty = false; S.notes = null; drawNotes();
         var at = S.templates.map(function (t) { return t.id; }).indexOf(id), row = Object.assign({}, clean, { id: id, updatedText: 'Saved just now' });
         if (at === -1) S.templates.unshift(row); else S.templates[at] = row;
         say('Saved. Everyone at your company can fill it in.'); drawProblems();
@@ -323,6 +354,7 @@
       var name = input(S.cur.name, function (v) { S.cur.name = v; touched(); }, { id: 'tbName', maxlength: B.MAX.name, placeholder: 'Template name' });
       var desc = input(S.cur.desc, function (v) { S.cur.desc = v; S.dirty = true; drawProblems(); }, { maxlength: B.MAX.desc, placeholder: 'When your team should use it' });
       problemBox = el('div', { cls: 'tb-problems', role: 'status' });
+      notesBox = el('div', { cls: 'tb-problems', role: 'status', hidden: true });
       blockBox = el('ol', { cls: 'tb-blocks' });
       savedBar = el('span', { cls: 'tb-saved' });
       var adder = el('div', { cls: 'tb-add' }, el('h3', { text: 'Add a block' }), el('div', { cls: 'tb-chips' }, B.BLOCK_ORDER.map(function (k) {
@@ -340,9 +372,9 @@
       var t = tabs([['edit', 'Blocks'], ['look', 'Look'], ['page', 'See the page', 'phone']], panes);
       view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { leave(function () { go('library'); }); }), el('h2', { text: S.cur.id ? 'Edit template' : 'New template' }), savedBar,
         el('div', { cls: 'tb-row' }, btn('Print a blank', '', printBlank), btn('Fill it in', '', function () { leave(function () { openFill(S.cur); }); }), btn('Save', 'main', save))));
-      view.appendChild(problemBox);
+      view.appendChild(notesBox); view.appendChild(problemBox);
       view.appendChild(el('div', { cls: 'tb-split' }, el('div', { cls: 'tb-left' }, t.bar, panes.edit, panes.look), panes.page));
-      drawBlocks(''); t.show('edit'); drawNow(); drawProblems();
+      drawBlocks(''); t.show('edit'); drawNow(); drawProblems(); drawNotes();
     }
     // Printed from the sandboxed page itself, so paper shows the page and nothing else.
     function printHtml(html) {

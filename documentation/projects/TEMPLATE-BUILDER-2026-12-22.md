@@ -2,7 +2,7 @@
 
 Joe asked to build the CRM's templates out in every direction: styling, ready-made
 formats to fill in, and uploads. This note is the map of what existed on `main` at
-`e6b1ddb`, what the first piece does, and how to switch it on.
+`e6b1ddb`, what the first two pieces do, and how to switch them on.
 
 ## What existed (read from the code, not from older notes)
 
@@ -23,7 +23,7 @@ Small bug found on the way, not fixed here: Settings writes the tagline to the t
 level of the company profile, while estimates, server PDFs and the portal read
 `brand.tagline`.
 
-## What this piece does
+## Piece 1: the Template Builder
 
 `/pro/template-builder`, behind the feature flag `templateBuilder` (off).
 
@@ -57,6 +57,7 @@ level of the company profile, while estimates, server PDFs and the portal read
 | --- | --- |
 | Rules and renderer | `docs/pro/js/template-builder-core.js` |
 | Ready-made formats | `docs/pro/js/template-builder-formats.js` |
+| Word file reader | `docs/pro/js/template-builder-import.js` |
 | Screens | `docs/pro/js/template-builder-ui.js` |
 | Sign-in, switch, Firebase | `docs/pro/js/template-builder.js` |
 | Library row (switch on only) | end of `docs/pro/js/document-generator.js` |
@@ -65,13 +66,37 @@ level of the company profile, while estimates, server PDFs and the portal read
 Everyone at a company reads its templates. The owner, a company_admin or a manager writes
 them. Nobody deletes one; it is archived.
 
+## Piece 2: bring in your own
+
+**A Word file becomes a template.** On the Template Builder's library, "Bring in your own"
+takes a `.docx`, reads it in the browser and opens it in the editor. The file is never
+uploaded, and nothing is saved until Save.
+
+- Headings, bold, bullets, numbers, tick boxes, tables and page breaks carry over.
+- "Name: ____", an underlined gap, Word form fields and drop-downs become fill-in boxes.
+  `[Customer Name]`, `{{...}}` and mail merge fields fill from the record when the record
+  holds them, and become a box at the top when it doesn't.
+- Fonts, colors, pictures, headers and footers are left behind, and the editor says so.
+- It is ordinary template data by then, so the rules above still hold: a contract from
+  Word is stopped the same way a typed one is.
+- No library was added. A `.docx` is a zip of XML; `DecompressionStream` opens it, and
+  file and unpacked sizes are capped.
+- A PDF stays a PDF: the page points to PDF Templates.
+
+**A PDF template can be shared with the team.** `/pro/pdf-templates` has a "Share with my
+team" tick on your own templates, for the company's owner, a company_admin or a manager.
+Teammates see it as "From your team" and can only fill copies, for that company's
+customers. Its owner alone edits it, opens its PDF, or uses it in place of the Roofing
+Contract. This half is not behind `templateBuilder`: nothing changes until someone ticks it.
+If the owner leaves the company, their next edit stops the sharing.
+
 ## Switching it on
 
 Set `templateBuilder: true` on `feature_flags/{uid}` for one person, or on
 `feature_flags/_default` for everyone. Off again hides the row and closes the page; saved
 templates and saved copies stay where they are.
 
-## Not in this piece
+## Not built yet
 
-Word import, page layouts for estimates, one look across every document, shared texts and
+Page layouts for estimates, one look across every document, shared texts and
 emails, packets, company checklists. The ranked plan is kept outside the repo.
