@@ -3283,20 +3283,23 @@
     return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
       + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
   }
-  function belowFloorRefused(f) {
+  // go: what a yes does; act: 'create' (the default) or 'send' words.
+  function belowFloorRefused(f, go, act) {
+    var refused = act === 'send' ? 'Not sent — ' : 'Not saved — ';
     var MF = window.NBDMarginFloor;
     var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
       && MF.canFinalizeUnder(MF.callerRole()));
     var facts = belowFloorFacts(f);
     if (!canOverride) {
-      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      state.createErr = refused + facts + ' Raise the price, or ask an owner or admin to ' + (act || 'create') + ' it.';
       toast(state.createErr, 'error');
       paintModal();
       return;
     }
     var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
-      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+    Promise.resolve(ask(facts + (act === 'send' ? ' Send' : ' Create') + ' it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = refused + facts; paintModal(); return; }
+      if (go) { go(); return; }
       _floorOkOnce = true;
       paintModal();
       // The customer card was already answered for this tap; do not ask again.
@@ -3577,7 +3580,7 @@
     };
   }
 
-  function sendViaQuickQuote() {
+  function sendViaQuickQuote(floorOk) {
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
@@ -3586,6 +3589,13 @@
     var paper = state.lastPaper;
     var nUnset = paper ? paper.rows.filter(function (r) { return r.unset; }).length : 0;
     if (nUnset) { showCreateErr('Not sent — ' + nUnset + ' item' + (nUnset === 1 ? ' has' : 's have') + ' no price. Type a $/unit on the line or set it in your cost book.'); return; }
+    // The crew day-rate floor Create estimate keeps (job-templates.js dayRateFloor).
+    var JT = engine();
+    var floor = JT && typeof JT.dayRateFloor === 'function' ? JT.dayRateFloor(state.lastResolved) : null;
+    if (floorOk !== true && floor && floor.on && floor.below) {
+      belowFloorRefused(floor, function () { sendViaQuickQuote(true); }, 'send');
+      return;
+    }
     var rec = quickQuoteRecord();
     if (!rec) { showCreateErr('Nothing to send yet — this quote has no priced lines.'); return; }
     showCreateErr('');
@@ -3665,7 +3675,7 @@
     if (!SL || typeof SL.load !== 'function') return;
     // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
     Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
-      .then(function () { return SL.load('/pro/js/company-prices.js?v=1'); })
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=2'); })
       .then(open).catch(function (e) {
       console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
     });
