@@ -102,6 +102,32 @@ async function withTemplate(fields, pages, extra) {
     ok('the address prints whole, on one line', a && a.text === '100 Test Rd, Covington, KY 00001' && a.lines === 1, JSON.stringify(a));
   }
 
+  T.section('A TURNED PAGE (/Rotate) READS UPRIGHT');
+  {
+    // The same box as the reader sees it, 230 x 34, in the points of a page turned by `rot`.
+    const seen = (rot) => (rot === 90 ? { x: 200, y: 120, w: 34, h: 230 } : rot === 270 ? { x: 200, y: 400, w: 34, h: 230 } : { x: 120, y: 500, w: 230, h: 34 });
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    for (const rot of [0, 90, 180, 270]) {
+      const W = await withTemplate([
+        Object.assign(box('n', 'text', { fill: 'homeowner_name' }), seen(rot)),
+        Object.assign(box('s', 'text', { fill: 'custom_paragraph', label: 'Scope of work', page: 1 }), seen(rot)),
+      ], [[612, 792, rot], [612, 792, rot]]);
+      const r = await W.fill('L1', { homeownerName: 'Robin Sample', custom: { s: 'Tear off to the deck.\nReplace shingles on every slope.' } });
+      ok('/Rotate ' + rot + ': the copy is made', !r.error, r.error);
+      if (r.error) continue;
+      const n = (await runs(r.bytes, 0)).find(/Robin/);
+      const p = (await runs(r.bytes, 1)).list;
+      ok('/Rotate ' + rot + ': the name turns with the page, at full size, on one line', (n.angle + 360) % 360 === rot && n.size === 14 && n.text === 'Robin Sample', JSON.stringify(n));
+      ok('/Rotate ' + rot + ': the paragraph too', p.length === 2 && p.every((l) => l.angle === n.angle && l.size === p[0].size && l.size >= 9), JSON.stringify(p));
+      const b = seen(rot);
+      ok('/Rotate ' + rot + ': both start inside the box', [n].concat(p).every((l) => l.x >= b.x && l.x <= b.x + b.w && l.y >= b.y && l.y <= b.y + b.h), JSON.stringify([n].concat(p)));
+      const out = await stamp.stampPdf(await blankPdf([[612, 792, rot]]), [Object.assign(box('g', 'signature'), b)], { g: { png: PNG } });
+      const src = (await runs(out.bytes)).src;
+      const turn = [...src.matchAll(/([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) [-\d.e]+ [-\d.e]+ cm/g)].map((m) => Math.round(Math.atan2(Number(m[2]), Number(m[1])) * 180 / Math.PI)).reduce((x, y) => x + y, 0);
+      ok('/Rotate ' + rot + ': the signature turns with the page', (turn + 360) % 360 === rot, 'turned ' + turn);
+    }
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

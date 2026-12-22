@@ -24,7 +24,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { stampPdf, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
+const { stampPdf, uprightBox, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
 const ESL = require('./esign-logic');
 const { sha256 } = require('./esign-io');
 const PT = require('./pdf-template-logic');
@@ -82,12 +82,13 @@ async function drawParagraphs(bytes, fields, values) {
     const page = pages[f.page];
     const text = (values[f.id] && values[f.id].text) || '';
     if (!page || !text) continue;
-    const lay = PT.layoutParagraph(text, f.w - 2, f.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
+    const box = uprightBox(page, f);
+    const lay = PT.layoutParagraph(text, box.w - 2, box.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
     const name = (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'paragraph').toLowerCase();
     if (!lay) throw new HttpsError('invalid-argument', 'The ' + name + ' is too long for its box on the template.');
-    let y = f.y + f.h - lay.size;
+    let y = box.h - lay.size;
     for (const line of lay.lines) {
-      if (line) page.drawText(line, { x: f.x + 1, y, size: lay.size, font, color: rgb(0.10, 0.10, 0.18) });
+      if (line) page.drawText(line, { ...box.at(1, y), size: lay.size, font, color: rgb(0.10, 0.10, 0.18), ...box.turn });
       y -= lay.size * 1.2;
     }
   }
