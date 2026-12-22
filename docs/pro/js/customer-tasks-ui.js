@@ -1100,7 +1100,7 @@ window.NBDCustomerInvoices = {
       if (!window._db && window.db) window._db = window.db;
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-void.js?v=1');
+        await window.ScriptLoader.load('js/invoice-void.js?v=2');
       }
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) throw new Error('NBDInvoiceVoid missing after load');
       const done = await window.NBDInvoiceVoid.voidInvoiceUI(invoiceId);
