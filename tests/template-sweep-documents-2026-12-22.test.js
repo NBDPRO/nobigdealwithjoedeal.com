@@ -292,6 +292,20 @@ section('6. Option cards on screen: the same deposit as the PDF, with no custome
   ok('a construction-loan job: screen and PDF still agree', cardDeposits(l.html).join('|') === l.payload.tierList.map((t) => t.priceNote).join('|'), { screen: cardDeposits(l.html), pdf: l.payload.tierList.map((t) => t.priceNote) });
 }
 
+section('11. "Packages to show" and their order apply to the PDF too');
+{
+  const app = await bootBuilder({ businessRules: { tiers: { proposalTiers: ['good', 'better', 'best'], proposalOrder: 'topDown' } } });
+  fillBuilder(app);
+  const names = (await clickCopy(app, 'retail-quote')).payload.tierList.map((t) => t.name);
+  const label = (k) => app.W.NBD_ESTIMATE_CONFIG.tierLabel(k);
+  ok('three chosen packages, highest first (was all five)', names.join() === ['best', 'better', 'good'].map(label).join(), names);
+  const all = await bootBuilder();
+  fillBuilder(all);
+  ok('no setting: all five, cheapest first, as before', (await clickCopy(all, 'retail-quote')).payload.tierList.map((t) => t.name).join() === ['economy', 'good', 'better', 'best', 'beyond'].map(label).join());
+  fillBuilder(app, (s) => { s.tier = 'beyond'; });
+  ok('the quoted package always prints, even when it is not one of them', (await clickCopy(app, 'retail-quote')).payload.tierList.some((t) => t.name === label('beyond')));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
