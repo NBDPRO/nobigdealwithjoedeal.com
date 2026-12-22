@@ -5,7 +5,8 @@
  * feature_flags/_default or feature_flags/{uid} turns it on), and hands the
  * screens (template-builder-ui.js) a store that talks to Firebase:
  *   - companies/{companyId}/docFormats/{id}: the company's templates (kind
- *     'template') and saved looks (kind 'look'). Everyone at the company reads
+ *     'template'), saved looks (kind 'look') and the pages that print around an
+ *     estimate (kind 'estimatePages'). Everyone at the company reads
  *     them; the owner, a company_admin or a manager writes them. Nothing is ever
  *     deleted, only archived (firestore.rules docFormatOk).
  *   - a filled copy: the page's HTML in Storage at documents/{uid}/{leadId}/ and a
@@ -18,7 +19,8 @@ import { initializeApp, getApps } from '/assets/vendor/firebase/10.12.2/firebase
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from '/assets/vendor/firebase/10.12.2/firebase-app-check.js';
 import { getAuth, onAuthStateChanged } from '/assets/vendor/firebase/10.12.2/firebase-auth.js';
 import { getStorage, ref as storageRef, uploadBytes } from '/assets/vendor/firebase/10.12.2/firebase-storage.js';
-import { initializeFirestore, getFirestore, collection, doc, query, where, getDoc, getDocs, addDoc, updateDoc, serverTimestamp } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
+import { initializeFirestore, getFirestore, collection, doc, query, where, getDoc, getDocs, addDoc, setDoc, updateDoc, serverTimestamp } from '/assets/vendor/firebase/10.12.2/firebase-firestore.js';
+import { getFunctions, httpsCallable } from '/assets/vendor/firebase/10.12.2/firebase-functions.js';
 import { connectEmulatorsIfLocal, emulatorAppCheckIfLocal } from './nbd-emulator-connect.js';
 
 const firebaseConfig = {
@@ -44,12 +46,14 @@ const auth = getAuth(app);
 let db;
 try { db = initializeFirestore(app, { experimentalForceLongPolling: true }); } catch (_) { db = getFirestore(app); }
 const storage = getStorage(app);
-try { await connectEmulatorsIfLocal({ auth, storage, db }); } catch (_) {}
+const fns = getFunctions(app);
+try { await connectEmulatorsIfLocal({ auth, functions: fns, storage, db }); } catch (_) {}
 // company-profile.js reads these two to find the signed-in company.
 window.db = db;
 window.auth = auth;
 
 const B = window.NBDTemplateBuilder;
+const EP = window.NBDEstimatePagesCore;
 const host = document.getElementById('tbHost');
 const isStaff = (role) => role === 'company_admin' || role === 'manager';
 
@@ -127,6 +131,23 @@ function makeStore(user, claims, profileLoaded) {
     setStatus: (id, status) => updateDoc(doc(formats(), id), Object.assign({ status }, stamp())),
     saveLook: async (name, look) => (await addDoc(formats(), Object.assign(
       { v: B.VERSION, kind: 'look', name: String(name).slice(0, 60), look: B.sanitizeLook(look), status: 'active', createdAt: serverTimestamp(), createdBy: uid }, stamp()))).id,
+    // The list of pages that print around an estimate: one doc per company.
+    pages: {
+      async load() {
+        const s = await getDoc(doc(formats(), EP.DOC_ID));
+        return s.exists() && s.data().kind === EP.KIND ? s.data().blocks : null;
+      },
+      async save(list) {
+        const at = doc(formats(), EP.DOC_ID), row = Object.assign({ v: EP.VERSION, kind: EP.KIND, name: 'Estimate pages', look: {}, blocks: EP.sanitizePages(list), status: 'active' }, stamp());
+        if ((await getDoc(at)).exists()) return updateDoc(at, row);
+        return setDoc(at, Object.assign(row, { createdAt: serverTimestamp(), createdBy: uid }));
+      },
+      // Only what the whole team can use: an estimate may be printed by anyone there.
+      async pdfs() {
+        const r = await httpsCallable(fns, 'listPdfTemplates')({});
+        return ((r.data && r.data.templates) || []).filter((t) => t.shared === true).map((t) => ({ id: t.id, title: t.title || 'PDF', pageCount: t.pageCount || 1, boxes: (t.signerFieldCount || 0) + (t.fillCount || 0) > 0 }));
+      },
+    },
     // The signed-in person's own customers, plus the whole company's for an owner's staff.
     async customers() {
       const scopes = [where('userId', '==', uid)];

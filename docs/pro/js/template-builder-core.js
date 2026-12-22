@@ -316,6 +316,9 @@
     if (why === 'contract') add('stop', 'contract', 'This reads like something the customer signs to hire you. Contracts need the state cancellation forms, so use Roofing Contract or PDF Templates for this one, or take out the signature lines.');
     if (why === 'retired') add('stop', 'retired', 'Assignment of benefits and direction-to-pay wording can’t be used. Take that part out.');
 
+    // A ready-made format marks the part only the company can write. It never prints as it came.
+    eachText(t, function (s) { if (/^\s*write here:/im.test(s) && !out.some(function (p) { return p.code === 'write'; })) add('stop', 'write', 'One part still says “Write here”. Put your own words there first.'); });
+
     var labels = {}, map = lookupFor(t, answers || {});
     fieldsOf(t).forEach(function (f) {
       var k = keyOf(f.label);
@@ -427,6 +430,7 @@
     ].join('\n');
   }
 
+  // o.photoOk(address): lets a server render take photos from the company's own storage as well as pictures already on the page.
   function render(template, o) {
     o = o || {};
     var t = sanitizeTemplate(template), look = t.look, brand = o.brand || {}, a = o.answers || null;
@@ -512,8 +516,8 @@
         return html;
       },
       photos: function (b) {
-        var pics = ((a && (a.photos || {})[b.id]) || []).filter(function (p) { return p && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(p.src || '')); }).slice(0, MAX.slots);
-        var cells = pics.map(function (p) { return '<div class="tb-ph"><img src="' + p.src + '" alt="' + esc(oneLine(p.caption, MAX.line) || 'Photo') + '">' + (p.caption ? '<div>' + esc(oneLine(p.caption, MAX.line)) + '</div>' : '') + '</div>'; });
+        var pics = ((a && (a.photos || {})[b.id]) || []).filter(function (p) { return p && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(p.src || '')) || (typeof o.photoOk === 'function' && o.photoOk(String(p.src || '')) === true)); }).slice(0, MAX.slots);
+        var cells = pics.map(function (p) { return '<div class="tb-ph"><img src="' + esc(p.src) + '" alt="' + esc(oneLine(p.caption, MAX.line) || 'Photo') + '">' + (p.caption ? '<div>' + esc(oneLine(p.caption, MAX.line)) + '</div>' : '') + '</div>'; });
         if (!cells.length) { if (a) return ''; for (var i = 0; i < b.slots; i++) cells.push('<div class="tb-ph"><s>Photo</s></div>'); }
         return '<div class="tb-photos" style="grid-template-columns:repeat(' + b.columns + ',minmax(0,1fr))">' + cells.join('') + '</div>';
       },

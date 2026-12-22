@@ -2,7 +2,7 @@
 
 Joe asked to build the CRM's templates out in every direction: styling, ready-made
 formats to fill in, and uploads. This note is the map of what existed on `main` at
-`e6b1ddb`, what the first two pieces do, and how to switch them on.
+`e6b1ddb`, what the first three pieces do, and how to switch them on.
 
 ## What existed (read from the code, not from older notes)
 
@@ -27,7 +27,8 @@ level of the company profile, while estimates, server PDFs and the portal read
 
 `/pro/template-builder`, behind the feature flag `templateBuilder` (off).
 
-- Ten ready-made formats and a blank page. A format is filled in as is, or copied and changed.
+- Eleven ready-made formats and a blank page (About us came with piece 3; it won't print
+  until the company writes its own part). A format is filled in as is, or copied and changed.
 - A template is a list of blocks: heading, words, boxes to fill in, checklist, table,
   note, photos, signature lines, line, new page.
 - Looks: five ready ones, or your own mix of page top, section titles, text size, spacing
@@ -90,6 +91,42 @@ customers. Its owner alone edits it, opens its PDF, or uses it in place of the R
 Contract. This half is not behind `templateBuilder`: nothing changes until someone ticks it.
 If the owner leaves the company, their next edit stops the sharing.
 
+## Piece 3: pages in an estimate
+
+Same switch, `templateBuilder`. On the Template Builder, "Pages in your estimates" keeps one
+list per company: a line for the cover, the company's own templates, the photos picked on the
+estimate, and PDFs shared with the team. Pages can be reordered, switched off or removed. The
+estimate itself is always there.
+
+In the estimate builder, "Your pages" shows a tick for each, so one can be left out this time.
+They print with the Customer Total copy and the Single Quote.
+
+- **The estimate is not rebuilt.** `renderPdf` renders it from the same payload and the same
+  template. When a page goes between its cover and its numbers, it is rendered twice with a
+  style that hides one half. `estimate-pages.js` then puts the PDFs in order and numbers them.
+- **Nothing asked for, nothing changed.** Without `pages` in the request the render is the
+  one it always was, and the test holds the two together.
+- **The copy a customer signs never carries them** (`estimate-esign-pdf.js` is untouched), and
+  neither do the Internal View, the itemized copy or the claim version.
+- **What can't ride along:** a page with signature lines, one that reads like a contract, one
+  with wording the claim filter stops, one that still says "Write here", a PDF with boxes to
+  fill in or sign. The rep is told which page and why, and gets the estimate without them.
+- The server reads the list, templates and PDFs from the company's own records. The browser
+  sends only what to leave out, the customer's contact details and photo addresses, and photos
+  must be in our own storage.
+- With pages on, the document viewer offers the PDF instead of an estimate-only preview.
+
+`functions/template-builder-core.js`, `estimate-pages-core.js` and `claim-wording-filter.js`
+are copies of the files in `docs/pro/js`. Change both; `tests/estimate-pages-2026-12-22.test.js`
+fails if they differ.
+
+Two things found on the way and not changed here:
+
+- The photos picked on an estimate show in the on-screen preview and never reach the server
+  PDF (`estimate.hbs` has no photo section), though the picker says they will.
+- `estimate-finalization.js` `fmtDate('2026-12-22')` reads the day as midnight UTC, so in US
+  time zones the on-screen quote and the itemized copy are dated one day early.
+
 ## Switching it on
 
 Set `templateBuilder: true` on `feature_flags/{uid}` for one person, or on
@@ -98,5 +135,5 @@ templates and saved copies stay where they are.
 
 ## Not built yet
 
-Page layouts for estimates, one look across every document, shared texts and
+Pages on the homeowner's estimate link, one look across every document, shared texts and
 emails, packets, company checklists. The ranked plan is kept outside the repo.

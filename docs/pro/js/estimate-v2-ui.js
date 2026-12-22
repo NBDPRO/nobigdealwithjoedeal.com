@@ -1165,6 +1165,9 @@
       .v2-packet-hint { font-size:12px; color:var(--m,#888); text-align:center; margin-bottom:6px; line-height:1.4; }
       .v2-packet-photos { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
       .v2-packet-photos[hidden] { display:none; }
+      .v2-ownpages-hint { font-size:11px; color:var(--m,#888); margin:0 0 6px; }
+      .v2-ownpages-row { display:flex; align-items:center; gap:10px; min-height:44px; font-size:13px; cursor:pointer; }
+      .v2-ownpages-row input { width:20px; height:20px; flex:none; accent-color:var(--orange,#BD5728); }
       .v2-packet-ph {
         position:relative; padding:0; aspect-ratio:1; border-radius:8px; overflow:hidden; cursor:pointer;
         border:2px solid var(--orange,#BD5728); background:var(--s,#111418); min-height:44px;
@@ -1580,6 +1583,7 @@
             homeowner presentation, the printed quote, and the shared link.
           </div>
           <div id="v2photosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;"></div>
+          <div id="v2ownPages" hidden></div>
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
@@ -3704,6 +3708,8 @@
 
   function renderPhotos() {
     renderPacket();
+    // The company's own pages around the estimate (estimate-pages.js, flag templateBuilder).
+    if (window.NBDEstimatePages) window.NBDEstimatePages.mount(document.getElementById('v2ownPages'), { photos: state.photos, leadId: state.leadId || (state.customer && state.customer.leadId) || null });
     const grid = document.getElementById('v2photosGrid');
     const hint = document.getElementById('v2photosHint');
     if (!grid) return;
@@ -5480,7 +5486,20 @@
     const _base = 'Estimate-' + slug + '-' + (meta.estimate && meta.estimate.number || Date.now()) + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_base) : _base;
 
-    const r = await fn({ template: 'estimate', payload, filename });
+    // The company's own pages (flag templateBuilder). They wrap the same estimate, from the same payload; if they
+    // can't be added, the rep is told why and gets the estimate without them. Never on the Internal View.
+    let own = (format !== 'internal-view' && window.NBDEstimatePages) ? await window.NBDEstimatePages.forRender({
+      photos: meta.photos, customer: state.customer, userName: meta.estimate && meta.estimate.preparedBy, today: meta.estimate && meta.estimate.date,
+    }) : null;
+    let r;
+    try {
+      r = await fn(Object.assign({ template: 'estimate', payload, filename }, own ? { pages: own } : {}));
+    } catch (e) {
+      if (!own) throw e;
+      if (typeof window.showToast === 'function') window.showToast(window.NBDEstimatePages.why(e), 'warning');
+      own = null;
+      r = await fn({ template: 'estimate', payload, filename });
+    }
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
 
@@ -5489,7 +5508,9 @@
         // Same-origin HTML drives the PREVIEW (renders, never blocked); the
         // server PDF `url` becomes the high-fidelity Download. Without html the
         // viewer would embed the cross-origin Storage PDF and get blocked.
-        html:     previewHtml || undefined,
+        // With the company's own pages in it, only the PDF is the whole
+        // document, so the viewer offers that and no estimate-only preview.
+        html:     (!own && previewHtml) || undefined,
         url:      data.url,
         title:    'Project Estimate' + (payload.preparedFor && payload.preparedFor.name ? ' — ' + payload.preparedFor.name : ''),
         filename: data.filename || filename,

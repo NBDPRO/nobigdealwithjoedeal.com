@@ -86,6 +86,10 @@ textarea.tb-in { resize: vertical; line-height: 1.45; }
 .tb-blocks { display: flex; flex-direction: column; gap: 8px; }
 .tb-block { background: #fff; border: 1px solid var(--es-line); border-radius: 12px; }
 .tb-block.open { border-color: var(--es-ink); }
+.tb-pages { max-width: 760px; }
+.tb-pages + .tb-pages { margin-top: 18px; }
+.tb-page-row { padding: 12px 14px; }
+.tb-pagehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; }
 .tb-blockhead { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
 .tb-open { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; border: 0; background: transparent; color: var(--es-ink); font: inherit; text-align: left; cursor: pointer; }
 .tb-open strong { font-size: 15px; }

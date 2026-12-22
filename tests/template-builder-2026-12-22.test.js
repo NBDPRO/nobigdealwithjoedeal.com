@@ -102,11 +102,11 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
 
   section('Ready-made formats');
   {
-    ok('ten formats plus a blank page', FORMATS.length === 11 && FORMATS[0].id === 'blank' && new Set(FORMATS.map((f) => f.id)).size === 11);
+    ok('eleven formats plus a blank page', FORMATS.length === 12 && FORMATS[0].id === 'blank' && new Set(FORMATS.map((f) => f.id)).size === 12);
     const lost = FORMATS.filter((f) => f.blocks.length !== B.sanitizeTemplate(f).blocks.length || f.name !== B.sanitizeTemplate(f).name);
     ok('every block survives the cleaner', !lost.length, lost.map((f) => f.id).join());
     const probs = FORMATS.slice(1).map((f) => [f.id, codes(B.findProblems(B.sanitizeTemplate(f), null, { claimScan: scanText }))]).filter((r) => r[1].length);
-    ok('none has a problem to fix', !probs.length, JSON.stringify(probs));
+    ok('none has a problem to fix, but About us can\'t print until the company writes its part', JSON.stringify(probs) === '[["about",["stop:write"]]]', JSON.stringify(probs));
     const words = FORMATS.map((f) => f.id + ': ' + plain(B.render(B.sanitizeTemplate(f), { brand: {} })) + ' ' + f.desc).join('\n');
     const barred = words.match(/licensed|insured|insurance|adjuster|claim|deductible|matching|warrant[a-z]*|guarantee[a-z]*|certified|\$\s?\d|\d+[- ]?years?|no big deal|\bjoe\b|contract\b|—|–/gi);
     ok('no license, insurance, warranty, price or company wording, and no long dashes', !barred, barred && barred.join());
@@ -195,7 +195,7 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
     ok('core, formats, the Word reader, then screens, before the module', ['core.js', 'formats.js', 'import.js', 'ui.js', 'template-builder.js?v'].map((f) => html.indexOf(f)).every((n, i, r) => n > 0 && (!i || n > r[i - 1])));
     ok('company-profile.js has deposit-rule.js ahead of it', html.indexOf('deposit-rule.js') < html.indexOf('js/company-profile.js') && !!dom);
     ok('nothing is written as markup', !/innerHTML|insertAdjacentHTML|document\.write/.test(code + ui));
-    ok('no download link is made, and nothing calls the server to send', !/getDownloadURL|httpsCallable|getFunctions/.test(code) && !esmImports(mod).some((i) => /functions/.test(i.from || i.source || '')));
+    ok('no download link is made, and the only server call lists the team\'s PDFs', !/getDownloadURL/.test(code) && (code.match(/httpsCallable\([^)]*\)/g) || []).join() === "httpsCallable(fns, 'listPdfTemplates')");
     ok('the switch is read before the screens open', code.indexOf('flagOn(user.uid)') > 0 && code.indexOf('flagOn(user.uid)') < code.indexOf('.mount('));
   }
 

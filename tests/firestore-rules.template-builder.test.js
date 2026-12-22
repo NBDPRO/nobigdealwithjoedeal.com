@@ -92,6 +92,16 @@ async function run() {
   await check('signed in with no company does NOT read', 'deny', getDoc(ref(noClaim, 'o1')));
   await check('anonymous does NOT read', 'deny', getDoc(ref(anon, 'o1')));
 
+  // -- the pages around an estimate (one doc per company, its rows in blocks)
+  const P = require('../docs/pro/js/estimate-pages-core.js');
+  const list = (uid, over) => Object.assign({ v: P.VERSION, kind: P.KIND, name: 'Estimate pages', look: {}, blocks: P.sanitizePages([{ type: 'cover', line: 'Hi' }, { type: 'template', ref: 'o1', title: 'About us' }, { type: 'estimate' }]), status: 'active', createdAt: serverTimestamp(), createdBy: uid, updatedAt: serverTimestamp(), updatedBy: uid }, over || {});
+  await check('a sales rep CANNOT set the estimate pages', 'deny', setDoc(ref(alice, P.DOC_ID), list('alice')));
+  await check('another company\'s admin CANNOT set them', 'deny', setDoc(ref(bobCA, P.DOC_ID), list('bobca')));
+  await check('a manager sets them', 'allow', setDoc(ref(mike, P.DOC_ID), list('mike')));
+  await check('the owner changes them', 'allow', updateDoc(ref(owner, P.DOC_ID), without(without(list('co-a'), 'createdAt'), 'createdBy')));
+  await check('a sales rep reads them (the estimate builder does)', 'allow', getDoc(ref(alice, P.DOC_ID)));
+  await check('another company does NOT read them', 'deny', getDoc(ref(bobCA, P.DOC_ID)));
+
   // -- updates and deletes
   const edit = (uid, over) => Object.assign({ v: B.VERSION, kind: 'template', name: 'Crew work order', category: '', desc: '', look: real.look, blocks: real.blocks.slice(0, 2), status: 'active', updatedAt: serverTimestamp(), updatedBy: uid }, over || {});
   await check('a manager edits the owner\'s template', 'allow', updateDoc(ref(mike, 'o1'), edit('mike')));

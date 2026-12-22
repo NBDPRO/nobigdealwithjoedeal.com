@@ -44,7 +44,7 @@ test.describe('Template Builder @engines', () => {
       await expect(card).toBeVisible({ timeout: 40_000 });
       const fits = async (where) => {
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        console.log('SHOT ' + where.replace(/ /g, '-') + ' ' + (await page.screenshot({ type: 'jpeg', quality: 45 })).toString('base64')); // TEMP: first CI run only
+        if (where === 'the estimate pages') console.log('SHOT ' + where.replace(/ /g, '-') + ' ' + (await page.screenshot({ type: 'jpeg', quality: 45 })).toString('base64')); // TEMP: first CI run only
         expect(over, where + ' scrolls sideways').toBeLessThanOrEqual(0);
         const small = await page.locator('#tbHost button:visible').evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent));
         expect(small, where + ' has a button too small to tap').toEqual([]);
@@ -78,6 +78,20 @@ test.describe('Template Builder @engines', () => {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.locator('.tb-status')).toContainText('Saved.', { timeout: 20_000 });
 
+      // The pages around an estimate: the saved template goes above the estimate, and the list is kept.
+      await page.getByRole('button', { name: '← Templates' }).click();
+      await page.getByRole('button', { name: 'Set up estimate pages' }).click();
+      await page.getByLabel('From your templates').selectOption({ label: name });
+      await page.getByRole('button', { name: 'Move ' + name + ' up' }).click();
+      await page.getByRole('button', { name: 'Move ' + name + ' up' }).click();
+      await page.getByLabel('Line on the cover').fill('Good roofs, plainly priced.');
+      await fits('the estimate pages');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.locator('.tb-status')).toContainText('Saved.', { timeout: 20_000 });
+      const kept = (await db.doc('companies/' + ((user.customClaims || {}).companyId || uid) + '/docFormats/estimate-pages').get()).data();
+      expect(kept.blocks.map((b) => b.type)).toEqual(['cover', 'template', 'estimate', 'photos']);
+      expect(kept.blocks[0].line).toBe('Good roofs, plainly priced.');
+
       // It is there after a reload, on a desktop, with the page beside the form.
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.reload();
@@ -108,6 +122,8 @@ test.describe('Template Builder @engines', () => {
       expect(row).toEqual([{ type: 'custom_template', typeName: name, status: 'draft', path: expect.stringMatching(new RegExp('^documents/' + uid + '/zztb-' + s + '/d-')), url: null }]);
       expect(errors).toEqual([]);
     } finally {
+      // Off again, and no page list left behind for the estimate specs that share this company.
+      await db.doc('companies/' + ((user.customClaims || {}).companyId || uid) + '/docFormats/estimate-pages').delete();
       await setSwitch(uid, false);
     }
   });

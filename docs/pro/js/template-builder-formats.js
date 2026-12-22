@@ -44,6 +44,18 @@
         N('**Questions?** Call or text {{company phone}}, or email {{company email}}.')
       ] },
 
+    { id: 'about', name: 'About us', category: 'For the customer', desc: 'Who you are and how you work. It can print with your estimates.', look: { showDate: false },
+      blocks: [
+        T('Hi {{first name}},\n\nThis page is about the people who would be working at {{property address}}.'),
+        H('Who we are'),
+        T('Write here: how you got started, the work you do, and where you do it.'),
+        H('How we work'),
+        T('- Your price is written down before any work starts.\n- If something changes, you hear about it before we go on.\n- We walk the finished job with you.'),
+        H('Good questions for any contractor'),
+        T('- Who will be on my property, and who is in charge?\n- What happens if you find damage nobody could see?\n- Can I call someone you have worked for?'),
+        N('**Reach us:** {{company phone}} or {{company email}}')
+      ] },
+
     { id: 'neighbor', name: 'Neighbor heads-up', category: 'For the customer', desc: 'A note for the houses next door before a noisy day.', look: { header: 'band', headings: 'line', size: 'large' },
       blocks: [
         T('Hi neighbor,\n\nWe are {{company name}}, and we will be working near you soon.'),

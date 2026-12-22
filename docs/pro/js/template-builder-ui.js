@@ -1,9 +1,9 @@
 /**
  * template-builder-ui.js — the screens of /pro/template-builder (2026-12-22, J-055).
  *
- * Three screens: the library (ready-made formats, the company's own templates, a
- * Word file brought in), the editor (blocks, look, live page), and the fill form
- * (one customer's copy).
+ * Four screens: the library (ready-made formats, the company's own templates, a
+ * Word file brought in), the editor (blocks, look, live page), the fill form (one
+ * customer's copy), and the pages that print around an estimate.
  *
  * Everything it reads or saves goes through a `store` the page hands it
  * (template-builder.js talks to Firebase). That keeps this file free of network
@@ -13,6 +13,8 @@
  * store = {
  *   canEdit: boolean, fileable: boolean, notice?: string (shown above the library),
  *   pdfHref?: string (where a PDF goes instead),
+ *   pages?: { load() → Promise<list|null>, save(list) → Promise, pdfs() → Promise<[{ id, title, pageCount, boxes }]> }
+ *     (the pages around an estimate, estimate-pages-core.js; pdfs = the ones shared with the team),
  *   brand() → { brand, logoSrc, badgeArt }, userName() → string, today() → string, ymd() → string,
  *   load() → Promise<{ templates, looks }>,           saveTemplate(t) → Promise<id>,
  *   setStatus(id, 'active'|'archived') → Promise,       saveLook(name, look) → Promise<id>,
@@ -22,7 +24,7 @@
  */
 (function (root) {
   'use strict';
-  var B = root.NBDTemplateBuilder, FORMATS = root.NBDTemplateFormats || [];
+  var B = root.NBDTemplateBuilder, FORMATS = root.NBDTemplateFormats || [], EP = root.NBDEstimatePagesCore || null;
 
   function el(tag, props) {
     var n = document.createElement(tag), p = props || {};
@@ -69,7 +71,7 @@
     }
     function go(screen) {
       S.screen = screen; frame = null; view.textContent = '';
-      if (screen === 'library') library(); else if (screen === 'edit') editor(); else fill();
+      if (screen === 'library') library(); else if (screen === 'edit') editor(); else if (screen === 'pages') estimatePages(); else fill();
       if (root.scrollTo) root.scrollTo(0, 0);
       var h = view.querySelector('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
     }
@@ -98,6 +100,7 @@
       if (S.showArchived) return;
       if (store.notice) view.insertBefore(el('p', { cls: 'tb-problems', text: store.notice }), own);
       if (store.canEdit && root.NBDTemplateImport) view.appendChild(bringIn());
+      if (store.canEdit && EP && store.pages) view.appendChild(pagesCard());
       var groups = [];
       FORMATS.forEach(function (f) { if (groups.indexOf(f.category) === -1) groups.push(f.category); });
       var ready = el('section', { cls: 'tb-sec' }, el('div', { cls: 'tb-sechead' }, el('h2', { text: 'Ready-made formats' })));
@@ -147,6 +150,67 @@
         say(to === 'archived' ? '“' + t.name + '” is archived. Nothing was deleted.' : '“' + t.name + '” is back.');
         go('library');
       }).catch(function (e) { say(errText(e, 'Couldn’t save that change. Try again.'), true); });
+    }
+
+    // ── Pages around an estimate ───────────────────────────────────
+    function pagesCard() {
+      return el('section', { cls: 'tb-sec' }, el('div', { cls: 'tb-sechead' }, el('h2', { text: 'Pages in your estimates' })),
+        el('div', { cls: 'tb-card' },
+          el('p', { text: 'Add your own cover line, an about us page, job photos and your PDFs around every estimate. Prices and signing stay as they are.' }),
+          el('div', { cls: 'tb-row' }, btn('Set up estimate pages', 'main', openPages))));
+    }
+    function openPages() {
+      if (S.busy) return;
+      S.busy = true; say('Loading…');
+      Promise.all([store.pages.load(), store.pages.pdfs().then(function (x) { return x || []; }, function () { return null; })]).then(function (r) {
+        S.busy = false; S.pages = EP.sanitizePages(r[0] || []); S.pdfs = r[1]; S.dirty = false; say(''); go('pages');
+      }).catch(function () { S.busy = false; say('Couldn’t load your estimate pages. Try again.', true); });
+    }
+    function savePages() {
+      if (S.busy) return Promise.resolve(false);
+      S.busy = true; say('Saving…');
+      var clean = EP.sanitizePages(S.pages);
+      return store.pages.save(clean).then(function () { S.busy = false; S.pages = clean; S.dirty = false; say('Saved. Your next estimate prints with these pages.'); return true; })
+        .catch(function (e) { S.busy = false; say(errText(e, 'Couldn’t save. Try again.'), true); return false; });
+    }
+    var ABOUT = { cover: 'The first page, with the customer’s name and address.', estimate: 'Always here. It prints the way it does today.', photos: 'The photos you tap on each estimate. No photos picked, no page.', template: 'From your templates, filled in for the customer.', pdf: 'Your PDF, page for page.' };
+    function estimatePages() {
+      var list = el('ol', { cls: 'tb-blocks tb-pages' }), adder = el('div', { cls: 'tb-add tb-pages' });
+      function changed(next, keep) { S.pages = next; S.dirty = true; draw(keep); }
+      function name(p) { return p.type === 'cover' ? 'Cover' : (p.type === 'estimate' ? 'Your estimate' : p.title); }
+      function draw(keep) {
+        list.textContent = '';
+        S.pages.forEach(function (p, i) {
+          var nudge = function (by, mark, word) { return btn(mark, 'quiet', function () { changed(EP.move(S.pages, p.id, by), p.id + by); }, { 'aria-label': 'Move ' + name(p) + ' ' + word, 'data-k': p.id + by, disabled: i < 1 || i + by < 1 || i + by >= S.pages.length }); };
+          list.appendChild(el('li', { cls: 'tb-block tb-page-row' },
+            el('div', { cls: 'tb-pagehead' },
+              p.type === 'estimate' ? el('strong', { text: name(p) }) : tick(name(p), p.on, function (v) { p.on = v; S.dirty = true; mark(); }),
+              el('div', { cls: 'tb-row' }, i ? [nudge(-1, '↑', 'up'), nudge(1, '↓', 'down')] : null,
+                (p.type === 'template' || p.type === 'pdf') && btn('Remove', 'quiet', function () { changed(S.pages.filter(function (x) { return x !== p; })); }, { 'aria-label': 'Remove ' + name(p) }))),
+            el('p', { cls: 'tb-hint', text: ABOUT[p.type] }),
+            p.type === 'cover' && field('Line on the cover', input(p.line, function (v) { p.line = v; S.dirty = true; mark(); }, { maxlength: EP.MAX.line, placeholder: 'Built to last. Priced to fit.' }), 'Leave it empty to keep the usual line.')));
+        });
+        adder.textContent = '';
+        var has = {}; S.pages.forEach(function (p) { has[p.id] = 1; });
+        var own = S.templates.filter(function (t) { return t.status !== 'archived' && !has['template-' + t.id]; });
+        var free = (S.pdfs || []).filter(function (x) { return !has['pdf-' + x.id]; }), pdfs = free.filter(function (x) { return !x.boxes; });
+        var add = function (type, rows) { return function (id) { var x = rows.filter(function (r) { return r.id === id; })[0]; if (x) changed(EP.sanitizePages(S.pages.concat([{ type: type, ref: x.id, title: x.name || x.title, on: true }]))); }; };
+        adder.appendChild(el('h3', { text: 'Add a page' }));
+        adder.appendChild(own.length ? field('From your templates', select('', [['', 'Pick a template…']].concat(own.map(function (t) { return [t.id, t.name]; })), add('template', own)))
+          : el('p', { cls: 'tb-hint', text: 'Save a template first, like About us, and it shows up here.' }));
+        adder.appendChild(pdfs.length ? field('From your PDFs', select('', [['', 'Pick a PDF…']].concat(pdfs.map(function (x) { return [x.id, x.title + ' (' + x.pageCount + (x.pageCount === 1 ? ' page)' : ' pages)')]; })), add('pdf', pdfs)))
+          : el('p', { cls: 'tb-hint', text: S.pdfs === null ? 'Couldn’t load your PDFs. Reload to try again.' : 'To add a PDF, put it in PDF Templates and tick “Share with my team”. One with boxes to fill in or sign goes out on its own, so it isn’t listed.' }));
+        var link = pdfLink('Open PDF Templates'); if (link) adder.appendChild(link);
+        mark();
+        var at = keep && list.querySelector('[data-k="' + keep + '"]'); if (at && !at.disabled) at.focus();
+      }
+      function mark() { saved.textContent = S.dirty ? 'Not saved yet' : ''; }
+      var saved = el('span', { cls: 'tb-saved' });
+      view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { leave(function () { go('library'); }); }), el('h2', { text: 'Pages in your estimates' }), saved,
+        el('div', { cls: 'tb-row' }, btn('Save', 'main', function () { savePages().then(function (ok) { if (ok) draw(); }); }))));
+      view.appendChild(el('p', { cls: 'tb-meta', text: 'They print in this order with the Customer Total copy and the Single Quote. You can leave one out on any estimate. The copy a customer signs stays just the estimate.' }));
+      view.appendChild(list); view.appendChild(adder);
+      draw();
     }
 
     // ── Editor ─────────────────────────────────────────────────────
@@ -331,9 +395,10 @@
       return { bar: bar, show: show };
     }
     function leave(then) {
-      if (!S.dirty || S.screen !== 'edit') { then(); return; }
-      say('Your changes to “' + (S.cur.name || 'this template') + '” aren’t saved.', true);
-      status.appendChild(btn('Save them', 'link', function () { save().then(function (ok) { if (ok) then(); }); }));
+      var pages = S.screen === 'pages';
+      if (!S.dirty || (S.screen !== 'edit' && !pages)) { then(); return; }
+      say('Your changes to “' + (pages ? 'Pages in your estimates' : (S.cur.name || 'this template')) + '” aren’t saved.', true);
+      status.appendChild(btn('Save them', 'link', function () { (pages ? savePages() : save()).then(function (ok) { if (ok) then(); }); }));
       status.appendChild(btn('Leave without saving', 'link', function () { S.dirty = false; say(''); then(); }));
       if (status.scrollIntoView) status.scrollIntoView({ block: 'center' });
     }
@@ -550,7 +615,7 @@
       drawCustomers(); t.show('edit'); drawNow(); drawProblems();
     }
 
-    if (root.addEventListener) root.addEventListener('beforeunload', function (e) { if (S.dirty && S.screen === 'edit') { e.preventDefault(); e.returnValue = ''; } });
+    if (root.addEventListener) root.addEventListener('beforeunload', function (e) { if (S.dirty && (S.screen === 'edit' || S.screen === 'pages')) { e.preventDefault(); e.returnValue = ''; } });
 
     say('Loading your templates…');
     return store.load().then(function (r) {
