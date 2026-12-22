@@ -1651,6 +1651,13 @@ window.NBDDocGen = {
     return prefix + '-' + h.toString().padStart(n, '0').slice(-n);
   },
 
+  /** One document line in cents: its saved total, else qty × rate. */
+  _lineTotalCents(i) {
+    const own = [i.lineTotal, i.total, i.amount].find(v => v != null && v !== '' && isFinite(Number(v)));
+    if (own !== undefined) return Math.round(Number(own) * 100);
+    return Math.round((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0) * 100);
+  },
+
   /**
    * D-5: Map NBDDocGen legacy data to the new template payload shape.
    * Centralizes the conversion so the templates stay the only place
@@ -1695,7 +1702,9 @@ window.NBDDocGen = {
         quantity:    i.qty || i.quantity || 1,
         unit:        i.unit || 'ea',
         unitPrice:   Number(i.rate || i.unitPrice || 0),
-        lineTotal:   Number(i.lineTotal || ((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0))),
+        // The line's own total when it has one: qty × a rate already rounded
+        // to the cent drifts off the quote (2026-12-22).
+        lineTotal:   this._lineTotalCents(i) / 100,
       }));
       const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
       const tax = Number(data.tax || (subtotal * (data.taxRate || 0)));
@@ -1703,8 +1712,8 @@ window.NBDDocGen = {
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
       const rounding = Number(data.roundingAdjustment) || 0;
-      const total = subtotal + tax + rounding;
-      const balanceDue = total - paymentsReceived;
+      const total = Math.round((subtotal + tax + rounding) * 100) / 100;
+      const balanceDue = Math.round((total - paymentsReceived) * 100) / 100;
       const roundingRow = rounding ? {
         rounding, roundingLabel: data.roundingLabel || 'Rounding',
         roundingSign: rounding < 0 ? '−' : '', roundingAbs: Math.abs(rounding),

@@ -123,6 +123,14 @@ section('2. Invoice: same total as the quote, whatever the rounding');
   }
 }
 
+section('3. Invoice: each line keeps the quote\'s amount');
+{
+  const est = savedEstimate([['Architectural shingles', 22.4, 'SQ', 9871.37], ['Drip edge', 180.5, 'LF', 613.21], ['Starter strip', 180.5, 'LF', 402.94], ['Gutters, 5 inch K-style', 163.25, 'LF', 2005.11]], 0);
+  const d = makeDoc(nbd, 'invoice', est);
+  ok('odd quantities: line amounts are the quote\'s, not qty × a rounded rate', d.server.lines.map((l) => cents(l.lineTotal)).join() === '987137,61321,40294,200511', d.server.lines.map((l) => l.lineTotal));
+  ok('odd quantities: $12,900.00 on both copies (was $12,899.75)', cents(d.server.total) === 1290000 && cents(d.server.balanceDue) === 1290000 && balanceDue(d.html) === 1290000, [d.server.total, balanceDue(d.html)]);
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
