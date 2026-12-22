@@ -238,7 +238,7 @@
       'js/document-generator.js?v=68',
       'js/document-generator-templates.js?v=41',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=50',
+      'js/doc-preflight.js?v=51',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,7 +349,7 @@
       'js/estimate-finalization.js?v=32',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=127',
+      'js/estimate-v2-ui.js?v=128',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -367,7 +367,7 @@
       'js/job-templates-data.js?v=15',
       'js/job-templates.js?v=20',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=46',
+      'js/job-templates-ui.js?v=47',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
