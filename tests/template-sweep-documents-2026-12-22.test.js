@@ -131,6 +131,13 @@ section('3. Invoice: each line keeps the quote\'s amount');
   ok('odd quantities: $12,900.00 on both copies (was $12,899.75)', cents(d.server.total) === 1290000 && cents(d.server.balanceDue) === 1290000 && balanceDue(d.html) === 1290000, [d.server.total, balanceDue(d.html)]);
 }
 
+section('9. The letterhead carries the company\'s address, never the customer\'s');
+for (const [who, env] of [['NBD', nbd], ['another company', oaks]]) {
+  const head = text(env.dg.renderHeader({ address: CUSTOMER_ADDR }));
+  ok(who + ': the customer\'s address is not in the letterhead', head.indexOf('Birch Ridge') === -1, head);
+}
+ok('another company: its own address is', text(oaks.dg.renderHeader({ address: CUSTOMER_ADDR })).indexOf('12 Mill St, Goshen, OH 45122') !== -1);
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));

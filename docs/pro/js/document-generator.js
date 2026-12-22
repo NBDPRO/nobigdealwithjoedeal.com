@@ -1706,8 +1706,8 @@ window.NBDDocGen = {
         // to the cent drifts off the quote (2026-12-22).
         lineTotal:   this._lineTotalCents(i) / 100,
       }));
-      const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-      const tax = Number(data.tax || (subtotal * (data.taxRate || 0)));
+      const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
+      const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
@@ -1890,8 +1890,12 @@ window.NBDDocGen = {
       const amount = Number(data.amountPaid || data.amount || data.paymentAmount || 0);
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
+      const balanceRemaining = contractTotal ? Math.max(0, Math.round((contractTotal - priorPayments - amount) * 100) / 100) : null;
+      // Same rule as renderReceipt: a known contract total decides, else the
+      // rep's "settles the job in full" box.
+      const paidInFull = contractTotal ? balanceRemaining === 0 : data.paidInFull === true;
       return {
-        coverTagline: 'Payment<br>received.',
+        coverTagline: paidInFull ? 'Paid<br>in full.' : 'Payment<br>received.',
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
         preparedFor, preparedBy,
         projectMeta: [
@@ -2840,8 +2844,10 @@ window.NBDDocGen = {
    */
   renderHeader(data = {}) {
     const L = this._letterhead(data);
-    const address = data.address || L.address;
-    // Escape: `address` originates from public lead intake and this header is
+    // The COMPANY's address. data.address is the customer's property, and it
+    // printed here as if it were ours (2026-12-22).
+    const address = L.address;
+    // Escape: `address` is free text and this header is
     // rendered into an <iframe srcdoc> (allow-scripts) by NBDDocViewer — an
     // unescaped value is stored XSS. Matches the escaped sibling at the
     // proposal title row (this._escHtml(merged.address)).
