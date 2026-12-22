@@ -17,6 +17,7 @@ d2d-engine.spec.js
 estimate-engine.spec.js
 boot-weight.spec.js
 tenant-filename-prefix.spec.js
+template-builder.spec.js
 google-signin-popup.spec.js
 phone-fit.spec.js
 phone-estimate-funnel.spec.js

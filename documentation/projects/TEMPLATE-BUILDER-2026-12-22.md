@@ -1,0 +1,77 @@
+# Template Builder (2026-12-22, J-055)
+
+Joe asked to build the CRM's templates out in every direction: styling, ready-made
+formats to fill in, and uploads. This note is the map of what existed on `main` at
+`e6b1ddb`, what the first piece does, and how to switch it on.
+
+## What existed (read from the code, not from older notes)
+
+There was no shared template store. Each surface keeps its own wording and its own CSS.
+
+| Surface | Where | What a company could change |
+| --- | --- | --- |
+| Built-in documents | `document-generator*.js` | Brand only. Wording and layout are in code. |
+| PDF Templates | `/pro/pdf-templates`, `functions/pdf-templates.js` | Uploads a PDF and places boxes. Scoped to `ownerUid`, so a teammate can't see it. |
+| Job templates | `job-templates*.js` | Forks are per person (`users/{uid}/jobTemplates`), not per company. |
+| Estimates | `estimate-finalization.js`, `functions/render-pdf.js` | Five formats pick content, not style. Server PDFs use Barlow, the browser ones Montserrat and Lato. |
+| Photo and inspection reports | `photo-report.js`, `inspection-report-engine.js` | Photo report has cover, density and section order, never saved. Inspection colors are fixed for every company. |
+| Texts and emails | `templates-library.js`, `email-*.js` | Texts live in one device's `localStorage` (`nbd_templates_v1`). CRM emails are fixed. |
+| Company papers | `companies/{id}/companyDocs` | Facts about a paper, no file. |
+| Checklists, scripts, stage tasks | several | Fixed lists. |
+
+Small bug found on the way, not fixed here: Settings writes the tagline to the top
+level of the company profile, while estimates, server PDFs and the portal read
+`brand.tagline`.
+
+## What this piece does
+
+`/pro/template-builder`, behind the feature flag `templateBuilder` (off).
+
+- Ten ready-made formats and a blank page. A format is filled in as is, or copied and changed.
+- A template is a list of blocks: heading, words, boxes to fill in, checklist, table,
+  note, photos, signature lines, line, new page.
+- Looks: five ready ones, or your own mix of page top, section titles, text size, spacing
+  and ink. A look can be saved for the whole company.
+- Filling one in: pick a customer, the record's details fill themselves in, then print it,
+  save a PDF from the print window, or save it on the customer's Documents tab as a draft.
+  Nothing is sent and no link is made.
+
+### Design choices
+
+- **Colors, fonts, logo and contact lines come from the company profile and can't be set
+  per template.** The locked palette and the Document Standard hold, and every page matches.
+- **No contracts.** A page that reads like one can't be printed or saved
+  (`readsLikeContract`). Contracts carry the state cancellation forms and the signing trail,
+  which live in Roofing Contract and PDF Templates. Signature lines here are for ink only.
+- **Wording that oversteps on insurance claims is stopped** by the filter the report
+  writers already use (`claim-wording-filter.js`).
+- **Another company never wears NBD's brand.** `window._brand()` returns NBD's full brand
+  to a company that never saved a name. `pageBrand()` turns that into a page with no name,
+  and the library says to add one.
+- **One renderer.** `template-builder-core.js` has no DOM and no network, so the live
+  page, the printed page, the saved copy and the tests are the same HTML.
+
+### Where things are
+
+| Piece | File |
+| --- | --- |
+| Rules and renderer | `docs/pro/js/template-builder-core.js` |
+| Ready-made formats | `docs/pro/js/template-builder-formats.js` |
+| Screens | `docs/pro/js/template-builder-ui.js` |
+| Sign-in, switch, Firebase | `docs/pro/js/template-builder.js` |
+| Library row (switch on only) | end of `docs/pro/js/document-generator.js` |
+| Who may read and write | `firestore.rules`, `companies/{companyId}/docFormats/{id}` |
+
+Everyone at a company reads its templates. The owner, a company_admin or a manager writes
+them. Nobody deletes one; it is archived.
+
+## Switching it on
+
+Set `templateBuilder: true` on `feature_flags/{uid}` for one person, or on
+`feature_flags/_default` for everyone. Off again hides the row and closes the page; saved
+templates and saved copies stay where they are.
+
+## Not in this piece
+
+Word import, page layouts for estimates, one look across every document, shared texts and
+emails, packets, company checklists. The ranked plan is kept outside the repo.

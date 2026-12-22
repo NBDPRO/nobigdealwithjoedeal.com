@@ -694,6 +694,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-cdocs-test 'node firestore-rules.company-docs.test.js'
+      # Template Builder (2026-12-22, J-055): companies/{cid}/docFormats. Own file (positive controls inside).
+      - name: Run template-builder rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-tplbuild-test 'node firestore-rules.template-builder.test.js'
       # Sub paperwork tracker (2026-10-19): companies/{cid}/subs paperwork fields + subs/{id}/papers pointers. Own file.
       - name: Run sub-paperwork rules tests under emulator
         run: |
