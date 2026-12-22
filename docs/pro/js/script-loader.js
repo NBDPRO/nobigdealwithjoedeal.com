@@ -235,8 +235,8 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=67',
-      'js/document-generator-templates.js?v=40',
+      'js/document-generator.js?v=68',
+      'js/document-generator-templates.js?v=41',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=50',
       // Mobile job-detail Documents tab (dashboard-actions.js
@@ -334,7 +334,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=18',
+      'js/estimates.js?v=19',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -346,7 +346,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=31',
+      'js/estimate-finalization.js?v=32',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=127',
@@ -367,7 +367,7 @@
       'js/job-templates-data.js?v=14',
       'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=46',
+      'js/job-templates-ui.js?v=47',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -535,7 +535,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=21',
+      'js/maps-routing.js?v=22',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
