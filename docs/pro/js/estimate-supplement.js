@@ -500,6 +500,11 @@
       const out = CW.cleanText(s);
       if (out !== s) {
         wordingRemoved.push({ field: field, text: s, rules: CW.scanText(s).map(h => h.rule) });
+    // "2026-05-01" → "May 1, 2026", the same calendar day in every time zone.
+    const _longDay = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+      return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : v;
+    };
       }
       return out;
     };
@@ -673,7 +678,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escape(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escape(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escape(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escape(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escape(_longDay(claim.dateOfLoss) || '—')}</div></div>
         <div class="field"><label>Original Est. Amount</label><div class="v">${fmtMoneyBig(supplement.originalTotal)}</div></div>
         <div class="field"><label>Supplement Reason</label><div class="v">${escape(cw('Supplement reason', supplement.reason) || 'Additional work required')}</div></div>
       </div>

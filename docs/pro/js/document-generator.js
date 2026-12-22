@@ -1693,6 +1693,8 @@ window.NBDDocGen = {
       email: _pbNbd ? 'jd@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    // A date box hands over "2026-12-22"; print "December 22, 2026", same day.
+    const day = (v) => this._longDateText(v);
 
     // ── Per-template payload shaping ──
     if (template === 'invoice') {
@@ -1721,14 +1723,14 @@ window.NBDDocGen = {
       // Blank due date → the ONE invoice due-date rule (deposit-rule.js
       // INVOICE_DUE_DAYS, 7 days), not "Upon receipt".
       const _drInv = window.NBDDepositRule;
-      const dueStr = data.dueDate || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
+      const dueStr = day(data.dueDate) || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
         coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Invoice Date', value: data.invoiceDate || todayStr },
+          { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
           { label: 'Invoice No.',  value: data.invoiceNumber || this._seededDocNumber('INV', [data.leadId, fullName, data.invoiceDate || todayStr]) },
           { label: 'Due',          value: dueStr },
         ],
@@ -1737,7 +1739,7 @@ window.NBDDocGen = {
           body: data.notes || null,
         },
         invoice: {
-          number: data.invoiceNumber, date: data.invoiceDate || todayStr, dueDate: dueStr, status: data.status || 'due',
+          number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
         lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
@@ -1782,11 +1784,11 @@ window.NBDDocGen = {
         coverSub:     'A complete agreement covering scope, price, schedule, payment terms, and warranty. Both parties sign at the foot.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Contract Date', value: data.contractDate || todayStr },
+          { label: 'Contract Date', value: day(data.contractDate) || todayStr },
           { label: 'Contract No.',  value: data.contractNumber || this._seededDocNumber('CT', [data.leadId, fullName, data.contractDate || todayStr]) },
-          { label: 'Start',         value: data.startDate || 'Upon execution' },
+          { label: 'Start',         value: day(data.startDate) || 'Upon execution' },
         ],
-        contract: { number: data.contractNumber, date: data.contractDate || todayStr, startDate: data.startDate, completionDate: data.completionDate },
+        contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
@@ -1869,14 +1871,14 @@ window.NBDDocGen = {
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'CO Date',         value: data.changeOrderDate || todayStr },
+          { label: 'CO Date',         value: day(data.changeOrderDate) || todayStr },
           { label: 'CO No.',          value: data.changeOrderNumber || this._seededDocNumber('CO', [data.leadId, fullName, data.changeOrderDate || todayStr, data.originalContractNumber]) },
           { label: 'Original Contract', value: data.originalContractNumber || '—' },
         ],
         changeOrder: {
           number: data.changeOrderNumber,
           originalContractNumber: data.originalContractNumber,
-          originalDate: data.originalContractDate,
+          originalDate: day(data.originalContractDate),
         },
         description: data.changesDescription || data.description || 'Additional work identified during project execution.',
         itemsAdded, itemsRemoved,
@@ -1899,13 +1901,13 @@ window.NBDDocGen = {
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Receipt Date', value: data.paymentDate || todayStr },
+          { label: 'Receipt Date', value: day(data.paymentDate) || todayStr },
           { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, amount]) },
           { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
         ],
         payment: {
           number: data.receiptNumber,
-          date:   data.paymentDate || todayStr,
+          date:   day(data.paymentDate) || todayStr,
           method: data.paymentMethod || 'Check',
           reference: data.paymentReference || data.checkNumber || '—',
         },

@@ -315,6 +315,26 @@ section('12. The Internal View never downloads as a customer proposal');
   ok('the customer copy still gets its server PDF', !!(await clickCopy(app, 'retail-quote')).payload);
 }
 
+section('20. Dates on the server papers are written out, on the right day');
+{
+  const wasTz = process.env.TZ;
+  for (const tz of ['America/New_York', 'Pacific/Honolulu', 'Pacific/Auckland']) {
+    process.env.TZ = tz;
+    const inv = makeDoc(nbd, 'invoice', savedEstimate([['Repair', 1, 'JOB', 500]], 0), { invoiceDate: '2026-12-22', dueDate: '2026-12-29' }).server;
+    ok(tz + ': invoice December 22, due December 29', serverPaper('invoice', inv).indexOf('Due December 29, 2026') !== -1 && inv.projectMeta.map((m) => m.value).join().indexOf('December 22, 2026') === 0 && !/\d{4}-\d{2}-\d{2}/.test(serverPaper('invoice', inv)), inv.projectMeta);
+    const ct = makeDoc(nbd, 'contract', savedEstimate([['Repair', 1, 'JOB', 5000]], 0), { contractDate: '2026-12-22', startDate: '2027-01-04', estimatedCompletion: '2027-01-08', projectDescription: 'Repair.' }).server;
+    ok(tz + ': contract start January 4', ct.contract.startDate === 'January 4, 2027' && ct.projectMeta.some((m) => m.label === 'Start' && m.value === 'January 4, 2027') && ct.transactionDate === '2026-12-22', ct.contract);
+    const rc = makeDoc(nbd, 'receipt', null, { amountPaid: 500, paymentDate: '2026-12-22', workPerformed: 'Repair.' });
+    ok(tz + ': receipt December 22 on both copies', rc.server.payment.date === 'December 22, 2026' && /Date Paid: December 22, 2026/.test(text(rc.html)), rc.server.payment);
+  }
+  if (wasTz === undefined) delete process.env.TZ; else process.env.TZ = wasTz;
+  const app = await bootBuilder();
+  const S = app.W.EstimateSupplement;
+  const s = S.createSupplement({ id: 'E1', grandTotal: 1000, rows: [] }, { reason: 'x' });
+  S.addItem(s, { code: 'A', name: 'Item', quantity: 1, laborCost: 10 });
+  ok('supplement letter: Date of Loss May 1, 2026', /Date of Loss May 1, 2026/.test(text(S.formatSupplementLetter(s, { claim: { dateOfLoss: '2026-05-01' } }).html)));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
