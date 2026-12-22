@@ -74,10 +74,12 @@ console.log('\n1. contact-tap.js');
   t.click(el('tel:+18594207382', []));
   t.click(el('/inspect', ['footer']));
   t.click(el(null, []));
-  ok('five tel/sms taps → five contact_tap events; a normal link and a non-link send nothing', t.events.length === 5 && t.events.every((e) => e.name === 'contact_tap'), t.events);
+  // 2026-12-20: tel: taps also send phone_click (tests/seo-ga4-fixes-2026-12-20.test.js); contact_tap is unchanged.
+  const taps = t.events.filter((e) => e.name === 'contact_tap');
+  ok('five tel/sms taps → five contact_tap events; a normal link and a non-link send nothing', taps.length === 5 && t.events.every((e) => e.name === 'contact_tap' || e.name === 'phone_click'), t.events);
   ok('method tel/sms and place footer/sticky/header/form/other',
-    JSON.stringify(t.events.map((e) => e.p.method + ':' + e.p.place)) === JSON.stringify(['tel:footer', 'sms:sticky', 'tel:header', 'tel:form', 'tel:other']));
-  ok('page is the path; the number is never sent', t.events.every((e) => e.p.page === '/areas/mason-oh' && !JSON.stringify(e.p).includes('859')));
+    JSON.stringify(taps.map((e) => e.p.method + ':' + e.p.place)) === JSON.stringify(['tel:footer', 'sms:sticky', 'tel:header', 'tel:form', 'tel:other']));
+  ok('page is the path; the number is never sent', taps.every((e) => e.p.page === '/areas/mason-oh') && t.events.every((e) => !JSON.stringify(e.p).includes('859')));
 }
 {
   const t = load({ inspect: true, path: '/inspect' });
