@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=410"></script>
+<script src="js/script-loader.js?v=411"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -181,7 +181,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/crm-pipeline-view.css?v=2">
 <link rel="stylesheet" href="css/pipeline-rich-cards.css?v=3">
 <link rel="stylesheet" href="css/field-sunlight.css?v=1">
-<link rel="stylesheet" href="css/today-home.css?v=8">
+<link rel="stylesheet" href="css/today-home.css?v=10">
 <link rel="stylesheet" href="css/away-mode.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/prod-flags.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/templates-library-view.css?v=2">
@@ -7485,7 +7485,7 @@
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
-<script defer src="js/today-plan.js?v=14"></script>
+<script defer src="js/today-plan.js?v=17"></script>
 <script defer src="js/crm-leads.js?v=13"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
@@ -7562,7 +7562,7 @@
 <!-- W139: Hot-lead threshold-crossing alert -->
 <script defer src="js/lead-score-alert.js?v=3"></script>
 <script defer src="js/smart-followup-briefing.js?v=2"></script>
-<script defer src="js/home-attention.js?v=29"></script>
+<script defer src="js/home-attention.js?v=30"></script>
 <!-- Send from Jo's own phone (share sheet / Messages) + the estimate follow-up
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
@@ -7587,7 +7587,7 @@
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
 <script defer src="js/overlay-a11y.js?v=1"></script>
 <script defer src="js/widgets.js?v=23"></script>
-<script defer src="js/today-home.js?v=30"></script>
+<script defer src="js/today-home.js?v=33"></script>
 <!-- Sheets above the iPhone keyboard (2026-10-08). -->
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->

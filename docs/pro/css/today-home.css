@@ -31,6 +31,12 @@ section.tp{padding-left:var(--ui-space-5) !important;padding-right:var(--ui-spac
 .tp-title{font-family:var(--ui-font-display);font-size:var(--ui-fs-display);line-height:var(--ui-lh-display);font-weight:var(--ui-fw-heavy);letter-spacing:var(--ui-ls-display);color:var(--t);font-variant-numeric:tabular-nums;}
 .tp-storm{display:inline-flex;align-items:center;gap:var(--ui-space-1);padding:2px var(--ui-space-2);border-radius:var(--ui-radius-pill);background:color-mix(in srgb, var(--orange) 16%, transparent);color:color-mix(in srgb, var(--orange) 35%, var(--t));font-size:var(--ui-fs-caption);font-weight:var(--ui-fw-bold);}
 .tp-sub{font-size:var(--ui-fs-body-sm);line-height:var(--ui-lh-body-sm);color:var(--m);font-variant-numeric:tabular-nums;margin-top:2px;}
+/* A call summary: its own two lines, never cut mid-word (Joe, 2026-12-20). */
+.tp-sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:break-word;}
+.tp-sum-promise{display:block;}
+/* An overdue promise (J-043): a red edge on the row, red text on the line. */
+.tp-row.is-late{box-shadow:inset 3px 0 0 var(--red);}
+.tp-prom-line.is-late .tp-prom-text{color:color-mix(in srgb, var(--red) 55%, var(--t));}
 .tp-empty{display:flex;flex-direction:column;align-items:center;padding:var(--ui-space-8) var(--ui-space-4) var(--ui-space-6);text-align:center;font-size:var(--ui-fs-body);color:var(--m);}
 .tp-empty::before{content:"✓";display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-bottom:var(--ui-space-3);border-radius:var(--ui-radius-lg);background:color-mix(in srgb, var(--green) 14%, transparent);color:color-mix(in srgb, var(--green) 35%, var(--t));font-size:22px;font-weight:var(--ui-fw-heavy);}
 .tp-sec{border-top:1px solid var(--ui-line-divider);padding:var(--ui-space-3) 0 var(--ui-space-1);}

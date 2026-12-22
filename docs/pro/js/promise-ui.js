@@ -45,6 +45,15 @@
     try { w.dispatchEvent(new CustomEvent('nbd:data-refreshed', { detail: { source: 'tasks' } })); } catch (_) { /* old browser */ }
   }
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+  // The company's call settings (call-settings.js, J-043): which chips show and
+  // its end of day. Without them, every chip and 5 PM.
+  function callSettings() {
+    var C = w.NBDCallSettings;
+    var c = C && typeof C.get === 'function' ? C.get() : null;
+    var on = c && Array.isArray(c.promiseChips) ? c.promiseChips.filter(function (k) { return PL.KIND_KEYS.indexOf(k) !== -1; }) : null;
+    return { chips: on && on.length ? on : PL.KIND_KEYS.slice(), endOfDay: PL.isHm(c && c.endOfDay) ? c.endOfDay : PL.DEFAULT_END_OF_DAY };
+  }
+  function nowHm() { return PL.hmLocal(Date.now()); }
 
   // ── the waiting threshold (userSettings/{uid}.promiseSettings.waitingDays) ──
   async function loadSettings() {
@@ -153,10 +162,15 @@
   async function stillWaiting(leadId, task) {
     return patchWithUndo(leadId, task, PL.stillWaitingPatch(task, todayYmd(), SETTINGS.waitingDays), false, 'Still waiting - clock reset to today');
   }
-  async function moveTask(leadId, task, ymd) {
-    var bad = PL.moveProblem(task, ymd, todayYmd());
+  async function moveTask(leadId, task, ymd, by) {
+    // A move to the same day at a new time is fine (J-043): only an unchanged
+    // day AND time is "the date it already has".
+    var sameDayNewTime = PL.isHm(by) && by !== task.dueBy && PL.dueYmdOf(task) === ymd;
+    var bad = sameDayNewTime ? PL.dueProblem(ymd, todayYmd()) : PL.moveProblem(task, ymd, todayYmd());
     if (bad) return { ok: false, reason: bad };
-    var ok = await patchTask(leadId, task, PL.movePatch(task, ymd, todayYmd()), false);
+    var patch = PL.movePatch(task, ymd, todayYmd());
+    if (PL.isHm(by)) patch.dueBy = by;
+    var ok = await patchTask(leadId, task, patch, false);
     return ok ? { ok: true } : { ok: false, reason: SAVE_FAIL };
   }
 
@@ -221,7 +235,7 @@
     try {
       var today = todayYmd();
       var built = PL.buildTask({
-        kind: o.kind, dueYmd: (res && res.dueDate) || o.due, why: o.why, todayYmd: today, uid: uid(),
+        kind: o.kind, dueYmd: (res && res.dueDate) || o.due, dueBy: o.dueBy, endOfDay: o.endOfDay, why: o.why, todayYmd: today, uid: uid(),
         source: 'call', sourceCallId: o.callId, waitingOn: o.waitingOn, waitingDays: SETTINGS.waitingDays,
       });
       if (built.error) throw new Error(built.error);   // falls through to the reload below
@@ -256,12 +270,12 @@
     }
   }
   // A moved promise that rides on a call: the new date, a miss if it was late.
-  function mirrorMoved(callId, due) {
+  function mirrorMoved(callId, due, by) {
     try {
       var today = todayYmd();
       callRows(callId).forEach(function (c) {
         if (!c.promise) return;
-        c.promise = Object.assign({}, c.promise, PL.movePatch(c.promise, due, today));
+        c.promise = Object.assign({}, c.promise, PL.movePatch(c.promise, due, today), PL.isHm(by) ? { dueBy: by } : {});
         c.followUpDate = due;
         c.snoozeUntilYmd = due > today ? due : null;
       });
@@ -295,9 +309,20 @@
     return '<button type="button" class="pr-chip' + (on ? ' is-on' : '') + (extra ? ' ' + extra : '') + '" data-pr-act="' + act + '" data-pr-val="' + esc(val) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (S && S.busy ? ' disabled' : '') + '>' + esc(label) + '</button>';
   }
 
+  // A promise that is owed (not a waiting item) is picked by day AND time. A
+  // move of a timed promise keeps its time unless a new one is picked.
+  function timed() {
+    if (S.mode === 'move') return !!(S.move && S.move.timed);
+    return !!S.kind && S.kind !== 'waiting';
+  }
+  function whenText(ymd, hm) {
+    var t = todayYmd();
+    var day = ymd === t ? 'today' : ymd === PL.addDaysYmd(t, 1) ? 'tomorrow' : new Date(ymd + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return day + ' by ' + PL.hmLabel(hm);
+  }
   function stepKind() {
     var h = '<div class="pr-kinds">';
-    PL.KIND_KEYS.forEach(function (k) { h += chipBtn('kind', k, PL.KINDS[k].label, false, S.busy ? 'is-busy' : ''); });
+    callSettings().chips.forEach(function (k) { h += chipBtn('kind', k, PL.KINDS[k].label, false, S.busy ? 'is-busy' : ''); });
     if (S.mode === 'handle') h += chipBtn('kind', 'none', S.busy ? 'Saving\u2026' : 'Nothing owed', false, 'pr-none' + (S.busy ? ' is-busy' : ''));
     h += '</div>';
     if (S.mode === 'handle') h += '<div class="pr-note">Handling a call asks what you owe. Pick one, or Nothing owed.</div>';
@@ -314,12 +339,29 @@
       PL.WAITING_ON_KEYS.forEach(function (k) { h += chipBtn('who', k, k === 'other' ? 'Someone else' : k.charAt(0).toUpperCase() + k.slice(1), S.waitingOn === k); });
       h += '</div>';
     }
-    h += '<div class="pr-sec">' + (S.kind === 'waiting' && S.mode !== 'move' ? 'Nudge me on' : (S.mode === 'move' ? 'New date' : 'Due')) + '</div><div class="pr-kinds">';
-    PL.DUE_CHIPS.forEach(function (c) { h += chipBtn('due', c.id, c.label, S.dueChip === c.id); });
-    h += chipBtn('due', 'pick', 'Pick a date', S.dueChip === 'pick');
-    h += '</div>';
-    h += '<input type="date" class="pr-date" id="prDate" aria-label="Pick a date" min="' + esc(todayYmd()) + '" value="' + esc(S.dueYmd || '') + '"' + (S.dueChip === 'pick' ? '' : ' hidden') + '>';
-    if (S.mode !== 'move') {
+    if (S.kind && PL.KINDS[S.kind] && PL.KINDS[S.kind].typed && S.mode !== 'move') {
+      // Other (J-043): the promise itself, typed. It is the task's text.
+      h += '<label class="pr-sec" for="prWhy">What did you promise?</label>' +
+        '<input type="text" class="pr-why" id="prWhy" maxlength="' + PL.WHY_MAX + '" autocomplete="off" placeholder="e.g. drop off a shingle sample" value="' + esc(S.why || '') + '">';
+    }
+    if (timed()) {
+      // Every promise has a time (J-043): quick picks, or a date and a time.
+      h += '<div class="pr-sec">' + (S.mode === 'move' ? 'New date and time' : 'When') + '</div><div class="pr-kinds">';
+      PL.WHEN_CHIPS.forEach(function (c) { h += chipBtn('when', c.id, c.label, S.whenChip === c.id); });
+      h += chipBtn('when', 'pick', 'Pick a date & time', S.whenChip === 'pick');
+      h += '</div>';
+      h += '<div class="pr-pick"' + (S.whenChip === 'pick' ? '' : ' hidden') + '>' +
+        '<input type="date" class="pr-date" id="prDate" aria-label="Pick a date" min="' + esc(todayYmd()) + '" value="' + esc(S.dueYmd || '') + '">' +
+        '<input type="time" class="pr-date pr-time" id="prTime" aria-label="Pick a time" step="900" value="' + esc(S.dueBy || '') + '"></div>';
+      if (S.dueYmd && PL.isHm(S.dueBy)) h += '<div class="pr-note" id="prWhen">Due ' + esc(whenText(S.dueYmd, S.dueBy)) + '</div>';
+    } else {
+      h += '<div class="pr-sec">' + (S.kind === 'waiting' && S.mode !== 'move' ? 'Nudge me on' : (S.mode === 'move' ? 'New date' : 'Due')) + '</div><div class="pr-kinds">';
+      PL.DUE_CHIPS.forEach(function (c) { h += chipBtn('due', c.id, c.label, S.dueChip === c.id); });
+      h += chipBtn('due', 'pick', 'Pick a date', S.dueChip === 'pick');
+      h += '</div>';
+      h += '<input type="date" class="pr-date" id="prDate" aria-label="Pick a date" min="' + esc(todayYmd()) + '" value="' + esc(S.dueYmd || '') + '"' + (S.dueChip === 'pick' ? '' : ' hidden') + '>';
+    }
+    if (S.mode !== 'move' && !(PL.KINDS[S.kind] && PL.KINDS[S.kind].typed)) {
       h += '<label class="pr-sec" for="prWhy">What did you say? (one line)</label>' +
         '<input type="text" class="pr-why" id="prWhy" maxlength="' + PL.WHY_MAX + '" autocomplete="off" placeholder="e.g. quoted the number, will text it Friday" value="' + esc(S.why || '') + '">';
     }
@@ -332,7 +374,7 @@
     var el = ensureDom();
     var title = el.querySelector('#prTitle'), who = el.querySelector('#prWho'), body = el.querySelector('#prBody');
     if (S.mode === 'move') { title.textContent = 'Move this promise'; who.textContent = (S.name ? S.name + ' - ' : '') + (S.moveText || ''); }
-    else if (S.mode === 'handle') { title.textContent = 'What did you promise' + (S.name ? ' ' + firstName(S.name) : '') + '?'; who.textContent = S.summary ? String(S.summary).slice(0, 120) : ''; }
+    else if (S.mode === 'handle') { title.textContent = 'What did you promise' + (S.name ? ' ' + firstName(S.name) : '') + '?'; who.textContent = S.summary ? String(S.summary) : ''; }
     else { title.textContent = 'Add a promise' + (S.name ? ' for ' + firstName(S.name) : ''); who.textContent = ''; }
     body.innerHTML = S.mode === 'move' || S.kind ? stepDetail() : stepKind();
   }
@@ -346,9 +388,9 @@
       callIds: Array.isArray(x.callIds) ? x.callIds.slice() : [],
       summary: x.summary || '', why: PL.cleanWhy(x.why || ''), move: x.move || null, moveText: x.moveText || '',
       onDone: typeof x.onDone === 'function' ? x.onDone : null,
-      kind: '', waitingOn: 'customer', dueChip: '', dueYmd: '', err: '', busy: false,
+      kind: '', waitingOn: 'customer', dueChip: '', dueYmd: '', dueBy: '', whenChip: '', err: '', busy: false,
     };
-    if (S.mode === 'move') { S.dueChip = ''; S.dueYmd = ''; }
+    if (S.mode === 'move') { S.dueChip = ''; S.dueYmd = ''; S.dueBy = S.move && PL.isHm(S.move.dueBy) ? S.move.dueBy : ''; }
     var el = ensureDom();
     paint();
     el.hidden = false;
@@ -363,6 +405,11 @@
     try { if (opener && opener.focus && doc.contains(opener)) opener.focus(); } catch (_) { /* gone */ }
     opener = null;
   }
+  // The "Due today by 5 PM" line under the pickers, without repainting the inputs.
+  function paintWhen() {
+    var el = doc.getElementById('prWhen');
+    if (el) el.textContent = S.dueYmd && PL.isHm(S.dueBy) ? 'Due ' + whenText(S.dueYmd, S.dueBy) : '';
+  }
   function setErr(m) {
     if (S) S.err = m || '';
     var e = doc.getElementById('prErr');
@@ -373,7 +420,8 @@
     if (!S) return;
     var t = ev.target;
     if (t && t.id === 'prWhy') S.why = t.value;
-    if (t && t.id === 'prDate') { S.dueYmd = t.value; S.dueChip = 'pick'; setErr(''); }
+    if (t && t.id === 'prDate') { S.dueYmd = t.value; S.dueChip = 'pick'; if (timed()) S.whenChip = 'pick'; setErr(''); paintWhen(); }
+    if (t && t.id === 'prTime') { S.dueBy = t.value; S.whenChip = 'pick'; setErr(''); paintWhen(); }
   }
 
   async function save() {
@@ -385,21 +433,24 @@
     var today = todayYmd();
     var why = PL.cleanWhy(S.why);
     var due = S.dueYmd;
-    var bad = PL.dueProblem(due, today);
+    var by = timed() ? S.dueBy : '';
+    var bad = timed() ? PL.dueTimeProblem(due, by, today, nowHm()) : PL.dueProblem(due, today);
+    if (!bad && PL.KINDS[S.kind] && PL.KINDS[S.kind].typed && !why) bad = 'Type what you promised.';
     if (bad) { setErr(bad); return; }
+    var eod = callSettings().endOfDay;
     S.busy = true; paint();
     try {
       if (st.mode === 'move') {
         var m = st.move || {};
         if (m.type === 'call') {
-          var pm = await callable('callCenterAction', { id: m.callId, action: 'promiseMove', dueYmd: due });
+          var pm = await callable('callCenterAction', { id: m.callId, action: 'promiseMove', dueYmd: due, dueBy: by || undefined });
           if (!(pm && pm.ok)) throw new Error('move');
-          mirrorMoved(m.callId, due);
+          mirrorMoved(m.callId, due, by);
         } else {
           // The task's own values before the move, for the Undo toast.
           var movePrev = null;
-          try { movePrev = snapFields(m.leadId, m.task, Object.keys(PL.movePatch(m.task, due, today))); } catch (_) { movePrev = null; }
-          var r = await moveTask(m.leadId, m.task, due);
+          try { movePrev = snapFields(m.leadId, m.task, Object.keys(PL.movePatch(m.task, due, today)).concat(by ? ['dueBy'] : [])); } catch (_) { movePrev = null; }
+          var r = await moveTask(m.leadId, m.task, due, by);
           if (!r.ok) { if (S === st) { st.busy = false; paint(); setErr(r.reason); } return; }
           if (movePrev) st.undoMove = { leadId: m.leadId, task: m.task, prev: movePrev };
         }
@@ -407,11 +458,11 @@
         // The call's own action: task + handled + supersede, server side.
         var primary = st.callIds[0];
         var res = await callable('callCenterAction', {
-          id: primary, action: 'promise', kind: st.kind, dueYmd: due, why: why,
+          id: primary, action: 'promise', kind: st.kind, dueYmd: due, dueBy: by || undefined, endOfDay: eod, why: why,
           waitingOn: st.kind === 'waiting' ? st.waitingOn : undefined, waitingDays: SETTINGS.waitingDays,
         });
         if (!(res && res.ok)) throw new Error('promise');
-        mirrorSaved(res, { callId: primary, leadId: st.leadId || (st.lead && st.lead.id) || '', kind: st.kind, due: due, why: why, waitingOn: st.waitingOn });
+        mirrorSaved(res, { callId: primary, leadId: st.leadId || (st.lead && st.lead.id) || '', kind: st.kind, due: due, dueBy: by, endOfDay: eod, why: why, waitingOn: st.waitingOn });
         // The rest of that person's open calls are covered by this promise.
         // (parallel and allSettled: one failing write must not stop the others,
         // and the promise itself is already saved - say what did not close)
@@ -422,7 +473,7 @@
         if (restBad) toast('Promise saved, but ' + restBad + ' other call' + (restBad === 1 ? ' was' : 's were') + " not marked handled - they are still listed", 'error');
       } else {
         var built = PL.buildTask({
-          kind: st.kind, dueYmd: due, why: why, todayYmd: today, uid: uid(), source: 'customer',
+          kind: st.kind, dueYmd: due, dueBy: by, endOfDay: eod, why: why, todayYmd: today, uid: uid(), source: 'customer',
           waitingOn: st.waitingOn, waitingDays: SETTINGS.waitingDays,
         });
         if (built.error) { if (S === st) { st.busy = false; paint(); setErr(built.error); } return; }
@@ -451,7 +502,7 @@
     st.busy = true; st.err = '';
     paint();
     var ids = st.callIds.slice();
-    var res = await Promise.allSettled(ids.map(function (id) { return callable('callCenterAction', { id: id, action: 'handled' }); }));
+    var res = await Promise.allSettled(ids.map(function (id) { return callable('callCenterAction', { id: id, action: 'handled', nothingOwed: true }); }));
     var left = [];
     res.forEach(function (x, i) { if (x.status === 'fulfilled' && !(x.value && x.value.ok === false)) markHandledLocal(ids[i]); else left.push(ids[i]); });
     if (left.length) {
@@ -475,13 +526,21 @@
     var act = t.getAttribute('data-pr-act'), val = t.getAttribute('data-pr-val') || '';
     if (act === 'close') { close(); return; }
     if (act === 'back') { S.kind = ''; S.err = ''; paint(); return; }
-    if (S.busy && (act === 'kind' || act === 'who' || act === 'due' || act === 'back')) return;
+    if (S.busy && (act === 'kind' || act === 'who' || act === 'due' || act === 'when' || act === 'back')) return;
     if (act === 'kind') {
       if (val === 'none') { nothingOwed(); return; }
       if (!PL.isKind(val)) return;
       S.kind = val; S.err = '';
-      S.dueYmd = PL.defaultDue(val, todayYmd(), SETTINGS.waitingDays);
-      S.dueChip = PL.chipForDue(S.dueYmd, todayYmd());
+      if (val === 'waiting') {
+        S.dueYmd = PL.defaultDue(val, todayYmd(), SETTINGS.waitingDays);
+        S.dueChip = PL.chipForDue(S.dueYmd, todayYmd());
+        S.dueBy = ''; S.whenChip = '';
+      } else {
+        S.whenChip = PL.defaultWhenChip(val);
+        var wv = PL.whenFromChip(S.whenChip, Date.now(), callSettings().endOfDay);
+        S.dueYmd = wv ? wv.ymd : PL.defaultDue(val, todayYmd());
+        S.dueBy = wv ? wv.hm : callSettings().endOfDay;
+      }
       paint();
       var why = doc.getElementById('prWhy'); if (why) { try { why.focus(); } catch (_) { /* ignore */ } }
       return;
@@ -496,6 +555,20 @@
         return;
       }
       S.dueChip = val; S.dueYmd = PL.dueFromChip(val, todayYmd()); paint(); return;
+    }
+    if (act === 'when') {
+      S.err = '';
+      if (val === 'pick') {
+        S.whenChip = 'pick';
+        if (!S.dueYmd) S.dueYmd = todayYmd();
+        if (!PL.isHm(S.dueBy)) S.dueBy = callSettings().endOfDay;
+        paint();
+        var pd = doc.getElementById('prDate'); if (pd) { try { pd.focus(); } catch (_) { /* hidden */ } }
+        return;
+      }
+      var wv2 = PL.whenFromChip(val, Date.now(), callSettings().endOfDay);
+      if (!wv2) return;
+      S.whenChip = val; S.dueYmd = wv2.ymd; S.dueBy = wv2.hm; paint(); return;
     }
     if (act === 'save') { save(); return; }
   }
@@ -532,6 +605,31 @@
     return { ok: false, shared: false };
   }
 
+  // ── Draft text (J-043): the words to keep a promise, in Jo's own composer ──
+  // Same path as Nudge (NBDPhoneShare runs the "ok to text?" check and opens
+  // the phone's composer). Nothing is sent from here and nothing is recorded:
+  // the promise is kept with Kept it.
+  function fromLine() {
+    try {
+      var dn = String((w._user && w._user.displayName) || '').trim().split(/\s+/)[0];
+      var brand = String((w._companyProfile && (w._companyProfile.companyName || w._companyProfile.name)) || '').trim();
+      return dn && brand ? dn + ' with ' + brand : (dn || brand || '');
+    } catch (_) { return ''; }
+  }
+  async function draftText(row, kind) {
+    if (!row || isViewer()) return { ok: false };
+    var draft = PL.promiseDraft({ kind: kind, recipientName: row.name, from: fromLine() });
+    if (!draft) return { ok: false };
+    if (!w.NBDPhoneShare || typeof w.NBDPhoneShare.share !== 'function') {
+      toast("Couldn't open a draft here - open the customer and text them from there", 'error');
+      return { ok: false };
+    }
+    var opts = { text: draft.text, subject: draft.subject, title: draft.subject, phone: row.phone || undefined, email: row.email || undefined, source: 'promise_draft' };
+    if (row.leadId) opts.leadId = row.leadId; else if (row.phone) opts.recipient = 'number';
+    var res = await w.NBDPhoneShare.share(opts);
+    return { ok: !!(res && res.shared), shared: !!(res && res.shared) };
+  }
+
   // ── customer page: the Promise button ───────────────────────────────────
   doc.addEventListener('click', function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest('[data-promise-open]') : null;
@@ -549,7 +647,7 @@
 
   w.NBDPromise = {
     openSheet: open, closeSheet: close,
-    keep: keep, dead: dead, stillWaiting: stillWaiting, move: moveTask, nudge: nudge,
+    keep: keep, dead: dead, stillWaiting: stillWaiting, move: moveTask, nudge: nudge, draftText: draftText,
     waitingDays: function () { return SETTINGS.waitingDays; },
     setWaitingDays: setWaitingDays, loadSettings: loadSettings,
     createTask: createTask,

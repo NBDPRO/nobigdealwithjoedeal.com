@@ -325,6 +325,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
 // banner's grace (about 2.2 KB readable, less shipped). Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3574 Call Center promise and label sheets
+// (J-043). today-home.js, today-plan.js and tenant-account-ui.js grow; main 2,679,851 B -> 2,681,789 B (+1,938),
+// 1,725 B over. call-settings.js rides the lazy bundles. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -546,6 +550,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
 // customer page (the company-day dates and the typed-address merge). Measured with the pinned esbuild against main
 // 1,441,470 B: +1,613 B. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
+// +8.25 KB shipped, deliberate (Joe: "Raise for all" 2026-12-21 for 6 KB, then "Raise and merge all 3" 2026-12-21 for
+// 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
+// load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

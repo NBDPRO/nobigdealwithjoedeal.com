@@ -2177,7 +2177,7 @@
       var lc = byId(id);
       if (lc && window.NBDContactLabels) {
         var ll = lc.leadId ? leadsById()[lc.leadId] : null;
-        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll) });
+        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll), callIds: [lc.id], leadId: lc.leadId ? String(lc.leadId) : '' });
       }
     }
     else if (a === 'reload') { loadPromises(); load(); }
