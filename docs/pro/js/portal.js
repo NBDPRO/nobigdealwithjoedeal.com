@@ -1196,10 +1196,12 @@
       const _curPos = steps.findIndex(function (s) { return s.state === 'current'; });
       const stepOfText = copy.stepOf && _curPos >= 0 ? _fillCopy(copy.stepOf, { n: _curPos + 1, total: total }) : '';
 
-      // One segment per step; the state rides on a data attribute for CSS.
+      // One segment per step; the state rides on a data attribute for CSS. As
+      // many green ones as "N of M done" says: the server counts the step the job
+      // is on once it is reached and waits on nothing.
       const bar = '<div class="progress-bar" aria-hidden="true">' +
-        steps.map(function (s) {
-          return '<span class="progress-seg" data-state="' + esc(s.state) + '"></span>';
+        steps.map(function (s, i) {
+          return '<span class="progress-seg" data-state="' + esc(i < doneCount ? 'done' : s.state) + '"></span>';
         }).join('') +
       '</div>';
 
