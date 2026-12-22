@@ -1877,7 +1877,8 @@ window.NBDDocGen = {
     }
 
     if (template === 'receipt') {
-      const amount = Number(data.amount || data.paymentAmount || 0);
+      // amountPaid is the pre-flight's field (same order as renderReceipt).
+      const amount = Number(data.amountPaid || data.amount || data.paymentAmount || 0);
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
       return {
@@ -1886,8 +1887,8 @@ window.NBDDocGen = {
         preparedFor, preparedBy,
         projectMeta: [
           { label: 'Receipt Date', value: data.paymentDate || todayStr },
-          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, data.amount]) },
-          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { maximumFractionDigits: 0 }) },
+          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, amount]) },
+          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
         ],
         payment: {
           number: data.receiptNumber,
@@ -1898,8 +1899,8 @@ window.NBDDocGen = {
         amount,
         contractTotal: contractTotal || null,
         priorPayments,
-        balanceRemaining: contractTotal ? Math.max(0, contractTotal - priorPayments - amount) : null,
-        appliedTo: data.appliedTo || (data.projectDescription) || null,
+        balanceRemaining,
+        appliedTo: data.appliedTo || data.workPerformed || data.projectDescription || null,
       };
     }
 
