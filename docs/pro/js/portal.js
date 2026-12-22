@@ -246,6 +246,22 @@
       '</div>';
   }
 
+  // An estimate beside the one on the main card (portal-after-signing.js
+  // estimatesBeside): its total, its status, its scope page, and the signing
+  // link while it waits on the homeowner.
+  function otherEstimateCardHtml(o) {
+    const sign = signLink(o && o.signUrl);
+    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
+    return '<div class="card" data-portal-other-estimate>' +
+        '<div class="card-label">Another Estimate</div>' + total +
+        '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
+        '<div class="progress-actions">' +
+          (sign ? '<a class="btn" href="' + esc(sign) + '" target="_blank" rel="noopener">Review &amp; sign →</a>' : '') +
+          '<a class="btn' + (sign ? ' btn-ghost' : '') + '" href="' + esc(_estimateScopeHref(o.id)) + '" target="_blank" rel="noopener">See what\'s included →</a>' +
+        '</div>' +
+      '</div>';
+  }
+
   function getToken() {
     try {
       const p = new URLSearchParams(location.search);
@@ -453,6 +469,13 @@
     const nEstId = (next.estimate && next.estimate.id) || null;
     if (nEstId && pEstId !== nEstId) {
       events.push({ kind: 'estimate', msg: `📋 New estimate ready to review` });
+    }
+    // …or one beside it (view.otherEstimates).
+    const pOther = prev.otherEstimates || [], nOther = next.otherEstimates || [];
+    if (nEstId === pEstId && nOther.some(o => !pOther.some(x => x.id === o.id))) {
+      events.push({ kind: 'estimate', msg: `📋 New estimate ready to review` });
+    } else if (nEstId === pEstId && JSON.stringify(pOther) !== JSON.stringify(nOther)) {
+      events.push({ kind: 'signed', msg: `✍️ Signature status updated` });
     }
     // Signature flip — the single highest-value moment. Without this branch,
     // _diffView returns null on a sign completion, _pollOnce skips renderView
@@ -1330,6 +1353,9 @@
         '</div>'
       );
     }
+
+    // ── The other estimates once one is signed: an add-on (2026-12-22) ──
+    (view.otherEstimates || []).forEach(function (o) { parts.push(otherEstimateCardHtml(o)); });
 
     // ── Sign your contract (in-house e-sign, 2026-10-04) ──
     // While the estimate awaits the homeowner's signature the server returns

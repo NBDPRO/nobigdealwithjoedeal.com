@@ -930,41 +930,45 @@ exports.getHomeownerPortalView = onRequest(
     // Only while it is the FIRST signer's turn: the portal token is the
     // homeowner's, and handing it a co-owner's link would let one person
     // sign for both. A co-owner signs from their own email.
-    let signUrl = null;
-    let signedEnvelopeUrl = null;
-    if (latest && latest.signatureProvider === 'nbd-esign'
-        && typeof latest.signatureEnvelopeId === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(latest.signatureEnvelopeId)) {
-      try {
-        const oneEnv = await db.doc(`esign_envelopes/${latest.signatureEnvelopeId}`).get();
-        const e = oneEnv.exists ? (oneEnv.data() || {}) : null;
-        if (e && e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant)) {
-          const firstId = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
-          if ((e.status === 'sent' || e.status === 'viewed') && (e.currentSignerId || firstId) === firstId) {
-            const now = Date.now();
-            const toks = await db.collection('esign_tokens')
-              .where('envelopeId', '==', latest.signatureEnvelopeId).where('status', '==', 'pending').get();
-            toks.forEach((d) => {
-              const t = d.data() || {};
-              const exp = t.expiresAt && t.expiresAt.toMillis ? t.expiresAt.toMillis() : 0;
-              if (!signUrl && exp > now && (t.signerId || 'signer') === firstId && /^[A-Za-z0-9]{10,64}$/.test(d.id)) {
-                signUrl = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=' + d.id;
-              }
-            });
-          } else if (e.status === 'completed' && typeof e.signedPath === 'string' && e.signedPath) {
-            [signedEnvelopeUrl] = await getStorage().bucket().file(e.signedPath).getSignedUrl({
-              action: 'read', expires: Date.now() + HOMEOWNER_URL_TTL_MS,
-            });
+    const _envelopeLinks = async (est) => {
+      let signUrl = null;
+      let signedEnvelopeUrl = null;
+      if (est && est.signatureProvider === 'nbd-esign'
+          && typeof est.signatureEnvelopeId === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(est.signatureEnvelopeId)) {
+        try {
+          const oneEnv = await db.doc(`esign_envelopes/${est.signatureEnvelopeId}`).get();
+          const e = oneEnv.exists ? (oneEnv.data() || {}) : null;
+          if (e && e.leadId === tok.leadId && recordInPortalTenant(e, ['ownerUid'], tenant)) {
+            const firstId = (Array.isArray(e.signers) && e.signers[0] && e.signers[0].id) || 'signer';
+            if ((e.status === 'sent' || e.status === 'viewed') && (e.currentSignerId || firstId) === firstId) {
+              const now = Date.now();
+              const toks = await db.collection('esign_tokens')
+                .where('envelopeId', '==', est.signatureEnvelopeId).where('status', '==', 'pending').get();
+              toks.forEach((d) => {
+                const t = d.data() || {};
+                const exp = t.expiresAt && t.expiresAt.toMillis ? t.expiresAt.toMillis() : 0;
+                if (!signUrl && exp > now && (t.signerId || 'signer') === firstId && /^[A-Za-z0-9]{10,64}$/.test(d.id)) {
+                  signUrl = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=' + d.id;
+                }
+              });
+            } else if (e.status === 'completed' && typeof e.signedPath === 'string' && e.signedPath) {
+              [signedEnvelopeUrl] = await getStorage().bucket().file(e.signedPath).getSignedUrl({
+                action: 'read', expires: Date.now() + HOMEOWNER_URL_TTL_MS,
+              });
+            }
           }
+        } catch (err) {
+          logger.warn('portal in-house sign link failed', { err: err && err.message });
         }
-      } catch (err) {
-        logger.warn('portal in-house sign link failed', { err: err && err.message });
       }
-    }
-    // A rep's Preview is not the homeowner: esign.html marks the envelope
-    // 'viewed' (with the opener's IP) the moment it loads, and the signing
-    // certificate prints that as the signer's first view. So the preview never
-    // carries the live single-use link; the card falls back to "Check your email".
-    if (tok.purpose === 'preview') signUrl = null;
+      // A rep's Preview is not the homeowner: esign.html marks the envelope
+      // 'viewed' (with the opener's IP) the moment it loads, and the signing
+      // certificate prints that as the signer's first view. So the preview never
+      // carries the live single-use link; the card falls back to "Check your email".
+      if (tok.purpose === 'preview') signUrl = null;
+      return { signUrl, signedEnvelopeUrl };
+    };
+    const { signUrl, signedEnvelopeUrl } = await _envelopeLinks(latest);
 
     // Project progress — see ./homeowner-progress.js. This view and
     // submitCustomerRating both resolve through it, so the rating card can
@@ -1243,6 +1247,19 @@ exports.getHomeownerPortalView = onRequest(
       logger.warn('portal today card failed', { err: e && e.message });
     }
 
+    // The estimates beside the card once one is signed (an add-on), newest first.
+    const _otherEstimates = await Promise.all(PAS.estimatesBeside(estimates, isSharedEstimate, latest, _deals).slice(0, 5).map(async (e) => {
+      const priced = portalPriced(e);
+      return {
+        id: e.id,
+        // Signed with no locked price: no amount, as on the card (_pricePending).
+        grandTotal: e.signatureStatus === 'signed' && !hasSignedPrice(e) ? null : (priced.grandTotal ?? priced.total ?? null),
+        signatureStatus: e.signatureStatus || 'none',
+        signUrl: (await _envelopeLinks(e)).signUrl,
+        createdAt: e.createdAt?.toDate?.()?.toISOString() || null,
+      };
+    }));
+
     const view = {
       // The words travel with the data (portal-today.js TODAY_COPY is the one copy).
       today: _today ? Object.assign({ copy: PortalToday.TODAY_COPY }, _today) : null,
@@ -1365,6 +1382,7 @@ exports.getHomeownerPortalView = onRequest(
         depositPlan: _pricePending ? null : safeDepositPlan(latestPriced),
         createdAt: latest.createdAt?.toDate?.()?.toISOString() || null
       } : null,
+      otherEstimates: _otherEstimates,
       bookingUrl: rep.calcomUsername
         ? ('https://cal.com/' + rep.calcomUsername + '/' + (rep.calcomEventSlug || 'roof-inspection'))
         : null,

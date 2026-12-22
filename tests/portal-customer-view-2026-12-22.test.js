@@ -16,6 +16,7 @@
  *   8. The rep the page names
  *   9. The rep's preview link looks and does not act
  *   10. Who may answer the customer's message
+ *   11. A second open estimate beside the signed one
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -536,6 +537,55 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('not an admin of another company', await reply({ uid: 'uX', role: 'company_admin', companyId: 'coB' }) === 'permission-denied');
     ok('not an admin when the customer carries no company', await reply({ uid: OWNER, role: 'company_admin', companyId: CO }, { companyId: undefined }) === 'permission-denied');
     ok('not a viewer', await reply({ uid: REP, role: 'viewer', companyId: CO }) === 'permission-denied');
+  }
+
+  console.log('\n11. A second open estimate beside the signed one');
+  {
+    const signed = est({ signatureStatus: 'signed', signedAt: ago(5), createdAt: ago(8), signedPrice: { fields: { grandTotal: 9000 }, totalCents: 900000, at: Date.now() - 5 * DAY } });
+    const env = { leadId: 'lead-1', ownerUid: REP, companyId: CO, status: 'sent', signers: [{ id: 'signer' }] };
+    const seed = {
+      'estimates/roof': signed,
+      'estimates/gutters': est({ grandTotal: 2300, createdAt: ago(2), sharedAt: ago(2), internalNotes: 'secret words', rows: [{ desc: 'Gutters', qty: '1', cost: 777, retailTotal: 2300, total: 2300 }] }),
+      'estimates/siding': est({ grandTotal: 4000, createdAt: ago(1), signatureStatus: 'sent', signatureProvider: 'nbd-esign', signatureEnvelopeId: 'env-siding' }),
+      'esign_envelopes/env-siding': env,
+      'esign_tokens/SIGNTOKEN12345': { envelopeId: 'env-siding', status: 'pending', signerId: 'signer', expiresAt: Timestamp.fromMillis(Date.now() + DAY) },
+      'estimates/optionB': est({ grandTotal: 11000, createdAt: ago(7), sharedAt: ago(7) }),
+      'estimates/draft': est({ grandTotal: 1, createdAt: ago(1), sharedWithHomeowner: false }),
+      'estimates/binned': est({ createdAt: ago(1), deleted: true }),
+      'estimates/no': est({ createdAt: ago(1), signatureStatus: 'declined' }),
+      'estimates/elsewhere': est({ createdAt: ago(1), companyId: 'coB', userId: 'uX' }),
+    };
+    const sent = { 'estimates/siding': seed['estimates/siding'] };
+    delete seed['estimates/siding'];
+    world(seed);
+    let v = await view();
+    ok('the signed estimate keeps the card and the add-on shows beside it; an unchosen option, a draft, an archived, a declined and another company\'s do not',
+      v.estimate.id === 'roof' && v.otherEstimates.map((o) => o.id + ':' + o.grandTotal).join() === 'gutters:2300', JSON.stringify(v.otherEstimates));
+    const gutters = v.otherEstimates[0];
+    ok('no note or cost leaves with it', !/secret words|777/.test(JSON.stringify(v)));
+    world(Object.assign({}, seed, sent));
+    v = await view();
+    ok('with a second one out for signature, that is the card and the signed one stays in view', v.estimate.id === 'siding' && /t=SIGNTOKEN12345$/.test(v.estimate.signUrl || '')
+      && v.otherEstimates.map((o) => o.id + ':' + o.signatureStatus + ':' + o.grandTotal).join() === 'gutters:none:2300,roof:signed:9000', JSON.stringify(v.otherEstimates));
+    // Two out for signature: the older one is beside, with its own link.
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }));
+    v = await view();
+    const siding = v.otherEstimates.find((o) => o.id === 'siding');
+    ok('a second one out for signature carries its own signing link', v.estimate.id === 'late' && /t=SIGNTOKEN12345$/.test((siding || {}).signUrl || ''), JSON.stringify(v.otherEstimates));
+    const PJSsign = /const signLink = \(u\) => \{[\s\S]*?\n  \};/.exec(PJS)[0];
+    const sb = { getToken: () => TOK, encodeURIComponent, URL, location: { origin: 'https://nobigdealwithjoedeal.com' } }; vm.createContext(sb);
+    vm.runInContext([/const esc = \(s\) => [\s\S]*?\);\n/, /const safeUrl = \(u\) => \{[\s\S]*?\n  \};/].map((re) => re.exec(PJS)[0]).join('\n') + PJSsign
+      + ['fmtMoney', 'signaturePill', '_estimateScopeHref', 'otherEstimateCardHtml'].map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n').exec(PJS)[0]).join('\n')
+      + '\nthis.card = otherEstimateCardHtml;', sb);
+    const c = [siding, gutters].map((o) => sb.card(o));
+    ok('the cards: total, status, scope link, and Sign only where it waits on them', /4,000/.test(c[0]) && /Awaiting signature/.test(text(c[0])) && /t=SIGNTOKEN12345/.test(c[0])
+      && /2,300/.test(c[1]) && /Sent to you/.test(text(c[1])) && !/sign →/.test(text(c[1])) && /estimateId=gutters/.test(c[1]), c.map(text).join(' | '));
+    ok('that scope page opens', (await post('getEstimateForView', { token: TOK, estimateId: 'gutters' })).statusCode === 200);
+    world(Object.assign({}, seed, { 'estimates/siding': Object.assign({}, sent['estimates/siding'], { createdAt: ago(4) }), 'estimates/late': est({ createdAt: ago(1), signatureStatus: 'sent' }) }), {}, { purpose: 'preview' });
+    ok('a preview carries no signing link', (v = await view()).otherEstimates.length === 3 && v.otherEstimates.every((o) => o.signUrl === null));
+    world({ 'estimates/a': est({ createdAt: ago(3) }), 'estimates/b': est({ createdAt: ago(1) }) });
+    v = await view();
+    ok('nothing signed yet: one card, the newest, as before', v.estimate.id === 'b' && v.otherEstimates.length === 0);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
