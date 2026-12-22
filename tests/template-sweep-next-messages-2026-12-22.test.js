@@ -304,6 +304,23 @@ test('held Ohio balance', async () => {
   ok('the server makes no "Invoice overdue" task', d.due === false && d.reason === 'not_yet', d);
 });
 
+// ── 8. Who signs a Quick Quote ───────────────────────────────────────
+test('Quick Quote signature line', async () => {
+  const profile = (brand) => ({ brand: Object.assign({ name: 'Sample Oaks Roofing LLC', contact: {} }, brand) });
+  for (const f of [JS + 'quick-quote-logic.js', 'functions/quick-quote-logic.js']) {
+    const Q = require(path.join(ROOT, f));
+    const paper = (co) => Q.renderHtml(Q.buildModel({ company: co, lines: [{ text: 'Replace pipe boot', price: '250' }], lead: { firstName: 'Margaret' } }));
+    const sig = (h) => (h.match(/Customer signature[\s\S]*?class="sig"><div>([^<]*)</) || [])[1];
+    const n = paper(Q.companyFor(NBD));
+    eq(f + ': NBD', sig(n), 'by Jonathan Deal, Managing Member, No Big Deal Solutions LLC');
+    ok('  no "Owner" anywhere on NBD\'s paper', !/\bOwner\b/.test(n), n.match(/.{30}\bOwner\b.{10}/));
+    const set = Q.companyFor('oaks1', profile({ signerName: 'Sam Oak', signerTitle: 'President' }));
+    eq('  a company with its own signer', sig(paper(set)), 'by Sam Oak, President, Sample Oaks Roofing LLC');
+    eq('  a company with none set', sig(paper(Q.companyFor('oaks1', profile({})))), 'Sample Oaks Roofing LLC');
+    ok('  the covering email is unchanged', /\nJoe Deal, Owner\nNo Big Deal Solutions LLC\n/.test(Q.buildEmail(Q.buildModel({ company: Q.companyFor(NBD), lines: [{ text: 'x', price: '250' }] })).text));
+  }
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
