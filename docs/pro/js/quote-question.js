@@ -63,7 +63,7 @@
     const actions = row();
     const send = button('Send', '', 'background:#fff;color:#14181F;border-color:#fff;');
     const cancel = button('Cancel', o.ghostClass);
-    const msg = make('p', { id: 'qqMsg', tabIndex: -1 }, 'font-size:15px;line-height:1.5;margin:12px 0 0;');
+    const msg = make('p', { id: 'qqMsg', tabIndex: -1 }, 'font-size:15px;line-height:1.5;margin:12px 0 0;overflow-wrap:anywhere;outline:none;');
     text.setAttribute('aria-describedby', 'qqNote');
     openers.append(ask.question, ask.change_request);
     actions.append(send, cancel);
