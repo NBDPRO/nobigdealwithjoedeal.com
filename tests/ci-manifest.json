@@ -484,6 +484,7 @@
     "library-uploaded-docs-2026-12-18.test.js",
     "pdf-templates-2026-12-18.test.js",
     "pdf-templates-page-2026-12-18.test.js",
+    "pdf-template-fill-boxes-2026-12-21.test.js",
     "monthly-overhead-logic.test.js",
     "team-roles-2026-11-06.test.js",
     "team-list-company-admin-2026-12-16.test.js",
@@ -1321,6 +1322,7 @@
     "review-paid-in-full-2026-10-03.test.js",
     "today-home-visual-2026-10-05.test.js",
     "phone-home-nav-2026-10-08.test.js",
+    "phone-sweep-layout-2026-12-21.test.js",
     "phone-quick-wins-part2-2026-10-13.test.js",
     "pipeline-cards-visual-2026-10-05.test.js",
     "trophy-case-2026-10-11.test.js",
@@ -1484,7 +1486,8 @@
     "caption-hint-cost-per-sold-2026-12-17.test.js",
     "nbd-doc-templates-2026-12-19.test.js",
     "jt-roof-pricing-2026-12-19.test.js",
-    "jt-package-tier-pitch-2026-12-21.test.js"
+    "jt-package-tier-pitch-2026-12-21.test.js",
+    "roof-health-photos-2026-12-16.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [

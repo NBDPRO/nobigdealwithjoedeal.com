@@ -526,12 +526,15 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
+// phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
+CUSTOMER_CEILING.htmlBytes += 512;
 // +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
 // the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
 CUSTOMER_CEILING.localScripts += 1;
-// +7.75 KB shipped, deliberate (2026-12-21, Joe: "Raise it"): the same J-041 #3564 files on the customer page. Measured with
-// the pinned esbuild against main f82b511: main 1,437,524 B (2,476 B of room), #3564 1,447,860 B (+10,336 B), 7,860 B over. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 7 * 1024 + 768;
+// +9.5 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, then "Yes to all three" 2026-12-21 for 9.5 KB once
+// later merges used the room): the same J-041 #3564 files on the customer page, about +10,336 B shipped with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 9 * 1024 + 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
