@@ -155,6 +155,7 @@
     taxOn: false,            // "Charge sales tax" — off by default, per estimate (2026-12-14, J-021)
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
+    measTyped: {},           // the boxes the rep typed in: kept when a template is added (seedMeasurements)
     measSeedKey: '',
     measOpen: false,
     step: 'library',         // library | preconfirm | preview | success
@@ -204,7 +205,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
-      measurements: Object.assign({}, MEAS_DEFAULTS), measSeedKey: '', measOpen: false,
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false,
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -534,7 +535,8 @@
         });
       }
     });
-    state.measurements = seeded || Object.assign({}, MEAS_DEFAULTS);
+    // A number the rep typed is this house's: it wins over every template's.
+    state.measurements = Object.assign(seeded || Object.assign({}, MEAS_DEFAULTS), state.measTyped);
     // Measurement-driven selections need real numbers → open the panel.
     state.measOpen = anyMeasurementDriven();
   }
@@ -3793,6 +3795,7 @@
           if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
           state.measurements[mk] = mv == null ? 0 : mv;
         }
+        state.measTyped[mk] = state.measurements[mk];
         scheduleResolve();
         return;
       }
