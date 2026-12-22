@@ -522,10 +522,12 @@
   // ─── Banner UI ──────────────────────────────────────────────────
   // One banner at a time, slides in from the top of the page. Auto-
   // dismisses after 8s; clicking it dismisses immediately.
-  // linkDead: the link has stopped working. Not good news: red, read out at
-  // once, and it stays until tapped away.
-  function _showUpdateBanner(events, linkDead) {
+  // kind 'link_dead' (the link stopped working) is not good news: red, read out
+  // at once, and it stays until tapped away.
+  function _showUpdateBanner(events) {
     if (!Array.isArray(events) || !events.length) return;
+    const linkDead = events[0].kind === 'link_dead';
+    if (linkDead) { const pill = document.getElementById('livePill'); if (pill) pill.remove(); }   // no longer "Live"
     const existing = document.getElementById('liveBanner');
     if (existing) existing.remove();
     const banner = document.createElement('div');
@@ -641,9 +643,7 @@
         _pollStopped = true;
         clearTimeout(_pollTimer);
         _pollTimer = null;
-        const pill = document.getElementById('livePill');
-        if (pill) pill.remove();
-        _showUpdateBanner([{ msg: 'This link is no longer valid. Contact your rep for a fresh link.' }], true);
+        _showUpdateBanner([{ kind: 'link_dead', msg: 'This link is no longer valid. Contact your rep for a fresh link.' }]);
         return;
       }
       if (!res.ok) return; // transient failure — try again on next tick
@@ -1617,11 +1617,7 @@
     // server-rendered view, so a tenant with nothing configured gets an
     // empty list and this whole card is skipped — same as the old
     // `if (view.bookingUrl)` guard, which is kept as the fallback path.
-    // A signed job's slot is a call about the build ("Questions before your
-    // build?"), so it goes once the build has started (2026-12-22).
-    const _buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
-    const _pastBuild = signedNow && !!_buildStep && _buildStep.state !== 'upcoming';
-    if (view.bookingUrl && !view.booking && !_pastBuild) {
+    if (view.bookingUrl && !view.booking) {
       const bookCtx = {
         rep: view.rep || {},
         companyName: (view.company && view.company.name) || ''
@@ -1671,7 +1667,10 @@
           '</div>'
         : '';
 
-      parts.push(
+      // A signed job's slot is a call about the build ("Questions before your
+      // build?"), so it goes once the build has started (2026-12-22).
+      const buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
+      if (!signedNow || !buildStep || buildStep.state === 'upcoming') parts.push(
         '<div class="card" id="book-card" style="' + borderCss + '">' +
           '<div class="card-label">' + esc(label) + '</div>' +
           '<div class="card-title">' + esc(title) + '</div>' +

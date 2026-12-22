@@ -263,6 +263,10 @@
     }
 
     const total = est.grandTotal || est.total || 0;
+    // No total on file, or signed with no signed price: say so in the portal
+    // card's own words, never "$0" (2026-12-22).
+    const noTotal = est.pricePending ? 'Your rep is confirming the signed price.'
+      : (est.grandTotal == null && est.total == null) ? 'Your rep is still putting the numbers together.' : '';
     const lines = Array.isArray(est.lines) ? est.lines : [];
     const tiers = est.tiers || null;
 
@@ -339,7 +343,7 @@
           if (l.quantity != null) {
             html += '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + ' ' + escHtml(l.unit || '') + '</span>';
           }
-          html +=   '<span class="ev-line-amt">' + money(l.lineTotal || l.amount || 0) + '</span>';
+          html +=   '<span class="ev-line-amt">' + (est.pricePending ? '' : money(l.lineTotal || l.amount || 0)) + '</span>';
           html += '</li>';
         });
         html += '</ul>';
@@ -365,7 +369,7 @@
 
     html += '<div class="ev-grand">';
     html +=   '<span class="ev-grand-lbl">Project Total</span>';
-    html +=   '<span class="ev-grand-val">' + money(total) + '</span>';
+    html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
 
     // Payment terms (2026-09-25): the deposit rule's plan as the rep's builder
