@@ -105,7 +105,7 @@
 
   // Roof Health Report from the job's photos (2026-12-16). Its builder is
   // roof-health-photos.js, loaded here on first use (never at boot).
-  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=1';
+  var ROOF_REPORT_SRC = 'js/roof-health-photos.js?v=2';
   var RH_FIELDS = [
     { field: 'summary', label: 'Condition summary (optional)', rows: 3, ph: 'A line or two in your words. Prints under the photo findings.' },
     { field: 'nextStep', label: 'Recommended next step (optional)', rows: 2, ph: 'Replaces the standard next step for this condition.' },
