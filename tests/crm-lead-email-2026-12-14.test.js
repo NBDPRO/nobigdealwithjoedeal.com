@@ -73,7 +73,7 @@ console.log('\nEDIT INFO — read-time fallback');
   const toasts = [];
   const ctx = {
     console,
-    document: { getElementById: fakeEl, querySelectorAll: () => [], createElement: () => ({ style: {} }) },
+    document: { getElementById: fakeEl, querySelectorAll: () => [], createElement: () => ({ style: {} }), addEventListener() {} },
     nbdModal: { open() {}, close() {} },
     showToast: (m) => toasts.push(m),
   };

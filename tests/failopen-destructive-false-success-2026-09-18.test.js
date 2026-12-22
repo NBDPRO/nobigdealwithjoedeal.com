@@ -220,6 +220,9 @@ console.log('\n2. dashboard-bootstrap.module.js _deleteLead / _permanentDeleteLe
       window: win, db: { name: 'db' }, console: QUIET, String,
       doc: (db, col, id) => ({ path: col + '/' + id }),
       serverTimestamp: () => 'SERVER_TS',
+      // _permanentDeleteLead's signed-document check (J-052): no signed rows here.
+      collection: () => ({}), where: () => ({}), limit: () => ({}), query: () => ({}),
+      getDocs: async () => ({ empty: true }),
       updateDoc: async (ref, data) => {
         calls.updates.push({ path: ref.path, data });
         if (opts.updateThrows) { const e = new Error('Missing or insufficient permissions.'); e.code = 'permission-denied'; throw e; }

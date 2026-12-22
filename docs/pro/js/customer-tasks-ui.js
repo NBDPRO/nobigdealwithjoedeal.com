@@ -3586,3 +3586,22 @@ console.log('✓ Customer page enhancements loaded');
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpy);
   else initSpy();
 })();
+
+// ── #attic (2026-12-20, Grok QA) ─────────────────────────────────
+// The re-roof contract gate's "Open Attic check" button on the dashboard opens
+// this page with #attic. Once the customer has loaded, open the Attic check
+// panel (attic-panel.js, in the lazy docgen bundle; it shows itself only when
+// flag docAtticAckV1 is on). Gives up quietly after 20 s.
+(function () {
+  if (typeof location === 'undefined' || location.hash !== '#attic') return;
+  var t0 = Date.now();
+  (function wait() {
+    if (window._customerId && window._leadDoc && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
+      Promise.resolve(window.ScriptLoader.loadBundle('docgen')).then(function () {
+        if (window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function') window.NBDAtticPanel.open();
+      }).catch(function (e) { console.warn('[attic] panel did not open:', e && e.message); });
+      return;
+    }
+    if (Date.now() - t0 < 20000) setTimeout(wait, 400);
+  })();
+})();

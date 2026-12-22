@@ -138,7 +138,7 @@ if (typeof window.openLeadImport !== 'function') {
     };
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return run();
-    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=10'];
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=11'];
     return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
   };
   window.openLeadImport = leadImportStub;
