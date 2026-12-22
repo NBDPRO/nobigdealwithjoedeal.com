@@ -233,6 +233,7 @@ p:last-child { margin-bottom: 0; }
   text-transform: uppercase;
   color: var(--nbd-charcoal);
 }
+.doc-band-top .brand-name--long { font-size: 13pt; line-height: 1.05; }
 .doc-band-top .brand-name .accent {
   color: var(--nbd-orange);
 }

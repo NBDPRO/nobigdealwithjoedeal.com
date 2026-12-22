@@ -225,6 +225,26 @@ section('7. Material takeoff: the pipe boots marked on the drawing');
   ok('none marked → the usual 2 to check on site', (await boots({})) === 2 && (await boots({ skylight: 1 })) === 2);
 }
 
+section('10. A very long company name prints smaller in the server PDF letterhead');
+{
+  // How tall that leaves the page is checked by eye: it needs a real browser.
+  const Module = require('module');
+  const load = Module._load;
+  const NAMES = { long1: 'Cincinnati and Northern Kentucky Residential Roofing Siding and Gutter Restoration Company LLC', oaks1: OAKS.legalName };
+  Module._load = function (r) {
+    return r === 'firebase-admin/firestore' ? { getFirestore: () => ({ collection: () => ({ doc: (id) => ({ get: async () => ({ exists: !!NAMES[id], data: () => ({ brand: Object.assign({}, OAKS, { legalName: NAMES[id] }) }) }) }) }) }), FieldValue: {}, Timestamp: {} }
+      : load.apply(this, arguments);
+  };
+  const file = path.join(ROOT, 'functions/render-pdf.js');
+  delete require.cache[require.resolve(file)];
+  const R = require(file);
+  const band = async (co) => /<div class="(brand-name[^"]*)">([^<]*)/.exec((await R.buildDocHtml('receipt', { payment: {}, amount: 5 }, co)).html);
+  const long = await band('long1'), oaks = await band('oaks1'), nbd = await band(NBD_UID);
+  Module._load = load;
+  ok('over 70 characters: the smaller type', long[1] === 'brand-name brand-name--long' && long[2] === NAMES.long1, long && long.slice(1));
+  ok('NBD and ordinary names: exactly as before', oaks[1] === 'brand-name' && oaks[2] === OAKS.legalName && nbd[1] === 'brand-name', [oaks && oaks[1], nbd && nbd[1]]);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
