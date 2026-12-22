@@ -5574,7 +5574,7 @@
           name:  (meta.estimate && meta.estimate.preparedBy) || (window._user && window._user.displayName) || 'Joe Deal',
           role:  'Project Owner · No Big Deal Home Solutions',
           phone: '(859) 420-7382',
-          email: 'jd@nobigdealwithjoedeal.com',
+          email: 'info@nobigdealwithjoedeal.com',
         }
       : (() => {
           const name = (meta.estimate && meta.estimate.preparedBy)
