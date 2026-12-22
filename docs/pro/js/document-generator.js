@@ -2444,6 +2444,11 @@ window.NBDDocGen = {
           grid-template-columns: repeat(3, 1fr);
         }
 
+        /* A numbered photo figure (renderPhotoGrid, CRM-050). */
+        .photo-figure { break-inside: avoid; }
+        .photo-figure-cap { font-size: 9px; color: #555; line-height: 1.35; }
+        .photo-figure-cap .photo-figure-text { color: #222; }
+
         /* SIGNATURE BLOCKS */
         .signature-block {
           margin: 0.25in 0;
@@ -3009,10 +3014,10 @@ window.NBDDocGen = {
       const safe = String(photo.url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const cap = String(photo.homeownerCaption || photo.description || photo.caption || '').trim();
       const when = this._photoDateLine(photo);
-      html += `<div class="photo-figure" style="break-inside:avoid;">` +
+      html += `<div class="photo-figure">` +
         `<div class="photo-zone has-image"><img src="${safe}" alt="${this._escHtml(cap || ('Photo ' + (i + 1)))}" /></div>` +
-        `<div style="font-size:9px;color:#555;line-height:1.35;"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
-        (cap ? `<div style="color:#222;">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
+        `<div class="photo-figure-cap"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
+        (cap ? `<div class="photo-figure-text">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
     });
     html += '</div>';
     return html;

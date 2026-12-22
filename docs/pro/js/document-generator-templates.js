@@ -514,7 +514,7 @@
       html += `<div style="break-inside:avoid;page-break-inside:avoid;">` +
         `<div style="border:1px solid ${RL};border-radius:6px;overflow:hidden;background:${WSH};height:200px;">` +
         `<img src="${safeUrl(p.url)}" alt="${esc(cap || ('Photo ' + n))}" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>` +
-        `<div style="font-size:11px;color:${G};margin-top:6px;line-height:1.4;">` +
+        `<div class="photo-cap">` +
         `<strong style="color:${P};">Photo ${n}</strong>${when ? ' &middot; ' + esc(when) : ''}` +
         (cap ? `<div style="color:${INK};font-size:12px;margin-top:2px;">${esc(cap)}</div>` : '') +
         `</div></div>`;
@@ -1870,7 +1870,7 @@
       <div class="section">
         <div class="ba-label ba-before">BEFORE</div>
         <div class="section-title">Pre-Project Condition</div>
-        ${photoGridReal(d.beforePhotos, 3) || '<p style="font-size:13px;color:#666;">No before photos were included.</p>'}
+        ${photoGridReal(d.beforePhotos, 3) || '<p class="fine-print">No before photos were included.</p>'}
       </div>
 
       <div class="section">
@@ -1881,7 +1881,7 @@
       <div class="section">
         <div class="ba-label ba-after">AFTER</div>
         <div class="section-title">Completed Project</div>
-        ${photoGridReal(d.afterPhotos, 3, { start: photoRecords(d.beforePhotos).length + 1 }) || '<p style="font-size:13px;color:#666;">No after photos were included.</p>'}
+        ${photoGridReal(d.afterPhotos, 3, { start: photoRecords(d.beforePhotos).length + 1 }) || '<p class="fine-print">No after photos were included.</p>'}
       </div>
 
       ${highlightItems.length ? `<div class="section">

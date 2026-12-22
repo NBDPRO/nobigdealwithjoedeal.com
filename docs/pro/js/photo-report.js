@@ -768,6 +768,9 @@
     -webkit-font-smoothing: antialiased;
   }
   h1,h2,h3,h4{ font-family:'Montserrat','Lato','Segoe UI',Helvetica,Arial,sans-serif; font-weight:800; letter-spacing:.02em; line-height:1.15; color:#111827; }
+  .adj-sign{ margin-top:28px; }
+  .adj-sign-row{ display:grid; grid-template-columns:2fr 1fr; gap:24px; font-size:12px; color:#374151; }
+  .adj-sign-line{ border-bottom:1px solid #111827; height:32px; }
   @media print{
     .no-print{ display:none!important; }
     body{ margin:0; }
@@ -1162,10 +1165,10 @@
     <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after, before.length + during.length)}</div>
   </section>` : ''}
 
-  ${isAdjuster && allPhotos.length ? `<section class="section" style="margin-top:28px;">
-    <div style="display:grid;grid-template-columns:2fr 1fr;gap:24px;font-size:12px;color:#374151;">
-      <div><div style="border-bottom:1px solid #111827;height:32px;"></div>Prepared by (signature)</div>
-      <div><div style="border-bottom:1px solid #111827;height:32px;"></div>Date</div>
+  ${isAdjuster && allPhotos.length ? `<section class="section adj-sign">
+    <div class="adj-sign-row">
+      <div><div class="adj-sign-line"></div>Prepared by (signature)</div>
+      <div><div class="adj-sign-line"></div>Date</div>
     </div>
   </section>` : ''}
 
