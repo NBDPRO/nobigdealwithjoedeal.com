@@ -1607,7 +1607,11 @@
     // server-rendered view, so a tenant with nothing configured gets an
     // empty list and this whole card is skipped — same as the old
     // `if (view.bookingUrl)` guard, which is kept as the fallback path.
-    if (view.bookingUrl && !view.booking) {
+    // A signed job's slot is a call about the build ("Questions before your
+    // build?"), so it goes once the build has started (2026-12-22).
+    const _buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
+    const _pastBuild = signedNow && !!_buildStep && _buildStep.state !== 'upcoming';
+    if (view.bookingUrl && !view.booking && !_pastBuild) {
       const bookCtx = {
         rep: view.rep || {},
         companyName: (view.company && view.company.name) || ''
