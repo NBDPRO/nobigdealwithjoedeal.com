@@ -3448,7 +3448,9 @@ function generateMaterialTakeoff() {
   }
   // Always add nails + pipe boots
   materials.push({ name: 'Roofing Nails (coil)', qty: Math.ceil(squares / 4), unit: 'box', note: '~4 sq per box' });
-  materials.push({ name: 'Pipe Boots', qty: M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
+  // The boots marked on the drawing; the default only when none are marked.
+  const pipesDrawn = getAccessoryCounts().pipe;
+  materials.push({ name: 'Pipe Boots', qty: pipesDrawn > 0 ? pipesDrawn : M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
 
   return { materials, squares, wasteInfo: sw };
 }

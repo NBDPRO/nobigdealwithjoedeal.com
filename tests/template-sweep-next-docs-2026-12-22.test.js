@@ -218,6 +218,13 @@ section('6. Drawing scope of work: no brand or layer count nobody picked');
   ok('the tear-off line claims no layer count', /Remove existing roof covering 28\.9 sq/.test(scope) && !/layer/i.test(scope));
 }
 
+section('7. Material takeoff: the pipe boots marked on the drawing');
+{
+  const boots = async (counts) => Number(/Pipe Boots (\d+) pc/.exec((await drawing(counts)).takeoff)[1]);
+  ok('3 marked → 3, 1 marked → 1', (await boots({ pipe: 3 })) === 3 && (await boots({ pipe: 1 })) === 1, [await boots({ pipe: 3 }), await boots({ pipe: 1 })]);
+  ok('none marked → the usual 2 to check on site', (await boots({})) === 2 && (await boots({ skylight: 1 })) === 2);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
