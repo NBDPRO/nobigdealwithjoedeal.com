@@ -1322,6 +1322,14 @@ exports.createStripePaymentLink = onRequest(
         return;
       }
 
+      // A void, cancelled or deleted invoice owes nothing: no link (J-052).
+      // It kept its balanceDue, so the link charged the full amount and the
+      // webhook then wrote 'paid' over 'void'.
+      if (invoiceIsClosed(invoice)) {
+        res.status(409).json({ error: 'This invoice is void or cancelled, so it cannot take a payment. Nothing was charged.', code: 'INVOICE_CLOSED' });
+        return;
+      }
+
       // ── Kentucky insurance jobs: no payment link inside the window ──────
       // KRS 367.626 (2026 Ky. Acts ch. 54) bars requiring any payment on a
       // Kentucky insurance job until the cancellation period ends. Jo's rule
@@ -1611,6 +1619,7 @@ exports.createStripePaymentLink = onRequest(
         }];
       } else if (amountPaidCents > 0 || creditCents > 0) {
         const _after = [];
+        if (creditCents - roundDownCents > 0) _after.push(`$${((creditCents - roundDownCents) / 100).toFixed(2)} deposit credited`);
         if (creditCents - roundDownCents - discountCents > 0) _after.push(`$${((creditCents - roundDownCents - discountCents) / 100).toFixed(2)} deposit credited`);
         if (discountCents > 0) _after.push(`$${(discountCents / 100).toFixed(2)} discount`);
         if (roundDownCents > 0) _after.push(`$${(roundDownCents / 100).toFixed(2)} rounding`);
@@ -1992,6 +2001,12 @@ async function creditedOnOtherInvoice(tx, paymentIntent, invoiceId, inv) {
   return null;
 }
 
+// Void, cancelled or deleted: the invoice takes no payment (J-052).
+function invoiceIsClosed(inv) {
+  const st = String((inv && inv.status) || '').toLowerCase();
+  return !!inv && (inv.deleted === true || st === 'void' || st === 'cancelled');
+}
+
 function invoiceWebhookMarkerId(eventId) { return 'invoiceWebhook__' + eventId; }
 
 exports.invoiceWebhook = onRequest(
@@ -2149,6 +2164,12 @@ exports.invoiceWebhook = onRequest(
             // Idempotency ledger: this exact payment was already credited.
             const applied = Array.isArray(inv.paidIntentIds) ? inv.paidIntentIds : [];
             if (applied.includes(paymentIntent.id)) return { skipped: 'already_applied' };
+            // Money on a void / cancelled / deleted invoice (an old link still
+            // live): never written over the void (firestore.rules
+            // invoiceVoidMoveOk forbids it too). The owner is told to refund it
+            // or put it on the right invoice.
+            // (Written out, not invoiceIsClosed: tests run this body on its own.)
+            if (inv.deleted === true || /^(void|cancelled)$/i.test(String(inv.status || ''))) return { skipped: 'closed', status: inv.status || null, createdBy: inv.createdBy || null, leadId: inv.leadId || null };
             // NBD-0181 (2026-12-15): the same payment already counted on ANOTHER
             // invoice of this company (the Stripe ledger booked it first, or a
             // second customer record holds it). The guard above only looked at
@@ -2222,6 +2243,20 @@ exports.invoiceWebhook = onRequest(
               invoiceId, claimedUserId, actualCreatedBy: creditResult.actualCreatedBy,
               claimedCompanyId: metadata.companyId || null,
               actualCompanyId: creditResult.actualCompanyId || null,
+            });
+          } else if (creditResult.skipped === 'closed') {
+            const amt = (Math.round(Number(paymentIntent.amount_received) || 0) / 100).toFixed(2);
+            logger.error('invoiceWebhook: payment on a closed invoice — not credited', {
+              invoiceId, status: creditResult.status, paymentIntentId: paymentIntent.id, amount: amt,
+            });
+            await alertInvoicePaymentEvent(db, {
+              uid: creditResult.createdBy || null, ...(creditResult.createdBy ? {} : { ownerUid: NBD_OWNER_UID }), critical: true,
+              leadId: creditResult.leadId, invoiceId, source: 'stripe_closed_invoice',
+              emailSubject: 'Card payment on a void invoice — $' + amt + ' — NBD Pro',
+              emailBody: 'A customer paid $' + amt + ' by card on invoice ' + invoiceId + ', which is marked '
+                + (creditResult.status || 'void') + '. The money was NOT recorded on that invoice.\n\n'
+                + 'Refund it in Stripe, or record it on the invoice it belongs to.\n\nPayment: ' + paymentIntent.id,
+              slackText: 'Card payment $' + amt + ' on closed invoice ' + invoiceId + ' (not credited) — refund or re-home it.',
             });
           } else if (creditResult.skipped === 'already_applied') {
             logger.info('invoiceWebhook: paymentIntent already credited — idempotent skip',
