@@ -264,9 +264,15 @@
   function companyFor(tenantKey, profile) {
     if (!tenantKey || tenantKey === NBD_OWNER_UID) return Object.assign({}, NBD_COMPANY);
     var p = profile || {};
-    var brand = p.brand || {}, contact = brand.contact || {};
+    var brand = p.brand || {};
+    // The browser's profile carries NBD's defaults until the company sets its
+    // own name; another company's quote never prints them.
+    if (brand.legalName === 'No Big Deal Home Solutions') brand = {};
+    var contact = brand.contact || {};
     return {
-      name: _text(p.legalName || p.companyName || brand.name || p.name, 120),
+      // brand.legalName is where Settings saves the name (2026-12-22): without
+      // it the header and the contractor signature line printed blank.
+      name: _text(p.legalName || p.companyName || brand.name || p.name || brand.legalName || brand.displayName, 120),
       email: _text(contact.email || p.email, 120),
       phone: _text(contact.phone || p.phone, 40),
       website: _text(contact.website || p.website, 120).replace(/^https?:\/\//i, ''),

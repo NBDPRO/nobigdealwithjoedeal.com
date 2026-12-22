@@ -151,6 +151,17 @@ section('10. A quantity-0 item with no price is not included work');
   ok('classic estimate: same rule', srv.buildDocLineItems(classic).map((l) => l.description).join() === 'Roof repair', srv.buildDocLineItems(classic));
 }
 
+section('13. Quick Quote: another company\'s name is on it');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const co = QQ.companyFor('oaks1', { brand: OAKS });
+  const html = QQ.renderHtml(QQ.buildModel({ company: co, lines: [{ text: 'Repair', price: '500' }], lead: { address: CUSTOMER_ADDR } }));
+  ok('header and contractor signature line say Oaks Roofing LLC (were blank)', /class="co-name">Oaks Roofing LLC</.test(html) && /class="sig"><div>Oaks Roofing LLC</.test(html));
+  const un = QQ.companyFor('new1', { brand: { legalName: 'No Big Deal Home Solutions', contact: { phone: '(859) 420-7382' } } });
+  ok('a company that has not set its name never prints NBD\'s', un.name === '' && un.phone === '', un);
+  ok('NBD\'s own header is unchanged', QQ.companyFor(QQ.NBD_OWNER_UID).name === 'No Big Deal Solutions LLC' && QQ.companyFor(QQ.NBD_OWNER_UID).signoff === 'Joe Deal, Owner');
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
