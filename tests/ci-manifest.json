@@ -1512,7 +1512,8 @@
     "jt-roof-pricing-2026-12-19.test.js",
     "jt-package-tier-pitch-2026-12-21.test.js",
     "roof-health-photos-2026-12-16.test.js",
-    "jt-package-joe-calls-2026-12-21.test.js"
+    "jt-package-joe-calls-2026-12-21.test.js",
+    "review-count-size-2026-12-22.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [

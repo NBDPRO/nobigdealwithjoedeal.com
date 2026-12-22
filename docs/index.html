@@ -441,6 +441,12 @@ section.home-areas h2.eyebrow{font-family:'Montserrat',sans-serif;font-size:.72r
   section { page-break-inside: avoid; }
   @page { margin: 0.75in; }
 }
+/* Dated review-count line (2026-12-22): the nbd-readability-v2 rule
+   `section p{font-size:1rem!important}` below outranks .reviews-count-dated's
+   .78rem, so the line rendered bigger than the line above it. Same size as
+   .reviews-score-sub, and the more specific selector wins the !important tie.
+   tests/review-count-size-2026-12-22.test.js */
+section p.reviews-count-dated{font-size:.78rem!important;line-height:1.65!important}
 </style>
 <style>
 /* trust-icon fix — explicit child selectors so stroke paints even if SVG inheritance fails in some renderers */
