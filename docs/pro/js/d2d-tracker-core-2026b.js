@@ -2405,6 +2405,9 @@
         stage,
         ...(['new', 'active', 'job', 'won', 'lost'].includes(_stageRole) ? { stageRole: _stageRole } : {}),
         jobType,
+        // J-041: an insurance disposition is Funding "Insurance Claim"; the
+        // cause of a "Storm Damage" knock stays blank for the rep to pick.
+        ...(jobType === 'insurance' ? { fundingType: 'insurance_claim' } : {}),
         // 'Door Knock' is the canonical source string (Joe, 2026-09-06). This
         // line used to write 'Door-to-Door' while maps-overlays.js wrote
         // 'Door Knock' for the same act, so every panel that tested for one

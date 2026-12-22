@@ -16,6 +16,7 @@
       rows add up to the total)
     notes (optional)
     payUrl (optional)
+    review { url, qr } (optional — set by render-pdf.js, never the payload)
 --}}
 
 {{> coverPage
@@ -99,6 +100,18 @@
 <section class="avoid-break" style="margin-top: var(--s-6);">
   <h2>Notes</h2>
   <p style="line-height:1.65;">{{notes}}</p>
+</section>
+{{/if}}
+
+{{!-- Google review code (2026-12-16, invoice-review-qr.js via render-pdf.js
+     buildDocHtml): the company's own Google review page, the same code and the
+     same words on every invoice. No rating first, nothing offered for it.
+     Absent (no link set, or the QR failed) → nothing printed. --}}
+{{#if review.qr}}
+<section class="avoid-break" style="margin-top: var(--s-6); text-align: center;">
+  <p style="line-height:1.65; margin: 0 0 var(--s-3);">Would you leave us a Google review? Honest feedback, whatever it is, helps your neighbors pick a contractor.</p>
+  <img src="{{review.qr}}" alt="QR code: our Google review page" style="width:1.1in; height:1.1in;">
+  <div class="meta" style="margin-top:2pt;">Scan to open our Google review page</div>
 </section>
 {{/if}}
 

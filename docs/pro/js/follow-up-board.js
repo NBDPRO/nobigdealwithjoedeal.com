@@ -18,6 +18,8 @@
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
  * The Reminders due section (flag apptReminders, appt-reminders.js, 2026-12-17) joins below it the
  * same way: the day-before, 2-hour and on-my-way reminder due for each upcoming appointment.
+ * The Rehash and visit recap sections (flag rehashRecap, unsold-rehash.js, 2026-12-17) join at the
+ * bottom the same way. Draft recap files one pending draft; nothing sends.
  * The Touch cadence section (flag leadCadence, lead-cadence.js, 2026-12-17) joins at the bottom the
  * same way: each open lead's bucket, touches logged vs due, next touch due. A reminder only.
  *
@@ -52,7 +54,8 @@
     var all = Array.isArray(w._leads) ? w._leads : [], uid = w._user && w._user.uid;
     return role() === 'sales_rep' ? all.filter(function (l) { return l && l.userId === uid; }) : all;
   }
-  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds }); }
+  function cadenceMode() { var b = w.NBDEstimateFollowBoard; return b && typeof b.cadenceMode === 'function' ? b.cadenceMode() : ''; }
+  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }); }
   function fmt(c) { return EB().fmtMoney(c); }
 
   function syncButton() {
@@ -194,6 +197,8 @@
     if (d.held.dnc) held.push(d.held.dnc + ' marked do-not-contact');
     if (d.held.snoozed) held.push(d.held.snoozed + ' snoozed');
     if (held.length) h += '<p class="fub-foot">Not shown: ' + esc(held.join(' · ')) + '.</p>';
+    var rh = w.NBDUnsoldRehash;
+    if (rh && typeof rh.html === 'function') h += rh.html();   // '' unless rehashRecap is on
     var cad = w.NBDLeadCadence;
     if (cad && typeof cad.html === 'function') h += cad.html();   // '' unless leadCadence is on
     return h;
@@ -219,6 +224,7 @@
     paint();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
     if (w.NBDApptReminders && typeof w.NBDApptReminders.open === 'function') w.NBDApptReminders.open(paint);   // reads the bookings, repaints when they land
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.open === 'function') w.NBDUnsoldRehash.open(paint);   // reads its waiting drafts, repaints
     if (w.NBDLeadCadence && typeof w.NBDLeadCadence.open === 'function') w.NBDLeadCadence.open(paint);   // reads the logged touches, repaints when they land
     await loadWaiting();
     paint();
@@ -227,6 +233,7 @@
   function close() {
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
     if (w.NBDApptReminders && typeof w.NBDApptReminders.close === 'function') w.NBDApptReminders.close();
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.close === 'function') w.NBDUnsoldRehash.close();
     if (w.NBDLeadCadence && typeof w.NBDLeadCadence.close === 'function') w.NBDLeadCadence.close();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     overlay = null;

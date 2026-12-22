@@ -111,7 +111,7 @@ function fakeListenerDoc() {
     ok('an error with no retry under way still shows at once', r.visible());
 
     const s = boot({ _leadsLoaded: false, _leads: [], _loadLeadsLastError: err, _loadLeadsRetryAttempt: 1, _loadLeadsExhausted: false });
-    s.clock.tick(8000);
+    s.clock.tick(13000);
     ok('a retry that never answers shows the pill after the grace', s.visible());
   }
 

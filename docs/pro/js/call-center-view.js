@@ -86,6 +86,16 @@
   }
   function claims() { return window._userClaims || {}; }
   function isViewer() { return claims().role === 'viewer'; }
+  // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps): the pipeline
+  // health line and "Said you'd do" are the owner's. They show for a platform admin,
+  // an account with no team role, and a company's own owner (company_admin whose
+  // companyId is their uid). A teammate (another company admin, manager, rep,
+  // viewer) never calls them (no silent 403) and never sees them.
+  function ownerPanels() {
+    var c = claims(), r = c.role || '';
+    var me = (window._user && window._user.uid) || (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null;
+    return r === '' || r === 'admin' || (r === 'company_admin' && !!me && c.companyId === me);
+  }
   // A Thursday call's phone_calls copy (source 'thursday', roadmap step 17C):
   // filed, confirmed and reprocessed from the Thursday inbox on Home, so its
   // card offers only what callCenterAction takes for it (Handled, labels, tasks).
@@ -1367,7 +1377,7 @@
   var health = { data: null, error: false, denied: false, loading: false, open: false };
 
   async function loadHealth() {
-    if (health.loading || health.denied || isViewer()) return;
+    if (health.loading || health.denied || isViewer() || !ownerPanels()) return;
     health.loading = true;
     try {
       health.data = await callable('callPipelineHealth', {});
@@ -1381,7 +1391,7 @@
   }
 
   function healthPanel() {
-    if (health.denied || isViewer()) return '';
+    if (health.denied || isViewer() || !ownerPanels()) return '';
     if (health.error) return '<div class="panel pc-card cc-health cc-health-bad" role="status">⚠ Could not check the call pipeline just now. <button type="button" class="btn btn-ghost" data-cc="health-reload">Try again</button></div>';
     var d = health.data;
     if (!d) return '';
@@ -1450,7 +1460,7 @@
   // ── end auto-brief switch
 
   async function loadPromises() {
-    if (promises.loading || promises.denied || isViewer()) return;
+    if (promises.loading || promises.denied || isViewer() || !ownerPanels()) return;
     promises.loading = true;
     try {
       var r = await callable('callPromisesList', {});
@@ -1801,7 +1811,7 @@
     var tries = 0;
     (function wait() {
       if (promises.loaded && window.NBDTriageDeck && splashGone()) return what ? runEmailAction(item, what) : openPromiseDeck(item);
-      if (promises.denied || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
+      if (promises.denied || !ownerPanels() || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
       setTimeout(wait, 250);
     })();
   }
@@ -2120,7 +2130,7 @@
     var c = byId(id);
     if (!c) return;
     try {
-      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=7');
+      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=8');
     } catch (_) { /* reported below */ }
     if (!window.NBDCallBrief) { status(id, 'Could not open the call brief. Try again in a moment.'); return; }
     var lead = c.leadId ? leadsById()[c.leadId] : null;
@@ -2167,7 +2177,7 @@
       var lc = byId(id);
       if (lc && window.NBDContactLabels) {
         var ll = lc.leadId ? leadsById()[lc.leadId] : null;
-        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll) });
+        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll), callIds: [lc.id], leadId: lc.leadId ? String(lc.leadId) : '' });
       }
     }
     else if (a === 'reload') { loadPromises(); load(); }
