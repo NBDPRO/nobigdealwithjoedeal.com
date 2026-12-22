@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
     "job-classification-2026-12-20.test.js",
@@ -457,6 +458,7 @@
     "google-reviews-static-hooks.test.js",
     "imagery-sources.test.js",
     "client-dead-vendors-2026-10-04.test.js",
+    "deepgram-mip-opt-out-2026-12-22.test.js",
     "inbound-sms-route.test.js",
     "instantroofer-field-wiring.test.js",
     "instantroofer-measurement.test.js",
@@ -2093,6 +2095,7 @@
     "esign-signature-reachable.test.js",
     "esign-signer-flow.test.js",
     "esign-stamp.test.js",
+    "server-pdf-page-one-2026-12-22.test.js",
     "firestore-rules.contact-labels.test.js",
     "firestore-rules.messaging-controls.test.js",
     "firestore-rules.thursday-handled.test.js",
