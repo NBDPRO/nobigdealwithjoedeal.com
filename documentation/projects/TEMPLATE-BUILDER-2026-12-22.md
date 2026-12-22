@@ -120,12 +120,30 @@ They print with the Customer Total copy and the Single Quote.
 are copies of the files in `docs/pro/js`. Change both; `tests/estimate-pages-2026-12-22.test.js`
 fails if they differ.
 
-Two things found on the way and not changed here:
+### What a real print showed (2026-12-22)
+
+`tests/estimate-pages-real-pdf-2026-12-22.test.js` runs `renderPdf` on real Handlebars, the
+function's own Chromium and real pdf-lib, then reads the PDFs back page by page. It runs in
+the E-sign suites job, which keeps the PDFs a week (`estimate-pages-pdf`). First print:
+
+- **Page one held only the letterhead** on every NBD estimate, pages or no pages. The cover
+  (`.cover-v2`, 8.4in) was about 10pt taller than the room under the letterhead, so it moved
+  to page two whole. A cover with a photo missed by more. Now 7.9in, and a photo takes the
+  room that is left. **This is not behind the switch**, and all eight server documents share
+  that cover.
+- With own pages on, the letterhead printed again on the estimate's first page. Now once.
+- A tall phone photo filled most of a page. Photos are now capped at 3.3in (6in when they
+  print one to a row).
+- The page number sat 7pt above the rest of the footer. Now on its line.
+
+Found on the way and not changed here:
 
 - The photos picked on an estimate show in the on-screen preview and never reach the server
   PDF (`estimate.hbs` has no photo section), though the picker says they will.
-- `estimate-finalization.js` `fmtDate('2026-12-22')` reads the day as midnight UTC, so in US
-  time zones the on-screen quote and the itemized copy are dated one day early.
+- The Customer Total copy's cover says "three tiers to choose from" when it prints no tiers.
+- NBD's letterhead and "Prepared by" still print jd@, not info@ (`render-pdf.js`
+  `NBD_DOC_COMPANY`, `estimate-v2-ui.js` `preparedBy`).
+- The estimate date that printed a day early was fixed on its own in #3620.
 
 ## Switching it on
 
