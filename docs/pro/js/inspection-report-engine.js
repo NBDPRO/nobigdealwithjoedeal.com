@@ -2579,7 +2579,9 @@
         scaleNote: this._scaleNote(p),
         // aiCaption is a phantom field — Claude Vision writes aiSuggestion.caption
         // (photo-vision.js). Read the real key so AI captions reach the report.
-        description: p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || p.description || '',
+        // What the rep typed (`description`, the Photo description box) wins
+        // over the AI suggestion, as in photo-report.js.
+        description: p.caption || p.description || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
         aiAnalysis: p.aiAnalysis || null,
         // "Oct 4, 2026 · 2:14 PM · On-site" (2026-10-04) — never coordinates.
         stamp: this._photoStamp(this._stampSource(p))
@@ -2920,13 +2922,12 @@
      * place that knows the doc structure.
      */
     _buildInspectionPayload(state) {
-      const lead = this._getLead(state.leadId);
-      if (!lead) return null;
       const d = state.data || {};
+      // The address and owner as the rep corrected them on the property step.
+      const lead = this._effectiveLead(state.leadId, d);
+      if (!lead) return null;
 
-      const leadName = (lead.name && String(lead.name).trim())
-        || ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim()
-        || 'Customer';
+      const leadName = (lead.name && String(lead.name).trim()) || 'Customer';
       const reportNumber = 'INS-' + Date.now().toString().slice(-6);
 
       // Components → findings rows (only those with a recorded condition).
@@ -2956,14 +2957,15 @@
       if (d.totalSquares)  property.push({ label: 'Total Squares',  value: d.totalSquares });
       if (d.slopes)        property.push({ label: 'Slopes',         value: String(d.slopes) });
 
-      // Photo evidence — pulled from PhotoEngine if available. We map
-      // to the inspection.hbs photo shape: { url, caption, area, severity }.
+      // Photo evidence, in the inspection.hbs photo shape: { url, caption,
+      // area, severity }. The photos the rep picked on the photo step
+      // (d.photos, always set once that step has shown) and no others; with
+      // no picks recorded, every photo on the lead.
       const photos = [];
-      // Same fix as _loadPhotosForSelection above: this guard could never
-      // pass, so every generated report's photo-evidence section (and the
-      // D-2.7 before/after pairs below) shipped empty.
       const photoPool = (state.leadId && window._photoCache && window._photoCache[state.leadId]) || [];
-      photoPool.slice(0, 24).forEach((p) => {
+      const picked = Array.isArray(d.photos) ? new Set(d.photos.map((p) => p && p.url)) : null;
+      const chosen = picked ? photoPool.filter((p) => picked.has(this._reportImageUrl(p))) : photoPool;
+      chosen.forEach((p) => {
         // thumb/med/full — see urlOf above; `lg`/`md` never existed. Never
         // an original that may carry EXIF (GPS), 2026-12-17.
         const url = this._reportImageUrl(p);
@@ -2971,8 +2973,9 @@
         photos.push({
           url,
           scaleNote: this._scaleNote(p),
-          // aiSuggestion.caption is the real Claude-Vision field; aiCaption never written.
-          caption:  p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
+          // The rep's typed caption first; aiSuggestion.caption is the real
+          // Claude-Vision field, aiCaption never written.
+          caption:  p.caption || p.description || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
           area:     p.location || p.area || p.phase || '',
           severity: p.severity || '',
           // Date, time and on-site from capture (2026-10-04). Coordinates
@@ -2981,13 +2984,13 @@
         });
       });
 
-      // D-2.7: build before/after pairs from the same photo pool.
+      // D-2.7: build before/after pairs from the same picked photos.
       // Pairing rule: same `location`, one `Before` + one `After`,
       // most-recent of each wins. Empty array when nothing pairs.
       const imgUrl = (p) => this._reportImageUrl(p);
       const photoPairs = (function () {
         const byLoc = new Map();
-        photoPool.forEach((p) => {
+        chosen.forEach((p) => {
           const loc = (p.location || '').trim();
           if (!loc) return;
           const phase = String(p.phase || '').toLowerCase();
@@ -3064,7 +3067,9 @@
       const inspectionDateFmt = (function () {
         let dt;
         if (inspectionDateRaw instanceof Date) dt = inspectionDateRaw;
-        else if (typeof inspectionDateRaw === 'string') dt = new Date(inspectionDateRaw);
+        // The date box gives "2026-12-15". Parsed bare that is midnight UTC,
+        // the evening before in Ohio, so read it as local midnight.
+        else if (typeof inspectionDateRaw === 'string') dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(inspectionDateRaw) ? inspectionDateRaw + 'T00:00:00' : inspectionDateRaw);
         else dt = new Date();
         return isNaN(dt.getTime())
           ? String(inspectionDateRaw)

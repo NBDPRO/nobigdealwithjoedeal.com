@@ -245,6 +245,137 @@ test('photo report: untagged photos print beside tagged ones, and the counts mat
   ok('on-screen fallback prints all 30 too', (html.match(/class="ph-tile"/g) || []).length === 30 && /Other Photos/.test(html), (html.match(/class="ph-tile"/g) || []).length);
 });
 
+// ── Inspection reports ───────────────────────────────────────────────
+function engine(over) {
+  const w = clientWindow(Object.assign({ _leads: [Object.assign({ phone: '' }, LEAD)] }, over));
+  load(w, 'claim-wording-filter.js', 'inspection-report-engine.js');
+  return w;
+}
+const INSP = { address: '99 Corrected St, Testville, OH 45001', ownerName: 'Pat Corrected', inspectionDate: '2026-12-15', inspectorName: 'Sam Rep' };
+
+test('roof report PDF: the rep\'s picks, captions, corrections and date (reports #11)', async () => {
+  const pool = Array.from({ length: 30 }, (_, i) => photoDoc(i, { description: 'Typed note ' + i, aiSuggestion: { caption: 'Machine caption ' + i }, location: 'Slope ' + i, severity: 'poor' }));
+  const w = engine({ _photoCache: { L1: pool } });
+  const E = w.InspectionReportEngine;
+  const build = (data) => E._buildInspectionPayload({ leadId: 'L1', data: Object.assign({}, INSP, data) });
+  const url = (i) => 'https://cdn.example/' + i + '.webp';
+  const p = build({ photos: [{ url: url(3) }, { url: url(27) }] });
+  ok('2 picked, 2 print: the ones picked', JSON.stringify(p.photos.map((x) => x.url)) === JSON.stringify([url(3), url(27)]), p.photos.map((x) => x.url));
+  ok('with the caption the rep typed, and the photo\'s own area and severity', p.photos[0].caption === 'Typed note 3' && p.photos[0].area === 'Slope 3' && p.photos[0].severity === 'poor', p.photos[0]);
+  ok('the cover photo is a picked one', p.coverPhoto === url(3), p.coverPhoto);
+  ok('picking none prints none', build({ photos: [] }).photos.length === 0);
+  ok('all 30 picked, all 30 print', build({ photos: pool.map((_, i) => ({ url: url(i) })) }).photos.length === 30);
+  ok('the corrected address and owner print', p.address === INSP.address && p.preparedFor.address === INSP.address && p.leadName === 'Pat Corrected' && p.preparedFor.name === 'Pat Corrected', [p.address, p.preparedFor]);
+  const tz = process.env.TZ; process.env.TZ = 'America/New_York';
+  try { ok('2026-12-15 prints as December 15 in Ohio', build({}).projectMeta[0].value === 'December 15, 2026', build({}).projectMeta[0].value); }
+  finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+  const pairs = build({ photos: [{ url: url(0) }] });
+  ok('nothing the rep left out comes back as a Before / After pair', pairs.photoPairs.length === 0);
+  // The photo step stores the same caption for the saved copy.
+  const items = pool.slice(0, 1);
+  w._photoCache.L1 = items;
+  const st = { leadId: 'L1', data: {} };
+  E._loadPhotosForSelection({ querySelector: () => ({ innerHTML: '', querySelectorAll: () => [] }) }, st);
+  ok('saved copy: typed caption beats the AI one too', st.data.photos[0].description === 'Typed note 0', st.data.photos[0]);
+});
+
+test('storm report: found damage is never followed by "no damage observed" (reports #14)', async () => {
+  const E = engine().InspectionReportEngine;
+  const storm = (d) => E.generateReport('L1', 'storm-damage', Object.assign({ stormType: 'Hail', recommendations: { damageObserved: false } }, d));
+  const NONE = /No damage consistent with hail/, SEEN = /Damage consistent with hail was observed/;
+  for (const part of ['roof', 'siding', 'gutter', 'window', 'screen']) {
+    const html = storm({ [part + 'Damage']: { found: true, severity: 'Moderate' } });
+    ok(part + ' damage found: observed', SEEN.test(html) && !NONE.test(html));
+  }
+  ok('hits counted in the test square: observed', SEEN.test(storm({ testSquare: { location: 'North slope', hits: '8' } })));
+  ok('nothing found: still says none was observed', NONE.test(storm({ roofDamage: { found: false }, testSquare: { location: 'North slope', hits: '0' } })));
+});
+
+test('saved reports: empty sections do not print a page (reports #15)', async () => {
+  const E = engine().InspectionReportEngine;
+  const heads = (html) => [...html.matchAll(/<h1>([^<]+)<\/h1>/g)].map((m) => m[1]);
+  const blank = { waterStains: '', activeLeaks: '', atticObservations: ' ' };
+  const s0 = heads(E.generateReport('L1', 'storm-damage', { interiorDamage: blank, collateralDamage: { acUnits: '', vents: '' } }));
+  ok('storm, nothing typed: no Interior or Collateral page', !s0.some((h) => /Interior|Collateral/.test(h)), s0);
+  const s1 = heads(E.generateReport('L1', 'storm-damage', { interiorDamage: { waterStains: 'Hall ceiling' }, collateralDamage: { vents: 'Dented' } }));
+  ok('storm, filled in: both print', s1.some((h) => /Interior/.test(h)) && s1.some((h) => /Collateral/.test(h)), s1);
+  const c0 = heads(E.generateReport('L1', 'completion', { materials: { manufacturer: '', productLine: '', color: '' }, warrantyInfo: { materialWarranty: '', laborWarranty: '' } }));
+  ok('completion, nothing typed: no Materials or Warranty page', !c0.some((h) => /Materials|Warranty/.test(h)), c0);
+  const c1 = heads(E.generateReport('L1', 'completion', { materials: { color: 'Slate' }, warrantyInfo: { laborWarranty: 'On file' } }));
+  ok('completion, filled in: both print', c1.some((h) => /Materials/.test(h)) && c1.some((h) => /Warranty/.test(h)), c1);
+});
+
+test('saved reports: nothing is cut off, and the download has every page (reports #12, #13)', async () => {
+  if (!await haveServerKit()) return;
+  const E = engine().InspectionReportEngine;
+  // 600 x 400 picture, so each photo takes real height.
+  const pic = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#888"/></svg>').toString('base64');
+  const photos = Array.from({ length: 30 }, (_, i) => ({ url: pic, description: 'Photo note ' + i }));
+  for (const t of ['full-inspection', 'storm-damage', 'supplement']) {
+    const html = E.generateReport('L1', t, Object.assign({}, INSP, { photos }));
+    const r = await withPage(html, async (page) => {
+      const cut = await page.evaluate(() => [...document.querySelectorAll('.page')].filter((p) => {
+        const box = p.getBoundingClientRect(); return getComputedStyle(p).overflow !== 'visible' && p.scrollHeight > box.height + 2;
+      }).length);
+      const sections = await page.evaluate(() => document.querySelectorAll('.page').length);
+      return { cut, sections, pages: await pdfPages(page) };
+    });
+    ok(t + ': no section hides content, and 30 photos take the pages they need', r.cut === 0 && r.pages >= r.sections + 4, r);
+  }
+  // The real viewer and html2pdf.
+  const html = E.generateReport('L1', 'storm-damage', Object.assign({}, INSP, { stormType: 'Hail', roofDamage: { found: true }, photos: photos.slice(0, 8) }));
+  const pdf = await withPage('<html><head></head><body></body></html>', async (page) => {
+    for (const f of ['docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js', 'docs/assets/vendor/html2pdf/0.14.0/html2pdf.nbd.min.js', 'docs/pro/js/nbd-doc-viewer.js', 'docs/pro/js/nbd-doc-viewer-export.js']) await page.addScriptTag({ content: read(f) });
+    return page.evaluate(async (doc) => {
+      const made = []; const create = URL.createObjectURL;
+      URL.createObjectURL = (b) => { if (/pdf/.test(b.type)) made.push(b); return create.call(URL, b); };
+      HTMLAnchorElement.prototype.click = HTMLAnchorElement.prototype.dispatchEvent = () => true;
+      window.NBDDocViewer.open({ html: doc, title: 'T', filename: 'x.pdf' });
+      await new Promise((r) => setTimeout(r, 300));
+      [...document.querySelectorAll('.nbdv-action-btn')].find((b) => /Download PDF/.test(b.textContent)).click();
+      for (let i = 0; i < 100 && !made.length; i++) await new Promise((r) => setTimeout(r, 200));
+      return made.length ? new TextDecoder('latin1').decode(await made[0].arrayBuffer()) : '';
+    }, html);
+  });
+  const n = (pdf.match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+  // cover, storm event, exterior summary, photos on 2, findings
+  ok('Download PDF of a storm report with 8 photos: 6 pages, not the first 2', n === 6, n);
+});
+
+test('saved reports download as PDFs (reports #20)', async () => {
+  const w = engine({ _db: {} });
+  // _openReport pulls Firestore in with import(); hand it a stand-in.
+  const E = w.InspectionReportEngine;
+  const src = String(E._openReport).replace(/await import\([\s\S]*?\)/, 'window.__fs');
+  w.__fs = { doc: () => ({}), getDoc: async () => ({ exists: () => true, data: () => ({ html: '<p>x</p>', title: 'Storm report' }) }) };
+  w.__reports = 'reports'; w.__src = 'async function ' + src.replace(/^async\s+/, '').replace(/REPORTS_COLLECTION/g, 'window.__reports').replace(/\bshowToast\b/g, 'window.showToast');
+  await vm.runInContext('(' + w.__src + ')', w).call(E, 'R1');
+  ok('a re-opened report', w.opened[0] && w.opened[0].filename === 'Storm report.pdf', w.opened[0]);
+  const r = clientWindow({ _leads: [LEAD], docs: { photos: [photoDoc(1)] }, _photoCache: { L1: [photoDoc(1)] }, InspectionReportEngine: { saveReport: async () => 'R1' }, nbdConfirm: async () => false });
+  load(r, 'roof-health-photos.js');
+  const api = Object.values(r).find((v) => v && typeof v.buildFromJobPhotos === 'function');
+  await api.buildFromJobPhotos('L1', { photos: [photoDoc(1)] });
+  ok('the Roof Health Report', r.opened[0] && r.opened[0].filename === 'roof-health-report.pdf', r.opened[0] ? r.opened[0].filename : r.toasts);
+});
+
+test('viewer Print opens a second window only when the first did not print (reports #21)', async () => {
+  if (!await haveServerKit()) return;
+  for (const works of [true, false]) {
+    const opened = await withPage('<html><head></head><body></body></html>', async (page) => {
+      await page.addScriptTag({ content: read('docs/pro/js/nbd-doc-viewer.js') });
+      return page.evaluate(async (canPrint) => {
+        let n = 0; window.open = () => { n++; return null; };
+        window.NBDDocViewer.open({ html: '<html><body>' + (canPrint ? '' : '<script>window.print = function () {};<\/script>') + 'Paper</body></html>', title: 'T', filename: 'x.pdf' });
+        await new Promise((r) => setTimeout(r, 400));
+        [...document.querySelectorAll('.nbdv-action-btn')].find((b) => /Print/.test(b.textContent)).click();
+        await new Promise((r) => setTimeout(r, 1300));
+        return n;
+      }, works);
+    });
+    ok(works ? 'it printed: no second window' : 'it could not print: the second window still opens', opened === (works ? 0 : 1), opened);
+  }
+});
+
 // ── run ──────────────────────────────────────────────────────────────
 (async () => {
   for (const [name, fn] of tests) {
