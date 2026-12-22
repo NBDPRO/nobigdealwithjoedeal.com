@@ -973,8 +973,6 @@
 
   function renderView(view) {
     const firstName = (view.homeowner && view.homeowner.firstName) || '';
-    const lastName  = (view.homeowner && view.homeowner.lastName)  || '';
-    const fullName = (firstName + ' ' + lastName).trim();
     const address = (view.homeowner && view.homeowner.address) || '';
     repName = (view.rep && view.rep.displayName) || 'Your Rep';
     // NBD-gate for the few customer-visible fallback labels that hardcode the
@@ -1120,7 +1118,7 @@
     // Hero
     document.getElementById('heroWrap').style.display = '';
     document.getElementById('heroCompany').textContent = companyName;
-    document.getElementById('heroTitle').textContent = fullName
+    document.getElementById('heroTitle').textContent = firstName
       ? 'Hey ' + firstName + ', here\'s your project'
       : 'Your project';
     document.getElementById('heroSub').textContent = address
