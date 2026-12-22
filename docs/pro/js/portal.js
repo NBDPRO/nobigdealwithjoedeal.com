@@ -2961,7 +2961,7 @@
           sendBtn.textContent = 'Send callback request';
           return;
         }
-        setStatus('✓ Got it! ' + esc(repName) + ' will reach out.', 'success');
+        setStatus('✓ Got it! ' + repName + ' will reach out.', 'success');
         // Lock the form so they don't double-send.
         Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
           b.disabled = true; b.style.cursor = 'default'; b.style.opacity = '0.6';
@@ -3024,7 +3024,7 @@
           sendBtn.textContent = '🛟 Start a warranty claim';
           return;
         }
-        setStatus('✓ Got it! ' + esc(repName) + ' will follow up.', 'success');
+        setStatus('✓ Got it! ' + repName + ' will follow up.', 'success');
         issueEl.disabled = true;
         sendBtn.style.display = 'none';
       } catch (err) {
