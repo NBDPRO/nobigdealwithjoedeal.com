@@ -385,6 +385,22 @@ async function openPlacement(W, o) {
     ok('a tap in the corner puts the whole box on the page', f && f.page === 1 && f.x + f.w <= 612.01 && f.y >= -0.01, JSON.stringify(f));
   }
 
+  T.section('PLACING BOXES: LEAVING BEFORE SAVING');
+  {
+    const W = await withTemplate([], Array(6).fill([612, 792]), { fields: [box('s', 'signature', { page: 4, h: 40 })] });
+    const P = await openPlacement(W);
+    const leave = () => { const e = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; (P.win.listeners.beforeunload || []).forEach((f) => f(e)); return e.defaultPrevented; };
+    ok('leaving with nothing changed is not stopped', leave() === false);
+    await P.drag(P.pages()[1].querySelector('.su-page-hit'), [100, 100], [100, 100]);
+    ok('leaving with boxes not saved asks first', leave() === true);
+    P.fail = { savePdfTemplate: 'No connection' };
+    await P.click(P.$('suSave')); await tick(20);
+    ok('…still, when the save failed', leave() === true && P.status() === 'No connection', P.status());
+    P.fail = {};
+    await P.click(P.$('suSave')); await tick(20);
+    ok('…and not once it is saved', leave() === false && W.db._get('pdfTemplates/tpl_test1').fields.length === 2, P.status());
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

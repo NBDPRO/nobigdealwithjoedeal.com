@@ -477,13 +477,22 @@ function wireFields() {
 // outside this module can mutate the field list through it.
 window.__peekFields = () => wireFields();
 
+// A template's layout as last loaded or saved ('' until it is loaded): leaving
+// with boxes placed since then asks first.
+let savedLayout = '';
+window.addEventListener('beforeunload', (e) => {
+  if (savedLayout && JSON.stringify(wireFields()) !== savedLayout) e.preventDefault();
+});
+
 async function save() {
   if (templateId) {
     try {
+      const sent = wireFields();
       await httpsCallable(fns, 'savePdfTemplate')({
-        templateId, fields: wireFields(),
+        templateId, fields: sent,
         cancelFormsIncluded: Boolean(el.cancelForms && el.cancelForms.checked),
       });
+      savedLayout = JSON.stringify(sent);
       status(`Template saved — ${fields.length} field${fields.length === 1 ? '' : 's'}.`);
       return true;
     } catch (e) {
@@ -585,6 +594,7 @@ async function openTemplate() {
     if (fillTools) fillTools.hidden = false;
     if (el.generatedHint) el.generatedHint.hidden = true;
     await openBytes(bytes, d.title ? d.title + ' (template)' : 'Template');
+    savedLayout = JSON.stringify(wireFields());
     // As for an uploaded contract below: a new template that carries its own
     // two cancellation forms must not get a second set when a copy is signed.
     if (el.cancelForms && !fields.length && !el.cancelForms.checked) el.cancelForms.checked = await pdfHasCancelForms();
