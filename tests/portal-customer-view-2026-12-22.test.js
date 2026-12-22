@@ -10,6 +10,7 @@
  *   2. The crew company on the Today card
  *   3. Refunds come off what the customer has paid
  *   4. Every unpaid invoice is shown
+ *   5. Photos a teammate took
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -396,6 +397,28 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('one invoice: one card, as before', one.balance.amountCents === 100000 && one.otherBalances.length === 0 && balanceCards(one).length === 1);
     world();
     ok('no invoice: none', balanceCards(await view()).length === 0);
+  }
+
+  console.log('\n5. Photos a teammate took');
+  const photo = (over) => Object.assign({ leadId: 'lead-1', userId: REP, companyId: CO, sharedWithHomeowner: true, url: 'https://files.example.invalid/p', phase: 'After', notes: 'internal words', createdAt: ago(3) }, over || {});
+  {
+    world({
+      'photos/mine': photo(),
+      'photos/mate': photo({ userId: OWNER, createdAt: ago(1) }),
+      'photos/mateOld': photo({ userId: OWNER, companyId: undefined, createdAt: ago(5) }),
+      'photos/private': photo({ userId: OWNER, sharedWithHomeowner: false }),
+      'photos/stranger': photo({ userId: 'uStranger', companyId: 'coB' }),
+      'photos/stranger2': photo({ userId: 'uStranger', companyId: undefined }),
+      'photos/theirs': photo({ userId: OWNER, source: 'homeowner', path: 'homeowner-uploads/' + OWNER + '/lead-1/1.jpg', url: 'https://files.example.invalid/dead', createdAt: ago(20) }),
+      'photos/planted': photo({ source: 'homeowner', path: 'homeowner-uploads/uStranger/lead-1/1.jpg', createdAt: ago(21) }),
+      'users/uStranger': { companyId: 'coB' },
+    });
+    const v = await view();
+    ok('every teammate\'s shared photo shows, newest first; private and other companies\' do not', v.photos.map((p) => p.id).join() === 'mate,mine,mateOld,theirs,planted', v.photos.map((p) => p.id).join());
+    ok('no note leaves with it', !JSON.stringify(v.photos).includes('internal words'));
+    const url = (id) => v.photos.find((p) => p.id === id).url;
+    ok('the customer\'s own upload keeps working after the lead changed hands', /homeowner-uploads\/uOwner\/lead-1\/1\.jpg$/.test(url('theirs')), url('theirs'));
+    ok('nothing outside that folder is signed', url('planted') === 'https://files.example.invalid/p' && W.signed.length === 1, JSON.stringify(W.signed));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

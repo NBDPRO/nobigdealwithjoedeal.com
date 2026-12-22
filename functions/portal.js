@@ -602,6 +602,35 @@ async function _refreshHomeownerPhotoUrls(docs, nowMs, ownerUid, leadId) {
   return fresh;
 }
 
+// The portal's reads take no orderBy (a composite index, and a row missing the
+// field would vanish), so they come back in document-id order. Read wide, then
+// keep the newest in memory: a small limit dropped new items at random.
+const PORTAL_READ_LIMIT = 500;
+const PORTAL_PHOTO_CAP = 50;
+const _createdMs = (d) => {
+  const t = d.createdAt || d.uploadedAt;
+  return t && typeof t.toMillis === 'function' ? t.toMillis() : 0;
+};
+
+// The shared photos of this lead that belong to its company, newest first.
+// A photo's userId is always its uploader and companyId is frozen at create
+// (firestore.rules), so: the record says this company; or it is the link
+// owner's; or it carries no companyId and its uploader is on this team.
+async function _companyPhotos(db, docs, tok, lead, tenant) {
+  const onTeam = new Map();
+  const keep = [];
+  for (const d of docs) {
+    const p = d.data();
+    let ok = p.userId === tok.ownerUid || recordInPortalTenant(p, ['userId'], tenant);
+    if (!ok && !p.companyId && p.userId) {
+      if (!onTeam.has(p.userId)) onTeam.set(p.userId, await PO.pathUidInTenant(db, p.userId, lead));
+      ok = onTeam.get(p.userId);
+    }
+    if (ok) keep.push(d);
+  }
+  return keep.sort((a, b) => _createdMs(b.data()) - _createdMs(a.data())).slice(0, PORTAL_PHOTO_CAP);
+}
+
 // 2026-10-08 (review R3 item 3): the homeowner action endpoints below used to
 // check only expiry. Both readers apply the ONE full link check
 // (portal-authz.js portalTokenRefusal + portalLinkRefusal): expiry,
@@ -719,8 +748,8 @@ exports.getHomeownerPortalView = onRequest(
     // (homeowner doesn't need to see internal damage workups or
     // photos uploaded for a different lead by mistake).
     //
-    // limit(50) caps the gallery — generous for a real project,
-    // tight enough that a misclick can't dump 500 photos to the
+    // The gallery is capped at PORTAL_PHOTO_CAP — generous for a real
+    // project, tight enough that a misclick can't dump 500 photos to the
     // homeowner page in one fetch.
     const [leadSnap, repSnap, estSnap, photoSnap, docSnap, envSnap, invSnap] = await Promise.all([
       db.doc(`leads/${tok.leadId}`).get(),
@@ -729,11 +758,12 @@ exports.getHomeownerPortalView = onRequest(
         .where('leadId', '==', tok.leadId)
         .limit(10)
         .get(),
+      // Whoever on the team took it (2026-12-22): _companyPhotos keeps this
+      // company's, by the record, once the lead is in hand.
       db.collection('photos')
         .where('leadId', '==', tok.leadId)
-        .where('userId', '==', tok.ownerUid)
         .where('sharedWithHomeowner', '==', true)
-        .limit(50)
+        .limit(PORTAL_READ_LIMIT)
         .get(),
       // Unfiltered + unordered, same as the rep-side reader
       // (docs/pro/js/customer-documents.js) — no composite index required,
@@ -1002,7 +1032,14 @@ exports.getHomeownerPortalView = onRequest(
     // Refresh any homeowner-upload URL that is dead or nearly dead before
     // it reaches the gallery. Rep-uploaded photos carry permanent variant
     // URLs in `urls` and are untouched.
-    const _freshUrls = await _refreshHomeownerPhotoUrls(photoSnap.docs, Date.now(), tok.ownerUid, tok.leadId);
+    // A homeowner upload sits under the rep who held the lead that day; only
+    // the server writes those rows, so each row's own userId names its folder.
+    const photoDocs = await _companyPhotos(db, photoSnap.docs, tok, lead, tenant);
+    const _freshUrls = new Map();
+    for (const uid of new Set(photoDocs.map((d) => d.data()).filter((p) => p.source === 'homeowner').map((p) => p.userId))) {
+      const fresh = await _refreshHomeownerPhotoUrls(photoDocs, Date.now(), uid, tok.leadId);
+      fresh.forEach((url, id) => _freshUrls.set(id, url));
+    }
 
     // Documents shelf (2026-09-16). One visibility rule on
     // leads/{id}/documents since 2026-12-22 (portal-doc-policy.js): the rep
@@ -1336,7 +1373,7 @@ exports.getHomeownerPortalView = onRequest(
       // notes, damageType, severity, location, tags — homeowner
       // only sees the picture, the phase, and an optional
       // homeowner-facing caption.
-      photos: photoSnap.docs.map(d => {
+      photos: photoDocs.map(d => {
         const p = d.data();
         return {
           id: d.id,
@@ -1351,8 +1388,8 @@ exports.getHomeownerPortalView = onRequest(
           // internal-field-redaction posture as the rest of this view —
           // this is the one internal field that actually needs to travel.
           source: p.source === 'homeowner' ? 'homeowner' : 'rep',
-          // Upload time (ms) so the Today card can show the NEWEST shared photo
-          // (the query has no order). Not identifying; null when unknown.
+          // Upload time (ms) so the Today card can show the NEWEST shared photo.
+          // Not identifying; null when unknown.
           atMs: (p.createdAt && typeof p.createdAt.toMillis === 'function') ? p.createdAt.toMillis()
             : (p.uploadedAt && typeof p.uploadedAt.toMillis === 'function') ? p.uploadedAt.toMillis() : null,
         };
@@ -1361,7 +1398,7 @@ exports.getHomeownerPortalView = onRequest(
       // renders a draggable slider per pair; PDFs render side-by-side.
       // Pairing rule: same `location`, one phase='Before' + one
       // phase='After', most-recent of each wins. Empty when no pairs.
-      photoPairs: _pairBeforeAfter(photoSnap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      photoPairs: _pairBeforeAfter(photoDocs.map(d => ({ id: d.id, ...d.data() }))),
       // Contract/estimate/invoice/warranty/etc + any rep-shared upload +
       // signed ancillary (esign) paperwork — see the build above.
       documents: _portalDocuments,
