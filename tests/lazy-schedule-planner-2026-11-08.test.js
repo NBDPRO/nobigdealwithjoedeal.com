@@ -170,7 +170,7 @@ console.log('\nLAZY PLAN JOBS: registration on the real script-loader.js');
   {
     const a = arrive({ hash: '#/schedule', leads: [lead] });
     ok('arriving on #/schedule after load: it starts its render wait at once (readyState is not "loading")', a.timers.length === 1);
-    ok('…and lazy-loads the Calendar panel, as before', a.loads.indexOf('/pro/js/schedule-calendar-panel.js?v=4') >= 0, a.loads);
+    ok('…and lazy-loads the Calendar panel, as before', a.loads.indexOf('/pro/js/schedule-calendar-panel.js?v=5') >= 0, a.loads);
     a.flush(1);
     ok('…then paints Plan Jobs into the stamped template (panel shown, the job listed)', a.els.schedPlanPanel.hidden === false && /Needs a date/.test(a.els.schedPlanBody.innerHTML) && /data-id="L1"/.test(a.els.schedPlanBody.innerHTML), a.els.schedPlanBody.innerHTML.slice(0, 120));
     ok('the global is exposed for the guarded callers (production.js, layouts/crew.js)', !!a.win.NBDSchedulePlannerUI && typeof a.win.NBDSchedulePlannerUI.render === 'function');

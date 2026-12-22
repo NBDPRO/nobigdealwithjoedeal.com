@@ -488,6 +488,7 @@
     "library-uploaded-docs-2026-12-18.test.js",
     "pdf-templates-2026-12-18.test.js",
     "pdf-templates-page-2026-12-18.test.js",
+    "dashboard-p2-sweep-2026-12-21.test.js",
     "pdf-template-fill-boxes-2026-12-21.test.js",
     "monthly-overhead-logic.test.js",
     "team-roles-2026-11-06.test.js",

@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=66',
+      'js/document-generator.js?v=67',
       'js/document-generator-templates.js?v=40',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=48',
+      'js/doc-preflight.js?v=49',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
