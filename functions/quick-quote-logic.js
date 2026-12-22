@@ -229,6 +229,24 @@
     };
   }
 
+  /**
+   * Did someone type their own payment terms? The default wording carries the
+   * quote's own amounts, so text that is the default apart from its dollar
+   * figures is still the default: it is rebuilt for the current total, never
+   * kept from an earlier price.
+   */
+  function termsEdited(text) {
+    var shape = function (s) { return _note(s).replace(/\$[\d,]+\.\d{2}/g, '$'); };
+    var t = shape(text);
+    if (!t) return false;
+    return ![
+      { totalCents: 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1, hasOption: true },
+      { kyInsurance: true }
+    ].some(function (o) { return shape(defaultTerms(o).text) === t; });
+  }
+
   // ── Card fee on the payment link ────────────────────────────────────────
   /** 3% of the amount, to the cent. A Kentucky insurance job carries none. */
   function cardFeeCents(amountCents, kyInsurance) {
@@ -530,7 +548,7 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
-      termsText: qq.termsText,
+      termsText: termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
       number: qq.number
     };
@@ -554,6 +572,7 @@
     defaultDates: defaultDates,
     longDate: longDate,
     defaultTerms: defaultTerms,
+    termsEdited: termsEdited,
     cardFeeCents: cardFeeCents,
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
