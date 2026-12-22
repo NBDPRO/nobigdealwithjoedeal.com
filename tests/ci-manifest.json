@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
     "job-classification-2026-12-20.test.js",
