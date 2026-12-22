@@ -79,6 +79,15 @@
     cutUpRoof: false
   };
 
+  // deckReplacePct is a share of the deck, 0 to 1 (0.15 = 15%), everywhere but
+  // the box a rep types in. Over 1 it can only be a percent: a template once
+  // shipped, and saved copies still say, 30 for 30% (2026-12-22).
+  function deckShare(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(1, n > 1 ? n / 100 : n);
+  }
+
   // ═════════════════════════════════════════════════════════
   // Storage — customs only. Version bumps keep custom entries
   // (they're user data; there's nothing to re-seed).
@@ -1318,6 +1327,7 @@
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);
     }
+    measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
 
     // ONE warning, naming the action. A tenant with no cost book still gets a
     // complete scope of work — name, qty, unit, description — with no price on
@@ -2011,6 +2021,7 @@
     if (opts.measurements && typeof opts.measurements === 'object') {
       measurements = Object.assign(measurements || {}, opts.measurements);
     }
+    if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
 
     // Stickiness: entries were built for these templates — stamp usage
     // whether the V2 UI consumes them or the caller gets the raw result.
@@ -2066,6 +2077,7 @@
     adoptLegacyCosts,
     jtCostKey,
     itemSlot,
+    deckShare,
     isUnpriced,
     perSqPriced,
     dayRateFloor,
