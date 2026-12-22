@@ -2057,6 +2057,43 @@ window.NBDDocGen = {
     return this._escHtml(s).replace(/\n/g, '<br/>');
   },
 
+  // CRM-046 follow-up (Lincoln's second look, 2026-12-14): the proposal's
+  // valid-through date as "January 13, 2027" (the label estimate-v2-ui.js
+  // _v2ValidThrough prints). The estimate's saved validThrough ('YYYY-MM-DD',
+  // bridged by doc-preflight.js) wins, so the proposal and the estimate cannot
+  // disagree; without one, 30 days from the estimate's own created day
+  // (issuedYmd, YYYY-MM-DD from doc-preflight.js, the day the homeowner
+  // estimate page counts from too, Lincoln's third look); only without that,
+  // 30 days from the proposal date, read as YYYY-MM-DD or long form
+  // ("December 14, 2026", what pre-flight and the default fill).
+  // Lives here so the Documents path needs no estimate UI. null = no real date.
+  _validThroughLabel(savedYmd, dateStr, issuedYmd) {
+    const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+      'august', 'september', 'october', 'november', 'december'];
+    const utc = (y, m, d) => {
+      const t = Date.UTC(y, m - 1, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d) ? t : null;
+    };
+    const parse = (v) => {
+      const s = String(v == null ? '' : v).trim();
+      let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (m) return utc(+m[1], +m[2], +m[3]);
+      m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
+      if (!m) return null;
+      const w = m[1].toLowerCase();
+      const mi = MONTHS.findIndex((n) => n.indexOf(w) === 0);
+      return mi < 0 ? null : utc(+m[3], mi + 1, +m[2]);
+    };
+    let t = /^\d{4}-\d{2}-\d{2}$/.test(String(savedYmd || '')) ? parse(savedYmd) : null;
+    if (t == null) {
+      let from = /^\d{4}-\d{2}-\d{2}$/.test(String(issuedYmd || '')) ? parse(issuedYmd) : null;
+      if (from == null) from = parse(dateStr);
+      if (from != null) t = from + 30 * 86400000;
+    }
+    return t == null ? null : new Date(t).toLocaleDateString('en-US',
+      { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  },
+
   // A typed money figure as people read it (Grok QA 2026-12-20: the proposal
   // printed a raw "12000"). Plain numbers, with or without $ and commas, become
   // "$12,000.00"; anything else ("TBD", blank) passes through untouched.
@@ -3194,6 +3231,17 @@ window.NBDDocGen = {
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
+    // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
+    // date (_validThroughLabel: the estimate's saved validThrough, else 30
+    // days from the estimate's created day, else from this proposal's date).
+    // Render-time only: the stored clause
+    // and the default stay as they are, a clause the company reworded prints
+    // as written, and with no usable date it prints as before.
+    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date, merged.estimateIssuedYmd);
+    const liabilityClause = _vtLabel
+      ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
+        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vtLabel + '.')
+      : cp.limitationOfLiability;
 
     // Standard terms — all rep-editable via Settings → Company Profile.
     const termsHTML = `
@@ -3207,7 +3255,7 @@ window.NBDDocGen = {
         <br/><br/>
         <strong>Warranty Disclaimer:</strong> ${this._escClause(cp.materialsWarrantyDisclaimer)}
         <br/><br/>
-        <strong>Limitation of Liability:</strong> ${this._escClause(cp.limitationOfLiability)}
+        <strong>Limitation of Liability:</strong> ${this._escClause(liabilityClause)}
         ${stat.lien ? `<br/><br/><strong>Mechanic's Liens:</strong> ${this._escHtml(stat.lien)}` : ''}
       </div>
     `;
