@@ -313,6 +313,11 @@ SHIPPED_CEILING.localBytes += 653;
 // +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
 // Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
 SHIPPED_CEILING.localBytes += 1447;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise it and add #3601"): #3605 keeps a lead with a signed
+// document in the Deleted bin (the signed-document check in boot-loaded dashboard-bootstrap.module.js and its toast
+// in crm-portal-bridge.js). Measured with the pinned esbuild: main b869d0b56 2,680,640 B, #3605 2,680,831 B (+191 B,
+// 114 B over). The rest leaves room for the next sweep merges. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 // +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
 // templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
