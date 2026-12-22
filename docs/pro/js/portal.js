@@ -1841,7 +1841,7 @@
       '<div class="card" id="pm-card">' +
         '<div class="card-label">💬 Message Your Rep</div>' +
         '<div class="card-title">Quick questions, anytime</div>' +
-        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see this in their CRM.</p>' +
+        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see your message.</p>' +
         '<div id="pm-thread" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:12px;">' +
           '<div id="pm-empty" style="color:var(--muted);font-size:13px;text-align:center;padding:18px 8px;line-height:1.5;">' +
             '<div style="font-size:28px;margin-bottom:6px;">💬</div>' +
