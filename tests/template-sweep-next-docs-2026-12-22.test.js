@@ -106,6 +106,31 @@ section('2. The manufacturer warranty names the shingle being installed, not the
   ok('NBD: the same with catalog lines (LAB TO1, then the shingle)', /^GAF System Plus/.test(line(NBDTR, li(['LAB TO1', 'Tear-Off Comp Shingle'], ['RFG 240-GAF-HDZ', 'GAF Timberline HDZ']))));
 }
 
+section('3. Classic Builder PDF: the lines add up to the total');
+{
+  // Fill the Classic form, build the review, export; read the printed table.
+  const run = async (o) => {
+    const p = page(o.tenant || 'nbd', ['estimate-config.js', 'deposit-rule.js', 'company-profile.js', 'estimates.js']);
+    const set = { estReviewBody: '', estMode: o.mode || 'cash', estCounty: o.county || '', estRidge: 40, estEave: 150, estHip: 0, estPipes: 2, estAddr: ADDR, estOwner: 'Margaret Testworth' };
+    Object.keys(set).forEach((k) => p.set(k, set[k]));
+    p.sb.R = new Proxy({}, { get: () => 0.1 }); // the internal cost rates, not printed
+    vm.runInContext('estData = {}; selectedTier = "better"; estCurrentStep = 0; updateEstCalc = function () { estData.sq = ' + o.sq + '; estData.pl = "6/12"; }; collectAddOns = function () { return { totalCents: 18550, permitCents: 18550 }; };', p.sb);
+    vm.runInContext('buildReview()', p.sb);
+    const total = vm.runInContext('estData.grandTotal', p.sb), saved = vm.runInContext('estData.rows.length', p.sb);
+    await vm.runInContext('exportEstimate()', p.sb);
+    const html = p.opened[0].html;
+    const rows = [...html.matchAll(/<tr><td class="code">([\s\S]*?)<\/tr>/g)].map((m) => ({ label: text('<b>' + m[1]), amount: cents(/total-cell">\$([\d,.]+)</.exec(m[1])[1]) }));
+    return { rows, sum: rows.reduce((s, r) => s + r.amount, 0), printed: cents(/ESTIMATE TOTAL<\/strong><\/td><td><strong>\$([\d,.]+)/.exec(html)[1]), total: cents(total), kept: vm.runInContext('estData.rows.length', p.sb) === saved };
+  };
+  const cash = await run({ sq: 23.4, county: 'Hamilton' });
+  ok('cash job: lines + sales tax + rounding = the total', cash.sum === cash.printed && cash.printed === cash.total && cash.rows.some((r) => /^TAX Sales tax — Hamilton County \(\d\.\d\d%\)/.test(r.label)) && cash.rows.some((r) => /^Rounding/.test(r.label)), cash);
+  const ins = await run({ sq: 23.4, mode: 'insurance' });
+  ok('insurance job: no tax row, and it still adds up', ins.sum === ins.printed && !ins.rows.some((r) => /Sales tax/.test(r.label)), ins);
+  const small = await run({ sq: 1.5, county: 'Hamilton' });
+  ok('a job lifted to the job minimum says so', small.sum === small.printed && small.rows.some((r) => /^Minimum job charge adjustment/.test(r.label)), small);
+  ok('the rows saved with the estimate are not touched', cash.kept && ins.kept && small.kept);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
