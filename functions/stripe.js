@@ -1619,7 +1619,6 @@ exports.createStripePaymentLink = onRequest(
         }];
       } else if (amountPaidCents > 0 || creditCents > 0) {
         const _after = [];
-        if (creditCents - roundDownCents > 0) _after.push(`$${((creditCents - roundDownCents) / 100).toFixed(2)} deposit credited`);
         if (creditCents - roundDownCents - discountCents > 0) _after.push(`$${((creditCents - roundDownCents - discountCents) / 100).toFixed(2)} deposit credited`);
         if (discountCents > 0) _after.push(`$${(discountCents / 100).toFixed(2)} discount`);
         if (roundDownCents > 0) _after.push(`$${(roundDownCents / 100).toFixed(2)} rounding`);
@@ -2194,6 +2193,9 @@ exports.invoiceWebhook = onRequest(
             const priorPaid = Number(inv.amountPaid) || 0;
             const newPaid = Math.round((priorPaid + received) * 100) / 100;
             const newBalanceDue = Math.max(0, Math.round((total - newPaid) * 100) / 100);
+            // More money than the invoice asks for (paid twice): credited as
+            // it arrived, and the owner is told below.
+            const overpaid = total > 0 ? Math.max(0, Math.round((newPaid - total) * 100) / 100) : 0;
             const fullyPaid = newBalanceDue === 0;
             // Append-only cash ledger (read-modify-write inside the txn so a
             // retry that already applied this paymentIntent never double-pushes).
@@ -2232,11 +2234,19 @@ exports.invoiceWebhook = onRequest(
               amountPaid: newPaid,
               updatedAt: FieldValue.serverTimestamp(),
             });
-            return { credited: true, fullyPaid, received, newPaid, newBalanceDue, leadId: inv.leadId };
+            return { credited: true, fullyPaid, received, newPaid, newBalanceDue, overpaid, createdBy: inv.createdBy || null, leadId: inv.leadId };
           });
 
           if (creditResult.skipped === 'not_found') {
             logger.warn('invoiceWebhook: invoice not found', { invoiceId });
+            const amt = (Math.round(Number(paymentIntent.amount_received) || 0) / 100).toFixed(2);
+            await alertInvoicePaymentEvent(db, {
+              uid: null, ownerUid: NBD_OWNER_UID, critical: true, invoiceId, source: 'stripe_missing_invoice',
+              emailSubject: 'Card payment with no invoice: $' + amt + ' (NBD Pro)',
+              emailBody: 'A customer paid $' + amt + ' online for invoice ' + invoiceId + ', which is no longer in NBD Pro. '
+                + 'The money was NOT recorded.\n\nRefund it in Stripe, or record it on the invoice it belongs to.\n\nPayment: ' + paymentIntent.id,
+              slackText: 'Card payment $' + amt + ' for missing invoice ' + invoiceId + ' (not credited).',
+            });
           } else if (creditResult.skipped === 'owner_mismatch') {
             // Metadata tampering — event recorded, but not marked paid.
             logger.error('invoiceWebhook: metadata userId mismatch', {
@@ -2269,6 +2279,19 @@ exports.invoiceWebhook = onRequest(
               invoiceId, received: creditResult.received, newPaid: creditResult.newPaid,
               newBalanceDue: creditResult.newBalanceDue, fullyPaid: creditResult.fullyPaid,
             });
+            if (creditResult.overpaid > 0) {
+              const over = creditResult.overpaid.toFixed(2);
+              logger.error('invoiceWebhook: invoice overpaid', { invoiceId, overpaid: creditResult.overpaid, paymentIntentId: paymentIntent.id });
+              await alertInvoicePaymentEvent(db, {
+                uid: creditResult.createdBy || null, ...(creditResult.createdBy ? {} : { ownerUid: NBD_OWNER_UID }), critical: true,
+                leadId: creditResult.leadId, invoiceId, source: 'stripe_overpaid',
+                emailSubject: 'A customer may have paid twice: $' + over + ' over (NBD Pro)',
+                emailBody: 'An online payment of $' + creditResult.received.toFixed(2) + ' came in on invoice ' + invoiceId
+                  + ', which now has $' + over + ' more than its total. The payment IS recorded on the invoice.\n\n'
+                  + 'If the customer already paid another way, refund the extra in Stripe.\n\nPayment: ' + paymentIntent.id,
+                slackText: 'Invoice ' + invoiceId + ' is overpaid by $' + over + '. Refund the extra if the customer paid twice.',
+              });
+            }
 
             // The lead's stage is NOT moved here any more (job spine,
             // 2026-10-03). The credit above writes status 'paid' onto the

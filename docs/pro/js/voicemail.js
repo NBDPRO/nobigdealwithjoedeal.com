@@ -261,7 +261,7 @@ let _NBD_VM_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       resetUI(); showError('Could not read audio.'); return;
     }
 
-    showProgress('🎧', 'Transcribing & summarizing…', 'Deepgram + Claude');
+    showProgress('🎧', 'Transcribing & summarizing…', 'Groq + Claude');
 
     let res;
     try {
