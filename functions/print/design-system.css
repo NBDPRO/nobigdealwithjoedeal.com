@@ -996,14 +996,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   padding: 2pt 6pt;
   border-radius: 2pt;
 }
-.photo-cell .photo-meta {
-  padding-top: 6pt;
-  display: flex;
-  gap: 8pt;
-  align-items: baseline;
-}
+.photo-cell .photo-meta { padding-top: 6pt; }
+/* The caption, then the stamp, scale note and severity each on their own
+   line. They used to share one flex row; the stamp and badge do not wrap, so
+   in a 3-across grid the caption was left one or two words wide. */
 .photo-cell .photo-caption {
-  flex: 1;
   font-size: 9.5pt;
   color: var(--nbd-ink);
   line-height: 1.35;
@@ -1014,7 +1011,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--nbd-ink-muted);
-  white-space: nowrap;
+  margin-top: 3pt;
 }
 
 /* Full-bleed hero photo on cover / section opener pages. */
