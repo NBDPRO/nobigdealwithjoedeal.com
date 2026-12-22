@@ -144,7 +144,7 @@
     category: 'all',
     jobType: 'all',
     selected: [],            // ordered template ids
-    choices: {},             // templateId -> [{included, qty, brandCode, unitPriceOverride}]
+    choices: {},             // templateId -> [{included, qty, qtyTyped, brandCode, unitPriceOverride}]
     collapsed: {},           // templateId -> bool (preconfirm sections)
     tier: 'better',          // used only when a selected template is tierPriced (see tiersApply)
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
@@ -554,6 +554,7 @@
     ensureChoices();
     return state.selected.map(function (tid) {
       var ch = state.choices[tid] || [];
+      var its = (getTpl(tid) || {}).items || [];
       return {
         templateId: tid,
         itemChoices: ch.map(function (c, i) {
@@ -562,7 +563,9 @@
           return {
             index: i,
             include: c.included !== false,
-            qty: (c.qty === null || c.qty === undefined || c.qty === '') ? null : Number(c.qty),
+            // A line that follows a measurement sends only a quantity the rep
+            // typed: null lets the engine use the measurement, or its own size.
+            qty: (c.qty === null || c.qty === undefined || c.qty === '' || (its[i] && its[i].follows && !c.qtyTyped)) ? null : Number(c.qty),
             brandCode: c.brandCode || null,
             unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride)
           };
@@ -582,8 +585,44 @@
       jobMode: state.jobMode,
       county: state.county || '',
       taxOn: state.taxOn === true,
-      measurements: Object.assign({}, state.measurements)
+      measurements: Object.assign({}, state.measurements),
+      measTyped: Object.assign({}, state.measTyped)
     };
+  }
+
+  // The template's own words for the paper, with a measured size in place of
+  // its starting one ("(50 LF)" → "(180 LF)"), as this resolve prints them.
+  function printedTpl(tid, res) {
+    var t = getTpl(tid);
+    var p = res && res.printed && res.printed[tid];
+    return (t && p) ? Object.assign({}, t, p) : t;
+  }
+
+  // The quantity a line's box shows: the rep's, else the measured one.
+  function shownQty(tid, idx) {
+    var c = (state.choices[tid] || [])[idx] || {};
+    var t = getTpl(tid);
+    var it = t && t.items && t.items[idx];
+    var JT = engine();
+    var q = (it && it.follows && !c.qtyTyped && JT && typeof JT.measuredQty === 'function')
+      ? JT.measuredQty(it, t.measurements, resolveOpts()) : null;
+    if (q == null) q = c.qty == null && it && it.follows ? (it.custom ? it.custom.qty : it.qty) : c.qty;
+    return (q === null || q === undefined) ? '' : q;
+  }
+
+  // Which measurement sizes a line, for the note under its name. '' = none.
+  function followNote(tid, idx) {
+    var c = (state.choices[tid] || [])[idx] || {};
+    var t = getTpl(tid);
+    var it = t && t.items && t.items[idx];
+    var JT = engine();
+    if (!it || !JT || typeof JT.followsOf !== 'function') return '';
+    var keys = JT.followsOf(it, c.brandCode);
+    if (!keys.length) return '';
+    var what = keys.map(function (k) { return String(MEAS_LABELS[k] || k).replace(/ \(.*/, ''); }).join(' + ');
+    if (c.qtyTyped) return 'Your quantity. Clear it to follow ' + what + '.';
+    if (!it.follows || keys.some(function (k) { return num(state.measTyped[k]) != null; })) return 'Follows ' + what + '.';
+    return 'Follows ' + what + ' once you type it in Measurements.';
   }
 
   function resolveCurrent() {
@@ -1609,7 +1648,12 @@
 
   function renderMeasPanel() {
     var driven = anyMeasurementDriven();
-    var fields = Object.keys(MEAS_DEFAULTS).map(function (k) {
+    // Only the boxes a line in this job reads, plus any the rep already typed.
+    var JT = engine();
+    var used = JT && typeof JT.measurementsUsed === 'function' ? JT.measurementsUsed(buildSelection()) : null;
+    var fields = Object.keys(MEAS_DEFAULTS).filter(function (k) {
+      return !used || used[k] || state.measTyped[k] !== undefined;
+    }).map(function (k) {
       var v = state.measurements[k];
       if (typeof MEAS_DEFAULTS[k] === 'boolean') {
         return '<label class="jtx-dflex-aicenter-gap8px">' +
@@ -1625,7 +1669,8 @@
       '<div class="jtx-fs12px-w700-corange">Measurements' +
       (driven ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
-      '<div class="jt-meas-grid">' + fields + '</div>' +
+      (fields ? '<div class="jt-meas-grid">' + fields + '</div>'
+        : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
   }
 
@@ -1660,7 +1705,8 @@
     var unit = itemUnit(it, choice);
     var name = itemLabel(it);
     var desc = itemDesc(it);
-    var qtyVal = (choice.qty === null || choice.qty === undefined) ? '' : choice.qty;
+    var qtyVal = shownQty(tid, idx);
+    var note = followNote(tid, idx);
     var priceVal = (choice.unitPriceOverride === null || choice.unitPriceOverride === undefined) ? '' : choice.unitPriceOverride;
 
     var brandSel = '';
@@ -1679,6 +1725,7 @@
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
         '</div>' +
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
+        (note ? '<div class="jt-row-desc" data-jt-follow="' + esc(tid) + '|' + idx + '">📐 ' + esc(note) + '</div>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
       '<div class="jt-row-ctrls">' +
@@ -1764,6 +1811,21 @@
       var rt = lineRetailTotal(line);
       sp.textContent = (q ? (q % 1 ? q.toFixed(1) : q) + (unit ? ' ' + unit : '') + ' · ' : '') +
         (rt != null ? money0(rt) : '—');
+    }
+    refreshFollowed();
+  }
+
+  // A measurement or a line quantity changed: bring the quantity boxes and the
+  // notes of the lines that follow one up to date (never the box being typed in).
+  function refreshFollowed() {
+    var notes = document.querySelectorAll('[data-jt-follow]');
+    for (var i = 0; i < notes.length; i++) {
+      var parts = String(notes[i].getAttribute('data-jt-follow') || '').split('|');
+      var idx = Number(parts[1]);
+      notes[i].textContent = '📐 ' + followNote(parts[0], idx);
+      var row = notes[i].closest('.jt-row');
+      var box = row && row.querySelector('.jt-in-qty');
+      if (box && box !== document.activeElement) box.value = shownQty(parts[0], idx);
     }
   }
 
@@ -2500,7 +2562,7 @@
   }
 
   function defaultEstimateName() {
-    var first = getTpl(state.selected[0]);
+    var first = printedTpl(state.selected[0], state.lastResolved);
     var base = first ? first.name : 'Job Template Estimate';
     var extra = state.selected.length > 1 ? ' + ' + (state.selected.length - 1) + ' more' : '';
     var d = new Date();
@@ -2643,7 +2705,7 @@
     // Scope descriptions — template.description is the customer-facing text
     // (scopeNotes is rep-internal and deliberately NOT shown here).
     var scopes = state.selected.map(function (tid) {
-      var t = getTpl(tid);
+      var t = printedTpl(tid, res);
       if (!t) return '';
       return '<div class="jt-prop-scope"><h3>' + esc(t.name) + '</h3>' +
         (t.description ? '<p>' + esc(t.description) + '</p>' : '') + '</div>';
@@ -3565,7 +3627,7 @@
     if (big.cents <= 0) return null;
     var rt = state.lastResolved && state.lastResolved.totals ? Number(state.lastResolved.totals.taxRate) : 0;
     var intro = state.selected.map(function (tid) {
-      var tpl = getTpl(tid);
+      var tpl = printedTpl(tid, state.lastResolved);
       return tpl && tpl.description ? String(tpl.description) : '';
     }).filter(Boolean).join(' ');
     return {
@@ -3807,7 +3869,9 @@
           if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
           state.measurements[mk] = mv == null ? 0 : mv;
         }
-        state.measTyped[mk] = state.measurements[mk];
+        // An emptied box is no longer a measurement (0 typed is).
+        if (el.type !== 'checkbox' && (String(el.value).trim() === '' || num(el.value) == null)) delete state.measTyped[mk];
+        else state.measTyped[mk] = state.measurements[mk];
         scheduleResolve();
         return;
       }
@@ -3833,7 +3897,11 @@
         var item = edState.tpl.items && edState.tpl.items[ii];
         if (!item) return;
         var fld = el.dataset.jtEdi;
-        if (fld === 'code') item.code = el.value.trim();
+        if (fld === 'code') {
+          // Another item: what the old one followed says nothing about it.
+          if (item.code !== el.value.trim()) delete item.follows;
+          item.code = el.value.trim();
+        }
         else if (fld === 'customName') { item.custom = item.custom || {}; item.custom.name = el.value; }
         else if (fld === 'qty') {
           var qv = (el.value === '') ? null : num(el.value);
@@ -3942,6 +4010,7 @@
         scheduleResolve();
       } else if (action === 'item-qty') {
         ch.qty = (el.value === '') ? null : num(el.value);
+        ch.qtyTyped = ch.qty != null;
         scheduleResolve();
       } else if (action === 'item-price') {
         ch.unitPriceOverride = (el.value === '') ? null : num(el.value);
