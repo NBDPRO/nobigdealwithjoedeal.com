@@ -35,26 +35,17 @@ function liftBetween(src, startMarker, endMarker, fromIndex) {
 }
 
 /* ── milestoneDatesFor lives in functions/homeowner-progress.js since the
-   2026-10-03 9-step rebuild (a pure module — required, not lifted);
-   _isDocVisibleToHomeowner is still lifted from functions/portal.js ── */
+   2026-10-03 9-step rebuild and the document rule in
+   functions/portal-doc-policy.js since 2026-12-22 (pure modules — required,
+   not lifted) ── */
 const { milestoneDatesFor } = require(path.join(ROOT, 'functions', 'homeowner-progress.js'));
-const visibleDocSrc = liftBetween(PORTAL_FN, 'function _isDocVisibleToHomeowner(d) {', '\n}');
+const { isDocVisibleToHomeowner: isDocVisible } = require(path.join(ROOT, 'functions', 'portal-doc-policy.js'));
 
 group('Both helpers are present', () => {
   assert('milestoneDatesFor is exported by homeowner-progress.js', typeof milestoneDatesFor === 'function');
   assert('portal.js uses it for the view', /milestoneDates: milestoneDatesFor\(lead\)/.test(PORTAL_FN));
-  assert('found _isDocVisibleToHomeowner', !!visibleDocSrc,
-    'if it moved, update the extractor — do NOT delete the suite');
+  assert('the document rule is exported by portal-doc-policy.js', typeof isDocVisible === 'function');
 });
-if (!visibleDocSrc) {
-  console.log('\ncannot continue'); console.log(passed + ' passed, ' + (failed + 1) + ' failed');
-  process.exit(1);
-}
-
-const ctx = { Array, String };
-vm.createContext(ctx);
-vm.runInContext(visibleDocSrc + '\nthis.__v = _isDocVisibleToHomeowner;', ctx);
-const isDocVisible = ctx.__v;
 
 /* ══════════════════════════════════════════════════════════════════
    1. milestoneDatesFor — first entry wins on a bounce-back
@@ -99,11 +90,14 @@ group('milestoneDatesFor: defensive on malformed/absent history', () => {
 /* ══════════════════════════════════════════════════════════════════
    2. _isDocVisibleToHomeowner — defaults closed for uploads
    ══════════════════════════════════════════════════════════════════ */
-group('_isDocVisibleToHomeowner: generated docs are always visible', () => {
-  assert('generated:true, no sharedWithHomeowner field at all → visible',
-    isDocVisible({ generated: true }) === true);
-  assert('generated:true, sharedWithHomeowner explicitly false → STILL visible (generated wins)',
-    isDocVisible({ generated: true, sharedWithHomeowner: false }) === true);
+// 2026-12-22: nothing is visible by itself any more, generated or not (the
+// `generated` flag this used to key on had no writer). Which kinds may be
+// shared is covered in tests/portal-customer-view-2026-12-22.test.js.
+group('_isDocVisibleToHomeowner: a generated document needs the rep\'s share too', () => {
+  assert('a generated contract, not shared → NOT visible',
+    isDocVisible({ generated: true, type: 'contract', htmlPath: 'documents/u/l/a.html' }) === false);
+  assert('the same contract, shared → visible',
+    isDocVisible({ type: 'contract', htmlPath: 'documents/u/l/a.html', sharedWithHomeowner: true }) === true);
 });
 
 group('_isDocVisibleToHomeowner: uploads default CLOSED', () => {
@@ -134,8 +128,8 @@ group('_isDocVisibleToHomeowner: soft-delete overrides everything', () => {
    3. ONE gate, not two — the exact drift progressKeyFor's own history warns about
    ══════════════════════════════════════════════════════════════════ */
 group('The visibility gate is defined once and reused, not re-implemented', () => {
-  const defCount = (PORTAL_FN.match(/function _isDocVisibleToHomeowner/g) || []).length;
-  assert('_isDocVisibleToHomeowner is defined exactly once', defCount === 1, 'found ' + defCount);
+  const defCount = (PORTAL_FN.match(/isDocVisibleToHomeowner: _isDocVisibleToHomeowner \} = require\('\.\/portal-doc-policy'\)/g) || []).length;
+  assert('_isDocVisibleToHomeowner has one definition, in portal-doc-policy.js', defCount === 1, 'found ' + defCount);
   const useCount = (PORTAL_FN.match(/_isDocVisibleToHomeowner(?!\s*\()/g) || []).length
     + (PORTAL_FN.match(/\.filter\(_isDocVisibleToHomeowner\)/g) || []).length;
   assert('used by both the shelf-list build and getPortalDocumentHtml\'s re-check',

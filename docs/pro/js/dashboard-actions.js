@@ -2108,8 +2108,8 @@ function _mountDocumentsHub() {
       }
       // Secondary actions — same gates customer-documents.js's own desktop
       // row uses (rowHtml()): share only for a shareable photo report,
-      // homeowner-toggle only for a non-generated, non-legacy upload,
-      // delete always. Share and the toggle dispatch through
+      // homeowner-toggle only for a kind a homeowner may be given
+      // (homeownerShareable), delete always. Share and the toggle dispatch through
       // customer-documents.js's OWN document-wide [data-doc-share]/
       // [data-doc-homeowner-share] click delegates — already active once
       // that module loads, no second handler needed here. Delete calls
@@ -2121,7 +2121,7 @@ function _mountDocumentsHub() {
         actions.push('<button type="button" class="m-jd-doc-action" data-doc-share="' + esc(d.id) + '">'
           + (d.shareUrl ? 'Copy link' : 'Share link') + '</button>');
       }
-      if (!d.generated && !d.legacy) {
+      if (d.homeownerShareable) {
         actions.push('<button type="button" class="m-jd-doc-action" data-doc-homeowner-share="' + esc(d.id) + '">'
           + (d.sharedWithHomeowner ? '✓ Shown to homeowner' : 'Show to homeowner') + '</button>');
       }

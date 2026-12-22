@@ -503,13 +503,35 @@ function _tenantInvoices(invDocs, tenant) {
 }
 
 // ONE owner for "is this leads/{id}/documents row visible to the
-// homeowner?" (documents shelf, 2026-09-16). Used BOTH to build the shelf
-// list below and by getPortalDocumentHtml to re-check a specific docId
-// before returning bytes — the exact "two gates for one invariant" drift
-// the progress-milestone comment above describes, avoided by having one
-// function instead of two independently-written filters.
-function _isDocVisibleToHomeowner(d) {
-  return !!d && d.deleted !== true && (d.generated === true || d.sharedWithHomeowner === true);
+// homeowner?" (documents shelf, 2026-09-16; portal-doc-policy.js since
+// 2026-12-22). Used BOTH to build the shelf list below and by
+// getPortalDocumentHtml to re-check a specific docId before returning bytes —
+// the exact "two gates for one invariant" drift the progress-milestone comment
+// above describes, avoided by having one function.
+const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner } = require('./portal-doc-policy');
+
+// A filed PDF (money-paper.js invoice / receipt) stores a path and no URL. The
+// row is client-writable and the signature is the admin SDK's, so the path
+// gets the check document-view.js getDocumentPdfUrl makes: this lead's own
+// documents/ folder (or that of a customer merged into it), under somebody in
+// this lead's company. Anything else signs nothing.
+const PORTAL_PDF_URL_TTL_MS = 24 * 60 * 60 * 1000;
+async function _signedPdfUrl(db, row, leadId, lead) {
+  const p = typeof row.pdfPath === 'string' ? row.pdfPath : '';
+  if (!p) return null;
+  try {
+    const owner = await PO.ownerForClientRow(db, row, leadId, lead, p,
+      (id) => /^documents\/[^/]+\/[^/]+\/[^/]+\.pdf$/.test(p) && p.split('/')[2] === id);
+    if (!owner || !(await PO.pathUidInTenant(db, p.split('/')[1], lead))) {
+      logger.warn('portal pdf path outside this lead', { leadId, docId: row.id });
+      return null;
+    }
+    const [url] = await getStorage().bucket().file(p).getSignedUrl({ action: 'read', expires: Date.now() + PORTAL_PDF_URL_TTL_MS });
+    return url || null;
+  } catch (e) {
+    logger.warn('portal pdf link failed', { leadId, docId: row.id, err: e && e.message });
+    return null;
+  }
 }
 
 // ── Homeowner-upload signed-URL refresh ─────────────────────────────
@@ -716,7 +738,7 @@ exports.getHomeownerPortalView = onRequest(
       // Unfiltered + unordered, same as the rep-side reader
       // (docs/pro/js/customer-documents.js) — no composite index required,
       // so it cannot fail closed the way an index-less filtered query does.
-      // The generated/shared split happens in memory below.
+      // The visibility filter happens in memory below.
       db.doc(`leads/${tok.leadId}`).collection('documents').get(),
       // Signed envelope paperwork (change orders, inspection reports, and
       // since 2026-10-04 the estimate contract itself — anything signed
@@ -982,15 +1004,10 @@ exports.getHomeownerPortalView = onRequest(
     // URLs in `urls` and are untouched.
     const _freshUrls = await _refreshHomeownerPhotoUrls(photoSnap.docs, Date.now(), tok.ownerUid, tok.leadId);
 
-    // Documents shelf (2026-09-16). Two visibility rules on leads/{id}/documents:
-    //   - generated === true (document-generator.js output: contract, estimate,
-    //     invoice, warranty, etc.) is ALWAYS shown — these are customer-facing
-    //     document types by construction, same set functions/render-pdf.js's
-    //     TEMPLATES map serves.
-    //   - anything else (a rep camera/file/DnD upload — could be internal
-    //     notes, adjuster correspondence, anything) defaults CLOSED and needs
-    //     an explicit sharedWithHomeowner === true, same opt-in shape as the
-    //     photo gallery's sharedWithHomeowner filter above.
+    // Documents shelf (2026-09-16). One visibility rule on
+    // leads/{id}/documents since 2026-12-22 (portal-doc-policy.js): the rep
+    // shared THIS row, and it is a kind of document a homeowner may be given.
+    // Nothing is shown by itself, generated documents included.
     //
     // A generated row persists its content as HTML at `htmlPath`, never a
     // direct URL — functions/document-view.js's header explains why a signed
@@ -1010,8 +1027,9 @@ exports.getHomeownerPortalView = onRequest(
     const _visibleDocRows = docSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(_isDocVisibleToHomeowner);
-    const _generatedDocs = _visibleDocRows.map(d => {
-      const url = typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url : null;
+    const _generatedDocs = (await Promise.all(_visibleDocRows.map(async (d) => {
+      const url = (typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url : null)
+        || await _signedPdfUrl(db, d, tok.leadId, lead);
       return {
         id: d.id,
         name: d.name || d.filename || d.typeName || 'Document',
@@ -1021,7 +1039,7 @@ exports.getHomeownerPortalView = onRequest(
         url,
         viaHtml: !url && typeof d.htmlPath === 'string' && !!d.htmlPath,
       };
-    }).filter(d => d.url || d.viaHtml); // nothing safe to show → drop it
+    }))).filter(d => d.url || d.viaHtml); // nothing safe to show → drop it
 
     // Signed envelope paperwork (change orders, inspection reports, the
     // estimate contract — anything signed through esign.html). These ARE plain PDFs in Storage (signed.pdf,
@@ -1437,8 +1455,8 @@ exports.getHomeownerPortalView = onRequest(
 // use for "no-login homeowner, but still authorized."
 //
 // The visibility check is NOT "does this docId exist under this lead" — it
-// re-derives the EXACT same generated===true || sharedWithHomeowner===true
-// gate getHomeownerPortalView used to decide whether to list this document
+// re-derives the EXACT same gate
+// (_isDocVisibleToHomeowner) getHomeownerPortalView used to decide whether to list this document
 // at all. A docId a homeowner was never shown (an un-shared upload, or one
 // from a different lead) is refused even with a valid, unexpired token —
 // the token proves WHICH lead, not blanket access to everything under it.

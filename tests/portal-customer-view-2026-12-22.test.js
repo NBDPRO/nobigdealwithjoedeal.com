@@ -1,0 +1,324 @@
+/**
+ * tests/portal-customer-view-2026-12-22.test.js
+ *
+ * What the customer sees in the homeowner portal (portal sweep, 2026-12-22).
+ * Drives the REAL handlers in functions/portal.js over a fake Firestore +
+ * Storage, and the REAL client code (docs/pro/js/portal.js string builders,
+ * docs/pro/js/customer-documents.js) in a vm. Made-up data, no network.
+ *
+ *   1. Documents: the rep shares one, and only a kind meant for a customer
+ *
+ * Harness from tests/portal-after-signing-2026-10-07.test.js.
+ * Run: node tests/portal-customer-view-2026-12-22.test.js
+ */
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const vm = require('vm');
+const Module = require('module');
+const { Writable, PassThrough } = require('stream');
+
+const ROOT = path.join(__dirname, '..');
+const FUNCTIONS = path.join(ROOT, 'functions');
+const fnPath = (rel) => path.join(FUNCTIONS, rel);
+
+let passed = 0, failed = 0; const fails = [];
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail ? ' — ' + detail : '')); }
+}
+const tick = () => new Promise((r) => setImmediate(r));
+async function flush(n) { for (let i = 0; i < (n || 20); i++) await tick(); }
+
+// ── World + fake Firestore (where ==, orderBy and limit honoured; an unordered
+//    read comes back in document-id order, as Firestore's does) ─────────────
+let W = null;
+function resetWorld(docs) { W = { docs: Object.assign({}, docs || {}), objects: {}, pushes: [], signed: [], spine: [], seq: 0, now: Date.now() }; }
+class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const Timestamp = {
+  fromMillis: (ms) => ({ toMillis: () => ms, toDate: () => new Date(ms), seconds: Math.floor(ms / 1000), _ts: true }),
+  fromDate: (d) => Timestamp.fromMillis(d.getTime()),
+  now: () => Timestamp.fromMillis(Date.now()),
+};
+const FieldValue = {
+  serverTimestamp: () => Timestamp.fromMillis(W.now),
+  increment: (n) => ({ __inc: n }),
+  arrayUnion: (...a) => ({ __union: a }),
+  delete: () => ({ __del: true }),
+};
+function applyPatch(prev, v) {
+  const out = Object.assign({}, prev || {});
+  Object.keys(v).forEach((k) => {
+    const x = v[k];
+    if (x && typeof x === 'object' && '__inc' in x) out[k] = (Number(out[k]) || 0) + x.__inc;
+    else if (x && typeof x === 'object' && x.__del) delete out[k];
+    else out[k] = x;
+  });
+  return out;
+}
+function makeDb() {
+  function snap(p) {
+    const d = W.docs[p];
+    return { exists: d != null, id: p.split('/').pop(), ref: docRef(p), data: () => (d == null ? undefined : Object.assign({}, d)) };
+  }
+  function docRef(p) {
+    return {
+      id: p.split('/').pop(), path: p,
+      get: async () => snap(p),
+      set: async (v, o) => { W.docs[p] = (o && o.merge) ? applyPatch(W.docs[p], v) : applyPatch({}, v); },
+      create: async (v) => { if (W.docs[p]) { const e = new Error('already exists'); e.code = 6; throw e; } W.docs[p] = applyPatch({}, v); },
+      update: async (v) => {
+        if (W.docs[p] == null) { const e = new Error('NOT_FOUND: ' + p); e.code = 5; throw e; }
+        W.docs[p] = applyPatch(W.docs[p], v);
+      },
+      delete: async () => { delete W.docs[p]; },
+      collection: (n) => coll(p + '/' + n),
+    };
+  }
+  function query(name, filters, order, cap) {
+    const q = {
+      where: (f, op, v) => query(name, filters.concat([[f, op, v]]), order, cap),
+      orderBy: (f, dir) => query(name, filters, [f, dir], cap),
+      limit: (n) => query(name, filters, order, n), select: () => q,
+      get: async () => {
+        const docs = Object.keys(W.docs)
+          .filter((k) => k.startsWith(name + '/') && k.slice(name.length + 1).indexOf('/') === -1)
+          .filter((k) => filters.every(([f, op, v]) => op !== '==' || (W.docs[k] || {})[f] === v))
+          .sort().map(snap);
+        if (order) {
+          const ms = (d) => { const v = d.data()[order[0]]; return v && v.toMillis ? v.toMillis() : Number(v) || 0; };
+          docs.sort((a, b) => (order[1] === 'desc' ? ms(b) - ms(a) : ms(a) - ms(b)));
+        }
+        if (cap) docs.length = Math.min(docs.length, cap);
+        return { empty: !docs.length, size: docs.length, docs, forEach: (cb) => docs.forEach(cb) };
+      },
+    };
+    return q;
+  }
+  function coll(name) {
+    return Object.assign(query(name, []), {
+      id: name.split('/').pop(), path: name,
+      doc: (id) => docRef(name + '/' + (id || ('auto' + (++W.seq)))),
+      add: async (v) => { const id = 'auto' + (++W.seq); W.docs[name + '/' + id] = applyPatch({}, v); return docRef(name + '/' + id); },
+    });
+  }
+  return {
+    doc: docRef, collection: coll,
+    batch: () => {
+      const ops = [];
+      const b = {
+        set: (r, v, o) => { ops.push(() => r.set(v, o)); return b; },
+        update: (r, v) => { ops.push(() => r.update(v)); return b; },
+        delete: (r) => { ops.push(() => r.delete()); return b; },
+        commit: async () => { for (const op of ops) await op(); },
+      };
+      return b;
+    },
+    runTransaction: async (fn) => {
+      const writes = [];
+      const tx = {
+        get: (r) => r.get(),
+        set: (r, v, o) => { writes.push(() => r.set(v, o)); return tx; },
+        create: (r, v) => { writes.push(() => r.create(v)); return tx; },
+        update: (r, v) => { writes.push(() => r.update(v)); return tx; },
+        delete: (r) => { writes.push(() => r.delete()); return tx; },
+      };
+      const out = await fn(tx);
+      for (const w of writes) await w();
+      return out;
+    },
+  };
+}
+const DB = makeDb();
+
+const bucket = {
+  name: 'demo-bucket',
+  file: (p) => ({
+    name: p,
+    getMetadata: async () => { const o = W.objects[p]; if (!o) { const e = new Error('No such object'); e.code = 404; throw e; } return [Object.assign({ size: String(o.body.length) }, o.meta)]; },
+    download: async () => { const o = W.objects[p]; if (!o) { const e = new Error('No such object'); e.code = 404; throw e; } return [Buffer.from(o.body)]; },
+    createReadStream: () => { const s = new PassThrough(); const o = W.objects[p]; setImmediate(() => s.end(Buffer.from(o ? o.body : ''))); return s; },
+    getSignedUrl: async (o) => { W.signed.push({ path: p, expires: o && o.expires }); return ['https://storage.example.invalid/' + p]; },
+    save: async (body, o) => { W.objects[p] = { body, meta: o || {} }; },
+  }),
+};
+
+const logger = { info() {}, warn() {}, error() {}, debug() {}, log() {} };
+const httpsStub = {
+  onCall: (o, h) => (typeof o === 'function' ? o : h),
+  onRequest: (o, h) => (typeof o === 'function' ? o : h),
+  HttpsError,
+};
+const secret = (n) => ({ name: n, value: () => '' });
+const vendorSpy = (name) => new Proxy(function () {}, {
+  get: (t, k) => (k === 'then' ? undefined : vendorSpy(name + '.' + String(k))),
+  apply: () => { throw new Error('vendor ' + name + ' must not be called'); },
+  construct: () => vendorSpy(name),
+});
+const PKG_STUBS = {
+  'firebase-functions/v2/https': httpsStub,
+  'firebase-functions/v2': { logger, https: httpsStub },
+  'firebase-functions': { logger, https: httpsStub, config: () => ({}) },
+  'firebase-functions/params': { defineSecret: secret, defineString: secret, defineInt: (n) => ({ name: n, value: () => 0 }), defineBoolean: (n) => ({ name: n, value: () => false }) },
+  'firebase-functions/v2/firestore': { onDocumentCreated: () => ({}), onDocumentWritten: () => ({}), onDocumentUpdated: () => ({}), onDocumentDeleted: () => ({}) },
+  'firebase-functions/v2/scheduler': { onSchedule: () => ({}) },
+  'firebase-admin/firestore': { getFirestore: () => DB, FieldValue, Timestamp, FieldPath: { documentId: () => '__name__' } },
+  'firebase-admin/storage': { getStorage: () => ({ bucket: () => bucket }) },
+  'firebase-admin/auth': { getAuth: () => ({}) },
+  'firebase-admin/messaging': { getMessaging: () => vendorSpy('messaging') },
+  'firebase-admin/app': { initializeApp: () => ({}), getApps: () => [{}], getApp: () => ({}) },
+  'firebase-admin': { initializeApp: () => ({}), apps: [{}], firestore: Object.assign(() => DB, { FieldValue, Timestamp }) },
+  stripe: vendorSpy('stripe'), twilio: vendorSpy('twilio'), resend: { Resend: vendorSpy('resend') },
+};
+const limiter = {
+  enforceRateLimit: async () => ({ count: 1 }),
+  httpRateLimit: async () => true,
+  clientIp: () => '203.0.113.9', hashKey: (k) => String(k), provider: 'firestore', _upstashConfigured: false,
+};
+const pushStub = { sendCustomNotification: async (uid, title, body, data) => { W.pushes.push({ uid, title, body, data }); return { sent: 1 }; } };
+let SPINE_ON = true;
+const spineStub = {
+  recordJobEvent: async (db, args) => { W.spine.push(args); return { moved: true, from: 'inspected', to: 'estimate_sent_cash', markerId: 'm' }; },
+};
+// The accept path's job-spine hand-off (a no-op here: the stage move is
+// tested elsewhere). Set before deal-acceptance.js destructures it.
+spineStub.spineAfterDealAccept = async () => ({ moved: false });
+const FILE_STUBS = {
+  [fnPath('integrations/upstash-ratelimit.js')]: limiter,
+  [fnPath('rate-limit.js')]: Object.assign({ rateLimitIpKey: (ip) => ip }, limiter),
+  [fnPath('push-functions.js')]: pushStub,
+  [fnPath('integrations/sentry.js')]: { withSentry: (n, fn) => fn, captureException: () => {}, ensureInit: () => {}, installRejectionHook: () => {} },
+};
+const realLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (Object.prototype.hasOwnProperty.call(PKG_STUBS, request)) return PKG_STUBS[request];
+  if (request === './job-spine' && parent && parent.filename && parent.filename.startsWith(FUNCTIONS)) {
+    if (SPINE_ON) return spineStub;
+    const e = new Error("Cannot find module './job-spine'"); e.code = 'MODULE_NOT_FOUND'; throw e;
+  }
+  if (request.charAt(0) === '.') {
+    let resolved = null;
+    try { resolved = Module._resolveFilename(request, parent, isMain); } catch (_) { /* real load reports it */ }
+    if (resolved && Object.prototype.hasOwnProperty.call(FILE_STUBS, resolved)) return FILE_STUBS[resolved];
+  }
+  return realLoad.apply(this, arguments);
+};
+global.fetch = async () => { throw new Error('no network in this suite'); };
+
+const PORTAL = require(fnPath('portal.js'));
+function mkRes() {
+  const r = { statusCode: 200, headers: {}, body: undefined };
+  r.set = (k, v) => { r.headers[k] = v; return r; };
+  r.setHeader = r.set;
+  r.status = (c) => { r.statusCode = c; return r; };
+  r.json = (b) => { r.body = b; return r; };
+  r.send = r.json;
+  r.end = () => r;
+  return r;
+}
+const mkReq = (body) => ({ method: 'POST', body, path: '/', headers: {}, ip: '203.0.113.9', get: () => undefined });
+async function post(name, body) { const r = mkRes(); await PORTAL[name](mkReq(body), r); await flush(); return r; }
+
+const DAY = 86400000;
+const ago = (d) => Timestamp.fromMillis(Date.now() - d * DAY);
+const TOK = 'PORTALTOKEN1234567890AB';
+const OWNER = 'uOwner', REP = 'uRep', CO = 'coA';
+const LEAD = 'leads/lead-1';
+// A two-person company: the owner, and the rep whose customer this is.
+function world(extra, leadOver, tokOver) {
+  resetWorld(Object.assign({
+    [LEAD]: Object.assign({ userId: REP, companyId: CO, firstName: 'Sam', lastName: 'Sample', address: '1 Test St, Cincinnati, OH 45202', stage: 'contract_signed' }, leadOver || {}),
+    ['portal_tokens/' + TOK]: Object.assign({ leadId: 'lead-1', ownerUid: REP, companyId: CO, expiresAt: Timestamp.fromMillis(Date.now() + 30 * DAY), uses: 0, maxUses: 100 }, tokOver || {}),
+    ['companies/' + CO]: { ownerId: OWNER },
+    ['users/' + OWNER]: { displayName: 'Olive Owner', companyId: CO, phone: '5555550100' },
+    ['users/' + REP]: { displayName: 'Riley Rep', companyId: CO, phone: '5555550101' },
+  }, extra || {}));
+}
+const view = async () => (await post('getHomeownerPortalView', { token: TOK })).body;
+
+(async () => {
+  console.log('\n1. Documents: the rep shares one, and only a kind meant for a customer');
+  {
+    const P = require(fnPath('portal-doc-policy.js'));
+    const docs = LEAD + '/documents/';
+    const html = (type, over) => Object.assign({ type, typeName: type, filename: type + '.pdf', htmlPath: 'documents/' + REP + '/lead-1/' + type + '.html', createdAt: ago(3) }, over || {});
+    const pdf = (id, over) => Object.assign({ type: 'application/pdf', typeName: 'Invoice', name: 'Invoice ' + id, source: 'nbd_invoice', pdfPath: 'documents/' + REP + '/lead-1/' + id + '.pdf', uploadedAt: ago(2) }, over || {});
+    const share = { sharedWithHomeowner: true };
+    world({
+      [docs + 'contract']: html('contract', share),
+      [docs + 'warranty']: html('warranty_certificate', share),
+      [docs + 'unshared']: html('proposal'),
+      [docs + 'flagged']: html('proposal', { generated: true }),
+      [docs + 'lien']: html('lien_waiver', share),
+      [docs + 'carrier']: html('supplement_request', share),
+      [docs + 'carrier2']: html('inspection_report', Object.assign({ templateId: 'supplement' }, share)),
+      [docs + 'costs']: html('cost_sheet', share),
+      [docs + 'untyped']: { htmlPath: 'documents/' + REP + '/lead-1/x.html', sharedWithHomeowner: true, createdAt: ago(1) },
+      [docs + 'binned']: html('contract', { sharedWithHomeowner: true, deleted: true }),
+      [docs + 'inv1']: pdf('inv1', share),
+      [docs + 'inv2']: pdf('inv2'),
+      [docs + 'other']: pdf('other', Object.assign({ source: 'something_else' }, share)),
+      [docs + 'stray']: pdf('stray', Object.assign({ pdfPath: 'documents/' + REP + '/lead-2/secret.pdf' }, share)),
+      [docs + 'stray2']: pdf('stray2', Object.assign({ pdfPath: 'documents/uStranger/lead-1/secret.pdf' }, share)),
+      [docs + 'upload']: { name: 'Photo ID.pdf', type: 'application/pdf', url: 'https://files.example.invalid/a', source: 'dnd_upload', uploadedAt: ago(1), sharedWithHomeowner: true },
+      [docs + 'upload2']: { name: 'Notes.pdf', type: 'application/pdf', url: 'https://files.example.invalid/b', source: 'dnd_upload', uploadedAt: ago(1) },
+    });
+    W.objects['documents/' + REP + '/lead-1/contract.html'] = { body: '<p>contract</p>' };
+    const v = await view();
+    const ids = v.documents.map((d) => d.id).sort();
+    ok('the shared contract, warranty, invoice PDF and upload are listed; nothing else is', ids.join() === 'contract,inv1,upload,warranty', ids.join());
+    const by = (id) => v.documents.find((d) => d.id === id) || {};
+    ok('a shared generated document opens in the viewer', by('contract').viaHtml === true && by('contract').url === null);
+    ok('a shared filed PDF carries a signed link that expires within a day', /inv1\.pdf$/.test(by('inv1').url || '')
+      && W.signed.length === 1 && W.signed[0].expires <= Date.now() + DAY, JSON.stringify(W.signed));
+    const open1 = await post('getPortalDocumentHtml', { token: TOK, docId: 'contract' });
+    ok('…and its content is returned', open1.statusCode === 200 && open1.body.html === '<p>contract</p>', JSON.stringify(open1.body));
+    for (const id of ['unshared', 'flagged', 'lien', 'carrier', 'carrier2', 'costs', 'untyped', 'binned']) {
+      const r = await post('getPortalDocumentHtml', { token: TOK, docId: id });
+      ok('opening "' + id + '" directly is refused', r.statusCode === 403 && !r.body.html, r.statusCode + '');
+    }
+
+    // The CRM's Share control: the same rule, and the real button markup + toggle.
+    const CD = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-documents.js'), 'utf8');
+    const els = {}; const clicks = []; const writes = [];
+    const el = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', style: {} });
+    const win = {
+      document: { getElementById: el, addEventListener: (t, f) => { if (t === 'click') clicks.push(f); }, querySelectorAll: () => [], querySelector: () => null },
+      console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, db: {}, _customerId: 'lead-1',
+      collection: (...a) => ({ path: a.slice(1).join('/') }), doc: (...a) => ({ path: a.slice(1).join('/') }),
+      query: (c) => c, where: () => null, getDocs: async (c) => DB.collection(c.path).get(),
+      updateDoc: async (r, p) => { writes.push([r.path, p]); await DB.doc(r.path).update(p); }, addEventListener() {},
+    };
+    win.window = win;
+    vm.createContext(win);
+    vm.runInContext(CD, win);
+    delete W.docs[docs + 'costs'];   // not a real type
+    await win.NBDCustomerDocs.load('lead-1');
+    if (win.NBDCustomerDocs.render) win.NBDCustomerDocs.render();
+    const btns = () => [...el('docList').innerHTML.matchAll(/data-doc-homeowner-share="([^"]+)"/g)].map((m) => m[1]).sort();
+    ok('the Share button is on every document a customer may be given, and on no other', btns().join() === 'contract,flagged,inv1,inv2,stray,stray2,unshared,upload,upload2,warranty', btns().join());
+    const press = async (id) => {
+      const b = { getAttribute: () => id, disabled: false };
+      const e = { target: { closest: (s) => (s === '[data-doc-homeowner-share]' ? b : null) }, preventDefault() {} };
+      clicks.forEach((f) => f(e)); await flush(60);
+    };
+    await press('unshared');
+    ok('pressing Share on a generated document shares it', writes.length === 1 && writes[0][0] === LEAD + '/documents/unshared' && writes[0][1].sharedWithHomeowner === true, JSON.stringify(writes));
+    ok('…and it is then in the portal', (await view()).documents.some((d) => d.id === 'unshared'));
+    await press('unshared');
+    ok('…pressing again takes it back out', !(await view()).documents.some((d) => d.id === 'unshared'));
+
+    // Both sides agree on every document type the CRM knows.
+    const forms = require(path.join(ROOT, 'docs/pro/js/form-numbers.js')).list().map((f) => f.type).concat(['inspection_report', 'estimate', 'insurance', 'warranty']);
+    ok('no made-up type on the server list', P.SHAREABLE_DOC_TYPES.every((t) => forms.includes(t)), P.SHAREABLE_DOC_TYPES.filter((t) => !forms.includes(t)).join());
+    world(Object.assign({}, ...forms.map((t) => ({ [docs + t]: html(t) }))));
+    await win.NBDCustomerDocs.load('lead-1');
+    if (win.NBDCustomerDocs.render) win.NBDCustomerDocs.render();
+    const differ = forms.filter((t) => btns().includes(t) !== P.isShareableKind({ type: t, htmlPath: 'x' }));
+    ok('the CRM offers Share on exactly the types the server allows', differ.length === 0, differ.join());
+  }
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log(fails.map((f) => '  - ' + f).join('\n')); process.exit(1); }
+})().catch((e) => { console.error(e); process.exit(1); });
