@@ -222,7 +222,7 @@
     // (CRM audit 2026-11-06, VW-F09 sibling). NBD's own values are unchanged.
     if (!company) {
       let b = null;
-      try { b = typeof window._brand === 'function' ? window._brand() : null; } catch (e) { b = null; }
+      try { b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; } catch (e) { b = null; }
     let isNbd;
     try { isNbd = (typeof window._isNbdPlatformTenant === 'function') ? !!window._isNbdPlatformTenant() : null; } catch (e) { isNbd = null; }
     if (isNbd === null) isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';

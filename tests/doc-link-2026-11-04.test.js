@@ -276,7 +276,8 @@ function beacon(token, viewId, k, s, ua, extra) {
   console.log('\nD. serve: password gate, lockout, shell, file');
   // ═════════════════════════════════════════════════════════════════
   {
-    ON(); baseWorld();
+    // NBD's own profile: a company with no name set gets "your contractor" (2026-12-22).
+    ON(); baseWorld({ 'companyProfile/u1': { brand: { legalName: 'No Big Deal Home Solutions' } } });
     const m = (await mintSecure({ password: 'generate' })).value;
     const code = m.password;
     let res = await fetchShell(m.token);

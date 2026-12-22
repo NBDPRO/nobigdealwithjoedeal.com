@@ -231,7 +231,7 @@
   // neutral phrase rather than to the owner's.
   function _d2dCompany() {
     let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
+    try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
     // CRM audit 2026-11-06 (VW-F04): "no legal name" is not "NBD" — keyed on
     // the platform-tenant check, so an unconfigured tenant's prospect gets the
     // neutral phrase, never the owner's company.

@@ -213,7 +213,9 @@ Bookmark it; the link stays live as we work through the project.
     const url  = (ctx && ctx.url)  || '';
     const repName  = (ctx && ctx.repName)
       || (window._currentRep && (window._currentRep.displayName || window._currentRep.name))
-      || 'No Big Deal Home Solutions';
+      // No rep profile loaded: the company's name, else the signed-in person's
+      // (2026-12-22: every company's email was signed "No Big Deal Home Solutions").
+      || _co().name || (window._user && (window._user.displayName || window._user.email)) || '';
     const repPhone = (ctx && ctx.repPhone)
       || (window._currentRep && window._currentRep.phone)
       || '';
@@ -252,7 +254,7 @@ Bookmark it; the link stays live as we work through the project.
   // company is the tenant's own (window._brand); a blank part is left out.
   function _co() {
     let b = {};
-    try { b = (typeof window._brand === 'function' && window._brand()) || {}; } catch (_) {}
+    try { b = (typeof window._brand === 'function' && (window._msgBrand || window._brand)()) || {}; } catch (_) {}
     const c = b.contact || {};
     return { name: b.dbaName || b.legalName || b.displayName || '', phone: c.phone || '', email: c.email || '', site: c.website || '' };
   }
