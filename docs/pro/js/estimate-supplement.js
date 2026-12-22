@@ -500,11 +500,6 @@
     const fmtQty = EF ? EF.fmtQty : (n => Number(n).toFixed(2));
     const fmtDate = EF ? EF.fmtDate : (d => new Date(d).toLocaleDateString());
     const baseCSS = EF ? EF.BASE_CSS : '';
-    // "2026-05-01" → "May 1, 2026", the same calendar day in every time zone.
-    const _longDay = (v) => {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
-      return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : v;
-    };
 
     // KY claim wording (2026-10-18): the rep's free text (reason, per-line
     // justifications, line names, code refs) goes to the carrier's adjuster on
