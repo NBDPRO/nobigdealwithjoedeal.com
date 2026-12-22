@@ -40,7 +40,7 @@ ok('build-guides registers the 7 guides', B.GUIDES.length >= 7, B.GUIDES.length)
 // current Markdown; until then the page shows "Printable PDF coming soon".
 // Remove a slug here when its PDF is back. #3477 (J-019) carries the same set
 // for two of them.
-const AWAITING_REBUILD = new Set(['home-care-warranty-card', 'compare-roofing-quotes-checklist', 'siding-gutter-buyers-guide']);
+const AWAITING_REBUILD = new Set(['home-care-warranty-card', 'compare-roofing-quotes-checklist', 'siding-gutter-buyers-guide', 'kentucky-ohio-storm-claim-guide']);
 
 for (const g of B.GUIDES) {
   const rel = 'docs/guides/pdf/' + g.slug + '.pdf';
