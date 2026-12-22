@@ -15,6 +15,7 @@
  *   7. A customer in Trash, and an archived estimate
  *   8. The rep the page names
  *   9. The rep's preview link looks and does not act
+ *   10. Who may answer the customer's message
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -518,6 +519,23 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     }
     world({}, {}, { purpose: 'preview' });
     ok('the preview still opens the page', (await post('getHomeownerPortalView', { token: TOK })).statusCode === 200);
+  }
+
+  console.log('\n10. Who may answer the customer\'s message');
+  {
+    const reply = async (token, leadOver) => {
+      world({}, leadOver);
+      try { await PORTAL.replyToPortalMessage({ auth: { uid: token.uid, token }, data: { leadId: 'lead-1', text: 'On our way' }, rawRequest: { ip: '203.0.113.9', headers: {} } }); } catch (e) { return e.code || String(e); }
+      const m = Object.keys(W.docs).filter((k) => k.startsWith(LEAD + '/portal_messages/')).map((k) => W.docs[k]);
+      return m.length === 1 && m[0].source === 'rep' && m[0].companyId === CO && m[0].ownerUid === REP ? 'sent' : 'bad ' + JSON.stringify(m);
+    };
+    ok('the customer\'s own rep', await reply({ uid: REP, role: 'sales_rep', companyId: CO }) === 'sent');
+    ok('the company admin', await reply({ uid: OWNER, role: 'company_admin', companyId: CO }) === 'sent');
+    ok('a manager of the company', await reply({ uid: 'uMgr', role: 'manager', companyId: CO }) === 'sent');
+    ok('not another rep of the company', await reply({ uid: 'uRep2', role: 'sales_rep', companyId: CO }) === 'permission-denied');
+    ok('not an admin of another company', await reply({ uid: 'uX', role: 'company_admin', companyId: 'coB' }) === 'permission-denied');
+    ok('not an admin when the customer carries no company', await reply({ uid: OWNER, role: 'company_admin', companyId: CO }, { companyId: undefined }) === 'permission-denied');
+    ok('not a viewer', await reply({ uid: REP, role: 'viewer', companyId: CO }) === 'permission-denied');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -84,7 +84,7 @@ const { safeDepositPlan } = require('./deposit-plan-view');
 // rep, or a company_admin of the lead's tenant. Pure module — decision is
 // unit-tested there, not here.
 const {
-  canManageLead, portalTenant, recordInPortalTenant, tokenMatchesLead,
+  canManageLead, staffOfRecord, portalTenant, recordInPortalTenant, tokenMatchesLead,
   portalTokenRefusal, leadIsGone, portalLinkRefusal, previewRefusal, viewCountsAsOpen,
 } = require('./portal-authz');
 // The lead's arrival window (2026-09-29) — byte-identical copy of
@@ -2633,8 +2633,10 @@ exports.replyToPortalMessage = onCall(
     const leadSnap = await leadRef.get();
     if (!leadSnap.exists) throw new HttpsError('not-found', 'Lead not found');
     const lead = leadSnap.data();
-    const isAdmin = request.auth.token.role === 'admin';
-    if (lead.userId !== uid && !isAdmin) {
+    // The owning rep, a platform admin, or the company's own admin / manager
+    // (2026-12-22: the customer page already let those two open the thread and
+    // type a reply; Joe, 2026-12-10, "Owner and managers can").
+    if (!canManageLead(request.auth.token, uid, lead) && !staffOfRecord(request.auth.token, lead)) {
       throw new HttpsError('permission-denied', 'Not your lead');
     }
 
