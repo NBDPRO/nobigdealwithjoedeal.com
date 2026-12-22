@@ -570,13 +570,17 @@ function editLead(id){
   // it (CRM audit 2026-11-06, PL-F02). Keep it selectable as an extra option,
   // marked so _leadModalReset (crm-leads.js) removes it on dismiss. The
   // vocabulary itself is unchanged.
-  (function keepStoredSource(sel, val) {
+  // Same for damage type, claim status, filed by, supplement and loan status
+  // (J-052): D2D, the customer page, the claim editor and CSV import write
+  // values these selects have no option for, and Save wiped them.
+  ['source', 'damageType', 'claimStatus', 'claimFiledBy', 'supplementStatus', 'loanStatus'].forEach((f) => {
+    const sel = document.getElementById('l' + f[0].toUpperCase() + f.slice(1)), val = l[f];
     if (!sel || !val || !sel.options) return;
     if (Array.prototype.some.call(sel.options, (o) => o.value === val)) return;
     const o = document.createElement('option');
     o.value = val; o.textContent = val; o.setAttribute('data-nbd-stored', '1');
     sel.appendChild(o);
-  })(document.getElementById('lSource'), l.source);
+  });
   setV('lSource',l.source||'Door Knock');
   setV('lReferralCode', l.redeemReferralCode||'');
   setV('lDamageType',l.damageType||'');
@@ -633,6 +637,10 @@ function editLead(id){
   setChecked('lAobFiled', l.aobFiledAt);
   setChecked('lWarrantyCertFiled', l.warrantyCertFiledAt);
   setChecked('lCocFiled', l.cocFiledAt);
+  { const wa = document.getElementById('lWarrantyApplies'); if (wa) wa.checked = l.warrantyApplies === true; }
+  // J-041: Funding / Work Type / Loss Cause / Property (and the Warranty
+  // applies default for the Work Type).
+  if (window.NBDJobClass) window.NBDJobClass.fillLeadFields(l);
   setV('lNotes',l.notes||'');
   const editId=document.getElementById('lEditId'); if(editId) editId.value=id;
   const title=document.getElementById('leadModalTitle'); if(title) title.textContent='Edit Lead';
@@ -970,7 +978,8 @@ async function permanentDeleteLead(id, name) {
   try { ok = await window._permanentDeleteLead(id); } catch (e) { ok = false; }
   if (ok !== true) {
     if(card) { card.style.opacity=''; card.style.pointerEvents=''; }
-    showToast('Could not permanently delete this lead — your role may not allow it. It is still in the Deleted bin.', 'error');
+    // A string is _permanentDeleteLead saying why it kept the lead (J-052).
+    showToast(typeof ok === 'string' ? ok : 'Could not permanently delete this lead — your role may not allow it. It is still in the Deleted bin.', 'error');
     return;
   }
   showToast('Permanently deleted');

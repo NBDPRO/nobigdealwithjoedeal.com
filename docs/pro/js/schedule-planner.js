@@ -312,7 +312,7 @@
     const subPatch = !clear && window.NBDProduction && typeof window.NBDProduction.rowSubPatch === 'function' ? window.NBDProduction.rowSubPatch(row, leadNow) : {};
     const subOnly = !clear && !input.date && !input.week && Object.keys(subPatch).length > 0;
     if (!clear && !input.date && !input.week && !subOnly) { msg.textContent = 'Pick a week or a day first.'; return; }
-    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input);
+    const out = subOnly ? { ok: true, fields: {} } : P().fieldsFor(input, leadNow);
     if (!out.ok) { msg.textContent = out.message; return; }
     Object.assign(out.fields, subPatch);
     if (!window.updateDoc || !window.doc || !window.db) { msg.textContent = 'Not connected yet — try again in a moment.'; return; }
@@ -440,7 +440,7 @@
   // It renders itself once loaded; ScriptLoader de-dupes repeat calls.
   function loadCalendarPanel() {
     if (window.NBDScheduleCalendar || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
-    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=2');
+    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=5');
   }
   // Sub job board (flag subJobBoard, 2026-11-19, js/sub-job-board.js): fetched ONLY when the flag is on, so
   // with it off nothing loads. It needs the payments rules first, then its own rules, then the panel.
@@ -462,8 +462,8 @@
     if (window.NBDLaborBook || _hoursP || !SL || typeof SL.load !== 'function') return;
     if (!F || typeof F.enabled !== 'function' || !F.enabled('laborHoursBook')) return;
     _hoursP = Promise.resolve()
-      .then(() => (window.NBDCatalogCosts ? null : SL.load('/pro/js/catalog-costs.js?v=6')))
-      .then(() => (window.NBD_LABOR ? null : SL.load('/pro/js/estimate-labor-catalog.js?v=2')))
+      .then(() => (window.NBDCatalogCosts ? null : SL.load('/pro/js/catalog-costs.js?v=7')))
+      .then(() => (window.NBD_LABOR ? null : SL.load('/pro/js/estimate-labor-catalog.js?v=3')))
       .then(() => SL.load('/pro/js/labor-hours-logic.js?v=1'))
       .then(() => SL.load('/pro/js/job-hours-logic.js?v=1'))
       .then(() => SL.load('/pro/js/labor-book-logic.js?v=1'))

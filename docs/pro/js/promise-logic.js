@@ -17,15 +17,36 @@
 
   // key → label, the due the chip pre-selects, and the task's lead word.
   // 'waiting' is not owed today: its "due" is when it ripens (since + N).
+  // J-043 (Joe, 2026-12-20): Come out today, Send invoice, Send photos/docs and
+  // a typed Other joined the chips; Text by 5pm and Check on permit left them
+  // (a due time covers both). The two old kinds stay here (legacy: true) so the
+  // promises already saved with them still read, move and close.
   var KINDS = Object.freeze({
     callback: Object.freeze({ label: 'Call back', task: 'Call back', due: 'today' }),
+    visit:    Object.freeze({ label: 'Come out today', task: 'Come out', due: 'today' }),
     estimate: Object.freeze({ label: 'Send estimate', task: 'Send estimate', due: 'tomorrow' }),
-    text:     Object.freeze({ label: 'Text by 5pm', task: 'Text by 5pm', due: 'today', dueBy: '17:00' }),
+    invoice:  Object.freeze({ label: 'Send invoice', task: 'Send invoice', due: 'tomorrow' }),
+    docs:     Object.freeze({ label: 'Send photos/docs', task: 'Send photos/docs', due: 'tomorrow' }),
     order:    Object.freeze({ label: 'Order materials', task: 'Order materials', due: 'tomorrow' }),
-    permit:   Object.freeze({ label: 'Check on permit', task: 'Check on permit', due: 'd3' }),
     waiting:  Object.freeze({ label: 'Waiting on them', task: 'Waiting on', due: 'waiting' }),
+    other:    Object.freeze({ label: 'Other', task: 'Promise', due: 'today', typed: true }),
+    text:     Object.freeze({ label: 'Text by 5pm', task: 'Text by 5pm', due: 'today', dueBy: '17:00', legacy: true }),
+    permit:   Object.freeze({ label: 'Check on permit', task: 'Check on permit', due: 'd3', legacy: true }),
   });
-  var KIND_KEYS = Object.freeze(['callback', 'estimate', 'text', 'order', 'permit', 'waiting']);
+  var KIND_KEYS = Object.freeze(['callback', 'visit', 'estimate', 'invoice', 'docs', 'order', 'waiting', 'other']);
+  // Every promise carries a time (J-043): end of day unless a pick says otherwise.
+  // A company can set its own end of day (call settings); this is the default.
+  var DEFAULT_END_OF_DAY = '17:00';
+  // The "When" quick picks a non-waiting promise offers (with Pick a date & time).
+  var WHEN_CHIPS = Object.freeze([
+    Object.freeze({ id: 'hour', label: 'In 1 hour' }),
+    Object.freeze({ id: 'eod', label: 'End of day' }),
+    Object.freeze({ id: 'tonight', label: 'Tonight' }),
+    Object.freeze({ id: 'tmam', label: 'Tomorrow AM' }),
+    Object.freeze({ id: 'd3', label: 'In 3 days' }),
+    Object.freeze({ id: 'w1', label: 'Next week' }),
+  ]);
+  var TONIGHT = '20:00', MORNING = '09:00';
   var DUE_CHIPS = Object.freeze([
     Object.freeze({ id: 'today', label: 'Today', days: 0 }),
     Object.freeze({ id: 'tomorrow', label: 'Tomorrow', days: 1 }),
@@ -53,6 +74,16 @@
     return { y: y, m: mo, d: d, utc: t.getTime() };
   }
   function isYmd(s) { return parts(s) !== null; }
+  /** 'HH:MM', 24-hour. */
+  function isHm(s) { return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s); }
+  function hmLocal(ms) { var d = new Date(ms); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  /** '17:00' → '5 PM', '09:30' → '9:30 AM' ('' for a bad time). */
+  function hmLabel(hm) {
+    if (!isHm(hm)) return '';
+    var h = +hm.slice(0, 2), m = hm.slice(3);
+    return (h % 12 || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? ' AM' : ' PM');
+  }
+  function endOfDayOr(v) { return isHm(v) ? v : DEFAULT_END_OF_DAY; }
   function addDaysYmd(ymd, n) {
     var p = parts(ymd);
     if (!p) return '';
@@ -90,6 +121,40 @@
     if (d === 'waiting') return addDaysYmd(todayYmd, clampWaitingDays(waitingDays));
     return dueFromChip(d, todayYmd);
   }
+  /**
+   * A "When" quick pick → { ymd, hm } from the phone's clock (nowMs) and the
+   * company's end of day. In 1 hour rounds up to the next quarter hour; End of
+   * day and Tonight roll to tomorrow once that time has passed. null for an
+   * unknown id.
+   */
+  function whenFromChip(chipId, nowMs, endOfDay) {
+    var eod = endOfDayOr(endOfDay);
+    var today = ymdLocal(nowMs), nowHm = hmLocal(nowMs);
+    if (chipId === 'hour') {
+      var t = Math.ceil((nowMs + 3600000) / 900000) * 900000;
+      return { ymd: ymdLocal(t), hm: hmLocal(t) };
+    }
+    if (chipId === 'eod') return nowHm < eod ? { ymd: today, hm: eod } : { ymd: addDaysYmd(today, 1), hm: eod };
+    if (chipId === 'tonight') return nowHm < TONIGHT ? { ymd: today, hm: TONIGHT } : { ymd: addDaysYmd(today, 1), hm: TONIGHT };
+    if (chipId === 'tmam') return { ymd: addDaysYmd(today, 1), hm: MORNING };
+    if (chipId === 'd3') return { ymd: addDaysYmd(today, 3), hm: eod };
+    if (chipId === 'w1') return { ymd: addDaysYmd(today, 7), hm: eod };
+    return null;
+  }
+  /** The quick pick a kind starts on: its default day at end of day. */
+  function defaultWhenChip(kind) {
+    if (!isKind(kind) || kind === 'waiting') return '';
+    var d = KINDS[kind].due;
+    return d === 'today' ? 'eod' : d === 'tomorrow' ? 'tmam' : d === 'd3' ? 'd3' : 'eod';
+  }
+  /** Why this day + time cannot be a promise's due ('' = fine). nowHm only checks today. */
+  function dueTimeProblem(ymd, hm, todayYmd, nowHm) {
+    var bad = dueProblem(ymd, todayYmd);
+    if (bad) return bad;
+    if (!isHm(hm)) return 'Pick a time.';
+    if (ymd === todayYmd && isHm(nowHm) && hm <= nowHm) return 'That time has passed - pick a later time.';
+    return '';
+  }
   /** Which due chip a date is (for the pre-selected state), or 'pick'. */
   function chipForDue(ymd, todayYmd) {
     for (var i = 0; i < DUE_CHIPS.length; i++) if (addDaysYmd(todayYmd, DUE_CHIPS[i].days) === ymd) return DUE_CHIPS[i].id;
@@ -107,11 +172,12 @@
   function cleanWhy(v) {
     return String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, WHY_MAX);
   }
-  /** The legacy `text` every older surface reads: "Send estimate - why". */
+  /** The legacy `text` every older surface reads: "Send estimate - why". Other: the typed promise itself. */
   function taskText(kind, why, waitingOn) {
     if (!isKind(kind)) return '';
-    var lead = kind === 'waiting' ? 'Waiting on ' + (WAITING_ON[waitingOn] || WAITING_ON.customer) : KINDS[kind].task;
     var w = cleanWhy(why);
+    if (KINDS[kind].typed) return w || KINDS[kind].task;
+    var lead = kind === 'waiting' ? 'Waiting on ' + (WAITING_ON[waitingOn] || WAITING_ON.customer) : KINDS[kind].task;
     return w ? lead + ' - ' + w : lead;
   }
 
@@ -120,8 +186,10 @@
    * The fields of a NEW promise task (no timestamps — the writer adds
    * createdAt / madeAt as serverTimestamp, plus the tenant stamps).
    * Returns { error } for a bad kind / date so no caller writes a half task.
-   * @param {object} o { kind, dueYmd, why, todayYmd, uid, source, sourceCallId,
-   *                     waitingOn, waitingDays }
+   * @param {object} o { kind, dueYmd, dueBy, endOfDay, why, todayYmd, uid, source,
+   *                     sourceCallId, waitingOn, waitingDays }
+   * dueBy: 'HH:MM'; absent → the kind's own (old Text by 5pm) or end of day.
+   * A waiting item has no time (its date is when to nudge).
    */
   function buildTask(o) {
     var x = o || {};
@@ -129,6 +197,7 @@
     var today = x.todayYmd;
     if (!isYmd(today)) return { error: 'No date to work from.' };
     var waiting = x.kind === 'waiting';
+    if (KINDS[x.kind].typed && !cleanWhy(x.why)) return { error: 'Type what you promised.' };
     var waitingOn = waiting ? (isWaitingOn(x.waitingOn) ? x.waitingOn : 'customer') : null;
     var due = x.dueYmd || defaultDue(x.kind, today, x.waitingDays);
     var bad = dueProblem(due, today);
@@ -140,7 +209,7 @@
       why: cleanWhy(x.why),
       done: false,
       dueDate: due,
-      dueBy: KINDS[x.kind].dueBy || null,
+      dueBy: waiting ? null : (isHm(x.dueBy) ? x.dueBy : (KINDS[x.kind].dueBy || endOfDayOr(x.endOfDay))),
       madeYmd: today,
       madeBy: x.uid || null,
       source: ['call', 'text', 'today', 'customer', 'visit'].indexOf(x.source) !== -1 ? x.source : 'customer',
@@ -164,6 +233,18 @@
     if (!isPromise(t) || isWaiting(t) || !isOpen(t)) return false;
     var due = dueYmdOf(t);
     return !!due && due <= todayYmd;
+  }
+  /**
+   * Past its day, or past its time today (J-043: "overdue turns red"). nowHm is
+   * the phone's 'HH:MM'; without it only the day counts. Waiting items are
+   * never late (they ripen).
+   */
+  function isLate(t, todayYmd, nowHm) {
+    if (!isPromise(t) || isWaiting(t) || !isOpen(t)) return false;
+    var due = dueYmdOf(t);
+    if (!due) return false;
+    if (due < todayYmd) return true;
+    return due === todayYmd && isHm(t.dueBy) && isHm(nowHm) && nowHm >= t.dueBy;
   }
   /** Whole days late (0 = due today); 0 when not overdue / no date. */
   function daysLate(t, todayYmd) {
@@ -248,14 +329,15 @@
 
   // ─── what the row says ───────────────────────────────────────────
   /** One short line: "Send estimate - due today - why". Plain text (callers escape). */
-  function describe(t, todayYmd) {
+  function describe(t, todayYmd, nowHm) {
     if (!isPromise(t)) return String((t && (t.text || t.title)) || 'Task');
     var late = daysLate(t, todayYmd);
     var when = late > 0 ? (late === 1 ? '1 day late' : late + ' days late') : 'due today';
-    var head = isWaiting(t) ? 'Waiting on ' + (WAITING_ON[t.waitingOn] || WAITING_ON.customer) : KINDS[t.promiseKind].task;
+    var typed = KINDS[t.promiseKind].typed;
+    var head = isWaiting(t) ? 'Waiting on ' + (WAITING_ON[t.waitingOn] || WAITING_ON.customer) : (typed ? (cleanWhy(t.why) || KINDS[t.promiseKind].task) : KINDS[t.promiseKind].task);
     var bits = [head, when];
-    if (t.dueBy && late === 0) bits[1] = 'by 5pm';
-    if (t.why) bits.push(t.why);
+    if (late === 0 && isHm(t.dueBy)) bits[1] = isLate(t, todayYmd, nowHm) ? 'late, was due by ' + hmLabel(t.dueBy) : 'due by ' + hmLabel(t.dueBy);
+    if (t.why && !typed) bits.push(t.why);
     return bits.join(' - ');
   }
 
@@ -301,8 +383,34 @@
     };
   }
 
+  /**
+   * The text Jo's phone opens to keep a promise (J-043), never sent from here.
+   * Fixed words; only the first name and "<name> with <company>" are merged.
+   * No price, no coverage or claim talk. null for a kind that has no customer
+   * message (Order materials) and for waiting items (nudgeDraft has those).
+   * @param {object} o { kind, recipientName, from }
+   */
+  function promiseDraft(o) {
+    var x = o || {};
+    if (!isKind(x.kind) || x.kind === 'waiting' || x.kind === 'order') return null;
+    var first = _firstName(x.recipientName);
+    var hi = 'Hi' + (first ? ' ' + first : '') + ',';
+    var from = String(x.from || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    var me = from ? ' it’s ' + from + '.' : '';
+    var k = x.kind;
+    var body = k === 'callback' || k === 'text' ? ' Following up like I said I would. Is now a good time to talk, or what time works for you?'
+      : k === 'visit' ? ' I’m planning to come by today like we talked about. I’ll text you when I’m on my way.'
+      : k === 'estimate' ? ' Following up on your estimate like I said I would. I’ll have it over to you soon. Text me any questions in the meantime.'
+      : k === 'invoice' ? ' Following up like I said I would. I’ll have your invoice over to you shortly. Text me any questions.'
+      : k === 'docs' ? ' Following up like I said I would. I’m getting the photos and paperwork we talked about over to you.'
+      : ' Following up on what we talked about. Text me back whenever it’s easy.';
+    return { channel: 'text', subject: 'Following up', text: hi + me + body };
+  }
+
   var API = {
-    KINDS: KINDS, KIND_KEYS: KIND_KEYS, DUE_CHIPS: DUE_CHIPS, WAITING_ON: WAITING_ON, WAITING_ON_KEYS: WAITING_ON_KEYS,
+    KINDS: KINDS, KIND_KEYS: KIND_KEYS, DUE_CHIPS: DUE_CHIPS, WHEN_CHIPS: WHEN_CHIPS, DEFAULT_END_OF_DAY: DEFAULT_END_OF_DAY,
+    isHm: isHm, hmLocal: hmLocal, hmLabel: hmLabel, whenFromChip: whenFromChip, defaultWhenChip: defaultWhenChip,
+    dueTimeProblem: dueTimeProblem, isLate: isLate, promiseDraft: promiseDraft, WAITING_ON: WAITING_ON, WAITING_ON_KEYS: WAITING_ON_KEYS,
     DEFAULT_WAITING_DAYS: DEFAULT_WAITING_DAYS, MIN_WAITING_DAYS: MIN_WAITING_DAYS, MAX_WAITING_DAYS: MAX_WAITING_DAYS,
     MAX_AHEAD_DAYS: MAX_AHEAD_DAYS, WHY_MAX: WHY_MAX,
     ymdLocal: ymdLocal, isYmd: isYmd, addDaysYmd: addDaysYmd, daysBetween: daysBetween, dueYmdOf: dueYmdOf,

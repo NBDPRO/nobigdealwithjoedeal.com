@@ -687,7 +687,7 @@ function rulesReference() {
     repair_warranty_note: 'Repairs (siding repair included) carry 1 year only when the rep ticks the box.',
     pledge: PLEDGE_PROMISE,
     pledge_note: 'The NBD Pledge is a promise on every NBD job, every tier. It is not a warranty term: the written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
-    deposit: { cash_under_2000: 'no deposit', cash_2000_and_up: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
+    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {
       never_say: KY_NEVER_SAY.slice(),
@@ -754,14 +754,10 @@ function postJob(leads, invoices, nowMs, args, tz) {
 // 2026-12-17: the nine sources the CRM added on 2026-12-09 (Angi / HomeAdvisor, Facebook, ...) were
 // missing here, so a lead the owner had confirmed as one of them still counted as unconfirmed.
 // Same keys as lead-source-fixer.js SOURCE_KEYS; tests/lead-dispositions-2026-12-17.test.js pins it.
-const CONFIRMED_SOURCES = ['thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
+// 2026-12-16: 'yelp' is a source again (Joe: Yelp is active); from 2026-12-12 it was read as 'other' (#3461).
+const CONFIRMED_SOURCES = ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
   'angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner',
   'direct_mail', 'other'];
-// LEGACY, read-only (2026-12-12, Yelp dropped): a confirmedSource stored as 'yelp' reads as 'other',
-// and an intake source of 'Yelp' as 'Other' (same fold as lead-source-fixer.js / numbers-logic.js).
-const LEGACY_CONFIRMED = { yelp: 'other' };
-function confirmedOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_CONFIRMED, v) ? LEGACY_CONFIRMED[v] : v; }
-function intakeOf(v) { return /^\s*yelp\s*$/i.test(String(v == null ? '' : v)) ? 'Other' : v; }
 // A source is free text from intake forms and expense rows; the bots read these rows as data, so a row key is one
 // printable line, capped (pass-2 item 6, 2026-10-25). The same raw text still lands on the same row.
 function sourceKey(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
@@ -783,12 +779,11 @@ function leadSources(leads, expenses, nowMs, days) {
   activeLeads(leads).forEach((l) => {
     const t = ms(l.createdAt) || ms(l.updatedAt);
     if (!t || t < cut) return;
-    const cs = confirmedOf(l.confirmedSource);
-    if (CONFIRMED_SOURCES.indexOf(cs) !== -1) {
-      const c = (conf[cs] = conf[cs] || { source: cs, leads: 0, won: 0 });
+    if (CONFIRMED_SOURCES.indexOf(l.confirmedSource) !== -1) {
+      const c = (conf[l.confirmedSource] = conf[l.confirmedSource] || { source: l.confirmedSource, leads: 0, won: 0 });
       c.leads++; if (_SRK.isSale(l)) c.won++;
     } else unconfirmed++;
-    const r = row(sourceKey(intakeOf(l.source)) || 'Unknown'); r.leads++;
+    const r = row(sourceKey(l.source) || 'Unknown'); r.leads++;
     // Won = THE sale test (stage-roles.js isSale: won, in production or
     // Contract Signed), the same set as the CRM's lead-source table — the won
     // role alone counted a signed contract as open.
@@ -798,7 +793,7 @@ function leadSources(leads, expenses, nowMs, days) {
     if (!e || !e.marketingSource || e.deleted === true) return;
     const t = Date.parse(e.date) || ms(e.createdAt);
     if (!t || t < cut) return;
-    row(sourceKey(intakeOf(e.marketingSource)) || 'Unknown').spend += expenseSignedCents(e);
+    row(sourceKey(e.marketingSource) || 'Unknown').spend += expenseSignedCents(e);
   });
   const out = Object.values(rows).map((r) => ({
     source: r.source, leads: r.leads, won: r.won, lost: r.lost, open: r.open,
@@ -809,7 +804,7 @@ function leadSources(leads, expenses, nowMs, days) {
   const confirmed = Object.values(conf).sort((x, y) => y.leads - x.leads);
   return { days: d, sources: out,
     confirmed_sources: confirmed, unconfirmed_leads: unconfirmed,
-    note: 'win_rate = won ÷ decided (won + lost). Spend counts expenses tagged with a marketing source. `sources` is the intake tag, a hint that misattributes (Thumbtack leads are often tagged otherwise); `confirmed_sources` is the owner’s own answer per customer, counts only, and unconfirmed_leads still has no answer. No money here: collected dollars per confirmed source live in the CRM (Where customers came from).' };
+    note: 'win_rate = won ÷ decided (won + lost). Spend counts expenses tagged with a marketing source. `sources` is the intake tag, a hint that misattributes (Yelp and Thumbtack leads are often tagged otherwise); `confirmed_sources` is the owner’s own answer per customer, counts only, and unconfirmed_leads still has no answer. No money here: collected dollars per confirmed source live in the CRM (Where customers came from).' };
 }
 const DIRECT = 'direct';
 const MARGIN_DROP_POINTS = 5;
@@ -1655,9 +1650,11 @@ function accessDecision(o) {
 
 // ── Timezone ───────────────────────────────────────────────────────────
 // The company profile's IANA zone (timezone / timeZone, or the brand's).
-// America/New_York is the default ONLY for NBD (Cincinnati + Northern KY);
-// any other company without one runs on UTC until the owner sets it (the
-// Bots & API page sets it from the owner's browser when the first bot is made).
+// One company time zone everywhere (Joe, 2026-12-22, J-006 SWP-031): a company
+// that has not set one counts days in Eastern time (America/New_York), the same
+// default the team numbers use, not UTC. set stays false so Settings still asks
+// the owner to pick one (the Bots & API page also sets it from the owner's
+// browser when the first bot is made).
 function validTimeZone(z) {
   if (!z || typeof z !== 'string' || z.length > 64) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: z }).format(0); return true; } catch (_) { return false; }
@@ -1669,7 +1666,7 @@ function companyTimeZone(profile, isNbd, settingsZone) {
   const b = p.brand || {};
   const c = [p.timezone, p.timeZone, b.timezone, b.timeZone, settingsZone].find(validTimeZone);
   if (c) return { tz: c, set: true };
-  return { tz: isNbd ? 'America/New_York' : 'UTC', set: false };
+  return { tz: 'America/New_York', set: false };
 }
 function dayInZone(t, tz) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: validTimeZone(tz) ? tz : 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
@@ -1716,7 +1713,7 @@ function rulesReferenceFor(o) {
   const dep = (br.deposit && typeof br.deposit === 'object') ? br.deposit : null;
   const depPct = dep ? Number(dep.depositPct) : NaN;
   const deposit = dep && Number.isFinite(depPct)
-    ? { cash_deposit_pct: depPct, no_deposit_under: Number(dep.noDepositUnderCents) > 0 ? Number(dep.noDepositUnderCents) / 100 : 0 }
+    ? { cash_deposit_pct: depPct, no_deposit_at_or_under: Number(dep.noDepositUnderCents) > 0 ? Number(dep.noDepositUnderCents) / 100 : 0 }
     : null;
   const msg = (KY && KY.MSG) || {};
   const own = houseRuleLines(x.houseRules);

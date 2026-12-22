@@ -24,11 +24,14 @@
   var me = document.currentScript;
   var src = me && me.getAttribute('data-gtag');
   if (!src || src.indexOf('https://www.googletagmanager.com/gtag/js?id=G-') !== 0) return;
-  // Local dev and test servers never report (2026-12-03): a speed audit run on
-  // 127.0.0.1 sent real page_view hits into the GA4 property.
-  var host = String(location.hostname || '');
-  if (!host || host === 'localhost' || host === '[::1]' || host === '::1' ||
-      /^127\./.test(host) || /\.localhost$/.test(host)) return;
+  // Only the live site reports (2026-12-20, Joe's yes to Grok's SEO audit,
+  // documentation/audit/SEO-GA4-FIXES-2026-12-20.md). The 2026-12-03 block on
+  // localhost/127.* was not enough: GA4 still held 46,051 of 47,307 sessions
+  // (90 days) from 127.0.0.1, plus hits from the Firebase mirrors. So this is an
+  // allow-list now: localhost, 127.*, the *.web.app / *.firebaseapp.com mirrors,
+  // preview channels and file:// pages never fetch gtag.js.
+  var host = String(location.hostname || '').toLowerCase();
+  if (host !== 'nobigdealwithjoedeal.com' && host !== 'www.nobigdealwithjoedeal.com') return;
 
   var done = false;
   var EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart'];

@@ -18,7 +18,10 @@ Files in this skill:
 - `compliance-check.mjs`: the brand and compliance gate. A FAIL stops the
   episode.
 - `examples/seal-strips/`: the first episode (seal strips and wind creases),
-  a working template for `script.md`, `scenes.js` and `video.json`.
+  a working template for `script.md`, `scenes.js` and `video.json`, with the
+  job photos it uses listed in `photos.md`.
+- `examples/ice-water-shield/`: the second episode (ice dams and ice and water
+  shield), built on the `eave` cross-section.
 
 Run explainroo as `npx --yes explainroo …` (no global install).
 
@@ -65,7 +68,12 @@ the voice step and again before the final render.
    the local Kokoro voice runtime, the voice model and the Whisper
    speech-check model into explainroo's own cache (user level, about 860 MB).
    For Chrome, `npx playwright install chromium-headless-shell` (user level)
-   or set `EXPLAINROO_CHROME`. **Ask Joe before any sudo, apt, winget,
+   or set `EXPLAINROO_CHROME`. In a cloud session, run explainroo with
+   `NODE_USE_ENV_PROXY=1`, because Node's own downloader skips the proxy
+   without it. Where Playwright's browser download is switched off, get
+   Chrome with `npx @puppeteer/browsers install chrome-headless-shell@stable
+   --path ~/.cache/cft` (user level, from Google's Chrome for Testing) and
+   point `EXPLAINROO_CHROME` at it. **Ask Joe before any sudo, apt, winget,
    brew or other system-level install.**
 4. If a download is refused by the network (a cloud session can block
    huggingface.co or the Chrome download host), stop and tell Joe which host
@@ -89,7 +97,14 @@ cp <repo>/.claude/skills/nbd-explainer/examples/seal-strips/video.json .
 
 Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
 `"theme": "assets/nbd-look.json"`, `"size": "reels"` (9:16),
-`"captions": "bold"`, `"watermark": false` and the `brand` and `fonts` blocks.
+`"captions": false`, `"sfx": true`, `"watermark": false` and the `brand` and
+`fonts` blocks. The kit draws the captions itself: call `captions(s)` last in
+every scene (big Bebas Neue words, navy with a white outline, keywords and the
+spoken word in orange; a URL or phone number in Montserrat, lower case).
+Never use `"captions": "bold"`: explainroo draws bold captions in Inter with
+yellow keywords, off brand. If you ever need explainroo's own captions, use
+`"captions": true`; the look's `caption` block colors them white, navy and
+orange.
 
 ### 2. Script (`script.md`)
 
@@ -102,7 +117,7 @@ Then edit `video.json`: `title`, and the `heard` entry stays as is. Keep
 - Scenes: `hook {lead=0}` → 3 or 4 teaching scenes → a mid-video turn
   ("Here's the part that matters.") → `cta {hold=1.5}`.
 - A `[#marker]` before every picture change, at most 2 seconds apart.
-- `*stars*` on one or two keywords per sentence (orange in captions).
+- `*stars*` on one or two keywords per sentence (orange in on-screen text).
 - Say the URL and phone with `{shown|spoken}`:
   `{nobigdealwithjoedeal.com/inspect|no big deal with joe deal dot com slash inspect}`
   and `{859-420-7382|eight five nine, four two zero, seven three eight two}`.
@@ -117,7 +132,9 @@ Fix every FAIL before you make the voice.
 local** (voice `am_michael`, set in `video.json`), and Whisper writes a
 timestamp for every word. No key, no account, nothing leaves the machine.
 Fix any word the speech check could not confirm with `{shown|spoken}` and run
-it again. `npx --yes explainroo words .` lists each word's time for cueing.
+it again. A short common word it mishears (it heard "melts snow"
+as "melts no") needs the sentence reworded. A homophone it nearly matches
+("eave" as "eve", "ceiling" as "sealing") goes in `video.json` under `heard`. `npx --yes explainroo words .` lists each word's time for cueing.
 A paid voice (ElevenLabs, Cartesia) needs Joe's yes first, because it costs
 money and sends the script out.
 
@@ -128,14 +145,59 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
 
 - `stage(s)` first in every scene: flat off-white `#f5f3ef` with a faint
   drafting grid.
-- `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, there
-  on frame 0 (it is the cover).
-- `shingles(s, { state })`: crisp front-view architectural diagram of 3-tab
-  courses, driven by `seal`, `lift`, `fold`, `crease`, `crack` from 0 to 1
-  (use `s.p('#marker', dur)`). Draw new diagrams the same way: navy line
-  work on off-white, orange only for the one thing the sentence is about.
-- `beat(s, icon, label)`, `chip(s, text)` and `s.short.sticker` for one fact
-  per cue; `closing(s, title, lines)` for the CTA card.
+- `hook(s, 'Title with *keyword*')`: Bebas Neue, navy, orange keyword, with a
+  navy kicker pill above it, there on frame 0 (it is the cover).
+- `roof(s, { w, y, state })`: the detailed roof close-up (four courses in a
+  slight perspective, granule texture, keyways and course shadows). `state()`
+  drives one tab from 0 to 1: `xray` (seal strips show through), `seal`,
+  `lift` (glue strings stretch and snap), `wind` (the tab flutters, wind
+  streaks run across), `fold`, `crease`, `crack`, `water` (drops run through).
+  Use `s.p('#marker', dur)` for each. `roofTabY(w, y)` gives the tab's y for a
+  camera punch, and `magnifier(s, { x, y, r, state })` shows the same roof in
+  a lens for "up close" moments. `shingles` is the old flat diagram, kept for
+  simple frames. Draw new pictures the same way: real detail and motion in
+  navy on off-white, orange only for the one thing the sentence is about.
+- `beat(s, icon, label)` and `chip(s, text)` (`accent: true` for the orange
+  one) for one fact per cue; `closing(s, title, lines)` for the CTA: a navy
+  house, a Bebas Neue title and one chip per line. A line `{ text, at, mark }`
+  draws an orange underline under its chip at `mark`.
+- **Never use `s.short.hook`, `s.short.sticker` or `s.short.payoff`.**
+  explainroo draws them in Inter with fixed blue, yellow and red colors. The
+  kit's `hook`, `chip` and `closing` replace them.
+- Keep the picture changing at least every 2 seconds: a new element on a cue,
+  or `s.short.punch` in `s.camera([...])` (zoom 1.03 to 1.15). A punch also
+  recenters the frame on its point, so aim it at the thing that matters or at
+  `s.cy`, never at an edge. Don't zoom while the URL shows, because it is
+  nearly as wide as the frame: use `mark`.
+- Fill the content area: the main picture about 80 to 90% of `s.safe.w` wide,
+  captions at the bottom, one chip or icon row between them.
+- `eave(s, { w, y, state })`: a side view of the roof edge (deck, shingle
+  courses, overhang, gutter, wall and warm attic). `state()` drives `heat`,
+  `snow`, `run` (melt), `freeze` (ice dam and icicles), `pool`, `back` (water
+  creeping up under the shingles), `leak` (drops into the attic), `shield`
+  (the orange membrane along the deck) and `seal` (nails ringed by it). It
+  returns `cold` and `warm` anchors for labels. Use it for ice dams, ice and
+  water shield, drip edge, ventilation and other edge topics.
+- `photo(s, src, { y, w, at, out, label, overlap })`: a real job photo from
+  `assets/photos/` in a white card with a navy rule and a slow push-in, with a
+  label chip under it. Show one where the script names a real place or a real
+  failure, for a beat or two, then go back to the diagram.
+
+### Real job photos
+
+1. Start with the site's published project photos in
+   `docs/assets/images/projects/` (`docs/assets/data/projects.json` describes
+   each one in its `alt`): they are Joe's own jobs, already EXIF-stripped and
+   cleared for public pages. Drive originals are often 5 to 11 MB, too large to
+   bring in through the Drive connector in a cloud session.
+2. Look at every photo before you use it. Leave out any with a face, house
+   number, street sign, plate, customer name, or another company's brand name
+   or logo (printed underlayment counts). A neighbor's house in an aerial
+   counts too.
+3. Copy them into the episode's `assets/photos/` with a plain name, list them
+   in a `photos.md` beside the scenes (see the examples), and say in the report
+   which three you used and where they came from. Nothing posts before
+   Lincoln's check.
 - Style: clean editorial motion graphics. Flat fills, thin rules, no
   gradients, no photos, no stock art, no emoji.
 - **Locked palette only:** navy `#1a3057` (dark `#12223d`), orange
@@ -147,7 +209,7 @@ timed to a spoken word or `[#marker]`. Build from `nbd-kit.js`:
 ### 5. Music bed
 
 `"music": { "style": "calm", "volume": 0.3 }` in `video.json`: explainroo's
-own free music, ducked under the voice. `"sfx": "minimal"`. Only use another
+own free music, ducked under the voice. `"sfx": true` (pops and whooshes on each cue). Only use another
 music file if Joe owns the rights, and put its credit in the post text.
 
 ### 6. Visual check before the final render

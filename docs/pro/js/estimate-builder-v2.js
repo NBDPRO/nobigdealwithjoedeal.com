@@ -94,6 +94,14 @@
   // and this file is world-readable. Nothing sensitive is published here: that
   // a permit is remitted in full is a fact about permits, not about NBD.
   const ADDON_COST_PASS_THROUGH = ['permit', 'dumpFee'];
+
+  // Dump trailer loads (Joe, 2026-12-19): one or two tear-off layers fill one
+  // load; three or more need a second load (or a roll-off). The dump fee in
+  // settings is the price of one load. Amounts stay in company settings.
+  function dumpLoadsFor(layers) {
+    const n = Math.max(1, Math.floor(Number(layers)) || 1);
+    return n >= 3 ? 2 : 1;
+  }
   const DEFAULT_ADDON_COST_RATIO = 0.4;
 
   /** Cost-to-charge ratio for one per-SQ add-on. Tenant override wins. */
@@ -505,8 +513,9 @@
     return n > 2 ? n / 12 : n;
   }
 
+  // Joe 2026-12-19: 15% is the floor. 4/12 and below no longer drops to 12%
+  // (it was 1.12 up to a 0.33 ratio, i.e. 3/12 and flatter).
   function wasteFactorForPitch(pitchRatio) {
-    if (pitchRatio <= 0.33) return 1.12;
     if (pitchRatio <= 0.50) return 1.15;
     if (pitchRatio <= 0.75) return 1.17;
     if (pitchRatio <= 1.00) return 1.20;
@@ -549,9 +558,12 @@
     if (!Number.isFinite(n)) return null;
     return n > 0 ? _toCents(n) : 0;
   }
-  function _roundToNearestCents(cents, stepCents) {
+  // The grand total always rounds UP to the next step (Joe, 2026-12-20): a
+  // nearest-step rule quoted $775 on a $780.12 subtotal, a total below its
+  // own subtotal. An exact multiple stays as it is.
+  function _roundUpToCents(cents, stepCents) {
     const s = stepCents > 0 ? stepCents : ROUND_TO_CENTS_DEFAULT;
-    return Math.round(cents / s) * s;
+    return Math.ceil(cents / s) * s;
   }
   // Canonical integer defaults from estimate-config's _CENTS twins (published
   // for exactly this purpose — "the 100x unit-mismatch trap" note there).
@@ -710,6 +722,20 @@
     });
     const r = (s.roundTo === null || s.roundTo === undefined || s.roundTo === '') ? NaN : Number(s.roundTo);
     if (Number.isFinite(r) && r > 0) out.roundTo = r;
+    // The company's own line-item rates (companyProfile.pricing.lineItemRates,
+    // Joe 2026-12-19) win over this device's, so every rep and device prices a
+    // non-tier template the same. A company that set none keeps the device
+    // values, then the engine defaults, exactly as before.
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
+    const lr = cp && cp.lineItemRates;
+    if (lr && typeof lr === 'object') {
+      ['materialMarkupPct', 'overheadPct', 'profitPct'].forEach(function (k) {
+        const raw = lr[k];
+        if (raw === null || raw === undefined || raw === '') return;
+        const v = Number(raw);
+        if (Number.isFinite(v) && v >= 0 && v < 10) out[k] = v;
+      });
+    }
     return out;
   }
 
@@ -736,6 +762,18 @@
   // CALC TIME so a post-boot _loadCompanyProfile arrival is honored. Inverse of the
   // L-1 trap: config default < shop override, never < a stale localStorage snapshot.
   // In Node (no window) there's no companyProfile → settings (= config) stand.
+  // { underSq, amount } when a company set a usable small-roof minimum, else
+  // null: a roof under `underSq` billed squares is priced at no less than
+  // `amount` dollars before tax. No company's numbers live here.
+  function smallRoofMinimumOf(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.underSq === '' || raw.amount === '' || raw.underSq == null || raw.amount == null) return null;
+    const under = Number(raw.underSq), amt = Number(raw.amount);
+    if (!Number.isFinite(under) || under <= 0 || under > 1000) return null;
+    if (!Number.isFinite(amt) || amt <= 0) return null;
+    return { underSq: under, amount: amt };
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -756,6 +794,10 @@
     if (cp.addonPrices && typeof cp.addonPrices === 'object') out.addonPrices = Object.assign({}, s.addonPrices, sane(cp.addonPrices));
     if (cp.dumpFee != null && cp.dumpFee !== '' && Number.isFinite(Number(cp.dumpFee)))                         out.dumpFee = Number(cp.dumpFee);
     if (cp.tearOffExtraPerSq != null && cp.tearOffExtraPerSq !== '' && Number.isFinite(Number(cp.tearOffExtraPerSq))) out.tearOffExtraPerSq = Number(cp.tearOffExtraPerSq);
+    // Small-roof minimum (Joe 2026-12-19): the company's own numbers, never a
+    // default in this file. Off unless both are set.
+    const srm = smallRoofMinimumOf(cp.smallRoofMinimum);
+    if (srm) out.smallRoofMinimum = srm;
     // County policy (canonical overrides + custom jurisdictions) rides the same
     // at-CALC-time overlay so a late-arriving companyProfile is honored.
     return _withTenantCounties(out);
@@ -1053,7 +1095,12 @@
     const permitKey = input.city || input.county || '';
     const permitInfo = s.permits[permitKey];
     addOnsCents.permit = _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
-    addOnsCents.dumpFee = _toCents(input.dumpFeeOverride != null ? input.dumpFeeOverride : s.dumpFee);
+    // The company dump fee is one trailer load; 3+ tear-off layers need a
+    // second load (dumpLoadsFor). A fee typed on this estimate is the whole
+    // job's fee and stays as typed.
+    addOnsCents.dumpFee = input.dumpFeeOverride != null
+      ? _toCents(input.dumpFeeOverride)
+      : _toCents(s.dumpFee) * dumpLoadsFor(input.tearOffLayers);
 
     // Flat per JOB, like the permit and the dump fee — never x sq. Per-SQ is
     // the reroof model and every reroof draws material, so this is
@@ -1110,11 +1157,25 @@
     if (input.accessLevel === 'difficult')     addOnsCents.access = _toCents(sq * Number(s.addonPrices.accessDifficultPerSq));
     else if (input.accessLevel === 'moderate') addOnsCents.access = _toCents(sq * Number(s.addonPrices.accessModeratePerSq));
 
+    // Small-roof minimum (company setting, smallRoofMinimumOf): under its
+    // square count, the pre-tax price is raised to the company's minimum as its
+    // own visible add-on, so base + add-ons still foot to the subtotal.
+    addOnsCents.smallRoofMin = 0;
+    let smallRoofApplied = false;
+    const srm = smallRoofMinimumOf(s.smallRoofMinimum);
+    if (srm && sq < srm.underSq) {
+      const pre = baseTotalCents + Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
+      const minCents = _toCents(srm.amount);
+      if (pre < minCents) { addOnsCents.smallRoofMin = minCents - pre; smallRoofApplied = true; }
+    }
+
     const addOnsTotalCents = Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
 
-    // Subtotal + tax (insurance hides tax)
+    // Subtotal + tax (insurance hides tax; so does this estimate's own
+    // "No sales tax" choice, input.noSalesTax === true, 2026-12-17 — off by
+    // default, so no saved total moves)
     const subtotalCents = baseTotalCents + addOnsTotalCents;
-    const taxRate = (mode === 'insurance')
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
@@ -1123,7 +1184,7 @@
 
     // Grand total
     const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
-    let totalCents = _roundToNearestCents(subtotalCents + taxCents, roundToCents);
+    let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum job, in precedence order:
     //   1. input.minJobCharge — the preset / job template's own floor
@@ -1191,6 +1252,8 @@
       total: _fromCents(totalCents),
       minJobApplied,
       minJobCharge: _fromCents(minJobCents),   // the floor in force (0 = none)
+      smallRoofApplied,
+      smallRoofMinimum: srm,
       deposit,
       internal: {
         costPerSq,
@@ -1307,8 +1370,8 @@
     // Nails / fasteners
     addFromCatalog(map.nails, g.sq);
 
-    // Dump fee (once per job)
-    addFromCatalog('dump-fee', 1);
+    // Dump fee: one per trailer load (dumpLoadsFor)
+    addFromCatalog('dump-fee', dumpLoadsFor(input.tearOffLayers));
 
     // Permit (from city lookup if available)
     const permitKey = input.city || input.county || '';
@@ -1404,8 +1467,9 @@
     // Subtotal
     const subtotalCents = retailBeforeOHPCents + overheadCents + profitCents;
 
-    // Tax (insurance hides tax)
-    const taxRate = (mode === 'insurance')
+    // Tax (insurance hides tax; so does input.noSalesTax === true, the
+    // estimate's own choice — 2026-12-17, off by default)
+    const taxRate = (mode === 'insurance' || input.noSalesTax === true)
       ? 0
       : (s.countyTax[input.county || ''] != null
           ? Number(s.countyTax[input.county])
@@ -1414,7 +1478,7 @@
 
     // Grand total
     const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
-    let totalCents = _roundToNearestCents(subtotalCents + taxCents, roundToCents);
+    let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum charge — the SAME precedence as the live V2 builder
     // (estimate-v2-ui.js getCurrentEstimate / tierSettings):
@@ -1642,6 +1706,7 @@
     getDefaultSettings,
     loadSettings,
     lineItemSettings,
+    smallRoofMinimumOf,
     saveSettings,
     updateSettings,
     getCountyTaxMap,
@@ -1662,6 +1727,7 @@
     parsePitch,
     wasteFactorForPitch,
     extraPipeBootCharge,
+    dumpLoadsFor,
     roundToNearest,
     prepGeometry
   };

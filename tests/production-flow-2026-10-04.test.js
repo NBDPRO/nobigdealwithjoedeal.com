@@ -260,6 +260,128 @@ const isoAt = (ymd, hm) => new Date(SW.localToUtcMs(ymd, hm)).toISOString();
     await push.onAppointmentReminder.__handler({});
     ok('...the next tick sends nothing new', sent.length === 1);
 
+    // Reschedule re-arms the reminder (SCH-1, 2026-12-16). The marker above is
+    // set when the reminder fires; the customer page's Reschedule button used to
+    // write only { eventAt }, so a rep who moved the appointment AFTER the push
+    // never got a push for the new time. The real button (customer-tasks-ui.js
+    // _startMove, in the shared fake DOM) writes into the same fake Firestore
+    // the real onAppointmentReminder reads. A move made before the reminder
+    // fired, and a plain task's due date, must stay exactly as they were.
+    {
+      const H = require('./lib/nbd-os-home-harness.js');
+      const tasksSrc = fs.readFileSync(path.join(JS, 'customer-tasks-ui.js'), 'utf8');
+      const dom = H.makeDom();
+      const host = dom.document.createElement('div');
+      host.setAttribute('id', 'openTasksBlock');
+      dom.document.body.appendChild(host);
+      const patches = [];
+      const win = {
+        document: dom.document, console: { log() {}, warn() {}, error() {} }, Date, Promise, Object, Array, String,
+        db: {}, doc: (db, ...p) => p.join('/'), serverTimestamp: () => 'TS',
+        updateDoc: (r, data) => { patches.push([r, data]); return pdb.doc(r).update(data); },
+        deleteDoc: async () => {}, getDoc: async () => ({ exists: () => false }),
+        NBDOfflineSync: { settle: (p) => Promise.resolve(p).then(() => 'synced') }, showToast() {},
+      };
+      const ctx = vm.createContext(win);
+      ctx.window = ctx;
+      vm.runInContext(tasksSrc.slice(tasksSrc.indexOf('// ── Open tasks block (wave-1 daily #8'), tasksSrc.indexOf('// Toggle task completion')), ctx, { filename: 'customer-tasks-ui.js#open-tasks' });
+      const flush = async () => { for (let i = 0; i < 15; i++) await new Promise((r) => setImmediate(r)); };
+      const localInput = (ms) => { const d = new Date(ms); const z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+      // Tap Reschedule on a row, type a new time, and let the page write it.
+      const reschedule = async (rows, id, value) => {
+        ctx.NBDOpenTasks.render('A', rows);
+        const row = host.querySelectorAll('.ot-row').find((r) => r.getAttribute('data-ot-id') === id);
+        H.click(dom, row.querySelector('[data-ot-action="move"]'));
+        const input = row.querySelector('.ot-move');
+        input.value = value;
+        H.fire(dom, input, 'change');
+        await flush();
+        return patches[patches.length - 1];
+      };
+
+      const min = (n) => Date.now() + n * 60000;
+      const evAt = (n) => new Date(min(n)).toISOString();
+      const ev = (id, title, n) => ({ id, type: 'event', title, eventAt: evAt(n), userId: 'OWNER', done: false });
+      pdb = fakeDb(Object.assign({}, tok, {
+        'leads/A': L('Alpha'),
+        'leads/A/tasks/fired': ev('fired', 'Inspection', 12),
+        'leads/A/tasks/early': ev('early', 'Estimate visit', 180),
+        // An event with a length: lead-events.js writes endAt = eventAt + durationMin beside it.
+        'leads/A/tasks/long': Object.assign(ev('long', 'Roof walk', 200), { durationMin: 90 }),
+        'leads/A/tasks/plain': { title: 'Order ridge cap', dueDate: day(1), userId: 'OWNER', done: false },
+      }));
+      pdb._docs['leads/A/tasks/long'].endAt = new Date(Date.parse(pdb._docs['leads/A/tasks/long'].eventAt) + 90 * 60000).toISOString();
+      const rowsNow = () => ['fired', 'early', 'long', 'plain'].map((id) => Object.assign({ id }, pdb._docs['leads/A/tasks/' + id]));
+      sent.length = 0;
+      await push.onAppointmentReminder.__handler({});
+      ok('setup: the 12-minute event is reminded once; the 3-hour one waits', sent.length === 1 && /Inspection/.test(sent[0].notification.body)
+        && !!pdb._docs['leads/A/tasks/fired'].reminderSentAt && !pdb._docs['leads/A/tasks/early'].reminderSentAt, JSON.stringify(sent.map((s) => s.notification)));
+
+      // The customer asks to push it back; the rep moves it (the new time is inside the next tick's window, standing in for time passing).
+      const moved = await reschedule(rowsNow(), 'fired', localInput(min(20)));
+      ok('Reschedule on an event writes the new time AND clears the sent marker (null: the page has no deleteField)',
+        !!moved && moved[0] === 'leads/A/tasks/fired' && typeof moved[1].eventAt === 'string' && moved[1].reminderSentAt === null, JSON.stringify(moved));
+      sent.length = 0;
+      await push.onAppointmentReminder.__handler({});
+      ok('...so the next tick reminds the rep again, for the new time', sent.length === 1 && /Inspection/.test(sent[0].notification.body) && /starts in (19|20|21) minutes/.test(sent[0].notification.body), JSON.stringify(sent.map((s) => s.notification)));
+      await push.onAppointmentReminder.__handler({});
+      ok('...once: the marker is back, so the tick after that is quiet', sent.length === 1);
+      ok('an event with no length gets no endAt written (only the start moved)', !!moved && !('endAt' in moved[1]), JSON.stringify(moved));
+
+      // The SAME time picked again is not a move: the marker stays, so the next
+      // tick does not push a second time for a time that never changed. One
+      // minute later IS a move (the instants differ), and clears it.
+      {
+        const firedDoc = () => pdb._docs['leads/A/tasks/fired'];
+        const sameAt = firedDoc().eventAt;
+        const markerBefore = firedDoc().reminderSentAt;
+        sent.length = 0;
+        const same = await reschedule(rowsNow(), 'fired', localInput(Date.parse(sameAt)));
+        await push.onAppointmentReminder.__handler({});
+        ok('re-picking the SAME time writes the time but leaves the sent marker alone',
+          !!same && same[0] === 'leads/A/tasks/fired' && same[1].eventAt === sameAt && !('reminderSentAt' in same[1]) && !!markerBefore && firedDoc().reminderSentAt === markerBefore, JSON.stringify(same));
+        ok('...so the next tick sends no second push for an unchanged time', sent.length === 0, JSON.stringify(sent.map((s) => s.notification)));
+        const oneMin = await reschedule(rowsNow(), 'fired', localInput(Date.parse(sameAt) + 60000));
+        ok('moving it by a single minute is a move: the sent marker is cleared',
+          !!oneMin && oneMin[1].eventAt === new Date(Date.parse(sameAt) + 60000).toISOString() && oneMin[1].reminderSentAt === null, JSON.stringify(oneMin));
+        await push.onAppointmentReminder.__handler({});
+        ok('...and that tick reminds the rep once more (the marker is set again for the controls below)', sent.length === 1 && /Inspection/.test(sent[0].notification.body) && !!firedDoc().reminderSentAt, JSON.stringify(sent.map((s) => s.notification)));
+      }
+
+      // endAt follows the start: lead-events.js writes endAt = eventAt + durationMin
+      // at create, and a moved event used to keep the old end beside the new start.
+      {
+        const lv = localInput(min(300));
+        const lStart = new Date(lv).getTime();
+        const lm = await reschedule(rowsNow(), 'long', lv);
+        ok('moving an event that has a length writes the new endAt (start + durationMin)',
+          !!lm && lm[0] === 'leads/A/tasks/long' && lm[1].eventAt === new Date(lStart).toISOString() && lm[1].endAt === new Date(lStart + 90 * 60000).toISOString(), JSON.stringify(lm));
+        ok('...the length itself is left alone, and the stored doc holds the new end',
+          !!lm && !('durationMin' in lm[1]) && pdb._docs['leads/A/tasks/long'].durationMin === 90 && pdb._docs['leads/A/tasks/long'].endAt === new Date(lStart + 90 * 60000).toISOString());
+        // Same instant, stored in another ISO form (no milliseconds) with the marker set: compared as instants, not strings.
+        pdb._docs['leads/A/tasks/long'].eventAt = new Date(lStart).toISOString().replace('.000Z', 'Z');
+        pdb._docs['leads/A/tasks/long'].reminderSentAt = '__ts__';
+        const lsame = await reschedule(rowsNow(), 'long', lv);
+        ok('...and the same time again (stored without milliseconds) keeps that end and does not re-arm',
+          !!lsame && lsame[1].endAt === new Date(lStart + 90 * 60000).toISOString() && !('reminderSentAt' in lsame[1]) && pdb._docs['leads/A/tasks/long'].reminderSentAt === '__ts__', JSON.stringify(lsame));
+      }
+      sent.length = 0;
+
+      // Control: moving an event BEFORE its reminder fired is unchanged: no early push, then exactly one.
+      sent.length = 0;
+      const early = await reschedule(rowsNow(), 'early', localInput(min(240)));
+      await push.onAppointmentReminder.__handler({});
+      ok('an event moved before its reminder fired sends nothing at the move', !!early && early[0] === 'leads/A/tasks/early' && sent.length === 0, JSON.stringify(sent.map((s) => s.notification)));
+      await reschedule(rowsNow(), 'early', localInput(min(25)));
+      await push.onAppointmentReminder.__handler({});
+      await push.onAppointmentReminder.__handler({});
+      ok('...and it is reminded exactly once when its time comes', sent.length === 1 && /Estimate visit/.test(sent[0].notification.body), JSON.stringify(sent.map((s) => s.notification)));
+
+      // Control: a plain task's due date has no reminder marker to clear.
+      const due = await reschedule(rowsNow(), 'plain', day(4));
+      ok('Reschedule on a plain task still writes only its due date', !!due && due[0] === 'leads/A/tasks/plain' && Object.keys(due[1]).join() === 'dueDate' && due[1].dueDate === day(4), JSON.stringify(due));
+    }
+
     sent.length = 0;
     pdb = fakeDb(Object.assign({}, tok, {
       'leads/Y': L('Yesterday', { scheduledDate: day(-2), scheduledEndDate: day(-1), stage: 'install_in_progress' }),

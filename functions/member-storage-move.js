@@ -73,8 +73,10 @@ const { storagePathFromUrl, variantPathsFor } = require('./lead-artifact-paths')
 
 const STATE_COLLECTION = 'member_offboarding';
 const LOCK_CLAIM = 'offboardLock';
-// skins/ is the person's own screen styling, not company data.
-const NOT_MOVED_PREFIXES = new Set(['skins']);
+// skins/ is the person's own screen styling, not company data. doc-templates/
+// (2026-12-18) holds the member's own PDF templates; pdfTemplates.sourcePath
+// names each one and filled copies are already under esign/.
+const NOT_MOVED_PREFIXES = new Set(['skins', 'doc-templates']);
 const MOVE_PREFIXES = STORAGE_PREFIXES.filter((p) => !NOT_MOVED_PREFIXES.has(p));
 const PHASES = ['records', 'collect', 'list', 'copy', 'rewrite', 'delete', 'unlock', 'done'];
 // Records that hold a sha256 of an object they name: [pathField, hashField].

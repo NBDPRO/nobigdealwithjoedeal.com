@@ -46,6 +46,24 @@ function clearJoeKey() {
 }
 
 // ── Build rich context from live Firestore data ─────────────────────
+// The leads load after the page (Grok QA 2026-12-20): a question asked in that
+// gap built a context of 0 leads and $0, and Joe said the pipeline was empty
+// while the board showed 101. Wait for the load, briefly, before asking.
+function joeLeadsLoaded() {
+  return window._leadsLoaded === true || (Array.isArray(window._leads) && window._leads.length > 0);
+}
+function joeWaitForLeads(maxMs) {
+  if (joeLeadsLoaded()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    (function tick() {
+      if (joeLeadsLoaded()) return resolve(true);
+      if (Date.now() - t0 >= maxMs) return resolve(false);
+      setTimeout(tick, 250);
+    })();
+  });
+}
+
 function buildJoeContext() {
   const leads    = window._leads || [];
   const ests     = window._estimates || [];
@@ -116,6 +134,7 @@ function buildJoeContext() {
     // the truthy 'the'). Derive a real first name or fall back to 'there'.
     firstName: ((settings.displayName || user?.displayName || '').trim().split(' ')[0]) || 'there',
     company: settings.company || 'their company',
+    pipelineLoaded: joeLeadsLoaded(),
     totalLeads: leads.length,
     activeLeads: active.length,
     pipelineValue: pipeVal,
@@ -144,7 +163,7 @@ function buildJoeSystemPrompt(ctx) {
 
 You're talking to one of your members on the NBD Pro platform — a contractor you're coaching. Your job is to give them real, actionable advice the way you would standing in their driveway or on the phone. Plain language. No fluff. Honest. If something is a bad idea, say so. If they're leaving money on the table, tell them.
 
-CURRENT MEMBER CONTEXT (live from their pipeline):
+CURRENT MEMBER CONTEXT (live from their pipeline${ctx.pipelineLoaded === false ? ' - NOT LOADED YET: the counts below are placeholders, not their data. If they ask about leads, pipeline or money, say their pipeline is still loading and to ask again in a moment. Never say it is empty' : '; these numbers are the truth right now, and they win over anything said earlier in this chat'}):
 - Member name: ${ctx.name}
 - Company: ${ctx.company}
 - Total leads: ${ctx.totalLeads} | Active: ${ctx.activeLeads}
@@ -228,7 +247,9 @@ function initJoeChat() {
   if(_joeMessages.length === 0) {
     // Welcome message
     const ctx = buildJoeContext();
-    const greeting = ctx.totalLeads > 0
+    const greeting = ctx.pipelineLoaded === false
+      ? `Hey ${ctx.firstName} — Joe here. Your pipeline is still loading. Ask me anything, and give it a moment for questions about your numbers.`
+      : ctx.totalLeads > 0
       ? `Hey ${ctx.firstName} — I've got eyes on your pipeline. You've got ${ctx.activeLeads} active leads worth $${ctx.pipelineValue.toLocaleString()}${ctx.overdueCount ? `, and ${ctx.overdueCount} follow-up${ctx.overdueCount!==1?'s':''} that need attention today` : ''}. What do you want to work on?`
       : `Hey ${ctx.firstName} — Joe here. Looks like you're just getting started. Add your first lead in CRM and I can start giving you real advice based on your actual pipeline. In the meantime, ask me anything about running claims, canvassing, or closing jobs.`;
     appendJoeMessage('joe', greeting);
@@ -364,6 +385,7 @@ async function sendJoeMessage() {
   _joeTyping = true;
   var _jSB=document.getElementById("joeSendBtn");if(_jSB)_jSB.disabled=true;
 
+  await joeWaitForLeads(8000);
   const ctx = buildJoeContext();
   await joeRunLoop(ctx);
 
@@ -510,7 +532,7 @@ function joeQuick(msg) {
 // saved transcript wait for it (joeActionsReady); if it cannot load, the chat
 // stays text-only.
 if (window.ScriptLoader && window.ScriptLoader.bundles && !window.ScriptLoader.bundles.askjoe) {
-  window.ScriptLoader.bundles.askjoe = ['js/ask-joe-actions.js?v=2'];
+  window.ScriptLoader.bundles.askjoe = ['js/ask-joe-actions.js?v=3'];
 }
 if (window.ScriptLoader && window.ScriptLoader.views && !window.ScriptLoader.views.joe) {
   window.ScriptLoader.views.joe = ['askjoe'];

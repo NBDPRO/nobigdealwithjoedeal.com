@@ -67,7 +67,7 @@
      hides write controls for a viewer and makes a refused write say so. Must
      stay BEFORE customer-bootstrap.module.js: it installs the accessors the
      bootstrap then assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=10"></script>
+<script defer src="js/role-gate.js?v=11"></script>
 <script defer src="js/standalone-compat.js?v=3"></script>
 <!-- The ONE vocabulary for /photos.damageType (window.NBD_PHOTO_DAMAGE).
      Four surfaces wrote this field in four spellings until 2026-09-08, so
@@ -1038,15 +1038,26 @@ body.nbd-photo-reorder .nbd-photo-item.drop-after {
      own slot past "Contact" once scrolled to the end, so the last link
      clears completely. right:-10px reaches past the bar's 10px padding to
      its edge; the vertical margins cover the padding top and bottom. */
+  /* J-006 SWP-034: the fade alone read as the end of the row at 412px
+     (Messages, Calls, Voice Intel, Contact unseen). A chevron in the cue
+     says "swipe for more"; it rests past Contact at the end, like the fade. */
   .jump-nav::after {
-    content: '';
+    content: '›';
     flex: 0 0 28px;
     align-self: stretch;
     margin: -10px 0 -10px -8px;
     position: sticky;
     right: -10px;
-    background: linear-gradient(to right, transparent, var(--s2));
+    background: linear-gradient(to right, transparent, var(--s2) 45%);
     pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 6px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--orange);
   }
 }
 .jump-nav a {
@@ -1177,6 +1188,9 @@ body.nbd-photo-reorder .nbd-photo-item.drop-after {
   .invoice-item .invoice-left { flex:1 1 100%; }
   .invoice-item .invoice-right { flex:1 1 100%; flex-wrap:wrap; justify-content:flex-end; row-gap:8px; }
   .invoice-item .invoice-right .doc-btn { min-height:44px; }
+  /* J-006 SWP-035: Void sat flush against Mark Paid, the same size and
+     colour, on a 412px row. A gap and a danger outline set it apart. */
+  .invoice-item .invoice-right [data-void-invoice] { margin-left:16px; border-color:var(--red,#e05252); color:var(--red,#e05252); background:transparent; }
 }
 
 .payment-summary {
@@ -1507,13 +1521,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
    and mobile-polish.css gives .btn-ghost alone a 40px floor; .btn-orange
    gets neither. Wherever the panel is narrow (every phone, and the ~330px
    right-hand column on desktop, where the same cluster squashed the
-   title) the actions get their own row: Build Estimate first and full
-   width, Log Estimate / Job Templates sharing the row below, one size for
-   all three. !important only because the markup carries inline sizes and
+   title) the actions get their own row: Quick Quote first and full
+   width, Log Estimate / Job Templates below, Build Estimate full width
+   last. !important only because the markup carries inline sizes and
    the leaking rule is itself !important. */
 @media (max-width:640px), (min-width:901px) {
   .est-head-actions { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; flex:1 1 100%; }
-  .est-head-actions > [data-action="_openInDashboardEstimate"] { grid-column:1 / -1; order:-1; }
+  .est-head-actions > [data-action="openQuickQuote"] { grid-column:1 / -1; order:-1; }
+  .est-head-actions > [data-action="_openInDashboardEstimate"] { grid-column:1 / -1; }
   .est-head-actions > .btn {
     display:flex; align-items:center; justify-content:center; gap:6px; min-height:40px;
     font-size:12px !important; padding:8px 10px !important; letter-spacing:.04em !important;
@@ -1618,20 +1633,21 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" href="css/job-closeout.css?v=2">
-<link rel="stylesheet" href="css/promise.css?v=2">
+<link rel="stylesheet" href="css/promise.css?v=3">
 <link rel="stylesheet" href="css/customer-header.css?v=60">
 <link rel="stylesheet" href="css/invoice-pipeline.css?v=8">
 <link rel="stylesheet" href="css/supplement.css?v=1">
-<link rel="stylesheet" href="css/customer-bootstrap.css?v=1">
-<link rel="stylesheet" href="css/customer-tasks.css?v=4">
+<link rel="stylesheet" href="css/customer-bootstrap.css?v=2">
+<link rel="stylesheet" href="css/customer-tasks.css?v=6">
+<link rel="stylesheet" href="css/quick-quote.css?v=1">
 <link rel="stylesheet" href="css/lead-brief.css?v=1">
-<link rel="stylesheet" href="css/review-handoff.css?v=1">
+<link rel="stylesheet" href="css/review-handoff.css?v=2">
 <link rel="stylesheet" href="css/estimate-send.css?v=31">
 <link rel="stylesheet" href="css/lead-snooze-view.css?v=2">
 <link rel="stylesheet" href="css/estimate-preview-view.css?v=1">
 <link rel="stylesheet" href="css/templates-library-view.css?v=2">
 <link rel="stylesheet" href="css/profit-tracker-view.css?v=1">
-<link rel="stylesheet" href="css/claim-core-view.css?v=2">
+<link rel="stylesheet" href="css/claim-core-view.css?v=3">
 <link rel="stylesheet" href="css/insurance-claim-view.css?v=1">
 <link rel="stylesheet" href="css/quick-capture-view.css?v=2">
 <link rel="stylesheet" href="css/quick-capture-inbox-view.css?v=1">
@@ -1646,7 +1662,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/stage-gate-sheet.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Numbers panel + required lost-reason sheet (2026-10-04). -->
-<link rel="stylesheet" href="css/numbers.css?v=4">
+<link rel="stylesheet" href="css/numbers.css?v=5">
 <link rel="stylesheet" href="css/offline-sync.css?v=2">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
@@ -1793,7 +1809,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
            Call     -> taps #callLink (dials + the header's Comm Log entry)
            Text     -> sms: composer, logged like the bottom bar's Text
            Note     -> openNotesModal (the same sheet as "Open larger editor")
-           Estimate -> _openInDashboardEstimate (Estimates panel's Build Estimate)
+           Estimate -> openQuickQuote (the Estimates panel's Quick Quote)
            Payment  -> NBDCustomerInvoices.recordPayment (Invoices' Record payment)
            Navigate -> directions to the job address in Maps
          Wired by js/customer-phone-order.js; Email lives in "More" below. -->
@@ -1801,7 +1817,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
       <a class="cpo-act" data-roof="call" href="tel:" aria-label="Call the customer"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h3l2 4-2.5 1.5A9 9 0 0011.5 13.5L13 11l4 2v3a1 1 0 01-1 1C8.4 17 3 11.6 3 4a1 1 0 011-1z"/></svg><span>Call</span></a>
       <a class="cpo-act" data-roof="text" href="sms:" aria-label="Text the customer"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h14a1 1 0 011 1v8a1 1 0 01-1 1H8l-4 3v-3H3a1 1 0 01-1-1V5a1 1 0 011-1z"/></svg><span>Text</span></a>
       <button type="button" class="cpo-act" data-roof="note" data-action="openNotesModal"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h12a1 1 0 011 1v10l-4 4H4a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M7 7h6M7 10h4"/></svg><span>Note</span></button>
-      <button type="button" class="cpo-act" data-roof="estimate" data-action="_openInDashboardEstimate"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 7h6M7 10h6M7 13h3"/></svg><span>Estimate</span></button>
+      <button type="button" class="cpo-act" data-roof="estimate" data-action="openQuickQuote"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="1.5"/><path d="M7 7h6M7 10h6M7 13h3"/></svg><span>Estimate</span></button>
       <button type="button" class="cpo-act" data-roof="payment" data-action="NBDCustomerInvoices.recordPayment" data-pass-customer-id="true"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="16" height="10" rx="1.5"/><circle cx="10" cy="10" r="2.5"/></svg><span>Payment</span></button>
       <a class="cpo-act" data-roof="navigate" href="#" target="_blank" rel="noopener noreferrer" aria-label="Directions to the job"><svg class="cpo-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3L3 9l6 2 2 6 6-14z"/></svg><span>Navigate</span></a>
     </nav>
@@ -2139,6 +2155,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div class="panel-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
           <div class="panel-title" style="margin:0;" id="estimatesPanelTitle">Estimates</div>
           <div class="panel-head-actions est-head-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-orange ui-btn-sm" data-action="openQuickQuote"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2L4 11h5l-1 7 7-9h-5l1-7z"/></svg> Quick Quote</button>
             <button class="btn btn-ghost ui-btn-sm" data-action="openEstimateModal"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5l2 2h7a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1z"/></svg> Log Estimate</button>
             <!-- 2026-09-17, Jo: job templates are way faster than a full
                  estimate build for jobs that fit one — a rep on this page
@@ -2149,7 +2166,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
                  deep-link handler opens the SAME picker (openJobTemplatesForLead)
                  the dashboard's own card-detail "Template Quote" button uses. -->
             <button class="btn btn-ghost ui-btn-sm" data-action="_openInDashboardJobTemplates"><svg class="ui-ico-13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h9l3 3v11a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1z"/><path d="M7 9h6M7 12h6M7 15h3"/></svg> Job Templates</button>
-            <button class="btn btn-orange ui-btn-sm" data-action="_openInDashboardEstimate"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:12px;height:12px;vertical-align:middle;"><path d="M10 4v12M4 10h12"/></svg> Build Estimate</button>
+            <button class="btn btn-ghost ui-btn-sm" data-action="_openInDashboardEstimate"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:12px;height:12px;vertical-align:middle;"><path d="M10 4v12M4 10h12"/></svg> Build Estimate</button>
           </div>
         </div>
         <div id="estimateList">
@@ -2337,7 +2354,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
         <div role="button" tabindex="0" data-action="openUploadModal" style="margin-top:16px;border:2px dashed var(--br);border-radius:10px;padding:24px;text-align:center;cursor:pointer;transition:border-color .2s;">
           <div style="font-size:28px;margin-bottom:6px;">+</div>
           <div style="font-size:14px;font-weight:600;color:var(--t);">Drag and drop photos here</div>
-          <div style="font-size:12px;color:var(--m);margin-top:4px;">or click to browse — JPG, PNG, HEIC, WebP, AVIF · up to 15 MB each · 25 per batch</div>
+          <div style="font-size:12px;color:var(--m);margin-top:4px;">or click to browse — JPG, PNG, HEIC, WebP, AVIF · up to 15 MB each</div>
         </div>
       </div>
     </div>
@@ -2388,7 +2405,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
           <div class="doc-template-card ui-tile" role="button" tabindex="0" data-action="generateCustomerDoc" data-doc-type="proposal_options">
             <button type="button" class="dt-preview-btn" data-action="_previewBlankDoc" data-doc-type="proposal_options" aria-label="Preview blank template" title="Preview blank template">&#9432;</button>
             <div class="ui-tile-icon">&#9878;&#65039;</div>
-            <div class="ui-tile-title">Good-Better-Best Options</div>
+            <div class="ui-tile-title">Roof System Options</div>
             <div class="ui-tile-sub">One-page comparison of every priced package</div>
           </div>
           <div class="doc-template-card ui-tile" role="button" tabindex="0" data-action="generateCustomerDoc" data-doc-type="contract">
@@ -2698,10 +2715,15 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
     <div class="upload-zone" id="uploadZone" role="button" tabindex="0" data-action="_triggerFileInput">
       <div class="upload-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:32px;height:32px;"><path d="M10 13V3"/><path d="M6 7l4-4 4 4"/><path d="M3 13v3a1 1 0 001 1h12a1 1 0 001-1v-3"/></svg></div>
       <div class="upload-text">Click to browse or drag photos here</div>
-      <div class="upload-hint">JPG, PNG, HEIC, HEIF, WebP, AVIF • Max 15 MB per file • Up to 25 per batch</div>
+      <div class="upload-hint">JPG, PNG, HEIC, HEIF, WebP, AVIF • Max 15 MB per file</div>
+    </div>
+
+    <div class="upload-phase" id="uploadPhasePicker" role="group" aria-label="Phase for these photos">
+      <span class="upload-phase-label">Phase</span>
     </div>
     
     <div class="upload-preview" id="uploadPreview"></div>
+    <div class="upload-bg-hint" id="uploadBgHint" hidden>You can close this window. Photos keep uploading while you work; keep this page open until they finish.</div>
     
     <div class="upload-actions" style="display:flex; gap:8px;">
       <!-- Two sibling labels toggled with [hidden], same as #uploadDocBtn
@@ -2944,35 +2966,36 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      html2pdf (~1.1 MB combined) no longer load at boot — they fetch via the
      `pdfexport` bundle on the first PDF export (exportCustomer* handlers +
      NBDDocViewer.handlePdf, which already load-then-runs the bundle). -->
-<script defer src="js/script-loader.js?v=378"></script>
+<script defer src="js/script-loader.js?v=416"></script>
 <script defer src="js/icons.js"></script>
 <!-- Canonical modal driver — window.nbdModal owns open/close + Esc/backdrop
      for every .modal-bg on this page (batch-4 modal consolidation). Loaded
      before the modal-consuming scripts below. -->
 <script defer src="js/nbd-modal.js?v=2"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/customer-photo-report-generator.js?v=7"></script>
+<script defer src="js/customer-photo-report-generator.js?v=8"></script>
 <!-- Retail line-item derivation for the portal estimate export — pre-sweep V2
      docs persist the internal COST basis in rows[].rate/total; this maps them
      to customer prices (exportCustomerEstimate fails closed without it). -->
-<script defer src="js/customer-estimate-rows.js?v=12"></script>
+<script defer src="js/customer-estimate-rows.js?v=15"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule — the invoice, the
      contract / proposal pre-flight and company-profile.js's payment-terms
      defaults all read it. This page loads no estimate-config.js, so the
      rule's own DEFAULTS apply (pinned equal to the config by test). -->
-<script defer src="js/deposit-rule.js?v=6"></script>
+<script defer src="js/deposit-rule.js?v=8"></script>
 <!-- ky-insurance-law.js (2026-09-27): which law a contract is written under —
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager and small; the lazy docgen bundle reads it. -->
-<script defer src="js/ky-insurance-law.js?v=8"></script>
+<script defer src="js/ky-insurance-law.js?v=10"></script>
+<script defer src="js/job-classification.js?v=1"></script>
 <script defer src="js/booking-events.js?v=2"></script>
 <script defer src="js/customer-quick-actions.js?v=3"></script>
 <script defer src="js/customer-phone-order.js?v=1"></script>
 <!-- Stage gate bottom sheet: progressStage asks for missing required fields here (2026-10-03). -->
-<script defer src="js/stage-gate-sheet.js?v=2"></script>
+<script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
-<script defer src="js/call-timeline.js?v=10"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=64"></script>
+<script defer src="js/call-timeline.js?v=15"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=73"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -2989,21 +3012,21 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      customer-numbers.js loads on demand since 2026-11-08 (only for a sale, a
      loss or a storm lead; an open lead paints nothing from it). -->
 <script defer src="js/lost-reason-picker.js?v=2"></script>
-<script defer src="js/customer-numbers.js?v=5"></script>
+<script defer src="js/customer-numbers.js?v=6"></script>
 <!-- Where it stands (2026-12-17): outcome, objection, next step on every lead. -->
 <script defer src="js/lead-disposition.js?v=1"></script>
-<script defer src="js/customer-tasks-ui.js?v=65"></script>
+<script defer src="js/customer-tasks-ui.js?v=73"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
-<script defer src="js/promise-logic.js?v=2"></script>
-<script defer src="js/promise-ui.js?v=5"></script>
-<script defer src="js/nbd-comms.js?v=28"></script>
+<script defer src="js/promise-logic.js?v=3"></script>
+<script defer src="js/promise-ui.js?v=7"></script>
+<script defer src="js/nbd-comms.js?v=29"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=3"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
 <script defer src="js/warranty-claim.js?v=3"></script>
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <script defer src="js/email_system.js?v=13"></script>
-<script defer src="js/customer-gallery-share.js?v=5"></script>
+<script defer src="js/customer-gallery-share.js?v=6"></script>
 <!-- Documents store — the SINGLE source of truth for every documents
      surface on this page (Overview list, Generated, Uploaded, nav count).
      Reads leads/{leadId}/documents and publishes window.loadDocuments, which
@@ -3024,8 +3047,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/invoice-supplement-chip-logic.js?v=1"></script>
 <script defer src="js/yard-signs-logic.js?v=3"></script>
 <script defer src="js/customer-yard-sign-chip.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=7"></script>
-<script defer src="js/customer-jobs.js?v=7"></script>
+<script defer src="js/jobs-store.js?v=9"></script>
+<script defer src="js/customer-jobs.js?v=10"></script>
 <script defer src="js/stripe-ledger-customer.js?v=1"></script>
 <!-- PR 2b3: html2pdf is LAZY — NBDDocViewer.handlePdf loads the `pdfexport`
      ScriptLoader bundle on demand (~1.1 MB off the customer-page boot path). -->
@@ -3061,21 +3084,21 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/lead-brief.js?v=2"></script>
 <!-- 2026-10-16: the "Job done" hand-off (QR drawn in the page by qr-code.js). Since 2026-11-08
      review-handoff-lazy.js loads qr-code.js + review-handoff.js only for a lead at Install Done or later. -->
-<script defer src="js/review-handoff-lazy.js?v=2"></script>
+<script defer src="js/review-handoff-lazy.js?v=3"></script>
 <script defer src="js/profit-tracker.js?v=10"></script>
 <script defer src="js/lead-scoring.js?v=3"></script>
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
-<script defer src="js/post-job-drafts-logic.js?v=1"></script>
-<script defer src="js/job-closeout.js?v=4"></script>
-<script defer src="js/customer-checklist.js?v=60"></script>
+<script defer src="js/post-job-drafts-logic.js?v=2"></script>
+<script defer src="js/job-closeout.js?v=7"></script>
+<script defer src="js/customer-checklist.js?v=61"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
      coarse claimStatus via window.ClaimCore.claimStatusFromStage. -->
 <!-- Arrival-window / meeting date math (2026-09-29), pure. Before claim-core.js
      (the Adjuster Meeting cell) and insurance-claim.js, which format with it. -->
 <script defer src="js/schedule-window.js?v=2"></script>
-<script defer src="js/claim-core.js?v=6"></script>
-<script defer src="js/insurance-claim.js?v=8"></script>
+<script defer src="js/claim-core.js?v=9"></script>
+<script defer src="js/insurance-claim.js?v=9"></script>
 <script defer src="js/offline-manager.js?v=61"></script>
 <script defer src="js/customer-dnd-upload.js?v=3"></script>
 <script defer src="js/customer-quick-action-bar.js?v=5"></script>
@@ -3090,21 +3113,21 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      buttons on this page and by the kanban context menu on the
      dashboard. Loading on customer.html so _resolvePortalUrl can
      delegate to the shared module without a fallback. -->
-<script defer src="js/portal-link-helpers.js?v=11"></script>
+<script defer src="js/portal-link-helpers.js?v=12"></script>
 <!-- Wave 52: last-shared chip in the customer header. Mirrors the
      W44 kanban badge so both surfaces show the same cue. -->
 <script defer src="js/customer-last-shared-chip.js?v=2"></script>
-<script defer src="js/customer-calls.js?v=18"></script>
+<script defer src="js/customer-calls.js?v=19"></script>
 <script defer src="js/customer-viewed-chip.js?v=2"></script>
 <script defer src="js/customer-sibling-snooze.js?v=2"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
-<script defer src="js/templates-library.js?v=4"></script>
-<script defer src="js/smart-followup.js?v=7"></script>
+<script defer src="js/templates-library.js?v=5"></script>
+<script defer src="js/smart-followup.js?v=8"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=3"></script>
 <!-- W137: Customer-page score chip + breakdown panel -->
 <script defer src="js/lead-score-panel.js?v=2"></script>
-<script defer src="js/customer-smart-followup-panel.js?v=62"></script>
+<script defer src="js/customer-smart-followup-panel.js?v=63"></script>
 <!-- T-2: AI texting rep UI — surfaces pending /leads/{id}/ai_drafts -->
 <script defer src="js/customer-ai-drafts-panel.js?v=5"></script>
 <!-- share-gallery.js is NOT loaded here anymore. Its only caller on this
@@ -3119,14 +3142,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/signed-image-url.js?v=1"></script>
 <!-- tenant-rules.js (2026-10-04): each company's own business rules — the
      deposit rule and the tier names / warranty sentences documents print. -->
-<script defer src="js/tenant-rules.js?v=3"></script>
+<script defer src="js/tenant-rules.js?v=4"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
 <!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
      above, which it needs) loads on the first photo tap (2026-12-12, boot
      weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
-<script defer src="js/company-profile.js?v=15"></script>
+<script defer src="js/company-profile.js?v=17"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it
@@ -3209,7 +3232,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- 2026-11-08: the builder (customer-photo-report-picker.js) is LAZY, the
      ScriptLoader 'photoreportpicker' bundle. This boot file registers it, and
      keeps the 📸 / 📋 entry-point stubs and the #photo-report deep link. -->
-<script defer src="js/customer-photo-report-lazy.js?v=2"></script>
+<script defer src="js/customer-photo-report-lazy.js?v=4"></script>
 
 <!-- Edit Customer Modal -->
 <div id="editCustomerModal" class="modal-bg" role="dialog" aria-modal="true" style="background:rgba(0,0,0,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);">
@@ -3324,15 +3347,15 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Double-booking warning under the schedule picker (Google Calendar free/busy). -->
 <script defer src="js/google-calendar-ui.js?v=8"></script>
 <!-- The stage field, outside-invoice fields and clickable stage badge (customer-stage-invoice.js, 2026-12-12) load from customer-edit-modal.js through ScriptLoader, off the boot tag budget. -->
-<script defer src="js/customer-edit-modal.js?v=10"></script>
+<script defer src="js/customer-edit-modal.js?v=12"></script>
 <!-- Production strip (2026-10-04): the rules, the planner's schedule-field
      rules (shared with Plan Jobs), the estimate → materials list (quantities
      only), then the panel itself (#productionPanel). -->
-<script defer src="js/schedule-planner-logic.js?v=4"></script>
+<script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/po-name.js?v=1"></script>
-<script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=7"></script>
+<script defer src="js/production-logic.js?v=3"></script>
+<script defer src="js/production.js?v=13"></script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      Voice Intelligence mount (C4)
@@ -3382,7 +3405,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=6"></script>
+<script defer src="/pro/js/supplement-ui.js?v=7"></script>
 
 </body>
 </html>

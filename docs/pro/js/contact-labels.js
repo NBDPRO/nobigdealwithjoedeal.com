@@ -81,6 +81,174 @@
     }).length;
   }
 
+  // ── J-043: who the number is (match, link, create), renter, which claim ──
+  var FUNCTIONS_SDK = '/assets/vendor/firebase/10.12.2/firebase-functions.js';
+  async function callable(name, data) {
+    if (!w._functions || !w._httpsCallable) {
+      var mod = await import(FUNCTIONS_SDK);
+      w._functions = mod.getFunctions();
+      w._httpsCallable = mod.httpsCallable;
+    }
+    var res = await w._httpsCallable(w._functions, name)(data);
+    return res && res.data;
+  }
+  function leadName(l) { return l ? ((((l.firstName || '') + ' ' + (l.lastName || '')).trim()) || l.name || 'a customer') : ''; }
+  function leadById(id) { return id ? (w._leads || []).filter(function (l) { return l && l.id === id && !l.deleted; })[0] || null : null; }
+  function leadsFor(d) {
+    return (w._leads || []).filter(function (l) {
+      return l && l.id && !l.deleted && [l.phoneDigits, l.phone, l.phone2, l.altPhone, l.mobilePhone, l.secondaryPhone].some(function (p) { return LG.digits10(p) === d; });
+    });
+  }
+  function leadPlace(l) { return String((l && (l.address || l.city)) || '').split(',')[0].trim(); }
+  // A customer search by name / street for "Find a customer" (5 at most).
+  function searchLeads(q) {
+    var t = String(q || '').trim().toLowerCase();
+    if (t.length < 2) return [];
+    return (w._leads || []).filter(function (l) {
+      return l && l.id && !l.deleted && (leadName(l) + ' ' + (l.address || '') + ' ' + (l.email || '')).toLowerCase().indexOf(t) !== -1;
+    }).slice(0, 5);
+  }
+  // Open jobs with a claim on them, for an adjuster's "Which claim?".
+  function claimLeads(q) {
+    var t = String(q || '').trim().toLowerCase();
+    return (w._leads || []).filter(function (l) {
+      if (!l || !l.id || l.deleted) return false;
+      var carrier = l.insCarrier || l.insuranceCarrier || l.carrier || '';
+      if (!carrier && !l.claimNumber) return false;
+      if (/^(closed|lost|complete|install_complete|paid)/i.test(String(l.stage || ''))) return false;
+      return !t || (leadName(l) + ' ' + carrier + ' ' + (l.claimNumber || '') + ' ' + (l.address || '')).toLowerCase().indexOf(t) !== -1;
+    }).slice(0, 8);
+  }
+  // Today / Call Center rows for these calls point at the customer now (the
+  // server filed them); the next refresh reads the same thing back.
+  function mirrorFiled(callIds, leadId) {
+    var HA = w.NBDHomeAttention, rows = (HA && HA.lastRows) || [];
+    var cc = w.NBDCallCenter && w.NBDCallCenter._state && w.NBDCallCenter._state.calls;
+    (callIds || []).forEach(function (id) {
+      rows.concat(cc || []).forEach(function (c) { if (c && (c.id === id || c.id === 'text:' + id)) c.leadId = leadId; });
+    });
+    try { w.dispatchEvent(new CustomEvent('nbd:data-refreshed', { detail: { source: 'calls' } })); } catch (_) { /* old browser */ }
+  }
+  /** File the sheet's calls on a customer. oneCall: this call only (an adjuster's claim). */
+  async function fileCalls(s, leadId, oneCall) {
+    var ids = (s.callIds || []).filter(function (id) { return id && !/^text:/.test(id); });
+    if (!ids.length) return { ok: false, n: 0 };
+    var res = await Promise.allSettled(ids.map(function (id) { return callable('callCenterAction', { id: id, action: 'attach', leadId: leadId, only: (oneCall === true) }); }));
+    var good = ids.filter(function (_, i) { return res[i].status === 'fulfilled' && res[i].value && res[i].value.ok; });
+    if (good.length) mirrorFiled(good, leadId);
+    return { ok: good.length === ids.length, n: good.length, total: ids.length };
+  }
+  async function linkTo(s, leadId) {
+    var l = leadById(leadId);
+    if (!l) { toast("Couldn't find that customer — refresh and try again", 'error'); return; }
+    s.busy = true; paintSheet(s);
+    var r = await fileCalls(s, leadId, false);
+    var cur = get(s.digits);
+    // The label points at the customer too (customer / prospect labels only).
+    if (cur && LG.LINKABLE_KINDS.indexOf(cur.kind) !== -1) await apply({ digits: s.digits, kind: cur.kind, policy: cur.policy, source: cur.source, capture: cur.capture, leadId: leadId });
+    s.busy = false; s.linkedLeadId = leadId; s.search = '';
+    if (r.total && !r.ok) toast('Filed ' + r.n + ' of ' + r.total + ' calls on ' + leadName(l) + ' — tap Link again for the rest', 'error');
+    else toast(r.total ? 'Filed on ' + leadName(l) : 'Linked to ' + leadName(l), 'success');
+    if (state.sheet && state.sheet.__s === s) paintSheet(s);
+  }
+  async function fileOnClaim(s, leadId) {
+    var l = leadById(leadId);
+    if (!l) return;
+    s.busy = true; paintClaims(s);
+    var r = await fileCalls(s, leadId, true);
+    s.busy = false;
+    if (r.ok) { toast('Filed on ' + leadName(l) + '’s claim', 'success'); closeSheet(); return; }
+    toast("Couldn't file that call — check your connection and tap it again", 'error');
+    if (state.sheet && state.sheet.__s === s) paintClaims(s);
+  }
+  // "Create lead": the ordinary new-lead form, phone filled in. Once it saves
+  // (crm-leads.js fires nbd:lead-created), this number's calls are filed on it.
+  function createLead(s) {
+    if (typeof w.openLeadModal !== 'function') { toast('Open the Customers screen to add a lead, then Label again to link it.', 'info'); return; }
+    var ids = (s.callIds || []).slice(), d = s.digits;
+    var nm = /\d{3}/.test(s.name || '') ? '' : String(s.name || '').trim();
+    closeSheet();
+    w.openLeadModal();
+    setTimeout(function () {
+      var ph = doc.getElementById('lPhone'); if (ph && !ph.value) ph.value = fmtPhone(d);
+      var parts = nm.split(/\s+/);
+      var fn = doc.getElementById('lFname'); if (fn && !fn.value && parts[0]) fn.value = parts[0];
+      var ln = doc.getElementById('lLname'); if (ln && !ln.value && parts.length > 1) ln.value = parts.slice(1).join(' ');
+    }, 60);
+    var whenNew = function (ev) {
+      doc.removeEventListener('nbd:lead-created', whenNew);
+      var lead = ev && ev.detail && ev.detail.lead;
+      if (!lead || !lead.id || !ids.length) return;
+      fileCalls({ callIds: ids }, lead.id, false).then(function (r) {
+        toast(r.ok ? 'New lead saved and its calls filed on it' : 'Lead saved, but its calls were not filed — open the Call Center to attach them', r.ok ? 'success' : 'error');
+      });
+    };
+    doc.addEventListener('nbd:lead-created', whenNew);
+    setTimeout(function () { doc.removeEventListener('nbd:lead-created', whenNew); }, 30 * 60 * 1000);
+  }
+  async function setRenter(leadId, on) {
+    var l = leadById(leadId);
+    if (!l || !w.updateDoc || !w.doc || !w.db) return;
+    var prev = l.isRenter === true;
+    l.isRenter = !!on;
+    try {
+      await w.updateDoc(w.doc(w.db, 'leads', leadId), { isRenter: !!on, updatedAt: typeof w.serverTimestamp === 'function' ? w.serverTimestamp() : new Date() });
+      toast(on ? leadName(l) + ' marked as a renter' : 'Renter flag removed', 'success');
+      try { w.dispatchEvent(new CustomEvent('nbd:data-refreshed', { detail: { source: 'leads' } })); } catch (_) { /* old browser */ }
+    } catch (e) {
+      l.isRenter = prev;
+      toast("Couldn't save that — check your connection and try again", 'error');
+      if (state.sheet && state.sheet.__s) paintSheet(state.sheet.__s);
+    }
+  }
+  function whoHtml(s, curKind) {
+    var cur = get(s.digits);
+    var known = leadById(s.linkedLeadId || s.rowLeadId || (cur && cur.leadId));
+    var h = '<div class="cl-sec">Who is it?</div>';
+    if (known) {
+      h += '<div class="cl-hint">On customer <b>' + esc(leadName(known)) + '</b>' + (leadPlace(known) ? ' · ' + esc(leadPlace(known)) : '') +
+        ' · <a class="cl-link" href="/pro/customer.html?id=' + encodeURIComponent(known.id) + '">Open</a></div>';
+      if (!curKind || LG.LINKABLE_KINDS.indexOf(curKind) !== -1) {
+        h += '<label class="cl-check"><input type="checkbox" data-cl-renter="' + esc(known.id) + '"' + (known.isRenter === true ? ' checked' : '') + '> Renter, not the owner</label>';
+      }
+      return h;
+    }
+    var calls = (s.callIds || []).length;
+    var hits = leadsFor(s.digits);
+    if (hits.length && hits.length < 3) {
+      h += '<div class="cl-hint">This number is on ' + hits.map(function (l) { return '<b>' + esc(leadName(l)) + '</b>'; }).join(' and ') + '.</div>';
+      if (calls) h += '<div class="cl-kinds">' + hits.map(function (l) { return '<button type="button" class="cl-pol" data-cl="link" data-lead="' + esc(l.id) + '"' + (s.busy ? ' disabled' : '') + '>File on ' + esc(leadName(l)) + '</button>'; }).join('') + '</div>';
+      return h;
+    }
+    if (!calls) return '';
+    var found = searchLeads(s.search);
+    h += '<input type="search" class="cl-search" data-cl-search="1" aria-label="Find a customer by name or street" placeholder="Find a customer by name or street" value="' + esc(s.search || '') + '">' +
+      '<div class="cl-results" data-cl-results="1">' + resultsHtml(s, found) + '</div>' +
+      '<div class="cl-kinds"><button type="button" class="cl-pol" data-cl="create">+ Create lead</button></div>';
+    return h;
+  }
+  function resultsHtml(s, found) {
+    if (!s.search || String(s.search).trim().length < 2) return '';
+    if (!found.length) return '<div class="cl-note">No customer matches. Create a lead below.</div>';
+    return found.map(function (l) {
+      return '<button type="button" class="cl-res" data-cl="link" data-lead="' + esc(l.id) + '"' + (s.busy ? ' disabled' : '') + '><b>' + esc(leadName(l)) + '</b>' + (leadPlace(l) ? ' · ' + esc(leadPlace(l)) : '') + '</button>';
+    }).join('');
+  }
+  // Adjuster / carrier (J-043): which claim is this call about? Files THIS call
+  // on that job only; the adjuster's number is never added to the customer.
+  function paintClaims(s) {
+    var list = claimLeads(s.search);
+    s.el.innerHTML = '<div class="cl-hd"><div class="cl-title">Which claim is this call about?</div>' +
+      '<div class="cl-who">' + (s.name ? esc(s.name) + ' · ' : '') + esc(fmtPhone(s.digits)) + '</div></div>' +
+      '<input type="search" class="cl-search" data-cl-claimsearch="1" aria-label="Find a claim" placeholder="Find by customer, carrier or claim number" value="' + esc(s.search || '') + '">' +
+      '<div class="cl-results">' + (list.length ? list.map(function (l) {
+        var carrier = l.insCarrier || l.insuranceCarrier || l.carrier || '';
+        return '<button type="button" class="cl-res" data-cl="claim" data-lead="' + esc(l.id) + '"' + (s.busy ? ' disabled' : '') + '><b>' + esc(leadName(l)) + '</b>' + (carrier ? ' · ' + esc(carrier) : '') + (l.claimNumber ? ' · claim ' + esc(String(l.claimNumber).slice(0, 30)) : '') + '</button>';
+      }).join('') : '<div class="cl-note">No open job with a claim matches.</div>') + '</div>' +
+      '<div class="cl-note">Files this call on that job only. The adjuster’s number is not added to the customer, and their other calls stay where they are.</div>' +
+      '<div class="cl-foot"><span></span><button type="button" class="cl-link" data-cl="close">Skip</button></div>';
+  }
+
   // "On customer ..." for the sheet: the one non-deleted lead that carries the
   // number ('' for none, or a proxy line on 3+ leads, which identifies nobody).
   function leadNameFor(d) {
@@ -124,6 +292,8 @@
       source: o.source, companyId: tenant(), uid: uid(), createdAtMs: prev && prev.createdAtMs,
       ackAtMs: o.ackAtMs != null ? o.ackAtMs : (prev && prev.ackAtMs),
       capture: o.capture,
+      // J-043: keep the customer link unless this write names another.
+      leadId: o.leadId != null ? o.leadId : (prev && prev.leadId) || undefined,
     });
     if (!doc) { toast("Couldn't label that number.", 'error'); return { ok: false }; }
     var ok = await persist(d, doc, prev);
@@ -232,14 +402,27 @@
     var back = state.opener; state.opener = null;
     if (back && back.focus) { try { back.focus(); } catch (_) { /* gone */ } }
   }
+  // The kinds shown first: the company's pick (call settings, J-043), else the usual seven.
+  function primaryKinds() {
+    var C = w.NBDCallSettings, c = C && typeof C.get === 'function' ? C.get() : null;
+    var list = c && Array.isArray(c.labelKinds) ? c.labelKinds.filter(function (k) { return LG.isKind(k); }) : null;
+    return list && list.length ? list : LG.PRIMARY_KINDS.slice();
+  }
+  // A kind's usual choice: the company's own when it set one, else the built-in.
+  function usualPolicy(kind) {
+    var C = w.NBDCallSettings, c = C && typeof C.get === 'function' ? C.get() : null;
+    var p = c && c.labelPolicy && c.labelPolicy[kind];
+    return LG.isPolicy(p) ? p : LG.defaultPolicy(kind);
+  }
   function kindButton(k, current) {
     return '<button type="button" class="cl-kind' + (current === k ? ' is-on' : '') + '" data-cl="kind" data-kind="' + k + '" aria-pressed="' + (current === k) + '">' + esc(LG.KIND_LABEL[k]) + '</button>';
   }
   function paintSheet(s) {
     var cur = get(s.digits);
     var curKind = cur ? cur.kind : s.pending;
-    var more = s.more || (curKind && LG.PRIMARY_KINDS.indexOf(curKind) === -1);
-    var extra = LG.KINDS.filter(function (k) { return LG.PRIMARY_KINDS.indexOf(k) === -1; });
+    var primary = primaryKinds();
+    var more = s.more || (curKind && primary.indexOf(curKind) === -1);
+    var extra = LG.KINDS.filter(function (k) { return primary.indexOf(k) === -1; });
     var pol = s.policy || (cur ? LG.policyOf(cur) : '');
     var pols = LG.POLICIES.map(function (p) {
       return '<button type="button" class="cl-pol' + (pol === p ? ' is-on' : '') + '" data-cl="policy" data-policy="' + p + '" aria-pressed="' + (pol === p) + '">' + esc(LG.POLICY_LABEL[p]) + '</button>';
@@ -247,9 +430,9 @@
     s.el.innerHTML =
       '<div class="cl-hd"><div class="cl-title">Label this number</div>' +
       '<div class="cl-who">' + (s.name ? esc(s.name) + ' · ' : '') + esc(fmtPhone(s.digits)) + '</div></div>' +
-      (s.leadName ? '<div class="cl-hint">On customer <b>' + esc(s.leadName) + '</b>. A label only changes what surfaces — the customer stays as it is.</div>' : '') +
+      whoHtml(s, curKind) +
       '<div class="cl-sec">What is it?</div>' +
-      '<div class="cl-kinds">' + LG.PRIMARY_KINDS.map(function (k) { return kindButton(k, curKind); }).join('') +
+      '<div class="cl-kinds">' + primary.map(function (k) { return kindButton(k, curKind); }).join('') +
       (more ? extra.map(function (k) { return kindButton(k, curKind); }).join('') : '<button type="button" class="cl-kind cl-more" data-cl="more">More…</button>') + '</div>' +
       '<div class="cl-sec">What should the CRM do with its calls?</div>' +
       '<div class="cl-pols">' + pols + '</div>' +
@@ -277,7 +460,8 @@
     doc.body.appendChild(wrap);
     state.opener = doc.activeElement || null;
     state.sheet = wrap;
-    var s = { el: wrap.querySelector('.cl-sheet'), digits: d, name: o.name || (cur && cur.name) || '', leadName: o.leadName || leadNameFor(d), policy: '', more: false, pending: LG.isKind(o.pending) ? o.pending : '', source: LG.SOURCES.indexOf(o.source) !== -1 ? o.source : 'manual' };
+    var s = { el: wrap.querySelector('.cl-sheet'), digits: d, name: o.name || (cur && cur.name) || '', leadName: o.leadName || leadNameFor(d), policy: '', more: false, pending: LG.isKind(o.pending) ? o.pending : '', source: LG.SOURCES.indexOf(o.source) !== -1 ? o.source : 'manual',
+      callIds: Array.isArray(o.callIds) ? o.callIds.filter(Boolean).slice(0, 20) : [], rowLeadId: typeof o.leadId === 'string' ? o.leadId : '', search: '', busy: false };
     wrap.__s = s;
     paintSheet(s);
     var first = s.el.querySelector('.cl-kind.is-on') || s.el.querySelector('.cl-kind');
@@ -306,19 +490,25 @@
     if (capture === undefined && before && before.kind === kind) capture = before.capture || '';
     // A first pick of Personal asks about capture before writing anything.
     if (kind === 'personal' && capture === undefined && !(before && before.kind === 'personal')) { confirmPersonal(s); return; }
-    var r = await apply({ digits: s.digits, kind: kind, policy: s.policy || undefined, name: s.name, source: s.source || 'manual', capture: capture });
-    closeSheet();
-    if (!r.ok) return;
+    var r = await apply({ digits: s.digits, kind: kind, policy: s.policy || usualPolicy(kind), name: s.name, source: s.source || 'manual', capture: capture });
+    if (!r.ok) { closeSheet(); return; }
     var now = get(s.digits);
     showUndo('Labeled ' + LG.KIND_LABEL[kind] + '. ' + LG.effectText(kind, LG.policyOf(now), now && now.capture), function () {
       return before ? persistRestore(s.digits, before) : clear(s.digits);
     });
+    // Adjuster / carrier with calls on the row: ask which claim (J-043).
+    var unfiled = (s.callIds || []).some(function (id) { return !/^text:/.test(id); }) && !s.rowLeadId;
+    if (LG.PER_CALL_JOB_KINDS.indexOf(kind) !== -1 && unfiled && (!before || before.kind !== kind)) { s.step = 'claim'; s.search = ''; paintClaims(s); return; }
+    // A first Customer / Prospect pick on a number with no customer yet: stay
+    // open on "Who is it?" so it can be linked or created (J-043).
+    if (LG.LINKABLE_KINDS.indexOf(kind) !== -1 && !before && !s.rowLeadId && !leadsFor(s.digits).length && (s.callIds || []).length) { paintSheet(s); return; }
+    closeSheet();
   }
   async function persistRestore(d, prev) {
     // updatedAtMs is kept as it was: it is half of "when did Jo last decide"
     // (with ackAtMs), and an Undo must put the old decision back, not make a
     // fresh one that silences the reconciliation row.
-    var doc = LG.buildDoc({ digits: d, kind: prev.kind, policy: prev.policy, name: prev.name, note: prev.note, source: prev.source, companyId: tenant(), uid: uid(), createdAtMs: prev.createdAtMs, ackAtMs: prev.ackAtMs, capture: prev.capture, updatedAtMs: prev.updatedAtMs || 0 });
+    var doc = LG.buildDoc({ digits: d, kind: prev.kind, policy: prev.policy, name: prev.name, note: prev.note, source: prev.source, companyId: tenant(), uid: uid(), createdAtMs: prev.createdAtMs, ackAtMs: prev.ackAtMs, capture: prev.capture, leadId: prev.leadId || undefined, updatedAtMs: prev.updatedAtMs || 0 });
     if (!doc) { toast("Couldn't undo that label change.", 'error'); return { ok: false }; }
     var cur = state.labels[d] ? Object.assign({}, state.labels[d]) : null;
     return { ok: await persist(d, doc, cur) };
@@ -337,6 +527,9 @@
     if (a === 'close') { closeSheet(); return; }
     if (!s) return;
     if (a === 'more') { s.more = true; paintSheet(s); return; }
+    if (a === 'link') { if (!s.busy) linkTo(s, t.getAttribute('data-lead')); return; }
+    if (a === 'claim') { if (!s.busy) fileOnClaim(s, t.getAttribute('data-lead')); return; }
+    if (a === 'create') { createLead(s); return; }
     if (a === 'personal-hide') { chooseKind(s, 'personal', ''); return; }
     if (a === 'personal-stop') { chooseKind(s, 'personal', 'off'); return; }
     if (a === 'kind') { chooseKind(s, t.getAttribute('data-kind')); return; }
@@ -359,6 +552,27 @@
   });
   doc.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && state.sheet) { ev.stopPropagation(); closeSheet(); }
+  });
+  // Typing in "Find a customer" / "Find a claim" repaints only the results.
+  doc.addEventListener('input', function (ev) {
+    var t = ev.target, s = state.sheet && state.sheet.__s;
+    if (!t || !s) return;
+    if (t.getAttribute && t.getAttribute('data-cl-search')) {
+      s.search = t.value;
+      var box = s.el.querySelector('[data-cl-results]');
+      if (box) box.innerHTML = resultsHtml(s, searchLeads(s.search));
+    } else if (t.getAttribute && t.getAttribute('data-cl-claimsearch')) {
+      s.search = t.value;
+      var pos = t.selectionStart;
+      paintClaims(s);
+      var nt = s.el.querySelector('[data-cl-claimsearch]');
+      if (nt) { nt.focus(); try { nt.setSelectionRange(pos, pos); } catch (_) { /* search inputs */ } }
+    }
+  });
+  doc.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-cl-renter')) return;
+    setRenter(t.getAttribute('data-cl-renter'), !!t.checked);
   });
 
   // The Today line "N people hidden by labels · See them in the Call Center"
@@ -393,7 +607,7 @@
         Promise.resolve(F.load()).then(function () {
           if (F.enabled('thursdayLabelPlaybooks')) {
             return w.ScriptLoader.load('css/thursday-handled.css?v=1')
-              .then(function () { return w.ScriptLoader.load('js/thursday-handled-logic.js?v=1'); })
+              .then(function () { return w.ScriptLoader.load('js/thursday-handled-logic.js?v=2'); })
               .then(function () { return w.ScriptLoader.load('js/thursday-handled.js?v=2'); });
           }
           if (n < 6) setTimeout(function () { thTry(n + 1); }, 2500);

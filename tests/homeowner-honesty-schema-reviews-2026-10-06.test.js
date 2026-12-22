@@ -170,7 +170,7 @@ for (const rel of FILES) {
 }
 ok('no static review count anywhere in the homeowner tree', countHits.length === 0, countHits.join(' | '));
 
-for (const rel of ['docs/index.html', 'docs/inspect.html']) {
+for (const rel of ['docs/index.html', 'docs/roof-health-report.html']) {
   const src = stripComments(read(rel), rel);
   ok(rel + ': count hook sits EMPTY inside a hidden data-nbd-gr-total-wrap',
     /<span data-nbd-gr-total-wrap hidden>[^<]*<span data-nbd-gr-total><\/span>[^<]*<\/span>/.test(src));

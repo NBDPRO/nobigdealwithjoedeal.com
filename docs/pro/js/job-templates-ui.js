@@ -104,7 +104,20 @@
   };
 
   var TIERS = ['good', 'better', 'best'];
-  var TIER_LABELS = { good: 'Good', better: 'Better', best: 'Best' };
+  var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
+  // The tiers the picker offers: Good/Better/Best; with a roof package
+  // template selected, Economy first (Joe, 2026-12-21, J-052) and the
+  // template's own tier when it sits outside them (HailGuard is Beyond).
+  function tierChoices() {
+    var out = TIERS.slice();
+    state.selected.forEach(function (id) {
+      var t = getTpl(id);
+      if (!t || t.pricing !== 'tierRates') return;
+      if (out.indexOf('economy') === -1) out.unshift('economy');
+      if (TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
+    });
+    return out;
+  }
 
   // Default measurements used to seed the editable panel when every selected
   // template is measurement-driven (measurements: null in the schema).
@@ -137,6 +150,7 @@
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
+    taxOn: false,            // "Charge sales tax" — off by default, per estimate (2026-12-14, J-021)
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
     measSeedKey: '',
@@ -422,8 +436,19 @@
 
   function toggleSelect(id, on) {
     var idx = state.selected.indexOf(id);
-    if (on && idx === -1) state.selected.push(id);
-    if (!on && idx !== -1) state.selected.splice(idx, 1);
+    if (on && idx === -1) {
+      // The first roof package template sets the tier to its own (Good, Best,
+      // HailGuard's Beyond): the picker's 'better' default priced them all at Better.
+      var t = getTpl(id);
+      var pkgAlready = state.selected.some(function (o) { var ot = getTpl(o); return ot && ot.pricing === 'tierRates'; });
+      if (t && t.pricing === 'tierRates' && !pkgAlready) state.tier = t.defaultTier || 'better';
+      state.selected.push(id);
+    }
+    if (!on && idx !== -1) {
+      state.selected.splice(idx, 1);
+      // Removing HailGuard must not leave the rest priced at Beyond.
+      if (tierChoices().indexOf(state.tier) === -1) state.tier = 'better';
+    }
   }
 
   function seedChoices(tid) {
@@ -517,6 +542,7 @@
       warrantyPackage: state.warrantyPackage,
       jobMode: state.jobMode,
       county: state.county || '',
+      taxOn: state.taxOn === true,
       measurements: Object.assign({}, state.measurements)
     };
   }
@@ -582,6 +608,19 @@
       var cfg = window.NBD_ESTIMATE_CONFIG;
       return (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
     } catch (e) { return ''; }
+  }
+
+  // The customer paper names no warranty LENGTH (Joe 2026-12-14): the
+  // "Workmanship warranty:" line keeps its terms but drops every "N-year" /
+  // "N years". A sentence left with nothing but "workmanship warranty" reads
+  // "Included."
+  var WARRANTY_YEARS_RE = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|twenty-five|thirty|fifty)(?:\s*-\s*|\s+)(?:years?|yrs?)\b(?:\s+of)?\s*/gi;
+  function warrantyNoYears(s) {
+    var t = String(s == null ? '' : s).replace(WARRANTY_YEARS_RE, '')
+      .replace(/\s{2,}/g, ' ').replace(/\s+([.,;)])/g, '$1').trim();
+    if (!t) return '';
+    if (/^(?:written\s+)?workmanship(?:\s*\(labor\))?\s+warranty\.?$/i.test(t)) return 'Included.';
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
 
   // Defensive totals reader — the engine returns {lines, totals} with retail
@@ -693,6 +732,13 @@
     if (r != null && q) return r / q;
     return null;
   }
+  // A scope line the per-square roof package price covers (job-templates.js tags it).
+  function inRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('in-roof-package') !== -1 && !((num(line.retailTotal) || 0) > 0));
+  }
+  function isRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('roof-package') !== -1);
+  }
   function lineQty(line) {
     var q = num(line && (line.quantity != null ? line.quantity : line.qty));
     return q == null ? 0 : q;
@@ -740,8 +786,8 @@
       var sel = [{ templateId: tpl.id, itemChoices: (tpl.items || []).map(function (it, i) {
         return { index: i, include: true, qty: (it && it.qty != null) ? it.qty : null, brandCode: (it && it.code) || null, unitPriceOverride: null };
       }) }];
-      var loRes = JT.resolveSelection(sel, { tier: 'good', jobMode: 'cash', measurements: meas });
-      var hiRes = JT.resolveSelection(sel, { tier: 'best', jobMode: 'cash', measurements: meas });
+      var loRes = JT.resolveSelection(sel, { tier: 'good', jobMode: 'cash', measurements: meas, taxOn: false });
+      var hiRes = JT.resolveSelection(sel, { tier: 'best', jobMode: 'cash', measurements: meas, taxOn: false });
       if (unpricedCount(loRes) > 0) { bandCache[tpl.id] = ''; return ''; }
       var lo = readTotals(loRes);
       var hi = readTotals(hiRes);
@@ -909,6 +955,8 @@
       '.jt-prop hr{border:none;border-top:2px solid #1a202c;margin:18px 0 20px;}',
       '.jt-prop-scope h3{margin:0 0 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#12223D;}',
       '.jt-prop-scope p{margin:0 0 4px;font-size:13px;color:#3b4a5e;line-height:1.6;}',
+      '.jt-prop-for{margin:0 0 14px;font-size:13px;color:#14181F;line-height:1.5;}',
+      '.jt-prop-for-k{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#4C4C4D;}',
       '.jt-prop table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;}',
       '.jt-prop th{text-align:left;border-bottom:2px solid #1a202c;padding:8px 6px;font-family:Montserrat,"Helvetica Neue",Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#334155;}',
       '.jt-prop td{padding:10px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35;}',
@@ -1139,6 +1187,7 @@
     state.pickedCustomer = null;
     state.attachMsg = '';
     state.repairWarranty = false; // a warranty is chosen per estimate — never carried into the next one
+    state.taxOn = false;          // so is sales tax
     state.warrantyPackage = 'standard'; // so is the siding package
     state.upg = freshUpg();       // so are upgrade picks, stars and "No thanks" answers
     var ho = document.getElementById('jtHomeowner');
@@ -1162,7 +1211,7 @@
     all.forEach(function (t) { if (t && t.category) cats[t.category] = 1; });
     function tile(k, v, color) {
       return '<div class="jt-stat" style="border-left-color:' + esc(color) + ';">' +
-        '<div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>';
+        '<div class="k">' + esc(k) + '</div><div class="v"' + (k === 'Showing' ? ' data-jt-showing' : '') + '>' + esc(v) + '</div></div>';
     }
     return '<div class="jt-stats">' +
       tile('Templates', all.length, '#3b82f6') +
@@ -1315,7 +1364,6 @@
         '</div></div>';
     }
     var list = getFiltered();
-    var cards = list.map(renderCard).join('');
     var hdrBtns =
       '<div class="jtx-dflex-gap8px">' +
         '<button type="button" class="jt-btn" data-jt-action="company-prices">Company prices</button>' +
@@ -1331,10 +1379,40 @@
       renderStats(list) +
       renderPills() +
       renderRecentStrip() +
-      (cards ? '<div class="jt-grid">' + cards + '</div>'
-             : '<div class="jt-empty">No templates match your filters.</div>') +
+      '<div class="jt-results">' + renderResults(list) + '</div>' +
       renderStickyBar() +
       '</div>';
+  }
+
+  // The card grid alone. A search keystroke repaints only this (and the
+  // Showing count), never the search box: rebuilding the focused input
+  // closed the phone keyboard after one letter and, with the picker open
+  // over the dashboard view, moved the caret to the hidden view's box.
+  function renderResults(list) {
+    var cards = list.map(renderCard).join('');
+    return cards ? '<div class="jt-grid">' + cards + '</div>'
+                 : '<div class="jt-empty">No templates match your filters.</div>';
+  }
+
+  // Search repaint in place. Returns false when the box's library is not
+  // found (the caller then repaints the whole library as before).
+  function paintSearchResults(input) {
+    var host = input && typeof input.closest === 'function'
+      ? (input.closest('#jtModalBody') || input.closest('#jobTemplatesContainer')) : null;
+    var box = host && typeof host.querySelector === 'function' ? host.querySelector('.jt-results') : null;
+    if (!box) return false;
+    var list = getFiltered();
+    box.innerHTML = renderResults(list);
+    var showing = host.querySelector('[data-jt-showing]');
+    if (showing) showing.textContent = String(list.length);
+    // The other library (the dashboard view behind an open picker) repaints
+    // whole: its box is not the one being typed in.
+    if (host.id === 'jtModalBody') paintView();
+    else if (modalOpen() && state.step === 'library') {
+      var mb = document.getElementById('jtModalBody');
+      if (mb) mb.innerHTML = renderLibrary();
+    }
+    return true;
   }
 
   // Public: render() → HTML string (same contract as _productLib.render()).
@@ -1364,6 +1442,12 @@
         var lbl = s === 'library' ? 'Pick' : (s === 'preconfirm' ? 'Configure' : 'Preview');
         return (s === state.step) ? '<b>' + lbl + '</b>' : lbl;
       }).join(' › ');
+      // Opened for a customer (the customer page's Job Templates button, the
+      // card's Template Quote): say who, on every step (J-021, 2026-12-14).
+      var forLead = state.leadId && Array.isArray(window._leads)
+        ? window._leads.filter(function (l) { return l && String(l.id) === String(state.leadId); })[0] : null;
+      var forName = forLead ? ((forLead.firstName || '') + ' ' + (forLead.lastName || '')).trim() || String(forLead.name || '') : '';
+      if (forName) stepLbl.innerHTML = 'For ' + esc(forName) + ' · ' + stepLbl.innerHTML;
     }
 
     if (state.step === 'library') {
@@ -1428,7 +1512,7 @@
     // printed "Preferred" on the paperwork (2026-09-25).
     var tierSeg = tiersApplyNow()
       ? '<div><span class="jt-ctl-lbl">Tier</span><div class="jt-seg">' +
-        TIERS.map(function (t) {
+        tierChoices().map(function (t) {
           return '<button type="button" class="' + (state.tier === t ? 'on' : '') + '" data-jt-action="set-tier" data-id="' + t + '">' + TIER_LABELS[t] + '</button>';
         }).join('') + '</div></div>'
       : '';
@@ -1458,7 +1542,10 @@
       '<select class="jt-in jtx-minw180px" data-jt-action="set-county">' +
       countyOptions().map(function (o) {
         return '<option value="' + esc(o.value) + '"' + (state.county === o.value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
-      }).join('') + '</select></div>';
+      }).join('') + '</select></div>' +
+      '<div><span class="jt-ctl-lbl">Sales tax</span>' +
+      '<label class="jt-warr"><input type="checkbox" class="jt-check" data-jt-action="set-tax-on"' +
+      (state.taxOn ? ' checked' : '') + '> Charge sales tax</label></div>';
 
     var measBtn = '<div class="jtx-mlauto"><span class="jt-ctl-lbl">&nbsp;</span>' +
       '<button type="button" class="jt-btn" data-jt-action="toggle-meas">📐 Measurements ' + (state.measOpen ? '▾' : '▸') + '</button></div>';
@@ -2313,14 +2400,15 @@
     return (cp && cp.brand && typeof cp.brand === 'object') ? cp.brand : null;
   }
 
-  // Company display name — the tenant's legal name (e.g. "No Big Deal Home
-  // Solutions"), NOT the old hardcoded "No Big Deal Roofing". Legacy
+  // Company name on the paper — the tenant's legal entity (brand.entityName:
+  // "No Big Deal Solutions LLC" for NBD, 2026-12-14 J-021), then its legal or
+  // display name for a tenant that has not set one. Legacy
   // _companyProfile.companyName/name still win if a page set them.
   function companyName() {
     var b = brandCtx();
-    if (b && (b.legalName || b.displayName)) return b.legalName || b.displayName;
+    if (b && (b.entityName || b.legalName || b.displayName)) return b.entityName || b.legalName || b.displayName;
     var cp = window._companyProfile;
-    return (cp && (cp.companyName || cp.name)) || 'No Big Deal Home Solutions';
+    return (cp && (cp.companyName || cp.name)) || 'No Big Deal Solutions LLC';
   }
 
   // Logo src for the proposal letterhead (white paper). Same rule as
@@ -2400,12 +2488,83 @@
       esc(state.ratesNote) + '</div>';
   }
 
+  // ── Customer paper rows (2026-12-14, J-021) ──
+  // The paper is what the homeowner reads. An hourly line prints as one flat
+  // line (qty 1, JOB, its total) with the hour wording taken out of its name,
+  // and the O&P rides in the line prices instead of a row of its own: spread
+  // by each priced line's share, the leftover cents on the biggest line, so
+  // the lines still foot to the Subtotal. The build screen keeps its hours.
+  var HOURLY_UNIT_RE = /^(hr|hrs|hour|hours)$/i;
+  function isHourlyLine(l) { return HOURLY_UNIT_RE.test(String((l && l.unit) || '').trim()); }
+  function customerLineName(nm) {
+    return String(nm || '')
+      .replace(/\s*\((?:per\s+)?(?:hr|hrs|hour|hours|hourly)\)/ig, ' ')
+      .replace(/\s*[-–—,]?\s*\b(?:per\s+hour|hourly)\b/ig, ' ')
+      .replace(/\s{2,}/g, ' ').trim();
+  }
+  function paperRows(lines, ohp) {
+    var rows = lines.map(function (l) {
+      var unset = isCostUnset(l);
+      var rt = unset ? null : lineRetailTotal(l);
+      var hourly = isHourlyLine(l);
+      return {
+        name: customerLineName(l.name || l.desc || l.description || l.code || 'Item') || 'Item',
+        qty: hourly ? 1 : lineQty(l),
+        unit: hourly ? 'JOB' : (l.unit || ''),
+        per: unset ? null : (hourly ? rt : lineRetailPerUnit(l)),
+        total: rt,
+        unset: unset,
+        category: l.category,
+        // The roof package tags (2026-12-19): the paper prints an included
+        // scope line as "Included" and the package price in Total only.
+        tags: Array.isArray(l.tags) ? l.tags : undefined,
+        base: !unset && !l.upgrade && !l.memberDiscount && rt != null && rt > 0
+      };
+    });
+    var ohpC = Math.round((Number(ohp) || 0) * 100);
+    var base = rows.filter(function (r) { return r.base; });
+    var sumC = base.reduce(function (s, r) { return s + Math.round(r.total * 100); }, 0);
+    if (ohpC <= 0 || sumC <= 0) return { rows: rows, ohpSpread: false };
+    var given = 0, big = base[0];
+    base.forEach(function (r) {
+      var c = Math.round(r.total * 100);
+      var share = Math.floor(ohpC * c / sumC);
+      r._c = c + share; given += share;
+      if (c > Math.round(big.total * 100)) big = r;
+    });
+    big._c += ohpC - given;
+    base.forEach(function (r) {
+      r.total = r._c / 100;
+      r.per = r.qty ? Math.round(r._c / r.qty) / 100 : r.total;
+      delete r._c;
+    });
+    return { rows: rows, ohpSpread: true };
+  }
+
+  // The lead this quote is for: the one the picker was opened with
+  // (openPicker / openPreconfirm {leadId} — the customer page's Job Templates
+  // hand-off lands here) or the one picked on this screen.
+  function tiedLead() {
+    if (!state.leadId) return null;
+    var leads = Array.isArray(window._leads) ? window._leads : [];
+    for (var i = 0; i < leads.length; i++) {
+      if (leads[i] && String(leads[i].id) === String(state.leadId)) return leads[i];
+    }
+    return null;
+  }
+  function leadDisplayName(lead) {
+    if (!lead) return '';
+    return String(lead.name || lead.customerName ||
+      ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || '');
+  }
+
   function renderPreview(res, model) {
     var totals = readTotals(res);
     var lines = readLines(res).filter(function (l) {
       // Customer preview: only lines that actually bill. Hides zero-qty
-      // formula lines (incl. the self-selecting dumpster trio).
-      return lineQty(l) > 0 && (lineRetailTotal(l) || 0) > 0;
+      // formula lines (incl. the self-selecting dumpster trio). A scope line
+      // included in a roof package price (2026-12-19) stays, as "Included".
+      return lineQty(l) > 0 && ((lineRetailTotal(l) || 0) > 0 || inRoofPackage(l));
     });
 
     // Upgrades (stage 2, 2026-09-25): the rows and totals of the payload
@@ -2447,10 +2606,11 @@
         (t.description ? '<p>' + esc(t.description) + '</p>' : '') + '</div>';
     }).join('');
 
+    var paper = paperRows(lines, totals ? totals.ohp : 0);
     // Group lines by resolved category when present, else one section.
     var groups = {};
     var order = [];
-    lines.forEach(function (l) {
+    paper.rows.forEach(function (l) {
       var g = String(l.category || 'Scope of Work');
       if (!groups[g]) { groups[g] = []; order.push(g); }
       groups[g].push(l);
@@ -2462,34 +2622,31 @@
         rowsHtml += '<tr class="jt-prop-grp"><td colspan="5">' + esc(g.replace(/_/g, ' ')) + '</td></tr>';
       }
       groups[g].forEach(function (l) {
-        var q = lineQty(l);
+        var q = l.qty;
         // An unpriced line resolves at 0, and money(0) is "$0.00" — a number
         // the rep would read as "this is free". Render '—' regardless of the
-        // numeric, exactly as a missing value is rendered.
-        var unset = isCostUnset(l);
-        var per = unset ? null : lineRetailPerUnit(l);
-        var rt = unset ? null : lineRetailTotal(l);
-        var nm = l.name || l.desc || l.description || l.code || 'Item';
+        // numeric, exactly as a missing value is rendered (paperRows).
+        var unset = l.unset;
+        var per = l.per;
+        var rt = l.total;
+        var nm = l.name;
         rowsHtml += '<tr>' +
           '<td>' + esc(nm) + (unset ? ' <span class="jt-chip jt-chip-warn">Cost not set</span>' : '') + '</td>' +
           '<td class="num">' + esc(q % 1 ? q.toFixed(1) : q) + '</td>' +
           '<td>' + esc(l.unit || '') + '</td>' +
-          '<td class="num">' + (per != null ? esc(signedMoney(per)) : '—') + '</td>' +
-          '<td class="num">' + (rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
+          // The roof package is one job at one price: its Total carries it, so the
+          // Unit Price column stays narrow and the Item words keep their room on a phone.
+          '<td class="num">' + (inRoofPackage(l) || isRoofPackage(l) ? '—' : per != null ? esc(signedMoney(per)) : '—') + '</td>' +
+          '<td class="num">' + (inRoofPackage(l) ? 'Included' : rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
           '</tr>';
       });
     });
 
     var totsHtml = '';
     if (totals) {
-      // House pattern (customer-estimate-rows.js): retail lines sum to
-      // retailBeforeOHP — the O&P bridge row is mandatory so the printed
-      // lines foot to the Subtotal, matching the portal/invoice rendering.
-      if (totals.ohp > 0) {
-        totsHtml += '<div class="r"><span>Overhead &amp; Profit' +
-          (totals.ohpPct ? ' (' + esc(totals.ohpPct) + '%)' : '') + '</span><span>' +
-          esc(money(totals.ohp)) + '</span></div>';
-      }
+      // O&P never prints on customer paper (Joe 2026-12-14). paperRows
+      // carries it in the line prices; when it can't (no priced base line)
+      // it sits inside the Subtotal, which already includes it.
       if (totals.subtotal != null) totsHtml += '<div class="r"><span>Subtotal</span><span>' + esc(money(totals.subtotal)) + '</span></div>';
       if (totals.tax != null && totals.tax > 0) totsHtml += '<div class="r"><span>Tax</span><span>' + esc(money(totals.tax)) + '</span></div>';
       totsHtml += totalsAdjustmentRow(totals);
@@ -2511,10 +2668,26 @@
         ' excluded from this total — type a $ / unit on each, or fill in your company\'s cost book.</div>';
     }
 
+    // Internal only (the owner and company admins): this job is under the
+    // company's margin floor against its own crew day rates. Never shown to a
+    // rep, never on customer paper.
+    var MFv = window.NBDMarginFloor, JTv = engine();
+    if (MFv && typeof MFv.canSeeCosts === 'function' && MFv.canSeeCosts() && JTv && typeof JTv.dayRateFloor === 'function') {
+      var fl = null;
+      try { fl = JTv.dayRateFloor(res); } catch (_) { fl = null; }
+      if (fl && fl.on && fl.below) totsHtml += '<div class="jt-unpriced-note" data-jt-crew-floor="1">⚠ Internal: ' + esc(belowFloorFacts(fl)) + '</div>';
+    }
+
     var d = new Date();
     var dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     // '' for an unticked repair or an inspection — then no warranty line.
-    var warranty = warrantySentence(res);
+    var warranty = warrantyNoYears(warrantySentence(res));
+    // CRM-046 follow-up (2026-12-14): the note states the valid-through date
+    // from the V2 builder's one rule (30 days from today, the date printed
+    // above); without that helper it keeps the old "for 30 days" wording.
+    var V2 = window.EstimateV2UI;
+    var vt = (V2 && typeof V2.validThrough === 'function') ? V2.validThrough('', '') : null;
+    var validity = (vt && vt.label) ? 'valid through ' + vt.label : 'valid for 30 days';
 
     // Lead-context flow: openPicker/openPreconfirm({leadId}) staged the
     // lead — _jtWireLeadPicker() (called from paintModal right after this
@@ -2527,10 +2700,22 @@
       '<div id="jtLeadPickerRoot"></div>' +
       '</div>';
 
+    // Kept for Send (sendViaQuickQuote): the rows and totals this paper shows.
+    state.lastPaper = { rows: paper.rows, totals: totals };
+    var lead = tiedLead();
+    var leadName = leadDisplayName(lead);
+    var leadAddr = lead ? String(lead.address || lead.addr || '') : '';
+    var forBlock = (leadName || leadAddr)
+      ? '<div class="jt-prop-for"><span class="jt-prop-for-k">Prepared for</span> ' + esc(leadName) +
+        (leadAddr ? '<br>' + esc(leadAddr) : '') + '</div>'
+      : '';
+    var saveLabel = state.leadId ? 'Save to customer' : 'Create estimate';
+
     var colors = brandColors();
     var logo = paperLogo();
     var coName = companyName();
-    var kind = (state.jobMode === 'insurance' ? 'Insurance Proposal' : 'Project Proposal');
+    // One title for every job mode: customer paper carries no insurance wording.
+    var kind = 'Project Proposal';
     // Letterhead. When a logo is present it is the hero brand mark and the
     // legal name renders as a COMPACT line beneath it (a proposal becomes a
     // contract — the legal entity name must still appear, but not as a second
@@ -2554,6 +2739,7 @@
         '</div>' +
       '</div>' +
       '<hr>' +
+      forBlock +
       scopes +
       '<table><thead><tr>' +
         '<th>Item</th><th class="num">Qty</th><th>Unit</th><th class="num">Unit Price</th><th class="num">Total</th>' +
@@ -2562,7 +2748,7 @@
       '</tbody></table>' +
       '<div class="jt-prop-tots">' + totsHtml + '</div>' +
       (warranty ? '<div class="jt-prop-warranty"><b>Workmanship warranty:</b> ' + esc(warranty) + '</div>' : '') +
-      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is valid for 30 days. Final invoice follows the signed agreement.</div>' +
+      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
       '</div>' +
       // Create bar (rep-facing, below the paper)
       '<div class="jt-createbar">' +
@@ -2570,7 +2756,9 @@
           '<input type="text" class="jt-in jtx-wd100" id="jtEstName" value="' + esc(defaultEstimateName()) + '"></div>' +
         leadField +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="create-estimate"' + (state.creating ? ' disabled' : '') + '>' +
-          (state.creating ? 'Creating…' : 'Create estimate') + '</button>' +
+          (state.creating ? 'Creating…' : saveLabel) + '</button>' +
+        '<button type="button" class="jt-btn" data-jt-action="send-quick-quote"' + (state.creating ? ' disabled' : '') +
+          ' title="Opens Quick Quote for this customer with these lines, to check and email">Send</button>' +
         '<div class="jt-create-err" id="jtCreateErr" role="alert">' + esc(state.createErr || '') + '</div>' +
       '</div>';
   }
@@ -2694,7 +2882,7 @@
     var res;
     try {
       res = JT.resolveSelection([{ templateId: id }], {
-        tier: 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
+        tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
       });
     } catch (e) { return null; }
     if (!res || !res.totals) return null;
@@ -3026,6 +3214,39 @@
   }
 
   var _askedForCustomer = false;   // the customer card was answered for this tap of Create
+  var _floorOkOnce = false;        // the owner said yes to this one job under the crew floor
+
+  // The job came in under the company's margin floor against its own crew day
+  // rates (job-templates.js dayRateFloor). Internal wording only: a rep is told
+  // to raise the price; the owner or a company admin may confirm and go on.
+  function belowFloorFacts(f) {
+    var crew = f.crew === 2 ? 'a two-person crew' : 'a one-person crew';
+    var span = f.short ? 'a short day' : (f.days + ' day' + (f.days === 1 ? '' : 's'));
+    var need = Math.ceil(Number(f.neededPreTaxCents || 0) / 100);
+    return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
+      + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
+  }
+  function belowFloorRefused(f) {
+    var MF = window.NBDMarginFloor;
+    var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
+      && MF.canFinalizeUnder(MF.callerRole()));
+    var facts = belowFloorFacts(f);
+    if (!canOverride) {
+      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      toast(state.createErr, 'error');
+      paintModal();
+      return;
+    }
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+      _floorOkOnce = true;
+      paintModal();
+      // The customer card was already answered for this tap; do not ask again.
+      _askedForCustomer = true;
+      try { doCreateEstimate(); } finally { _askedForCustomer = false; }
+    }, function () { paintModal(); });
+  }
   function doCreateEstimate() {
     if (state.creating) return;
     var JT = engine();
@@ -3077,6 +3298,9 @@
 
     var opts = resolveOpts();
     opts.name = name;
+    // The owner's / company admin's yes to going under the crew day-rate floor,
+    // asked in the catch below, holds for this one tap only.
+    if (_floorOkOnce) { opts.allowBelowFloor = true; _floorOkOnce = false; }
     // The customer is the one in the picker (the same id as state.leadId unless
     // that customer could not be found), never one it does not show.
     opts.leadId = leadId;
@@ -3128,6 +3352,7 @@
         state.creating = false;
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
+        if (!upErr && !noPrice && e && e.belowCrewFloor) { belowFloorRefused(e.belowCrewFloor); return; }
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
           : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
@@ -3251,6 +3476,74 @@
     }
   }
 
+  // "Send" on the preview (2026-12-14, J-021). Quick Quote is the CRM's one
+  // quote-by-email path (quick-quote.js + functions/quick-quote.js) and it
+  // lives on the customer page, so Send hands it the lines this paper shows as
+  // a NEW, unsaved quick quote: on the customer page it opens at once; from
+  // the dashboard the rep lands on that customer's page and quick-quote.js
+  // opens it from the sessionStorage hand-off below. Quick Quote saves the
+  // quote when the rep saves or sends it there; nothing is saved here.
+  var QQ_PREFILL_SLOT = 'nbd_qq_prefill_v1';
+  function quickQuoteRecord() {
+    var paper = state.lastPaper;
+    if (!paper || !paper.totals || paper.totals.total == null) return null;
+    var t = paper.totals;
+    var taxC = Math.round((Number(t.tax) || 0) * 100);
+    var targetC = Math.round(Number(t.total) * 100) - taxC;
+    var lines = paper.rows
+      .filter(function (r) { return !r.unset && r.total != null && Math.round(r.total * 100) > 0; })
+      .map(function (r) { return { text: r.name, cents: Math.round(r.total * 100) }; });
+    if (!lines.length) return null;
+    // A quick quote's lines must foot to its price, and it takes no negative
+    // line: the Rounding / minimum job charge row and a member discount ride
+    // in the biggest line, so the quote's total is this paper's total.
+    var sum = lines.reduce(function (s2, l) { return s2 + l.cents; }, 0);
+    var big = lines.reduce(function (b, l) { return l.cents > b.cents ? l : b; }, lines[0]);
+    big.cents += targetC - sum;
+    if (big.cents <= 0) return null;
+    var rt = state.lastResolved && state.lastResolved.totals ? Number(state.lastResolved.totals.taxRate) : 0;
+    var intro = state.selected.map(function (tid) {
+      var tpl = getTpl(tid);
+      return tpl && tpl.description ? String(tpl.description) : '';
+    }).filter(Boolean).join(' ');
+    return {
+      type: 'quick_quote',
+      quickQuote: {
+        lines: lines,
+        options: [],
+        taxOn: taxC > 0,
+        taxPct: taxC > 0 && rt > 0 ? Math.round(rt * 100000) / 1000 : 0,
+        intro: intro
+      }
+    };
+  }
+
+  function sendViaQuickQuote() {
+    var leadEl = document.getElementById('jtLeadSel');
+    var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
+    if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
+    var upgNow = upgModel(resolveCurrent());
+    if (upgNow && upgNow.errors.length) { showCreateErr('Not sent — fix the upgrade first: ' + upgNow.errors[0].message); return; }
+    var paper = state.lastPaper;
+    var nUnset = paper ? paper.rows.filter(function (r) { return r.unset; }).length : 0;
+    if (nUnset) { showCreateErr('Not sent — ' + nUnset + ' item' + (nUnset === 1 ? ' has' : 's have') + ' no price. Type a $/unit on the line or set it in your cost book.'); return; }
+    var rec = quickQuoteRecord();
+    if (!rec) { showCreateErr('Nothing to send yet — this quote has no priced lines.'); return; }
+    showCreateErr('');
+    if (typeof window.openQuickQuote === 'function' && String(window._customerId || '') === leadId) {
+      closeModal();
+      window.openQuickQuote(rec);
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(QQ_PREFILL_SLOT, JSON.stringify({ leadId: leadId, at: Date.now(), rec: rec }));
+    } catch (e) {
+      showCreateErr('Could not open Quick Quote from here. Save this estimate instead.');
+      return;
+    }
+    window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId);
+  }
+
   function duplicateTemplate(id) {
     var JT = engine();
     if (!JT || typeof JT.duplicate !== 'function') { toast('Template engine not ready', 'error'); return; }
@@ -3361,7 +3654,7 @@
           if (id) { state.collapsed[id] = !state.collapsed[id]; paintModal(); }
           break;
         case 'set-tier':
-          if (id && TIERS.indexOf(id) !== -1) { state.tier = id; paintModal(); }
+          if (id && tierChoices().indexOf(id) !== -1) { state.tier = id; paintModal(); }
           break;
         case 'set-warranty-package':
           // Warranty terms only — no price change, so no re-resolve.
@@ -3389,6 +3682,7 @@
         case 'insert-into-v2': doInsertIntoV2(); break;
         case 'create-estimate': doCreateEstimate(); break;
         case 'send-to-customer': sendToCustomer(); break;
+        case 'send-quick-quote': sendViaQuickQuote(); break;
         case 'attach-customer': attachCustomer(); break;
         case 'open-in-v2': openInV2(); break;
         case 'done': closeModal(); break;
@@ -3509,6 +3803,7 @@
       // ── Library search (re-render + restore caret, PL pattern) ──
       if (action === 'search') {
         state.search = el.value || '';
+        if (paintSearchResults(el)) return;
         reRender();
         var fresh = document.getElementById('jtSearch');
         if (fresh && fresh !== el) {
@@ -3528,6 +3823,11 @@
       // ── Preconfirm global county/tax jurisdiction ──
       if (action === 'set-county') {
         state.county = el.value || '';
+        scheduleResolve();
+        return;
+      }
+      if (action === 'set-tax-on') {
+        state.taxOn = !!el.checked;
         scheduleResolve();
         return;
       }

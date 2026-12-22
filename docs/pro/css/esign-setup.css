@@ -48,6 +48,10 @@
 }
 .su-field.is-auto { border-style: dashed; border-color: #7c3aed; background: rgba(124, 58, 237, .10); color: #5b21b6; }
 .su-field.is-optional { border-width: 1px; opacity: .82; }
+/* A co-owner's box on a template (2026-12-21): its own colour so the two signers never mix. */
+.su-field.is-cosigner { border-color: var(--es-orange); background: rgba(189, 87, 40, .10); color: var(--es-orange); }
+.su-boxname { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--es-muted); }
+.su-boxname input, .su-boxname select { border: 1px solid var(--es-line); border-radius: 8px; padding: 7px 9px; font-size: 13px; min-height: 38px; color: var(--es-ink); background: #fff; }
 .su-field .su-lbl { pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
 .su-field .su-del {
   position: absolute; top: -10px; right: -10px;

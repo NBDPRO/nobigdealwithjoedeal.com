@@ -9,10 +9,14 @@
  *   B. Insurance additions: only on an insurance job, fed by fields the app really has, never a row of dashes.
  *   C. The Itemized copy of a cash job is not titled or worded as an insurance scope.
  *   D. The Itemized copy's Financial Summary adds up on every pricing path.
- *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured".
+ *   E. Quantities: the Itemized copy does not call a waste-padded order quantity "measured", and "measured" is
+ *      said only when a measurement report is attached (owner, 2026-12-15).
  *   F. A roof replacement that is not shingles gets the full scope block in words that fit the roof.
  *   G. The downloaded PDF keeps Acceptance, the badges and the closing band on one page (the print rules).
- *   H. The scope block points at "the package table" only on a copy that shows package cards.
+ *   H. No document names a "package table": that sentence was removed from the underlayment line (owner, 2026-12-15).
+ *   I. "(measured)" on the first scope line only when a measurement report is attached: a typed area, a template default
+ *      and a hand edit after the report print plain; the report's own area survives save, reopen and finalize.
+ *   J. A Kentucky claim lead priced in Cash: both copies follow the job (insurance wording and the deposit rule).
  *
  * Checks read the PARSED documents (elements and their text), not the source files.
  * Needs functions/ deps (handlebars); it fails, not skips, without them.
@@ -126,6 +130,15 @@ const LEAD = { id: 'L1', firstName: 'Pat', lastName: 'Homeowner', address: '1 Ma
 // claim fields in the claim box. It does this on a cash job too.
 const fromLead = (st) => { st.customer.leadId = LEAD.id;
   st.claim = Object.assign({}, NO_CLAIM, { carrier: LEAD.insCarrier, number: LEAD.claimNumber, policyNumber: LEAD.policyNumber, dateOfLoss: LEAD.dateOfLoss, adjuster: LEAD.adjusterName, deductible: LEAD.deductibleOrOwedByHO }); };
+
+// A measurement report entering the builder the way Auto-measure does it: applyMeasurementResult is the one place a vendor
+// report is applied, and it stamps the report's own area (measurements.reportSqft). Returns false when the test seam
+// does not expose it, so a missing seam fails its own gate instead of crashing the run.
+function applyReport(app, m, meta) {
+  if (typeof app.V2.applyMeasurementResult !== 'function') { app.UI.getState().measurements.rawSqft = m.rawSqft; return false; }
+  app.V2.applyMeasurementResult(m, meta || {});
+  return true;
+}
 
 const money = /\$\s?\d/;
 const cellTexts = (scope, sel) => (scope ? scope.$$(sel) : []).map((c) => flat(c.text));
@@ -436,15 +449,20 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const item = await click(app, 'insurance-scope');
     const est = item.estimate, doc = item.screen;
     const row = doc ? doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Material Delivery/.test(flat(tds[1].text))) : null;
+    // The jt_fr_* roofs are priced on the per-square tier rates (Joe 2026-12-19): one package row carries the price
+    // and the delivery line is included in it, printed "Included".
+    const pkgRoof = /^jt_fr_/.test(id);
     ok(label + ': reopened from its saved rows, priced by line, with the delivery line on it (gate)', saved.builder === 'template' && est.priceMode === 'line-item' && est.total > 5000
-      && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - 125) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
+      && est.lines.some((l) => l.code === 'MAT DEL' && Math.abs(l.retailTotal - (pkgRoof ? 0 : 125)) < 1e-9 && l.materialTotal === 275) && !!row, est.priceMode + ' / total ' + est.total);
     ok(label + ': the money adds up to the total', footing(doc, est) === '', footing(doc, est));
-    ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+    if (pkgRoof) ok(label + ': the delivery row prints "Included" in the package', !!row && flat(row[3].text) === '—' && flat(row[5].text) === 'Included', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
+    else ok(label + ': the delivery row prints $125.00, the price the summary was built on', !!row && flat(row[3].text) === '$125.00' && flat(row[5].text) === '$125.00', row ? row.map((td) => flat(td.text)).join(' | ') : 'no delivery row');
   }
 
   // ════════════════════════════════════════════════════════════════════
-  section('E. Quantities: an order quantity is not called measured');
+  section('E. Quantities: an order quantity is not called measured, and "measured" needs a report');
   // ════════════════════════════════════════════════════════════════════
+  // The harness types 2850 sq ft into the builder: no measurement report is attached. Then a report is applied.
   for (const [label, edit] of [['insurance', asInsurance], ['cash', asCashLineItem]]) {
     const app = await boot({});
     fill(app, edit);
@@ -454,7 +472,18 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     // The roof measures 28.5 squares. The tear-off line carries the 15% waste factor: 32.78 squares.
     ok(label + ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)', est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && /^32\.78 SQ$/.test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
     ok(label + ': nothing on the copy calls its quantities measured', !/measured quantit/i.test(words), (/[^.]*measured quantit[^.]*/i.exec(words) || [''])[0]);
-    ok(label + ': it states the measured roof area and that roof-area quantities include the waste factor', /Measured roof area: 28\.5 squares/.test(words) && /include 15% for waste/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
+    ok(label + ': no report attached (the area was typed): it states the roof area used and that roof-area quantities include the waste factor', /Roof area used for this estimate: 28\.5 squares/.test(words) && /include 15% for waste/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
+    ok(label + ': ...and calls the area measured nowhere: not "Measured roof area", not "(measured)"', !/Measured roof area|\(measured\)/i.test(words), (/[^.\n]*measured[^\n]*/i.exec(words) || [''])[0]);
+  }
+  for (const [label, edit] of [['insurance', asInsurance], ['cash', asCashLineItem]]) {
+    const app = await boot({});
+    fill(app, edit);
+    const seam = applyReport(app, { rawSqft: 2850, pitch: '6/12' });
+    ok(label + ': a measurement report can be applied through the builder\'s test seam (gate)', seam === true && app.UI.getState().measurements.reportSqft === 2850 && app.UI.getState().measurements.rawSqft === 2850, JSON.stringify([seam, app.UI.getState().measurements.reportSqft]));
+    const item = await click(app, 'insurance-scope');
+    const words = wordsOf(item.screen);
+    ok(label + ': a report is attached: it states the measured roof area and the waste factor', /Measured roof area: 28\.5 squares/.test(words) && /include 15% for waste/.test(words) && !/Roof area used for this estimate/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
+    ok(label + ': ...and still calls no order quantity measured', !/measured quantit/i.test(words));
   }
   {
     // No roof measurement: nothing is claimed.
@@ -551,13 +580,15 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
   }
 
   // ════════════════════════════════════════════════════════════════════
-  section('H. The scope block points at the package table only on a copy that has one');
+  section('H. No document names a package table: the sentence was removed from the underlayment line');
   // ════════════════════════════════════════════════════════════════════
-  // "The product for your package is named in the package table." Only the Customer Total copy of a per-square
-  // cash estimate shows package cards. An estimate priced by line and a single-price copy have none.
+  // "The product for your package is named in the package table." used to be added to the underlayment line on the one
+  // copy that shows package cards (the Customer Total copy of a per-square cash estimate). The owner removed it
+  // (2026-12-15), so every copy, with or without package cards, carries the standard underlayment sentence alone.
   {
+    const UNDER = 'Underlayment and ice and water barrier: Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
     const underlay = (doc) => cellTexts(doc, '.scope-list li').find((t) => /^Underlayment/.test(t)) || '';
-    const POINTER = /package table/i;
+    const POINTER = /package table|named in the package/i;
     async function copyOf(edit, format, templateId) {
       const app = await boot({});
       if (templateId) {
@@ -579,11 +610,356 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
       const d = await copyOf(edit, format, templateId);
       ok(label + ': the copy has the scope block and no package cards (gate)', d.screenCards === 0 && d.pdfCards === 0 && /^Underlayment and ice and water barrier: Underlayment is installed/.test(d.screen) && d.pdf === d.screen,
         JSON.stringify([d.screenCards, d.pdfCards, d.screen.slice(0, 60), d.pdf.slice(0, 60)]));
+      ok(label + ': the underlayment line is the standard sentence alone, on screen and in the PDF', d.screen === UNDER && d.pdf === UNDER, d.screen + ' || ' + d.pdf);
       ok(label + ': nothing on it points at a package table, on screen or in the PDF', !POINTER.test(d.screenAll) && !POINTER.test(d.pdfAll), (POINTER.test(d.screenAll) ? 'screen: ' + d.screen : '') + (POINTER.test(d.pdfAll) ? ' pdf: ' + d.pdf : ''));
     }
     const pk = await copyOf(asCashPerSquare, 'retail-quote');
     ok('cash, per square: the Customer Total copy shows the five packages, on screen and in the PDF (gate)', pk.est.priceMode === 'per-sq' && pk.screenCards === 5 && pk.pdfCards === 5, JSON.stringify([pk.screenCards, pk.pdfCards]));
-    ok('cash, per square: the underlayment line points at the package table on both', POINTER.test(pk.screen) && pk.pdf === pk.screen, pk.screen + ' || ' + pk.pdf);
+    ok('cash, per square, five package cards: the underlayment line is the standard sentence alone, on screen and in the PDF', pk.screen === UNDER && pk.pdf === UNDER, pk.screen + ' || ' + pk.pdf);
+    ok('cash, per square, five package cards: no package-table sentence anywhere on screen or in the PDF', !POINTER.test(pk.screenAll) && !POINTER.test(pk.pdfAll), (POINTER.test(pk.screenAll) ? 'screen: ' + pk.screen : '') + (POINTER.test(pk.pdfAll) ? ' pdf: ' + pk.pdf : ''));
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('I. "(measured)" only when a measurement report is attached');
+  // ════════════════════════════════════════════════════════════════════
+  // The first scope bullet read "Measured quantity: N-square roof replacement (measured)." on every estimate, including
+  // one whose area was typed or came from a template's 2,000 sq ft default. Now: with a report (the area on the estimate
+  // is still the area the report returned) it says so; without one it says "Quantity: N-square roof replacement."
+  {
+    const FORM_STAMP = /NBD-2\d\d|Form NBD/, PRO_WORD = /\bPRO\b/;
+    const firstBullet = (doc) => cellTexts(doc, '.scope-list li')[0] || '';
+    const quantityOf = (payload) => (payload && payload.scope && payload.scope.included && payload.scope.included[0]) || {};
+    // One click's three views of the scope: the first bullet on screen and in the server PDF, and the payload the PDF is built from.
+    async function views(app, format) {
+      const c = await click(app, format || 'retail-quote');
+      const q = quantityOf(c.payload);
+      return { c, screen: firstBullet(c.screen), pdf: firstBullet(serverDoc(c.payload)), payloadLabel: q.label, payloadText: q.text,
+        scopeText: [c.payload.scope.oneLine].concat(c.payload.scope.included.map((l) => l.label + ' ' + l.text)).join(' | ') + ' | ' + cellTexts(c.screen, '.scope-list li').join(' | ') };
+    }
+    const PLAIN = (n) => ({ screen: 'Quantity: ' + n + '-square roof replacement.', label: 'Quantity', text: n + '-square roof replacement.' });
+    const MEASURED = (n) => ({ screen: 'Measured quantity: ' + n + '-square roof replacement (measured).', label: 'Measured quantity', text: n + '-square roof replacement (measured).' });
+    const is = (v, want) => v.screen === want.screen && v.pdf === want.screen && v.payloadLabel === want.label && v.payloadText === want.text;
+    const shows = (v) => [v.screen, v.pdf, v.payloadLabel, v.payloadText].join(' || ');
+
+    // 1. A job template that holds its 2,000 sq ft default, reopened: no report was ever attached.
+    {
+      const app = await boot({});
+      const JT = app.W.JobTemplates;
+      const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_asphalt_better' }], { jobMode: 'cash' }), { addr: '1 Main St, Cincinnati OH', owner: 'Pat Homeowner' });
+      saved.id = 'est_default_area';
+      app.W._estimates = [saved];
+      app.V2.rehydrateFromSaved(saved.id);
+      const v = await views(app);
+      ok('a reopened template estimate holding the 2,000 sq ft default (gate)', saved.raw === 2000 && saved.reportSqft === undefined && app.UI.getState().measurements.rawSqft === 2000 && v.c.estimate.total > 5000, JSON.stringify([saved.raw, saved.reportSqft]));
+      ok('...says "Quantity: 20-square roof replacement." on screen, in the PDF and in the PDF payload: no "Measured quantity", no "(measured)"', is(v, PLAIN(20)), shows(v));
+      ok('...and the Itemized-style copy of it never says "Measured roof area"', !/Measured roof area|\(measured\)/i.test(wordsOf((await click(app, 'insurance-scope')).screen)));
+    }
+
+    // 2. A report enters the builder (Auto-measure), the estimate is saved, reopened and finalized; then a rep edit.
+    {
+      const app = await boot({});
+      fill(app, asCashLineItem);
+      const seam = applyReport(app, { rawSqft: 2850, pitch: '6/12' });
+      ok('a report is applied through the builder\'s test seam and stamps its own area (gate)', seam === true && app.UI.getState().measurements.reportSqft === 2850, String(seam));
+      const first = await views(app);
+      ok('with the report attached: "Measured quantity: 28.5-square roof replacement (measured)." on screen, in the PDF and in the PDF payload', is(first, MEASURED(28.5)), shows(first));
+      // Save it the way the Save button does, then reopen it from the saved document.
+      const saved = app.V2.buildSavePayload(first.c.estimate, app.UI.getState());
+      saved.id = 'est_report_chain';
+      ok('the saved document carries the report\'s area beside the typed one (gate)', saved.raw === 2850 && saved.reportSqft === 2850, JSON.stringify([saved.raw, saved.reportSqft]));
+      app.W._estimates = [saved];
+      ok('reopened from the saved document (gate)', app.V2.rehydrateFromSaved(saved.id) === true && app.UI.getState().measurements.rawSqft === 2850 && app.UI.getState().measurements.reportSqft === 2850);
+      const reopened = await views(app);
+      ok('reopened and finalized, still attached: "Measured quantity ... (measured)." on screen, in the PDF and in the payload', is(reopened, MEASURED(28.5)), shows(reopened));
+      const item = await click(app, 'insurance-scope');
+      ok('...and the Itemized copy of the reopened estimate says "Measured roof area: 28.5 squares"', /Measured roof area: 28\.5 squares/.test(wordsOf(item.screen)));
+      // The rep types a different area: the report no longer backs the number.
+      app.UI.updateMeasurement('rawSqft', 3100);
+      const edited = await views(app);
+      ok('the rep then types 3,100 sq ft: "Quantity: 31-square roof replacement." everywhere, no "(measured)"', is(edited, PLAIN(31)), shows(edited));
+      ok('...and so does its Itemized copy: "Roof area used for this estimate: 31 squares"', /Roof area used for this estimate: 31 squares/.test(wordsOf((await click(app, 'insurance-scope')).screen)) && !/Measured roof area/.test(wordsOf((await click(app, 'insurance-scope')).screen)));
+      // Typing the report's own number back is the report's number again.
+      app.UI.updateMeasurement('rawSqft', 2850);
+      ok('the rep types the report\'s own area back: it is the report\'s number again', is(await views(app), MEASURED(28.5)));
+      // A second report (a re-measure) replaces the stamp with its own area.
+      applyReport(app, { rawSqft: 3000, pitch: '6/12' });
+      ok('a second report replaces the first: the new area, measured', is(await views(app), MEASURED(30)));
+    }
+
+    // 2b. A report is attached, then the rep's own tool changes the area: none of them is a report, so none may stamp
+    // reportSqft. The first bullet is read on screen, in the server PDF and in the PDF payload, every time.
+    {
+      const withReport = async (edit) => {
+        const app = await boot({});
+        fill(app, (st) => { asCashLineItem(st); if (edit) edit(st); });
+        const seam = applyReport(app, { rawSqft: 2850, pitch: '6/12' });
+        return { app, seam };
+      };
+      // The harness has no global EstimateBuilderV2, and the draw tool reads it as a bare name: null it around the call.
+      const drawTool = (app, imp) => {
+        const had = app.W.EstimateBuilderV2;
+        app.W.EstimateBuilderV2 = null;
+        try { app.UI.applyImportedMeasurements(imp); } finally { app.W.EstimateBuilderV2 = had; }
+      };
+
+      // The rep's own draw tool (maps-routing importToEstimate / Quick Measure): applyImportedMeasurements.
+      {
+        const { app, seam } = await withReport();
+        ok('draw tool: a report is attached first (gate)', seam === true && is(await views(app), MEASURED(28.5)));
+        drawTool(app, { rawSqft: 3300, pitch: 6 });
+        const m = app.UI.getState().measurements;
+        const v = await views(app);
+        ok('draw tool: the drawn area replaces the report\'s and the report\'s stamp is left alone (gate)', m.rawSqft === 3300 && m.reportSqft === 2850, JSON.stringify([m.rawSqft, m.reportSqft]));
+        ok('draw tool: the first bullet is plain "Quantity: 33-square roof replacement." on screen, in the PDF and in the payload, no "Measured quantity", no "(measured)"',
+          is(v, PLAIN(33)) && !/Measured quantity|\(measured\)/.test([v.screen, v.pdf, v.payloadLabel, v.payloadText].join(' ')), shows(v));
+        ok('draw tool: its Itemized copy says "Roof area used for this estimate: 33 squares"', /Roof area used for this estimate: 33 squares/.test(wordsOf((await click(app, 'insurance-scope')).screen)));
+      }
+
+      // A repair preset (loadPreset 'small-repair' sets a 200 sq ft area of its own).
+      {
+        const { app } = await withReport();
+        app.UI.loadPreset('small-repair');
+        const m = app.UI.getState().measurements;
+        const v = await views(app);
+        ok('repair preset: it sets its own 200 sq ft area and leaves the report\'s stamp alone (gate)', m.rawSqft === 200 && m.reportSqft === 2850, JSON.stringify([m.rawSqft, m.reportSqft]));
+        // A repair estimate carries the short scope block (no quantity line), so its Customer Total copy has nothing to
+        // call measured; the area shows on the Itemized copy's order-quantity note, which is where a stamp would show.
+        ok('repair preset: the short scope block has no quantity line, so nothing on screen, in the PDF or in the payload says "(measured)"', v.c.payload.scope.included.length === 0 && !/Measured quantity|\(measured\)/.test(v.scopeText + ' ' + wordsOf(v.c.screen)), v.scopeText);
+        const item = wordsOf((await click(app, 'insurance-scope')).screen);
+        ok('repair preset: its Itemized copy says "Roof area used for this estimate: 2 squares", not "Measured roof area"', /Roof area used for this estimate: 2 squares/.test(item) && !/Measured roof area/.test(item), (/(Measured roof area|Roof area used)[^.]*\./.exec(item) || ['no area note'])[0]);
+      }
+      // A preset that keeps the area (full redeck) keeps whatever backs it: a typed area stays plain, a report's stays measured.
+      {
+        const typed = await boot({});
+        fill(typed, asCashLineItem);
+        typed.UI.loadPreset('full-redeck');
+        const tv = await views(typed);
+        ok('full-redeck preset over a typed area (no report): the area is untouched and the first bullet stays plain (gate: 28.5 squares)', typed.UI.getState().measurements.rawSqft === 2850 && is(tv, PLAIN(28.5)), shows(tv));
+        const { app } = await withReport();
+        app.UI.loadPreset('full-redeck');
+        const rv = await views(app);
+        ok('full-redeck preset over a report\'s area: the area is untouched and the report still backs it', app.UI.getState().measurements.rawSqft === 2850 && is(rv, MEASURED(28.5)), shows(rv));
+      }
+
+      // Live template insertion (job-templates.js insertIntoV2 -> addScopeEntries): a template's own area lands only on an empty scope.
+      {
+        const { app, seam } = await withReport((st) => { st.scope = []; });
+        const JT = app.W.JobTemplates;
+        const res = JT.insertIntoV2([{ templateId: 'jt_fr_compact_home' }], {});
+        const m = app.UI.getState().measurements;
+        ok('template insertion: a template with its own 1,200 sq ft area goes into an empty scope after a report (gate)', seam === true && res && res.added > 0 && m.rawSqft === 1200 && m.reportSqft === 2850, JSON.stringify([res && res.added, m.rawSqft, m.reportSqft]));
+        const v = await views(app);
+        ok('template insertion: the first bullet is plain "Quantity: 12-square roof replacement." on screen, in the PDF and in the payload', is(v, PLAIN(12)), shows(v));
+      }
+      {
+        // A template with no area of its own leaves the report's area alone, so the report still backs it.
+        const { app, seam } = await withReport((st) => { st.scope = []; });
+        const res = app.W.JobTemplates.insertIntoV2([{ templateId: 'jt_fr_asphalt_better' }], {});
+        const m = app.UI.getState().measurements;
+        const v = await views(app);
+        ok('template insertion: a template with no area of its own keeps the report\'s area, still measured (gate: lines were added)', seam === true && res && res.added > 0 && m.rawSqft === 2850 && is(v, MEASURED(28.5)), shows(v) + ' ' + JSON.stringify([res && res.added, m.rawSqft, m.reportSqft]));
+      }
+      {
+        // The common case: a typed area and NO report at all, an empty scope, then a template with no area of its own. The area
+        // stays the typed one and nothing may stamp it as a report's (a stamp here prints "(measured)" on a number the rep typed).
+        const app = await boot({}); fill(app, (st) => { asCashLineItem(st); st.scope = []; });
+        const res = app.W.JobTemplates.insertIntoV2([{ templateId: 'jt_fr_asphalt_better' }], {});
+        const m = app.UI.getState().measurements;
+        const v = await views(app);
+        ok('template insertion over a typed area (no report): lines are added, the typed area stays and no report stamp appears (gate)', res && res.added > 0 && m.rawSqft === 2850 && !(Number(m.reportSqft) > 0), JSON.stringify([res && res.added, m.rawSqft, m.reportSqft]));
+        ok('template insertion over a typed area (no report): the first bullet is plain "Quantity: 28.5-square roof replacement." on screen, in the PDF and in the payload', is(v, PLAIN(28.5)), shows(v));
+      }
+    }
+
+    // 2c. Joe, 2026-12-15: any measure counts. An Instant Roofer AI or Solar measure has no document, but it is still a
+    // measurement of this roof, so it is "a measurement report" for the quantity line: the same applyMeasurementResult call,
+    // the result's own passThruHasDocument (true or false) changes nothing about the claim.
+    {
+      const AI = { provider: 'instantroofer', reportType: 'ai', passThruEligible: true, passThruHasDocument: false };
+      const HUMAN = { provider: 'instantroofer', reportType: 'human', passThruEligible: true, passThruHasDocument: true };
+      const ai = await boot({}); fill(ai, asCashLineItem);
+      const aiSeam = applyReport(ai, { rawSqft: 2850, pitch: '6/12' }, AI);
+      const va = await views(ai);
+      ok('an AI measure with no document applies its area and stamps it as the report area (gate)', aiSeam === true && ai.UI.getState().measurements.rawSqft === 2850 && ai.UI.getState().measurements.reportSqft === 2850, JSON.stringify(ai.UI.getState().measurements));
+      ok('an AI measure with no document: "Measured quantity: 28.5-square roof replacement (measured)." on screen, in the PDF and in the payload', is(va, MEASURED(28.5)), shows(va));
+      ok('...and its Itemized copy says "Measured roof area: 28.5 squares"', /Measured roof area: 28\.5 squares/.test(wordsOf((await click(ai, 'insurance-scope')).screen)));
+      const hu = await boot({}); fill(hu, asCashLineItem);
+      applyReport(hu, { rawSqft: 2850, pitch: '6/12' }, HUMAN);
+      const vh = await views(hu);
+      ok('a result that has a document (the human certified report): "Measured quantity ... (measured)." everywhere', is(vh, MEASURED(28.5)), shows(vh));
+      // A later AI measure replaces the area the human report backed and stamps its own: the claim is about the new number.
+      applyReport(hu, { rawSqft: 3100, pitch: '6/12' }, AI);
+      const vr = await views(hu);
+      ok('an AI measure after a human report replaces its area and its stamp: "Measured quantity: 31-square roof replacement (measured)." everywhere', hu.UI.getState().measurements.rawSqft === 3100 && hu.UI.getState().measurements.reportSqft === 3100 && is(vr, MEASURED(31)), shows(vr));
+    }
+
+    // 3. An estimate saved before the stamp existed, and a draft/reopen with a typed area.
+    {
+      const app = await boot({});
+      fill(app, asCashLineItem);
+      const est = (await click(app, 'retail-quote')).estimate;
+      const saved = app.V2.buildSavePayload(est, app.UI.getState());
+      saved.id = 'est_before_stamp';
+      delete saved.reportSqft;
+      app.W._estimates = [saved];
+      app.V2.rehydrateFromSaved(saved.id);
+      const v = await views(app);
+      ok('an estimate saved before the report stamp existed reopens with no claim: "Quantity: 28.5-square roof replacement."', app.UI.getState().measurements.reportSqft === 0 && is(v, PLAIN(28.5)), shows(v));
+    }
+
+    // 4. The money does not move, and the words around it do not change.
+    {
+      const typed = await boot({}); fill(typed, asCashLineItem);
+      const reported = await boot({}); fill(reported, asCashLineItem); applyReport(reported, { rawSqft: 2850, pitch: '6/12' });
+      const a = await views(typed), b = await views(reported);
+      // The report adds its pass-through fee line, so totals differ by that fee; the scope text differs in the first bullet only.
+      const restOf = (doc) => cellTexts(doc, '.scope-list li').slice(1).join('|');
+      ok('typed or reported, the scope list below the first bullet is the same, on screen', restOf(a.c.screen) === restOf(b.c.screen) && restOf(a.c.screen).length > 400);
+      ok('...and on the cover the sentence is the same "28.5-square roof replacement at ..." with no "(measured)"', flat((a.c.screen.$('.scope-cover') || {}).text).indexOf('28.5-square roof replacement at 1 Main St') > -1
+        && flat((b.c.screen.$('.scope-cover') || {}).text).indexOf('28.5-square roof replacement at 1 Main St') > -1 && !/\(measured\)/.test(flat((b.c.screen.$('.scope-cover') || {}).text)));
+      // Form numbers are untouched by this change: no NBD-2xx stamp and no "PRO" appears in the scope text of either copy.
+      ok('the scope text of both copies names no NBD-2xx form number and never the word PRO', a.scopeText.length > 500 && b.scopeText.length > 500 && ![a, b].some((v) => FORM_STAMP.test(v.scopeText) || PRO_WORD.test(v.scopeText)),
+        (FORM_STAMP.exec(a.scopeText + b.scopeText) || PRO_WORD.exec(a.scopeText + b.scopeText) || [''])[0]);
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  section('J. A Kentucky claim lead priced in Cash: both copies follow the job (Joe, 2026-12-15)');
+  // ════════════════════════════════════════════════════════════════════
+  // A Kentucky lead with a claim on file is an insurance job for the deposit rule even when the rep priced it in
+  // Cash mode: Payment Terms say nothing is due at signing and the deductible is due after the insurer's decision
+  // and the cancellation window. The Itemized copy follows that same answer, so both copies read the one job. The
+  // price does not follow it: the estimate stays a Cash estimate (sales tax, rounding, job minimum, per square).
+  {
+    const KY = '100 Kentucky Ave, Fort Thomas, KY 41075', OH = '1 Main St, Cincinnati, OH 45202';
+    const NO_PHOTO = REROOF.filter((c) => c !== 'LAB PHOTO');   // that line's own name says "Insurance"
+    const NO_CLAIM_LEAD = { insCarrier: '', claimNumber: '', deductibleOrOwedByHO: null, dateOfLoss: '', policyNumber: '', adjusterName: '' };
+    const payText = (doc) => flat(((doc.$$('.deposit-terms') || [])[0] || {}).text);
+    const titleOf = (doc) => flat((doc.$('.doc-title') || {}).text);
+    const NOTHING_DUE = /Nothing is due at signing/;
+    // Both copies of one estimate, opened from a lead at this address: what the rep's clicks on Customer Total and
+    // on Itemized hand to the viewer.
+    async function copiesFor(addr, leadExtra, o) {
+      o = o || {};
+      const lead = Object.assign({}, LEAD, { address: addr }, leadExtra || {});
+      const app = await boot({});
+      fill(app, (st) => {
+        st.jobMode = o.jobMode || 'cash'; st.mode = o.perSq ? 'per-sq' : 'line-item'; st.scope = NO_PHOTO.map((code) => ({ code }));
+        st.customer.address = addr; st.customer.leadId = lead.id;
+        st.claim = Object.assign({}, NO_CLAIM, { carrier: lead.insCarrier, number: lead.claimNumber, policyNumber: lead.policyNumber, dateOfLoss: lead.dateOfLoss, adjuster: lead.adjusterName, deductible: lead.deductibleOrOwedByHO });
+      });
+      app.W._leads = [lead];
+      const cust = await click(app, 'retail-quote'), item = await click(app, 'insurance-scope');
+      return { cust, item, est: item.estimate, plan: item.estimate.depositPlan, doc: item.screen, custDoc: cust.screen };
+    }
+
+    for (const [label, perSq] of [['priced by line', false], ['priced per square', true]]) {
+      const L = 'Kentucky claim lead, Cash, ' + label + ': ';
+      const c = await copiesFor(KY, {}, { perSq });
+      const { est, plan, doc, custDoc, cust, item } = c;
+      ok(L + 'a Cash estimate that the deposit rule holds: $0 at signing (gate)', !!doc && !!custDoc && est.mode === 'cash' && est.priceMode === (perSq ? 'per-sq' : 'line-item')
+        && !!plan && plan.rule === 'insurance-ky' && plan.mode === 'insurance' && plan.depositCents === 0, JSON.stringify([est.mode, est.priceMode, plan && plan.rule, plan && plan.depositCents]));
+      ok(L + 'Customer Total copy: nothing due at signing, the deductible after the insurer decides (gate)', NOTHING_DUE.test(payText(custDoc)) && /\$1,000 deductible/.test(payText(custDoc)), payText(custDoc));
+      ok(L + 'Customer Total server PDF: $0 due at signing, the summary names the deductible (gate)', !!cust.payload && cust.payload.terms.deposit.valueText === '$0' && /deductible/.test(cust.payload.terms.deposit.summary),
+        JSON.stringify(cust.payload && cust.payload.terms.deposit));
+      if (perSq) ok(L + 'Customer Total copy: every package card says Due at signing: $0 (gate)', custDoc.$$('.tier-deposit').length === 5 && custDoc.$$('.tier-deposit').every((t) => /Due at signing: \$0/.test(flat(t.text))),
+        custDoc.$$('.tier-deposit').map((t) => flat(t.text)).join(' | '));
+
+      ok(L + 'Itemized copy: titled Insurance Scope, badge Insurance Restoration Scope', titleOf(doc) === 'Insurance Scope' && flat((doc.$('.badge') || {}).text) === 'Insurance Restoration Scope',
+        titleOf(doc) + ' / ' + flat((doc.$('.badge') || {}).text));
+      ok(L + 'Itemized copy: Claim Information and Repair Estimate, no Property & Customer', headings(doc).includes('Claim Information') && headings(doc).includes('Repair Estimate') && !headings(doc).includes('Property & Customer'), headings(doc).join(' | '));
+      const fields = fieldsOf(doc), val = (l) => (fields.find((x) => x.label === l) || {}).value;
+      ok(L + 'Itemized copy: names the carrier, the claim number and the $1,000 deductible', val('Carrier') === 'State Farm' && val('Claim Number') === 'CLM-1' && val('Deductible') === '$1,000', JSON.stringify(fields));
+      ok(L + 'Itemized copy: the Repair Estimate block has the lead\'s damage type and roof age', val('Damage type') === 'Roof - Hail' && val('Roof age') === '14 years', JSON.stringify(additions(doc)));
+      const rows = summaryOf(doc), rcv = rows.find((r) => /RCV/.test(r.label)), less = rows.find((r) => r.label === 'Less: Deductible'), net = rows.find((r) => r.label === 'NET CLAIM');
+      ok(L + 'Itemized copy: RCV, Less: Deductible $1,000 and NET CLAIM rows', !!rcv && !!less && !!net && Math.abs(cents(less.value)) === 100000 && cents(net.value) === Math.round(est.total * 100) - 100000, rows.map((r) => r.label + ' ' + r.value).join(' | '));
+      ok(L + 'Itemized copy: the customer signs as the Insured', cellTexts(doc, '.sig-line').some((t) => /^Insured \/ Property Owner/.test(t)), cellTexts(doc, '.sig-line').join(' | '));
+      ok(L + 'Itemized copy: the viewer title and file name say Insurance Scope', /^Insurance Scope/.test(item.viewer.title) && /Insurance-Scope/.test(item.viewer.filename), item.viewer.title + ' | ' + item.viewer.filename);
+      ok(L + 'the two copies agree: the insurance wording is on Customer Total and on Itemized', INSURANCE_WORDS.test(payText(custDoc)) && INSURANCE_WORDS.test(wordsOf(doc)), wordsOf(doc).slice(0, 160));
+
+      // The wording follows the job. The price follows the builder: nothing below changes with the lead's claim.
+      const plain = await copiesFor(KY, NO_CLAIM_LEAD, { perSq });
+      ok(L + 'price is untouched: the same estimate for a Kentucky lead with no claim has the same total (gate)', plain.est.mode === 'cash' && plain.est.total === est.total && plain.est.priceMode === est.priceMode, plain.est.total + ' vs ' + est.total);
+      ok(L + 'price is untouched: still a Cash estimate, and the header total is the estimate total (gate)', est.mode === 'cash' && flat(doc.$('.doc-total-val').text) === dollars(est.total), flat(doc.$('.doc-total-val').text) + ' / ' + dollars(est.total));
+      ok(L + 'price is untouched: the RCV row is that same total', !!rcv && cents(rcv.value) === Math.round(est.total * 100), rcv && rcv.value);
+      ok(L + 'price is untouched: the Cash sales tax and rounding still print and the money foots', perSq ? footing(doc, est) === '' : (est.taxRate > 0 && rows.some((r) => /^Sales Tax/.test(r.label)) && footing(doc, est) === ''), footing(doc, est));
+    }
+
+    // Guards: what must NOT turn into an insurance scope, and what already was one.
+    const CASES = [
+      ['Kentucky lead with no claim, Cash', KY, NO_CLAIM_LEAD, 'cash', false],
+      ['Kentucky lead typed cash, no claim, Cash', KY, Object.assign({ jobType: 'cash' }, NO_CLAIM_LEAD), 'cash', false],
+      ['Ohio lead with a claim, Cash', OH, {}, 'cash', false],
+      ['Kentucky lead with only a deductible and a claim status (no carrier, no claim number), Cash', KY, { insCarrier: '', claimNumber: '', claimStatus: 'Filed' }, 'cash', false],
+      ['Kentucky claim lead, Insurance mode', KY, {}, 'insurance', true],
+      ['Kentucky lead typed insurance with no claim number or carrier, Cash', KY, { jobType: 'insurance', insCarrier: '', claimNumber: '' }, 'cash', true]
+    ];
+    for (const [label, addr, extra, jobMode, insuranceJob] of CASES) {
+      const c = await copiesFor(addr, extra, { jobMode });
+      ok(label + ': Customer Total copy is the ' + (insuranceJob ? 'insurance payment terms' : '50% deposit') + ' (gate)', !!c.doc && (insuranceJob ? NOTHING_DUE.test(payText(c.custDoc)) : /50% deposit/.test(payText(c.custDoc))), payText(c.custDoc));
+      ok(label + ': Itemized copy ' + (insuranceJob ? 'is' : 'is not') + ' an insurance scope, the same answer', (titleOf(c.doc) === 'Insurance Scope') === insuranceJob && /^Insurance Scope/.test(c.item.viewer.title) === insuranceJob, titleOf(c.doc) + ' | ' + c.item.viewer.title);
+      if (!insuranceJob) ok(label + ': no insurance word anywhere on the Itemized copy', !INSURANCE_WORDS.test(wordsOf(c.doc)), (INSURANCE_WORDS.exec(wordsOf(c.doc)) || [])[0]);
+    }
+
+    {
+      // A claim lead whose state cannot be read. The deposit rule fails closed (nothing due at signing), so the
+      // Itemized copy does the same: the two copies never disagree.
+      const c = await copiesFor('12 Main St', {}, {});
+      ok('claim lead with no readable state, Cash: the deposit rule holds it, nothing due at signing (gate)', !!c.doc && NOTHING_DUE.test(payText(c.custDoc)), payText(c.custDoc));
+      ok('claim lead with no readable state, Cash: the Itemized copy is an insurance scope exactly when the Customer Total copy says nothing is due', (titleOf(c.doc) === 'Insurance Scope') === NOTHING_DUE.test(payText(c.custDoc)), titleOf(c.doc) + ' / ' + payText(c.custDoc).slice(0, 80));
+    }
+
+    {
+      // The deposit rule file not loaded: the Itemized copy cannot ask it, so it falls back to the estimate's own
+      // mode, or to the plan the builder stamped on the estimate. It never throws.
+      const env = makeWindow();
+      APP_FILES.filter((f) => f !== 'deposit-rule.js').forEach((f) => vm.runInContext(fileText('docs/pro/js/' + f), env.sandbox, { filename: f }));
+      const EF = env.win.EstimateFinalization;
+      const meta = { customer: { name: 'Pat', address: KY, leadId: 'L1' }, claim: {}, estimate: { number: 'T', date: '2026-12-15' } };
+      let threw = null, r = null, stamped = null;
+      try {
+        r = EF.formatInsuranceScope({ mode: 'cash', lines: [], total: 1000 }, meta);
+        stamped = EF.formatInsuranceScope({ mode: 'cash', lines: [], total: 1000 }, Object.assign({}, meta, { depositPlan: { rule: 'insurance-ky', kyHold: true, mode: 'insurance', depositCents: 0, totalCents: 100000 } }));
+      } catch (e) { threw = e; }
+      ok('deposit rule not loaded: the Itemized copy does not throw and keeps the cash wording', !threw && !!r && r.title === 'Itemized Estimate', threw && threw.message);
+      ok('deposit rule not loaded: a stamped Kentucky hold plan still makes it an insurance scope', !threw && !!stamped && /^Insurance Scope/.test(stamped.title), threw ? threw.message : (stamped && stamped.title));
+    }
+
+    {
+      // The plan the estimate CARRIES is not always the one the builder would stamp today. Both formatters are called
+      // here with the real builder estimate and a stored plan put on it by hand, the way a saved or older estimate
+      // arrives: (a) a stamp made before the claim existed, with the claim lead now linked; (b) a stored Kentucky plan,
+      // which keeps its rule but not kyHold (deposit-rule.js toStored), with no lead loaded; (c) the Ohio opposite.
+      async function copiesWithStamp(addr, stampOf, lead) {
+        const app = await boot({});
+        const R = app.W.NBDDepositRule;
+        const st = fill(app, (s) => { s.jobMode = 'cash'; s.mode = 'line-item'; s.scope = NO_PHOTO.map((code) => ({ code })); s.customer.address = addr;
+          s.customer.leadId = lead ? lead.id : null; s.claim = Object.assign({}, NO_CLAIM); });
+        app.W._leads = lead ? [lead] : [];
+        const est = app.V2.effectiveEstimate();
+        const stamp = stampOf(R, est);
+        const carried = Object.assign({}, est, { depositPlan: stamp });
+        const meta = { customer: st.customer, claim: st.claim, measurements: st.measurements, photos: [], estimate: { number: 'T-1', date: '2026-12-15', preparedBy: 'Test' } };
+        const item = app.EF.formatEstimate(carried, 'insurance-scope', meta), cust = app.EF.formatEstimate(carried, 'retail-quote', meta);
+        return { stamp, est, item, cust, itemDoc: parseTags(item.html), custDoc: parseTags(cust.html) };
+      }
+      const stored = (mode, addr) => (R, est) => R.toStored(R.compute({ total: est.total, mode, address: addr }));
+      const claimLead = Object.assign({}, LEAD, { address: KY });
+
+      const a = await copiesWithStamp(KY, stored('cash', OH), claimLead);
+      ok('stale stamp: the estimate carries an Ohio Cash stamp (50%), the linked lead is a Kentucky claim lead (gate)', !!a.stamp && a.stamp.rule !== 'insurance-ky' && a.stamp.depositCents > 0 && a.est.mode === 'cash', JSON.stringify([a.stamp && a.stamp.rule, a.stamp && a.stamp.depositCents, a.est.mode]));
+      ok('stale stamp + Kentucky claim lead in the pipeline: Customer Total says nothing is due at signing (the lead wins over the stamp)', NOTHING_DUE.test(payText(a.custDoc)), payText(a.custDoc));
+      ok('stale stamp + Kentucky claim lead in the pipeline: the Itemized copy is titled Insurance Scope, the same answer', titleOf(a.itemDoc) === 'Insurance Scope' && a.item.title === 'Insurance Scope', titleOf(a.itemDoc) + ' | ' + a.item.title);
+
+      const b = await copiesWithStamp(KY, stored('insurance', KY), null);
+      ok('stored Kentucky plan: it keeps its rule and loses kyHold (gate)', !!b.stamp && b.stamp.rule === 'insurance-ky' && b.stamp.kyHold === undefined && b.stamp.depositCents === 0 && b.est.mode === 'cash', JSON.stringify([b.stamp && b.stamp.rule, b.stamp && b.stamp.kyHold, b.est.mode]));
+      ok('stored Kentucky plan, no lead loaded: Customer Total says nothing is due at signing', NOTHING_DUE.test(payText(b.custDoc)), payText(b.custDoc));
+      ok('stored Kentucky plan, no lead loaded: the Itemized copy is titled Insurance Scope (the rule, not kyHold, is what it reads)', titleOf(b.itemDoc) === 'Insurance Scope' && b.item.title === 'Insurance Scope', titleOf(b.itemDoc) + ' | ' + b.item.title);
+
+      const c = await copiesWithStamp(OH, stored('cash', OH), null);
+      ok('Ohio Cash stamp, no lead: Customer Total keeps the 50% deposit (gate)', /50% deposit/.test(payText(c.custDoc)), payText(c.custDoc));
+      ok('Ohio Cash stamp, no lead: the Itemized copy stays an Estimate, no insurance word', titleOf(c.itemDoc) !== 'Insurance Scope' && c.item.title === 'Itemized Estimate' && !INSURANCE_WORDS.test(wordsOf(c.itemDoc)), titleOf(c.itemDoc) + ' | ' + c.item.title + ' | ' + (INSURANCE_WORDS.exec(wordsOf(c.itemDoc)) || [])[0]);
+    }
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

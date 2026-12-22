@@ -230,7 +230,7 @@ console.log('\n6. rules');
   const U = read('functions/integrations/user-owned.js');
   ok('erasure/export list the whole skins prefix (so skins/{uid}/themes/** goes with it)', /'skins',/.test(U));
   const M = read('functions/member-storage-move.js');
-  ok('a removed member\'s skins are never moved to the company owner', /NOT_MOVED_PREFIXES = new Set\(\['skins'\]\)/.test(M));
+  ok('a removed member\'s skins are never moved to the company owner', /NOT_MOVED_PREFIXES = new Set\(\['skins'(?:, '[a-z-]+')*\]\)/.test(M));
 }
 
 console.log('\n7. my-skin.js per-theme contract');

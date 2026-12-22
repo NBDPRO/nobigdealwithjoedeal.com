@@ -63,8 +63,8 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=11" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=66" as="script">
+<link rel="preload" href="js/crm-leads.js?v=15" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=67" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=60" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=64" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -135,7 +135,7 @@
      stay BEFORE dashboard-bootstrap.module.js (deferred scripts and modules
      run in document order): it installs the accessors the bootstrap then
      assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=10"></script>
+<script defer src="js/role-gate.js?v=11"></script>
 <!-- 2026-09-29: the "Join team / Not now" prompt claimInvite now requires of
      anyone who owns a company. Before the bootstrap, which calls it. -->
 <script defer src="js/invite-join.js?v=1"></script>
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=378"></script>
+<script src="js/script-loader.js?v=416"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,12 +162,12 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=81"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=88"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
-<link rel="stylesheet" href="css/dashboard-app.css?v=35">
+<link rel="stylesheet" href="css/dashboard-app.css?v=38">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
@@ -181,7 +181,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/crm-pipeline-view.css?v=2">
 <link rel="stylesheet" href="css/pipeline-rich-cards.css?v=3">
 <link rel="stylesheet" href="css/field-sunlight.css?v=1">
-<link rel="stylesheet" href="css/today-home.css?v=8">
+<link rel="stylesheet" href="css/today-home.css?v=10">
 <link rel="stylesheet" href="css/away-mode.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/prod-flags.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/templates-library-view.css?v=2">
@@ -189,7 +189,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/lead-snooze-view.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/ai-texting-persona-view.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/admin-manager-view.css?v=1">
-<link rel="stylesheet" media="print" data-late-css href="css/claim-core-view.css?v=2">
+<link rel="stylesheet" media="print" data-late-css href="css/claim-core-view.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/quick-capture-view.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/quick-capture-inbox-view.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/dashboard-widgets-view.css?v=3">
@@ -203,7 +203,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/storm-center.css?v=7">
 <link rel="stylesheet" href="css/my-skin.css?v=7">
 <!-- Kanban force CSS — extracted to css/kanban-force.css (Rock 4 Phase 2c). -->
-<link rel="stylesheet" href="css/kanban-force.css?v=18" id="kanban-force-css-link">
+<link rel="stylesheet" href="css/kanban-force.css?v=19" id="kanban-force-css-link">
 <!-- v5→DS theme bridge — extracted to css/theme-bridge.css (Rock 4 Phase 2d). -->
 <link rel="stylesheet" href="css/theme-bridge.css?v=9" id="nbd-theme-bridge-link">
 <!-- Surface styles for Shape & Depth (Clay, Liquid Glass, Skeuo, Spatial). -->
@@ -248,7 +248,7 @@
 <link rel="stylesheet" href="css/buying-intent-strike.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Knowing your numbers (2026-10-04): Sunday review, lost-reason sheet, Reports panels, lead-source table. -->
-<link rel="stylesheet" href="css/numbers.css?v=4">
+<link rel="stylesheet" href="css/numbers.css?v=5">
 <link rel="stylesheet" href="css/offline-sync.css?v=2">
 <!-- Mobile job-detail Voice Intel tab (mirrors customer.html's #voiceIntelRoot). -->
 <link rel="stylesheet" media="print" data-late-css href="css/voice-intelligence.css?v=4">
@@ -2138,7 +2138,7 @@
         <!-- VIEW switcher inline (replaces the old VIEW: row) -->
         <div class="crm-hdr-views" id="kanbanViewSwitcher" role="tablist" aria-label="Pipeline view">
           <button class="kview-btn" data-view="insurance" data-action="kanbanView" data-target="insurance">Ins<span class="kview-count" id="kview-count-insurance"></span></button>
-          <button class="kview-btn" data-view="cash" data-action="kanbanView" data-target="cash">Cash<span class="kview-count" id="kview-count-cash"></span></button>
+          <button class="kview-btn" data-view="cash" data-action="kanbanView" data-target="cash">Retail<span class="kview-count" id="kview-count-cash"></span></button>
           <button class="kview-btn" data-view="finance" data-action="kanbanView" data-target="finance">Fin<span class="kview-count" id="kview-count-finance"></span></button>
           <button class="kview-btn" data-view="warranty" data-action="kanbanView" data-target="warranty" title="Warranty / callback pipeline">War<span class="kview-count" id="kview-count-warranty"></span></button>
           <button class="kview-btn" data-view="service" data-action="kanbanView" data-target="service" title="Service / small repair pipeline">Svc<span class="kview-count" id="kview-count-service"></span></button>
@@ -2222,6 +2222,7 @@
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
+          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -2237,10 +2238,11 @@
         <select class="ui-field-sm" id="bulkJobTypeSelect">
           <option value="">Set job type...</option>
           <option value="insurance">Insurance</option>
-          <option value="cash">Cash</option>
+          <option value="cash">Retail</option>
           <option value="finance">Finance</option>
           <option value="warranty">Warranty</option>
           <option value="service">Service</option>
+          <option value="repair">Repair</option>
         </select>
         <button class="btn btn-ghost btn-11" data-action="call" data-fn="bulkAssignJobType">▶ Apply</button>
         <!-- Wave 37: bulk snooze. Opens LeadSnooze.bulkPrompt which
@@ -4158,10 +4160,11 @@
 
         <!-- ▸ Save/Reset -->
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-          <button class="btn btn-orange" data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
-          <button class="btn btn-ghost fs-11" data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
+          <button class="btn btn-orange" id="v2saveAll" disabled data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
+          <button class="btn btn-ghost fs-11" id="v2resetAll" disabled data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
           <button class="btn btn-ghost" data-action="call" data-fn="openEstimateV2Builder" style="font-size:11px;color:var(--orange);">✨ Open V2 Builder →</button>
         </div>
+        <div id="v2load-msg" class="fs-11 mt-14" role="status">Loading your saved rates… Save turns on when they are in.</div>
         <div id="v2save-msg" style="display:none;margin-top:10px;font-size:11px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#4caf82;">✓ Estimate settings saved</div>
 
       </div><!-- /stab-panel-estimates -->
@@ -4611,6 +4614,38 @@
           </div>
         </div>
 
+        <!-- Template job pricing (2026-12-19): pricing.smallRoofMinimum + lineItemRates; crew rates in catalogCosts. Blank = off. -->
+        <div class="panel mb-md">
+          <div class="panel-hdr"><div><div class="panel-label">A template job under your margin floor against the crew cost needs an owner or admin's yes. Blank = off.</div><div class="panel-title">Template Job Pricing</div></div></div>
+          <div class="panel-body">
+            <div class="sf-row">
+              <div class="sf"><label>Small-roof minimum: roofs under (SQ)</label>
+                <input type="number" id="cp_pricing_smallRoof_underSq" min="1" max="1000" step="1" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Small-roof minimum price ($ before tax)</label>
+                <input type="number" id="cp_pricing_smallRoof_amount" min="1" step="25" placeholder="Off" inputmode="decimal"></div>
+            </div>
+            <div class="sf-row">
+              <div class="sf"><label>Material markup % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_markupPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+              <div class="sf"><label>Overhead % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_overheadPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+              <div class="sf"><label>Profit % (company)</label>
+                <input type="number" id="cp_pricing_lineItem_profitPct" min="0" max="500" step="1" placeholder="This device's" inputmode="decimal"></div>
+            </div>
+            <div class="sf-row">
+              <div class="sf"><label>Crew day rate, 1 person ($)</label>
+                <input type="number" id="cp_crew_one" min="0" step="25" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Crew day rate, 2 people ($)</label>
+                <input type="number" id="cp_crew_two" min="0" step="25" placeholder="Off" inputmode="decimal"></div>
+              <div class="sf"><label>Short day, 1 person ($)</label>
+                <input type="number" id="cp_crew_oneShort" min="0" step="25" placeholder="Full day rate" inputmode="decimal"></div>
+              <div class="sf"><label>Short day, 2 people ($)</label>
+                <input type="number" id="cp_crew_twoShort" min="0" step="25" placeholder="Full day rate" inputmode="decimal"></div>
+            </div>
+            <p class="meta-12-mb16">Crew rates are private and never print on customer paper.</p>
+          </div>
+        </div>
+
         <!-- Supplier price compare (2026-11-17, supplier pricing slice 3):
              companyProfile.pricing.supplierCompare, read by js/price-compare-ui.js.
              Blank = off; there is no default. -->
@@ -4636,6 +4671,16 @@
             <div class="sf-row">
               <div class="sf"><label>Deal link lasts (days, 1–90)</label>
                 <input type="number" id="cp_salesLinks_dealLinkDays" min="1" max="90" step="1" placeholder="14" inputmode="numeric"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel mb-md">
+          <div class="panel-hdr"><div><div class="panel-label">The thank-you your referral-ask draft offers a customer when a friend they send is completed and paid in full. Whole dollars, $100 at most (Kentucky's limit on an insured homeowner); blank = no amount. Nothing is paid or sent from here.</div><div class="panel-title">Referral Thank-You</div></div></div>
+          <div class="panel-body">
+            <div class="sf-row">
+              <div class="sf"><label>Referral thank-you ($, 1–100)</label>
+                <input type="number" id="cp_referrals_rewardUsd" min="1" max="100" step="1" placeholder="None"></div>
             </div>
           </div>
         </div>
@@ -5021,7 +5066,7 @@
         </div>
       </div><!-- /stab-panel-billing -->
 
-      <script src="js/dashboard-billing-tab.js?v=4"></script>
+      <script src="js/dashboard-billing-tab.js?v=5"></script>
       <script src="js/dashboard-connect-tab.js?v=4"></script>
 
       <!-- ══ TAB: NOTIFICATIONS ══ -->
@@ -5722,10 +5767,11 @@
         <select class="ui-input" id="qaJobType">
           <option value="">Pick a type…</option>
           <option value="insurance">Insurance</option>
-          <option value="cash">Cash</option>
+          <option value="cash">Retail</option>
           <option value="finance">Finance</option>
           <option value="warranty">Warranty</option>
           <option value="service">Service</option>
+          <option value="repair">Repair</option>
         </select>
       </div>
       <div>
@@ -5737,15 +5783,14 @@
                value missing from this list renders the select BLANK, and
                saving then writes the blank over the real source. That is how
                nine Thumbtack leads became 'Online' on 2026-09-06.
-               Yelp was taken out on 2026-12-12 (the owner dropped Yelp). A lead
-               still stored as 'Yelp' is read as 'Other' (dashboard-bootstrap
-               loadLeads and numbers-logic.js
-               SOURCE_ALIASES), so it opens as Other and saves as Other. -->
+               Yelp is a source again (Joe, 2026-12-16; it was folded into
+               Other from 2026-12-12). A lead stored as 'Yelp' opens as Yelp. -->
           <option value="Door Knock">Door Knock</option>
           <option value="Storm Canvass">Storm Canvass</option>
           <option value="Storm Alert">Storm Alert</option>
           <option value="Referral">Referral</option>
           <option value="Thumbtack">Thumbtack</option>
+          <option value="Yelp">Yelp</option>
           <option value="Angi">Angi</option>
           <option value="Website">Website</option>
           <option value="Google">Google</option>
@@ -5867,7 +5912,7 @@
           <!-- Insurance track -->
           <optgroup label="Insurance Track">
             <option value="claim_filed">Claim Filed</option>
-            <option value="adjuster_meeting_scheduled">Adjuster Meeting</option>
+            <option value="adjuster_meeting_scheduled">Adjuster Mtg</option>
             <option value="adjuster_inspection_done">Adjuster Done</option>
             <option value="scope_received">Scope Received</option>
             <option value="estimate_submitted">Estimate Sent</option>
@@ -5876,7 +5921,7 @@
           </optgroup>
           <!-- Cash track -->
           <optgroup label="Cash Track">
-            <option value="estimate_sent_cash">Est. Sent (Cash)</option>
+            <option value="estimate_sent_cash">Est. Sent</option>
             <option value="negotiating">Negotiating</option>
           </optgroup>
           <!-- Finance track -->
@@ -5918,17 +5963,21 @@
           </optgroup>
         </select>
       </div>
-      <div class="mfield"><label>Job Type</label>
+      <div class="mfield"><label>Job Type <span class="mlabel-hint">(from Funding + Work Type)</span></label>
         <select id="lJobType">
           <option value="">Pick a type…</option>
           <option value="insurance">Insurance</option>
-          <option value="cash">Cash</option>
+          <option value="cash">Retail</option>
           <option value="finance">Finance</option>
           <option value="warranty">Warranty</option>
           <option value="service">Service</option>
+          <option value="repair">Repair</option>
         </select>
       </div>
     </div>
+    <!-- J-041: Funding / Work Type / Loss Cause / Property, built by job-classification.js -->
+    <div class="mrow" id="lClassRow"></div>
+    <div class="mrow" id="lClassRow2"></div>
     <!-- SUB-TYPE + TRADES — populated dynamically, hidden until job type is set -->
     <div class="mrow dn" id="lSubTypeRow">
       <div class="mfield"><label>Sub-Type</label>
@@ -5943,7 +5992,7 @@
     </div>
     <div class="mrow">
       <div class="mfield"><label>Source</label>
-        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
+        <select id="lSource"><option>Door Knock</option><option>Storm Canvass</option><option>Storm Alert</option><option>Referral</option><option>Thumbtack</option><option>Yelp</option><option>Angi</option><option>Website</option><option>Google</option><option>Online</option><option>Direct</option><option>Other</option></select>
       </div>
       <div class="mfield"><label>Referral Code <span class="mlabel-hint">(if referred)</span></label>
         <input type="text" id="lReferralCode" placeholder="e.g. JOHN-AB12" autocapitalize="characters" maxlength="32">
@@ -6126,6 +6175,10 @@
       <div class="mrow">
         <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Warranty Cert Filed</label><input type="checkbox" id="lWarrantyCertFiled" class="ac-orange"></div>
         <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label style="margin:0;">Certificate of Completion Filed</label><input type="checkbox" id="lCocFiled" class="ac-orange"></div>
+      </div>
+      <!-- Warranty applies: crm-stages.js warrantyCertRequired -->
+      <div class="mrow">
+        <div class="mfield" style="display:flex;align-items:center;gap:6px;"><label for="lWarrantyApplies" style="margin:0;">Warranty applies</label><input type="checkbox" id="lWarrantyApplies" class="ac-orange"></div>
       </div>
     </div>
 
@@ -6436,7 +6489,7 @@
 <script defer src="js/dashboard-state.js?v=13"></script>
 <!-- uid → teammate display name for the leaderboards (window.NBDTeamNames). -->
 <script defer src="js/team-names.js?v=2"></script>
-<script defer src="js/dashboard-api.js?v=15"></script>
+<script defer src="js/dashboard-api.js?v=16"></script>
 <!-- Durable offline photo queue. Loaded EAGERLY and ahead of the lazy
      `photos` bundle on purpose: photo-engine.js only arrives when the rep
      opens a photos view, but a photo queued before a bfcache reload has to
@@ -6460,7 +6513,7 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=12"></script>
+<script defer src="js/customer-estimate-rows.js?v=15"></script>
 <script defer src="js/materials-list.js?v=1"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
 <script defer src="js/customer-photo-hub.js?v=4"></script>
@@ -6469,9 +6522,9 @@
      classic dashboard-actions.js mount/unmount wiring to call. -->
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/dashboard-widgets.js?v=20"></script>
-<script defer src="js/dashboard-ui.js?v=16"></script>
-<script defer src="js/dashboard-actions.js?v=37"></script>
+<script defer src="js/dashboard-widgets.js?v=21"></script>
+<script defer src="js/dashboard-ui.js?v=20"></script>
+<script defer src="js/dashboard-actions.js?v=42"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7406,9 +7459,9 @@
 <!-- LAZY: rep-report-generator (reports view) loaded via ScriptLoader -->
 
 <script defer src="js/roof-report.js?v=2"></script>
-<script defer src="js/property-intel.js?v=7"></script>
+<script defer src="js/property-intel.js?v=8"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
-<script defer src="js/tools.js?v=16"></script>
+<script defer src="js/tools.js?v=17"></script>
 <!-- ALL scripts use defer for consistent load ordering.
      Defer scripts execute in document order after DOM ready.
      The loading spinner covers the gap. billing-gate and
@@ -7435,16 +7488,16 @@
 <script defer src="js/schedule-window-ui.js?v=1"></script>
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
-<script defer src="js/today-plan.js?v=11"></script>
-<script defer src="js/crm-leads.js?v=11"></script>
+<script defer src="js/today-plan.js?v=18"></script>
+<script defer src="js/crm-leads.js?v=15"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
 <script defer src="js/photo-cache.js?v=2"></script>
-<script defer src="js/jobs-store.js?v=7"></script>
+<script defer src="js/jobs-store.js?v=9"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=66"></script>
+<script defer src="js/crm-pipeline.js?v=67"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7452,31 +7505,31 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=60"></script>
+<script defer src="js/crm-portal-bridge.js?v=64"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
      on the first Pipeline render, when the banner's mount (inside tpl-view-crm) exists. -->
 <script defer src="js/crm.js?v=40"></script>
 <script defer src="js/crm-list-view.js?v=12"></script>
-<script defer src="js/tasks.js?v=13"></script>
+<script defer src="js/tasks.js?v=14"></script>
 <script defer src="js/storm-time.js?v=1"></script>
 <script defer src="js/dol-fill.js?v=3"></script>
 <script defer src="js/notif-bell.js?v=9"></script>
 <script defer src="js/agent-inbox.js?v=11"></script>
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
-<script defer src="js/agent-bots-settings.js?v=7"></script>
+<script defer src="js/agent-bots-settings.js?v=8"></script>
 <script defer src="js/buying-intent-strike.js?v=4"></script>
 <script defer src="js/customer-match-client.js?v=1"></script>
 <script defer src="js/lead-dedup.js?v=5"></script>
 <script defer src="js/dup-review.js?v=2"></script>
 <script defer src="js/global-search.js?v=3"></script>
-<script defer src="js/bottleneck-widget.js?v=2"></script>
+<script defer src="js/bottleneck-widget.js?v=3"></script>
 <script defer src="js/pwa-install-nudge.js?v=7"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
 <script defer src="js/offline-sync-status.js?v=2"></script>
-<script defer src="js/data-export.js?v=6"></script>
+<script defer src="js/data-export.js?v=7"></script>
 <script defer src="js/shortcuts-help.js?v=2"></script>
 <!-- The CSV lead importer (data-import.js) loads on the first Import tap
      (2026-12-12, boot weight): dashboard-actions.js holds the openLeadImport stub. -->
@@ -7492,7 +7545,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=23"></script>
+<script defer src="js/dark-features.js?v=27"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=6"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7502,17 +7555,17 @@
      Pipeline is entered or a card / chip menu is first opened, so this tag has
      always run first. Keep this one eager: the deploy joins eager tags, so a
      bundle entry for it would run it twice. -->
-<script defer src="js/portal-link-helpers.js?v=11"></script>
+<script defer src="js/portal-link-helpers.js?v=12"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
-<script defer src="js/templates-library.js?v=4"></script>
-<script defer src="js/smart-followup.js?v=7"></script>
+<script defer src="js/templates-library.js?v=5"></script>
+<script defer src="js/smart-followup.js?v=8"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=3"></script>
 <!-- W139: Hot-lead threshold-crossing alert -->
 <script defer src="js/lead-score-alert.js?v=3"></script>
 <script defer src="js/smart-followup-briefing.js?v=2"></script>
-<script defer src="js/home-attention.js?v=28"></script>
+<script defer src="js/home-attention.js?v=30"></script>
 <!-- Send from Jo's own phone (share sheet / Messages) + the estimate follow-up
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
@@ -7521,7 +7574,7 @@
 <script defer src="js/chibi.js?v=12"></script>
 <script defer src="js/game-sprite.js?v=6"></script>
 <script defer src="js/game-card.js?v=6"></script>
-<script defer src="js/hot-leads-widget.js?v=2"></script>
+<script defer src="js/hot-leads-widget.js?v=3"></script>
 <script defer src="js/almost-there-widget.js?v=2"></script>
 <script defer src="js/stale-shares-widget.js?v=2"></script>
 <!-- Revenue = collected payments only (Jo, 2026-09-28): shared paymentsOf + one cached invoice load for every revenue surface. -->
@@ -7530,38 +7583,38 @@
      spend + cost per lead, the required lost reason. numbers-logic.js is the
      pure rules; numbers-data.js the owner-only reads/writes; the picker is
      the required "Why was it lost?" sheet (crm-pipeline / crm-leads). -->
-<script defer src="js/numbers-logic.js?v=6"></script>
-<script defer src="js/numbers-data.js?v=3"></script>
+<script defer src="js/numbers-logic.js?v=7"></script>
+<script defer src="js/numbers-data.js?v=4"></script>
 <script defer src="js/lost-reason-picker.js?v=2"></script>
 <!-- Keyboard contract for the self-built dialogs (Escape, focus in / back, Tab trap): window.nbdOverlay.
      Called by widgets.js, maps.js, whats-new.js and the lazy d2d / hd-import / yard-signs / decision-engine bundles. -->
 <script defer src="js/overlay-a11y.js?v=1"></script>
 <script defer src="js/widgets.js?v=23"></script>
-<script defer src="js/today-home.js?v=30"></script>
+<script defer src="js/today-home.js?v=33"></script>
 <!-- Sheets above the iPhone keyboard (2026-10-08). -->
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=11"></script>
+<script defer src="js/layout-system.js?v=12"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
 <script defer src="js/icons.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=28"></script>
+<script defer src="js/nbd-comms.js?v=29"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=3"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
 <script defer src="js/warranty-claim.js?v=3"></script>
 <!-- Insurance Details panel reuse (mobile Details tab) — ClaimPanel.render
      is container-agnostic; not loaded on this page before. -->
-<script defer src="js/claim-core.js?v=6"></script>
+<script defer src="js/claim-core.js?v=9"></script>
 <!-- Job Checklist panel reuse (mobile Details tab) — not loaded on this
      page before. -->
-<script defer src="js/customer-checklist.js?v=60"></script>
+<script defer src="js/customer-checklist.js?v=61"></script>
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=48"></script>
+<script defer src="js/invoice-pipeline.js?v=49"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7586,13 +7639,13 @@
      refs with window._leads for jobValue + lat/lng, and renders a
      timeline with conflict and tight-travel warnings. Must load after
      maps.js because it uses window.hav() (haversine distance). -->
-<script defer src="js/smart-calendar.js?v=7"></script>
+<script defer src="js/smart-calendar.js?v=9"></script>
 <script defer src="js/calendar-feed-ui.js?v=2"></script>
 <script defer src="js/google-calendar-ui.js?v=8"></script>
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
-<script defer src="js/schedule-planner-logic.js?v=4"></script>
-<script defer src="js/production-logic.js?v=1"></script>
-<script defer src="js/production.js?v=7"></script>
+<script defer src="js/schedule-planner-logic.js?v=5"></script>
+<script defer src="js/production-logic.js?v=3"></script>
+<script defer src="js/production.js?v=13"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7600,37 +7653,38 @@
      activity entry, and auto-create tasks from extracted action items.
      Loaded after voice-memo.js (sibling module) — they coexist; this
      adds the summary + upload + auto-task layer. -->
-<script defer src="js/voicemail.js?v=6"></script>
+<script defer src="js/voicemail.js?v=7"></script>
 <!-- estimate-config.js MUST load before estimates.js + estimate-builder-v2.js;
      it exposes window.NBD_ESTIMATE_CONFIG which both engines read. -->
-<script defer src="js/estimate-config.js?v=10"></script>
+<script defer src="js/estimate-config.js?v=11"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule every quote, contract,
      invoice, Job Template and Close Board deal reads. Eager and small; after
      estimate-config (its thresholds) and before company-profile.js (whose
      payment-terms defaults are the rule's own sentence). -->
-<script defer src="js/deposit-rule.js?v=6"></script>
+<script defer src="js/deposit-rule.js?v=8"></script>
 <!-- ky-insurance-law.js (2026-09-27): which law a contract is written under —
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
      the Close Board deal room all read it. -->
-<script defer src="js/ky-insurance-law.js?v=8"></script>
+<script defer src="js/ky-insurance-law.js?v=10"></script>
+<script defer src="js/job-classification.js?v=1"></script>
 <!-- LAZY: estimates.js + the rest of the estimate engine load via ScriptLoader's
      `estimates` bundle (PR 2c). estimate-config stays eager (prerequisite read
      at load by the builder). -->
 
-<script defer src="js/ask-joe-rules.js?v=2"></script>
+<script defer src="js/ask-joe-rules.js?v=3"></script>
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
-<script defer src="js/ai.js?v=12"></script>
+<script defer src="js/ai.js?v=14"></script>
 <script defer src="js/review-engine.js?v=13"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=15"></script>
+<script defer src="js/company-profile.js?v=17"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
      estimate-config.js and deposit-rule.js ask it first. -->
-<script defer src="js/tenant-rules.js?v=3"></script>
+<script defer src="js/tenant-rules.js?v=4"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
@@ -7689,7 +7743,7 @@
      bundle (script-loader.js, 2026-08-07) — kicked at boot by dashboard-state.js
      when a saved theme exists, else with the Settings view / theme picker. -->
 <script defer src="js/prospects.js?v=6"></script>
-<script defer src="js/lead-source-roi.js?v=5"></script>
+<script defer src="js/lead-source-roi.js?v=6"></script>
 <!-- Reports: package mix, losses by reason, results per storm (2026-10-04). -->
 <script defer src="js/reports-numbers.js?v=1"></script>
 <script defer src="js/forecast-empirical.js?v=1"></script>
@@ -7785,4 +7839,4 @@
      banner script is a plain (non-module) classic script that browsers cache
      hard, so shipping the fix without bumping it leaves every warm cache
      showing the old false error. -->
-<script src="js/dashboard-load-status-banner.js?v=17"></script>
+<script src="js/dashboard-load-status-banner.js?v=18"></script>

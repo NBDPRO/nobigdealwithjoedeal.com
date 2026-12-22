@@ -10,6 +10,11 @@
  * the record goes to the trash marked mergedInto. Every merge is written to
  * customer_merges (IDs and counts only) so it can be traced and undone.
  *
+ * The files of a copied document, a re-pointed review or signing link and an
+ * e-sign envelope stay under the other record's folder. Each such row is
+ * stamped pathLeadId (path-owner.js, Joe 2026-12-16) so it keeps working on
+ * the kept record.
+ *
  * Owner of the company only. dryRun defaults to TRUE: the caller is shown
  * what would move before anything is written.
  */
@@ -45,7 +50,7 @@ async function loadPlan(db, keep, dup, companyId) {
     const taken = {};
     keepSnap.docs.forEach((d) => { taken[d.id] = true; });
     subs[name] = fromSnap.docs.map((d) => {
-      const data = Object.assign({}, d.data(), { mergedFromLeadId: dup.id });
+      const data = Object.assign({}, d.data(), M.copyPatch(name, d.data(), dup.id));
       if (typeof data.jobId === 'string' && jobMap[data.jobId]) data.jobId = jobMap[data.jobId];
       return { id: M.copiedDocId(dup.id, d.id, taken), data };
     });
@@ -55,7 +60,7 @@ async function loadPlan(db, keep, dup, companyId) {
   for (const name of M.REPOINT_COLLECTIONS) {
     const snap = await db.collection(name).where('leadId', '==', dup.id).limit(READ_CAP).get();
     const docs = snap.docs.filter((d) => M.docInTenant(d.data(), companyId));
-    if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap) }));
+    if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
 
   return { jobs, subs, repoint, fill: M.fillPatch(keep, dup) };
@@ -126,7 +131,10 @@ async function handleMergeCustomers(request, deps) {
       updatedAt: now,
     }));
     tx.update(dupRef, { deleted: true, deletedAt: now, mergedInto: keepId, mergedAt: now, mergedBy: auth.uid, updatedAt: now });
-    tx.set(db.collection('customer_merges').doc(), Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now }, out));
+    // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
+    // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.
+    tx.set(db.collection('customer_merges').doc(), Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
+      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, out));
   });
   return Object.assign({ ok: true, dryRun: false, keepId, dupId }, out);
 }

@@ -43,6 +43,9 @@ const DIRECTIONS = {
   northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', ne: 'ne', nw: 'nw', se: 'se', sw: 'sw',
 };
 const UNIT_WORDS = /^(apt|apartment|unit|suite|ste|lot|bldg|building|fl|floor|rm|room)$/;
+// The folded forms (addressWords) of a street suffix or a direction.
+const TAIL_WORDS = new Set(Object.values(STREET_SUFFIX).concat(Object.values(DIRECTIONS)));
+const US_STATES = new Set('al ak az ar ca co ct dc de fl ga hi ia id il in ks ky la ma md me mi mn mo ms mt nc nd ne nh nj nm nv ny oh ok or pa ri sc sd tn tx ut va vt wa wi wv wy'.split(' '));
 
 // Phone fields a lead can carry. alternatePhones may be an array.
 const PHONE_FIELDS = ['phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'phone2', 'secondaryPhone', 'mobilePhone', 'cellPhone', 'homePhone', 'workPhone'];
@@ -212,7 +215,11 @@ function profileOf(rec) {
     zip: zipOf(r),
     first: n.first,
     last: n.last,
-    deleted: r.deleted === true || !!r.mergedInto,
+    // An archived card is out of the board, kanban and search (managers archive
+    // instead of delete), so a new request must not be filed on it where no rep
+    // would see it: it never matches, like a deleted or merged-away card (Jo,
+    // 2026-12-16). Strictly `true`, the way the board splits them.
+    deleted: r.deleted === true || !!r.mergedInto || r.archived === true,
     createdMs: millis(r.createdAt),
   };
 }
@@ -287,7 +294,7 @@ function scoreMatch(p, c) {
 /**
  * probe: the new record (raw lead-shaped object). candidates: [{ id, ...lead }].
  * → { decision:'attach'|'review'|'create', leadId, candidateIds, reasons, strong, possible }
- * Deleted / merged-away records never match. The probe's own id is skipped.
+ * Deleted / merged-away / archived records never match. The probe's own id is skipped.
  */
 function decide(probe, candidates, opts) {
   const o = opts || {};
@@ -320,12 +327,95 @@ function decide(probe, candidates, opts) {
   return { decision: 'create', leadId: null, candidateIds: [], reasons: [], strong: [], possible: [] };
 }
 
+/** An address as comparable words: case, spacing and punctuation ignored, St/Street and N/North folded as parseStreet does. */
+function addressWords(v) {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  return str(v).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+    .map((w) => (has(STREET_SUFFIX, w) ? STREET_SUFFIX[w] : has(DIRECTIONS, w) ? DIRECTIONS[w] : w)).join(' ');
+}
+
+/**
+ * What a typed address says after its street: the tail (a direction, and the
+ * suffix of a street whose name holds a suffix word), the unit ("Apt 2", "#2"),
+ * the city words and the two-letter state, as comparable text, wherever they sit
+ * (commas or not). A card's own `city` and `state` fields stand in when the
+ * address text names no city or state. null when
+ * there is no house number + street (parseStreet). The unit needs a digit or a
+ * single letter after its word, so "2nd Floor, Mason" never reads Mason as a
+ * unit and "FL 33101" never reads a ZIP as one.
+ */
+function placeOf(rec) {
+  // "#3" is read as the word "unit 3" for the key AND the word list alike: parseStreet
+  // drops a bare "#", so on a street with no suffix word (Broadway) a "#3" would
+  // otherwise land in the key and leave the words and the key out of line.
+  const text = str(rec.address || rec.street).replace(/#/g, ' unit ');
+  const s = parseStreet(text);
+  if (!s) return null;
+  const flat = addressWords(s.key).replace(/ /g, '');
+  const words = addressWords(text).split(' ');
+  let used = 0;
+  let got = '';
+  while (used < words.length && got.length < flat.length) got += words[used++];
+  const rest = got === flat ? words.slice(used) : [];
+  // What follows the street key and still belongs to the street: a direction ("Main St E")
+  // and, when the street name holds a suffix word ("Fox Run Dr": parseStreet ends the name
+  // at "run"), the real suffix. Up to two words; the unit, city and state come after.
+  let k = 0;
+  while (k < 2 && k < rest.length && TAIL_WORDS.has(rest[k])) k++;
+  let unit = '';
+  let state = '';
+  const city = [];
+  for (let i = k; i < rest.length; i++) {
+    if (UNIT_WORDS.test(rest[i])) {
+      if (/^(?:\d{1,4}[a-z]?|[a-z]\d{0,4})$/.test(rest[i + 1] || '')) { if (!unit) unit = rest[i + 1]; i++; }
+      else if (rest[i] === 'fl' && city.length) state = 'fl';
+    } else if (rest[i].length > 2 && !/^\d+$/.test(rest[i])) { city.push(rest[i]); state = ''; }
+    // The state is the last word after the street, and only after a city word:
+    // "123 Main St NE" ends in a direction, not in Nebraska.
+    else if (/^[a-z]{2}$/.test(rest[i])) state = city.length && US_STATES.has(rest[i]) ? rest[i] : '';
+  }
+  const field = str(rec.state).trim().toLowerCase();
+  return {
+    key: s.key, tail: rest.slice(0, k).join(' '), unit,
+    city: city.length ? city : addressWords(rec.city).split(' ').filter((w) => w.length > 2),
+    state: state || (US_STATES.has(field) ? field : ''),
+  };
+}
+
+/**
+ * Do the card and the request name the same property? Written differently is
+ * still the same (case, spacing, punctuation, Street/St, a city or state left
+ * off, a unit left off the request, "#2" or "Apt 2"). Another house number,
+ * street, direction or suffix after the street (Main St E / Main St W, Fox Run
+ * Dr / Fox Run Ct), unit, city, state or ZIP is another property (a state counts
+ * only when both sides name one, as two-letter abbreviations; so does a tail).
+ * Near spellings are NOT folded together: one Property line too many beats a
+ * lost address.
+ */
+function sameProperty(existing, incoming) {
+  if (addressWords(existing.address) === addressWords(incoming.address)) return true;
+  const a = placeOf(existing);
+  const b = placeOf(incoming);
+  if (!a || !b || a.key !== b.key) return false;
+  if (a.tail && b.tail && a.tail !== b.tail) return false;
+  if (b.unit && b.unit !== a.unit) return false;
+  if (a.state && b.state && a.state !== b.state) return false;
+  const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
+  if (a.city.length && b.city.length && !within(a.city, b.city) && !within(b.city, a.city)) return false;
+  const za = zipOf(existing);
+  const zb = zipOf(incoming);
+  return !(za && zb && za !== zb);
+}
+
 /**
  * The update that adds a new request to the customer it matched. Pure: the
  * caller adds updatedAt. Fills blanks only (never overwrites what Jo typed),
  * keeps the request in the notes and its source id in externalLeadIds, and
- * puts a new real phone in altPhone. → null when this request is already on
- * the record (a re-delivered trigger), so the caller writes nothing.
+ * puts a new real phone in altPhone. When the request is for a street address
+ * that is not the card's, the repeat note says so ("Property: <address>", Jo
+ * 2026-12-16): the card keeps attaching, and the work site is not lost. →
+ * null when this request is already on the record (a re-delivered trigger),
+ * so the caller writes nothing.
  */
 function attachPatch(existing, incoming, meta) {
   const e = existing || {};
@@ -337,7 +427,14 @@ function attachPatch(existing, incoming, meta) {
   if (sid) ids.push(sid);
   const label = str(m.label || n.source || 'New');
   const day = str(m.nowIso).slice(0, 10);
-  const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' + (n.notes ? '\n' + str(n.notes) : '');
+  // Only a real address counts: a street, or an address with no house number (Rural
+  // Route 2 Box 15, Highway 42, PO Box 15). A bare ZIP, or a city and state, is the
+  // bridge's stand-in when no address was typed and adds nothing. And only against a
+  // card that has an address: a blank one is filled in below instead.
+  const typed = str(n.address).replace(/[\r\n]+/g, ' ').trim();
+  const isAddress = !!parseStreet(typed) || (/[a-z]{2}/i.test(typed) && /\d/.test(typed.replace(/\b\d{5}(?:-\d{4})?\b/g, '')));
+  const property = typed && isAddress && str(e.address).trim() && !sameProperty(e, n) ? typed : '';
+  const block = 'Repeat ' + label + ' request' + (day ? ' (' + day + ')' : '') + ':' + (property ? '\nProperty: ' + property : '') + (n.notes ? '\n' + str(n.notes) : '');
   const prior = typeof e.notes === 'string' ? e.notes : '';
   const patch = {
     notes: (prior ? prior + '\n\n' : '') + block,

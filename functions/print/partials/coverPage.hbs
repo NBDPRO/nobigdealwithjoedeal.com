@@ -23,7 +23,7 @@
 
   {{#if eyebrow}}<div class="cover-v2-eyebrow">{{eyebrow}}</div>{{/if}}
 
-  {{#if tagline}}<div class="cover-v2-tagline">{{{tagline}}}</div>{{/if}}
+  {{#if tagline}}<div class="cover-v2-tagline">{{taglineHtml tagline}}</div>{{/if}}
 
   {{!-- ./sub, not sub: render-pdf.js registers a `sub` (subtraction) helper,
        and a bare {{sub}} CALLS it — sub(undefined, undefined) → "NaN". Every

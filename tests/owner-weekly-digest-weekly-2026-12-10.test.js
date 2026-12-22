@@ -100,7 +100,7 @@ const LEADS = [
   { id: 'r1', confirmedSource: 'referral', userId: 'rep1', createdAt: utc(2026, 12, 9, 16) },             // booked on the REP's calendar
   { id: 'n1', confirmedSource: 'not_a_source', createdAt: utc(2026, 12, 9, 17) },                          // looks like a key, is not one
   { id: 'n2', createdAt: utc(2026, 12, 11, 17) },                                                          // not confirmed
-  { id: 'o1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 11, 18) },                                 // LEGACY Yelp answer (dropped 2026-12-12): counts as Other on both sides
+  { id: 'o1', confirmedSource: 'yelp', createdAt: utc(2026, 12, 11, 18) },                                 // a Yelp answer (Yelp back 2026-12-16): counts as Yelp on both sides
   { id: 'i1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), importedAt: utc(2026, 12, 9, 15), meter: 'import' },
   { id: 'p1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), isProspect: true },
   { id: 'd1', confirmedSource: 'thumbtack_paid', createdAt: utc(2026, 12, 9, 15), deleted: true },
@@ -116,7 +116,7 @@ const APPTS = [
 const SPEND = { '2026-12': { thumbtack: 777700, facebook: 333300, nextdoor: 222200 } };
 const LIMITS = { costPerBookedMaxCents: 12345, volumeDropPct: 37, zeroLeadSpend: true };
 // what the owner should see for that week (both sides)
-const EXPECT = { 'Thumbtack (paid lead)': [3, 2], 'Facebook / Instagram': [1, 0], 'Referral': [1, 0], 'Not confirmed yet': [2, 0], 'Door knock': [1, 0], 'Google': [1, 0], 'Other': [1, 0] };
+const EXPECT = { 'Thumbtack (paid lead)': [3, 2], 'Facebook / Instagram': [1, 0], 'Referral': [1, 0], 'Not confirmed yet': [2, 0], 'Door knock': [1, 0], 'Google': [1, 0], 'Yelp': [1, 0] };
 const EXPECT_TOTAL = [10, 2];
 
 function seed(extra) {
@@ -238,7 +238,7 @@ const same = (a, b) => JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]]
     ok('the digest reads only the owner\'s bookings, from that week\'s Monday in the company zone', db.reads.some((p) => p === 'appointments?userId==u1') && db.reads.some((p) => p === 'appointments?startTime>=date')
       && !db.reads.some((p) => /appointments\?userId==(rep1|co1)$/.test(p)), db.reads.filter((p) => /appointments/.test(p)).join(' | '));
     ok('the digest\'s source names are the tab\'s', D.SOURCES && JSON.stringify(D.SOURCES) === JSON.stringify(FIXER.SOURCES), JSON.stringify(D.SOURCES));
-    ok('the digest folds a legacy answer exactly as the tab does (yelp -> other, 2026-12-12)', JSON.stringify(D.LEGACY_SOURCE) === JSON.stringify(FIXER.LEGACY_SOURCE) && D.sourceOf('yelp') === 'other' && FIXER.sourceOf('yelp') === 'other', JSON.stringify([D.LEGACY_SOURCE, FIXER.LEGACY_SOURCE]));
+    ok('the digest reads a stored answer exactly as the tab does (no folds left; yelp is Yelp again, 2026-12-16)', JSON.stringify(D.LEGACY_SOURCE) === JSON.stringify(FIXER.LEGACY_SOURCE) && JSON.stringify(D.LEGACY_SOURCE) === '{}' && D.sourceOf('yelp') === 'yelp' && FIXER.sourceOf('yelp') === 'yelp', JSON.stringify([D.LEGACY_SOURCE, FIXER.LEGACY_SOURCE]));
   }
 
   section('c. prototype keys pollute nothing and are not sources');

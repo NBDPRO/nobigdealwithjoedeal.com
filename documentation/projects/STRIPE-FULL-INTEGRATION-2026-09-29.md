@@ -60,8 +60,13 @@ for this and turning on bank (ACH) payments.
 - **Never twice:**
   - `stripeCreditKeys` on each invoice make the webhook retry, the nightly
     reconcile, the backfill and manual assignment idempotent.
-  - A payment Jo already recorded by hand (same amount, within 14 days) is
-    linked, not added.
+  - A payment Jo already recorded by hand (same amount, within 14 days, typed
+    in no more than 10 minutes before the charge) is linked, not added, only
+    when it leaves that invoice owing less than the charge. If the invoice
+    still owes the charge or more, nothing is booked and the row goes to
+    review. A hand entry typed in well before the charge is a separate
+    payment, and the charge is credited. See the 2026-12-16 update at the end
+    of this section.
   - A CRM payment-link payment stays with the existing `paidIntentIds` path.
 - **NBD Pro subscription charges** (contractors paying for the CRM) are
   labelled `platform_subscription` and never matched or reviewed.
@@ -76,6 +81,54 @@ for this and turning on bank (ACH) payments.
 - **Refunds** are recorded (ledger row + `invoices.refunds[]` +
   `refundedTotal`). The `payments[]` array that revenue reads is **not** yet
   adjusted — see §4.
+
+> **Update 2026-12-16:** the original "Never twice" rule for hand-recorded
+> payments (same amount within 14 days = linked, not added) was too broad, and
+> the bullet above is corrected. The 50% deposit rule makes a job's final
+> payment equal its deposit, so a hand-entered deposit and a real Stripe final
+> payment of the same cents looked like one payment. The ledger linked the
+> Stripe charge to the deposit and never credited it: the invoice stayed
+> `partial` with the final balance still owing, and nothing flagged it.
+> `findManualDuplicate` in `functions/stripe-ledger-logic.js` now sorts a
+> same-cents hand payment (not reversed, not a Stripe entry, its `at` date
+> within 14 days of the charge) three ways. A payment the CRM pay link credited
+> names its `paymentIntentId`; that is Stripe money, never a hand entry, so it
+> is skipped here and a different charge of the same cents is credited:
+>
+> - **Typed in well before the charge: a separate payment.** `recordedAt` is
+>   when the entry was typed in; `at` is only the date picked for the money.
+>   An entry typed in more than 10 minutes before the charge cannot be a record
+>   of it, so it is skipped and the charge is credited as a normal payment. An
+>   entry with no `recordedAt` (older ones) is not skipped this way. An invoice
+>   marked paid outside Stripe (ledger key `<in_id>:oob`) is also not skipped,
+>   because Mark Paid types the money in first and marks the Stripe invoice
+>   afterwards.
+> - **Leaves the invoice owing less than the charge: the same money, linked
+>   quietly.** This is the case the rule was written for (a pre-ledger Stripe
+>   payment Jo entered by hand, when Mark Paid offered only Cash/Check). The
+>   charge key goes onto `stripeCreditKeys` and nothing is added; the preview
+>   says `already_recorded_by_hand`. The same goes for a pre-ledger invoice
+>   marked paid with no `payments[]` at all.
+> - **Leaves the invoice owing the charge or more: needs review.** The data
+>   cannot tell the deposit from a second equal payment, because the
+>   pre-ledger Stripe deposit looks the same. So nothing is booked and no
+>   credit key is written, the row is flagged `needsReview` with reason
+>   `equal_payment_entered_by_hand`, and the review card says the amount, the
+>   hand entry's method, what the invoice still owes, and both ways out. A
+>   re-sync or the nightly reconcile leaves it flagged and books nothing, and
+>   the sync's `needsReview` total counts it.
+>
+> **Resolving a held-back row.** Assign is the owner's decision. If it is a
+> second payment, Assign records it as a payment: on the invoice if one
+> clearly fits, otherwise as a new Stripe invoice. If it is the money Jo
+> already entered, reverse that hand entry on the invoice first; Assign then
+> records the Stripe payment the same way (on the invoice if one clearly fits,
+> otherwise as a new Stripe invoice). Assign counts as that decision only when the
+> row carries this warning and the warning was about the customer being
+> assigned. A row never warned (for example a name-only suggestion) or warned
+> about a different customer gets the warning first, and the next Assign
+> credits. Pinned in `tests/stripe-ledger-ingest-2026-09-29.test.js` (7a–7k) and
+> `tests/stripe-ledger-logic-2026-09-29.test.js`.
 
 ## 3. Rollout order (must be followed)
 

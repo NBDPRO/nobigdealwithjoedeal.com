@@ -127,6 +127,8 @@ const FLAT_USER_COLLECTIONS = [
   // Customer-side audit events (audit batch 7) — homeowner activity log.
   // Carries ownerUid so erasure reaches it; rep-readable via that field.
   { name: 'customerAuditEvents', ownerField: 'ownerUid' },
+  // The rep's own uploaded PDF templates (functions/pdf-templates.js), 2026-12-18.
+  { name: 'pdfTemplates', ownerField: 'ownerUid' },
   // Phase-2.1 (registry-drift fix): these are keyed by uid/ownerId but were
   // missing from the registry, so erasure + export silently skipped them —
   // leaving homeowner-linked data behind on right-to-be-forgotten.
@@ -234,6 +236,9 @@ const STORAGE_PREFIXES = [
   // esign/{uid}/{leadId}/{envelopeId}/{source,signed}.pdf — e-sign envelopes
   // (storage.rules:119). EXPORT ONLY — see ERASURE_RETAINED_PREFIXES below.
   'esign',
+  // doc-templates/{uid}/{templateId}/template.pdf — the rep's own uploaded
+  // PDF templates (functions/pdf-templates.js, storage.rules). Added 2026-12-18.
+  'doc-templates',
   // homeowner-uploads/{ownerUid}/{leadId}/{ts}.{ext} — photos the HOMEOWNER
   // submits through the portal (portal.js uploadHomeownerPhoto). Admin-SDK
   // write, no storage.rules block, and not a `photos/` object, so neither the

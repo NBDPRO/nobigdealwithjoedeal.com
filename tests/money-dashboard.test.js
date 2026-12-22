@@ -349,7 +349,8 @@ const cq = MD.computePnL({
 });
 eq('aging: 1-30 bucket = $1,000 (invA, 10 days late)', cq.agingCents.d1_30, 100000);
 eq('aging: 31-60 bucket = $500 (invB, 45 days late)', cq.agingCents.d31_60, 50000);
-eq('aging: 60+ bucket = $200 (invC, 90 days late)', cq.agingCents.d61_plus, 20000);
+eq('aging: 61-90 bucket = $200 (invC, 90 days late)', cq.agingCents.d61_90, 20000);
+eq('aging: over-90 bucket = $0 (nothing past 90 days)', cq.agingCents.d91_plus, 0);
 eq('aging: current bucket = $300 (invD, not yet due)', cq.agingCents.current, 30000);
 eq('paid invoice excluded from the queue entirely', cq.collectionsQueue.length, 4);
 ok('queue sorted most-overdue-first (invC, invB, invA, ...)',
@@ -385,7 +386,7 @@ eq('1 day past due -> d1_30', bucketOf('b1'), 'd1_30');
 eq('30 days past due -> d1_30 (inclusive upper bound)', bucketOf('b30'), 'd1_30');
 eq('31 days past due -> d31_60', bucketOf('b31'), 'd31_60');
 eq('60 days past due -> d31_60 (inclusive upper bound)', bucketOf('b60'), 'd31_60');
-eq('61 days past due -> d61_plus', bucketOf('b61'), 'd61_plus');
+eq('61 days past due -> d61_90', bucketOf('b61'), 'd61_90');
 
 // empty-data safety (extends the existing empty-object assertions above)
 eq('empty data: aging current is 0', empty.agingCents.current, 0);

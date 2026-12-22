@@ -9,7 +9,8 @@
  * InvoicePipeline.buildRowItems:
  *   retailTotal → material×(1+markup)+labor → face value, all-zero splits
  *   (SVC pass-throughs) at face, classic rows untouched, per-SQ docs render
- *   NO rows, and V2 docs get the O&P line so lines foot to the subtotal.
+ *   NO rows, and V2 docs spread O&P into the line prices so the lines foot
+ *   to the subtotal (2026-12-14, Joe: O&P is internal, never its own row).
  *
  * Pure-Node test, no DOM. Run via: node tests/customer-estimate-rows.test.js
  */
@@ -120,8 +121,8 @@ test('classic doc with cost-split-looking fields but no markup → verbatim', ()
   eq(rows[0].rate, '$10');
 });
 
-// ── O&P line foots the V2 lines to the subtotal ──
-test('V2 doc with overhead+profit appends the O&P line with pct label', () => {
+// ── O&P is spread into the V2 lines (Joe 2026-12-14), never its own row ──
+test('V2 doc with overhead+profit spreads O&P into the line, no O&P row', () => {
   const est = {
     materialMarkupPct: 0.25, overhead: 300, profit: 450,
     overheadPct: 0.10, profitPct: 0.15,
@@ -129,13 +130,13 @@ test('V2 doc with overhead+profit appends the O&P line with pct label', () => {
              materialTotal: 1000, laborTotal: 500 }]
   };
   const rows = build(est);
-  eq(rows.length, 2);
-  eq(rows[1].code, 'O&P');
-  eq(rows[1].desc, 'Overhead & Profit (25%)');
-  near(rows[1].total, 750, 0.005);
+  eq(rows.length, 1);
+  if (rows.some((r) => r.code === 'O&P')) throw new Error('O&P row printed');
+  near(rows[0].total, 1750 + 750, 0.005, 'line carries its O&P');
+  eq(rows[0].rate, '$250.00');
 });
 
-test('lines + O&P foot to retailBeforeOHP subtotal', () => {
+test('the spread lines foot to retailBeforeOHP + O&P', () => {
   const est = {
     materialMarkupPct: 0.25, overhead: 200, profit: 300,
     rows: [
@@ -146,6 +147,7 @@ test('lines + O&P foot to retailBeforeOHP subtotal', () => {
   const rows = build(est);
   const sum = rows.reduce((s, r) => s + r.total, 0);
   near(sum, 1750 + 15 + 500, 0.01, 'Σ rows incl. O&P');
+  eq(rows.length, 2, 'no O&P row');
 });
 
 test('no O&P line when overhead+profit is 0, or when there are no rows', () => {
@@ -334,16 +336,16 @@ test('V2 doc (rows, no lineItems) prints its line items at all', () => {
 
 test('V2 lines print RETAIL, never the internal cost basis', () => {
   const rec = runExport(preSweepV2);
-  if (rec.all.indexOf('$1750.00') < 0) throw new Error('derived retail $1750.00 missing');
+  if (rec.all.indexOf('$2250.00') < 0) throw new Error('retail line with its O&P ($2250.00) missing');
   if (rec.all.indexOf('$1500.00') >= 0) throw new Error('internal cost total leaked into the PDF');
   if (rec.all.indexOf('$150.00') >= 0) throw new Error('internal cost rate leaked into the PDF');
-  if (rec.all.indexOf('$175.00') < 0) throw new Error('retail unit rate $175.00 missing');
+  if (rec.all.indexOf('$225.00') < 0) throw new Error('retail unit rate $225.00 missing');
 });
 
-test('O&P line prints so the lines foot to the subtotal', () => {
+test('no O&P line prints; the line already carries it (Joe 2026-12-14)', () => {
   const rec = runExport(preSweepV2);
-  if (rec.all.indexOf('Overhead & Profit (25%)') < 0) throw new Error('O&P line missing');
-  if (rec.all.indexOf('$500.00') < 0) throw new Error('O&P amount missing');
+  if (/Overhead/i.test(rec.all)) throw new Error('O&P line printed on the customer PDF');
+  if (rec.all.indexOf('$500.00') >= 0) throw new Error('O&P amount printed on its own');
 });
 
 test('title reads estimateName — V2 name, not the absent title', () => {
@@ -531,14 +533,14 @@ test('an empty / absent estimate yields an empty scope, not a throw', () => {
   eq(docItems({ rows: [] }).length, 0);
 });
 
-test('the O&P line survives into the document scope', () => {
+test('the document scope carries O&P inside the line, never as its own line', () => {
   const items = docItems({
     materialMarkupPct: 0.25, overhead: 1000, profit: 1000, overheadPct: 0.1, profitPct: 0.1,
     rows: [{ code: 'X', desc: 'Shingles', qty: '1EA', retailTotal: 10000, total: 10000 }],
   });
-  const ohp = items.find((i) => /Overhead & Profit/.test(i.description));
-  if (!ohp) throw new Error('O&P line missing — printed lines would not foot to the subtotal');
-  near(ohp.total, 2000, 0.005, 'O&P total');
+  if (items.some((i) => /Overhead/i.test(i.description))) throw new Error('O&P line in the document scope');
+  eq(items.length, 1);
+  near(items[0].total, 12000, 0.005, 'line + O&P foots to the subtotal');
 });
 
 // The end-to-end point of the fix: the generator must now SEE the shingle.

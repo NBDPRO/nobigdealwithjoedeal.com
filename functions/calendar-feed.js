@@ -42,6 +42,7 @@ const { httpRateLimit, enforceRateLimit } = require('./integrations/upstash-rate
 const { callableRateLimit, assertNotViewer } = require('./shared');
 const { buildCalendar, leadEventToAppointment } = require('./calendar-feed-logic');
 const JOBS = require('./jobs-logic');
+const SW = require('./schedule-window');
 const { feedOwnerAllowed } = require('./member-offboarding');
 
 const CORS_ORIGINS = [
@@ -282,15 +283,20 @@ exports.getCalendarFeed = onRequest(
       const toYmd = ymd(toMsWindow);
       // A lead is in the window when any day of its job is (a 2-day project
       // that started yesterday is still on the phone today — scheduledEndDate,
-      // 2026-09-29), or when its adjuster meeting is. Plain string compares:
-      // zero-padded YYYY-MM-DD sorts chronologically. buildCalendar re-validates
-      // every field, so a malformed value here only widens the read.
+      // 2026-09-29), when a job planned only to a WEEK has a Mon–Fri day in it
+      // (scheduledWeek with no scheduledDate; buildCalendar draws that as its
+      // week bar, 2026-12-16), or when its adjuster meeting is. Plain string
+      // compares: zero-padded YYYY-MM-DD sorts chronologically. buildCalendar
+      // re-validates every field, so a malformed value here only widens the read.
       const inWindow = (s) => typeof s === 'string' && s >= fromYmd && s <= toYmd;
       const wanted = (data) => {
         const sd = data.scheduledDate;
         const ed = typeof data.scheduledEndDate === 'string' && data.scheduledEndDate ? data.scheduledEndDate : sd;
         const jobInWindow = typeof sd === 'string' && sd <= toYmd && typeof ed === 'string' && ed >= fromYmd;
-        return jobInWindow || inWindow(data.adjusterMeetingDate);
+        // A valid scheduledDate always wins over a week (normalizeLeadWeek).
+        const monday = /^\d{4}-\d{2}-\d{2}$/.test(String(sd || '')) ? null : SW.mondayOf(String(data.scheduledWeek || ''));
+        const weekInWindow = !!monday && monday <= toYmd && SW.addDays(monday, 5) > fromYmd;
+        return jobInWindow || weekInWindow || inWindow(data.adjusterMeetingDate);
       };
       const leadsById = new Map();
       leadSnap.forEach((d) => {

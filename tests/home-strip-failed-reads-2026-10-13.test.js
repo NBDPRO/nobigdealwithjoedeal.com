@@ -118,7 +118,7 @@ const isName = (n) => (q) => q.col.name === n;
     const fb = fakeFirestore(data);
     const clock = { t: Date.now() };
     class FakeDate extends Date { static now() { return clock.t; } }
-    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: {}, db: {}, Date: FakeDate }, fb, extra || {}));
+    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {}, Date: FakeDate }, fb, extra || {}));
     env.els.homeAttention = fakeEl('homeAttention');
     load(env, 'docs/pro/js/home-attention.js');
     const api = env.win.NBDHomeAttention;
@@ -160,7 +160,7 @@ const isName = (n) => (q) => q.col.name === n;
   {
     let release; const held = new Promise((r) => { release = r; });
     const fb = fakeFirestore({ stripeLedger: ledger, yardSigns: [], phone_calls: [], phone_text_days: [], __hold: (q) => (q.col.name === 'stripeLedger' ? held : null) });
-    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: {}, db: {} }, fb));
+    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {} }, fb));
     env.els.homeAttention = fakeEl('homeAttention');
     load(env, 'docs/pro/js/home-attention.js');
     const api = env.win.NBDHomeAttention;
@@ -211,7 +211,7 @@ const isName = (n) => (q) => q.col.name === n;
   async function todayEnv(opts) {
     const fb = fakeFirestore(opts.data || {});
     const env = sandbox(Object.assign({
-      _user: { uid: 'u1' }, _userClaims: {}, _leads: opts.leads || [], _leadsLoaded: true, _taskCache: {},
+      _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, _leads: opts.leads || [], _leadsLoaded: true, _taskCache: {},
       NBDTasks: { loaded: () => true }, NBDTodayPlan: TP, db: {},
       NBDHomeAttention: opts.ha || { groupNeeds: () => [], lastRows: [], lastCounts: {}, callerKey: HA.callerKey },
     }, fb, opts.extra || {}));
@@ -441,7 +441,7 @@ const isName = (n) => (q) => q.col.name === n;
     ok('control: server-confirmed empty calls stay quiet', !cs.api.lastCounts.callsFailed && !cs.api.lastCounts.oldFailed && cs.strip.hidden === true);
 
     function revenueEnv(snapshot) {
-      const env = sandbox({ _user: { uid: 'u1' }, _userClaims: {}, db: {}, collection: () => ({}), query: () => ({}), where: () => ({}), getDocs: async () => snapshot });
+      const env = sandbox({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {}, collection: () => ({}), query: () => ({}), where: () => ({}), getDocs: async () => snapshot });
       load(env, 'docs/pro/js/collected-revenue.js');
       return env;
     }
@@ -458,7 +458,7 @@ const isName = (n) => (q) => q.col.name === n;
   {
     // 8. count() itself throwing is a visible failure, not a stale quiet strip.
     const fb = fakeFirestore({ phone_calls: [], phone_text_days: [], stripeLedger: [], yardSigns: [] });
-    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: {}, db: {} }, fb, { collection: () => { throw new Error('sdk exploded'); } }));
+    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {} }, fb, { collection: () => { throw new Error('sdk exploded'); } }));
     env.els.homeAttention = fakeEl('homeAttention');
     load(env, 'docs/pro/js/home-attention.js');
     let threw = false;
@@ -531,7 +531,7 @@ const isName = (n) => (q) => q.col.name === n;
   {
     // the strip paint throwing must not leave the previous strip up or reject render()
     const poisoned = { valueOf() { throw new Error('paint bug'); } };
-    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: {}, db: {}, _leads: [], NBDReviewDeck: { candidates: () => ({ length: poisoned }) } }, fakeFirestore({ phone_calls: [], phone_text_days: [], stripeLedger: [], yardSigns: [] })));
+    const env = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {}, _leads: [], NBDReviewDeck: { candidates: () => ({ length: poisoned }) } }, fakeFirestore({ phone_calls: [], phone_text_days: [], stripeLedger: [], yardSigns: [] })));
     env.els.homeAttention = fakeEl('homeAttention');
     env.els.homeAttention.innerHTML = '<button>old quiet strip</button>';
     load(env, 'docs/pro/js/home-attention.js');

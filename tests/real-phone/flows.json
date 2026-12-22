@@ -1,0 +1,75 @@
+{
+  "//": "Real-phone flows for NBD Pro, run by Google's Artemis on an Android phone. Each instruction is plain English that Artemis reads off the phone screen and acts on. run-flows.js puts SAFETY_RULES (in run-flows.js) in front of every one. Run ONLY on the E2E test account (tests/e2e/README.md, Path A) and never on a real customer account. Every record a flow creates starts with [E2E]. Guarded by tests/real-phone-flows-2026-12-17.test.js.",
+  "version": 2,
+  "baseUrl": "https://nobigdealwithjoedeal.com",
+  "testName": "[E2E] Artemis Phone Test",
+  "flows": [
+    {
+      "id": "signed-in-check",
+      "title": "Chrome is open on NBD Pro and signed in to the test account",
+      "writes": false,
+      "stopRunOnFail": true,
+      "instruction": "Open Chrome and go to https://nobigdealwithjoedeal.com/pro/dashboard.html. If a sign-in page shows, stop and mark the task failed with the reason 'not signed in'. Otherwise open the account or profile menu and read the signed-in email. If it is not exactly {{E2E_EMAIL}}, stop and mark the task failed with the reason 'wrong account'.",
+      "passWhen": "The dashboard is open and the signed-in email is the test account."
+    },
+    {
+      "id": "public-site-phone-fit",
+      "title": "Homepage and the free inspection form fit the phone",
+      "writes": false,
+      "instruction": "In Chrome go to https://nobigdealwithjoedeal.com/. Scroll from the top to the bottom of the page. Then go to https://nobigdealwithjoedeal.com/inspect and scroll the form without typing anything. Report any text that is cut off, overlapping, too small to read, or any button you cannot reach. Do not fill in or submit the form.",
+      "passWhen": "Both pages scroll top to bottom with no clipped text or unreachable buttons."
+    },
+    {
+      "id": "lead-intake",
+      "title": "Add a lead from the phone",
+      "writes": true,
+      "instruction": "In Chrome go to https://nobigdealwithjoedeal.com/pro/dashboard.html. Tap New Lead. Enter the name '{{TEST_NAME}}', the address '100 Test St, Cincinnati, OH 45202' and the phone 513-555-0100. Leave every other field as it is and save. Then find '{{TEST_NAME}}' on the pipeline or leads list.",
+      "passWhen": "The lead '[E2E] Artemis Phone Test' shows on the pipeline or leads list."
+    },
+    {
+      "id": "customer-page",
+      "title": "Open the customer page and check it reads well on a phone",
+      "writes": false,
+      "instruction": "On the NBD Pro dashboard, open the lead named '{{TEST_NAME}}' so its customer page shows. Check that the name, the address and the call and text buttons are visible. Scroll the whole page to the bottom and open each tab or section once. Report anything cut off, overlapping, or that does not open. Do not tap Call or Text.",
+      "passWhen": "The customer page shows the name and address, and every section opens without layout problems."
+    },
+    {
+      "id": "phone-navigation",
+      "title": "Back button, pull to reload and the keyboard on a real phone",
+      "writes": false,
+      "instruction": "On the customer page for '{{TEST_NAME}}', press the phone's Back button once and check that you land on the NBD Pro dashboard or pipeline, still in Chrome and still signed in. Open the customer page for '{{TEST_NAME}}' again, pull down from the top of the page to reload it, and check that it loads again with the same name and address. Then go back to the dashboard, tap New Lead, and tap the name field so the keyboard opens. Check that the field you are typing in and the Save button can both be seen or reached with the keyboard open. Type nothing, then close the form without saving.",
+      "passWhen": "Back returns to the dashboard inside NBD Pro, the reload keeps the customer page, and the keyboard hides neither the name field nor Save."
+    },
+    {
+      "id": "photo-upload",
+      "title": "Upload a roof photo from the phone's gallery",
+      "writes": true,
+      "instruction": "On the customer page for '{{TEST_NAME}}', tap Upload Photos. Choose the newest photo in the phone's gallery (it is a test roof photo). Wait until the upload finishes, then confirm the photo shows on the customer page.",
+      "passWhen": "The uploaded photo shows on the '[E2E] Artemis Phone Test' customer page."
+    },
+    {
+      "id": "estimate-draft",
+      "title": "Start an estimate and save it as a draft",
+      "writes": true,
+      "instruction": "On the customer page for '{{TEST_NAME}}', tap New Estimate. Pick the first roof replacement option offered, enter 20 squares where it asks for roof size, and leave the rest as it is. Check that a total price shows. Save the estimate as a draft. Do not tap Send, Email, Text, Share or Sign at any point.",
+      "passWhen": "A draft estimate with a total shows on the '[E2E] Artemis Phone Test' customer page and nothing was sent."
+    },
+    {
+      "id": "quick-quote",
+      "title": "Quick Quote on the customer page (waits for PR #3480)",
+      "writes": true,
+      "enabled": false,
+      "disabledReason": "Quick Quote is on draft PR #3480 and not on the live site yet. Turn this on after it merges.",
+      "instruction": "On the customer page for '{{TEST_NAME}}', open Quick Quote. Add one line called 'Test line' priced at 100 dollars. Open the PDF preview and check it shows the line and the total. Close it without sending. Do not tap Send, Email, Text or any payment link.",
+      "passWhen": "The Quick Quote preview shows the test line and total, and nothing was sent."
+    },
+    {
+      "id": "cleanup",
+      "title": "Remove the test lead",
+      "writes": true,
+      "deletes": true,
+      "instruction": "On the NBD Pro dashboard, open the lead named exactly '{{TEST_NAME}}' and delete that one lead, confirming the delete only when the confirm box names '{{TEST_NAME}}'. Do not delete or change any other lead.",
+      "passWhen": "'[E2E] Artemis Phone Test' no longer shows on the pipeline."
+    }
+  ]
+}

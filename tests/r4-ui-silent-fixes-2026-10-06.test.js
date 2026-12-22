@@ -165,10 +165,14 @@ function fakeDocument(copied) {
     }).html;
     const zero = doc(0, 0);
     ok('anchor: the insurance scope renders', typeof zero === 'string' && zero.length > 500);
-    ok('FIXED (was KNOWN BUG R4-7-9): a 0% tenant\'s scope prints "Overhead (0%)" and "Profit (0%)"',
-      /Overhead \(0%\)/.test(zero) && /Profit \(0%\)/.test(zero), (zero.match(/(Overhead|Profit) \(\d+%\)/g) || []).join(', '));
-    ok('FIXED (was KNOWN BUG R4-7-9): the footnote reads "0% + 0%", never 10%',
-      /calculated at 0%\s*\+\s*0%/.test(zero) && !/10%/.test(zero));
+    // 2026-12-17 (game plan row 20, tax and O&P lines no longer forced): a 0%
+    // tenant's scope now prints NO Overhead / Profit rows and no "calculated
+    // at" footnote at all, instead of "Overhead (0%) $0.00". R4-7-9's point
+    // still holds: it never claims 10%.
+    ok('FIXED (was KNOWN BUG R4-7-9; 2026-12-17: no $0 rows): a 0% tenant\'s scope prints no Overhead / Profit rows',
+      !/Overhead \(\d+%\)/.test(zero) && !/Profit \(\d+%\)/.test(zero), (zero.match(/(Overhead|Profit) \(\d+%\)/g) || []).join(', '));
+    ok('FIXED (was KNOWN BUG R4-7-9; 2026-12-17: no footnote): a 0% tenant gets no "calculated at" footnote, and never 10%',
+      !/calculated at/.test(zero) && !/10%/.test(zero));
     const std = doc(0.10, 0.12);
     ok('a 10% / 12% tenant still prints 10% and 12%', /Overhead \(10%\)/.test(std) && /Profit \(12%\)/.test(std) && /calculated at 10%\s*\+\s*12%/.test(std));
     const unset = doc(undefined, undefined);

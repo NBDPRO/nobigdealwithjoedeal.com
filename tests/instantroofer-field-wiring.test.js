@@ -138,6 +138,51 @@ if (applySrc && numOrSrc) {
       s.state._reopenedClean === false);
   }
 
+  section('the report stamp: reportSqft is the area the report itself returned');
+  {
+    // The scope block says "(measured)" only while the estimate's area (rawSqft) still equals the report's own area.
+    // This is the one place a vendor report enters the builder, so it is the one place that stamps it.
+    const s = runApply({ rawSqft: 3483, pitch: '5/12' });
+    ok('a vendor result stamps its own area as reportSqft, beside the rawSqft it applies', s.state.measurements.reportSqft === 3483 && s.state.measurements.rawSqft === 3483, JSON.stringify(s.state.measurements));
+  }
+  {
+    // A second measure (a re-measure, another vendor) is a different report: its area replaces the stamp.
+    const s = runApply({ rawSqft: 3100 }, { measurements: { rawSqft: 3483, reportSqft: 3483 } });
+    ok('a second report overwrites the stamp with its own area', s.state.measurements.reportSqft === 3100 && s.state.measurements.rawSqft === 3100, JSON.stringify(s.state.measurements));
+  }
+  {
+    // A result with no usable area supplied no roof area: nothing is stamped, and the rep's own figure is kept as before.
+    const s = runApply({ pitch: '5/12' }, { measurements: { rawSqft: 2400 } });
+    ok('a result with no area stamps 0 (no report area) and keeps the rawSqft the rep typed', s.state.measurements.reportSqft === 0 && s.state.measurements.rawSqft === 2400, JSON.stringify(s.state.measurements));
+    ok('...also when the vendor area is zero, negative, not a number or missing',
+      [0, -5, 'abc', null, undefined, NaN].every(v => { const r = runApply({ rawSqft: v }, { measurements: { rawSqft: 2400 } }).state.measurements; return r.reportSqft === 0 && r.rawSqft === 2400; }));
+  }
+  {
+    // The stamp is the vendor's number, not the rep's: the rep's typed area does not become a "report" because it was there first.
+    const s = runApply({ rawSqft: 3483 }, { measurements: { rawSqft: 2400 } });
+    ok('the stamp is the report\'s area, never the area that was on the estimate before it', s.state.measurements.reportSqft === 3483 && s.state.measurements.rawSqft === 3483);
+  }
+  {
+    const s = runApply({ rawSqft: '3483' });
+    ok('a numeric string from the vendor stamps as a number', s.state.measurements.reportSqft === 3483 && s.state.measurements.rawSqft === 3483);
+  }
+  {
+    // Joe, 2026-12-15: any measure counts. An Instant Roofer AI or Solar measure has no document (functions/integrations/
+    // measurement.js sets passThruHasDocument false for those, and for a reused copy of one), but it is still a measurement of
+    // this roof, so it stamps its area as "the report's" the same as a certified report does. The flag decides the fee line
+    // wording only, never the stamp.
+    const ai = runApply({ rawSqft: 3483, pitch: '5/12' }, null, { provider: 'instantroofer', reportType: 'ai', passThruEligible: true, passThruHasDocument: false });
+    ok('an AI measure with no document stamps its area as the report area (any measure counts)', ai.state.measurements.rawSqft === 3483 && ai.state.measurements.reportSqft === 3483, JSON.stringify(ai.state.measurements));
+    ok('...and it still fills the other fields (pitch) and re-renders', ai.state.measurements.pitch === 5 && ai._synced === true && ai._rendered === true);
+    const human = runApply({ rawSqft: 3483 }, null, { provider: 'instantroofer', reportType: 'human', passThruEligible: true, passThruHasDocument: true });
+    ok('a result with a document (passThruHasDocument true: the human certified report) stamps its area', human.state.measurements.reportSqft === 3483 && human.state.measurements.rawSqft === 3483, JSON.stringify(human.state.measurements));
+    ok('a result stamps its area whatever its meta says (no flag, another vendor, null or an explicit false)',
+      [undefined, {}, { provider: 'hover' }, { passThruHasDocument: null }, { passThruHasDocument: false }].every(meta => runApply({ rawSqft: 3483 }, null, meta).state.measurements.reportSqft === 3483));
+    // A later measure replaces the area, so the stamp follows it: the report's old number must not back the new one.
+    const after = runApply({ rawSqft: 3100 }, { measurements: { rawSqft: 3483, reportSqft: 3483 } }, { passThruHasDocument: false });
+    ok('a measure applied after another replaces the stamp with its own area (the old report no longer backs the area)', after.state.measurements.rawSqft === 3100 && after.state.measurements.reportSqft === 3100, JSON.stringify(after.state.measurements));
+  }
+
   section('the fields it already mapped still work');
   {
     const s = runApply({ rawSqft: 3483, pitch: '5/12' });

@@ -92,7 +92,9 @@ const dateLabel = sandbox._dateLabel;
   ok('homeowner defaults to the story look', h.density === 'comfortable' && h.showPairs === true);
   ok('adjuster defaults to the evidence look', a.density === 'evidence' && a.columns === 3);
   ok('adjuster numbers and dates every frame', a.numbering === 'continuous' && a.showDate === true);
-  ok('homeowner does NOT date every frame', h.showDate === false);
+  // 2026-12-17 (photo report gaps): every photo in a report shows its date,
+  // homeowner report included. The rep can still switch it off.
+  ok('homeowner dates every frame too', h.showDate === true);
   ok('homeowner report carries no signature line by default', h.signature === 'none');
   ok('adjuster report is signed', a.signature === 'adjuster');
   ok('an unknown mode falls back to homeowner',

@@ -50,21 +50,24 @@ const rvAll = rv.email.subject + ' ' + rv.email.body + ' ' + rv.text;
 ok('has the review link in email and text', rv.email.body.includes('https://g.page/r/abc') && rv.text.includes('https://g.page/r/abc'));
 ok('text ends with STOP line', /Reply STOP to opt out\.$/.test(rv.text));
 ok('FTC: no rating gate, no incentive, no referral', !/if you (were|are) happy|5[- ]star|five star|\$\d|discount|gift|reward|referral|refer /i.test(rvAll));
-ok('negative control: referral draft does mention the amount', /\$100/.test(D.build('referral', base, { link: 'https://x.test/r' }).text));
+ok('negative control: a referral draft with an amount set does mention it', /\$100/.test(D.build('referral', base, { link: 'https://x.test/r', rewardUsd: 100 }).text));
 ok('first name used', /^Hi Pat,/.test(rv.text));
 
 console.log('referral draft');
 const rf = D.build('referral', base, { link: 'https://nobigdealwithjoedeal.com/pro/refer.html?ref=L1&code=PAT-AB12', company: 'Test Roofing Co' });
 const rfAll = rf.email.subject + ' ' + rf.email.body + ' ' + rf.text;
-ok('flat $100 stated, paid-in-full condition stated', /\$100 thank-you/.test(rf.text) && /completed and paid in full/.test(rf.text));
-ok('no other dollar amount', (rfAll.match(/\$\d+/g) || []).every((x) => x === '$100'));
+// Joe 2026-12-16: no amount is built in; blank setting = no amount named.
+ok('blank setting: no amount, no thank-you, the ask ends with the link', !/\$\d|thank-you|paid in full/.test(rfAll) && /your own link: https:\S+\.$/.test(rf.email.body.split('\n\n')[1]));
+const rfSet = D.build('referral', base, { link: 'https://x.test/r', company: 'Test Roofing Co', rewardUsd: 100 });
+ok('amount set: that flat amount stated once, paid-in-full condition stated', /\$100 thank-you/.test(rfSet.text) && /completed and paid in full/.test(rfSet.text) && (rfSet.text.match(/\$\d+/g) || []).length === 1);
 ok('KY: never ties the amount to a deductible, claim, insurer or discount', !/deductible|claim|insur|discount|rebate|waive|free roof/i.test(rfAll));
 ok('never mentions a review', !/review|rating|stars?/i.test(rfAll));
 ok('has the customer link', rf.text.includes('code=PAT-AB12') && rf.email.body.includes('code=PAT-AB12'));
-const ins = D.build('referral', Object.assign({}, base, { jobType: 'insurance' }), { link: 'https://x.test/r' });
-ok('insurance job: same flat wording, same amount', ins.text.replace(/https\S+/, '') === D.build('referral', base, { link: 'https://x.test/r' }).text.replace(/https\S+/, ''));
-ok('amount constant matches the server credit', D.REFERRAL_BONUS_USD === 100 && /REFERRAL_BONUS_USD = 100;/.test(read('functions/referral-rewards.js')));
-ok('amount never exceeds the Kentucky $100 cap', D.REFERRAL_BONUS_USD <= 100);
+const insLead = Object.assign({}, base, { jobType: 'insurance' });
+ok('insurance job: same wording (blank and set)', [undefined, 100].every((amt) => D.build('referral', insLead, { link: 'https://x.test/r', rewardUsd: amt }).text === D.build('referral', base, { link: 'https://x.test/r', rewardUsd: amt }).text));
+ok('KY: an amount set never ties to a deductible, claim or insurer', !/deductible|claim|insur|discount|rebate|waive|free roof/i.test(rfSet.text + rfSet.email.body));
+ok('no amount built in: no constant, blank profile = null', D.REFERRAL_BONUS_USD === undefined && D.rewardUsd({}) === null && D.rewardUsd(null) === null);
+ok('amount never exceeds the Kentucky $100 cap', D.KY_MAX_REWARD_USD === 100 && D.rewardUsd({ referrals: { rewardUsd: 150 } }) === null && !/\$/.test(D.build('referral', base, { link: 'u', rewardUsd: 150 }).text));
 
 console.log('shared rules');
 [rvAll, rfAll, rv.notes.join(' ') + rf.notes.join(' ')].forEach((s, i) => {
@@ -110,7 +113,13 @@ function sandbox(lead) {
   ok('review asked: referral button shows, review button gone', /data-jco-draft="referral"/.test(s.panel.innerHTML) && !/data-jco-draft="review"/.test(s.panel.innerHTML));
   s.panel.handlers.click({ target: target('referral') });
   await new Promise((r) => setTimeout(r, 10));
-  ok('referral draft carries the link and $100', /code=PAT-1/.test(s.panel.innerHTML) && /\$100/.test(s.panel.innerHTML));
+  ok('referral draft carries the link and, with no setting, no dollar amount', /code=PAT-1/.test(s.panel.innerHTML) && !/\$\d/.test(s.panel.innerHTML));
+  s = sandbox(Object.assign({}, base, { stage: 'closed', reviewRequested: true }));
+  s.win._companyProfile = { companyName: 'Test Roofing Co', referrals: { rewardUsd: 75 } };
+  s.win.JobCloseout.render();
+  s.panel.handlers.click({ target: target('referral') });
+  await new Promise((r) => setTimeout(r, 10));
+  ok('with the setting at $75 the card draft states $75 and nothing was sent', /\$75 thank-you/.test(s.panel.innerHTML) && s.sent.length === 0);
   s = sandbox(Object.assign({}, base, { stage: 'closed', doNotContact: true }));
   s.win.JobCloseout.render();
   ok('negative control: do-not-contact shows no draft buttons', !/data-jco-draft/.test(s.panel.innerHTML));
@@ -119,8 +128,9 @@ function sandbox(lead) {
   s.win.JobCloseout.render();
   ok('negative control: not paid in full shows no draft buttons', !/data-jco-draft/.test(s.panel.innerHTML));
   const src = read('docs/pro/js/post-job-drafts-logic.js') + read('docs/pro/js/job-closeout.js');
-  // job-closeout.js's "none on this job" cost tick (2026-12-17) is a lead write, not draft code.
-  ok('no send calls anywhere in the draft code', !/sendSMS|sendEmail|sendReview|sendReferral|fetch\(|updateDoc|setDoc|addDoc|sms:|mailto:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/async function markCostNone[\s\S]*?\n  \}\n/, '')));
+  // job-closeout.js's "Mark review received" tick (2026-12-16) and "none on this job" cost tick
+  // (2026-12-17) are lead writes, not draft code.
+  ok('no send calls anywhere in the draft code', !/sendSMS|sendEmail|sendReview|sendReferral|fetch\(|updateDoc|setDoc|addDoc|sms:|mailto:/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/async function markReviewReceived[\s\S]*?\n  \}\n/, '').replace(/async function markCostNone[\s\S]*?\n  \}\n/, '')));
   ok('wired: customer.html loads the logic before the card', /post-job-drafts-logic\.js\?v=\d+"><\/script>\s*<script defer src="js\/job-closeout\.js/.test(read('docs/pro/customer.html')));
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

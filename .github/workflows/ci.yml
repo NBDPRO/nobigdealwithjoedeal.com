@@ -267,6 +267,10 @@ jobs:
       # and live-post filter as the blog index, deterministic timestamps).
       - name: Check feed drift (dry-run diff)
         run: node scripts/build-feed.mjs
+      # Queued-post noindex gate (2026-12-21): every blog post dated after today carries the marked robots
+      # noindex tag and no live post does (stamp-queued-posts.mjs; lag allowed, like the feed).
+      - name: Check queued blog posts carry noindex
+        run: node scripts/stamp-queued-posts.mjs
       # llms.txt drift gate: the SERVICES / AREAS / CASE-STUDIES / BLOG marker
       # regions in docs/llms.txt are generated from docs/services/, docs/areas/,
       # projects.json and the blog POSTS array; they move only when a page/project/

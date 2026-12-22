@@ -36,7 +36,7 @@
   // hot lead deserves attention. Past this, the lead is already in
   // an active deal motion and the rep doesn't need a nudge to call.
   const PROSPECTING_STAGES = new Set([
-    'new', 'contacted', 'inspected',
+    'new', 'contacted', 'qualified', 'inspected',
   ]);
 
   // ─── Helpers ─────────────────────────────────────────────────────

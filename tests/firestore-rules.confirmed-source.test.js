@@ -75,7 +75,7 @@ async function run() {
     await setDoc(doc(f, 'leads/L_nora'), Object.assign({}, base, { userId: 'nora' }));
     await setDoc(doc(f, 'leads/L_done'), doneDoc);
     await setDoc(doc(f, 'leads/L_clear'), doneDoc);
-    await setDoc(doc(f, 'leads/L_legacy'), Object.assign({}, doneDoc, { confirmedSource: 'yelp' }));   // stored before Yelp was dropped (2026-12-12)
+    await setDoc(doc(f, 'leads/L_legacy'), Object.assign({}, doneDoc, { confirmedSource: 'yelp' }));   // a stored Yelp answer (Yelp folded into Other 2026-12-12, back 2026-12-16)
     // 2026-12-10: booked leads, the shape the lead form saves once an install has a time window
     // (the five *FiledAt fields, the schedule keys). A bare seven-field lead leaves most of the
     // update rule's 1000-expression budget unused, so only a booked one shows what an answer costs.
@@ -183,23 +183,26 @@ async function run() {
   await check('booked lead: a rep CANNOT confirm a source on their own lead', 'deny', updateDoc(lead(rep, BOOKED_REP[13]), five('rep1')));
   await check('booked lead: a manager CANNOT write the referrer alone', 'deny', updateDoc(lead(mike, BOOKED_REP[12]), { confirmedSourceReferrer: 'Pat' }));
 
-  // every one of the seventeen sources is accepted, one at a time, on the same lead
-  // (2026-12-12: Yelp was dropped from the list; see the legacy block below)
-  const SEVENTEEN = ['thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
+  // every one of the eighteen sources is accepted, one at a time, on the same lead
+  // (2026-12-16: Yelp is back in the list; see the Yelp block below)
+  const EIGHTEEN = ['yelp', 'thumbtack_paid', 'thumbtack_direct', 'referral', 'repeat', 'door_knock', 'google', 'manufacturer_locator',
     'angi_homeadvisor', 'meta_ads', 'nextdoor', 'google_lsa', 'google_business', 'yard_sign', 'storm_canvass', 'insurance_partner', 'direct_mail', 'other'];
-  for (const k of SEVENTEEN) await check('all seventeen: owner CAN confirm ' + k, 'allow', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: k })));
+  for (const k of EIGHTEEN) await check('all eighteen: owner CAN confirm ' + k, 'allow', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: k })));
   // ...and only those: the list is matched as a whole string, so near misses are refused
-  const NEAR = ['referral2', 'xreferral', 'referral|other', 'referral ', ' referral', 'referral\n', '\nreferral', 'REFERRAL', 'Referral', '', 'google_lsa2', 'other\n', 'door-knock', 'referral.*', '.*', '^referral$', '(referral)', 're'];
+  const NEAR = ['Yelp', 'yelp ', 'yelpx', 'referral2', 'xreferral', 'referral|other', 'referral ', ' referral', 'referral\n', '\nreferral', 'REFERRAL', 'Referral', '', 'google_lsa2', 'other\n', 'door-knock', 'referral.*', '.*', '^referral$', '(referral)', 're'];
   for (const k of NEAR) await check('whole-string match: owner CANNOT use ' + JSON.stringify(k), 'deny', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: k })));
   await check('whole-string match: the same lead still takes a real source afterwards (control)', 'allow', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: 'thumbtack_paid' })));
 
-  // 2026-12-12: Yelp is no longer a source. A new 'yelp' answer is refused, but a lead that
-  // already holds one (legacy data) can still be saved, and the owner can move it to 'other'.
-  await check('dropped source: owner CANNOT confirm yelp any more', 'deny', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: 'yelp' })));
-  await check('dropped source: company_admin CANNOT confirm yelp on a booked lead', 'deny', updateDoc(lead(carol, BOOKED_CAROL[12]), five('carol', { confirmedSource: 'yelp' })));
-  await check('legacy yelp: manager CAN still edit notes on a lead that holds yelp', 'allow', updateDoc(lead(mike, 'L_legacy'), { notes: 'kept' }));
-  await check('legacy yelp: owner CAN save the lead with the old answer unchanged', 'allow', updateDoc(lead(solo, 'L_legacy'), { notes: 'kept2', confirmedSource: 'yelp', confirmedSourceNote: null, confirmedSourceBy: 'co-a' }));
-  await check('legacy yelp: owner CAN re-answer it as other', 'allow', updateDoc(lead(solo, 'L_legacy'), five('co-a', { confirmedSource: 'other' })));
+  // 2026-12-16: Yelp is a source again (Joe). A new 'yelp' answer is accepted (2026-12-12 to
+  // 2026-12-16 it was refused, #3461); a lead that holds one saves as before, and only the
+  // owner / company_admin may write it.
+  await check('yelp: owner CAN confirm yelp', 'allow', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: 'yelp' })));
+  await check('yelp: company_admin CAN confirm yelp on a booked lead', 'allow', updateDoc(lead(carol, BOOKED_CAROL[12]), five('carol', { confirmedSource: 'yelp' })));
+  await check('yelp: a manager CANNOT confirm yelp', 'deny', updateDoc(lead(mike, BOOKED_REP[12]), five('mike', { confirmedSource: 'yelp' })));
+  await check('yelp: yelp takes no referrer', 'deny', updateDoc(lead(solo, 'L6'), five('co-a', { confirmedSource: 'yelp', confirmedSourceReferrer: 'Pat' })));
+  await check('stored yelp: manager CAN still edit notes on a lead that holds yelp', 'allow', updateDoc(lead(mike, 'L_legacy'), { notes: 'kept' }));
+  await check('stored yelp: owner CAN save the lead with the answer unchanged', 'allow', updateDoc(lead(solo, 'L_legacy'), { notes: 'kept2', confirmedSource: 'yelp', confirmedSourceNote: null, confirmedSourceBy: 'co-a' }));
+  await check('stored yelp: owner CAN re-answer it as other', 'allow', updateDoc(lead(solo, 'L_legacy'), five('co-a', { confirmedSource: 'other' })));
 
   // a create may not carry the referrer either, on its own or with an answer
   await check('control: solo owner CAN create a plain lead (the referrer checks below build on it)', 'allow', setDoc(lead(solo, 'N5'), fresh('co-a')));

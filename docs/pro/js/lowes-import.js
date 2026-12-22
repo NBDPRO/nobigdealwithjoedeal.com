@@ -186,10 +186,6 @@
     const a = String(l.address || '').split(',')[0];
     return (l.customerId ? l.customerId + ' · ' : '') + (n || a || 'Untitled') + (n && a ? ' — ' + a : '');
   }
-  function importedKeys() {
-    const list = (w.Expenses && typeof w.Expenses.list === 'function') ? w.Expenses.list() : [];
-    return list.filter((e) => e && e.externalRef).map((e) => e.externalRef);
-  }
   function modal() {
     let m = document.getElementById('lwImportModal');
     if (!m) { m = document.createElement('div'); m.id = 'lwImportModal'; m.className = 'li-overlay'; document.body.appendChild(m); }
@@ -228,7 +224,11 @@
     const text = await f.text();
     if (!kindOf(text)) { if (msg) msg.textContent = 'That does not look like a Lowe\'s Pro purchase export (it needs "Purchased From" and "Order Total").'; return; }
     _st.aliases = await loadAliases();
-    _st.rows = plan(text, leadsList(), _st.aliases, importedKeys());
+    // Read fresh, never the in-memory list alone (J-052; hd-import.js).
+    const H = HD();
+    const done = H && H.freshImportedKeys ? await H.freshImportedKeys() : null;
+    if (!done) { if (msg) msg.textContent = (H && H.NOT_CHECKED) || 'Could not check which receipts are already imported. Try again in a moment.'; return; }
+    _st.rows = plan(text, leadsList(), _st.aliases, done);
     if (!_st.rows.length) { if (msg) msg.textContent = 'No purchases found in that file.'; return; }
     renderReview();
   }

@@ -107,9 +107,9 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       Number.isInteger(big.plan.depositCents) && big.invoice.depositAmount * 100 === big.plan.depositCents);
 
     const retail = decide({ lead: leadOf(), est: { leadId: 'L1', userId: 'u1', rows: [{ desc: 'Shingles', qty: '20 SQ', rate: '$200/SQ', total: '4000', materialTotal: 3000, laborTotal: 1000 }], materialMarkupPct: 0.5, overhead: 550, profit: 550, overheadPct: 0.1, profitPct: 0.1, grandTotal: 6600, subtotal: 6600, tax: 0, taxRate: 0 } });
-    ok('retail lines, never cost: an old V2 cost-split row bills $5,500 (not the $4,000 cost), O&P on its own line',
-      retail.action === 'create' && retail.invoice.items[0].total === 5500 && retail.invoice.items[0].unitPrice !== 200
-      && retail.invoice.items.some((i) => /Overhead & Profit/.test(i.description)) && !JSON.stringify(retail.invoice).includes('"4000"'));
+    ok('retail lines, never cost: an old V2 cost-split row bills $5,500 + its $1,100 O&P = $6,600 (not the $4,000 cost), no O&P line',
+      retail.action === 'create' && retail.invoice.items[0].total === 6600 && retail.invoice.items[0].unitPrice !== 200
+      && !retail.invoice.items.some((i) => /Overhead/i.test(i.description)) && !JSON.stringify(retail.invoice).includes('"4000"'));
 
     const insOh = decide({ lead: leadOf({ jobType: 'insurance', claimNumber: 'C-1', stage: 'scope_received' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, rows: [{ desc: 'Roof', qty: '1', retailTotal: 12000 }], claim: { deductible: 1000, acv: 8000 } } });
     ok('insurance OH → deductible + ACV check up front ($1,000 + $7,000 = $8,000)', insOh.action === 'create' && insOh.plan.depositCents === 800000 && insOh.invoice.depositAmount === 8000);

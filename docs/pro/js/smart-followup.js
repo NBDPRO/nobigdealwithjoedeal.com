@@ -913,6 +913,22 @@ Rules:
     return { ok: true, text: t.split(PORTAL_TOKEN).join(url) };
   }
 
+  // J-021 bug 14 (2026-12-14): the rep sees the words without the link token
+  // (and never the old "[portal link]" text); the review sheet asks whether to
+  // add the link, which is then made at send. A token that ended a line takes
+  // its colon with it and the line ends with a full stop.
+  function splitPortalLink(text) {
+    const tok = /[ \t]*:?[ \t]*(?:\{portalUrl\}|\[portal link\])/;
+    const t = String(text == null ? '' : text);
+    const hadLink = tok.test(t);
+    const out = t
+      .replace(new RegExp('([^\\n]*?)' + tok.source + '[ \\t]*(?=\\n|$)', 'g'),
+        (m, before) => before + (before.trim() && !/[.!?,]$/.test(before) ? '.' : ''))
+      .replace(new RegExp(tok.source.replace(':?', ''), 'g'), '')
+      .replace(/[ \t]+$/gm, '');
+    return { text: out.trim(), hadLink: hadLink };
+  }
+
   // ─── Execute suggestion (platform send when possible) ────────────
   // Path for the customer panel: send the draft via NBDComms (platform
   // Resend/Twilio first, mailto/sms handoff fallback). Call actions stay
@@ -1025,6 +1041,7 @@ Rules:
     enrichSuggestionAI,         // W114
     executeSuggestion,          // NBDComms send, only on a yes from opts.confirm
     resolveDraft,               // {portalUrl} → real link, or ok:false (don't send)
+    splitPortalLink,            // the words without the link token (J-021 bug 14)
     recordOutcome,              // W116
     getPersonalAdjustment,      // W116
     getRepStats,                // W116

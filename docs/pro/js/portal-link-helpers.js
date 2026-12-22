@@ -327,6 +327,8 @@
       if (!body) {
         body = `${greeting}here's your project portal — photos, status updates, and what's coming next: ${url}`;
       }
+      // The company and the STOP line on every portal text (Grok QA 2026-12-20, 4B).
+      if (window.TemplatesLibrary && window.TemplatesLibrary.smsFooter) body = window.TemplatesLibrary.smsFooter(body);
 
       // Platform-first (NBDComms → Twilio); falls back to sms: handoff.
       if (window.NBDComms && typeof window.NBDComms.sendSMS === 'function') {
@@ -430,6 +432,8 @@ ${url}
 Bookmark it; the link stays live as we work through the project.
 
 — ${brand}`;
+      // How to reach the company, under every portal email (Grok QA 2026-12-20, 4B).
+      if (window.TemplatesLibrary && window.TemplatesLibrary.emailFooter) body = window.TemplatesLibrary.emailFooter(body);
 
       if (window.NBDComms && typeof window.NBDComms.sendEmail === 'function') {
         if (!(await _confirmPlatformSend({ channel: 'email', lead, to: email, subject, body }))) {

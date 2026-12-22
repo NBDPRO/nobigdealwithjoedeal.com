@@ -57,7 +57,7 @@ function boot(o) {
     { id: 'DEE', firstName: 'Dee', lastName: 'Done', phone: '(513) 555-0202', stage: 'install_complete', reviewRequested: false },
   ];
   const call = (id, extra) => Object.assign({ id, userId: 'U', status: 'noted', channel: 'call', direction: 'inbound', startedAtMs: NOW - 3 * H, durationSec: 250, leadId: 'PAT', phoneDigits: '5135550201',
-    summary: 'Pat asked for an inspection after the hail. ' + 'Long detail. '.repeat(20) + 'END-OF-SUMMARY', promises: [{ text: 'Send photos by Friday', dueYmd: '2026-12-05' }],
+    summary: 'Pat asked for an inspection after the hail. ' + 'Long detail. '.repeat(20) + 'END-OF-SUMMARY', promises: [{ who: 'jo', text: 'Send photos by Friday', due: '2026-12-05' }, { who: 'them', text: 'Leave the gate open', due: null }],
     transcript: 'Pat: Can you come look?\nJo: Sure.', storagePath: 'calls/U/' + id + '.m4a', nextStep: { action: 'schedule_inspection', why: 'Pat asked for an inspection.', by: '2026-12-05' } }, extra || {});
   const calls = [call('c1'), call('c_old', { startedAtMs: NOW - 5 * DAY, handledAtMs: NOW - 4 * DAY, nextStep: null, summary: 'Older call <script>x</script>' }),
     call('d1', { leadId: 'DEE', phoneDigits: '5135550202', storagePath: '', transcript: '', nextStep: { action: 'ask_review', why: 'Job done.', by: null } })];
@@ -113,6 +113,8 @@ function boot(o) {
     ok('...their notes, escaped and cut at 280 characters, and a link to their page', /Wants a &lt;b&gt;metal&lt;\/b&gt; roof quote/.test(h) && /…<\/div>/.test(h) && /href="\/pro\/customer\.html\?id=PAT"/.test(h));
     ok('each call in full: way, time, length and the WHOLE summary (the card cut it off)', h.includes('They called · ' + new Date(NOW - 3 * H).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' · 4m 10s') && /END-OF-SUMMARY/.test(h), (h.match(/tdd-call-hd[^<]*</) || [''])[0]);
     ok('...every promise with its date, a Play button and the transcript', /Send photos by Friday <span class="tp-dim">by 2026-12-05/.test(h) && /data-tdd="play" data-id="c1"/.test(h) && /<details class="tdd-tx"><summary>Transcript<\/summary><div class="tdd-tx-body">Pat: Can you come look\?/.test(h));
+    // 2026-12-20: the stored key is `due` (sanitizeNotes), and a promise the caller made reads as theirs.
+    ok('...the stored `due` shows, and the caller\'s promise is marked as theirs', /Send photos by Friday <span class="tp-dim">by 2026-12-05/.test(h) && /<span class="tp-dim">They said:<\/span> Leave the gate open/.test(h));
     ok('...and the customer\'s older call too, marked handled, its text escaped', /data-tdd-call="c_old"/.test(h) && /tdd-done">handled/.test(h) && /Older call &lt;script&gt;x&lt;\/script&gt;/.test(h) && !/<script>x/.test(h));
     ok('the open call comes first', h.indexOf('data-tdd-call="c1"') < h.indexOf('data-tdd-call="c_old"'));
   }
