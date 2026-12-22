@@ -64,7 +64,9 @@ Nothing else may hold a lineup. `tests/roof-systems-2026-12-22.test.js` guards i
 ## Left open
 
 - The vent counts are the plan's, not a calculation: two Flow or one Roto cover a small attic only
-  (Roofivent's own 2026 chart). The scope notes tell the rep to size the attic; the count is editable.
+  (Roofivent's own 1:300 charts: 9 Flow for 2,000 sq ft, one 6 in. Roto for 450). The vent line shows
+  the rep the attic area its count covers; it never prints. `roofivent-catalog.js` says one Flow per
+  300 sq ft, which is more than Roofivent's chart gives; not changed here.
 - The Product Library still lists HD and Camelot II, because their price history hangs off them, and
   has no NS or UHDZ entry: those need Joe's prices.
 - `docs/services/roof-replacement-indian-hill-oh.html` still names Camelot and Grand Canyon.

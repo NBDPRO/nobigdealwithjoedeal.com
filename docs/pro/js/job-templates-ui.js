@@ -1744,6 +1744,7 @@
     // The picked line's own name, not the template default's.
     var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
     var desc = itemDesc(it);
+    var ventNote = window.NBDRoofSystems ? window.NBDRoofSystems.ventCovers(choice.brandCode || it.code) : '';
     var qtyVal = (choice.qty === null || choice.qty === undefined) ? '' : choice.qty;
     var priceVal = (choice.unitPriceOverride === null || choice.unitPriceOverride === undefined) ? '' : choice.unitPriceOverride;
 
@@ -1764,6 +1765,7 @@
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
         '</div>' +
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
+        (ventNote ? '<div class="jt-row-desc">' + esc(ventNote) + '</div>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
       '<div class="jt-row-ctrls">' +

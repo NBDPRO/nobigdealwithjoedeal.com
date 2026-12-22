@@ -142,6 +142,9 @@ const perSq = (t) => { S.mode = 'per-sq'; V._test.setTierChoice(t); const total 
 V.loadPreset('standard-reroof');
 const same = ['good', 'better', 'best', 'beyond'].map(perSq);
 ok('no package price moves with the vents', same.every((p) => p[0] > 0 && p[0] === p[1]), same);
+ok('the vent line tells the rep how much attic the count covers', /about 440 sq ft of attic/.test(RS.ventCovers('RFG VNT-FLOW', 2)) && /about 1,350 sq ft/.test(RS.ventCovers('RFG VNT-ROTO', 3)) && /^Each covers about 220/.test(RS.ventCovers('RFG VNT-FLOW')) && RS.ventCovers('RFG RIDG-VNT', 40) === '');
+const ventPaper = JSON.stringify(V._test.buildEstimatePayload('retail-quote', V._test.effectiveEstimate(), { customer: {}, estimate: { date: '2026-12-22', number: 'E1' } }));
+ok('and that note is never on the quote', /Flow|flow|Roto/.test(ventPaper) && !/sq ft of attic/.test(ventPaper));
 pick(['jt_fr_asphalt_good']);
 const tv = () => vents(tplCodes(W));
 ok('the Standard template opens on flow vents', tv() === 'RFG VNT-FLOW', tplCodes(W));

@@ -202,6 +202,17 @@
   }
   function ventFor(tier) { return VENTS[tierOf(tier)]; }
 
+  // Attic floor one vent serves on Roofivent's own 1:300 charts: 9 Flow for
+  // 2,000 sq ft, one 6 in. Roto for 450. For the rep, never on a document.
+  var VENT_SQFT = { 'RFG VNT-FLOW': 220, 'RFG VNT-ROTO': 450 };
+  function ventCovers(code, qty) {
+    var each = VENT_SQFT[code];
+    if (!each) return '';
+    var n = Number(qty);
+    return (n > 0 ? 'Covers about ' + Math.round(n * each).toLocaleString('en-US') : 'Each covers about ' + each) +
+      ' sq ft of attic with enough intake (Roofivent\'s 1:300 chart). Change the count for a bigger attic.';
+  }
+
   /**
    * The vent bullet on a package card. A job whose rep kept a ridge vent keeps
    * it at every tier, so every card says so.
@@ -336,7 +347,7 @@
     VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME,
     isPlatform: isPlatform, makerOf: makerOf, isShingleCode: isShingleCode, shingleOf: shingleOf, brandOf: brandOf,
     brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, tierOfShingle: tierOfShingle, offered: offered,
-    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
+    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
     cardBrand: cardBrand, tierCard: tierCard, beyondParts: beyondParts
   };
   if (typeof window !== 'undefined') window.NBDRoofSystems = API;
