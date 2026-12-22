@@ -139,8 +139,10 @@ for (const rel of ['functions/report-sharing.js', 'functions/calendar-feed.js'])
     !/Deepgram|Kie\.ai/.test(priv));
   ok('privacy.html discloses Google Maps / Nominatim / Census for address lookups',
     /Google Maps/.test(priv) && /Nominatim/.test(priv) && /Census/.test(priv));
-  ok('privacy.html discloses Upstash (rate-limit infra)',
-    /Upstash/.test(priv));
+  // 2026-12-22: the Upstash rate-limit pair was removed 2026-10-04 and
+  // nothing calls Upstash, so the policy no longer names it.
+  ok('privacy.html no longer names Upstash (not called)',
+    !/Upstash/.test(priv));
   ok('privacy.html discloses Thumbtack as a lead-forwarding source',
     /Thumbtack/.test(priv));
   ok('privacy.html adds an NBD Pro software / controller-processor section',
