@@ -91,6 +91,7 @@
     color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (portal.js) */
     font-weight: 700;
     margin: 0;
+    min-width: 0; overflow-wrap: anywhere;
   }
   .hero-title {
     margin: 0; /* an h1 since 2026-10-25 (the page had no heading); the rule below keeps its bottom gap */
@@ -118,6 +119,7 @@
     padding: var(--nbd-space-5);
     margin-bottom: var(--nbd-space-4);
     box-shadow: var(--nbd-shadow-sm);
+    overflow-wrap: break-word;   /* large text: a long address wraps, the page never scrolls sideways */
   }
   .card-label {
     font-family: var(--nbd-font-display);
@@ -410,6 +412,7 @@
     color: var(--nbd-ink-muted);
     font-size: var(--nbd-text-xs);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   footer a { color: var(--nbd-orange-deep); text-decoration: none; }
 

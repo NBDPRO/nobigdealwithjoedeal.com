@@ -226,6 +226,8 @@
     padding: var(--nbd-space-5) var(--nbd-space-6);
     margin-bottom: var(--nbd-space-6);
     display: flex;
+    flex-wrap: wrap;   /* large text: the amount goes under its label, not off the screen */
+    gap: 0 var(--nbd-space-4);
     justify-content: space-between;
     align-items: center;
   }
@@ -242,7 +244,7 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
-  .ev-grand-note { font-size: var(--nbd-text-md); font-weight: 600; text-align: right; }
+  .ev-grand-note { font-size: var(--nbd-text-md); font-weight: 600; }
   .ev-cta-row {
     display: flex;
     flex-wrap: wrap;
@@ -330,6 +332,7 @@
     font-size: var(--nbd-text-xs);
     color: var(--nbd-ink-subtle);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   /* Loading placeholder (Grok QA 2026-12-20, 4D): grey bars in the estimate's
      shape while it loads, instead of one line of text. */
