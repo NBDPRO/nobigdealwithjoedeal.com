@@ -138,6 +138,19 @@ for (const [who, env] of [['NBD', nbd], ['another company', oaks]]) {
 }
 ok('another company: its own address is', text(oaks.dg.renderHeader({ address: CUSTOMER_ADDR })).indexOf('12 Mill St, Goshen, OH 45122') !== -1);
 
+section('10. A quantity-0 item with no price is not included work');
+{
+  const est = savedEstimate([['Architectural shingles', 22.4, 'SQ', 9871.37], ['Step flashing', 0, 'EA', 0], ['Haul away (included)', 1, 'JOB', 0]], 0);
+  for (const type of ['contract', 'proposal', 'invoice']) {
+    const t = text(makeDoc(nbd, type, est, { projectDescription: 'Replace the roof.' }).html);
+    ok(type + ': no "Step flashing" line, and a real $0 included line stays', t.indexOf('Step flashing') === -1 && t.indexOf('Haul away (included)') !== -1);
+  }
+  const srv = require(path.join(FN, 'customer-estimate-rows.js'));
+  ok('server copy agrees', srv.buildDisplayRows(est).every((r) => r.desc !== 'Step flashing') && srv.buildDisplayRows(est).some((r) => r.desc === 'Haul away (included)'));
+  const classic = { id: 'C', lineItems: [{ description: 'Roof repair', quantity: 1, amount: 480 }, { description: 'Dumpster', quantity: 0, unitPrice: 400, amount: 0 }] };
+  ok('classic estimate: same rule', srv.buildDocLineItems(classic).map((l) => l.description).join() === 'Roof repair', srv.buildDocLineItems(classic));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
