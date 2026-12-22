@@ -26,6 +26,7 @@
 
 // The ONE invoice due-date rule (deposit-rule.js INVOICE_DUE_DAYS).
 const DR = require('./deposit-rule');
+const { chargeDueNow } = require('./invoice-charge');
 const LAP = require('./lead-artifact-paths');
 const KyLaw = require('./ky-insurance-law');
 
@@ -212,6 +213,15 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
   // The stored due date; the 7-day rule only when the invoice has none
   // (review round 4 R4-6-5: the PDF printed render time + 7).
   const due = storedDueText(inv.dueDate) || fmtDate(DR.invoiceDueDateMs(nowMs));
+  const held = KyLaw.payLinkHold(lead || null, inv, nowMs).held;
+  // Only part of the balance is due now (the deposit, the Ohio next payment),
+  // or none of it yet: the big figure is what the pay button charges, and the
+  // whole balance is a row above it (2026-12-22: "Balance Due $12,375" over a
+  // button that charged the $6,187.50 deposit). Kentucky hold: as before.
+  const ask = chargeDueNow(inv);
+  const dueNow = (!held && ask.kind !== 'balance' && ask.kind !== 'none') ? { amount: ask.chargeCents / 100 } : null;
+  const noAsk = !!dueNow && !(dueNow.amount > 0);
+  const noDate = noAsk || ask.kind === 'milestone';   // due on release, not on the invoice's date
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
@@ -221,11 +231,10 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     projectMeta: [
       { label: 'Document', value: CODES.invoice },
       { label: 'Invoice No.', value: id },
-      { label: 'Due', value: due },
-    ],
+    ].concat(noDate ? [] : [{ label: 'Due', value: due }]),
     summary: { headline: 'Invoice for your project.', body: inv.notes || null },
-    invoice: { number: id, date: fmtDate(nowMs), dueDate: due, status: paid > 0 ? 'partial' : 'due' },
-    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue,
+    invoice: { number: id, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
+    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue, dueNow,
     // Rounding row + deposit credits (invoice.hbs prints them between Tax
     // and Total, so the PDF's rows add up to its Total).
     rounding: footed ? footed.rounding : 0,
@@ -240,7 +249,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     // 3-day right to cancel — ky-insurance-law.js payLinkHold, 2026-10-08)
     // the paper carries no link: a Stripe invoice mirrored in from the
     // dashboard never passed createStripePaymentLink's gate.
-    payUrl: (inv.stripeHostedUrl && !KyLaw.payLinkHold(lead || null, inv, nowMs).held) ? inv.stripeHostedUrl : null,
+    payUrl: (inv.stripeHostedUrl && !held && !noAsk) ? inv.stripeHostedUrl : null,
     photoPlate: plate || null,
     refs: { crmInvoice: inv.invoiceNumber || null, stripeInvoice: inv.stripeInvoiceNumber || null },
   };
