@@ -344,11 +344,10 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
     ok(rel.replace('docs/', '') + ' says the written labor warranty is spelled out in the written estimate', /written labor warranty[^.]{0,120}spelled out in (?:your|the) written estimate/i.test(vis(rel)));
   }
   // 2026-12-21 (Joe): no NBD labor/workmanship warranty length anywhere on the
-  // homeowner site. Manufacturer program terms (GAF, TAMKO) are a separate
-  // question for Joe and are not banned here. The home care and warranty card
-  // is a post-job customer document and waits on Joe's call.
+  // homeowner site. Manufacturer program terms (GAF, TAMKO) are
+  // covered by the next check.
   const LABOR_LENGTH = /(?:labor|workmanship) warranty[^.|]{0,60}?\b(?:\d+|one|two|five|ten|twenty)[- ]?(?:years?|yrs?)\b|\b(?:\d+|one|two|five|ten|twenty)[- ]?(?:years?|yrs?) (?:written )?labor warranty|up to 20 ?(?:years|yrs?)\b[^.]{0,30}(?:labor|by package)|5, 10 or 20 years/i;
-  const LENGTH_SKIP = new Set(['guides/home-care-warranty-card.html', 'llms-full.txt']);
+  const LENGTH_SKIP = new Set(['llms-full.txt']); // the card came in 2026-12-22 (Lincoln F2-F4)
   const lengths = [];
   for (const f of FILES) {
     if (LENGTH_SKIP.has(f.rel)) continue;
