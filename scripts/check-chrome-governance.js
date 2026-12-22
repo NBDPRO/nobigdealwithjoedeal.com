@@ -86,7 +86,7 @@ const EXEMPT = {
 
   // --- funnel pages whose footer is still hand-built ---
   'estimate.html': 'slim one-line funnel footer; nav IS nav-tool-governed. No footer partial variant covers this shape',
-  'inspect.html': 'QR-code capture funnel — the header is deliberately logo-only, on record in the page: "no nav (QR funnel: keep them on the page)". nav-tool would add Back-to-site + a 32-link menu, so it is NOT stamped here',
+  'roof-health-report.html': 'QR-code capture funnel — the header is deliberately logo-only, on record in the page: "no nav (QR funnel: keep them on the page)". nav-tool would add Back-to-site + a 32-link menu, so it is NOT stamped here',
   'storm-alerts.html': 'slim one-line funnel footer; nav IS nav-tool-governed. No footer partial variant covers this shape',
 
   // --- brand microsites (nav-microsite stamped 2026-08-19; only the

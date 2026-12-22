@@ -26,7 +26,7 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail ? ' — ' + detail : '')); }
 }
 
-const inspect = read('docs/inspect.html');
+const inspect = read('docs/roof-health-report.html');
 const logo = (inspect.match(/<header class="topbar">[\s\S]*?<\/a>/) || [''])[0];
 ok('POSITIVE CONTROL: the /inspect header link carries the brand text', /NO BIG DEAL/.test(logo) && /Home Solutions/.test(logo));
 ok('…so its logo image has an empty alt', /<img src="\/assets\/images\/nbd-logo\.png"[^>]*alt=""/.test(logo));

@@ -69,7 +69,7 @@ console.log('\n3. which links get prerendered');
   }
   for (const u of ['/pro', '/pro/dashboard', '/pro/login?next=/pro', '/admin', '/admin/analytics', '/dev/x', '/sites/oaks', '/sites/t/acme',
     '/deal/abc', '/share/abc', '/report/abc/file', '/api/site-config', '/cspReport',
-    '/inspect', '/inspect?src=nav', '/inspect.html', '/book', '/book/', '/r', '/yardsign', '/guides/storm-checklist.pdf']) {
+    '/roof-health-report', '/roof-health-report?src=nav', '/roof-health-report.html', '/inspect', '/inspect?src=nav', '/inspect.html', '/book', '/book/', '/r', '/yardsign', '/guides/storm-checklist.pdf']) {
     ok('never prerenders ' + u, !prerendered(u));
   }
   ok('a page can opt a link out with data-no-prerender; download links are skipped', /\[data-no-prerender\]/.test(selector) && /\[download\]/.test(selector));

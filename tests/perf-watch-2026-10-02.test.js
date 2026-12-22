@@ -54,7 +54,7 @@ ok('workflow is scheduled weekly and runnable by hand', /schedule:/.test(wf) && 
 ok('workflow runs the runner with a pinned Lighthouse CLI', /lighthouse@12/.test(wf) && /LIGHTHOUSE_CLI:/.test(wf) && /node scripts\/perf-watch\.mjs/.test(wf));
 ok('workflow is read-only', /permissions:\s*\n\s*contents: read/.test(wf));
 // /book was folded into /inspect (2026-11-25); /inspect carries the same preload fix.
-const book = fs.readFileSync(path.join(__dirname, '..', 'docs', 'inspect.html'), 'utf8');
+const book = fs.readFileSync(path.join(__dirname, '..', 'docs', 'roof-health-report.html'), 'utf8');
 ok('/inspect (was /book) preloads its two above-the-fold fonts (the CLS fix)', /rel="preload" href="\/assets\/fonts\/bebas-neue-400-latin\.woff2" as="font"/.test(book) && /rel="preload" href="\/assets\/fonts\/montserrat-400-latin\.woff2" as="font"/.test(book));
 
 // marketing-1 (2026-10-26): the /book fix was never generalised, so ~290 pages swapped fonts after first paint
