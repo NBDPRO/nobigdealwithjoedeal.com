@@ -45,7 +45,25 @@ function inEmulator() {
 }
 
 /**
- * Send one transactional email through Resend. Returns { emailed, stubbed }.
+ * { from, reply_to? } for this company's signing mail: its name on the
+ * platform address and its own email as Reply-To (tenant-ops-logic.js
+ * senderFor, as sendEmail does), so a signer's reply reaches the contractor.
+ * NBD, or a profile that cannot be read → the platform address as before.
+ */
+async function senderOf(db, tenantKey, from) {
+  if (!tenantKey || ESL.senderName('', tenantKey)) return { from };   // NBD
+  try {
+    const snap = await db.doc(`companyProfile/${tenantKey}`).get();
+    const s = ESL.senderFor(tenantKey, snap.exists ? snap.data() : null, from);
+    return s.replyTo ? { from: s.from, reply_to: s.replyTo } : { from: s.from };
+  } catch (e) {
+    logger.warn('[esign] sender lookup failed', { err: e && e.message });
+    return { from };
+  }
+}
+
+/**
+ * Send one transactional email through Resend. opts.tenantKey: whose mail it is. Returns { emailed, stubbed }.
  * Throws on a send failure so the caller decides whether that is fatal (it
  * never is for a signing link — the link is always returned to the rep).
  */
@@ -60,7 +78,9 @@ async function sendMail(msg, opts) {
   // Email category: TRANSACTIONAL — a document the recipient was sent to sign,
   // or their signed copy. Not gated by the unsubscribe register
   // (email-suppression.js SEND_PATHS).
-  const response = await MessagingControls.guardResend(require('firebase-admin/firestore').getFirestore(), resend, { legal: !!(opts && opts.legal) }).emails.send(Object.assign({ from }, msg));
+  const db = require('firebase-admin/firestore').getFirestore();
+  const response = await MessagingControls.guardResend(db, resend, { legal: !!(opts && opts.legal) }).emails.send(
+    Object.assign(await senderOf(db, opts && opts.tenantKey, from), msg));
   if (resendRejected(response)) throw new Error(resendErrorMessage(response));
   // Canary: the mail went to the owner, not the signer - NOT a delivery (a reminder must not be counted).
   if (response && response.canary === true) return { emailed: false, stubbed: false, canary: true };
@@ -103,7 +123,7 @@ async function emailLink(env, signer, link, opts) {
       brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: signer.name, title: env.title, link,
       ttlDays: (opts && opts.ttlDays) || TTL_DAYS, reminder: !!(opts && opts.reminder),
     });
-    const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html });
+    const r = await sendMail({ to: signer.email, subject: m.subject, html: m.html }, { tenantKey: env.companyId || env.ownerUid });
     return Object.assign({ error: null }, r);
   } catch (e) {
     logger.error('[esign] link email failed', { err: e && e.message });

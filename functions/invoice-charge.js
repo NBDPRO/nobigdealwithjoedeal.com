@@ -41,44 +41,10 @@ function _c(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * @param {object} inv  the CRM invoice doc (dollar fields)
- * @param {object} [o]  { totalCents } — the caller's reconciled total (stripe.js)
- * @returns {{ kind: 'deposit'|'balance'|'none', chargeCents: number,
- *             balanceCents: number, depositLeftCents: number }}
- */
-function chargeDueNow(inv, o) {
-  const i = inv || {};
-  const paidC = Math.max(0, _c(i.amountPaid));
-  // No total on the doc (a thin legacy / mirror row): what is owed + paid.
-  const hasTotal = i.total != null && i.total !== '' && Number.isFinite(Number(i.total));
-  const totalC = (o && o.totalCents != null) ? Math.round(Number(o.totalCents))
-    : (hasTotal ? _c(i.total) : Math.max(0, _c(i.balanceDue)) + paidC);
-  const balanceC = Math.max(0, totalC - paidC);
-  const depC = Math.max(0, _c(i.depositAmount));
-  const split = depC > 0 && depC < totalC;
-  const depMet = i.depositPaid === true || paidC >= depC;
-  const depLeftC = split && !depMet ? Math.min(depC - paidC, balanceC) : 0;
-  if (!(balanceC > 0)) return { kind: 'none', chargeCents: 0, balanceCents: 0, depositLeftCents: 0 };
-  // An insurance invoice made before the carrier's numbers were on the claim
-  // (deposit-rule.js invoiceDeposit, 2026-10-07): nothing is charged — not
-  // the whole job, which is what an invoice with no deposit used to charge.
-  if (i.awaitingCarrierNumbers === true) return { kind: 'awaiting', chargeCents: 0, balanceCents: balanceC, depositLeftCents: 0 };
-  if (depLeftC > 0) return { kind: 'deposit', chargeCents: depLeftC, balanceCents: balanceC, depositLeftCents: depLeftC };
-  if (i.ohioHold === true && depC > 0) {
-    const msC = Math.max(0, _c(i.milestoneAmount));
-    if (i.milestoneReleased !== true) {
-      return { kind: 'scheduled', chargeCents: 0, balanceCents: balanceC, depositLeftCents: 0,
-        nextCents: msC > 0 ? Math.min(msC, balanceC) : null };
-    }
-    const msTarget = Math.min(totalC, depC + msC);
-    if (msC > 0 && paidC < msTarget) {
-      const left = Math.min(msTarget - paidC, balanceC);
-      return { kind: 'milestone', chargeCents: left, balanceCents: balanceC, depositLeftCents: 0 };
-    }
-  }
-  return { kind: 'balance', chargeCents: balanceC, balanceCents: balanceC, depositLeftCents: 0 };
-}
+// The rule itself is deposit-rule.js chargeDueNow (2026-12-22): the browser's
+// invoice email, text, reminder and detail view ask for the same cents this
+// charges, from the byte-identical docs/pro/js/deposit-rule.js.
+const { chargeDueNow } = require('./deposit-rule');
 
 /**
  * The homeowner portal's Balance Due card for one owed invoice (portal.js
