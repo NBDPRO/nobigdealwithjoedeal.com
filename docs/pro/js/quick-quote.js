@@ -107,21 +107,34 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: !!qq.termsText,
+      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: !QQ.termsAreDefault(qq),
       number: qq.number || '', photos: photos
     };
   }
 
+  // Another company's own deposit rule (none set = no deposit) and no NBD card
+  // fee line. The server reads the same rule (tenant-ops-logic.js).
+  function tenantTerms(key) {
+    if (!key || key === QQ.NBD_OWNER_UID) return {};
+    var TR = window.NBDTenantRules;
+    return { depositConfig: (TR && typeof TR.depositConfig === 'function' && TR.depositConfig()) || { CASH_DEPOSIT_PCT: 0 }, cardFee: false };
+  }
+  // The brand with NBD's defaults already blanked (company-profile.js _brand).
+  function tenantProfile() {
+    var p = window._companyProfile || null;
+    return p && typeof window._brand === 'function' ? Object.assign({}, p, { brand: window._brand() }) : p;
+  }
+
   function inputForModel() {
     var s = state;
-    return {
+    return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro,
       termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky,
       lead: s.lead, number: s.number,
-      company: QQ.companyFor(tenantKey(), window._companyProfile || null),
+      company: QQ.companyFor(tenantKey(), tenantProfile()),
       photos: selectedPhotos().map(function (p) { return { src: p.url || '', caption: state.photos[p.id] || '' }; })
-    };
+    }, tenantTerms(tenantKey()));
   }
 
   function customerPhotos() {
@@ -283,7 +296,7 @@
       if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
       rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
-      if (model.terms.kind === 'deposit50') rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
+      if (model.terms.depositCents > 0) rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
         var row = el('div', 'qq-kv');
         row.appendChild(el('span', 'qq-k', r[0]));
@@ -299,6 +312,8 @@
       hits.forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
       errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
       s.blocked = errs.length > 0;
+      // Not a blocker: the Ohio deposit limit could not be checked.
+      if (model.terms.warning) warn.appendChild(el('div', 'ui-hint qq-warn', model.terms.warning));
     }
   }
   function hasAnyRow() { return state.lines.some(function (l) { return String(l.text || '').trim() || String(l.price || '').trim(); }); }

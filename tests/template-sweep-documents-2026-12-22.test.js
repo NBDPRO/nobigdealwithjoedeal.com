@@ -151,6 +151,68 @@ section('10. A quantity-0 item with no price is not included work');
   ok('classic estimate: same rule', srv.buildDocLineItems(classic).map((l) => l.description).join() === 'Roof repair', srv.buildDocLineItems(classic));
 }
 
+section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s own rule');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const SRV = require(path.join(FN, 'quick-quote.js'));
+  ok('both copies are the same file', js('quick-quote-logic.js') === fs.readFileSync(path.join(FN, 'quick-quote-logic.js'), 'utf8'));
+  const quote = (total, o) => QQ.buildModel(Object.assign({ company: QQ.companyFor(QQ.NBD_OWNER_UID), lines: [{ text: 'Roof replacement', price: String(total) }], lead: { firstName: 'Margaret', address: CUSTOMER_ADDR } }, o || {}));
+  const oh = quote(30000);
+  ok('Ohio $30,000: 10% at signing, then delivery, then the balance (was 50%)', oh.terms.depositCents === 300000
+    && oh.terms.text === '10% deposit ($3,000.00) to schedule the work. $12,000.00 is due when your materials are delivered or work begins. The balance ($15,000.00) is due at completion.', oh.terms);
+  ok('the PDF prints the 10% and no 50%', /10% deposit \(\$3,000\.00\)/.test(QQ.renderHtml(oh)) && !/50% deposit/.test(QQ.renderHtml(oh)));
+  const link = QQ.paymentLinkPlan(oh.totals, { kind: oh.terms.kind, depositCents: oh.terms.depositCents });
+  ok('a deposit card link asks for the same $3,000', link.ok && link.choice === 'deposit' && link.amountCents === 300000, link);
+  ok('Ohio $25,000 exactly: unchanged, exact 50%', quote(25000).terms.text === '50% deposit ($12,500.00) to schedule the work. The balance ($12,500.00) is due at completion.');
+  ok('NBD\'s deposit stays an exact half, not rounded to $25', quote(5333.33).terms.depositCents === 266667, quote(5333.33).terms);
+  ok('Kentucky $30,000: unchanged, 50%', quote(30000, { lead: { address: '88 River Rd, Covington, KY 41011' } }).terms.depositCents === 1500000);
+  const opt = quote(24500, { options: [{ text: 'New gutters', price: '1850' }] });
+  ok('an option that takes an Ohio job over $25,000 drops its deposit to 10%', /^50% deposit \(\$12,250\.00\)/.test(opt.terms.text) && /the deposit is 10% of the new total\.$/.test(opt.terms.text), opt.terms.text);
+  ok('no state on a $30,000 job: the rep is told the limit was not checked', /Property state not readable/.test(quote(30000, { lead: { address: '1420 Birch Ridge Rd' } }).terms.warning));
+
+  // A saved quote's default terms follow its price; the rep's own words stay.
+  const old = { lines: [{ text: 'Roof', cents: 3000000 }], options: [], baseTotalCents: 3000000, termsText: '50% deposit ($15,000.00) to schedule the work. The balance ($15,000.00) is due at completion.' };
+  const again = (qq) => QQ.buildModel(Object.assign(QQ.inputFromRecord({ quickQuote: qq }), { lead: { address: CUSTOMER_ADDR } })).terms.text;
+  ok('a quote saved with the old 50% default now prints the 10% terms', /^10% deposit/.test(again(old)), again(old));
+  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { termsText: 'Half when the dumpster lands, half at the end.' })) === 'Half when the dumpster lands, half at the end.');
+  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(30000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
+
+  // Another company, through the real server endpoint: its saved rule, or none.
+  const preview = async (profile) => {
+    const docs = { 'estimates/q1': Object.assign({ userId: 'u1', companyId: 'oaks1', leadId: 'L1' }, QQ.toEstimateRecord(quote(10000))),
+      'leads/L1': { userId: 'u1', companyId: 'oaks1', firstName: 'Margaret', address: CUSTOMER_ADDR, email: 'm@example.com' }, 'companyProfile/oaks1': profile };
+    let html = '';
+    const r = await SRV.handle({ db: { doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, bucket: null, env: {}, logger: { info() {}, warn() {}, error() {} }, now: () => Date.UTC(2026, 11, 22),
+      SendGuard: { callerCanAccessLead: () => true }, KyLaw: require(path.join(FN, 'ky-insurance-law.js')), stripeKey: () => '', renderPdf: async (h) => { html = h; return Buffer.from('x'); }, tenantSender: async () => null },
+    { uid: 'u1', companyId: 'oaks1', role: 'company_admin' }, { action: 'preview', quoteId: 'q1' });
+    return { terms: r.terms, html: text(html) };
+  };
+  const none = await preview({ brand: OAKS });
+  ok('another company with no deposit rule: no deposit, no NBD card fee', none.terms.text === 'Payment in full ($10,000.00) is due at completion.' && !/card processing fee|Zelle/.test(none.html), none);
+  const own = await preview({ brand: OAKS, businessRules: { deposit: { noDepositUnderCents: 100000, depositPct: 30, roundToCents: 2500 } } });
+  ok('another company with a 30% rule: 30%', own.terms.depositCents === 300000 && /^30% deposit \(\$3,000\.00\)/.test(own.terms.text), own.terms);
+}
+
+section('5b. Quick Quote screen: the rep sees the same terms');
+{
+  const { makeDom } = require('./lib/src-kit');
+  const open = (env, lead, rec) => {
+    const dom = makeDom();
+    const W = env.win;
+    W._customerId = 'L1'; W._currentLead = lead; W._customerPhotos = []; W.nbdModal = { open() {}, close() {} }; delete W.openQuickQuote; delete W.NBDQuickQuote;
+    const sb = { window: W, document: dom.document, location: { hostname: 'x' }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout };
+    ['quick-quote-logic.js', 'quick-quote.js'].forEach((f) => vm.runInNewContext(js(f), sb, { filename: f }));
+    W.openQuickQuote(rec);
+    return dom.document.getElementById('qqBody').textContent + ' TERMS:' + dom.document.getElementById('qqTerms').value;
+  };
+  const rec = (cents) => ({ type: 'quick_quote', quickQuote: { lines: [{ text: 'Roof replacement', cents }], options: [] } });
+  const lead = { firstName: 'Margaret', address: CUSTOMER_ADDR };
+  const n = open(docEnv('nbd'), lead, rec(3000000));
+  ok('NBD, Ohio $30,000: Deposit to schedule $3,000.00', /Deposit to schedule ?\$3,000\.00/.test(n) && /TERMS:10% deposit/.test(n), n.slice(-300));
+  const o = open(docEnv('oaks'), lead, rec(1000000));
+  ok('another company, no rule set: payment in full at completion', /TERMS:Payment in full \(\$10,000\.00\) is due at completion\.$/.test(o), o.slice(-300));
+}
+
 section('13. Quick Quote: another company\'s name is on it');
 {
   const QQ = require(path.join(JS, 'quick-quote-logic.js'));

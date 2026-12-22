@@ -206,28 +206,67 @@
   // $2,000 or less: due at completion.
   // Kentucky insurance job: nothing at signing or before the cancellation
   // period ends. The words never mention insurance (Joe's wording rules).
+  //
+  // The amounts come from deposit-rule.js like every other paper (2026-12-22):
+  // an Ohio job over $25,000 is held to its 10% at signing, and another
+  // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
+  // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
+  function _depositRule() {
+    if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
+    if (typeof require === 'function') {
+      try { return require('./deposit-rule'); } catch (_) { /* browser / sandbox */ }
+    }
+    return null;
+  }
+  // -> { depositCents, pct, laterCents, warning } for one total.
+  function _depositFor(total, o) {
+    var R = _depositRule();
+    if (!R) {
+      var half = total > DEPOSIT_THRESHOLD_CENTS ? Math.round(total / 2) : 0;
+      return { depositCents: half, pct: 50, laterCents: 0, warning: '' };
+    }
+    // NBD's quote deposit is an exact 50%, not rounded to $25; another
+    // company's rounds the way its own rule says.
+    var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
+    var capped = !!(p.ohio && p.ohio.reduced);
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+  }
+  function _depositText(total, d, optionPct) {
+    var bal = total - d.depositCents - d.laterCents;
+    return d.pct + '% deposit (' + fmtCents(d.depositCents) + ') to schedule the work.'
+      + (d.laterCents > 0 ? ' ' + fmtCents(d.laterCents) + ' is due when your materials are delivered or work begins.' : '')
+      + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
+      + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
+  }
+  function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
     o = o || {};
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
-    if (o.kyInsurance === true) {
-      return {
-        kind: 'ky', depositCents: 0, dueNowCents: 0,
-        text: 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.'
-      };
-    }
-    if (total > DEPOSIT_THRESHOLD_CENTS) {
-      var dep = Math.round(total / 2);
-      return {
-        kind: 'deposit50', depositCents: dep, dueNowCents: dep,
-        text: '50% deposit (' + fmtCents(dep) + ') to schedule the work. The balance (' + fmtCents(total - dep) + ') is due at completion.'
-          + (o.hasOption ? ' If you add the option, the deposit is 50% of the new total.' : '')
-      };
-    }
+    if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
+    var d = _depositFor(total, o);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
+    var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     return {
-      kind: 'completion', depositCents: 0, dueNowCents: 0,
-      text: 'Payment in full (' + fmtCents(total) + ') is due at completion.'
+      kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
+      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
     };
   }
+  /**
+   * Are a saved quote's terms the default ones (so they follow its price and
+   * address), or the rep's own words? Quotes saved before 2026-12-22 carry no
+   * termsDefault, so their text is compared with the default of that time.
+   */
+  function termsAreDefault(qq) {
+    var q = qq || {}, text = _note(q.termsText);
+    if (!text || q.termsDefault === true || text === KY_TERMS) return true;
+    var total = Math.round(Number(q.baseTotalCents) || 0);
+    var half = Math.round(total / 2);
+    return text === (total > DEPOSIT_THRESHOLD_CENTS
+      ? _depositText(total, { depositCents: half, pct: 50, laterCents: 0 }, (q.options || []).length ? 50 : 0) : _fullText(total));
+  }
+  function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
 
   // ── Card fee on the payment link ────────────────────────────────────────
   /** 3% of the amount, to the cent. A Kentucky insurance job carries none. */
@@ -243,10 +282,10 @@
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
-    var c = choice || (tm.kind === 'deposit50' ? 'deposit' : 'base');
+    var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
-      if (tm.kind !== 'deposit50') return { ok: false, reason: 'NO_DEPOSIT' };
+      if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
       amount = tm.depositCents; label = 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
@@ -311,7 +350,11 @@
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
     var ky = q.kyInsurance === true;
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0 });
+    var customer = q.customer || customerFromLead(q.lead);
+    var where = q.lead || {};
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+      withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
+      depositConfig: q.depositConfig });
     var termsText = _note(q.termsText) || terms.text;
     // A Kentucky insurance job keeps the statutory wording whatever was typed.
     if (ky) termsText = terms.text;
@@ -320,16 +363,16 @@
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
     return {
       company: q.company || Object.assign({}, NBD_COMPANY),
-      customer: q.customer || customerFromLead(q.lead),
+      customer: customer,
       number: _text(q.number, 60),
       title: _text(q.title, 120) || 'Proposal',
       quoteDate: quoteDate,
       validThrough: validThrough,
       intro: _note(q.intro),
       totals: totals,
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: ky ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -503,6 +546,7 @@
       amount: t.baseTotalCents / 100,
       status: x.status || 'Draft',
       validUntil: m.validThrough,
+      validThrough: m.validThrough, // the name the estimate link and the proposal read
       quickQuote: {
         v: 1,
         number: m.number,
@@ -511,6 +555,7 @@
         intro: m.intro,
         termsText: m.terms.text,
         termsKind: m.terms.kind,
+        termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
@@ -536,7 +581,7 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
-      termsText: qq.termsText,
+      termsText: termsAreDefault(qq) ? '' : qq.termsText,
       kyInsurance: qq.kyInsurance === true,
       number: qq.number
     };
@@ -546,7 +591,6 @@
     NBD_OWNER_UID: NBD_OWNER_UID,
     NBD_COMPANY: NBD_COMPANY,
     DEPOSIT_THRESHOLD_CENTS: DEPOSIT_THRESHOLD_CENTS,
-      validThrough: m.validThrough, // the name the estimate link and the proposal read
     CARD_FEE_PCT: CARD_FEE_PCT,
     DEBIT_NOTE: DEBIT_NOTE,
     MAX_PHOTOS: MAX_PHOTOS,
@@ -561,6 +605,7 @@
     defaultDates: defaultDates,
     longDate: longDate,
     defaultTerms: defaultTerms,
+    termsAreDefault: termsAreDefault,
     cardFeeCents: cardFeeCents,
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
