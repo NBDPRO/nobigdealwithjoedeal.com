@@ -21,6 +21,10 @@ order:
 | #3635 | Invoices: true labels and messages, numbers and PDFs again | #3622 |
 | #3636 | Shared quote page: a requested date is a request, Accept is safe on a bad connection | #3623 |
 | #3638 | Page polish: typed messages survive a refresh, readable notices, company colours | #3634, #3621 |
+| #3646 | Upgrade: ask a question or request a change on a quote or estimate | #3636, #3633 |
+| #3647 | Upgrade: what happens next after signing, and a signed-copy draft (switched off) | #3624, #3621 |
+| #3648 | Upgrade: a pay link from the CRM on any unpaid invoice | #3635 |
+| #3649 | Upgrade: Sign, Pay, Photos, Message bar on the project page | #3638 |
 | #3625 | `scripts/audit-customer-page-bugs-2026-12-22.js`, read-only: did a real record meet the first four | |
 
 Merged together locally, the first eight conflicted only in
@@ -47,9 +51,9 @@ tags): whoever lands second bumps again, or
 
 - Needs Joe: may a customer get a lien waiver or an insurance damage report;
   typed signatures; what a lapsed estimate should say.
-- Not built: emailing the signer a copy, a countersign step after a signing
-  link, a pay-link button on normal deposit and final drafts, reissuing expired
-  links. They are in Joe's upgrade plan.
+- Not built: a countersign step after a signing link, reissuing expired links,
+  a signed-copy draft for in-person signings and quote-page acceptances.
+  They are in Joe's upgrade plan.
 - Still to do: access hardening items kept out of this public note, the
   report "Copy link" action, and stated expiry dates on report links.
 - Not checked: real iPhone Safari, VoiceOver, live Stripe pages.
