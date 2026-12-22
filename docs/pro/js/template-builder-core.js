@@ -417,7 +417,7 @@
       '.r{text-align:right;font-variant-numeric:tabular-nums}',
       '.tb-total{display:flex;justify-content:space-between;margin-top:8px;padding:10px 14px;font:700 1em/1.3 ' + FD + ';' + (saver ? 'border:2px solid #000' : 'background:' + k.deep + ';color:#fff;border-radius:3px') + '}',
       '.tb-note{background:' + k.wash + ';border:1px solid ' + (saver ? '#000' : k.rule) + ';border-radius:5px;padding:14px 18px;break-inside:avoid}.tb-note>:last-child{margin-bottom:0}',
-      '.tb-photos{display:grid;gap:14px}.tb-ph{break-inside:avoid;min-width:0}.tb-ph img{display:block;width:100%;height:auto;border-radius:4px}.tb-ph div{font-size:.86em;color:' + k.grey + ';margin-top:5px}',
+      '.tb-photos{display:grid;gap:14px}.tb-ph{break-inside:avoid;min-width:0}.tb-ph img{display:block;max-width:100%;height:auto;max-height:3.3in;border-radius:4px}.tb-one .tb-ph img{max-height:6in}.tb-ph div{font-size:.86em;color:' + k.grey + ';margin-top:5px}',
       '.tb-ph s{display:flex;align-items:center;justify-content:center;text-decoration:none;height:150px;border:1.5px dashed ' + (saver ? '#000' : k.grey) + ';border-radius:4px;color:' + k.grey + ';font-size:.86em}',
       '.tb-sigs{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:0 26px;break-inside:avoid;padding-top:12px}.tb-sigs span{border-top:1.5px solid ' + k.navy + ';padding-top:4px;margin-top:38px;font-size:.84em;color:' + k.grey + '}',
       'hr{border:0;border-top:1px solid ' + k.rule + ';margin:0 0 ' + gap + 'px}.tb-brk{break-after:page;height:0}',
@@ -519,7 +519,7 @@
         var pics = ((a && (a.photos || {})[b.id]) || []).filter(function (p) { return p && (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(p.src || '')) || (typeof o.photoOk === 'function' && o.photoOk(String(p.src || '')) === true)); }).slice(0, MAX.slots);
         var cells = pics.map(function (p) { return '<div class="tb-ph"><img src="' + esc(p.src) + '" alt="' + esc(oneLine(p.caption, MAX.line) || 'Photo') + '">' + (p.caption ? '<div>' + esc(oneLine(p.caption, MAX.line)) + '</div>' : '') + '</div>'; });
         if (!cells.length) { if (a) return ''; for (var i = 0; i < b.slots; i++) cells.push('<div class="tb-ph"><s>Photo</s></div>'); }
-        return '<div class="tb-photos" style="grid-template-columns:repeat(' + b.columns + ',minmax(0,1fr))">' + cells.join('') + '</div>';
+        return '<div class="tb-photos' + (b.columns === 1 ? ' tb-one' : '') + '" style="grid-template-columns:repeat(' + b.columns + ',minmax(0,1fr))">' + cells.join('') + '</div>';
       },
       signatures: function (b) { return b.labels.length ? '<div class="tb-sigs">' + b.labels.map(function (x) { return '<span>' + inline(x) + '</span><span>Date</span>'; }).join('') + '</div>' : ''; },
       divider: function () { return '<hr>'; },

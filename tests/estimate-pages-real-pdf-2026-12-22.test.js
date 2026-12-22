@@ -135,6 +135,7 @@ window.readPdf = async (b64) => {
     const px = g.getImageData(0, 0, c.width, Math.floor(c.height - 62)).data; let ink = 0;
     for (let i = 0; i < px.length; i += 4) if (px[i] < 215 || px[i + 1] < 215 || px[i + 2] < 215) ink++;
     out.push({ w: v.width, h: v.height, text: items.map((i) => i.str).join(' ').replace(/\\s+/g, ' '), ink: ink / (px.length / 4),
+      foot: items.filter((i) => /^Page \\d/.test(i.str) || i.str === 'Project Estimate').filter((i) => i.transform[5] < 40).map((i) => i.transform[5]),
       images: ops.fnArray.filter((f) => f === pdfjs.OPS.paintImageXObject || f === pdfjs.OPS.paintInlineImageXObject).length,
       off: items.filter((i) => i.transform[4] < -1 || i.transform[4] + i.width > v.width + 1 || i.transform[5] < 0 || i.transform[5] > v.height).map((i) => i.str) });
   }
@@ -191,7 +192,10 @@ window.ready = true;
   Object.keys(out).forEach((k) => out[k].pages.forEach((p, i) => console.log(`  · ${k} ${i + 1}: ${p.w}x${p.h} ink ${(p.ink * 100).toFixed(1)}% images ${p.images} "${p.text.slice(0, 90)}"`)));
 
   // One word that says what a page is.
-  const kind = (p) => (/Sample color sheet/.test(p.text) ? 'pdf' : /Good questions for any contractor|This page is about the people|Paragraph \d+ of a long story|Reach us:/.test(p.text) ? 'about' : /Prepared for/i.test(p.text) ? 'cover' : /Your roof today/.test(p.text) || (p.images && !/Project Summary|Project Total|Acceptance|Scope of Work/i.test(p.text)) ? 'photos' : 'estimate');
+  // Small capitals print spaced out ("P R E P A R E D"), so spaces are dropped before reading.
+  const flat = (p) => p.text.replace(/\s+/g, '');
+  const kind = (p) => (/Samplecolorsheet/.test(flat(p)) ? 'pdf' : /Goodquestionsforanycontractor|Thispageisaboutthepeople|Paragraph\d+ofalongstory|Reachus:/.test(flat(p)) ? 'about' : /PreparedFor/i.test(flat(p)) ? 'cover'
+    : /Yourrooftoday/.test(flat(p)) || (p.images && !/ProjectSummary|ProjectTotal|Acceptance|ScopeofWork/i.test(flat(p))) ? 'photos' : 'estimate');
   const runs = (o) => o.pages.map(kind).filter((k, i, a) => k !== a[i - 1]).join(', ');
   const words = (o) => o.pages.filter((p) => ['cover', 'estimate'].includes(kind(p)));
   const bare = (list) => list.map((p) => p.text.replace(/Page \d+ of \d+/g, '')).join(' ').replace(/\s+/g, '');
@@ -201,6 +205,7 @@ window.ready = true;
   ok('your line is on the cover', /A clear price, and who would do the work\./i.test(out.full.pages[0].text));
   const swap = (s) => s.replace(/Aclearprice,andwhowoulddothework\.|Builttolast\.Pricedtofit\./i, '');
   ok('the estimate\'s words and prices are exactly the ones it prints on its own', swap(bare(words(out.full))) === swap(bare(words(out.plain))));
+  ok('the page number sits on the same line as the rest of the footer', out.full.pages.concat(out.other.pages).filter((p) => kind(p) !== 'pdf').every((p) => p.foot.length === 2 && Math.abs(p.foot[0] - p.foot[1]) < 0.6), JSON.stringify(out.full.pages.map((p) => p.foot)));
   ok('all seven photos are there', out.full.pages.filter((p) => kind(p) === 'photos').reduce((n, p) => n + p.images, 0) >= 7);
 
   section('Another company, cover off, a long page');
@@ -213,9 +218,9 @@ window.ready = true;
     const ps = out[k].pages, n = ps.length;
     ok(`${k}: the total is on it`, ps.some((p) => p.text.includes(PAY.total)), PAY.total);
     // Words past the running footer, or a picture: a page that ran over by one line still counts as a page.
-    const has = (p) => p.images || p.text.replace(/\S.{0,80}Page \d+ of \d+/, '').trim().length > 10;
+    const has = (p) => p.images || flat(p).replace(/(NoBigDealHomeSolutions|SampleRoofingLLC)·[\d()-]+ProjectEstimatePage\d+of\d+/, '').length > 10;
     ok(`${k}: no blank page`, ps.every((p) => p.ink > 0.001 && has(p)), ps.map((p) => p.ink.toFixed(4)).join(' '));
-    if (k !== 'other') ok(`${k}: the cover is on page one, under the letterhead`, kind(ps[0]) === 'cover' && /projectestimate/i.test(ps[0].text.replace(/\s+/g, '')) && ps.filter((p) => kind(p) === 'cover').length === 1);
+    if (k !== 'other') ok(`${k}: the cover is on page one, under the letterhead`, kind(ps[0]) === 'cover' && /projectestimate/i.test(flat(ps[0])) && ps.filter((p) => kind(p) === 'cover').length === 1);
     ok(`${k}: no words past an edge`, ps.every((p) => !p.off.length), JSON.stringify(ps.map((p) => p.off)));
     ok(`${k}: page numbers run 1 to ${n}`, ps.every((p, i) => kind(p) === 'pdf' || p.text.includes(`Page ${i + 1} of ${n}`)));
   }

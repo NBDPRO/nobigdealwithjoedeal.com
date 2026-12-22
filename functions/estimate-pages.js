@@ -133,7 +133,7 @@ async function build(prepared, deps) {
   out.getPages().forEach((page, i, all) => {
     if (!mine[i]) return;
     const label = `Page ${i + 1} of ${all.length}`;
-    page.drawText(label, { x: page.getWidth() - right - font.widthOfTextAtSize(label, size), y: 24, size, font, color: rgb(0.353, 0.392, 0.447) });
+    page.drawText(label, { x: page.getWidth() - right - font.widthOfTextAtSize(label, size), y: 17.2, size, font, color: rgb(0.353, 0.392, 0.447) });
   });
   return Buffer.from(await out.save());
 }
