@@ -1,0 +1,95 @@
+/**
+ * tests/template-sweep-next-docs-2026-12-22.test.js
+ *
+ * Second batch of the 2026-12-22 template sweep, on papers a customer, a crew
+ * or an adjuster reads. Every check runs the shipped code and reads what it
+ * prints. Made-up people, places and prices.
+ *
+ * Run: node tests/template-sweep-next-docs-2026-12-22.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { sliceFn } = require('./lib/src-kit');
+
+const ROOT = path.join(__dirname, '..');
+const js = (f) => fs.readFileSync(path.join(ROOT, 'docs/pro/js', f), 'utf8');
+
+let passed = 0, failed = 0; const fails = [];
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); return; }
+  failed++; fails.push(name);
+  console.log('  ✗ ' + name + (detail === undefined ? '' : '\n      got: ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 500)));
+}
+function section(t) { console.log('\n' + t); }
+const cents = (v) => Math.round(Number(String(v).replace(/[$,]/g, '')) * 100);
+const text = (html) => String(html || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+
+const NBD_UID = '1phDvAVXHSg82wDLegAbQFq14Ci1';
+const ADDR = '1420 Birch Ridge Rd, Cincinnati, OH 45230';
+const OAKS = { legalName: 'Oaks Roofing LLC', displayName: 'Oaks Roofing', docPrefix: 'OAK', seal: 'OR', tagline: 'Roofs done right',
+  colors: { primary: '#333333', secondary: '#1A1A1A', accent: '#C2410C' },
+  contact: { phone: '(513) 555-0100', email: 'office@oaks.example', website: 'oaks.example', address: '12 Mill St, Goshen, OH 45122' } };
+
+// One page of the app, signed in as NBD or as another company.
+function page(tenant, files) {
+  const nbd = tenant !== 'oaks';
+  const uid = nbd ? NBD_UID : 'oaks1';
+  const els = {};
+  const node = () => ({ style: {}, dataset: {}, value: '', innerHTML: '', textContent: '', appendChild() {}, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, focus() {}, remove() {},
+    querySelector() { return null; }, querySelectorAll() { return []; }, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} } });
+  const document = { head: node(), body: node(), createElement: node, addEventListener() {}, removeEventListener() {}, getElementById: (id) => els[id] || null, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const store = { getItem() { return null; }, setItem() {}, removeItem() {} };
+  const opened = [], asked = [];
+  const win = { document, localStorage: store, addEventListener() {}, removeEventListener() {}, _user: { uid, displayName: nbd ? 'Joe Deal' : 'Pat Oaks' }, _userClaims: { companyId: uid }, _companyProfileLoaded: true,
+    NBDDocViewer: { open: (o) => { opened.push(o); } }, showToast() {}, _functions: {},
+    _httpsCallable: () => async (arg) => { asked.push(arg); return { data: { ok: true, url: 'https://example.test/x.pdf', filename: arg.filename } }; } };
+  win.window = win;
+  const sb = { window: win, document, localStorage: store, navigator: {}, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} }, setTimeout, clearTimeout, Date, Math, JSON, Promise, Intl,
+    location: { hostname: 'x', origin: 'https://example.test' }, showToast() {}, CSS: { escape: String } };
+  vm.createContext(sb);
+  files.forEach((f) => vm.runInContext(js(f), sb, { filename: f }));
+  if (!nbd) win._companyProfile = Object.assign(JSON.parse(JSON.stringify(win._companyProfile || {})), { brand: OAKS });
+  return { win, sb, els, opened, asked, set: (id, value) => { els[id] = Object.assign(node(), { value: String(value), textContent: String(value) }); return els[id]; } };
+}
+const DOC_FILES = ['ky-insurance-law.js', 'deposit-rule.js', 'tenant-rules.js', 'company-profile.js', 'estimate-config.js', 'customer-estimate-rows.js',
+  'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js'];
+const JT_FILES = ['product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'job-templates-data.js', 'job-templates.js'];
+
+(async () => {
+section('1. Another company\'s paper never promises NBD\'s workmanship years');
+{
+  const SIDING = 'jt_ex_siding_replace_elevation', GUTTER = 'jt_gi_k5_seamless_full', BOOT = 'jt_rr_pipe_boot_1';
+  const TERMS = 'Workmanship warranty terms are as stated in your written agreement.';
+  const of = (p) => (ids, o) => {
+    const JT = p.win.JobTemplates;
+    return p.win.NBDCustomerEstimateRows.estimateWarranty(JT.buildEstimatePayload(JT.resolveSelection(ids.map((templateId) => ({ templateId })), o || {}), o || {}));
+  };
+  const nbd = page('nbd', DOC_FILES.concat(JT_FILES)), oaks = page('oaks', DOC_FILES.concat(JT_FILES));
+  const N = of(nbd), O = of(oaks);
+  const templates = oaks.win.NBD_JOB_TEMPLATES;
+  const wrong = templates.filter((t) => { const w = O([t.id], { warrantyPackage: 'elite' }); return w && w.text && w.text !== TERMS; }).map((t) => t.id);
+  ok('another company: no template prints a length (was 5, 10 or 20 years)', templates.length > 50 && wrong.length === 0, wrong);
+  ok('another company: a job with no warranty still prints none', O([BOOT]).text === '');
+  ok('another company: the "1-year" box its rep ticked still prints', O([BOOT], { repairWarranty: true }).text === '1-year workmanship warranty.');
+  const mixed = O([GUTTER, BOOT], { repairWarranty: true });
+  ok('another company: gutters + a ticked repair names only the repair\'s year', /^1-year workmanship warranty on [^.]+\. Workmanship warranty terms are as stated in your written agreement\.$/.test(mixed.text) && !/5-year/.test(mixed.text), mixed);
+  ok('NBD is unchanged', N([GUTTER]).text === '5-year workmanship warranty.' && N([GUTTER]).years === 5 && /^10-year workmanship warranty \(Preferred package\)/.test(N([SIDING], { warrantyPackage: 'preferred' }).text), N([GUTTER]));
+  const paper = (p, type, w) => text(p.win.NBDDocGen.getHTML(type, { homeownerName: 'Margaret Testworth', address: ADDR, totalPrice: 4000, contractPrice: 4000, workmanshipWarranty: w.text, workmanshipWarrantyYears: w.years }));
+  for (const type of ['contract', 'warranty_certificate']) {
+    const o = paper(oaks, type, O([GUTTER])), n = paper(nbd, type, N([GUTTER]));
+    ok(type + ': another company\'s copy says its own agreement sets the terms', o.indexOf(TERMS) !== -1 && !/\d+-year|within that period/i.test(o), (o.match(/.{60}orkmanship.{80}/g) || []).join(' | '));
+    ok(type + ': NBD\'s copy still says 5-year', /5-year workmanship warranty\./.test(n));
+  }
+  const picker = (p) => vm.runInNewContext(sliceFn(js('job-templates-ui.js'), 'selectionHasSiding') + ';selectionHasSiding()', {
+    window: p.win, state: { selected: [SIDING] }, getTpl: (id) => templates.find((t) => t.id === id), engine: () => p.win.JobTemplates });
+  ok('the "5 / 10 / 20 yr" siding buttons show for NBD, not for another company', picker(nbd) === true && picker(oaks) === false);
+  ok('both copies of customer-estimate-rows.js are the same file', js('customer-estimate-rows.js') === fs.readFileSync(path.join(ROOT, 'functions/customer-estimate-rows.js'), 'utf8'));
+}
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
+})().catch((e) => { console.error(e); process.exit(1); });

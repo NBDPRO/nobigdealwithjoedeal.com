@@ -582,6 +582,9 @@
   var WARRANTY_PACKAGE_LABELS = { standard: 'Standard · 5 yr', preferred: 'Preferred · 10 yr', elite: 'Elite · 20 yr' };
   function selectionHasSiding() {
     var JT = engine();
+    // The packages are NBD's own years: another company's paper does not print them (2026-12-22).
+    var TR = window.NBDTenantRules;
+    if (TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false) return false;
     if (!JT || typeof JT.warrantyKindOf !== 'function') return false;
     var kinds = state.selected.map(function (tid) { return JT.warrantyKindOf(getTpl(tid)); });
     return kinds.indexOf('siding') !== -1 && kinds.indexOf('roof') === -1;

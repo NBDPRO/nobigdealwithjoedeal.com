@@ -588,6 +588,16 @@
     return { years: warrantyYears(kind, est.repairWarranty), qual: '', terms: '' };
   }
 
+  // Another company's paper (2026-12-22): the years in the table are NBD's own
+  // terms, and no setting lets another company enter its own by job type yet.
+  // Its paper prints this sentence (tenant-rules.js uses the same one for
+  // roofs) instead of a length NBD chose. The ticked repair box stays: the rep
+  // who ticks it reads "1-year" on it.
+  const COMPANY_TERMS_TEXT = 'Workmanship warranty terms are as stated in your written agreement.';
+  function isOtherCompany() {
+    return typeof window !== 'undefined' && window.NBDTenantRules?.isPlatformTenant() === false;
+  }
+
   function joinNames(names) {
     if (names.length <= 1) return names[0] || '';
     return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -619,6 +629,8 @@
    *          workmanship warranty (Preferred package); transferable to one
    *          subsequent owner within 30 days of sale." Elite adds "; annual
    *          courtesy inspection included" (the same as roof Elite).
+   *   Another company: COMPANY_TERMS_TEXT and years null for every kind but a
+   *          ticked repair, never NBD's years.
    */
   function estimateWarranty(est) {
     if (!est || isPerSqEstimate(est)) return null;
@@ -661,14 +673,17 @@
     // (2026-10-15); every other kind has empty qual/terms, so its sentence is
     // byte-for-byte what it was.
     const covered = [];
+    const otherCo = isOtherCompany();
+    let companyTerms = false;
     parts.forEach(function (p) {
       const t = warrantyTerms(p && p.kind, est);
-      if (t.years > 0) {
+      if (t.years > 0 && otherCo && p.kind !== 'repair') companyTerms = true;
+      else if (t.years > 0) {
         covered.push({ name: String((p && p.name) || '').trim(), years: t.years, qual: t.qual, terms: t.terms,
           key: t.years + '|' + t.qual + '|' + t.terms });
       }
     });
-    if (!covered.length) return result(null, '');
+    if (!covered.length) return result(null, companyTerms ? COMPANY_TERMS_TEXT : '');
     const tail = function (c) { return c.terms ? '; ' + c.terms + '.' : '.'; };
     const uniform = covered.every(function (c) { return c.key === covered[0].key; });
     if (uniform && covered.length === parts.length) {
@@ -687,7 +702,7 @@
       const g = byKey[k];
       return g.c.years + '-year workmanship warranty' + g.c.qual + (g.names.length ? ' on ' + joinNames(g.names) : '') + tail(g.c);
     }).join(' ');
-    return result(null, text);
+    return result(null, companyTerms ? text + ' ' + COMPANY_TERMS_TEXT : text);
   }
 
   // ── Signed price (review R6-2-2 / R6-2-5; Jo's rules, 2026-10-07) ────────

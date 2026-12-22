@@ -4365,7 +4365,7 @@ window.generateCertFromEstimate = async function(estimateId) {
     ${_certPledge ? `<div class="row"><span class="label">NBD Pledge</span><span class="value">${esc(_certPledge.replace(/^NBD Pledge:\s*/, ''))}</span></div>` : ''}
     <div class="row"><span class="label">Certificate #</span><span class="value">${esc(_certPfx)}-${esc(String(estimateId).slice(0,8).toUpperCase())}</span></div>
   </div>
-  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
+  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + (/\d+-year/i.test(_jobW.text) ? ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : '') : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
   <div class="footer">
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>
