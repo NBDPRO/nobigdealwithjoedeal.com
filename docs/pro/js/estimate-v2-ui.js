@@ -546,6 +546,15 @@
     });
   }
 
+  // Tier buttons show the name the homeowner reads (Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads:
+  // Economy / Standard / Preferred / Elite / Beyond for NBD; another company's own
+  // customer label for theirs, HTML-escaped). name is the fallback when no label loads.
+  function _v2TierButtonLabel(key, name) {
+    const cust = String(_v2TierLabel(key) || '');
+    if (!cust) return name;
+    return cust.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   function ensureModal() {
     if (document.getElementById('estV2Modal')) return;
 
@@ -1261,11 +1270,11 @@
                tiers from inside the modal at all. -->
           <div class="v2-section">Tier</div>
           <div class="v2-tabs" id="v2tierTabs">
-            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">Economy</button>
-            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">Good</button>
-            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">Better</button>
-            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">Best</button>
-            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">Beyond</button>
+            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">${_v2TierButtonLabel('economy', 'Economy')}</button>
+            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">${_v2TierButtonLabel('good', 'Good')}</button>
+            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">${_v2TierButtonLabel('better', 'Better')}</button>
+            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">${_v2TierButtonLabel('best', 'Best')}</button>
+            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">${_v2TierButtonLabel('beyond', 'Beyond')}</button>
           </div>
 
           <!-- Wave 142: County / jurisdiction selector. Drives permit

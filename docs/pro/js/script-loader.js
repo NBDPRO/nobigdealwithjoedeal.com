@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=40'
+      'js/close-board.js?v=41'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=4'
+      'js/decision-engine.js?v=5'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -238,7 +238,7 @@
       'js/document-generator.js?v=68',
       'js/document-generator-templates.js?v=40',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=49',
+      'js/doc-preflight.js?v=50',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -305,7 +305,7 @@
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=7',
-      'js/product-library.js?v=26',
+      'js/product-library.js?v=27',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
@@ -315,7 +315,7 @@
       'js/price-logic.js?v=9',
       'css/price-ledger.css?v=5',
       'js/price-ledger.js?v=9',
-      'js/price-offers-ui.js?v=8',
+      'js/price-offers-ui.js?v=9',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
@@ -352,7 +352,7 @@
       // The company's own pages around an estimate (2026-12-22, flag templateBuilder).
       'js/estimate-pages-core.js?v=1',
       'js/estimate-pages.js?v=1',
-      'js/estimate-v2-ui.js?v=128',
+      'js/estimate-v2-ui.js?v=130',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
@@ -370,7 +370,7 @@
       'js/job-templates-data.js?v=14',
       'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=45',
+      'js/job-templates-ui.js?v=46',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
