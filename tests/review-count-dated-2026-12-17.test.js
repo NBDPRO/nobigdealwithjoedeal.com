@@ -6,7 +6,8 @@
  * count, because the only count is the live one google-reviews-widget.js fills
  * in after load. Joe gave the go (game plan row 49) for a static line, and the
  * figure has to be a checked one: 38 Google reviews as of 2026-11-15 (the
- * verified figure, plan line C12/F10). The date is what lets it ship static:
+ * verified figure, plan line C12/F10), refreshed 2026-12-22 to 39 from the
+ * Business Profile count the site's own /api/google-reviews served that day. The date is what lets it ship static:
  * an undated count goes stale the day the next review lands, which is why
  * tests/no-hardcoded-rating-2026-10-16.test.js and
  * tests/homeowner-honesty-schema-reviews-2026-10-06.test.js still fail any
@@ -14,7 +15,7 @@
  *
  * Checks:
  *   1. site-src/partials/review-count.html is the one source: one line,
- *      "38 Google reviews · as of Nov 15, 2026", with <time datetime="2026-11-15">
+ *      "39 Google reviews · as of Dec 22, 2026", with <time datetime="2026-12-22">
  *      whose words say the same day.
  *   2. The homepage carries it once, inside #reviews, as plain visible text
  *      (not hidden, not a live data-nbd-gr-* hook), and the region matches the
@@ -35,9 +36,9 @@ const K = require('./lib/src-kit');
 const T = K.suite('HOMEPAGE: a dated Google review count in static HTML, from one source');
 const { ok, section } = T;
 
-const VERIFIED_COUNT = 38;
-const VERIFIED_AS_OF = '2026-11-15';
-const EXPECTED_LINE = '38 Google reviews · as of Nov 15, 2026';
+const VERIFIED_COUNT = 39;
+const VERIFIED_AS_OF = '2026-12-22';
+const EXPECTED_LINE = '39 Google reviews · as of Dec 22, 2026';
 
 const partial = K.parseTags(K.read('site-src/partials/review-count.html'));
 const home = K.parseTags(K.read('docs/index.html'));
