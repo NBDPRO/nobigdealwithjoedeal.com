@@ -148,6 +148,17 @@ function stripDealRoomHtml(html) {
     .replace(/<base\b[^>]*>/gi, '')
     .replace(/<div class="tier-monthly">[^<]*<\/div>\s*<div class="tier-monthly-note">[^<]*<\/div>/g, '');
 }
+// A page another company made before 2026-12-22 can carry NBD's own Acorn
+// dealer link and the "Your NBD Rep" stand-in (close-board.js no longer writes
+// either for them). Neither is theirs, so neither is served on their page.
+function stripNbdFromTenantPage(html) {
+  return String(html)
+    .replace(/<div class="section-title">Financing Options<\/div>/g, '<div class="section-title">Payment</div>')
+    .replace(/<div class="finance-disc">[^<]*<\/div>\s*<a class="check-rate-btn"[^>]*>[^<]*<\/a>\s*<div class="check-rate-note">[^<]*<\/div>/g, '')
+    .replace(/Your rep Your NBD Rep\b/g, 'Your rep')
+    .replace(/>Your NBD Rep</g, '>Your rep<')
+    .replace(/\bYour NBD Rep\b/g, 'your rep');
+}
 // The page prints the date the DEAL was made to run until; a refreshed or
 // re-sent link runs later, so the homeowner read a date that had passed on a
 // link that works. The served page (and the signed record) prints this link's
@@ -586,6 +597,7 @@ exports.getDealRoom = onRequest(
     // homeowner reads and signs it — not the day the rep made the link.
     try { html = KyLaw.restampCancelPacket(html, new Date()); } catch (_) { /* serve as stored */ }
     html = restampValidUntil(stripDealRoomHtml(html), tok);
+    if (!ThursdayGate.isNbdTenant(tok.companyId || tok.ownerUid)) html = stripNbdFromTenantPage(html);
     // Clause set v1 (minted onto the token under flag docClauseSetV1): flag off = no field = the page as stored.
     if (tok.clauseSetV1 && typeof tok.clauseSetV1.html === 'string') {
       const DEc = require('./doc-evidence');
@@ -740,12 +752,12 @@ exports.submitDealAcceptance = onRequest(
         // Built fresh on EVERY attempt (review 2, item 10): a contention retry re-runs this callback, and a field
         // set on an earlier attempt (priceChangedFrom) must not survive into the one that commits.
         const evidence = Object.assign({}, baseEvidence);
+        // Read before the expiry, which may pass between the two tries.
+        if (t.status === 'accepted' && isRepeat(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence)) return { repeat: true };
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This deal link has expired.'; throw e;
         }
-        if (t.status !== 'pending') {
-          const e = new Error('done'); e._http = 409; e._msg = 'This deal has already been accepted.'; throw e;
-        }
+        if (t.status !== 'pending') throw alreadyDone('This deal has already been accepted.');
         // Same resurrection hazard as getDealRoom: a rep can delete the deal
         // room after minting this token (Close Board "Remove" doesn't touch
         // deal_accept_tokens). Reading the doc inside the transaction means
@@ -759,9 +771,7 @@ exports.submitDealAcceptance = onRequest(
         // Already accepted through a sibling link — never overwrite the
         // recorded tier / price / signature (see DONE_STATUSES). Inside the
         // transaction, so two links submitted at once can't both win.
-        if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) {
-          const e = new Error('done'); e._http = 409; e._msg = ALREADY_ACCEPTED_MSG; throw e;
-        }
+        if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) throw alreadyDone(ALREADY_ACCEPTED_MSG);
         await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
@@ -826,6 +836,9 @@ exports.submitDealAcceptance = onRequest(
       logger.error('[submitDealAcceptance] burn+record txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your acceptance. Try again.' }); return;
     }
+
+    // Recorded the first time: everything below ran then.
+    if (info.repeat) { res.status(200).json({ ok: true, repeat: true }); return; }
 
     // The 3-day right to cancel (2026-10-04): accepting here is signing the
     // contract. The stored page's Notice of Right to Cancel is re-dated to
@@ -894,6 +907,22 @@ exports.submitDealAcceptance = onRequest(
     res.status(200).json({ ok: true });
   }
 );
+
+/** The 409 for a deal that is already accepted (deal-room.js reads `code`). */
+function alreadyDone(msg) {
+  const e = new Error('done'); e._http = 409; e._msg = msg; e._json = { error: msg, code: 'already_accepted' };
+  return e;
+}
+
+/**
+ * The same acceptance sent again (2026-12-22): the page re-sends its request
+ * when the first answer was lost. The recorded acceptance with this package
+ * and this very signature gets a plain yes, and nothing is recorded twice.
+ */
+function isRepeat(roomSnap, tier, evidence) {
+  const room = roomSnap && roomSnap.exists ? (roomSnap.data() || {}) : {};
+  return room.acceptedTier === tier && !!room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256;
+}
 
 // ═══════════════════════════════════════════════════════════════
 // One signature per job (homeowner money audit M5, 2026-10-07).

@@ -50,7 +50,46 @@ function formatCurrency(n) {
 
 function checkReady() {
   const btn = document.getElementById('submitBtn');
-  if (btn) btn.disabled = !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
+  if (btn) btn.disabled = accepted || !(selectedTier && sigHasContent && (!consentBox || consentBox.checked));
+  sayMissing();
+}
+
+// What the page says beside the button. `sayMissing` names what is still to do
+// while the button is off (a screen reader hears each change); `say` shows a
+// result or a problem where the homeowner is looking, not in a browser alert.
+let accepted = false;
+let lastMissing = null;
+function noteBox(id, role) {
+  let box = document.getElementById(id);
+  const btn = document.getElementById('submitBtn');
+  if (!box && btn && btn.parentNode && btn.parentNode.insertBefore && document.createElement) {
+    box = document.createElement('div');
+    box.id = id;
+    box.setAttribute('role', role);
+    btn.parentNode.insertBefore(box, btn);
+  }
+  return box;
+}
+function sayMissing() {
+  const todo = accepted ? [] : [
+    selectedTier ? '' : 'choose a package',
+    sigHasContent ? '' : 'sign in the white box',
+    (!consentBox || consentBox.checked) ? '' : 'tick the box to sign electronically',
+  ].filter(Boolean);
+  const text = todo.length ? 'Still to do: ' + todo.join(', ') + '.' : '';
+  if (text === lastMissing) return;
+  lastMissing = text;
+  const box = noteBox('dealTodo', 'status');
+  if (!box) return;
+  box.style.cssText = 'margin:14px auto 0;max-width:520px;font-size:14px;line-height:1.5;color:#c9ccd2;';
+  box.textContent = text;
+}
+function say(text) {
+  const box = noteBox('dealMsg', 'alert');
+  if (!box) { if (text && typeof alert === 'function') alert(text); return; }
+  box.style.cssText = text ? 'margin:14px auto 0;max-width:520px;padding:14px 16px;border-radius:10px;border:2px solid #BD5728;background:#fff7f2;color:#222;text-align:left;font-size:15px;line-height:1.5;' : '';
+  box.textContent = text || '';
+  if (text && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 (function addConsent() {
@@ -58,7 +97,7 @@ function checkReady() {
   if (!btn || !btn.parentNode || document.getElementById('dealConsent')) return;
   const label = document.createElement('label');
   label.className = 'deal-consent';
-  label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px;line-height:1.45;margin:14px auto 0;max-width:520px;cursor:pointer;';
+  label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:15px;line-height:1.45;min-height:44px;margin:14px auto 0;max-width:520px;cursor:pointer;';
   consentBox = document.createElement('input');
   consentBox.type = 'checkbox';
   consentBox.id = 'dealConsent';
@@ -68,14 +107,17 @@ function checkReady() {
   label.appendChild(consentBox);
   label.appendChild(span);
   btn.parentNode.insertBefore(label, btn);
-  consentBox.addEventListener('change', checkReady);
+  consentBox.addEventListener('change', function () { changedSinceSend(); checkReady(); });
 })();
 
 function selectTier(tier) {
+  if (accepted) return;
   selectedTier = tier;
+  changedSinceSend();
   document.querySelectorAll('.tier').forEach(t => t.classList.remove('selected'));
   const el = document.getElementById('tier-' + tier);
   if (el) el.classList.add('selected');
+  markTiers();
   updateFinancing();
   // After a price-changed answer the button names the confirmed price — only
   // for that package (showPriceChanged).
@@ -126,15 +168,23 @@ if (canvas && ctx) {
     return { x: t.clientX - rect.left, y: t.clientY - rect.top };
   };
   canvas.addEventListener('mousedown', e => { sigDrawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); });
-  canvas.addEventListener('mousemove', e => { if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); sigHasContent = true; checkReady(); });
+  canvas.addEventListener('mousemove', e => { if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); drawn(); });
   canvas.addEventListener('mouseup', () => { sigDrawing = false; });
   canvas.addEventListener('touchstart', e => { e.preventDefault(); sigDrawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); }, { passive: false });
-  canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); sigHasContent = true; checkReady(); }, { passive: false });
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!sigDrawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); drawn(); }, { passive: false });
   canvas.addEventListener('touchend', () => { sigDrawing = false; });
+}
+
+function drawn() {
+  changedSinceSend();
+  sigHasContent = true;
+  checkReady();
 }
 
 function clearSig() {
   if (!canvas || !ctx) return;
+  if (accepted) return;
+  changedSinceSend();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   sigHasContent = false;
   checkReady();
@@ -196,8 +246,43 @@ function readMeta(name) {
   return m ? m.content : null;
 }
 
+// ── Accept ────────────────────────────────────────────────────
+// A dropped connection or a server error says nothing about whether the
+// acceptance was recorded: the answer may be what was lost. The same request
+// is safe to send again (submitDealAcceptance answers a repeat of the
+// recorded acceptance with a plain yes and records nothing), so the page asks
+// again before it says anything, and "Check again" sends exactly what was
+// sent before.
+const SEND_TIMEOUT_MS = 30000;
+const RECHECK_MS = 2000;
+let unconfirmed = null;   // the request whose answer never came
+let submitText = null;    // the button's own words, while it says something else
+
+// A new package, signature or tick is a new request, never a check of the old.
+function changedSinceSend() {
+  if (!unconfirmed) return;
+  unconfirmed = null;
+  say('');
+  const btn = document.getElementById('submitBtn');
+  if (btn && submitText != null) btn.textContent = submitText;
+}
+
+/** → { ok:true } | { refused: {…} } | null when there is no answer to go by. */
+async function postAcceptance(url, body) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(function () { ctl.abort(); }, SEND_TIMEOUT_MS) : null;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, signal: ctl ? ctl.signal : undefined });
+    if (r.ok) return { ok: true };
+    if (r.status >= 500) return null;
+    return { refused: await r.json().catch(function () { return {}; }) || {} };
+  } catch (e) {
+    return null;
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 async function submitDeal() {
-  if (!selectedTier || !sigHasContent || !canvas) return;
+  if (accepted || !selectedTier || !sigHasContent || !canvas) return;
   if (consentBox && !consentBox.checked) return;
   const sigData = canvas.toDataURL('image/png');
   const schedDate = (document.getElementById('schedDate') || {}).value || '';
@@ -209,31 +294,99 @@ async function submitDeal() {
   const token = readMeta('nbd-deal-token') || window.__NBD_DEAL_TOKEN;
   const url = readMeta('nbd-deal-submit') || window.__NBD_DEAL_SUBMIT_URL;
   if (token && url) {
-    const orig = btn.textContent; btn.disabled = true; btn.textContent = 'Submitting...';
-    try {
-      const r = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: token, tier: selectedTier, financing: selectedFinance, signature: sigData, scheduledDate: schedDate, consent: !!(consentBox && consentBox.checked),
-          // Only after the server said the price changed AND the homeowner saw
-          // the new one (showPriceChanged) — for that package only.
-          confirmPrice: (confirmed && confirmed.tier === selectedTier) ? confirmed.price : null })
-      });
-      if (!r.ok) {
-        const j = await r.json().catch(function () { return {}; });
-        btn.disabled = false; btn.textContent = orig;
-        if (j && j.code === 'price_changed') { showPriceChanged(j); return; }
-        alert((j && j.error) || 'Could not submit your acceptance. Please try again.');
-        return;
-      }
-    } catch (e) {
-      btn.disabled = false; btn.textContent = orig;
-      alert('Network error. Please check your connection and try again.');
+    if (!unconfirmed) submitText = btn.textContent;
+    const body = unconfirmed || JSON.stringify({ token: token, tier: selectedTier, financing: selectedFinance, signature: sigData, scheduledDate: schedDate, consent: !!(consentBox && consentBox.checked),
+      // Only after the server said the price changed AND the homeowner saw
+      // the new one (showPriceChanged) — for that package only.
+      confirmPrice: (confirmed && confirmed.tier === selectedTier) ? confirmed.price : null });
+    say('');
+    btn.disabled = true; btn.textContent = unconfirmed ? 'Checking...' : 'Submitting...';
+    let res = await postAcceptance(url, body);
+    if (!res) {
+      btn.textContent = 'Checking...';
+      await new Promise(function (done) { setTimeout(done, RECHECK_MS); });
+      res = await postAcceptance(url, body);
+    }
+    if (!res) {
+      unconfirmed = body;
+      btn.disabled = false; btn.textContent = 'Check again';
+      say('We could not confirm that your acceptance went through. Check your connection, then tap Check again. It will not be recorded twice.');
       return;
     }
+    unconfirmed = null;
+    btn.disabled = false; btn.textContent = submitText;
+    if (!res.ok) {
+      const j = res.refused;
+      if (j.code === 'price_changed') { showPriceChanged(j); return; }
+      if (j.code === 'already_accepted') { accepted = true; checkReady(); }
+      say(j.error || 'Could not submit your acceptance. Please try again.');
+      return;
+    }
+    accepted = true;
+    checkReady();
   }
-  const overlay = document.getElementById('successOverlay');
-  if (overlay) overlay.classList.add('show');
+  showAccepted();
 }
+
+function showAccepted() {
+  const overlay = document.getElementById('successOverlay');
+  if (!overlay) return;
+  overlay.classList.add('show');
+  if (!overlay.setAttribute) return;
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Your acceptance was received');
+  overlay.setAttribute('tabindex', '-1');
+  // The page behind it is finished: nothing there takes focus any more.
+  document.querySelectorAll('.hero, .container').forEach(function (el) { el.inert = true; });
+  if (overlay.focus) overlay.focus();
+}
+
+// ── Packages by keyboard and screen reader ────────────────────
+// The cards are plain boxes in the stored page, so this is added here, where
+// it also reaches pages made before 2026-12-22: one group of choices, arrow
+// keys to move, Space or Enter to pick. The page's titles become headings.
+function markTiers() {
+  const cards = Array.prototype.slice.call(document.querySelectorAll('[data-deal-tier]'));
+  cards.forEach(function (c, i) {
+    if (!c.setAttribute) return;
+    const on = c.dataset.dealTier === selectedTier;
+    c.setAttribute('role', 'radio');
+    c.setAttribute('aria-checked', on ? 'true' : 'false');
+    c.setAttribute('tabindex', on || (!selectedTier && i === 0) ? '0' : '-1');
+  });
+  return cards;
+}
+(function a11y() {
+  const cards = markTiers();
+  const group = cards.length && cards[0].parentNode;
+  if (group && group.setAttribute) {
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', 'Packages');
+    group.addEventListener('keydown', function (ev) {
+      const at = cards.indexOf(document.activeElement);
+      if (at < 0) return;
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+      if (step == null && ev.key !== ' ' && ev.key !== 'Enter') return;
+      ev.preventDefault();
+      const next = cards[(at + (step || 0) + cards.length) % cards.length];
+      selectTier(next.dataset.dealTier);
+      next.focus();
+    });
+  }
+  document.querySelectorAll('.section-title, .logo').forEach(function (t) {
+    if (!t.setAttribute) return;
+    t.setAttribute('role', 'heading');
+    t.setAttribute('aria-level', t.classList.contains('logo') ? '1' : '2');
+  });
+  const date = document.getElementById('schedDate');
+  if (date && date.setAttribute && !(date.labels && date.labels.length)) date.setAttribute('aria-label', 'Preferred installation date');
+  if (canvas && canvas.setAttribute && !canvas.getAttribute('aria-label')) {
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Signature box. Draw your signature with a finger or a mouse.');
+  }
+  checkReady();
+})();
 
 // ── Time on page (2026-10-02): "12 min read" on the rep's Close Board ──
 // Counts only while the page is visible; reports on hide / close with
