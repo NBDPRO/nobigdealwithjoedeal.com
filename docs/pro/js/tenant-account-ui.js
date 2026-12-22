@@ -107,7 +107,7 @@
   window.NBDTenantAccountUI = { uploadLogo: uploadLogo, exportAll: exportAll };
   // Company Profile's Time zone panel (NBD OS P2 Team, 2026-11-09) rides this lazy bundle: loaded from
   // here at runtime, because the bundle list lives in script-loader.js, blocking and at its shipped ceiling.
-  try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/company-timezone-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
+  try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/company-timezone-settings.js?v=2'); } catch (e) { /* Settings works without it */ }
   // Company Profile's Payment terms panel (clause set v1, 2026-11-18) rides the same lazy bundle the same way.
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/payment-terms-settings.js?v=20'); } catch (e) { /* Settings works without it */ }
   // Company Profile's Estimate scope fields (2026-12-09) ride the same lazy bundle; saving skips them if this has not loaded.
@@ -116,4 +116,6 @@
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/template-pricing-settings.js?v=2'); } catch (e) { /* Settings works without it */ }
   // Company Profile's "Videos for booked customers" playlist link (2026-12-16) rides the same lazy bundle the same way.
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/booking-playlist-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
+  // Company Profile's Call Center choices (J-043): promise chips, end of day, labels shown first.
+  try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/call-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
 })();

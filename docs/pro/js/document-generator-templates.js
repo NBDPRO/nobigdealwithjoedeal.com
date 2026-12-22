@@ -596,7 +596,21 @@
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
     ];
   }
-  function today() { return new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}); }
+  // On the company's clock, not the device's (Grok QA 2026-12-20).
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function today() { return longDate(_nbdTenantTodayYmd()); }
 
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 1: WARRANTY CERTIFICATE

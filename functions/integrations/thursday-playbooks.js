@@ -39,6 +39,11 @@ const KIND_TO_PLAYBOOK = {
   spam: 'spam',
   recruiter: 'recruiter',
   other: 'unknown',
+  // J-043 label kinds: the nearest playbook Thursday already has.
+  realtor: 'referral',
+  property_manager: 'customer',
+  inspector: 'unknown',
+  vendor_rep: 'supplier',
 };
 const PLAYBOOK_IDS = ['customer', 'prospect', 'sub', 'supplier', 'insurance', 'referral', 'personal', 'recruiter', 'spam', 'unknown'];
 // No first name is ever returned for these, even when a lead owns the number.

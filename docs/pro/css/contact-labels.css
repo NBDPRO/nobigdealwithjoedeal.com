@@ -33,6 +33,14 @@
 .cl-kind:focus-visible,.cl-pol:focus-visible,.cl-link:focus-visible,.cl-undo-btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px;}
 .cl-more{border-style:dashed;color:var(--m);}
 .cl-note{margin-top:var(--ui-space-3);font-size:var(--ui-fs-caption);line-height:var(--ui-lh-body-sm);color:var(--m);}
+/* J-043: Who is it? (find / link / create), the renter box, Which claim? */
+.cl-search{display:block;width:100%;box-sizing:border-box;min-height:44px;margin-top:var(--ui-space-2);padding:0 var(--ui-space-3);border-radius:var(--ui-radius-md);border:1px solid color-mix(in srgb, var(--t) 22%, transparent);background:transparent;color:var(--t);font:inherit;}
+.cl-results{display:flex;flex-direction:column;gap:var(--ui-space-1);margin-top:var(--ui-space-2);}
+.cl-res{display:block;width:100%;min-height:44px;text-align:left;padding:var(--ui-space-2) var(--ui-space-3);border-radius:var(--ui-radius-md);border:1px solid color-mix(in srgb, var(--t) 14%, transparent);background:color-mix(in srgb, var(--t) 5%, transparent);color:var(--t);font:inherit;cursor:pointer;}
+.cl-res:hover{background:color-mix(in srgb, var(--t) 12%, transparent);}
+.cl-res:focus-visible{outline:2px solid var(--orange);outline-offset:2px;}
+.cl-check{display:flex;align-items:center;gap:var(--ui-space-2);min-height:44px;margin-top:var(--ui-space-2);font-size:var(--ui-fs-body-sm);}
+.cl-check input{width:20px;height:20px;}
 .cl-foot{display:flex;align-items:center;justify-content:space-between;margin-top:var(--ui-space-3);}
 .cl-link{min-height:44px;padding:0 var(--ui-space-2);background:transparent;border:0;color:color-mix(in srgb, var(--orange) 35%, var(--t));font:inherit;font-size:var(--ui-fs-body-sm);font-weight:var(--ui-fw-bold);cursor:pointer;}
 .cl-link:hover{text-decoration:underline;text-underline-offset:3px;}

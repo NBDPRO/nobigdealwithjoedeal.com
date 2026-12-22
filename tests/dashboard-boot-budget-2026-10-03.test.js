@@ -321,6 +321,14 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
 // templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
+// dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
+// banner's grace (about 2.2 KB readable, less shipped). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3574 Call Center promise and label sheets
+// (J-043). today-home.js, today-plan.js and tenant-account-ui.js grow; main 2,679,851 B -> 2,681,789 B (+1,938),
+// 1,725 B over. call-settings.js rides the lazy bundles. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 // +9.5 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
 // Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
@@ -543,6 +551,14 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
 // (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +1.75 KB shipped, deliberate (2026-12-21, Joe: "Raise and merge all 3"): #3554, Grok's Dec 20 CRM QA P1 fixes, on the
+// customer page (the company-day dates and the typed-address merge). Measured with the pinned esbuild against main
+// 1,441,470 B: +1,613 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
+// +8.25 KB shipped, deliberate (Joe: "Raise for all" 2026-12-21 for 6 KB, then "Raise and merge all 3" 2026-12-21 for
+// 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
+// load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
 // +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
 // the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
 CUSTOMER_CEILING.localScripts += 1;

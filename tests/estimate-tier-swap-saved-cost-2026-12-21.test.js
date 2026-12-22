@@ -21,7 +21,10 @@ function ok(name, cond) { if (cond) { passed++; console.log('  ✓ ' + name); } 
 
 const SRC = K.read('docs/pro/js/estimate-v2-ui.js');
 const a = SRC.indexOf('  const _V2_TIER_SWAP');
-const SWAP = SRC.slice(a, SRC.indexOf('\n  }\n', a) + 4);
+// Through the end of _v2EnforceTierShingles, so a multi-line swap table and
+// _v2SwapTarget between them come along.
+const ENF = K.sliceFn(SRC, '_v2EnforceTierShingles', { unique: true });
+const SWAP = SRC.slice(a, SRC.indexOf(ENF, a) + ENF.length);
 const HINT = K.sliceFn(SRC, '_paintModeHint', { unique: true });
 
 const ITEMS = {
