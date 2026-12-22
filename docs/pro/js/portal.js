@@ -2872,7 +2872,7 @@
             thanksEl.style.background = 'rgba(251,191,36,0.08)';
             thanksEl.style.borderColor = 'rgba(251,191,36,0.45)';
             thanksEl.innerHTML =
-              '<div style="font-size:15px;font-weight:600;color:#fbbf24;margin-bottom:8px;">Thank you for the honest feedback.</div>' +
+              '<div style="font-size:15px;font-weight:600;color:var(--nbd-ink, inherit);margin-bottom:8px;">Thank you for the honest feedback.</div>' +
               '<div style="color:var(--muted);font-size:13px;line-height:1.5;">' +
               'We take this seriously. ' + esc(repFirst(true)) + ' will reach out within 24 hours to make this right.' +
               (reviewUrl ? ' You are also welcome to leave a public Google review.' : '') +
