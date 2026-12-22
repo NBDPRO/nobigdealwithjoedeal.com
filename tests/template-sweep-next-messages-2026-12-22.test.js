@@ -262,6 +262,28 @@ test('Cal.com booking draft', async () => {
   }
 });
 
+// ── 6. The pipeline report counts every lead ─────────────────────────
+test('pipeline report funnel', async () => {
+  const p = await page(OAKS, []);
+  const W = p.W;
+  const S = await import('file://' + path.join(ROOT, JS + 'crm-stages.js'));
+  Object.assign(W, { STAGE_META: Object.assign({}, S.STAGE_META, { custom_gate: { label: 'Gate Check' } }), normalizeStage: S.normalizeStage, stageLabel: (k) => (W.STAGE_META[k] || {}).label || k, stageRole: S.stageRole });
+  let html = '';
+  W.NBDDocViewer = { open: (o) => { html = o.html; } };
+  const stages = ['new', 'contacted', 'adjuster_meeting_scheduled', 'scope_received', 'estimate_sent_cash', 'permit_pulled', 'crew_scheduled', 'invoiced', 'contract_signed', 'install_complete', 'closed', 'lost', 'custom_gate', 'Install Complete'];
+  const at = new Date(Date.now() - 5 * 864e5);
+  W._leads = stages.map((s, i) => ({ id: 'P' + i, firstName: 'C' + i, stage: s, _stageKey: s === 'Install Complete' ? 'install_complete' : s, jobValue: 1000, createdAt: at, updatedAt: at }));
+  W._knocks = []; W._estimates = []; W.NBDRevenue = undefined;
+  W.collection = () => ({}); W.query = () => ({}); W.where = () => ({}); W.getDocs = async () => ({ empty: true, docs: [], forEach() {} }); W.addDoc = async () => ({ id: 'r' }); W.serverTimestamp = () => new Date();
+  vm.runInContext(read(JS + 'rep-report-generator.js'), W);
+  await W.NBDReports.generate('pipeline-health', {});
+  const bars = [...html.matchAll(/class="funnel-bar"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  const total = bars.reduce((n, b) => n + Number(b.split(': ').pop()), 0);
+  eq('the bars add up to every lead', total, stages.length);
+  eq('rows, in pipeline order', bars.join(' | '), 'New Leads: 1 | Contacted: 1 | Adjuster Mtg: 1 | Scope Received: 1 | Estimate Sent: 1 | Contract Signed: 1 | Permit: 1 | Crew Scheduled: 1 | Invoiced: 1 | Closed Won: 3 | Gate Check: 1 | Lost: 1');
+  ok('the headline count agrees', new RegExp('>' + stages.length + ' active leads<').test(html), (html.match(/>\d+ active leads</) || [])[0]);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
