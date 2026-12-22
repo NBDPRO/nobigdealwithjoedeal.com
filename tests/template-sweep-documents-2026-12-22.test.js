@@ -306,6 +306,15 @@ section('11. "Packages to show" and their order apply to the PDF too');
   ok('the quoted package always prints, even when it is not one of them', (await clickCopy(app, 'retail-quote')).payload.tierList.some((t) => t.name === label('beyond')));
 }
 
+section('12. The Internal View never downloads as a customer proposal');
+{
+  const app = await bootBuilder();
+  fillBuilder(app, (s) => { s.mode = 'line-item'; });
+  const r = await clickCopy(app, 'internal-view');
+  ok('no server PDF is asked for: the download is the INTERNAL copy on screen', r.payload === null && !r.viewer.url && /Eyes Only|Internal Use Only/.test(r.html), r.payload && r.payload.coverSub);
+  ok('the customer copy still gets its server PDF', !!(await clickCopy(app, 'retail-quote')).payload);
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
