@@ -128,6 +128,22 @@ async function withTemplate(fields, pages, extra) {
     }
   }
 
+  T.section('LETTERS THE PDF FONT DOES NOT HAVE');
+  {
+    const W = await withTemplate([box('n', 'text', { fill: 'homeowner_name' }), box('s', 'text', { fill: 'custom_paragraph', label: 'Scope of work', y: 400, h: 90 })]);
+    let r = await W.fill('L1', { homeownerName: 'Łukasz Kőszegi', custom: { s: '• Tear off – all slopes…\n• 5″ gutter, “K” style™' } });
+    let p = await runs(r.bytes);
+    ok('a name keeps every letter, plain where the font has no accented one', p.list.some((x) => x.text === 'Lukasz Koszegi'), JSON.stringify(p.list.map((x) => x.text)));
+    ok('bullets and dots in a scope of work are printed', p.list.some((x) => x.text === '• Tear off - all slopes…') && p.list.some((x) => x.text === '• 5" gutter, "K" style™'), JSON.stringify(p.list.map((x) => x.text)));
+    r = await W.fill('L1', { homeownerName: 'José Núñez'.normalize('NFD') });
+    p = await runs(r.bytes);
+    ok('an accent typed as its own character is kept', p.list.some((x) => x.text === 'José Núñez'), JSON.stringify(p.list.map((x) => x.text)));
+    r = await W.fill('L1', { homeownerName: 'Иван Петров' });
+    ok('a name the font cannot print at all is refused, never left blank on the copy', /^The homeowner name has letters this PDF can't print\./.test(r.error), r.error || 'a copy was made');
+    r = await W.fill('L1', { homeownerName: 'Robin Sample', custom: { s: 'Replace the roof \u{1F44D}' } });
+    ok('an emoji is still just left out', !r.error && (await runs(r.bytes)).list.some((x) => x.text.trim() === 'Replace the roof'), r.error);
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

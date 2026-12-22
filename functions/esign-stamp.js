@@ -261,12 +261,20 @@ async function readPdfGeometry(pdfBytes) {
 
 // The standard PDF fonts are WinAnsi: anything outside it (an emoji in a
 // user agent, a curly quote in a name) would throw inside drawText and lose
-// the whole certificate. Map the common typographic characters, drop the rest.
+// the whole certificate. Map the common typographic characters, print an
+// accented letter the font lacks without its accent, drop the rest.
+const PLAIN_LETTER = { 'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'ı': 'i' };
 function winAnsiSafe(s) {
-  return String(s == null ? '' : s)
-    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
-    .replace(/[–—]/g, '-').replace(/ /g, ' ')
-    .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');
+  return String(s == null ? '' : s).normalize('NFC')
+    .replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"')
+    .replace(/[–—‐‑−]/g, '-').replace(/ /g, ' ')
+    .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ•˜™š›œžŸ]/gu,
+      (c) => PLAIN_LETTER[c] || c.normalize('NFD').replace(/[^\x20-\x7E]/g, ''));
+}
+
+/** Whether winAnsiSafe would lose a letter or digit of `s` (a name in another alphabet). */
+function losesLetters(s) {
+  return Array.from(String(s == null ? '' : s).normalize('NFC')).some((c) => /[\p{L}\p{N}]/u.test(c) && !winAnsiSafe(c));
 }
 
 function wrapLine(font, text, size, width) {
@@ -341,4 +349,5 @@ module.exports = {
   readPdfGeometry,
   appendAuditCertificate,
   winAnsiSafe,
+  losesLetters,
 };

@@ -24,7 +24,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { stampPdf, uprightBox, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
+const { stampPdf, uprightBox, readPdfGeometry, validateFields, winAnsiSafe, losesLetters } = require('./esign-stamp');
 const ESL = require('./esign-logic');
 const { sha256 } = require('./esign-io');
 const PT = require('./pdf-template-logic');
@@ -73,6 +73,11 @@ function loadCardFeeTerms() {
   }
 }
 
+/** What to call a filled box in a message to the rep. */
+function fillName(f) {
+  return (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'text').toLowerCase();
+}
+
 async function drawParagraphs(bytes, fields, values) {
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
   const pdf = await PDFDocument.load(bytes);
@@ -84,8 +89,7 @@ async function drawParagraphs(bytes, fields, values) {
     if (!page || !text) continue;
     const box = uprightBox(page, f);
     const lay = PT.layoutParagraph(text, box.w - 2, box.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
-    const name = (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'paragraph').toLowerCase();
-    if (!lay) throw new HttpsError('invalid-argument', 'The ' + name + ' is too long for its box on the template.');
+    if (!lay) throw new HttpsError('invalid-argument', 'The ' + fillName(f) + ' is too long for its box on the template.');
     let y = box.h - lay.size;
     for (const line of lay.lines) {
       if (line) page.drawText(line, { ...box.at(1, y), size: lay.size, font, color: rgb(0.10, 0.10, 0.18), ...box.turn });
@@ -267,6 +271,10 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     const gaps = DE.serverContractGaps({ type: 'work_authorization', lead, profile, tenantKey, KyLaw: require('./ky-insurance-law'), html: '' });
     if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
   }
+
+  // A name with letters missing (or gone) is not that person's name.
+  const lost = plan.filled.find((f) => losesLetters(plan.values[f.id].text));
+  if (lost) throw new HttpsError('invalid-argument', 'The ' + fillName(lost) + ' has letters this PDF can\'t print. Type it in English letters.');
 
   const src = await download(t.sourcePath);
   const values = {};
