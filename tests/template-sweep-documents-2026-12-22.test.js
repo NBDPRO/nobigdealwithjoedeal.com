@@ -387,6 +387,21 @@ section('15. Names keep every letter on signed contracts and cancel notices');
   ok('a letter with no Latin form is seen, not lost', ST.winAnsiSafe('李 Wei') === '? Wei');
 }
 
+section('32. A real person or street called Sample gets a cancel notice; a placeholder still does not');
+{
+  const CN = require(path.join(FN, 'cancel-notice-pdf.js'));
+  const base = { homeownerName: 'Margaret Testworth', propertyAddress: CUSTOMER_ADDR, transactionDate: '2026-12-22' };
+  const server = (o) => CN.cancelNoticeBlockers(Object.assign({}, base, o)).join();
+  const screen = (o) => { const d = Object.assign({}, base, o); return nbd.dg.cancelNoticeBlockers({ homeownerName: d.homeownerName, address: d.propertyAddress, contractDate: d.transactionDate }, 'America/New_York').join(); };
+  for (const [what, o] of [['Robin Sample', { homeownerName: 'Robin Sample' }], ['1420 Sample Ridge Rd', { propertyAddress: '1420 Sample Ridge Rd, Cincinnati, OH 45230' }], ['88 SAMPLE ST', { propertyAddress: '88 SAMPLE ST, COVINGTON, KY 41011' }]]) {
+    ok(what + ' is real: made on both', server(o) === '' && screen(o) === '', [server(o), screen(o)]);
+  }
+  for (const [what, o, field] of [['SAMPLE CUSTOMER', { homeownerName: 'SAMPLE CUSTOMER' }, 'homeownerName'], ['Sample Homeowner', { homeownerName: 'Sample Homeowner' }, 'homeownerName'], ['Sample', { homeownerName: 'Sample' }, 'homeownerName'], ['Jane Doe (SAMPLE)', { homeownerName: 'Jane Doe (SAMPLE)' }, 'homeownerName'],
+    ['123 Sample St', { propertyAddress: '123 Sample St' }, 'propertyAddress'], ['Sample Address', { propertyAddress: 'Sample Address' }, 'propertyAddress'], ['[Property Address]', { propertyAddress: '[Property Address]' }, 'propertyAddress'], ['a blank', { homeownerName: ' ' }, 'homeownerName']]) {
+    ok(what + ' is still refused on both', server(o) === field && screen(o) === field, [server(o), screen(o)]);
+  }
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));

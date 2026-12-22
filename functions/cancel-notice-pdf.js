@@ -98,9 +98,12 @@ class Writer {
 // sample homeowner, property, contract date or last day to cancel. A blank date
 // is no longer read as "today"; the caller passes the signing time.
 const SAMPLE_RE = /\bsample\b/i;
+// A placeholder, not a person or street really called Sample ("Robin Sample",
+// "1420 Sample Ridge Rd", 2026-12-22). document-generator-library.js has the twin.
+const PLACEHOLDER_RE = /^sample$|\bsample\s+(?:customer|client|homeowner|owner|name|person|address|property|date|data|text|value)s?\b|^(?:123\d{0,2}\s+)?sample\s+(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane)\b|\(sample\)|\bsample(?::|\s+[-–—]\s)/i;
 function _blankOrSample(v) {
   const t = String(v == null ? '' : v).trim();
-  return t === '' || t === '-' || SAMPLE_RE.test(t) || /^\[.*\]$/.test(t);
+  return t === '' || t === '-' || PLACEHOLDER_RE.test(t) || /^\[.*\]$/.test(t);
 }
 /** -> [] when the notice can be made, else the missing fields by name. */
 function cancelNoticeBlockers(opts) {
