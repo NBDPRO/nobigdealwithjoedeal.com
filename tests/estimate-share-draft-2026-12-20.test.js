@@ -5,7 +5,7 @@
  * with no question: it stamps sharedWithHomeowner, and the homeowner portal
  * then lists the estimate as "Sent to you" while the CRM reads Draft. Now an
  * estimate that has not been shared or sent asks first, and one with no price
- * is refused. The estimate view also gives up after 15 s with Try again and
+ * is refused. The estimate view also gives up after 10 s with Try again and
  * shows the day it was issued.
  *
  * Run: node tests/estimate-share-draft-2026-12-20.test.js
@@ -78,7 +78,7 @@ console.log('2. The share link asks before putting a Draft in front of the homeo
 console.log('3. Estimate view: a hung load gives up, the issue date shows');
 {
   const EV = read('docs/pro/js/estimate-view.js');
-  ok('15 s timeout through AbortController', /var LOAD_TIMEOUT_MS = 15000;/.test(EV) && /signal: ctl \? ctl\.signal : undefined/.test(EV));
+  // The load timeout (now 10 s) runs in tests/estimate-view-details-2026-12-21.test.js.
   ok('the abort lands on the retry state (the fetch .catch)', /\.catch\(function \(\) \{ showError\(errorStateFor\(0\)\); \}\);/.test(EV) && /case 0:\s*return \{ title: 'Couldn’t load your estimate', retry: true/.test(EV));
   ok('the doc meta line adds "Issued <date>"', /'Issued ' \+ _d\.toLocaleDateString/.test(EV));
   // estimate-view.html's ?v= bump is covered by asset-version-consistency-2026-11-14.
