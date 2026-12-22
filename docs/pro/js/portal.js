@@ -516,15 +516,17 @@
   // ─── Banner UI ──────────────────────────────────────────────────
   // One banner at a time, slides in from the top of the page. Auto-
   // dismisses after 8s; clicking it dismisses immediately.
-  function _showUpdateBanner(events) {
+  // linkDead: the link has stopped working. Not good news: red, read out at
+  // once, and it stays until tapped away.
+  function _showUpdateBanner(events, linkDead) {
     if (!Array.isArray(events) || !events.length) return;
     const existing = document.getElementById('liveBanner');
     if (existing) existing.remove();
     const banner = document.createElement('div');
     banner.id = 'liveBanner';
-    banner.setAttribute('role', 'status');
-    banner.setAttribute('aria-live', 'polite');
-    banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translate(-50%, -120%);background:var(--green, #2ecc8a);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
+    banner.setAttribute('role', linkDead ? 'alert' : 'status');
+    if (!linkDead) banner.setAttribute('aria-live', 'polite');
+    banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translate(-50%, -120%);background:' + (linkDead ? 'var(--nbd-danger, #dc2626)' : 'var(--green, #2ecc8a)') + ';color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
     // Stack the messages — typically 1-2; cap at 3 lines so it can't
     // grow off-screen if a slow homeowner returns to a much-updated page.
     events.slice(0, 3).forEach((e) => {
@@ -536,7 +538,7 @@
     document.body.appendChild(banner);
     // Trigger the slide-in via rAF so the initial off-screen style applies first.
     requestAnimationFrame(() => { banner.style.transform = 'translate(-50%, 0)'; });
-    setTimeout(() => {
+    if (!linkDead) setTimeout(() => {
       if (banner.parentNode) {
         banner.style.transform = 'translate(-50%, -120%)';
         setTimeout(() => banner.remove(), 400);
@@ -633,7 +635,9 @@
         _pollStopped = true;
         clearTimeout(_pollTimer);
         _pollTimer = null;
-        _showUpdateBanner([{ msg: 'This link is no longer valid. Contact your rep for a fresh link.' }]);
+        const pill = document.getElementById('livePill');
+        if (pill) pill.remove();
+        _showUpdateBanner([{ msg: 'This link is no longer valid. Contact your rep for a fresh link.' }], true);
         return;
       }
       if (!res.ok) return; // transient failure — try again on next tick
