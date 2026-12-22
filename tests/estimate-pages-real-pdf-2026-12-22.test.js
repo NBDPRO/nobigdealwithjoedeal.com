@@ -209,8 +209,10 @@ window.ready = true;
   ok('the page number sits on the same line as the rest of the footer', out.full.pages.concat(out.other.pages).filter((p) => kind(p) !== 'pdf').every((p) => p.foot.length === 2 && Math.abs(p.foot[0] - p.foot[1]) < 0.6), JSON.stringify(out.full.pages.map((p) => p.foot)));
   ok('all seven photos are there', out.full.pages.filter((p) => kind(p) === 'photos').reduce((n, p) => n + p.images, 0) >= 7);
 
-  ok('and only once: the estimate leaves them to the photo page', out.full.pages.filter((p) => kind(p) === 'estimate').reduce((n, p) => n + p.images, 0) === 0);
-  ok('with no photo page, the photos picked print in the estimate itself', out.picked.pages.slice(1).reduce((n, p) => n + p.images, 0) >= 5 && /PhotoDocumentation/i.test(out.picked.pages.map(flat).join('')));
+  // Against the plain print, because the credential badges by the signature are pictures too.
+  const pictures = (list) => list.reduce((n, p) => n + p.images, 0), badges = pictures(out.plain.pages.slice(1));
+  ok('and only once: the estimate leaves them to the photo page', pictures(out.full.pages.filter((p) => kind(p) === 'estimate')) === badges);
+  ok('with no photo page, the photos picked print in the estimate itself', pictures(out.picked.pages.slice(1)) === badges + 5 && /PhotoDocumentation/i.test(out.picked.pages.map(flat).join('')));
 
   section('Another company, cover off, a long page');
   ok('photos, estimate, PDF, about us, in that order', runs(out.other) === 'photos, estimate, pdf, about', runs(out.other));
