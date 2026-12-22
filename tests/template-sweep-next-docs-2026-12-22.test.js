@@ -211,6 +211,13 @@ async function drawing(counts) {
   return { scope: text(p.opened[0].html), takeoff: text(p.opened[1].html) };
 }
 
+section('6. Drawing scope of work: no brand or layer count nobody picked');
+{
+  const { scope } = await drawing({ pipe: 3 });
+  ok('the shingle line names no maker', /Install architectural shingles 28\.9 sq/.test(scope) && !/GAF|Timberline/.test(scope), scope.slice(0, 900));
+  ok('the tear-off line claims no layer count', /Remove existing roof covering 28\.9 sq/.test(scope) && !/layer/i.test(scope));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
