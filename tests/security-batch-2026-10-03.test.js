@@ -125,8 +125,8 @@ function parseCsp(v) {
     ok("frame-ancestors 'none' and base-uri 'none'",
       (csp['frame-ancestors'] || []).join(' ') === "'none'" && (csp['base-uri'] || []).join(' ') === "'none'");
     const scripts = (csp['script-src'] || []).concat(csp['script-src-elem'] || []);
-    ok("script-src is NOT 'self' / a host wildcard — only deal-room.js by exact path",
-      scripts.length > 0 && scripts.every((s) => /^https:\/\/[a-z.-]+\/pro\/deal-room\.js$/.test(s)), scripts.join(' '));
+    ok("script-src is NOT 'self' / a host wildcard — only deal-room.js and quote-question.js by exact path",
+      scripts.length > 0 && scripts.every((s) => /^https:\/\/[a-z.-]+\/pro\/(deal-room|js\/quote-question)\.js$/.test(s)), scripts.join(' '));
     ok("inline script stays barred (no 'unsafe-inline' in script-src)", !scripts.includes("'unsafe-inline'"));
     ok("connect-src 'self' only (the same-origin ACCEPT POST still works)", (csp['connect-src'] || []).join(' ') === "'self'");
     // 2026-10-06 (R3-4 deal-room note): sandboxed now, but ALWAYS with

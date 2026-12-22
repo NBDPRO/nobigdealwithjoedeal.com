@@ -2398,6 +2398,14 @@ exports.sendPortalMessage = onRequest(
     if (req.method !== 'POST') { res.status(405).end(); return; }
     if (!(await httpRateLimit(req, res, 'portal-msg:ip', 60, 60_000))) return;
 
+    // "Ask a question" / "Request a change" on a quote page (2026-12-22): the
+    // same thread, with its own link checks. quote-question.js has the rules.
+    if (req.body && req.body.kind != null) {
+      const out = await require('./quote-question').submitQuoteQuestion(getFirestore(), req.body, { isSharedEstimate, logger });
+      res.status(out.status).json(out.body);
+      return;
+    }
+
     const { token, text } = req.body || {};
     if (typeof token !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(token)) {
       res.status(400).json({ error: 'Invalid token' });

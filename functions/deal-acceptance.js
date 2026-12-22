@@ -64,6 +64,7 @@ const CORS_ORIGINS = [
 const DEAL_URL_BASE = 'https://nobigdealwithjoedeal.com/deal/';
 const SUBMIT_PATH = '/api/deal-accept'; // same-origin hosting rewrite → submitDealAcceptance
 const READ_PATH = '/api/deal-read';     // same-origin hosting rewrite → dealRoomReadPing (2026-10-02)
+const QUESTION_PATH = '/api/quote-question'; // same-origin hosting rewrite → sendPortalMessage ("Ask a question", quote-question.js, 2026-12-22)
 const PREQUAL_PATH = '/api/deal-prequal'; // same-origin hosting rewrite → dealPrequalStarted ("Check my rate", 2026-10-15)
 
 // Five tiers since 2026-10-02 (Jo): Economy and Beyond join Good/Better/Best.
@@ -84,13 +85,17 @@ const DONE_STATUSES = ['accepted', 'signed', 'scheduled'];
 // form posts anywhere — so a crafted deal room could load the CRM's own JS on
 // our origin or post a fake login form off-site. This policy is enforced on
 // top of it (security batch 2026-10-03): the ONE script the page needs
-// (deal-room.js, by exact path), XHR/beacon only to our own /api endpoints,
+// (deal-room.js, by exact path; since 2026-12-22 also quote-question.js, which
+// getDealRoom adds, by the same rule), XHR/beacon only to our own /api endpoints,
 // no forms, no framing, no <base>. Not `sandbox`: an opaque origin would turn
 // the same-origin ACCEPT POST into a CORS request and break acceptance.
 const DEAL_ROOM_SCRIPT_URLS = [
   'https://nobigdealwithjoedeal.com/pro/deal-room.js',
   'https://www.nobigdealwithjoedeal.com/pro/deal-room.js',
   'https://nobigdeal-pro.web.app/pro/deal-room.js',
+  'https://nobigdealwithjoedeal.com/pro/js/quote-question.js',
+  'https://www.nobigdealwithjoedeal.com/pro/js/quote-question.js',
+  'https://nobigdeal-pro.web.app/pro/js/quote-question.js',
 ].join(' ');
 // NBD deals only (2026-10-05): the "A video from Thursday" card script, by
 // the same exact-path rule, plus same-origin media for its video + WebVTT
@@ -635,6 +640,8 @@ exports.getDealRoom = onRequest(
       + `<meta name="nbd-deal-submit" content="${escAttr(SUBMIT_PATH)}">`
       + `<meta name="nbd-deal-read" content="${escAttr(READ_PATH)}">`
       + `<meta name="nbd-deal-prequal" content="${escAttr(PREQUAL_PATH)}">`
+      // "Ask a question" / "Request a change": only where there is a customer to file it on.
+      + (tok.leadId ? `<meta name="nbd-quote-question" content="${escAttr(QUESTION_PATH)}"><script src="/pro/js/quote-question.js?v=1" defer></script>` : '')
       + `<script>window.__NBD_DEAL_TOKEN=${JSON.stringify(token)};window.__NBD_DEAL_SUBMIT_URL=${JSON.stringify(SUBMIT_PATH)};</script>`
       // NBD deals only: the Thursday card marker + script (empty otherwise).
       + (withThursday ? ThursdayGate.DEAL_ROOM_INJECT : '');

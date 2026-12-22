@@ -352,13 +352,16 @@
     .ev-grand { flex-wrap: wrap; gap: var(--nbd-space-2); }
     .ev-grand-val, .ev-tier-total { font-size: var(--nbd-text-3xl); }
   }
-  @media print { body { background: #fff; } .ev-cta-row { display: none; } }
+  /* "Ask a question" (js/quote-question.js): its button rows are .ev-cta-row. */
+  .ev-ask .ev-cta-row { margin-bottom: 0; }
+  @media print { body { background: #fff; } .ev-cta-row, .ev-ask { display: none; } }
 </style>
 </head>
 <body class="nbd-brand">
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
-<script src="js/estimate-view.js?v=13" defer></script>
+<script src="js/quote-question.js?v=1" defer></script>
+<script src="js/estimate-view.js?v=14" defer></script>
 </body>
 </html>
