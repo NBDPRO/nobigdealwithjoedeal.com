@@ -354,6 +354,16 @@ section('20. Dates on the server papers are written out, on the right day');
   ok('supplement letter: Date of Loss May 1, 2026', /Date of Loss May 1, 2026/.test(text(S.formatSupplementLetter(s, { claim: { dateOfLoss: '2026-05-01' } }).html)));
 }
 
+section('14. Itemized scope: no "Joe\'s preferred" on a carrier\'s paper');
+{
+  const app = await bootBuilder();
+  const nail = app.W.NBD_XACT_CATALOG.find('RFG NAIL-LUMA');
+  ok('the fastener keeps its reason, without Joe\'s name', /^LumaNails engineered ring-shank fasteners/.test(nail.reason));
+  fillBuilder(app, (s) => { s.mode = 'line-item'; s.jobMode = 'insurance'; s.scope = [{ code: 'RFG 240-GAF-HDZ' }, { code: 'RFG NAIL-LUMA' }]; s.claim = Object.assign({}, NO_CLAIM, { carrier: 'Test Mutual', number: 'CLM-1', deductible: 1000 }); });
+  const t = text((await clickCopy(app, 'insurance-scope')).html);
+  ok('the printed scope names the fastener and not Joe\'s preference', /LumaNails/.test(t) && !/Joe's preferred|Best-tier/.test(t));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
