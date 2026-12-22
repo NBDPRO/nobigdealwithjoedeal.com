@@ -1,0 +1,9 @@
+/*
+ * receipt.css: per-template rules for the payment receipt.
+ * Loaded by render-pdf.js loadTemplateCss('receipt'), after design-system.css.
+ *
+ * The PAID stamp is placed against the right edge of the total block by its
+ * inline style (receipt.hbs), which is where the amount is printed, so it
+ * covered the figure. The left side of the block is empty.
+ */
+.total-block > div[style*="rotate("] { right: auto !important; left: var(--s-6); }
