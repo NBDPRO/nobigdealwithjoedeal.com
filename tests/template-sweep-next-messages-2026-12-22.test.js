@@ -248,6 +248,20 @@ test('interior estimate link', async () => {
   }
 });
 
+// ── 5. "Booked" email names the visit that was booked ────────────────
+test('Cal.com booking draft', async () => {
+  const P = require(path.join(ROOT, 'functions/portal-moments.js'))._internal;
+  const now = Date.UTC(2026, 11, 22, 17);
+  const subj = (title) => {
+    const m = P.momentFromAppointment({ source: 'calcom', status: 'booked', leadId: 'L1', bookingId: 'b1', title, startTime: { toMillis: () => now + 1e6 } }, now);
+    return P.buildMomentEmail(m.moment, { first: 'Margaret', url: 'https://x.example', inspection: m.inspection }).subject;
+  };
+  eq('an inspection is unchanged', subj('Free Roof Inspection between Joe Deal and Margaret'), 'Your inspection is booked: here is your project page');
+  for (const t of ['15-Minute Question Call between Joe Deal and Margaret', 'Estimate Walkthrough between Joe Deal and Margaret', 'Interior Repair Estimate between Joe Deal and Margaret', undefined]) {
+    eq(String(t).split(' between')[0], subj(t), 'Your appointment is booked: here is your project page');
+  }
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
