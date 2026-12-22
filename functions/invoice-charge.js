@@ -111,6 +111,8 @@ function portalBalanceCard(inv, payUrl, hold) {
   } else {
     fits = due.kind === 'balance' && paidC === 0;
   }
+  // A link the server switched off (pay-link-close.js) is never offered again.
+  if (i.payLinkClosedId && i.payLinkClosedId === i.stripeInvoiceId) fits = false;
   const live = fits && due.chargeCents > 0 && hasUrl;
   return {
     amountCents: due.kind === 'none' ? Math.max(0, _c(i.balanceDue)) : due.chargeCents,
