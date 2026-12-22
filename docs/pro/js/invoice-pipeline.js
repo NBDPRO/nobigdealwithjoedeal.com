@@ -3482,6 +3482,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // UI HELPERS
   // ═══════════════════════════════════════════════════════════════════════
 
+  // The email and the printed page are not themed screens: they carry the
+  // literal color. Gmail, Outlook and Yahoo drop a rule that uses var(), and
+  // the Pay Online button was white on white (2026-12-22).
+  const _MAIL_ORANGE = '#BD5728';
   /**
    * Build invoice HTML for email
    */
@@ -3571,17 +3575,16 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             body { margin: 0; font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif; color: #333; }
             .container { max-width: 600px; margin: 0 auto; padding: 20px; }
             .header { border-bottom: 3px solid #BD5728; padding-bottom: 15px; margin-bottom: 20px; }
-            .brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: #BD5728; }
+            .brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: ${_MAIL_ORANGE}; }
             table { width: 100%; border-collapse: collapse; margin: 20px 0; }
             .total { text-align: right; font-weight: 700; }
-            /* Literal colors: Gmail, Outlook and Yahoo drop a rule that uses var(). */
-            .cta { background: #BD5728; color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
+            .cta { background: ${_MAIL_ORANGE}; color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
             .paynote { margin: 10px 0 0; font-size: 13px; color: #555; }
             .sum td, .duenow td { text-align: right; padding: 10px; }
             .sum.b td { font-weight: 700; }
             .sum.rule { border-top: 2px solid #BD5728; }
             .sum.big td { font-size: 16px; }
-            .duenow td { font-weight: 700; font-size: 16px; color: #BD5728; }
+            .duenow td { font-weight: 700; font-size: 16px; color: ${_MAIL_ORANGE}; }
             th, td { font-size: 14px; vertical-align: top; }
             th { font-size: 12px; }
             td:first-child { word-break: break-word; }
@@ -3628,8 +3631,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
                      only what's displayed here. -->
                 ${_pay.map((r) => (r.strong && !_showDueNow) ? `
                 <tr>
-                  <td colspan="3" style="text-align: right; padding: 10px; font-weight: 700; color:#BD5728;">${_esc(r.label)}:</td>
-                  <td style="text-align: right; padding: 10px; font-weight: 700; color:#BD5728;">${formatCurrency(r.amount)}</td>
+                  <td colspan="3" style="text-align: right; padding: 10px; font-weight: 700; color:${_MAIL_ORANGE};">${_esc(r.label)}:</td>
+                  <td style="text-align: right; padding: 10px; font-weight: 700; color:${_MAIL_ORANGE};">${formatCurrency(r.amount)}</td>
                 </tr>` : `
                 <tr>
                   <td colspan="3" style="text-align: right; padding: 10px;">${_esc(r.label)}:</td>
@@ -3644,7 +3647,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             </table>
             ${invoice.terms && !_closed ? `<p><strong>Payment Terms:</strong> ${_esc(invoice.terms)}</p>` : ''}
             ${!_safeUrl(_payUrl) ? '' : (_paper ? `<p class="paynote">Pay Online: ${_esc(_safeUrl(_payUrl))}</p>`
-              : `<a href="${_esc(_safeUrl(_payUrl))}" class="cta" style="background:#BD5728;color:#fff;">Pay Online</a>`)
+              : `<a href="${_esc(_safeUrl(_payUrl))}" class="cta" style="background:${_MAIL_ORANGE};color:#fff;">Pay Online</a>`)
               + ((opts && opts.payByBank === true) ? `<p class="paynote">${_esc(PAY_BY_BANK_LINE)}</p>` : '')}
             ${_zelle ? `<p class="paynote">Zelle: ${_esc(_zelle)}</p>` : ''}
             ${(_co && !_closed) ? `<p class="smallprint">Thank you for choosing ${_esc(_co)}!</p>` : ''}
