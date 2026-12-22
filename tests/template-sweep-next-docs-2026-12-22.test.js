@@ -163,6 +163,39 @@ section('9. Final bill: the deposit line carries the invoice number, never a dat
   }
 }
 
+section('4. Blank forms: a line to write the amount on, never $0');
+{
+  const p = page('nbd', DOC_FILES.concat(['attic-ack-text.js', 'attic-ack.js']));
+  const DG = p.win.NBDDocGen;
+  const blank = async (type) => { p.opened.length = 0; p.asked.length = 0; await DG.generateBlank(type); return { html: (p.opened[0] || {}).html || '', url: (p.opened[0] || {}).url, asked: p.asked.length }; };
+  const zeros = [];
+  for (const type of Object.keys(DG.DOCUMENT_TYPES)) { const r = await blank(type); if (/\$0(?:\.00)?(?![\d.,]*\d)/.test(text(r.html))) zeros.push(type); }
+  ok('no blank form prints $0', zeros.length === 0, zeros);
+  for (const [type, want] of [['invoice', /Balance Due \$_{10}/], ['receipt', /Amount Received \$_{10}/], ['change_order', /Original Total \$_{10} Change Amount \$_{10} New Total \$_{10}/], ['payment_agreement', /Total Contract Amount: \$_{10}/], ['contract', /Contract Price: \$_{10}/]]) {
+    const r = await blank(type);
+    ok(type + ': the amount is a line, on the copy that prints and downloads', want.test(text(r.html)) && r.asked === 0 && !r.url, text(r.html).slice(0, 400));
+  }
+  p.opened.length = 0; p.asked.length = 0;
+  await DG.generate('receipt', { homeownerName: 'Margaret Testworth', address: ADDR, amountPaid: 0, contractTotal: 500 });
+  ok('a filled form is untouched: a real $0.00 still prints, and the PDF still comes from the server', /Amount Received \$0\.00/.test(text(p.opened[0].html)) && p.asked.length === 1);
+}
+
+// The drawing tool's two papers, run from the shipped functions.
+async function drawing(counts) {
+  const p = page('oaks', ['tenant-rules.js', 'company-profile.js']);
+  const set = { drawSearch: ADDR, 'cr-base': '2310 sf', 'cr-pitched': '2583 sf', 'cr-sq': '28.9 sq' };
+  Object.keys(set).forEach((k) => p.set(k, set[k]));
+  const src = js('maps-routing.js');
+  const specs = src.slice(src.indexOf('const MATERIAL_SPECS'), src.indexOf('};', src.indexOf('const MATERIAL_SPECS')) + 2);
+  vm.runInContext('var _esc = String, slopeLfOn = false, drawnLines = [[0, 42], [4, 61], [5, 88]].map(function (l) { return { type: l[0], dist: l[1] }; });'
+    + 'var ACCESSORIES = ' + JSON.stringify(['pipe', 'skylight', 'chimney'].map((id) => ({ id }))) + ', placedAccessories = ' + JSON.stringify([].concat(...Object.keys(counts).map((type) => Array(counts[type]).fill({ type })))) + ';'
+    + 'function calcSmartWaste() { return { multiplier: 1.1, label: "10%", complexity: "Simple" }; } function _totals() { return { combined: { downspouts: 0 } }; }' + specs
+    + ['_mrDocBrand', '_mrBrandHtml', '_mrFootFull', '_mrFootShort', 'getAccessoryCounts', 'generateScopeFromDrawing', 'generateMaterialTakeoff', 'showMaterialTakeoff'].map((n) => sliceFn(src, n)).join('\n'), p.sb);
+  await vm.runInContext('generateScopeFromDrawing()', p.sb);
+  await vm.runInContext('showMaterialTakeoff()', p.sb);
+  return { scope: text(p.opened[0].html), takeoff: text(p.opened[1].html) };
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
