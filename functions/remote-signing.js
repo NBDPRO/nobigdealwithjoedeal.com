@@ -758,17 +758,22 @@ exports.createSignRequest = onCall(
       const fromEmail = secretOr(EMAIL_FROM, 'noreply@nobigdealwithjoedeal.com');
       const link = SIGN_URL_BASE + token;
       const docName = escHtml(docMeta.typeName || docMeta.type || 'document');
-      const repName = escHtml(tenantName || lead.repName || 'No Big Deal Home Solutions');
+      // NBD's name is for NBD only (ESL.senderName, keyed on the tenant); a
+      // company that set none gets the e-sign envelope's nameless wording. The
+      // From name and Reply-To are the company's own, as in sendEmail.
+      const repName = escHtml(tenantName || lead.repName || ESL.senderName('', tenantKey));
+      const sender = ESL.senderFor(tenantKey, tenantProfile, fromEmail);
       // Email category: TRANSACTIONAL — a document signing link. Not gated by the unsubscribe register (email-suppression.js SEND_PATHS).
       const response = await MessagingControls.guardResend(getFirestore(), resend).emails.send({
-        from: fromEmail,
+        from: sender.from,
+        ...(sender.replyTo ? { reply_to: sender.replyTo } : {}),
         to: signerEmail,
         // Subject is plain text: the tenant-written type name is cleaned, NOT
         // HTML-escaped (docName above is the escaped body copy).
         subject: `Please sign your ${ESL.cleanLabel(docMeta.typeName || docMeta.type || 'document', 60) || 'document'}`,
         html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#12223d;">
           <p>Hi ${escHtml(signerName || lead.firstName || 'there')},</p>
-          <p>${repName} has a <strong>${docName}</strong> ready for your signature. It only takes a minute — just tap the button, sign on your phone, and you're done.</p>
+          <p>${repName ? `${repName} has a <strong>${docName}</strong> ready` : `Your <strong>${docName}</strong> is ready`} for your signature. It only takes a minute — just tap the button, sign on your phone, and you're done.</p>
           <p style="text-align:center;margin:28px 0;">
             <a href="${escHtml(link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
           </p>
@@ -841,9 +846,11 @@ exports.getSignDocument = onRequest(
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
+    let tenantKey = tok.ownerUid || null;
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
+      if (lead) tenantKey = lead.companyId || lead.userId || tenantKey;
       if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
         res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' }); return;
@@ -907,6 +914,8 @@ exports.getSignDocument = onRequest(
       signerName: tok.signerName || '',
       // '' for NBD (page keeps its NBD chrome); tenant name for white-label.
       companyName: tok.companyName || '',
+      // The name to show: NBD's for NBD, '' for a company that set none (as getEsignEnvelope answers).
+      senderName: ESL.senderName(tok.companyName, tenantKey),
     });
   }
 );
