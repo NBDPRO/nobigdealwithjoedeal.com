@@ -109,6 +109,8 @@ async function openPage(name, W, search, more) {
   const html = fs.readFileSync(path.join(ROOT, 'docs/pro', name + '.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
   document.body.querySelectorAll('[hidden]').forEach((n) => { n.hidden = true; });
+  El.prototype.getContext = () => ({});
+  El.prototype.setPointerCapture = () => {};
   const P = { dom, calls: [], fail: {}, win: { listeners: {} }, $: (id) => document.getElementById(id) };
   const win = Object.assign({
     document, location: { search: search || '', pathname: '/pro/' + name, href: '' }, crypto: { getRandomValues: (b) => crypto.randomFillSync(b) },
@@ -140,6 +142,31 @@ async function openPage(name, W, search, more) {
   P.pick = async (id) => { P.$('ptLead').value = id; fire(dom, P.$('ptLead'), 'change'); await tick(); };
   P.type = (id, v) => { P.$(id).value = v; };
   P.status = () => P.$('ptStatus').textContent;
+  return P;
+}
+
+/** The placement page for the test template; pages render after `delay` ms each. */
+async function openPlacement(W, o) {
+  const opt = o || {};
+  const n = W.db._get('pdfTemplates/tpl_test1').pageCount;
+  const page = (i) => ({
+    view: [0, 0, 612, 792],
+    getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale, convertToViewportPoint: (x, y) => [x * scale, (792 - y) * scale], convertToPdfPoint: (x, y) => [x / scale, 792 - y / scale] }),
+    render: () => ({ promise: tick(opt.delay || 0) }),
+    getTextContent: async () => ({ items: ((opt.text || [])[i - 1] || []).map((str) => ({ str })) }),
+  });
+  const P = await openPage('esign-setup', W, '?template=tpl_test1', {
+    NBDEsignAutodetect: require(path.join(ROOT, 'docs/pro/js/esign-autodetect.js')),
+    pdfjsLib: { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: n, getPage: async (i) => page(i) }) }) },
+  });
+  P.status = () => P.$('suStatus').textContent;
+  P.pages = () => P.$('suDoc').querySelectorAll('.es-page');
+  P.drag = async (target, from, to) => {
+    fire(P.dom, target, 'pointerdown', { clientX: from[0], clientY: from[1] });
+    fire(P.dom, target, 'pointermove', { clientX: to[0], clientY: to[1] });
+    fire(P.dom, target, 'pointerup', { clientX: to[0], clientY: to[1] });
+    await tick();
+  };
   return P;
 }
 
@@ -312,6 +339,19 @@ async function openPage(name, W, search, more) {
     P.$('ptFile').files = [{ name: 'One page.pdf', type: 'application/pdf', size: 10, bytes: await blankPdf([[612, 792]]) }];
     fire(P.dom, P.$('ptFile'), 'change'); await tick(50);
     ok('one page is "1 page"', P.status() === 'Template added (1 page). Next, place its fields.', P.status());
+  }
+
+  T.section('PLACING BOXES: A CONTRACT WITH ITS OWN CANCELLATION FORMS');
+  {
+    const form = ['Notice of', 'Cancellation', 'I hereby cancel this transaction.'];
+    let P = await openPlacement(await withTemplate([], [[612, 792], [612, 792]], { fields: [] }), { text: [form, form] });
+    ok('a new template with both forms in its text starts ticked, so no second dated set is added at signing', P.$('suCancelForms').checked === true);
+    await P.click(P.$('suSave')); await tick(20);
+    ok('…and Save template keeps it', P.calls.some((c) => c[0] === 'savePdfTemplate' && c[1].cancelFormsIncluded === true), JSON.stringify(P.calls));
+    P = await openPlacement(await withTemplate([], [[612, 792], [612, 792]], { fields: [] }), { text: [['Roofing Agreement'], form] });
+    ok('a PDF without the two forms starts unticked', P.$('suCancelForms').checked === false);
+    P = await openPlacement(await withTemplate([], [[612, 792], [612, 792]]), { text: [form, form] });
+    ok('a template already placed and saved keeps what the rep chose', P.$('suCancelForms').checked === false);
   }
 
   //#SECTIONS

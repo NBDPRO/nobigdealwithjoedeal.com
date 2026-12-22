@@ -576,6 +576,9 @@ async function openTemplate() {
     if (fillTools) fillTools.hidden = false;
     if (el.generatedHint) el.generatedHint.hidden = true;
     await openBytes(bytes, d.title ? d.title + ' (template)' : 'Template');
+    // As for an uploaded contract below: a new template that carries its own
+    // two cancellation forms must not get a second set when a copy is signed.
+    if (el.cancelForms && !fields.length && !el.cancelForms.checked) el.cancelForms.checked = await pdfHasCancelForms();
     idle();
     status('Place the customer’s signature and date boxes, the boxes filled in from the customer record, and any box you type or tick for each copy. Then Save template.');
   } catch (e) {
