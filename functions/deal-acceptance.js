@@ -892,6 +892,7 @@ exports.submitDealAcceptance = onRequest(
         createdAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { logger.warn('[submitDealAcceptance] notify failed', { msg: e.message }); }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: 'deal_accepted', leadId: info.leadId, ownerUid: info.ownerUid, name: info.customerName }); } catch (_) { /* the bell above stands */ }
 
     // The accepted package → the estimate + job value when the rep had not
     // chosen a tier, else recorded beside it (deal-accepted-tier.js). Best-effort.
