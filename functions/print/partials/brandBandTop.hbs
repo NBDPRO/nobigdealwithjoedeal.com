@@ -4,7 +4,7 @@
        brand mark without us redeploying a CSS asset. Puppeteer
        waits for the image to load (networkidle0) before capturing. --}}
   <div class="brand-row">
-    <img class="brand-mark" src="{{company.logoUrl}}" alt="{{company.footerName}}">
+    {{#if company.logoUrl}}<img class="brand-mark" src="{{company.logoUrl}}" alt="{{company.footerName}}">{{/if}}
     <div class="brand-lockup">
       <div class="brand-name">{{{company.nameHtml}}}</div>
       <div class="brand-tag">{{company.brandTag}}</div>

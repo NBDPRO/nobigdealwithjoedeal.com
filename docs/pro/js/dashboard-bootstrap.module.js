@@ -1989,7 +1989,7 @@
     // Same for the per-device estimate settings the sign-out purge removed
     // (ST-F01). Fire-and-forget.
     if (typeof _hydrateEstimateSettingsFromFirestore === 'function') {
-      _hydrateEstimateSettingsFromFirestore();
+      _runEstimateSettingsRestore();
     }
     // Load custom claims for role-based access (Enterprise)
     // Claims include: companyId, role, plan, subscriptionStatus
@@ -5311,6 +5311,43 @@
   // painted before hydration is a full-replace of company money with factory
   // values. Reset on every (re)paint so it always describes what is on screen.
   let _countyInputsResolved = false;
+  // Save All / Reset gate (J-006 SWP-006). The panel's HTML ships factory
+  // numbers (880 Beyond, 10% profit) that sit on screen until the lazy
+  // 'estimates' bundle paints this device's saved settings, and on a fresh
+  // device until the per-user restore below lands. A Save in that window
+  // wrote the factory numbers over the account's saved ones (the restore
+  // then bailed, seeing a local copy). Save stays off until both are done.
+  //   _estDevicePainted:   the device half shows this device's settings
+  //   _estDeviceHydration: 'pending' | 'done' | 'failed' (userSettings read)
+  let _estDevicePainted = false;
+  let _estDeviceHydration = 'pending';
+  function _estSaveReady() { return _estDevicePainted === true && _estDeviceHydration === 'done'; }
+  function _syncEstSaveGate() {
+    const ready = _estSaveReady();
+    ['v2saveAll', 'v2resetAll'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = !ready; });
+    const m = document.getElementById('v2load-msg');
+    if (!m) return;
+    m.hidden = ready;
+    m.textContent = _estDeviceHydration === 'failed'
+      ? 'Your saved estimate settings did not load, so Save is off (the numbers shown are defaults). Check your connection, then open this tab again.'
+      : 'Loading your saved rates… Save turns on when they are in.';
+  }
+  // Runs the per-user restore and records how it ended. The function itself
+  // only logs a failure; it returns 'failed' from its catch, and 'unpainted'
+  // when it restored values while the rep was typing in the panel (the
+  // screen still shows the old numbers, so Save waits for a repaint).
+  function _runEstimateSettingsRestore() {
+    _estDeviceHydration = 'pending';
+    _syncEstSaveGate();
+    return Promise.resolve()
+      .then(() => { return _hydrateEstimateSettingsFromFirestore(); })
+      .then((r) => r, () => 'failed')
+      .then((r) => {
+        _estDeviceHydration = r === 'failed' ? 'failed' : 'done';
+        if (r === 'unpainted') _estDevicePainted = false;
+        _syncEstSaveGate();
+      });
+  }
   // …and FOR WHICH TENANT (2026-09-25, second review of PR #1774). The flag
   // says the inputs came from a loaded profile, not whose: when the same
   // account's company changed under this tab (claims), a re-read loaded the
@@ -5336,6 +5373,9 @@
     const s = _v2ReadResolvedSettings();
     if (s) _paintDeviceEstimateInputs(s);
     _paintCompanyEstimateInputs(s);
+    // A restore that failed at boot is asked again each time the tab opens.
+    if (_estDeviceHydration === 'failed') _runEstimateSettingsRestore();
+    _syncEstSaveGate();
   }
 
   // Per-device inputs: this device's saved engine settings (localStorage),
@@ -5359,6 +5399,8 @@
 
     if (byId('defDumpFee'))    byId('defDumpFee').value    = s.dumpFee ?? 550;
     if (byId('defExtraLayer')) byId('defExtraLayer').value = s.tearOffExtraPerSq ?? 50;
+    _estDevicePainted = true;
+    _syncEstSaveGate();
   }
 
   // The company-wide inputs this panel paints and Save All publishes to
@@ -5808,6 +5850,12 @@
 
   // Save every v2 engine setting from the Estimates tab form
   window._saveEstimateDefaultsV2 = async function() {
+    // The button is off until the saved settings are on screen (SWP-006);
+    // this holds for a call that skips the button too.
+    if (typeof _estSaveReady === 'function' && !_estSaveReady()) {
+      if (typeof showToast === 'function') showToast('Your saved rates are still loading — Save turns on when they are in', 'info');
+      return;
+    }
     // Honest-save flags: the success message below must not claim a sync
     // that was skipped (profile not hydrated) or that threw (caught below).
     let jurSaveSkipped = false;
@@ -7150,9 +7198,12 @@
       const panel = document.getElementById('stab-panel-estimates');
       if (panel && !panel.contains(document.activeElement) && EB2 && typeof EB2.loadSettings === 'function') {
         try { _paintDeviceEstimateInputs(EB2.loadSettings()); } catch (_) { /* paint is cosmetic here */ }
+      } else if (panel && panel.contains(document.activeElement)) {
+        return 'unpainted';
       }
     } catch (e) {
       console.warn('Estimate settings server sync failed:', e && e.message);
+      return 'failed';
     }
   }
 
