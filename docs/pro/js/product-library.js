@@ -58,7 +58,20 @@
   const DEFAULT_PRODUCTS = window.NBD_PRODUCTS || [];
 
   const TIERS = ['good', 'better', 'best'];
-  const TIER_LABELS = { good: 'Good', better: 'Better', best: 'Best' };
+  const TIER_LABELS = (function () {
+    // Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads
+    // (Standard / Preferred / Elite for NBD; another company's own labels). Read live, since
+    // the estimate config and company rules can load after this file. Keys stay good/better/best.
+    var NBD = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+    var o = {};
+    ['good','better','best'].forEach(function (k) {
+      Object.defineProperty(o, k, { enumerable: true, get: function () {
+        var c = window.NBD_ESTIMATE_CONFIG;
+        return (c && typeof c.tierLabel === 'function' && c.tierLabel(k)) || NBD[k];
+      } });
+    });
+    return o;
+  })();
   const TIER_COLORS = { good: '#6b7280', better: '#3b82f6', best: '#BD5728' };
 
   // ============================================================================

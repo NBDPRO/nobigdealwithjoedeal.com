@@ -1811,7 +1811,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
         <div class="cbr-wrap8">
           ${dealTiers().map(t => `
           <div class="cbr-third">
-            <label class="cbr-m10">${({ economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' })[t] || t} ($)</label>
+            <label class="cbr-m10">${esc(tierDisplayLabel(t))} ($)</label>
             <input class="ui-field-xs" id="cb-${t}" type="number" inputmode="decimal" placeholder="${({ economy: '6500', good: '8000', better: '11000', best: '15000', beyond: '17500' })[t] || ''}">
           </div>`).join('')}
         </div>

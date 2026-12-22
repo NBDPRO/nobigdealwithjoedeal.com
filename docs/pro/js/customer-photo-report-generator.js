@@ -653,6 +653,15 @@ window.openEstimateModal = function() {
   if (window.NBDRole && !window.NBDRole.guard()) return;
   document.getElementById('estimateAmount').value = '';
   document.getElementById('estimateNotes').value = '';
+  // Package names: the stored value stays Good/Better/Best; another company sees its
+  // own tier labels (Joe, 2026-12-22, J-006 SWP-016). NBD's are in the page.
+  const _TR = window.NBDTenantRules;
+  if (_TR && typeof _TR.labelOverride === 'function') {
+    Array.prototype.forEach.call(document.querySelectorAll('#estimateType option'), function (o) {
+      const lab = _TR.labelOverride(String(o.value).toLowerCase());
+      if (lab) o.textContent = lab;
+    });
+  }
   // Line items (J-021 Bug 13): start with none; "+ Add line" adds a row.
   _logEstRows = [];
   _renderLogEstLines();

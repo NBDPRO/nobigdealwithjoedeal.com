@@ -546,15 +546,13 @@
     });
   }
 
-  // Tier buttons show the builder name and, under it, the name the homeowner
-  // reads (Joe, 2026-12-21, J-006 SWP-016: "Good · Standard"). The second
-  // name is the company's own customer label, so it is HTML-escaped; it is
-  // left off when it matches the builder name (Economy, Beyond).
+  // Tier buttons show the name the homeowner reads (Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads:
+  // Economy / Standard / Preferred / Elite / Beyond for NBD; another company's own
+  // customer label for theirs, HTML-escaped). name is the fallback when no label loads.
   function _v2TierButtonLabel(key, name) {
     const cust = String(_v2TierLabel(key) || '');
-    if (!cust || cust.toLowerCase() === String(name).toLowerCase()) return name;
-    const esc = cust.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    return name + '<span class="v2-tier-cust"><span class="v2-tier-sr"> · </span>' + esc + '</span>';
+    if (!cust) return name;
+    return cust.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   function ensureModal() {
@@ -910,8 +908,6 @@
       /* Five tiers in one row (2026-10-02): tighter padding + tracking so
          "ECONOMY" fits a 320px phone; 44px tall for a thumb. */
       #v2tierTabs button { padding:10px 2px; letter-spacing:.03em; min-height:44px; min-width:0; }
-      #v2tierTabs .v2-tier-cust { display:block; font-size:10px; font-weight:500; letter-spacing:0; text-transform:none; opacity:.8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-      #v2tierTabs .v2-tier-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
       .v2-cat-tabs {
         display:flex; gap:4px; margin-bottom:10px; flex-wrap:wrap;
       }

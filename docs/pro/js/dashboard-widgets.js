@@ -419,7 +419,10 @@ function _openLoggedEstimateEditor(est) {
   typeSel.id = 'logged-est-type';
   ['Good', 'Better', 'Best'].forEach((t) => {
     const o = document.createElement('option');
-    o.value = t; o.textContent = t;
+    // The stored value stays Good/Better/Best; the text is the tier's customer name
+    // (Joe, 2026-12-22, J-006 SWP-016).
+    const c = window.NBD_ESTIMATE_CONFIG;
+    o.value = t; o.textContent = (c && typeof c.tierLabel === 'function' && c.tierLabel(t.toLowerCase())) || t;
     typeSel.appendChild(o);
   });
   if (est.type && !['Good', 'Better', 'Best'].includes(est.type)) {

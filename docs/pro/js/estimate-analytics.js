@@ -31,10 +31,11 @@
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     return (cfg && Array.isArray(cfg.TIER_ORDER)) ? cfg.TIER_ORDER.slice() : ['economy', 'good', 'better', 'best', 'beyond'];
   }
-  // Rep-facing dashboard: the internal Good/Better/Best names it always
-  // showed, plus the two new tiers.
+  // Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads
+  // (another company's own labels for theirs).
   function _tierName(k) {
-    return ({ economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' })[k] || k;
+    const c = window.NBD_ESTIMATE_CONFIG;
+    return (c && typeof c.tierLabel === 'function' && c.tierLabel(k)) || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[k] || k;
   }
   const TIER_MIX_COLORS = { economy: '#a8a29e', good: '#3b82f6', better: '#9b6dff', best: '#10b981', beyond: '#0e7490' };
   if (window.NBDEstimateAnalytics

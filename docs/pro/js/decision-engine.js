@@ -319,13 +319,13 @@
 
 1. Ask questions to isolate whether it's the overall cost, scope difference, or comparing apples to oranges
 2. Draft a scope comparison script showing WHERE the difference is (material tier, labor, warranty, code upgrades)
-3. Offer tier alternatives (Good / Better / Best) so they feel in control
+3. Offer tier alternatives (Standard / Preferred / Elite) so they feel in control
 4. Handle the "I saw the same work for half the price" objection without bashing the competitor`,
       playbook: [
         'Ask: "Can I see the other estimate so I can make sure we\'re comparing apples to apples?"',
         'Look for gaps: missing ice & water shield, cheaper shingles, no permit, no warranty',
         'Say: "Let me show you exactly what you\'re getting for the difference"',
-        'Offer to drop to the "Good" tier to match the competing price (same profit for you)',
+        'Offer to drop to the "Standard" tier to match the competing price (same profit for you)',
         'Warn about too-good-to-be-true prices: "If it sounds too cheap, there\'s a reason"',
         'Use the "3 quotes" rule: "If our number is in the middle of 3 real quotes, we\'re fair"',
         'If they won\'t budge, walk away — don\'t damage your brand chasing low margins'
