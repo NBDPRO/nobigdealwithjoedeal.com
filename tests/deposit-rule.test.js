@@ -986,7 +986,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
   section('8. PAYMENT AGREEMENT — deductible at signing, the ACV check when released, the balance last; it foots');
   // ══════════════════════════════════════════════════════════════════
   {
-    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    // The company's day (America/New_York by default), as the documents now date
+    // themselves; the runner's own clock is UTC and turns over hours earlier.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const ins = await preflight('payment_agreement', pfDoc(15000, 'insurance', { deductible: 2000, acv: 10500 }), { jobValue: 15000 });
     ok('insurance + ACV: 1. Your deductible $2,000 today · 2. the ACV check $8,500 when released · 3. Balance $4,500',
       !!ins.html && sameRows(agreementRows(ins.html), [['Your deductible', '$2,000.00', today],
