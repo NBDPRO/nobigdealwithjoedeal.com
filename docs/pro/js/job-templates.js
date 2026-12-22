@@ -88,6 +88,77 @@
     return Math.min(1, n > 1 ? n / 100 : n);
   }
 
+  // ─── Quantities that follow a measurement (2026-12-22) ───
+  // A template line can name the measurement it follows (item.follows, see
+  // job-templates-data.js). opts.measTyped holds the measurements the rep
+  // typed for THIS house: a template's own size never moves a line.
+
+  // The measurement boxes a quantity formula reads ("sq" is roof area x waste).
+  function measurementsIn(formula) {
+    const out = [];
+    (String(formula || '').match(/[A-Za-z]\w*/g) || []).forEach(v => {
+      const keys = (v === 'sq' || v === 'adjustedSqft') ? ['rawSqft', 'waste'] : (v === 'pitchRatio' ? ['pitch'] : [v]);
+      keys.forEach(k => { if (k in DEFAULT_MEASUREMENTS && out.indexOf(k) === -1) out.push(k); });
+    });
+    return out;
+  }
+
+  // The formula that sizes a line: its own `follows`, or the engine's when it
+  // has no quantity of its own. '' = a fixed quantity.
+  function lineFormula(item, brandCode) {
+    if (!item) return '';
+    if (item.follows) return item.follows;
+    if (item.custom || item.qty != null) return '';
+    const EL = window.EstimateLogic, X = window.NBD_XACT_CATALOG;
+    const base = X && typeof X.find === 'function' ? X.find(brandCode || item.code) : null;
+    return (base && EL && typeof EL.inferQtyFormula === 'function') ? EL.inferQtyFormula(base) : '';
+  }
+
+  // What the rep measures to size this line. Waste is a factor, not a measurement.
+  function followsOf(item, brandCode) {
+    return measurementsIn(lineFormula(item, brandCode)).filter(k => k !== 'waste');
+  }
+
+  // Every measurement box this selection reads.
+  function measurementsUsed(selection) {
+    const used = {};
+    const add = k => { used[k] = true; };
+    normalizeSelection(selection).forEach(s => {
+      const tpl = get(s.templateId);
+      if (!tpl) return;
+      (tpl.items || []).forEach((item, i) => {
+        const ch = itemChoice(s.itemChoices, i);
+        measurementsIn(lineFormula(item, ch && ch.brandCode)).forEach(add);
+      });
+      // The roof package price (perSq below), and the gutter footage the
+      // Upgrades card suggests for a leaf guard.
+      if (perSqPriced(tpl)) ['rawSqft', 'pitch', 'waste', 'stories', 'tearOffLayers', 'pipes', 'chimneys', 'skylights', 'cutUpRoof'].forEach(add);
+      if (/^gutters_/.test(String(tpl.category))) add('eaveLf');
+    });
+    // Saved with every roof: the crew-hours estimate reads them (job-hours-logic.js).
+    if (used.rawSqft) ['pitch', 'stories', 'tearOffLayers', 'cutUpRoof'].forEach(add);
+    return used;
+  }
+
+  // The quantity a `follows` line takes from the typed measurements, or null
+  // to keep the template's own.
+  function measuredQty(item, measurements, opts) {
+    const typed = opts && opts.measTyped;
+    const EL = window.EstimateLogic;
+    if (!item || !item.follows || !typed || !EL || typeof EL.calcQuantity !== 'function') return null;
+    if (!followsOf(item).some(k => typeof typed[k] === 'number' && typed[k] >= 0)) return null;
+    const q = EL.calcQuantity(item.follows, EL.buildContext(
+      Object.assign({}, DEFAULT_MEASUREMENTS, measurements, opts.measurements, typed)));
+    return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
+  }
+
+  // Some templates say their size in the name or description: "(60 LF)", "about
+  // 60 feet". When the line follows a measurement, that number does too.
+  function sizedText(text, was, now) {
+    return String(text || '').replace(/(\d+(?:\.\d+)?)( (?:LF|feet|SF)\b)/g, (all, n, unit) =>
+      (unit === ' SF' ? Math.round(Number(n) * now / was) + unit : (Number(n) === was ? now + unit : all)));
+  }
+
   // ═════════════════════════════════════════════════════════
   // Storage — customs only. Version bumps keep custom entries
   // (they're user data; there's nothing to re-seed).
@@ -1097,7 +1168,8 @@
    *     brandCode: string|null,        // the PICKED brandOptions code
    *     unitPriceOverride: number|null // rep-typed CUSTOMER retail $/unit
    *   } } }]
-   *   opts: { tier, jobMode, measurements, county }
+   *   opts: { tier, jobMode, measurements, measTyped, county }
+   *   measTyped: the measurements the rep typed (measuredQty above).
    *
    * Measurements context = DEFAULT_MEASUREMENTS ← each selected template's
    * (possibly partial) measurements, in selection order ← opts.measurements
@@ -1115,7 +1187,8 @@
    * opts.tier is honored only when a selected template is tierPriced.
    * Returns {lines, totals, measurements, minJobCharge, county,
    *          sourceTemplates, warnings, tierApplies, warrantyKind,
-   *          warrantyParts}.
+   *          warrantyParts, printed}. printed: templateId → {name,
+   *          description} where a measured size replaced the template's own.
    */
   // estimate-builder-v2.js lineItemSettings: { materialMarkupPct, overheadPct,
   // profitPct, roundTo }, real numbers only. {} when that file is not loaded
@@ -1274,6 +1347,7 @@
     const lineItems = [];
     const sourceTemplates = [];
     const usedTpls = [];
+    const printed = {};
     const seenSingleton = {};   // code → { line, qty: effective fixed qty }
     const measurements = Object.assign({}, DEFAULT_MEASUREMENTS);
     let minJobCharge = null;
@@ -1311,10 +1385,15 @@
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
 
+      let resized = null; // first line that followed a measurement: its size before and after
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
         if (!lineIncluded(tpl, item, choice)) return;
+        // A typed line quantity wins over the measurement.
+        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
+        const own = Number(item.custom ? item.custom.qty : item.qty);
+        if (measured != null && !resized && own > 0) resized = { was: own, now: measured };
 
         // Custom item — explicit costs + fixed qty, synthetic JT code.
         if (item.custom) {
@@ -1322,7 +1401,7 @@
           if (!c.name) return;
           const line = customLineItem(c, tpl.id, itemSlot(item, i));
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
-            : (c.qty != null ? Number(c.qty) : 1);
+            : (measured != null ? measured : (c.qty != null ? Number(c.qty) : 1));
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
           // adders) starts at qty 0 and only joins the estimate once the rep
           // gives it a count, so a customer never sees "0 EA $0.00" rows.
@@ -1356,7 +1435,7 @@
         if (!item.code) return;
         const code = pickBrandCode(item, choice);
         const rawQty = (choice && choice.qty != null) ? choice.qty
-          : (item.qty != null ? item.qty : null);
+          : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
         // A catalog add-on line (item.adder, 2026-12-13: the reseal template's
@@ -1414,6 +1493,10 @@
         }
         lineItems.push(line);
       });
+      if (resized && resized.now > 0 && resized.now !== resized.was) {
+        printed[tpl.id] = { name: sizedText(tpl.name, resized.was, resized.now), description: sizedText(tpl.description, resized.was, resized.now) };
+        usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
+      }
     });
 
     if (opts.measurements && typeof opts.measurements === 'object') {
@@ -1496,6 +1579,7 @@
       county,
       sourceTemplates,
       warnings,
+      printed,
       tierApplies,
       warrantyKind: warranty.kind,
       warrantyParts: warranty.parts,
@@ -2068,18 +2152,19 @@
           return;
         }
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
+        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
         if (item.custom) {
           if (!item.custom.name) return;
           code = customCode(tpl.id, itemSlot(item, i));
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.custom.qty != null ? item.custom.qty : 1);
+            : (measured != null ? measured : (item.custom.qty != null ? item.custom.qty : 1));
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
           code = pickBrandCode(item, choice);
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.qty != null ? item.qty : null);
+            : (measured != null ? measured : (item.qty != null ? item.qty : null));
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
           ? Number(qty) : null;
@@ -2176,6 +2261,9 @@
     itemSlot,
     startsIncluded,
     deckShare,
+    followsOf,
+    measurementsUsed,
+    measuredQty,
     isUnpriced,
     perSqPriced,
     dayRateFloor,
