@@ -468,8 +468,19 @@
     // book entries onto the new keys. If the write is refused (a sales_rep),
     // the copy shows "Cost not set" — which is the honest outcome, and never
     // a silent $0.
+    //
+    // The company's own CUSTOMER prices (jtRetail) are keyed the same way. They
+    // go on the copy as its starting price (custom.fixedRetail, a retail figure,
+    // never a cost), so they carry for a rep too, whom the company book refuses:
+    // the copy used to fall back to the shared preset, a different price.
     const carried = {};
     const cc = window.NBDCatalogCosts;
+    if (cc && typeof cc.jobRetail === 'function' && Array.isArray(copy.items)) {
+      copy.items.forEach(function (item, i) {
+        const own = item && item.custom ? retailOrNull(cc.jobRetail(jtCostKey(src.id, itemSlot(item, i)))) : null;
+        if (own != null) item.custom.fixedRetail = own;
+      });
+    }
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
