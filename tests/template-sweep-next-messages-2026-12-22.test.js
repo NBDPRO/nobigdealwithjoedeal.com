@@ -321,6 +321,25 @@ test('Quick Quote signature line', async () => {
   }
 });
 
+// ── 9. An unfilled blank never sends ─────────────────────────────────
+test('unfilled [brackets]', async () => {
+  const p = await page(NBD_CO, []);
+  const posts = [];
+  p.W.fetch = async (u, o) => { posts.push(o.body); return { ok: true, status: 200, json: async () => ({ success: true, id: 'x' }), text: async () => '{}' }; };
+  p.W._user.getIdToken = async () => 't'; p.W.AbortController = AbortController;
+  vm.runInContext(read(JS + 'nbd-comms.js'), p.W);
+  const C = p.W.NBDComms;
+  const mail = (body, html) => C.sendEmail({ to: 'm@customer.example', subject: 'Your claim', body, html, leadId: 'L1' });
+  for (const b of ['Your claim number is: [pending]', 'Click here: [link will be sent separately]', 'A homeowner in [their town] with a project like yours']) {
+    const r = await mail(b);
+    ok('email held: ' + b, r.success === false && r.mode === 'platform' && posts.length === 0 && p.out.opened.length === 0, r);
+  }
+  const t = await C.sendSMS({ to: '5135550142', message: 'We just finished [what the job was] near you.', leadId: 'L1' });
+  ok('text held, and the rep is told', t.success === false && posts.length === 0 && p.out.toasts.pop() === 'Fill in the parts in [brackets] first.', t);
+  ok('a filled email goes', (await mail('Your claim number is: 35-123')).success === true && posts.length === 1);
+  ok('a product name in brackets goes', (await mail('Shingles: [GAF HDZ], tarp [24x10]')).success === true && posts.length === 2);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
