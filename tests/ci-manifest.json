@@ -1250,6 +1250,7 @@
     "customer-audit-integrity.test.js",
     "d2d-followup-sms-optout.test.js",
     "portal-share-no-double-send.test.js",
+    "portal-texts-stop-line-2026-12-21.test.js",
     "unloaded-cache-gates.test.js",
     "xactimate-human-readable.test.js",
     "homeowner-wall-links.test.js",
