@@ -1223,7 +1223,6 @@
     },
 
     /**
-    /**
      * True when any field in a wizard group was filled in. The wizard always
      * sends the whole group, blank keys included, so counting keys printed a
      * heading over an empty page. Pure.
@@ -1232,6 +1231,7 @@
       return Object.values(group || {}).some(v => String(v == null ? '' : v).trim());
     },
 
+    /**
      * Render a damage assessment section (helper for storm damage)
      */
     _renderDamageSection(title, damageData) {
@@ -1281,27 +1281,41 @@
 
         .report-container {
           width: 8.5in;
-          height: 11in;
           margin: auto;
         }
 
+        /* At least one sheet; a section that needs more runs onto the next.
+           It was a fixed 11in with the overflow hidden, so everything past
+           the first sheet of a section was cut off. */
         .page {
           width: 8.5in;
-          height: 11in;
+          min-height: 11in;
           padding: 0.5in;
           page-break-after: always;
-          display: flex;
-          flex-direction: column;
           border: 1px solid #ddd;
           background: white;
-          overflow: hidden;
         }
+
+        .photo-item, .page tr { page-break-inside: avoid; break-inside: avoid; }
+        h1, h2 { page-break-after: avoid; break-after: avoid; }
+
+        /* Download PDF (nbd-doc-viewer-export.js) lays the report out in
+           html2pdf's own box, 10mm narrower and shorter each side than a
+           sheet, so an 8.5 x 11in page was cut at the right and ran over. */
+        .html2pdf__container .page { width: 100%; min-height: 0; border: none; page-break-after: auto; }
+        /* Before, not after: html2pdf sizes an after-break before it has moved
+           the photos inside the page, and the sections drift down. */
+        .html2pdf__container .page:not(.cover-page) { page-break-before: always; }
+        /* Its page cut can land a few px off; keep that off the photo. */
+        .html2pdf__container .photo-item { padding-top: 8px; }
+        .html2pdf__container .report-container { width: 100%; }
+        .html2pdf__container .cover-page { min-height: 258mm; }
 
         .cover-page {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: 1in;
+          padding: 0.75in 1in;
           background: linear-gradient(135deg, ${BRAND.colors.navy} 0%, #2c4a8d 100%);
           color: white;
         }
@@ -1330,7 +1344,7 @@
         }
 
         .cover-section {
-          margin-bottom: 30px;
+          margin-bottom: 18px;
           background: rgba(255,255,255,0.1);
           padding: 15px;
           border-radius: 5px;
@@ -1452,15 +1466,25 @@
           color: #383d41;
         }
 
+        /* Two across. Not a CSS grid: html2pdf moves a photo that would be
+           cut to the next page by putting a spacer before it, and in a grid
+           that spacer takes a photo's place. */
         .photo-grid {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 15px;
           margin-bottom: 15px;
         }
 
         .photo-item {
+          display: inline-block;
+          vertical-align: top;
+          width: calc(50% - 3px);
+          padding: 0 7px;
+          margin-bottom: 15px;
           text-align: center;
+        }
+
+        .photo-pair .photo-item {
+          width: auto;
+          padding: 0;
         }
 
         .photo-item img {
