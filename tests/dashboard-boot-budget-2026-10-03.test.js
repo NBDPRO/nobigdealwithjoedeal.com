@@ -334,10 +334,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
 // 2,690,229 B (+9,614 B), 9,512 B over. Own line.
 SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
-// +2.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, invoices): the message names the amount the pay link
+// +2.75 KB shipped local, deliberate (2026-12-22, customer portal sweep, invoices): the message names the amount the pay link
 // charges (deposit-rule.js chargeDueNow, moved here from the server), honest portal-link copy and the failed-bank-payment
-// note (invoice-pipeline.js). 2,443 B over with the pinned esbuild. Own line.
-SHIPPED_CEILING.localBytes += 2 * 1024 + 512;
+// note (invoice-pipeline.js). 2,676 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
