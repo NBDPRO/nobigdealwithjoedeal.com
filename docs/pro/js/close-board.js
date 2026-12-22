@@ -1227,7 +1227,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     <button type="button" class="sign-clear" data-deal-action="clearSig">Clear signature</button>
     <div class="schedule-section">
       <label class="schedule-label" for="schedDate">Preferred installation date (optional)</label>
-      <input type="date" id="schedDate" class="schedule-input" aria-describedby="schedNote" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}">
+      <input type="date" id="schedDate" class="schedule-input" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}" aria-describedby="schedNote">
       <p class="schedule-note" id="schedNote">This is a request. We'll confirm the date with you.</p>
     </div>
     <button type="button" class="sign-btn" id="submitBtn" data-deal-action="submit" disabled>✓ ACCEPT & SIGN</button>
