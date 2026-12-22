@@ -142,6 +142,27 @@ section('8. Itemized insurance scope: the Date of Loss is written out, same day'
   ok('words the rep typed stay as typed, and blank stays a dash', field('Spring 2026') === 'Spring 2026' && field('') === '—' && field(undefined) === '—', [field('Spring 2026'), field('')]);
 }
 
+section('9. Final bill: the deposit line carries the invoice number, never a database id');
+{
+  const SRV = require(path.join(ROOT, 'functions/invoice-from-estimate.js'));
+  const p = page('nbd', ['invoice-pipeline.js']);
+  const ID = '8fK2LmQx7RtbVw3ZpY0c';
+  for (const [who, L] of [['screen', p.win.InvoicePipeline], ['server draft', SRV]]) {
+    const bill = (dep) => {
+      const plan = L.planJobInvoice(1000000, [Object.assign({ id: ID, status: 'paid', total: 4000, jobId: 'J1' }, dep)], 'J1');
+      const inv = L.applyJobCredits({ items: [{ description: 'Roof', quantity: 1, unitPrice: 10000, total: 10000 }], subtotal: 10000, tax: 0, total: 10000 }, plan.credits);
+      return { inv, label: L.invoiceDisplayRows(inv).find((r) => r.kind === 'credit').label };
+    };
+    const plain = bill({});
+    ok(who + ': no number yet → "Less deposit paid"', plain.label === 'Less deposit paid' && JSON.stringify(plain.inv.items).indexOf('(invoice') === -1, plain.label);
+    ok(who + ': its own number prints, whichever field holds it', bill({ invoiceNumber: 'NBD-2026-0012' }).label === 'Less deposit paid (invoice NBD-2026-0012)'
+      && bill({ paper: { invoice: { instanceId: 'NBD-500-7' } } }).label === 'Less deposit paid (invoice NBD-500-7)' && bill({ stripeInvoiceNumber: 'A1B2-0003' }).label === 'Less deposit paid (invoice A1B2-0003)');
+    ok(who + ': the money is unchanged and the link to the deposit is kept', plain.inv.total === 6000 && plain.inv.items[1].creditInvoiceId === ID);
+    const old = { items: [{ description: 'Roof', quantity: 1, unitPrice: 10000, total: 10000 }, { description: 'Less deposit paid (invoice 8fK2LmQx7Rtb)', quantity: 1, unitPrice: -4000, total: -4000, credit: true, creditInvoiceId: ID }], subtotal: 10000, tax: 0, total: 6000 };
+    ok(who + ': a bill saved before today prints without the id', L.invoiceDisplayRows(old).find((r) => r.kind === 'credit').label === 'Less deposit paid');
+  }
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
