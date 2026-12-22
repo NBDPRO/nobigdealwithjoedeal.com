@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=40'
+      'js/close-board.js?v=41'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=4'
+      'js/decision-engine.js?v=5'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -305,7 +305,7 @@
       'js/product-data.js?v=6',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=7',
-      'js/product-library.js?v=26',
+      'js/product-library.js?v=27',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
@@ -315,7 +315,7 @@
       'js/price-logic.js?v=9',
       'css/price-ledger.css?v=5',
       'js/price-ledger.js?v=9',
-      'js/price-offers-ui.js?v=8',
+      'js/price-offers-ui.js?v=9',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
