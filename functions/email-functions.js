@@ -497,6 +497,11 @@ exports.sendEmail = onRequest(
       res.status(422).json({ error: 'That invoice belongs to a different customer.', code: 'record_mismatch' });
       return;
     }
+    // A void / cancelled invoice is never sent or chased (J-052): it owes nothing.
+    if (invoice && req.body.kind === 'invoice' && /^(void|cancelled)$/i.test(String(invoice.status || ''))) {
+      res.status(409).json({ error: 'This invoice is void, so it was not sent.', code: 'invoice_closed' });
+      return;
+    }
     if (!SendGuard.recipientOnRecord(to, lead, invoice)) {
       res.status(422).json({ error: 'That address is not on this customer\'s record.', code: 'recipient_not_on_record' });
       return;

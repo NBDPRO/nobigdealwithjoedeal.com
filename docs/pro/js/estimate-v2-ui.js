@@ -88,7 +88,13 @@
       const it = cat.find(x.code);
       if (!it || !cfg.isShingleItem(it) || it.code === swap.to || !swap.when(it)) return x;
       swapped++;
-      return Object.assign({}, x, { code: swap.to });
+      // The saved cost basis was the OLD shingle's (a reopened estimate pins
+      // each line to what it was quoted at, withSavedCost): carried onto the
+      // new code it priced HailGuard at the old shingle's cost (J-006 sweep,
+      // SWP-003). The swapped line prices from the catalog.
+      const n = Object.assign({}, x, { code: swap.to });
+      delete n.savedCost;
+      return n;
     }).filter(x => { if (seen.has(x.code)) return false; seen.add(x.code); return true; });
     if (swapped && typeof window.showToast === 'function') {
       window.showToast(tier === 'beyond'
@@ -96,6 +102,57 @@
         : 'Economy never uses a 3-tab — the shingle line was switched to TAMKO Heritage.', 'info');
     }
     return swapped;
+  }
+  // Tier parts in Line-item mode (Joe, 2026-12-21, J-006 SWP-003: "Swap the
+  // parts"). A line-item scope priced the same at Economy, Good, Better and
+  // Best, because every catalog line carries its own cost and the tier never
+  // reached it. Each tier now swaps in its own component lines, taken code
+  // for code from the roof-system job templates (jt_fr_asphalt_good /
+  // _better / _best, jt_fr_tamko_hailguard), so no new prices: Economy uses
+  // Good's (there is no Economy template). Shingles are NOT here: the Beyond
+  // and Economy shingle locks above stay the only shingle rule, and any other
+  // architectural is Jo's pick (2026-10-02). Only a line already on one of
+  // these slots' codes is swapped, so a rep's other brand pick stays; lines
+  // are never added or removed. Cash and Line-item only: insurance prices
+  // by line on purpose, and Per-SQ prices from the tier rates.
+  const _V2_TIER_PARTS = [
+    // slot          economy / good           better             best               beyond
+    { economy: 'RFG SYN',      good: 'RFG SYN',      better: 'RFG SYN',      best: 'RFG SYN-P',       beyond: 'RFG SYN-TAMKO' },
+    { economy: 'RFG IWS',      good: 'RFG IWS',      better: 'RFG IWS',      best: 'RFG IWS-HT',      beyond: 'RFG IWS-TAMKO' },
+    { economy: 'RFG STRT',     good: 'RFG STRT',     better: 'RFG STRT',     best: 'RFG STRT-PS',     beyond: 'RFG STRT-TAMKO' },
+    { economy: 'RFG RIDG',     good: 'RFG RIDG',     better: 'RFG RIDG-ARC', best: 'RFG RIDG-PRE',    beyond: 'RFG RIDG-TAMKO' },
+    { economy: 'RFG VLY-CLS',  good: 'RFG VLY-CLS',  better: 'RFG VLY-W',    best: 'RFG VLY-OPN',     beyond: 'RFG VLY-W' },
+    { economy: 'RFG PIPE-STD', good: 'RFG PIPE-STD', better: 'RFG PIPE-LD',  best: 'RFG PIPE-LD',     beyond: 'RFG PIPE-LD' },
+    { economy: 'RFG RIDG-VNT', good: 'RFG RIDG-VNT', better: 'RFG RIDG-VNT', best: 'RFG RIDG-VNT-PR', beyond: 'RFG RIDG-VNT-PR' },
+    { economy: 'RFG NAIL-C',   good: 'RFG NAIL-C',   better: 'RFG NAIL-C',   best: 'RFG NAIL-R',      beyond: 'RFG NAIL-LUMA' },
+  ];
+  function _v2TierPartsApply() {
+    return state.mode === 'line-item' && state.jobMode !== 'insurance';
+  }
+  // The scope with each slot line on `tier`'s code. Pure: returns the same
+  // array when nothing changes. A swapped line drops its saved cost basis
+  // (it was the old part's) and prices from the catalog.
+  function _v2TierScope(scope, tier) {
+    const list = scope || [];
+    const cat = window.NBD_XACT_CATALOG;
+    if (!list.length || !cat || typeof cat.find !== 'function') return list;
+    let changed = false;
+    const seen = new Set();
+    const out = list.map((x) => {
+      const slot = x && _V2_TIER_PARTS.find((sl) => Object.keys(sl).some((t) => sl[t] === x.code));
+      const to = slot && slot[tier];
+      if (!to || to === x.code || !cat.find(to)) return x;
+      changed = true;
+      const n = Object.assign({}, x, { code: to });
+      delete n.savedCost;
+      return n;
+    }).filter((x) => { const c = x && x.code; if (seen.has(c)) { changed = true; return false; } seen.add(c); return true; });
+    return changed ? out : list;
+  }
+  // For a price at another tier (the tier cards, the deal room, the stored
+  // tierRows): that tier's parts, or the scope as it stands for the current one.
+  function _v2ScopeForTier(scope, tier) {
+    return (_v2TierPartsApply() && tier !== state.tier) ? _v2TierScope(scope, tier) : scope;
   }
   // Would _v2EnforceTierShingles(tier) change a scope line? Same test, no
   // change made (Call to Close P1: a call's tier never sets the scope).
@@ -1981,6 +2038,12 @@
       } else if (!(state.scope && state.scope.length)) {
         msg = 'Add the roofing system from Items — Per-SQ then prices the job at your tier rate.';
       }
+    } else if (state.mode === 'line-item' && state.jobMode !== 'insurance' && (state.scope || []).length) {
+      // J-006 SWP-003: in Line-item mode the price is the sum of the lines,
+      // so switching Economy → Best changed nothing on screen and read as a
+      // broken tier button. The tier sets the warranty terms and the shingle
+      // rules (Beyond → HailGuard); say so where the rep is looking.
+      msg = 'Line-item prices come from the lines in the scope. The tier sets the warranty and shingle rules. To price by package, switch to Per-SQ.';
     }
     el.textContent = msg;
     el.hidden = !msg;
@@ -2448,6 +2511,7 @@
     // Each vendor uses slightly different field names — normalize.
     const next = {
       rawSqft:  numOr(m.rawSqft, state.measurements.rawSqft),
+      reportSqft: numOr(m.rawSqft, 0),   // the measure's own area, for "(measured)": any measure counts (Joe, 2026-12-15), and it prints only while rawSqft still equals it
       ridgeLf:  numOr(m.ridge  || m.ridgeLf,  state.measurements.ridgeLf),
       eaveLf:   numOr(m.eave   || m.eaveLf,   state.measurements.eaveLf),
       hipLf:    numOr(m.hip    || m.hipLf,    state.measurements.hipLf),
@@ -3148,7 +3212,7 @@
     // we spread a fresh object so the catalog's original item stays
     // untouched and other consumers see clean data.
     const items = state.scope.map(s => {
-      const found = cat.find(s.code);
+      const found = cat.find(s.code) || s.savedItem;
       if (!found) return null;
       const base = withSavedCost(found, s);
       const ov = s.overrides && s.overrides.qty;
@@ -3644,11 +3708,14 @@
 
   // W142 tier change, extracted from the dispatcher so the Phase-3
   // presentation tier cards drive the exact same path as the Setup tabs.
-  function setTierChoice(arg) {
+  // opts.keepParts: a call brief's tier pick (callPrefill) leaves the rep's
+  // lines exactly as they are; only a tier the rep picks swaps the parts.
+  function setTierChoice(arg, opts) {
     if (_v2Tiers().indexOf(arg) === -1) return;
     state.tier = arg;
     state._reopenedClean = false;   // 3B: tier change → re-resolve
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
+    if (_v2TierPartsApply() && !(opts && opts.keepParts)) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
     _v2Tiers().forEach(t => {
       const b = document.getElementById(_v2TierBtnId(t));
       if (b) b.classList.toggle('active', t === arg);
@@ -3691,14 +3758,19 @@
     // BETTER $725 / BEST $2,500 — "Better" cheaper than "Good", "Good" equal
     // to "Best". Three prices from two engines is not a comparison.
     const orig = state.tier;
+    const origScope = state.scope;
     const out = _none();
     _v2Tiers().forEach(t => {
       try {
+        state.scope = _v2ScopeForTier(origScope, t);
         state.tier = t;
         const e = getCurrentEstimate();
         out[t] = e ? e.total : null;
       } catch (err) {
         out[t] = null;
+      } finally {
+        state.tier = orig;
+        state.scope = origScope;
       }
     });
     state.tier = orig;
@@ -4313,16 +4385,19 @@
     if (!others.length) return out;
     const cfg = window.NBD_ESTIMATE_CONFIG;
     const scopeItems = _v2ScopeItems();
-    const keepTier = state.tier, keepClean = state._reopenedClean;
+    const keepTier = state.tier, keepClean = state._reopenedClean, keepScope = state.scope;
     try {
       state._reopenedClean = false;
       others.forEach((t) => {
         if (cfg && typeof cfg.checkTierShingles === 'function' && !cfg.checkTierShingles(t, scopeItems).ok) return;
+        state.scope = _v2ScopeForTier(keepScope, t);
         state.tier = t;
         const e = getCurrentEstimate();
+        state.tier = keepTier;
+        state.scope = keepScope;
         if (e) out.push({ tier: t, view: MF.view(e) });
       });
-    } finally { state.tier = keepTier; state._reopenedClean = keepClean; }
+    } finally { state.tier = keepTier; state._reopenedClean = keepClean; state.scope = keepScope; }
     return out;
   }
   function _tierWord(t) {
@@ -5387,6 +5462,23 @@
   // Maps the estimate builder's internal data to the new estimate.hbs
   // payload shape. Centralized so the template stays the only place
   // that knows the doc structure.
+  // The roof-covering line's name, for the PDF's Material tile (J-006 SWP-001).
+  // Same test as estimate-finalization.js _roofCovering: the catalog
+  // subcategory says which line is the roof covering; a reopened line with no
+  // subcategory is looked up by its code. The catalog's trailing note in
+  // brackets is dropped: "TAMKO HailGuard (Class 4, tested beyond)" prints
+  // "TAMKO HailGuard". '' when no line is a roof covering.
+  function _v2MaterialName(estimate) {
+    const cat = window.NBD_XACT_CATALOG, byCode = (cat && cat.byCode) || {};
+    const line = ((estimate && estimate.lines) || []).find((l) => {
+      const sub = String((l && (l.subcategory || (byCode[l.code] && byCode[l.code].sub))) || '');
+      return /^shingles/.test(sub) || /^(metal|low-slope|wood|tile|slate)$/.test(sub);
+    });
+    if (!line) return '';
+    const name = line.name || (byCode[line.code] && byCode[line.code].name) || '';
+    return String(name).replace(/\s*\([^)]*\)\s*$/, '').trim();
+  }
+
   function _buildEstimatePayload(format, estimate, meta) {
     const customer = meta.customer || {};
     const fullName = ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
@@ -5614,9 +5706,11 @@
     const jobWarranty = (_jw && typeof _jw.text === 'string') ? _jw.text : null;
 
     // Stats card row — surface the headline numbers above the table. The
-    // 'GAF Timberline' fallback is a roofing default: a gutter or repair job
-    // with no material named gets no Material tile rather than a shingle.
-    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? 'GAF Timberline' : '');
+    // Material tile names the roof-covering line on the estimate (J-006
+    // SWP-001: it used to print a fixed 'GAF Timberline', even on a TAMKO
+    // HailGuard Beyond scope). No covering line, no tile: blank beats wrong.
+    // A gutter or repair job (jobWarranty is a string) never gets one.
+    const _material = estimate.materialType || meta.materialType || (jobWarranty === null ? _v2MaterialName(estimate) : '');
     const stats = [
       { label: 'Line Items',  value: String(linePricing ? scopeLineCount : workLineCount),  sub: 'in scope' },
       _material ? { label: 'Material', value: _material, sub: '' } : null,
@@ -5758,8 +5852,7 @@
       // from the preview. null for a Job Template estimate or without the module.
       scope: (function () {
         const ef = window.EstimateFinalization;
-        // A single-price copy prints no package cards (tierList above), so its scope block is told so too.
-        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, isSingleQuote ? Object.assign({}, meta, { tiers: null }) : meta) : null;
+        const d = (ef && typeof ef.scopeData === 'function') ? ef.scopeData(estimate, meta) : null;
         return d ? Object.assign({}, d, { customerTotal: _fmtTotal(estimate.total) }) : null;
       })(),
       notes: null,
@@ -5862,13 +5955,18 @@
     const scopeItems = _v2ScopeItems();
     const tiers = {};
     const orig = state.tier;
+    const origScope = state.scope;
     try {
       others.forEach((t) => {
         if (cfg && typeof cfg.checkTierShingles === 'function' && !cfg.checkTierShingles(t, scopeItems).ok) return;
+        const tierScope = _v2ScopeForTier(origScope, t);
+        state.scope = tierScope;
         state.tier = t;
         const e = getCurrentEstimate();
+        state.tier = orig;
+        state.scope = origScope;
         if (!e || Math.round(Number(e.total) * 100) !== Math.round(Number(offered[t]) * 100)) return;
-        const rows = _savedRowsOf(e, state);
+        const rows = _savedRowsOf(e, tierScope === origScope ? state : Object.assign({}, state, { scope: tierScope }));
         if (!rows.length) return;
         tiers[t] = {
           rows,
@@ -5891,6 +5989,7 @@
       });
     } finally {
       state.tier = orig;
+      state.scope = origScope;
     }
     if (!Object.keys(tiers).length) return null;
     return {
@@ -5959,6 +6058,7 @@
         : null,
       // Measurements (echoed so the estimate list can show them)
       raw:              Math.round(ctx.rawSqft || 0),
+      reportSqft:       Math.round(Number(state.measurements.reportSqft) || 0),
       adj:              Math.round(ctx.adjustedSqft || 0),
       sq:               Number((ctx.sq || 0).toFixed(2)),
       wf:               ctx.waste || 1.17,
@@ -6352,6 +6452,7 @@
     // that this doc doesn't carry can't bleed into the reopened estimate.
     state.measurements = {
       rawSqft: Number(doc.raw) || 0,
+      reportSqft: Number(doc.reportSqft) || 0,
       pitch: _parsePitchRise(doc.pl),
       waste: Number(doc.wf) || 1.15,
       ridgeLf: Number(doc.ridge) || 0,
@@ -6407,7 +6508,13 @@
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
           (r.note ? { note: String(r.note) } : {})
-        )
+        ),
+        // A job template's roof package line (JT PKG-<TIER>, #3543) is in no
+        // catalog: getCurrentEstimate rebuilds it from the saved row at its
+        // saved package price, or the first edit after reopening dropped it
+        // and the estimate fell to $0 (its scope rows are included at $0).
+        savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
+          unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
       }));
     // Repopulate pass-through fees (measurement report, e-sign, permit upcharge)
     // from the saved SVC/passthru rows — else the FIRST edit after reopen drops
@@ -6617,7 +6724,7 @@
         // resolveEstimate, so without it the non-selected tier cards would price
         // a reopened estimate off today's catalog.
         const items = state.scope
-          .map(s => { const f = cat.find(s.code); return f ? withSavedCost(f, s) : null; })
+          .map(s => { const f = cat.find(s.code) || s.savedItem; return f ? withSavedCost(f, s) : null; })
           .filter(Boolean);
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
@@ -7771,7 +7878,7 @@
         return true;
       case 'tier':
         if (_v2Tiers().indexOf(value) === -1) return false;
-        setTierChoice(value);
+        setTierChoice(value, { keepParts: true });
         return true;
       case 'stories':
       case 'tearOffLayers':
@@ -8588,6 +8695,7 @@
       effectiveEstimate: effectiveEstimate,
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,
