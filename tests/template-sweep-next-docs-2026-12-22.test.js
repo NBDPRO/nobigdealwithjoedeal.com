@@ -90,6 +90,22 @@ section('1. Another company\'s paper never promises NBD\'s workmanship years');
   ok('both copies of customer-estimate-rows.js are the same file', js('customer-estimate-rows.js') === fs.readFileSync(path.join(ROOT, 'functions/customer-estimate-rows.js'), 'utf8'));
 }
 
+section('2. The manufacturer warranty names the shingle being installed, not the tear-off');
+{
+  const TR = page('oaks', DOC_FILES).win.NBDTenantRules, NBDTR = page('nbd', DOC_FILES).win.NBDTenantRules;
+  const li = (...names) => names.map((n) => (Array.isArray(n) ? { code: n[0], name: n[1] } : { name: n }));
+  const line = (T, items, tier) => T.manufacturerWarranty({ tier: tier || 'better', lineItems: items });
+  const OC = 'Owens Corning’s standard limited warranty on the Owens Corning Duration shingles (manufacturer terms apply)';
+  ok('tear-off line first: the Owens Corning line still prints', line(TR, li('Tear off existing shingles, haul away', 'Owens Corning Duration shingles')) === OC, line(TR, li('Tear off existing shingles, haul away', 'Owens Corning Duration shingles')));
+  ok('labor, starter and cap lines first: the same', line(TR, li(['LAB TO1', 'Tear-off comp shingles, 1 layer'], ['', 'GAF starter shingles'], ['', 'TAMKO hip and ridge shingles'], 'Shingle installation labor', 'Owens Corning Duration shingles')) === OC);
+  const hail = li('Remove existing shingles', 'TAMKO HailGuard shingles');
+  ok('TAMKO HailGuard keeps its hail warranty line', /^TAMKO HailGuard hail warranty/.test(line(TR, hail)), line(TR, hail));
+  ok('one line that does both still counts', /^GAF’s standard limited warranty/.test(line(TR, li('Remove and replace shingles, GAF Timberline HDZ'))));
+  ok('taking off a GAF roof is not a GAF warranty', line(TR, li('Tear off GAF Timberline shingles', 'Standing seam metal roof')) === TR.MFG_UNKNOWN);
+  ok('NBD: tear-off first no longer hides GAF System Plus', /^GAF System Plus/.test(line(NBDTR, li('Tear off existing shingles', 'GAF Timberline HDZ'))), line(NBDTR, li('Tear off existing shingles', 'GAF Timberline HDZ')));
+  ok('NBD: the same with catalog lines (LAB TO1, then the shingle)', /^GAF System Plus/.test(line(NBDTR, li(['LAB TO1', 'Tear-Off Comp Shingle'], ['RFG 240-GAF-HDZ', 'GAF Timberline HDZ']))));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });

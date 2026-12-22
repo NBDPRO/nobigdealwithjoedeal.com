@@ -374,15 +374,19 @@
     [/\bATL\b|ATLAS|PINNACLE|STORMMASTER/, 'Atlas'], [/\bMAL\b|MALARKEY|HIGHLANDER/, 'Malarkey'], [/\bIKO\b|CAMBRIDGE/, 'IKO']
   ];
   function _shingle(items) {
-    var s = null;
-    for (var i = 0; i < items.length && !s; i++) {
-      if (SHINGLE_CODE.test(items[i].code) || (!/^RFG\s*(SYN|IWS|STRT|RIDG)/.test(items[i].code) && SHINGLE_NAME.test(items[i].name))) s = items[i];
-    }
-    if (!s) return null;
-    var key = (s.code + ' ' + s.name).toUpperCase().replace(/-/g, ' ');
-    var maker = null;
-    for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(key)) maker = MAKERS[j][1];
-    return { maker: maker, name: s.name, hail: /HAIL/.test(key) };
+    // "Tear off existing shingles" comes first on most estimates and has
+    // "shingles" in it: it hid the brand being installed (2026-12-22). So: a
+    // shingle catalog line, else a named shingle line (one with a brand first).
+    // Labor, tear-off, starter and cap lines are not the shingle, unless one
+    // line does both ("Remove and replace, GAF Timberline HDZ").
+    var keyOf = function (li) { return (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' '); };
+    var makerOf = function (li) { return (MAKERS.find(function (x) { return x[0].test(keyOf(li)); }) || [0, null])[1]; };
+    var named = items.filter(function (li) {
+      return !/^(LAB|DSP|PRM|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(li.code) && SHINGLE_NAME.test(li.name)
+        && !/STARTER|RIDGE|\bHIP\b/i.test(li.name) && (!/TEAR|REMOV|HAUL/i.test(li.name) || /INSTALL|REPLAC/i.test(li.name));
+    });
+    var s = items.find(function (li) { return SHINGLE_CODE.test(li.code); }) || named.find(makerOf) || named[0];
+    return s ? { maker: makerOf(s), name: s.name, hail: /HAIL/.test(keyOf(s)) } : null;
   }
 
   // Extended manufacturer warranties SOLD on this job: the estimate's WAR
