@@ -233,6 +233,65 @@ section('23. Quick Quote: the chosen valid-through date reaches the estimate lin
   ok('the proposal made from it says February 15, 2027', /February 15, 2027/.test(t));
 }
 
+// ── The estimate builder, loaded the way the dashboard loads it (harness from estimate-two-copies-2026-12-10) ──
+const APP_FILES = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js', 'company-profile.js', 'tenant-rules.js', 'product-data.js',
+  'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js',
+  'job-templates-data.js', 'job-templates.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'form-numbers.js', 'claim-wording-filter.js',
+  'estimate-supplement.js', 'estimate-finalization.js', 'estimate-v2-ui.js'];
+async function bootBuilder(profile) {
+  const byId = {};
+  const el = (tag) => { const c = new Set(); return { tagName: String(tag || 'div').toUpperCase(), id: '', innerHTML: '', textContent: '', value: '', style: {}, dataset: {}, checked: false, firstChild: null,
+    classList: { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x), toggle: (x, on) => { if (on === undefined ? !c.has(x) : on) c.add(x); else c.delete(x); } },
+    appendChild(ch) { if (ch && ch.id) byId[ch.id] = ch; return ch; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
+    querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, setSelectionRange() {}, remove() {} }; };
+  const document = { head: el('head'), body: el('body'), createElement: el, getElementById: (id) => byId[id] || null, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {} };
+  const store = {};
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const win = { localStorage, document, addEventListener() {}, removeEventListener() {} };
+  win.window = win;
+  const sandbox = { window: win, document, localStorage, navigator: { userAgent: 'node' }, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, CSS: { escape: String }, location: { origin: 'https://example.test', hostname: 'x' } };
+  vm.createContext(sandbox);
+  APP_FILES.forEach((f) => vm.runInContext(js(f), sandbox, { filename: f }));
+  if (profile) await win._saveCompanyProfile(profile);
+  return { W: win, UI: win.EstimateV2UI, V2: win.EstimateV2UI._test };
+}
+const NO_CLAIM = { carrier: '', number: '', adjuster: '', dateOfLoss: '', deductible: null, acv: null, recoverableDepreciation: null, policyNumber: '' };
+function fillBuilder(app, edit) {
+  const st = app.UI.getState();
+  Object.assign(st, { mode: 'per-sq', jobMode: 'cash', tier: 'better', county: '', claim: Object.assign({}, NO_CLAIM), passThru: [], upgrades: [], minJobCharge: null, jobType: null, workKind: null,
+    customer: { name: 'Pat Homeowner', address: CUSTOMER_ADDR }, scope: ['LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG DRPE-AL'].map((code) => ({ code })) });
+  st.measurements = Object.assign({}, st.measurements, { rawSqft: 4400, pitch: 6, waste: 1.15, ridgeLf: 60, eaveLf: 160, rakeLf: 120, valleyLf: 30, pipes: 3, chimneys: 1 });
+  if (edit) edit(st);
+}
+// One click on a copy button: the on-screen document and what the server was asked to print.
+async function clickCopy(app, format) {
+  const asked = [], opened = [];
+  app.W._functions = {};
+  app.W._httpsCallable = (fns, name) => async (arg) => { asked.push(arg); return { data: { ok: true, url: 'https://example.test/e.pdf', filename: arg.filename } }; };
+  app.W.NBDDocViewer = { open: (o) => { opened.push(o); } };
+  app.W.showToast = () => {};
+  await app.UI.finalize(format);
+  return { payload: asked[0] ? asked[0].payload : null, viewer: opened[0] || {}, html: (opened[0] && opened[0].html) || '' };
+}
+const cardDeposits = (html) => [...html.matchAll(/class="tier-deposit"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
+
+section('6. Option cards on screen: the same deposit as the PDF, with no customer linked');
+{
+  const app = await bootBuilder();
+  fillBuilder(app);
+  const r = await clickCopy(app, 'retail-quote');
+  const pdf = r.payload.tierList.map((t) => t.priceNote);
+  const over = r.payload.tierList.filter((t) => t.total > 25000);
+  ok('the quote has packages over $25,000 in Ohio', over.length > 0, r.payload.tierList.map((t) => t.total));
+  ok('every card shows the PDF\'s deposit', cardDeposits(r.html).join('|') === pdf.join('|'), { screen: cardDeposits(r.html), pdf });
+  ok('a package over $25,000 asks at most 10% at signing', over.every((t) => cents(String(t.priceNote).replace(/[^\d.]/g, '')) <= cents(t.total) / 10), over.map((t) => [t.total, t.priceNote]));
+  const loan = await bootBuilder();
+  fillBuilder(loan, (s) => { s.constructionLoan = true; });
+  const l = await clickCopy(loan, 'retail-quote');
+  ok('a construction-loan job: screen and PDF still agree', cardDeposits(l.html).join('|') === l.payload.tierList.map((t) => t.priceNote).join('|'), { screen: cardDeposits(l.html), pdf: l.payload.tierList.map((t) => t.priceNote) });
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));

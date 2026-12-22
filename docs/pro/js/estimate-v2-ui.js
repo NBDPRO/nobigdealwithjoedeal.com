@@ -6728,6 +6728,8 @@
       photos: (state.photos || []).slice(),
       estimate: {
         number: await _v2EstNumber(Date.now()),
+      // For each option card's own deposit (Ohio's 10% limit), as _depositPlanFor reads them.
+      specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
         date: _nbdTenantTodayYmd(), // the company's day, not UTC (evening = tomorrow) or the device's zone
         preparedBy: _v2PreparedBy()
       }
