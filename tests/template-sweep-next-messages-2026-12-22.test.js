@@ -236,6 +236,18 @@ test('door knock with no address', async () => {
   ok('with an address it is unchanged', /I stopped by 1420 Sample Ridge Rd today but missed you\./.test(has), has);
 });
 
+// ── 4. Every visit type asks for itself ──────────────────────────────
+test('interior estimate link', async () => {
+  const lead = Object.assign({}, LEAD, { damageType: 'Drywall ceiling' });
+  const r = await customerBooking(NBD_CO, lead, '');
+  eq('interior lead: the text asks for an interior estimate', r.text, "Hey Margaret, this is Joe from No Big Deal Roofing! I'd love to get you an interior repair estimate at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/interior-repair-estimate");
+  const p = await page(NBD_CO, ['booking-events.js']);
+  for (const k of p.W.NBDBooking.KINDS.filter((x) => !/inspection|lexington/.test(x.kind))) {
+    const t = (await customerBooking(NBD_CO, LEAD, k.kind)).text;
+    ok(k.kind + ' is not texted as a roof inspection', t.indexOf(k.slug) !== -1 && !/free roof inspection/.test(t), t);
+  }
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);

@@ -990,6 +990,7 @@ async function loadCustomerData(id) {
         adjuster:   'meet your insurance adjuster at the house',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
+        interior:   'get you an interior repair estimate',
         lexington:  'set up a free roof inspection'
       };
 
