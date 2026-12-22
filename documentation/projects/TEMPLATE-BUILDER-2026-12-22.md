@@ -128,18 +128,19 @@ the E-sign suites job, which keeps the PDFs a week (`estimate-pages-pdf`). First
 
 - **Page one held only the letterhead** on every NBD estimate, pages or no pages. The cover
   (`.cover-v2`, 8.4in) was about 10pt taller than the room under the letterhead, so it moved
-  to page two whole. A cover with a photo missed by more. Now 7.9in, and a photo takes the
-  room that is left. **This is not behind the switch**, and all eight server documents share
-  that cover.
+  to page two whole. A cover with a photo missed by more. Now 7.8in, and a photo takes the
+  room that is left. All eight server documents share that cover, so the fix is its own
+  PR (#3630), with a test that prints all eight.
 - With own pages on, the letterhead printed again on the estimate's first page. Now once.
 - A tall phone photo filled most of a page. Photos are now capped at 3.3in (6in when they
   print one to a row).
 - The page number sat 7pt above the rest of the footer. Now on its line.
 
-Found on the way and not changed here:
+Found on the way:
 
-- The photos picked on an estimate show in the on-screen preview and never reach the server
-  PDF (`estimate.hbs` has no photo section), though the picker says they will.
+- The photos picked on an estimate showed in the on-screen preview and never reached the server
+  PDF. **Fixed in the same draft**: they print whole after the project total, or on the company's
+  own photo page when it has one, never twice. Not behind the switch.
 - The Customer Total copy's cover says "three tiers to choose from" when it prints no tiers.
 - NBD's letterhead and "Prepared by" still print jd@, not info@ (`render-pdf.js`
   `NBD_DOC_COMPANY`, `estimate-v2-ui.js` `preparedBy`).

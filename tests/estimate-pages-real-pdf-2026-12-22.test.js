@@ -162,7 +162,8 @@ window.ready = true;
   try {
     out.plain = await print(NBD);
     setUp(NBD, [C(true, 'A clear price, and who would do the work.'), A, E, PH, X], about());
-    out.full = await print(NBD, { customer, photos: pics(7), today: '2026-12-22', userName: 'Joe Deal' });
+    out.full = await print(NBD, { customer, photos: pics(7), today: '2026-12-22', userName: 'Joe Deal' }, { photos: pics(7) });
+    out.picked = await print(NBD, null, { photos: pics(5) });
     out.photoCover = await print(NBD, null, { coverPhoto: photoUrl(3) });
     out.longPhotoCover = await print(NBD, null, { coverPhoto: photoUrl(2), coverTagline: 'Clear prices, careful crews, and one person to call from the first day to the last' });
     out.otherPlain = await print('co');
@@ -207,6 +208,9 @@ window.ready = true;
   ok('the estimate\'s words and prices are exactly the ones it prints on its own', swap(bare(words(out.full))) === swap(bare(words(out.plain))));
   ok('the page number sits on the same line as the rest of the footer', out.full.pages.concat(out.other.pages).filter((p) => kind(p) !== 'pdf').every((p) => p.foot.length === 2 && Math.abs(p.foot[0] - p.foot[1]) < 0.6), JSON.stringify(out.full.pages.map((p) => p.foot)));
   ok('all seven photos are there', out.full.pages.filter((p) => kind(p) === 'photos').reduce((n, p) => n + p.images, 0) >= 7);
+
+  ok('and only once: the estimate leaves them to the photo page', out.full.pages.filter((p) => kind(p) === 'estimate').reduce((n, p) => n + p.images, 0) === 0);
+  ok('with no photo page, the photos picked print in the estimate itself', out.picked.pages.slice(1).reduce((n, p) => n + p.images, 0) >= 5 && /PhotoDocumentation/i.test(out.picked.pages.map(flat).join('')));
 
   section('Another company, cover off, a long page');
   ok('photos, estimate, PDF, about us, in that order', runs(out.other) === 'photos, estimate, pdf, about', runs(out.other));

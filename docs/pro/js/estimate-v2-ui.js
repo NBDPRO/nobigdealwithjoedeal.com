@@ -5864,6 +5864,9 @@
         } catch (_) { return null; }
       })(),
       coverCaption: null,
+      // The photos the rep tapped onto this estimate. The screen, the printed quote and the shared link already
+      // carried them; the downloaded PDF left them out (2026-12-22).
+      photos: (Array.isArray(meta.photos) ? meta.photos : []).filter((p) => p && /^https:/i.test(String(p.url || ''))).map((p) => ({ url: p.url })),
       // Body content
       summary,
       stats,

@@ -874,6 +874,8 @@ exports.renderPdf = onCall(
     const EP = wantsPages ? require('./estimate-pages') : null;
     const own = EP ? await EP.prepare(data.pages, companyId, await resolveDocCompany(companyId), { db: getFirestore(), bucket: getStorage().bucket(), HttpsError }) : null;
     if (own && own.plan.line) payload.coverTagline = own.plan.line;
+    // The company's own photo page already holds the photos picked: print them once.
+    if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
     const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
     const buildMs = Date.now() - t0;
 
