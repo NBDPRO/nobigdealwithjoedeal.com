@@ -42,7 +42,6 @@ const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 // so 300 KB leaves the 1 MiB Firestore document limit far away.
 const CLAUSE_BLOCK_MAX = 300000;
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { fillLeadInstallDate } = require('./deal-install-date');
 const { spineAfterDealAccept } = require('./job-spine');
 const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
@@ -812,6 +811,19 @@ exports.submitDealAcceptance = onRequest(
       } catch (e) { logger.warn('[submitDealAcceptance] clause refs failed', { msg: e && e.message }); }
     }
 
+    // The date the homeowner picked is a REQUEST: noted on the customer's
+    // timeline and in the alert below, never written to
+    // leads/{id}.scheduledDate (the crew date the portal and the calendar
+    // read). deal-date-request.js has the rule. Best-effort like the bell:
+    // the acceptance is already committed and must not fail on this.
+    let askedFor = '';
+    let dateRequest = 'skipped';
+    try {
+      const DDR = require('./deal-date-request');
+      askedFor = DDR.requestedDateText(scheduledDate);
+      dateRequest = await DDR.noteRequestedInstallDate(db, info, scheduledDate, { logger });
+    } catch (e) { logger.warn('[submitDealAcceptance] date request note failed', { msg: e && e.message }); }
+
     // Token is burned AND the deal is recorded — both committed together
     // above. Notification is genuinely best-effort: a missing bell doesn't
     // desync any state, so it stays outside the transaction.
@@ -822,18 +834,14 @@ exports.submitDealAcceptance = onRequest(
         leadId: info.leadId,
         title: 'Deal accepted! 🎉',
         message: (info.customerName || 'A customer') + ' accepted the ' + tier.toUpperCase() + ' package'
-          + (info.price ? ' ($' + Number(info.price).toLocaleString('en-US') + ')' : '') + '.',
+          + (info.price ? ' ($' + Number(info.price).toLocaleString('en-US') + ')' : '') + '.'
+          + (askedFor ? ' They asked for ' + askedFor + '. Set the date when you schedule it.' : ''),
         priority: 'high',
         read: false,
         createdAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { logger.warn('[submitDealAcceptance] notify failed', { msg: e.message }); }
 
-    // The homeowner's install date → leads/{id}.scheduledDate, ONLY when the
-    // lead has none (never over a date Jo typed). Best-effort like the bell:
-    // the acceptance is already committed and must not fail on this.
-    // deal-install-date.js has the rule and why.
-    const leadFill = await fillLeadInstallDate(db, info, scheduledDate, { logger });
     // The accepted package → the estimate + job value when the rep had not
     // chosen a tier, else recorded beside it (deal-accepted-tier.js). Best-effort.
     await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
@@ -843,7 +851,7 @@ exports.submitDealAcceptance = onRequest(
     // Once per deal; never throws — the acceptance is already committed.
     const spine = await spineAfterDealAccept(db, info, tier);
 
-    logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
+    logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, dateRequest, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
   }
 );

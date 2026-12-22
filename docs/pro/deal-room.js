@@ -6,7 +6,7 @@
  * <script> plus inline onclick/ondrop-style handler attributes. The
  * production CSP (script-src-elem 'self' …, script-src-attr 'none')
  * blocks BOTH — the customer-facing tier picker, financing options,
- * signature pad, and ACCEPT & SCHEDULE submit were inert when served
+ * signature pad, and ACCEPT submit were inert when served
  * first-party. This file is that logic, externalized:
  *
  *   - Config (tier prices, financing rates) rides in a JSON data island:

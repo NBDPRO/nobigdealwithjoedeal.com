@@ -286,14 +286,6 @@
     return { allDay: false, startMs: startMs, endMs: startMs + (w.durationMin || 0) * 60000, tz: zone };
   }
 
-  // Deal room → lead (plan Phase 0 §2). The homeowner's accepted install date
-  // fills the lead's scheduledDate ONLY when the lead has none — a date Jo
-  // typed is never overwritten. Returns the date to write, or null.
-  function installDateFill(leadScheduledDate, dealInstallDate) {
-    if (!isBlank(leadScheduledDate)) return null;
-    return parseYmd(dealInstallDate) ? dealInstallDate : null;
-  }
-
   var API = {
     PRESETS: PRESETS,
     ERRORS: ERRORS,
@@ -312,8 +304,7 @@
     endsAt: endsAt,
     coversDay: coversDay,
     localToUtcMs: localToUtcMs,
-    toIcsTimes: toIcsTimes,
-    installDateFill: installDateFill
+    toIcsTimes: toIcsTimes
   };
 
   if (typeof window !== 'undefined') window.NBDScheduleWindow = API;

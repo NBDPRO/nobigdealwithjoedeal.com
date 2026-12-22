@@ -1093,6 +1093,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 .sign-btn:hover{filter:brightness(1.15);}
 .sign-btn:disabled{opacity:.4;cursor:not-allowed;}
 .schedule-section{margin-top:20px;text-align:center;}
+.schedule-label{display:block;font-size:14px;color:#c9ccd2;margin-bottom:8px;}
+.schedule-note{font-size:13px;line-height:1.5;color:#c9ccd2;margin-top:8px;}
 .schedule-input{padding:12px;background:#1e2028;border:1px solid #2a2d35;border-radius:8px;color:#e5e7eb;font-size:14px;font-family:'Barlow',sans-serif;width:100%;max-width:300px;}
 .footer{text-align:center;padding:30px 20px;font-size:11px;color:#8b8e96;border-top:1px solid #2a2d35;margin-top:30px;}
 .success-overlay{display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,11,14,.97);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:16px;padding:24px;}
@@ -1169,10 +1171,11 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       <button class="sign-clear" data-deal-action="clearSig">Clear</button>
     </div>
     <div class="schedule-section">
-      <p style="font-size:12px;color:#8b8e96;margin-bottom:8px;">Preferred installation date:</p>
-      <input type="date" id="schedDate" class="schedule-input" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}">
+      <label class="schedule-label" for="schedDate">Preferred installation date (optional)</label>
+      <input type="date" id="schedDate" class="schedule-input" aria-describedby="schedNote" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}">
+      <p class="schedule-note" id="schedNote">This is a request. We'll confirm the date with you.</p>
     </div>
-    <button class="sign-btn" id="submitBtn" data-deal-action="submit" disabled>✓ ACCEPT & SCHEDULE</button>
+    <button type="button" class="sign-btn" id="submitBtn" data-deal-action="submit" disabled>✓ ACCEPT & SIGN</button>
   </div>
   ${kyForms}
   ${cxlPacket}
@@ -1772,7 +1775,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
               : `<button data-cb-action="remove" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-ghost">🗑 Delete</button>`}
           </div>
         </div>
-        <div class="cbr-m10-mt8">Created ${timeAgo(d.createdAt)}${_isClosedDeal(d) ? '' : ' · Expires ' + fmtDate(d.expiresAt)}${d.scheduledInstallDate ? ' · 🔨 Install ' + esc(fmtDate(d.scheduledInstallDate)) : ''}</div>
+        <div class="cbr-m10-mt8">Created ${timeAgo(d.createdAt)}${_isClosedDeal(d) ? '' : ' · Expires ' + fmtDate(d.expiresAt)}${d.scheduledInstallDate ? ' · 🔨 ' + (d.status === DEAL_STATUS.SCHEDULED ? 'Install ' : 'Asked for ') + esc(fmtDate(d.scheduledInstallDate)) : ''}</div>
       </div>
     `).join('');
   }
