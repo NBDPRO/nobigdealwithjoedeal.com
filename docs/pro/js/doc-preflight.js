@@ -1090,8 +1090,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date', required: true,
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
-            { key: 'inspectorName', label: 'Damage Assessor', type: 'text', required: true,
-              source: 'literal:NBD Damage Assessor', persist: PERSIST.DOCUMENT }
+            { key: 'inspectorName', label: 'Prepared by', type: 'text', required: true,
+              source: 'literal:NBD Representative', persist: PERSIST.DOCUMENT }
           ]
         },
         {

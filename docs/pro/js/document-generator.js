@@ -3789,7 +3789,7 @@ window.NBDDocGen = {
       dateOfLoss: '',
       propertyAddress: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      inspectorName: 'NBD Damage Assessor',
+      inspectorName: 'NBD Representative',
       damageType: '',
       damageNotes: '',
       scopeItems: [],
