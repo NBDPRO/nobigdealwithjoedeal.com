@@ -334,6 +334,9 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
 // 2,690,229 B (+9,614 B), 9,512 B over. Own line.
 SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
+// +6 KB shipped local, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its
+// money and privacy half), measured 2,704,760 B against 2,699,060 B. Own line.
+SHIPPED_CEILING.localBytes += 6 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -566,6 +569,9 @@ CUSTOMER_CEILING.localScripts += 1;
 // merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
 // shipped with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
+// +2 KB shipped, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its money
+// and privacy half), measured 1,464,874 B against 1,463,296 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
