@@ -1546,7 +1546,17 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       const acceptUrl = res && res.data && res.data.acceptUrl;
       // integrations/sms.a2pApproved, read server-side (default false).
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
-      if (acceptUrl) { deal.acceptUrl = acceptUrl; saveDealRooms(); }
+      if (acceptUrl) {
+        deal.acceptUrl = acceptUrl;
+        // This link's own last day, so the board and the page name the same one.
+        const until = Number(res.data.expiresAt);
+        if (until > 0) {
+          deal.expiresAt = new Date(until).toISOString();
+          if (deal.status === DEAL_STATUS.EXPIRED) deal.status = DEAL_STATUS.SENT;
+          syncDealToFirestore(deal);
+        }
+        saveDealRooms();
+      }
       return acceptUrl || null;
     } catch (e) {
       console.error('createDealAcceptToken failed:', e);
