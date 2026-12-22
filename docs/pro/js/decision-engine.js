@@ -674,7 +674,7 @@
         'If the competitor is cutting real scope: refuse to match, educate the customer instead',
         'If the competitor is legit and just priced tight: match or meet in the middle',
         'Never match below your cost basis (see Settings → Estimates for your floor)',
-        'If matching: get a written acknowledgment that you\'re dropping to Good tier'
+        'If matching: get a written acknowledgment that you\'re dropping to Standard tier'
       ],
       codeRefs: [],
       relatedScenarios: ['price-objection', 'tier-downsell']
@@ -682,18 +682,18 @@
     {
       id: 'tier-downsell',
       title: 'Customer wants cheaper option',
-      tagline: 'Budget-conscious customer — downsell to Good tier',
-      situation: 'Customer can\'t afford Better/Best tier. Need to downsell to Good without losing the sale.',
+      tagline: 'Budget-conscious customer — downsell to Standard tier',
+      situation: 'Customer can\'t afford Preferred/Elite tier. Need to downsell to Standard without losing the sale.',
       priority: 'medium',
       timeToResolve: 'minutes',
-      prompt: 'A customer is interested but can\'t afford my Better tier. Help me present the Good tier as a respectable option without bashing the Better tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
+      prompt: 'A customer is interested but can\'t afford my Preferred tier. Help me present the Standard tier as a respectable option without bashing the Preferred tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
       playbook: [
-        'Never say "cheap" — say "Good tier" or "Standard tier"',
+        'Never say "cheap" — say "Standard tier"',
         'Explain what they get: 30-year shingle, standard warranty, full code compliance',
         'Explain what they\'re giving up: impact rating, extended warranty, designer look',
         'Show the total price difference in absolute dollars, not %',
-        'Offer to upgrade specific items: "We can do Good tier shingles but upgrade the underlayment"',
-        'Never pressure — the Good tier is still a professional installation'
+        'Offer to upgrade specific items: "We can do Standard tier shingles but upgrade the underlayment"',
+        'Never pressure — the Standard tier is still a professional installation'
       ],
       codeRefs: [],
       relatedScenarios: ['price-match', 'financing-objection']
