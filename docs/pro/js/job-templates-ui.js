@@ -602,11 +602,14 @@
     if (!res || !res.totals || !JT || typeof JT.buildEstimatePayload !== 'function'
         || !rows || typeof rows.estimateWarranty !== 'function') return '';
     try {
-      var w = rows.estimateWarranty(JT.buildEstimatePayload(res, warrantyOpts()));
+      var payload = JT.buildEstimatePayload(res, warrantyOpts());
+      var w = rows.estimateWarranty(payload);
       if (!w) return '';
       if (w.text !== null) return w.text;
       var cfg = window.NBD_ESTIMATE_CONFIG;
-      return (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
+      var text = (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
+      var TR = window.NBDTenantRules;   // no GAF System Plus on a roof that is not GAF shingles
+      return (TR && typeof TR.gafSystemPlusFits === 'function' && !TR.gafSystemPlusFits(payload.rows)) ? TR.withoutSystemPlus(text) : text;
     } catch (e) { return ''; }
   }
 

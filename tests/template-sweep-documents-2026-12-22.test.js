@@ -38,7 +38,7 @@ const OAKS = { legalName: 'Oaks Roofing LLC', displayName: 'Oaks Roofing', docPr
   contact: { phone: '(513) 555-0100', email: 'office@oaks.example', website: 'oaks.example', address: '12 Mill St, Goshen, OH 45122', mailingAddress: '12 Mill St, Goshen, OH 45122' } };
 
 // ── The document generator, loaded the way the customer page loads it ──
-function docEnv(tenant) {
+function docEnv(tenant, without) {
   const nbd = tenant !== 'oaks';
   const uid = nbd ? NBD_UID : 'oaks1';
   const win = { _user: { uid, displayName: nbd ? 'Joe Deal' : 'Pat Oaks' }, _userClaims: { companyId: uid }, addEventListener() {}, removeEventListener() {} };
@@ -48,7 +48,7 @@ function docEnv(tenant) {
     console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON, Intl, location: { hostname: 'x', origin: 'https://example.test' }, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} } };
   vm.createContext(sandbox);
   ['ky-insurance-law.js', 'deposit-rule.js', 'tenant-rules.js', 'company-profile.js', 'estimate-config.js', 'customer-estimate-rows.js', 'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js', 'doc-preflight.js']
-    .forEach((f) => vm.runInContext(js(f), sandbox, { filename: f }));
+    .filter((f) => f !== without).forEach((f) => vm.runInContext(js(f), sandbox, { filename: f }));
   if (!nbd) {
     win._companyProfile = Object.assign(JSON.parse(JSON.stringify(win._companyProfile || {})), { brand: OAKS });
     win._brand = () => OAKS;
@@ -400,6 +400,38 @@ section('32. A real person or street called Sample gets a cancel notice; a place
     ['123 Sample St', { propertyAddress: '123 Sample St' }, 'propertyAddress'], ['Sample Address', { propertyAddress: 'Sample Address' }, 'propertyAddress'], ['[Property Address]', { propertyAddress: '[Property Address]' }, 'propertyAddress'], ['a blank', { homeownerName: ' ' }, 'homeownerName']]) {
     ok(what + ' is still refused on both', server(o) === field && screen(o) === field, [server(o), screen(o)]);
   }
+}
+
+section('JT3. GAF System Plus prints only on a GAF shingle roof');
+{
+  const app = await bootBuilder();
+  const J = app.W.JobTemplates;
+  const estOf = (id) => {
+    const tpl = J.get(id);
+    const res = J.resolveSelection([{ templateId: id }], { tier: 'better', measurements: Object.assign({ rawSqft: 2400, pitch: 6, waste: 1.15, ridgeLf: 48, eaveLf: 110, rakeLf: 80, pipes: 3, chimneys: 1, stories: 1, tearOffLayers: 1 }, tpl.measurements || {}), taxOn: false });
+    return JSON.parse(JSON.stringify(Object.assign({ id: 'E1' }, J.buildEstimatePayload(res, {}))));
+  };
+  const swap = (est, code, desc) => { est.rows.forEach((r) => { if (/^RFG 240-GAF/.test(r.code)) { r.code = code; r.desc = desc; r.name = desc; } }); return est; };
+  const noConfig = docEnv('nbd', 'estimate-config.js');   // customer.html's fallback wording
+  const papers = (env, est) => { const c = makeDoc(env, 'contract', est, { projectDescription: 'Replace the roof.', warrantyTier: 'better' }), p = makeDoc(env, 'proposal', est, { projectDescription: 'Replace the roof.', warrantyTier: 'better' });
+    return [text(c.html), text(p.html), String(c.server.warranty)]; };
+  const cases = [['TPO', estOf('jt_sp_tpo_flat_full')], ['modified bitumen', estOf('jt_sp_modbit_lowslope')], ['standing seam', estOf('jt_sp_standing_seam_full')], ['screw-down metal', estOf('jt_sp_exposed_fastener_metal')], ['cedar shake', estOf('jt_sp_cedar_shake_replacement')],
+    ['Owens Corning', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-OC-DUR', 'Owens Corning Duration')], ['IKO', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-IKO', 'IKO Cambridge Architectural')], ['TAMKO', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-TAMKO-HERITAGE', 'TAMKO Heritage')],
+    ['a metal line typed by hand', { id: 'E2', grandTotal: 9000, lineItems: [{ description: 'Standing seam metal roof', quantity: 1, amount: 9000 }] }]];
+  for (const [what, est] of cases) {
+    const all = [].concat(papers(nbd, est), papers(noConfig, est));
+    ok(what + ': contract, proposal and PDF promise the 10 years labor and no GAF warranty', all.every((t) => /10-year written workmanship/.test(t) && !/System Plus/.test(t)), (all.find((t) => /System Plus/.test(t)) || '').replace(/^.*?(.{80}System Plus.{80}).*$/, '$1'));
+  }
+  const gaf = papers(nbd, estOf('jt_fr_asphalt_better')).concat(papers(noConfig, estOf('jt_fr_asphalt_better')).slice(2), papers(nbd, estOf('jt_sp_designer_shingle_full')));
+  ok('GAF shingles: unchanged, System Plus stays', gaf.every((t) => /GAF System Plus warranty included — GAF's manufacturer warranty on the GAF shingles and qualifying GAF accessories \(GAF terms apply\)/.test(t)));
+  ok('an estimate whose lines name no roof: unchanged', papers(nbd, { id: 'E3', priceMode: 'per-sq', prices: { better: 12000 }, selectedTier: 'better', grandTotal: 12000, rows: [] }).every((t) => /System Plus/.test(t)));
+
+  // The certificate's short line (customer page): the real block, lifted.
+  const cb = js('customer-bootstrap.module.js').replace(/\r\n/g, '\n');
+  const block = cb.slice(cb.indexOf('  const _tierKey = _jobW ?'), cb.indexOf('\n\n  // Accent is a literal here'));
+  const blurb = (rows) => vm.runInNewContext('(() => {' + block + '\nreturn warrantyBlurb; })()', { window: nbd.win, _jobW: null, _jw: null, est: { tier: 'best', rows } });
+  ok('Elite certificate on IKO: no GAF System Plus', blurb([{ code: 'RFG 240-IKO', desc: 'IKO Cambridge Architectural' }]) === '20-year labor warranty · fully transferable + annual inspection', blurb([{ code: 'RFG 240-IKO' }]));
+  ok('Elite certificate on GAF: unchanged', / \+ GAF System Plus$/.test(blurb([{ code: 'RFG 240-GAF-HDZ', desc: 'GAF Timberline HDZ' }])));
 }
 
 // ── end of sections ──

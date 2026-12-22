@@ -385,6 +385,34 @@
     return { maker: maker, name: s.name, hail: /HAIL/.test(key) };
   }
 
+  // Can the tier sentence's "GAF System Plus" stand on this job (2026-12-22)?
+  // It printed on metal, TPO, mod-bit and cedar roofs and on other makers'
+  // shingles. false only when a line names a roof that is not GAF shingles;
+  // lines that name no roof at all (one "Roofing system" line) stay as before.
+  var OTHER_ROOF_CODE = /^RFG\s*(METAL|CEDAR|TILE|SLATE|TPO|EPDM|PVC|MOD|ROLLED)/;
+  var OTHER_ROOF_NAME = /STANDING SEAM|METAL (?:PANEL|ROOF)|SCREW-DOWN|CORRUGATED|CEDAR|(?:TILE|SLATE|ROLLED) ROOF|\bTPO\b|\bEPDM\b|MODIFIED BITUMEN|MOD-?BIT/i;
+  var NOT_THE_ROOF = /TEAR|REMOV|STARTER|RIDGE|\bHIP\b|UNDERLAY|HAUL/i;
+  function gafSystemPlusFits(lineItems) {
+    var gaf = false, other = false;
+    _items(lineItems).forEach(function (li) {
+      var catalog = /^(RFG|LAB|DSP|PRM|CUP|WAR|JT|GTR|MAT|EQP|SPC|SVC)\b/.test(li.code);
+      var text = (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' ');
+      var maker = null;
+      for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(text)) maker = MAKERS[j][1];
+      if (catalog ? OTHER_ROOF_CODE.test(li.code) : (OTHER_ROOF_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) other = true;
+      else if (catalog ? SHINGLE_CODE.test(li.code) : (maker && SHINGLE_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) {
+        if (maker === 'GAF') gaf = true; else other = true;
+      }
+    });
+    return gaf || !other;
+  }
+  // NBD's tier sentence / short line without its System Plus part. Another
+  // company's own words are never touched.
+  function withoutSystemPlus(text) {
+    if (!isPlatformTenant()) return text;
+    return String(text == null ? '' : text).replace(/;\s*GAF System Plus[^;.]*/g, '').replace(/\s*\+\s*GAF System Plus/g, '');
+  }
+
   // Extended manufacturer warranties SOLD on this job: the estimate's WAR
   // lines (not the registration / labor-paperwork lines), plus any explicit
   // extendedWarranty value the job carries.
@@ -509,6 +537,8 @@
     MFG_UNKNOWN: MFG_UNKNOWN,
     ownWarrantyText: ownWarrantyText,
     manufacturerWarranty: manufacturerWarranty,
+    gafSystemPlusFits: gafSystemPlusFits,
+    withoutSystemPlus: withoutSystemPlus,
     warrantyLines: warrantyLines
   };
 
