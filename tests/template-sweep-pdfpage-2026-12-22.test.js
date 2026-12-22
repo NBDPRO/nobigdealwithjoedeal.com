@@ -401,6 +401,24 @@ async function openPlacement(W, o) {
     ok('…and not once it is saved', leave() === false && W.db._get('pdfTemplates/tpl_test1').fields.length === 2, P.status());
   }
 
+  T.section('PLACING BOXES ON A PHONE');
+  {
+    const css = ['esign', 'esign-setup'].map((n) => fs.readFileSync(path.join(ROOT, 'docs/pro/css', n + '.css'), 'utf8')).join('\n');
+    // A swipe the page may scroll with ends the box being drawn (pointercancel); a tap still places one.
+    ok('a swipe scrolls to the other pages', /pan-y/.test(cssRule(css, '.su-work .es-scroll')['touch-action']), cssRule(css, '.su-work .es-scroll')['touch-action']);
+    ok('…but not one that moves or stretches a box', (cssRule(css, '.su-field') || {})['touch-action'] === 'none');
+    const tools = Object.assign({}, cssRule(css, '.su-tools'), cssRule(css, '.su-tools', { media: 'max-width:560px' }));
+    ok('the box buttons take part of the screen and scroll', /auto|scroll/.test(tools['overflow-y'] || '') && parseInt(tools['max-height'], 10) <= 35, JSON.stringify(tools));
+    const P = await openPlacement(await withTemplate([], [[612, 792]], { fields: [] }));
+    const hit = P.pages()[0].querySelector('.su-page-hit');
+    fire(P.dom, hit, 'pointerdown', { clientX: 100, clientY: 300 });
+    fire(P.dom, hit, 'pointermove', { clientX: 100, clientY: 290 });
+    fire(P.dom, hit, 'pointercancel', { clientX: 100, clientY: 280 });
+    ok('a swipe leaves no box and no outline behind', P.window.__peekFields().length === 0 && P.pages()[0].querySelectorAll('.su-ghost').length === 0);
+    await P.drag(hit, [150, 200], [150, 200]);
+    ok('a tap places one', P.window.__peekFields().length === 1);
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });
