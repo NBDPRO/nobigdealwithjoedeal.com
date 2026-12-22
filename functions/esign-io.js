@@ -146,6 +146,10 @@ async function syncEstimate(db, envelopeId, env, event, extra) {
   }
 }
 
+// The bell rows below that a SIGNER caused: these also reach the rep's phone
+// (customer-action-push.js). The rest (expired, reminders, copies) stay bells.
+const SIGNER_PUSH = { esign_signer_signed: 'signed', esign_completed: 'signed', esign_attention: 'signed_problem', esign_declined: 'declined' };
+
 /** Bell notification for the rep. Never throws. */
 async function notifyRep(db, env, n) {
   try {
@@ -154,6 +158,8 @@ async function notifyRep(db, env, n) {
       createdAt: FieldValue.serverTimestamp(),
     }, n));
   } catch (e) { logger.warn('[esign] notify failed', { err: e && e.message }); }
+  if (!SIGNER_PUSH[n.type]) return;
+  try { await require('./customer-action-push').pushCustomerAction(db, { kind: SIGNER_PUSH[n.type], leadId: env.leadId, ownerUid: env.ownerUid }); } catch (_) { /* the bell above stands */ }
 }
 
 module.exports = {

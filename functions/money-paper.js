@@ -464,6 +464,9 @@ async function handle(invoiceId, after, deps, before) {
   const timeline = before !== undefined
     ? await (deps.writePaymentTimeline || require('./payment-timeline').writePaymentTimeline)(deps.db, invoiceId, before, after, { FieldValue: deps.FieldValue })
     : null;
+  // A payment the customer just made online: tell the rep. Once per payment
+  // (the timeline line above is create-only), never throws.
+  if (timeline && timeline.written) await (deps.pushOnlinePayment || require('./customer-action-push').pushOnlinePayment)(deps.db, invoiceId, before, after);
   if (process.env.NBD_MONEY_PAPER === 'off') return Object.assign(spine ? { skipped: 'killswitch', spine } : { skipped: 'killswitch' }, unspine || {});
   const d = P.decide(after, { ownerUid: OWNER });
   // before === undefined → a caller that cannot tell (tests of the rules

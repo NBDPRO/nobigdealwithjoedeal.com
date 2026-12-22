@@ -1427,6 +1427,7 @@ exports.submitSignature = onRequest(
         else logger.error('[submitSignature] save-failure rep alert failed', Object.assign({ msg: e.message }, ids));
       }
     }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: info.ownerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
 
     res.status(200).json(recordSaved ? { ok: true } : { ok: true, saved: false });
   }
