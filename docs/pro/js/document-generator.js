@@ -245,7 +245,22 @@ window.NBDDocGen = {
     }
     const g = AA.gate({ scope, signedForm, override });
     if (g.satisfied) return true;
-    if (typeof showToast === 'function') showToast(g.message + ' Open Attic check in the document menu.', 'error'); else console.error(g.message);
+    // Grok QA 2026-12-20: the refusal named no way forward. It now carries a
+    // button: on this customer's page it opens the Attic check panel, anywhere
+    // else (the dashboard) it opens the customer's page, where the panel lives.
+    if (typeof showToast === 'function') {
+      const onPage = window._customerId === leadId && window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function';
+      showToast({
+        message: g.message,
+        type: 'error',
+        duration: 12000,
+        undoText: 'Open Attic check',
+        undoAction: () => {
+          if (onPage) { window.NBDAtticPanel.open(); return; }
+          window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId) + '#attic';
+        },
+      });
+    } else console.error(g.message);
     return false;
   },
 

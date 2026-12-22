@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=59',
-      'js/document-generator-templates.js?v=39',
-      'js/document-generator-library.js?v=27', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=38',
+      'js/document-generator.js?v=60',
+      'js/document-generator-templates.js?v=40',
+      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=39',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -259,7 +259,7 @@
       // 2026-11-18 attic acknowledgment (flag docAtticAckV1): wording, then logic. Same group, loaded together.
       'js/attic-ack-text.js?v=1',
       'js/attic-ack.js?v=5',
-      'js/attic-panel.js?v=6',
+      'js/attic-panel.js?v=7',
       // 2026-11-18 card fee v1 (flag docCardFeeV1): pure fee rules, read by the invoice and receipt at call time. No fee is charged.
       'js/card-fee.js?v=2',
       // 2026-11-19 phase 5 forms (flag docClauseSetV1): wording + specs shared with the server. Read at render time.
@@ -349,7 +349,7 @@
       'js/estimate-finalization.js?v=29',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=124',
+      'js/estimate-v2-ui.js?v=125',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
