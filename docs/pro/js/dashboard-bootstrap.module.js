@@ -4317,9 +4317,18 @@
   // (crm-portal-bridge.js permanentDeleteLead) toasts "Permanently deleted"
   // only on === true, so a denied or failed deleteDoc must say so here rather
   // than resolve like a success.
+  // A signed contract is kept (J-052, Joe 2026-12-21): the rules refuse to
+  // delete a signed document row, but deleting the lead sweeps every row and
+  // file under it (functions/lead-artifact-cleanup.js). So a lead with a
+  // signed document stays in the bin and this resolves the message the bin
+  // shows. A failed check resolves false like any failed delete.
   window._permanentDeleteLead = async (id) => {
     if (!id) return false;
     if (String(id).startsWith('d-')) return true; // local-only: nothing server-side
+    // Every signing path stamps signedAt (in-app, remote, paper certification).
+    try {
+      if (!(await getDocs(query(collection(db,'leads',id,'documents'), where('signedAt','!=',null), limit(1)))).empty) return 'Kept: it has a signed document.';
+    } catch(e) { return false; }
     try { await deleteDoc(doc(db,'leads',id)); return true; }
     catch(e) { console.error('permanentDelete error:', e && e.code, e); return false; }
   };

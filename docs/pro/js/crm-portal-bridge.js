@@ -978,7 +978,8 @@ async function permanentDeleteLead(id, name) {
   try { ok = await window._permanentDeleteLead(id); } catch (e) { ok = false; }
   if (ok !== true) {
     if(card) { card.style.opacity=''; card.style.pointerEvents=''; }
-    showToast('Could not permanently delete this lead — your role may not allow it. It is still in the Deleted bin.', 'error');
+    // A string is _permanentDeleteLead saying why it kept the lead (J-052).
+    showToast(typeof ok === 'string' ? ok : 'Could not permanently delete this lead — your role may not allow it. It is still in the Deleted bin.', 'error');
     return;
   }
   showToast('Permanently deleted');

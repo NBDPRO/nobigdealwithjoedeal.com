@@ -313,6 +313,14 @@ SHIPPED_CEILING.localBytes += 653;
 // +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
 // Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
 SHIPPED_CEILING.localBytes += 1447;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise it and add #3601"): #3605 keeps a lead with a signed
+// document in the Deleted bin (the signed-document check in boot-loaded dashboard-bootstrap.module.js and its toast
+// in crm-portal-bridge.js). Measured with the pinned esbuild: main b869d0b56 2,680,640 B, #3605 2,680,831 B (+191 B,
+// 114 B over). The rest leaves room for the next sweep merges. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
+// templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 // +9.5 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
 // Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
@@ -532,12 +540,16 @@ CUSTOMER_CEILING.htmlBytes += 512;
 // +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
 // about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
+// (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
 // +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
 // the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
 CUSTOMER_CEILING.localScripts += 1;
-// +9.5 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, then "Yes to all three" 2026-12-21 for 9.5 KB once
-// later merges used the room): the same J-041 #3564 files on the customer page, about +10,336 B shipped with the pinned esbuild. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 9 * 1024 + 512;
+// +10.25 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, "Yes to all three" for 9.5 KB, then "Raise and
+// merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
+// shipped with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
