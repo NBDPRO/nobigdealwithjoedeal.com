@@ -16,7 +16,7 @@
   const SEND_TIMEOUT_MS = 20000;
   const RECHECK_MS = 2000;
   const LABEL = { question: 'Your question', change_request: 'What would you like changed?' };
-  const BTN = 'min-height:44px;padding:10px 16px;border-radius:10px;border:2px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer;flex:1 1 130px;';
+  const BTN = 'min-height:44px;padding:10px 8px;border-radius:10px;border:2px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:700;cursor:pointer;flex:1 1 130px;';
 
   function newId() {
     const a = new Uint8Array(16);
