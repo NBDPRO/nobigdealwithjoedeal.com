@@ -75,12 +75,14 @@ const ENTRY_INPUTS = {
   supplements: $('ptSupplements'),
 };
 let addressFromRecord = '';   // what the address box was last set to from a record
+let nameFromRecord = '';      // …and the homeowner box, by its button
 
 let uid = '';
 let templates = [];
 let leads = null;      // loaded on first "Fill for a customer"
 let fillTemplateId = '';
 let made = null;       // { envelopeId, leadId, signerName, secondSignerName }
+let copied = false;    // a copy was made from what the form holds now
 let customInputs = []; // [{ id, fill, input }] for the template's named boxes
 
 function setStatus(text, bad) {
@@ -221,6 +223,7 @@ async function upload(file) {
 
 function renderLeads() {
   const q = el.search.value.trim().toLowerCase();
+  const picked = el.lead.value;
   el.lead.textContent = '';
   (leads || [])
     .filter((l) => !q || (leadName(l) + ' ' + propertyAddress(l)).toLowerCase().includes(q))
@@ -230,6 +233,7 @@ function renderLeads() {
       o.value = l.id;
       el.lead.appendChild(o);
     });
+  el.lead.value = picked;
 }
 
 function selectedLead() {
@@ -246,6 +250,8 @@ function resetEntries(t) {
   });
   Object.values(ENTRY_INPUTS).forEach((i) => { i.value = ''; });
   addressFromRecord = '';
+  nameFromRecord = '';
+  copied = false;
   renderCustom(Array.isArray(t.customs) ? t.customs : []);
 }
 
@@ -283,9 +289,16 @@ function renderCustom(customs) {
 }
 
 // A new customer fills the address box from their record, unless the rep
-// typed their own address. The homeowner box is never filled by itself.
+// typed their own address. The homeowner box is never filled by itself. Once a
+// copy is made, another customer is a new copy: nothing of the last one stays.
 function onLeadChange() {
   const l = selectedLead();
+  const t = templates.find((x) => x.id === fillTemplateId);
+  if (copied && t) resetEntries(t);
+  clearResult();
+  const name = ENTRY_INPUTS.homeownerName;
+  if (nameFromRecord && name.value === nameFromRecord) name.value = '';
+  nameFromRecord = '';
   const box = ENTRY_INPUTS.propertyAddress;
   if (box.value.trim() === '' || box.value === addressFromRecord) {
     addressFromRecord = l ? propertyAddress(l) : '';
@@ -297,6 +310,7 @@ function useRecordName() {
   const l = selectedLead();
   if (!l) { setStatus('Pick a customer first.', true); return; }
   ENTRY_INPUTS.homeownerName.value = leadName(l) === 'Customer' ? '' : leadName(l);
+  nameFromRecord = ENTRY_INPUTS.homeownerName.value;
   ENTRY_INPUTS.homeownerName.focus();
 }
 
@@ -314,13 +328,17 @@ function readEntryInputs() {
   return out;
 }
 
+function clearResult() {
+  made = null;
+  el.result.hidden = true; el.linkBox.hidden = true; el.link.value = '';
+}
+
 async function openFill(templateId) {
   const t = templates.find((x) => x.id === templateId);
   if (!t) { setStatus('That template was not found.', true); return; }
   fillTemplateId = templateId;
-  made = null;
+  clearResult();
   el.fillTitle.textContent = 'Fill for a customer: ' + t.title;
-  el.result.hidden = true; el.linkBox.hidden = true; el.link.value = '';
   resetEntries(t);
   el.fill.hidden = false;
   el.fill.scrollIntoView({ block: 'start' });
@@ -350,9 +368,11 @@ async function makeCopy() {
     return;
   }
   el.make.disabled = true;
+  clearResult();
   setStatus('Making the filled copy…');
   try {
     made = await call('fillPdfTemplate', { templateId: fillTemplateId, leadId, entries });
+    copied = true;
     el.resultText.textContent = made.secondSignerName
       ? `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} and then ${made.secondSignerName} to sign. Nothing was sent. The link is for whoever signs next: after the first signer signs, create the link again for the co-owner.`
       : `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} to sign. Nothing was sent.`;

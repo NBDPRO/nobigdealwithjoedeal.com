@@ -101,6 +101,8 @@ async function openPage(name, W, search, more) {
   } });
   Object.defineProperty(El.prototype, 'href', { configurable: true, get() { return this.getAttribute('href'); }, set(v) { this.setAttribute('href', v); } });
   // A <select> holds a value only while it has that option.
+  const clear = El.prototype._clear;
+  El.prototype._clear = function () { clear.call(this); if (this.tagName === 'SELECT') this._v = ''; };
   Object.defineProperty(El.prototype, 'value', { configurable: true,
     get() { return this.tagName === 'SELECT' && !this.children.some((o) => o.attrs && (o._v == null ? o.getAttribute('value') : o._v) === this._v) ? '' : (this._v == null ? '' : this._v); },
     set(v) { this._v = String(v); } });
@@ -236,6 +238,41 @@ async function openPage(name, W, search, more) {
     await P.click(P.$('ptMake')); await tick(200);
     const env = W.db._all('esign_envelopes')[0];
     ok('…and that is what the copy prints', !!env && !!(await runs(W.st.files.get(env.sourcePath))).list.find((x) => x.text === '5 Vine St, Sampletown, OH 00002'), P.status());
+  }
+
+  T.section('THE FILL FORM: ONE CUSTOMER AT A TIME');
+  {
+    const W = await withTemplate([box('n', 'text', { fill: 'homeowner_name' }), box('a', 'text', { fill: 'property_address', w: 260, y: 560 }), box('p', 'text', { fill: 'contract_price', y: 520 })]);
+    const P = await openPage('pdf-templates', W, '?use=tpl_test1');
+    await P.pick('L1');
+    await P.click(P.$('ptUseRecordName'));
+    ok('the record\'s name fills the homeowner box', P.$('ptHomeowner').value === 'Robin Sample');
+    P.type('ptPrice', '9000');
+    await P.pick('L2');
+    ok('another customer picked: the first one\'s record name goes', P.$('ptHomeowner').value === '', P.$('ptHomeowner').value);
+    ok('…and what the rep typed stays', P.$('ptPrice').value === '9000');
+    await P.pick('L1');
+    P.type('ptHomeowner', 'Robin Typed');
+    P.type('ptAddress', '1 Typed Ln, Sampletown, OH 00002');
+    await P.click(P.$('ptMake')); await tick(200);
+    ok('a copy is made for the first customer', P.$('ptResult').hidden === false && /Robin Typed/.test(P.$('ptResultText').textContent), P.status());
+    await P.pick('L2');
+    ok('after a copy, another customer starts clean: no name, price or address of the first', P.$('ptHomeowner').value === '' && P.$('ptPrice').value === '' && P.$('ptAddress').value === '5 Vine St, Sampletown, OH 00002',
+      [P.$('ptHomeowner').value, P.$('ptPrice').value, P.$('ptAddress').value].join(' | '));
+    ok('…and the first customer\'s copy and link are put away', P.$('ptResult').hidden === true);
+    await P.pick('L1');
+    P.type('ptHomeowner', 'Robin Typed'); P.type('ptPrice', '9000');
+    await P.click(P.$('ptMake')); await tick(200);
+    P.type('ptPrice', 'nine');
+    await P.click(P.$('ptMake')); await tick(50);
+    ok('a copy that could not be made does not leave the last one on screen', P.$('ptResult').hidden === true && /not an amount/.test(P.status()), P.status());
+    await P.click(P.$('ptMakeLink'));
+    ok('…so no link can go out for the wrong copy', !P.calls.some((c) => c[0] === 'sendEsignEnvelope'));
+    await P.pick('L2');
+    ok('…and the next customer still starts clean', P.$('ptHomeowner').value === '' && P.$('ptPrice').value === '', P.$('ptHomeowner').value);
+    await P.pick('L1');
+    P.type('ptLeadSearch', 'robin'); fire(P.dom, P.$('ptLeadSearch'), 'input');
+    ok('typing in the search keeps the picked customer picked', P.$('ptLead').value === 'L1', JSON.stringify(P.$('ptLead').value));
   }
 
   //#SECTIONS
