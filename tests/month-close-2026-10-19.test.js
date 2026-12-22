@@ -220,6 +220,45 @@ const inv = (leadId, pays, extra) => Object.assign({
       && !P.canView({ role: 'viewer' }, 'u') && !P.canView({ role: 'manager' }, 'u') && !P.canView({ role: 'sales_rep' }, 'u') && P.canView({ role: 'company_admin', companyId: 'c' }, 'u') && P.canView({}, 'u1') && !P.canClose(null, null));
   }
 
+  console.log('\n9b. a month whose returns / credits exceed its purchases (negative net direct cost)');
+  {
+    // 2026-12-17: since the cost-credit work (flag costCredits) a credit row SUBTRACTS, so a slow month with a
+    // return of last month's materials has a NEGATIVE net direct cost. The close must save, and every figure
+    // built on it must stay plain arithmetic (profit = collected - direct - overhead, never clamped).
+    const range = P.monthRange('2027-01');
+    const credit = (o) => Object.assign({ costType: 'direct', entryType: 'credit', amountCents: 30000, taxCents: 0, date: new Date('2027-01-12T15:00:00Z').getTime(), leadId: 'L1' }, o || {});
+    const costs = P.costsForMonth([credit()], range);
+    const coll = P.collectedForMonth([], () => [], range);
+    ok('a lone direct credit row makes the net direct cost negative', costs.directCents === -30000 && costs.creditsCents === 30000, JSON.stringify(costs));
+    const totals = P.totalsOf(coll, costs, 0, null, 2500);
+    ok('totals of a credit-only month: collected 0, direct -30000, profit +30000, set-aside 25% = 7500', totals.collectedCents === 0 && totals.directCents === -30000 && totals.profitCents === 30000 && totals.setAsideCents === 7500, JSON.stringify(totals));
+    ok('the totals are valid', P.totalsOk(totals) === true);
+    const built = P.buildCloseDoc({ companyId: 'co1', uid: 'u1', monthKey: '2027-01', totals, checks: {}, explain: {}, existing: null, ts: 'TS', nowMs: 1700000000000 });
+    ok('buildCloseDoc returns a doc (not "The totals are not valid numbers") with the negative figure stored as an integer', !built.error && built.doc && built.doc.totals.directCents === -30000 && Number.isInteger(built.doc.totals.directCents) && built.doc.totals.profitCents === 30000 && built.doc.totals.setAsideCents === 7500, JSON.stringify(built));
+    ok('re-saving the same month updates it (the saved negative figure is not refused either)', !P.buildCloseDoc({ companyId: 'co1', uid: 'u1', monthKey: '2027-01', totals, checks: {}, explain: {}, existing: built.doc, ts: 'T2', nowMs: 1700000001000 }).error);
+    // profit is plain arithmetic: a return RAISES profit, and is not clamped to zero or to the collected figure
+    const mixed = P.setAside(100000, -30000, 20000, 2500);
+    ok('collected 1000.00, direct -300.00, overhead 200.00 -> profit 1100.00 (not clamped), set-aside 275.00', mixed.profitCents === 110000 && mixed.taxableCents === 110000 && mixed.setAsideCents === 27500 && mixed.loss === false, JSON.stringify(mixed));
+    ok('profit = collected - direct - overhead holds for a negative direct in totalsOf', (() => { const t = P.totalsOf({ collectedCents: 100000, grossCents: 100000, refundsCents: 0 }, { directCents: -30000 }, 20000, null, null); return t.profitCents === t.collectedCents - t.directCents - t.overheadCents && t.setAsideCents === null; })());
+    ok('a negative direct that still leaves a loss month is a loss with $0 set aside', (() => { const l = P.setAside(0, -5000, 20000, 2500); return l.profitCents === -15000 && l.setAsideCents === 0 && l.loss === true; })());
+    ok('credits bigger than purchases net across rows (2 purchases, 2 credits, one voided row ignored)', P.costsForMonth([credit({ amountCents: 50000 }), credit({ amountCents: 10000, entryType: undefined }), credit({ amountCents: 5000, taxCents: 350, entryType: undefined }), credit({ amountCents: 2000 }), credit({ amountCents: 100, deleted: true })], range).directCents === -50000 + 10000 + 5350 - 2000);
+    // the range of what a close can hold: symmetric on direct cost, still non-negative on the others
+    const withD = (v) => Object.assign({}, totals, { directCents: v });
+    ok('direct cost is accepted from -99999999999 to 99999999999', P.totalsOk(withD(-99999999999)) && P.totalsOk(withD(99999999999)) && P.totalsOk(withD(0)) && P.totalsOk(withD(-1)));
+    ok('direct cost beyond the range is refused', !P.totalsOk(withD(-100000000000)) && !P.totalsOk(withD(100000000000)));
+    ok('a float, a string, null, undefined, NaN and Infinity direct cost are refused', [-300.5, '-30000', '30000', null, undefined, NaN, Infinity, -Infinity, {}, [], true].every((v) => !P.totalsOk(withD(v))));
+    ok('gross, refunds and overhead are still non-negative (only direct cost widened)', ['grossCents', 'refundsCents', 'overheadCents'].every((k) => !P.totalsOk(Object.assign({}, totals, { [k]: -1 }))));
+    ok('bank deposits and set-aside are still non-negative', !P.totalsOk(Object.assign({}, totals, { depositsCents: -1 })) && !P.totalsOk(Object.assign({}, totals, { setAsideCents: -1 })));
+    // what the owner reads
+    ok('money formats the negative direct cost as -$300.00 (and rounds nothing away)', P.fmtMoney(-30000) === '-$300.00' && P.fmtMoney(-5) === '-$0.05' && P.fmtMoney(-100000050) === '-$1,000,000.50');
+    const md = P.summaryMarkdown({ monthKey: '2027-01', totals, checks: {}, explain: {}, notes: '', flags: [], jobs: [] });
+    ok('the saved-to-vault summary shows the negative direct cost and the profit it creates, with no NaN or undefined', /- Direct job costs: -\$300\.00/.test(md) && /- Profit \(collected - direct - overhead\): \$300\.00/.test(md) && /\$75\.00 = 25% of profit/.test(md) && !/NaN|undefined/.test(md), md);
+    // the job table: a job with only a credit in the month, and no real cost logged anywhere, still says "costs not logged"
+    const rows = P.jobTable([{ id: 'L1', firstName: 'Sample', lastName: 'One' }], coll, costs, P.jobsWithRealCost([credit()]), (l) => l.firstName + ' ' + l.lastName);
+    ok('the job table row for a credit-only job shows -30000 and says costs not logged (no margin invented)', rows.length === 1 && rows[0].directCents === -30000 && rows[0].profitCents === 30000 && rows[0].costsNotLogged === true && rows[0].marginPct === null, JSON.stringify(rows));
+    ok('changedSince still compares a negative saved direct cost with the live one', P.changedSince({ collectedCents: 0, directCents: -30000, refundsCents: 0 }, { collectedCents: 0, directCents: -30000, refundsCents: 0 }).length === 0 && P.changedSince({ collectedCents: 0, directCents: -30000, refundsCents: 0 }, { collectedCents: 0, directCents: -20000, refundsCents: 0 }).join() === 'directCents');
+  }
+
   console.log('\n10. the one-page summary');
   {
     const totals = P.totalsOf({ collectedCents: 1840000, grossCents: 1900000, refundsCents: 60000 }, { directCents: 910000 }, 120000, 1790000, 2500);
@@ -252,7 +291,7 @@ const inv = (leadId, pays, extra) => Object.assign({
         createElement() { const n = { className: '', innerHTML: '', scrollTop: 0, setAttribute() {}, querySelector() { return null; } }; created.push(n); return n; },
         addEventListener(t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
       };
-      const writes = [], reads = { invoices: 0, getDoc: 0 }, toasts = [];
+      const writes = [], reads = { invoices: 0, getDoc: 0, setDocAttempts: 0 }, toasts = [];
       const win = {
         document, _leads: opts.leads || [], _userClaims: opts.claims || {}, _user: { uid: 'u1' },
         NBDFlags: { enabled: (n) => !!opts.flag && n === 'monthClose' },
@@ -262,7 +301,7 @@ const inv = (leadId, pays, extra) => Object.assign({
         showToast: (m, t) => toasts.push([m, t]),
         db: {}, doc: (db, c, id) => ({ c, id }), serverTimestamp: () => 'SERVER_TS',
         getDoc: async () => { reads.getDoc++; if (opts.getDocFailsAfterSet && writes.length) throw new Error('offline'); return opts.saved ? { exists: () => true, data: () => opts.saved } : { exists: () => false, data: () => null }; },
-        setDoc: async (ref, data) => { writes.push({ ref, data }); },
+        setDoc: async (ref, data) => { reads.setDocAttempts++; if (opts.setDocError) throw opts.setDocError; writes.push({ ref, data }); },
         navigator: {}, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
       };
       win.window = win;
@@ -346,6 +385,38 @@ const inv = (leadId, pays, extra) => Object.assign({
         ok('a failed read-back after a good write warns and does NOT say saved', e.writes.length === 1 && e.toasts.some((x) => /could not read it back/.test(x[0])) && !e.toasts.some((x) => /Month close saved/.test(x[0])));
         e.act('save'); await flush();
         ok('a second Save is refused until the month is reopened (cannot clobber createdAt/createdBy)', e.writes.length === 1 && e.toasts.some((x) => /Reopen this month/.test(x[0])));
+      }
+
+      {
+        // a month with only a vendor return (credit row) in it: net direct cost is negative; the owner must be able to close it
+        const credOnly = [{ costType: 'direct', entryType: 'credit', amountCents: 30000, date: D(2026, 9, 12), leadId: 'L1' }];
+        e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: [], expenses: credOnly });
+        e.act('open'); await flush();
+        html = e.overlay().innerHTML;
+        // the value inside the <b> that follows a row label on the rendered screen
+        const kvOf = (h, label) => { const k = '<span>' + label + '</span><b'; const i = h.indexOf(k); if (i < 0) return null; const a = h.indexOf('>', i + k.length) + 1; return h.slice(a, h.indexOf('</b>', a)); };
+        ok('credit-only month: the screen shows the negative direct cost and the profit it makes', kvOf(html, 'Direct job costs dated in the month') === '-$300.00' && kvOf(html, 'Profit (collected - direct costs - overhead)') === '$300.00', JSON.stringify([kvOf(html, 'Direct job costs dated in the month'), kvOf(html, 'Profit (collected - direct costs - overhead)')]));
+        e.num('rate', '25'); e.act('save'); await flush();
+        const dn = e.writes[0] && e.writes[0].data;
+        ok('credit-only month: Save writes exactly one close with direct -30000, profit 30000, set-aside 7500', e.writes.length === 1 && e.writes[0].ref.id === 'co_2026-09' && dn && dn.totals.collectedCents === 0 && dn.totals.directCents === -30000 && dn.totals.profitCents === 30000 && dn.totals.setAsideCents === 7500 && dn.totals.rateBp === 2500, JSON.stringify(dn && dn.totals));
+        ok('credit-only month: no "totals are not valid" or "Could not save" toast, and the saved toast shows', !e.toasts.some((x) => /not valid numbers|Could not save/.test(x[0])) && e.toasts.some((x) => /Month close saved/.test(x[0])), JSON.stringify(e.toasts));
+
+        // the rules refuse it (the deploy-skew window: new screen live, old rules still deployed): readable message, not a stuck screen
+        const denied = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+        e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: [], expenses: credOnly, setDocError: denied });
+        e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
+        const REFUSED = 'Could not save: the CRM refused this close (permission-denied).';
+        const BELOW_ZERO = ' Direct costs read below zero this month, and the CRM update that allows that may still be rolling out.';
+        const RETRY = ' Wait a few minutes and try again.';
+        const errToasts = () => e.toasts.filter((x) => x[1] === 'error').map((x) => x[0]);
+        ok('refused by the rules, negative direct cost: ONE error toast, a sentence (not the bare code) that says the CRM refused it, that costs below zero need a CRM update still rolling out, and to try again', errToasts().length === 1 && errToasts()[0] === REFUSED + BELOW_ZERO + RETRY, JSON.stringify(errToasts()));
+        ok('refused by the rules: the screen is not stuck (saving is reset, so Save works again) and a retry reaches the server again', e.reads.setDocAttempts === 1 && (e.act('save'), await flush(), e.reads.setDocAttempts === 2) && errToasts().length === 2);
+        e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: invs, expenses: exps, setDocError: denied });
+        e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
+        ok('refused by the rules on an ordinary (non-negative) month: the same readable sentence, without the below-zero line', e.writes.length === 0 && errToasts().length === 1 && errToasts()[0] === REFUSED + RETRY, JSON.stringify(errToasts()));
+        e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: invs, expenses: exps, setDocError: Object.assign(new Error('offline'), { code: 'unavailable' }) });
+        e.act('open'); await flush(); e.num('rate', '25'); e.act('save'); await flush();
+        ok('any other failure keeps its own code in the message', e.toasts.some((x) => x[0] === 'Could not save: unavailable' && x[1] === 'error'), JSON.stringify(e.toasts));
       }
 
       e = boot({ flag: true, claims: { role: 'company_admin', companyId: 'co' }, leads, invoices: invs, expenses: exps,

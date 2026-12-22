@@ -47,10 +47,10 @@
   // widget speaks the same language as the rest of the app.
   const STAGE_LABELS = {
     'new': 'New Lead', 'contacted': 'Contacted', 'inspected': 'Inspected',
-    'claim_filed': 'Claim Filed', 'adjuster_meeting_scheduled': 'Adjuster Meeting',
+    'claim_filed': 'Claim Filed', 'adjuster_meeting_scheduled': 'Adjuster Mtg',
     'adjuster_inspection_done': 'Adjuster Done', 'scope_received': 'Scope Received',
     'estimate_submitted': 'Estimate Sent', 'estimate_sent': 'Estimate Sent',
-    'estimate_sent_cash': 'Est. Sent (Cash)', 'supplement_requested': 'Supplement',
+    'estimate_sent_cash': 'Est. Sent', 'supplement_requested': 'Supplement',
     'supplement_approved': 'Supp. Approved', 'contract_signed': 'Contract Signed',
     'negotiating': 'Negotiating', 'prequal_sent': 'Pre-Qual Sent',
     'loan_approved': 'Loan Approved', 'job_created': 'Job Created',

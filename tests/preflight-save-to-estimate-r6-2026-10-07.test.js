@@ -168,6 +168,7 @@ function v2Estimate(extra) {
 // estimate-v3-wizard.js), so its doc is V2-shaped; this one carries the full
 // ladder: cost split + 25% markup, 10% + 10% O&P, 7% tax, nearest-$25
 // rounding. $150 + $250 + $80 O&P = $480 + $33.60 tax + $11.40 = $525.
+// The O&P is spread into the two lines (Joe 2026-12-14): $180 + $300.
 function v3Estimate(extra) {
   return Object.assign({
     id: 'EV3', userId: 'u', leadId: 'L', builder: 'v2', estimateVersion: 'v2', priceMode: 'line-item', prices: null,
@@ -231,8 +232,8 @@ function loggedEstimate(extra) {
   ]) {
     const env = preflightEnv(est);
     const lines = preflightLines(env, est);
-    ok('V3 ' + label + ': the pre-flight lines are the rows + O&P + Sales tax + "' + adjLabel + '" and foot to $' + (cents / 100).toFixed(2),
-      sumC(lines) === cents && lines.some((l) => l.code === 'O&P') && lines.some((l) => l.code === 'TAX') && lines.some((l) => l.code === 'ADJ' && l.description === adjLabel),
+    ok('V3 ' + label + ': the pre-flight lines are the rows (O&P spread into them, no O&P row) + Sales tax + "' + adjLabel + '" and foot to $' + (cents / 100).toFixed(2),
+      sumC(lines) === cents && !lines.some((l) => l.code === 'O&P') && c(lines[0].total) === 18000 && c(lines[1].total) === 30000 && lines.some((l) => l.code === 'TAX') && lines.some((l) => l.code === 'ADJ' && l.description === adjLabel),
       JSON.stringify(lines.map((l) => [l.code, l.description, l.total])));
     // Save with NO edits, and Save with a raised labor line: both refused.
     for (const [what, mutate] of [['no edits', (x) => x], ['labor $250 → $400', (x) => { x[1].rate = 400; x[1].total = 400; return x; }]]) {

@@ -10,6 +10,7 @@
 'use strict';
 
 const J = require('./jobs-logic');
+const PO = require('./path-owner');
 
 // Contact fields the kept record takes from the other one only when its own
 // is blank. A different second phone goes to altPhone.
@@ -30,6 +31,13 @@ const SUB_COLLECTIONS = Object.freeze([
   'storm_proofs', 'portal_messages', 'docViews', 'documents', 'warrantyClaims', 'drawings',
   'ai_drafts', 'signatures',
 ]);
+
+// Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,
+// esign/<uid>/<id>/…, audio/<uid>/<id>/…): the merge stamps the original path owner on them
+// (pathLeadId, see path-owner.js) so the document, link or envelope keeps working on the kept
+// record, and the retention cron can still expire a recording's audio through the copy.
+const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens']);
+const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
 const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 const digits10 = (v) => String(v == null ? '' : v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(-10);
@@ -92,10 +100,23 @@ function jobsToCopy(dup, dupJobs) {
   });
 }
 
-/** The patch on a re-pointed top-level doc (its job id follows the copied job). */
-function repointPatch(doc, keepId, dupId, jobMap) {
+/**
+ * The patch on a re-pointed top-level doc (its job id follows the copied job).
+ * `name` is the collection: a token or envelope whose file sits under the
+ * duplicate's folder also records that original owner (never overwriting an
+ * earlier merge's stamp).
+ */
+function repointPatch(doc, keepId, dupId, jobMap, name) {
   const patch = { leadId: keepId, mergedFromLeadId: dupId };
   if (doc && typeof doc.jobId === 'string' && jobMap && jobMap[doc.jobId]) patch.jobId = jobMap[doc.jobId];
+  if (PATH_STAMPED_REPOINT.indexOf(name) !== -1) patch.pathLeadId = PO.stampFor(doc, dupId);
+  return patch;
+}
+
+/** What a copied subcollection doc gains: where it came from, and (a documents row) whose folder its files are in. */
+function copyPatch(name, doc, dupId) {
+  const patch = { mergedFromLeadId: dupId };
+  if (PATH_STAMPED_SUB.indexOf(name) !== -1) patch.pathLeadId = PO.stampFor(doc, dupId);
   return patch;
 }
 
@@ -109,5 +130,6 @@ function docInTenant(doc, companyId) {
 
 module.exports = {
   FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS,
-  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, docInTenant,
+  PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
+  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant,
 };

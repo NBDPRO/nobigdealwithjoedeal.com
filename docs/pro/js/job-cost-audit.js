@@ -55,6 +55,16 @@
     { key: 'dumpster', label: 'Dumpster', short: 'Dumpster', category: 'equipment_dumpster', kind: 'dumpster' },
     { key: 'permit', label: 'Permit', short: 'Permit', category: 'permits_fees', kind: 'permit' },
     { key: 'disposal', label: 'Disposal', short: 'Disposal', category: 'disposal', kind: 'disposal' },
+    // Every real cost margin counts (2026-12-16, Joe's rule): materials, delivery, flashings,
+    // chimney flashing, extra ice and water courses, steep / story / layer charges. The extras
+    // are labelled lines of an existing kind ('other'), so none of them stands in for the crew
+    // cost or the material receipts the costs-missing check asks for.
+    { key: 'materials', label: 'Materials', short: 'Materials', category: 'materials', kind: 'materials' },
+    { key: 'delivery', label: 'Delivery', short: 'Delivery', category: 'other_direct', kind: 'other' },
+    { key: 'flashings', label: 'Flashings', short: 'Flashings', category: 'materials', kind: 'other' },
+    { key: 'chimney_flashing', label: 'Chimney flashing', short: 'Chimney flashing', category: 'other_direct', kind: 'other' },
+    { key: 'ice_water', label: 'Extra ice and water courses', short: 'Extra ice & water', category: 'materials', kind: 'other' },
+    { key: 'steep_story_layer', label: 'Steep / story / layer charge', short: 'Steep / story / layer', category: 'subcontractor', kind: 'other' },
     { key: 'other', label: 'Other', short: 'Other', category: 'other_direct', kind: 'other' },
   ];
   const typeBy = (k) => TYPES.find((t) => t.key === k) || TYPES[0];
@@ -342,7 +352,7 @@
         TYPES.map((x) => '<button type="button" class="jc-chip" data-jc-action="type" data-jc-t="' + x.key + '" aria-pressed="' + (E.typeKey === x.key) + '">' + esc(x.short) + '</button>').join('') + '</div>';
     }
     h += '<div class="jc-lab">Who did it?</div>' + (chipsWho ? '<div class="jc-chips" role="group" aria-label="Who did it">' + chipsWho + '</div>' : '') +
-      '<input id="jcWho" class="jc-in" type="text" maxlength="120" autocomplete="off" data-jc-f="who" placeholder="' + (t.kind === 'sub' ? 'Crew or sub name' : 'Vendor (optional)') + '" value="' + esc(E.who) + '">';
+      '<input id="jcWho" class="jc-in" type="text" maxlength="120" autocomplete="off" data-jc-f="who" placeholder="' + (t.kind === 'sub' || t.category === 'subcontractor' ? 'Crew or sub name' : 'Vendor (optional)') + '" value="' + esc(E.who) + '">';
     if (sug) {
       h += '<div class="jc-sug' + (sug.ok ? '' : ' jc-sug-none') + '" role="status">';
       if (!sug.ok) h += esc(sug.message);
@@ -484,7 +494,7 @@
   function buildCost(entry, leadId, ctx) {
     const t = typeBy(entry.typeKey);
     const who = String(entry.who || '').trim().slice(0, 120);
-    if (t.kind === 'sub' && !who) return { error: 'Who did it? Pick a crew or type a name.' };
+    if ((t.kind === 'sub' || t.category === 'subcontractor') && !who) return { error: 'Who did it? Pick a crew or type a name.' };
     const cents = parseCents(entry.amount);
     if (cents <= 0) return { error: 'Enter an amount greater than $0' };
     if (cents > MAX_CENTS) return { error: 'That amount is too large' };

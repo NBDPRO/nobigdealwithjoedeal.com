@@ -1,0 +1,21 @@
+/* Ready to build card (js/ready-to-build.js). Loaded on demand with the card. Classes, not inline styles. */
+#readyToBuildPanel[hidden] { display: none; }
+.rtb-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.rtb-head .panel-title { margin: 0; }
+.rtb-count { font-size: 12px; font-weight: 700; color: var(--m); font-variant-numeric: tabular-nums; }
+.rtb-since { margin: 0 0 6px; font-size: 12px; color: var(--m); font-variant-numeric: tabular-nums; }
+.rtb-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--gold); font-size: 12px; color: var(--ui-warn-text, var(--t)); }
+.rtb-row { display: flex; gap: 10px; align-items: baseline; padding: 6px 4px; border-top: 1px solid var(--br); font-size: 13px; color: var(--t); }
+.rtb-row.rtb-done { color: var(--m); }
+.rtb-mark { width: 14px; flex: 0 0 auto; }
+.rtb-val { color: var(--m); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rtb-hint { color: var(--m); font-size: 11px; }
+.rtb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rtb-form { margin-top: 10px; }
+.rtb-lbl { display: block; font-size: 12px; font-weight: 700; margin: 0 0 4px; }
+.rtb-line { display: flex; gap: 8px; flex-wrap: wrap; }
+.rtb-in { flex: 1 1 160px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; }
+.rtb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.rtb-btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--orange); background: transparent; color: var(--t); border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.rtb-btn.rtb-quiet { border-color: var(--br); }
+.rtb-note { margin: 8px 0 0; font-size: 11px; color: var(--m); }

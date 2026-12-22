@@ -230,7 +230,7 @@ test.describe.serial('phone stage flow at 390px, installed app @shard3', () => {
     await page.goto('/pro/dashboard.html');
     await safeWaitForFunction(page, () => typeof window._saveLead === 'function' && !!window._user, { timeout: 30_000 });
     const id = await seedLead({ firstName: '[E2E] Est', lastName: 'SFlowEst' + String(stamp).slice(-6), address: String(stamp).slice(-4) + ' Estimate Way, Milford, OH',
-      stage: 'supplement_approved', jobType: 'insurance', insCarrier: 'State Farm', claimNumber: 'CLM-' + stamp });
+      stage: 'supplement_approved', jobType: 'insurance', fundingType: 'insurance_claim', insCarrier: 'State Farm', claimNumber: 'CLM-' + stamp });
     expect(id).toBeTruthy();
     await safeEvaluate(page, async ({ leadId, tag }) => {
       const fs = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');

@@ -81,6 +81,12 @@ for (const hex of new Set((codeText.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g
   else if (!PALETTE.has(hex)) fails.push(`off-brand color ${hex}`);
 }
 if (/"watermark"\s*:\s*true/.test(videoJson)) reviews.push('watermark is on');
+// explainroo draws bold captions and the s.short hook, sticker and payoff in
+// Inter with fixed blue, yellow and red colors, off brand. The kit replaces them.
+if (/"captions"\s*:\s*"bold"/.test(videoJson)) fails.push('"captions": "bold" (Inter, yellow keywords); use "captions": true with the NBD look');
+for (const m of new Set((scenes + '\n' + kit).match(/s\.short\.(hook|sticker|payoff)\s*\(/g) || [])) {
+  fails.push(`${m.replace(/\s*\($/, '')} draws in Inter with off-brand colors; use the kit's hook, chip or closing`);
+}
 
 for (const f of fails) console.log(`FAIL    ${f}`);
 for (const r of reviews) console.log(`REVIEW  ${r}`);

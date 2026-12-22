@@ -138,7 +138,7 @@ if (typeof window.openLeadImport !== 'function') {
     };
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return run();
-    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=7'];
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=11'];
     return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
   };
   window.openLeadImport = leadImportStub;
@@ -835,6 +835,10 @@ function goTo(name, params = {}) {
     } else if (window.LeadSourceROI) {
       window.LeadSourceROI.render('leadSourceROIPanel');
     }
+    // Claim outcomes (2026-12-17): win/loss from the carrier-response logs. Its file
+    // (claim-evidence-log.js) is not on the boot path; it loads the first time Reports opens.
+    Promise.resolve(window.ClaimOutcomes || !window.ScriptLoader ? 0 : ScriptLoader.load('/pro/js/claim-evidence-log.js?v=1'))
+      .then(function () { window.ClaimOutcomes && ClaimOutcomes.render('claimOutcomesPanel'); }, function () {});
     // Package mix / losses by reason / results per storm (2026-10-04).
     if (window.NBDReportsNumbers) { try { window.NBDReportsNumbers.render(); } catch (e) { console.warn('[reports] numbers panel failed', e); } }
     // Pipeline Forecast — same init-once-then-live-update pattern.

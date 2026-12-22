@@ -55,7 +55,7 @@ const LSF = require(path.join('..', 'docs/pro/js/lead-source-fixer.js'));
 // Catch-up offers nine keys; the Lead Source Fixer and the rule may accept more (PR #3424 widens them to
 // eighteen). What must hold on either tree: every key Catch-up can write is one both accept.
 const offered = L.SOURCES.map((x) => x.key);
-ok('every source key Catch-up offers is one the Lead Source Fixer offers', offered.length === 8 && offered.every((k) => LSF.SOURCE_KEYS.indexOf(k) !== -1), JSON.stringify(offered));
+ok('every source key Catch-up offers is one the Lead Source Fixer offers', offered.length === 9 && offered.every((k) => LSF.SOURCE_KEYS.indexOf(k) !== -1), JSON.stringify(offered));
 const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
 // The rule is a literal list where it stands today (src in ['yelp', ...]) and one anchored pattern once
 // PR #3424 lands (src.matches('^(yelp|...)$'), to stay under Firestore's 1000-expression limit). Read

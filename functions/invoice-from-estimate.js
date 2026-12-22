@@ -93,9 +93,11 @@
    * (pass-through fees) stay at face value. Classic rows (no markup persisted)
    * are already all-in customer prices and map exactly as before.
    *
-   * When the estimate carries an O&P ladder (V2 line-item / insurance),
-   * Overhead & Profit is appended as its own line — the same presentation as
-   * the signed scope ("Line Item Total → +O&P") — so Σ items == subtotal.
+   * When the estimate carries an O&P ladder (V2 line-item / insurance), the
+   * Overhead & Profit amount is spread into the line prices (Joe 2026-12-14:
+   * O&P is internal, never its own line on a customer invoice), so Σ items
+   * == subtotal to the cent. A line saved in hours bills as quantity 1 at
+   * its total (flat rate, never hourly).
    * The invoice's charged total is NOT computed here; the locked saved
    * grandTotal/subtotal stay authoritative in createInvoiceFromEstimate.
    */
@@ -143,11 +145,20 @@
             ? lineTotal / quantity : 0;
         }
       }
+      const _api = _footingApi();
+      const _unit = row.unit != null && row.unit !== '' ? row.unit
+        : String(row.qty == null ? '' : row.qty).replace(/^[\s\d.,-]+/, '').trim();
+      const hourly = !!(_api && typeof _api.isHourlyUnit === 'function'
+        ? _api.isHourlyUnit(_unit) : /^(hr|hrs|hour|hours)$/i.test(String(_unit).trim()));
+      const total = Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0;
       return {
         description: row.desc || row.description || '',
-        quantity: Number.isFinite(quantity) ? quantity : 1,
-        unitPrice: Math.round((unitPrice || 0) * 100) / 100,
-        total: Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0
+        quantity: hourly ? 1 : (Number.isFinite(quantity) ? quantity : 1),
+        unitPrice: hourly ? total : Math.round((unitPrice || 0) * 100) / 100,
+        total: total,
+        // A picked upgrade or a pass-through is at face value (no O&P on it).
+        _face: !!(_api && typeof _api.isFaceValueRow === 'function'
+          ? _api.isFaceValueRow(row) : row.upgrade === true)
       };
     }).filter(function (item) {
       // A $0 line is not a charge (2026-10-07, ho-money audit M8): a catalog
@@ -158,15 +169,25 @@
     });
     const ohp = (Number(est && est.overhead) || 0) + (Number(est && est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && items.length) {
-      const pct = Math.round(((Number(est.overheadPct) || 0) + (Number(est.profitPct) || 0)) * 100);
-      const amt = Math.round(ohp * 100) / 100;
-      items.push({
-        description: 'Overhead & Profit' + (pct ? ' (' + pct + '%)' : ''),
-        quantity: 1,
-        unitPrice: amt,
-        total: amt
+      // O&P is internal (Joe 2026-12-14): spread it into the line prices.
+      const api = _footingApi();
+      let take = items.filter(function (i) { return !i._face; });
+      if (!take.length) take = items;
+      const base = take.map(function (i) { return Math.round(i.total * 100); });
+      const addC = Math.round(ohp * 100);
+      let spread;
+      if (api && typeof api.spreadCents === 'function') spread = api.spreadCents(base, addC);
+      else { // an older cached customer-estimate-rows.js: fold it into the largest line
+        spread = base.slice();
+        let big = 0; spread.forEach(function (c, i) { if (c > spread[big]) big = i; });
+        spread[big] += addC;
+      }
+      take.forEach(function (item, i) {
+        item.total = spread[i] / 100;
+        item.unitPrice = item.quantity ? Math.round((item.total / item.quantity) * 100) / 100 : item.total;
       });
     }
+    items.forEach(function (item) { delete item._face; });
     return items;
   }
 

@@ -500,10 +500,10 @@ const card = (p) => {
 };
 
 // "Book an inspection like this" — on every gallery card and case page
-// (homeowner revamp 2026-10-05). A plain link to /inspect: that form reads
+// (homeowner revamp 2026-10-05). A plain link to /roof-health-report: that form reads
 // only utm_* params, and stamping UTMs on an internal link would restart the
 // visitor's GA4 session attribution, so no job slug rides along.
-const BOOK_LIKE_THIS = '<a class="project-book" href="/inspect">Book an inspection like this &rarr;</a>';
+const BOOK_LIKE_THIS = '<a class="project-book" href="/roof-health-report">Book an inspection like this &rarr;</a>';
 
 // Phone gallery cap (our-work.js): the first SHOW_FIRST matching cards show,
 // the rest collapse behind this button. Every card stays in the HTML (crawl,
@@ -1309,7 +1309,7 @@ const metaDescription = (p) => {
 };
 
 // Local CTA at the end of a case page (2026-11-27): "Need a roof looked at in
-// <Town>? Book a free inspection" to /inspect, plus the town's /areas page when
+// <Town>? Book a free inspection" to /roof-health-report, plus the town's /areas page when
 // one exists. A town with no area page (out-of-area jobs) gets no town name,
 // so the page never offers work somewhere NBD does not serve.
 const CTA_NOUN = (p) => {
@@ -1324,7 +1324,7 @@ const localCtaHtml = (p) => {
   const q = `Need ${CTA_NOUN(p)} looked at${area ? ` in ${esc(t.name)}` : ''}?`;
   return `    <section class="pd-local" aria-labelledby="pd-local-h">
       <h2 class="pd-h2" id="pd-local-h">${q}</h2>
-      <div class="pd-book pd-book-end"><a class="project-book" href="/inspect">Book a free inspection &rarr;</a></div>${area ? `
+      <div class="pd-book pd-book-end"><a class="project-book" href="/roof-health-report">Book a free inspection &rarr;</a></div>${area ? `
       <p class="pd-links"><a href="${area}">Roofing, siding &amp; gutters in ${esc(t.name)}, ${t.state}</a></p>` : ''}
     </section>`;
 };
@@ -1439,9 +1439,9 @@ footer p{color:rgba(255,255,255,.7);font-size:.75rem;line-height:1.7}footer a{co
 <script defer src="/assets/js/clarity-loader.js"></script>
 </head>
 <body><a class="nbd-skip" href="#main">Skip to content</a>
-<!-- nbd:partial nav-standard cta_href="/inspect" -->
+<!-- nbd:partial nav-standard cta_href="/roof-health-report" -->
 <!-- /nbd:partial nav-standard -->
-<!-- nbd:partial mobile-nav-standard cta_href="/inspect" -->
+<!-- nbd:partial mobile-nav-standard cta_href="/roof-health-report" -->
 <!-- /nbd:partial mobile-nav-standard -->
 <main id="main">
   <div class="pd-wrap">

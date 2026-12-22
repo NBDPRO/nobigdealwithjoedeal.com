@@ -57,7 +57,7 @@
   ];
   // The keys offered here; each is one the Lead Source Fixer and the confirmedSourceShapeOk rule accept (a test pins that).
   var SOURCES = [
-    { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
+    { key: 'yelp', label: 'Yelp' }, { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
     { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' }, { key: 'referral', label: 'Referral' },
     { key: 'repeat', label: 'Repeat customer' }, { key: 'door_knock', label: 'Door knock' }, { key: 'google', label: 'Google' },
     { key: 'manufacturer_locator', label: 'Manufacturer locator' }, { key: 'other', label: 'Other' }

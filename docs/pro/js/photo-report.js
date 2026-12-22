@@ -245,6 +245,20 @@
         if (shared.length) photos = shared;
       }
 
+      // Photo report gaps (2026-12-17): a photo whose only image is an
+      // original that may carry EXIF (GPS) is held back until the pipeline has
+      // made its metadata-free copies, and the rep is told how many.
+      const _printable = photos.filter((p) => _reportImageUrl(p));
+      const _held = photos.length - _printable.length;
+      photos = _printable;
+      if (_held && !auto && typeof showToast === 'function') {
+        showToast(_held + ' photo' + (_held === 1 ? ' is' : 's are') + ' still being prepared for printing and ' + (_held === 1 ? 'was' : 'were') + ' left out. Try again in a minute.', 'warning');
+      }
+      if (!photos.length && !auto) {
+        if (typeof showToast === 'function') showToast('No photos are ready to print yet. Try again in a minute.', 'error');
+        return;
+      }
+
       // Split into before/after using phase, tag, type, or category fields
       const getPhase = p => (p.phase || p.tag || p.type || p.category || '').toLowerCase();
       const beforePhotos = photos.filter(p => getPhase(p).includes('before'));
@@ -416,6 +430,32 @@
   function _locationLabel(p) {
     return p.location || (p.inferredLocation && p.inferredLocation.label) || '';
   }
+  // A customer photo report never carries a photo's EXIF block, which holds
+  // its GPS position (photo report gaps, 2026-12-17). The pipeline's variants
+  // (urls.full / urls.med, image-pipeline.js) are re-encoded by sharp with no
+  // metadata, so they always print. The original upload prints only when it
+  // cannot carry EXIF: a frame photo-engine drew on a canvas. A picked file
+  // (the customer page keeps `filename`, the dashboard `name`), or a file an
+  // EXIF read found data in, may hold GPS, so it waits for its variants.
+  // Pure.
+  function _originalMayCarryExif(p) {
+    if (!p) return true;
+    if (p.filename || p.name) return true;
+    if (p.capturedAtSource === 'exif') return true;
+    if (p.geoLocation && p.geoLocation.source === 'exif') return true;
+    if (p.exif && typeof p.exif === 'object' && Object.keys(p.exif).length) return true;
+    return false;
+  }
+  // The image a customer report prints for one photo, or '' when none is
+  // safe to print yet. `full` (1600px) is the print source, `med` the
+  // fallback. Pure.
+  function _reportImageUrl(p) {
+    const isHttp = (v) => /^https?:/i.test(String(v || ''));
+    if (p && p.urls && isHttp(p.urls.full)) return p.urls.full;
+    if (p && p.urls && isHttp(p.urls.med)) return p.urls.med;
+    return (p && isHttp(p.url) && !_originalMayCarryExif(p)) ? p.url : '';
+  }
+
   // Emits the `src` (+ `srcset`+`sizes` when the variants pipeline has
   // run) for a photo tile. The report renders in a popped-out document
   // that doesn't have window.buildPhotoImgAttrs from customer.html, so
@@ -425,7 +465,7 @@
   function _imgAttrs(p, sizes) {
     sizes = sizes || '220px';
     const urls = p && p.urls;
-    const primary = /^https?:/i.test(String(p && p.url || '')) ? p.url : '';
+    const primary = (/^https?:/i.test(String(p && p.url || '')) && !_originalMayCarryExif(p)) ? p.url : '';
     const hasVariants = urls
       && /^https?:/i.test(String(urls.thumb || ''))
       && /^https?:/i.test(String(urls.med   || ''))
@@ -464,8 +504,9 @@
     // `full` before `med`: these URLs become pairs[].before/after.url, which the
     // template renders as the report's largest images (photoReport.hbs:70-80).
     // The dead `urls.lg` used to lead, so the pair heroes silently resolved to
-    // the 600px `med` variant. Print wants the 1600px one.
-    const urlOf = (p) => (p && p.urls && (p.urls.full || p.urls.med)) || (p && p.url) || '';
+    // the 600px `med` variant. Print wants the 1600px one. _reportImageUrl
+    // also keeps an original that may carry EXIF/GPS out (2026-12-17).
+    const urlOf = _reportImageUrl;
     const idOf  = (p) => (p && (p.id || (p.urls && (p.urls.full || p.urls.med)) || p.url)) || '';
     const locOf = (p) => (p && (p.location || (p.inferredLocation && p.inferredLocation.label))) || '';
     // Folded to the canonical id so tier 2 groups by PERIL, not by which
@@ -579,6 +620,11 @@
       const loc = _locationLabel(p);
       const dmg = _damageLabel(p);
       const sev = _severityLabel(p);
+      // Every photo carries its date, and says "Uploaded" when only the
+      // upload day is known; the scale reference prints when the rep set one
+      // (photo report gaps, 2026-12-17).
+      const day = _dateLabel(p);
+      const scale = _scaleNote(p);
 
       if (isAdjuster) {
         const num = (i + 1).toString().padStart(2, '0');
@@ -590,6 +636,8 @@
               (loc ? '<div class="ph-row"><span class="ph-k">Location</span><span class="ph-v">' + _esc(loc) + '</span></div>' : '') +
               (dmg ? '<div class="ph-row"><span class="ph-k">Damage</span><span class="ph-v">' + _esc(dmg) + (sev ? ' · ' + _esc(sev) : '') + '</span></div>' : '') +
               (cap ? '<div class="ph-cap">' + _esc(cap) + '</div>' : '') +
+              (scale ? '<div class="ph-scale">Scale: ' + _esc(scale) + '</div>' : '') +
+              (day ? '<div class="ph-date">' + _esc(day) + '</div>' : '') +
             '</div>' +
           '</div>'
         );
@@ -598,6 +646,8 @@
         '<div class="ph-tile">' +
           '<div class="ph-img"><img ' + _imgAttrs(p, '260px') + ' alt=""></div>' +
           (cap ? '<div class="ph-cap-ho">' + _esc(cap) + '</div>' : '') +
+          (scale ? '<div class="ph-scale">Scale: ' + _esc(scale) + '</div>' : '') +
+          (day ? '<div class="ph-date">' + _esc(day) + '</div>' : '') +
         '</div>'
       );
     }).join('');
@@ -972,6 +1022,9 @@
     border-top:1px dashed #e5e7eb;
     line-height:1.4;
   }
+  .ph-scale, .ph-date{ color:#4C4C4D; font-size:11px; line-height:1.4; }
+  .ph-tile > .ph-scale, .ph-tile > .ph-date{ padding:0 12px 8px; }
+  .ph-meta .ph-scale, .ph-meta .ph-date{ margin-top:4px; }
 
   /* ── Work performed narrative ────────────────────────────────── */
   .scope-block{
@@ -1127,15 +1180,16 @@
   // changes exactly that.
   //
   // The two modes are genuinely different documents, so they default
-  // differently: the homeowner report is a story (big photos, no clutter, no
-  // dates), the adjuster dossier is an exhibit list (numbered continuously,
-  // dated, dense, signed).
+  // differently: the homeowner report is a story (big photos, no clutter),
+  // the adjuster dossier is an exhibit list (numbered continuously, dense,
+  // signed). Both date every photo (photo report gaps, 2026-12-17): a photo
+  // with no date shows nothing; the rep can still switch dates off.
   const REPORT_DEFAULTS = {
     homeowner: {
       cover: 'hero', density: 'comfortable', columns: 0, fit: 'cover',
       numbering: 'continuous', numberLabel: '',
       showToc: false, showStats: true, showPairs: true,
-      showDate: false, showLocation: true, showDamage: false, showSeverity: false,
+      showDate: true, showLocation: true, showDamage: false, showSeverity: false,
       signature: 'none', sharedOnly: 'auto',
     },
     adjuster: {
@@ -1198,7 +1252,29 @@
     // caption and the position drift apart.
     const ms = _photoTimestampMs(p);
     if (!ms) return '';
-    return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const day = new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    // Photo report gaps (2026-12-17): a report must never pass an upload day
+    // off as the day the photo was taken. _photoTimestampMs reads EXIF takenAt,
+    // then takenAt, then capturedAt, then the write-time fields. The first two
+    // are capture time. capturedAt is capture time unless photo-exif.js wrote
+    // it from the device clock ('device') on a picked FILE (the customer page
+    // keeps `filename`, the dashboard `name`): that is the clock at upload.
+    // photo-engine camera shots keep neither field, so their 'device' clock is
+    // the shutter. Everything after capturedAt is write time.
+    const x = p || {};
+    const taken = !!((x.exif && x.exif.takenAt) || x.takenAt
+      || (x.capturedAt && !(x.capturedAtSource === 'device' && (x.filename || x.name))));
+    return taken ? day : 'Uploaded ' + day;
+  }
+
+  /**
+   * The rep's scale reference for one photo, e.g. "chalk circle = 1 test
+   * square" (photo report gaps, 2026-12-17). Free text typed in the photo
+   * editor's Scale reference box and stored as `scaleNote` on the photo doc.
+   * One line, at most 120 characters, '' when unset. Pure.
+   */
+  function _scaleNote(p) {
+    return String((p && p.scaleNote) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   }
 
   /**
@@ -1429,7 +1505,8 @@
     // inside 18mm margins is ~85mm ≈ 1000px at 300dpi, so `full` is the
     // correct print source and `med` (600px) is the degraded fallback.
     const shapePhoto = (p) => {
-      const url = (p && p.urls && (p.urls.full || p.urls.med)) || (p && p.url) || '';
+      // Never the EXIF-bearing original (2026-12-17) — see _reportImageUrl.
+      const url = _reportImageUrl(p);
       if (!url) return null;
       return {
         url,
@@ -1442,6 +1519,8 @@
         // Capture date — the field that makes a frame evidentiary, captured by
         // the ingest pipeline since day one and never once printed.
         dateLabel: _dateLabel(p),
+        // The rep's scale reference ("chalk circle = 1 test square").
+        scaleNote: _scaleNote(p),
         // A marked-up frame has to be declarable, because the attestation says
         // so. photo-editor.js bakes drawn markup into the saved image, so a
         // report that called every frame unmodified was making a false
@@ -1488,7 +1567,7 @@
       name:  (window._user && window._user.displayName) || (isNbd ? 'Joe Deal' : (_b.legalName || '')),
       role:  (mode === 'adjuster' ? 'Documentation · ' : 'Project Owner · ') + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
       phone: isNbd ? '(859) 420-7382' : (_bc.phone || ''),
-      email: isNbd ? 'jd@nobigdealwithjoedeal.com' : (_bc.email || ''),
+      email: isNbd ? 'info@nobigdealwithjoedeal.com' : (_bc.email || ''),
     };
     const projectMeta = [
       { label: 'Report Date', value: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) },

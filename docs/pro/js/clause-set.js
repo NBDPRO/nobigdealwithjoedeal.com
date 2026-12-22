@@ -123,7 +123,7 @@
   // NBD's own numbers. A tenant never inherits these (paymentTermsFor). null = not set yet.
   var NBD_PAYMENT_TERMS_DEFAULTS = {
     lateGraceDays: 15, lateInterestPct: 8, disputeDays: 10, finalPaymentDays: 7, punchListDays: 3,
-    pauseNoticeDays: 5, restockPct: 15, cardFeePct: 0, deckingPerSheetCents: null,
+    pauseNoticeDays: 5, restockPct: 15, cardFeePct: 3, deckingPerSheetCents: null,
     deckingSheetsBeforeChangeOrder: 10, atticFreeCheckDays: 3, claimNoticeDays: 30
   };
   var PT_FIELDS = Object.keys(NBD_PAYMENT_TERMS_DEFAULTS);
@@ -202,9 +202,13 @@
       default: return false;
     }
   }
-  function _partOk(only, v, terms) {
+  // party: the party block (partyFor); none = NBD, as build() reads it.
+  function _partOk(only, v, terms, party) {
     if (!only) return true;
     if (only === 'nbd') return true;
+    var nbd = party ? !!party.isNbd : true;
+    if (only === 'nbd_ky') return nbd && v.ky;
+    if (only === 'not_nbd_ky') return !(nbd && v.ky);
     if (only === 'ky') return v.ky;
     if (only === 'ky_ins') return v.kyIns;
     if (only === 'fin') return v.fin;
@@ -245,8 +249,8 @@
     var b = brand || {};
     var entity = String(b.entityName || '').trim() || (isNbd ? 'No Big Deal Solutions LLC' : String(b.legalName || '').trim());
     var dba = String(b.dbaName || '').trim() || (isNbd ? 'No Big Deal Home Solutions' : '');
-    var title = String(b.signerTitle || '').trim() || (isNbd ? 'Manager' : '');
-    var signer = isNbd ? 'Joe Deal' : '';
+    var title = String(b.signerTitle || '').trim() || (isNbd ? 'Managing Member' : '');
+    var signer = isNbd ? 'Jonathan Deal' : '';
     var nameLine = dba && dba !== entity ? entity + ' d/b/a ' + dba : entity;
     var by = 'By: ' + (signer ? signer : '______________') + (title ? ', ' + title : '');
     return { isNbd: !!isNbd, entity: entity, dba: dba, signer: signer, signerTitle: title, nameLine: nameLine, byLine: by, signerLabel: nameLine + ' - ' + by };
@@ -311,7 +315,7 @@
           if (_prints(BYREF_PRINTS[id], v, o) && (!o.printed || o.printed[id] === true)) item = { id: id, ref: id + '_V1', byRef: true, paragraphs: [] };
         } else if (c && _prints(c.prints, v, o)) {
           var paras = [];
-          c.parts.forEach(function (p) { if (_partOk(p.only, v, terms)) paras.push(_fill(p.text, terms, o.facts, party)); });
+          c.parts.forEach(function (p) { if (_partOk(p.only, v, terms, party)) paras.push(_fill(p.text, terms, o.facts, party)); });
           if (paras.length) { item = { id: id, ref: id + '_V' + c.version, byRef: false, paragraphs: paras }; note(id, NEEDS[id]); }
         }
         if (item) { items.push(item); refs.push(item.ref); }
@@ -351,7 +355,7 @@
     var v = variantOf(o);
     var terms = o.terms || {};
     var out = [];
-    c.parts.forEach(function (p) { if (_partOk(p.only, v, terms)) out.push(_fill(p.text, terms, o.facts, o.party || null)); });
+    c.parts.forEach(function (p) { if (_partOk(p.only, v, terms, o.party || null)) out.push(_fill(p.text, terms, o.facts, o.party || null)); });
     return out;
   }
 

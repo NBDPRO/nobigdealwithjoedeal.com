@@ -792,7 +792,8 @@ function leads(list) { W._leads = list; W._leadDoc = null; }
       const opened = [], started = [];
       const w = {};
       if (hasV2) w.openEstimateV2Builder = (o) => opened.push(o);
-      const c = K.loadInVm('branch', { window: w, estParam: '', editId: '', leadParam, startNewEstimate: () => started.push(w._estLinkedLeadId), console: { error() {} } },
+      // _whenLeadReady: the branch waits for the lead to load first (J-021, 2026-12-14).
+      const c = K.loadInVm('branch', { window: w, estParam: '', editId: '', leadParam, _whenLeadReady: () => Promise.resolve(true), startNewEstimate: () => started.push(w._estLinkedLeadId), console: { error() {} } },
         { src: { branch: 'this.__p = (async function () {\n' + boot.slice(at, end2 + 1) + '\n})();' } });
       await c.__p;
       return { opened, started };

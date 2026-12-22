@@ -42,7 +42,7 @@ const count = (s, sub) => s.split(sub).length - 1;
   ok('KY flag on: the seller in the Buyer\'s Right to Cancel statement is the full party', ky.includes(KyLaw.KY_HSSA_TEXT + ' ' + FULL + ' ' + H.BIZ_ADDR));
   ok('KY flag on: both FTC Notices of Cancellation name the full party as the seller', count(ky, 'send a telegram, to ' + FULL + ', at ') === 2);
   ok('KY flag on: no bare short name as the seller', !/telegram, to No Big Deal Home Solutions/.test(ky));
-  ok('KY flag on: the signature line is By: Joe Deal, Manager', /By: Joe Deal, Manager/.test(ky));
+  ok('KY flag on: the signature line is By: Jonathan Deal, Managing Member', /By: Jonathan Deal, Managing Member/.test(ky));
   ok('KY flag on: the statutory wording is unchanged', ky.includes(KyLaw.FTC_STATEMENT) && ky.includes(KyLaw.CANCEL_LINE) && KyLaw.FTC_FORM_PARAS.every((p) => ky.includes(p.replace(/\s+/g, ' '))));
 
   // OH, flag on.

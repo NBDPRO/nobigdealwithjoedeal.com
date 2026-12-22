@@ -258,7 +258,7 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
   ok('04 every recorded-payment method named on /pro exists in the Record Payment sheet',
     has(/Log a check, cash, Zelle or a bank transfer/) && ["key: 'check'", "key: 'zelle'", "key: 'cash'", "key: 'ach'"].every((k) => code('docs/pro/js/invoice-pipeline.js', k)));
   ok('04 the deposit rule on /pro is the one in deposit-rule.js ($2,000 / 50%)',
-    has(/none on cash jobs under \$2,000, 50% at signing from \$2,000 up/)
+    has(/none on cash jobs of \$2,000 or less, 50% at signing over \$2,000/)
       && code('docs/pro/js/deposit-rule.js', 'CASH_NO_DEPOSIT_UNDER_CENTS: 200000') && code('docs/pro/js/deposit-rule.js', 'CASH_DEPOSIT_PCT: 50'));
   ok('04 online ACH is not claimed (only "once activated" in Stripe)', !/pay (by|with) ACH online|online ACH/i.test(idx));
   ok('04 receipts are not claimed as emailed (the receipt PDF is NBD-only and not emailed)', !/receipt[s]? (is |are )?emailed|emails? (a |the )?receipt/i.test(idx));

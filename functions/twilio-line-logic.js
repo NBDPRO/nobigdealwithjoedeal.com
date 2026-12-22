@@ -366,8 +366,8 @@ function callNote({ leadId, userId, outcome, durationSec, callSid, ts }) {
     leadId,
     userId: userId || null,
     text: outcome === 'answered'
-      ? '📞 Called the NBD line — forwarded to Jo and answered (' + fmtDuration(durationSec) + ').'
-      : '📞 Missed call on the NBD line (forwarded to Jo, not answered).',
+      ? '📞 Called the NBD line — forwarded to Joe and answered (' + fmtDuration(durationSec) + ').'
+      : '📞 Missed call on the NBD line (forwarded to Joe, not answered).',
     type: 'call',
     direction: 'incoming',
     outcome,
@@ -426,7 +426,7 @@ function unknownMissedCallInboxItem({ ownerUid, from, callSid, ts }) {
     leadId: null,
     title: 'Missed call from an unknown number',
     text: 'A call to the NBD line from a number ending in ' + (last4(from) || '????')
-      + ' was forwarded to Jo and not answered. It does not match any customer.',
+      + ' was forwarded to Joe and not answered. It does not match any customer.',
     twilioCallSid: callSid,
     source: 'twilio_line',
     createdAt: ts,

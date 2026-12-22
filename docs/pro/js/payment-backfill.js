@@ -49,7 +49,7 @@
   const money = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toast = (m, k) => { if (typeof w.showToast === 'function') w.showToast(m, k || 'info'); };
   const METHOD_LABEL = { check: 'Check', cash: 'Cash', zelle: 'Zelle', other: 'Other' };
-  const JT_LABEL = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+  const JT_LABEL = { insurance: 'Insurance', cash: 'Retail', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
 
   function enabled() { return !!(w.NBDFlags && typeof w.NBDFlags.enabled === 'function' && w.NBDFlags.enabled(FLAG)) && !!LG(); }
   function claims() { return w._userClaims || {}; }

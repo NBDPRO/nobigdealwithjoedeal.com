@@ -126,9 +126,9 @@ console.log('\nUI PRIMITIVES — customer.html (batch 3)');
   // also beat the old inline style, so they were and stay governed there.
   for (const [cls, n, gone] of [
     ['ui-page', 6, 'max-width:1200px;margin:0 auto;padding:20px;'],
-    ['ui-btn-sm', 8, 'font-size:11px;padding:6px 12px;'],
+    ['ui-btn-sm', 9, 'font-size:11px;padding:6px 12px;'],   // 9 since the Quick Quote button (J-021, 2026-12-14)
     ['ui-ico-14', 7, 'width:14px;height:14px;vertical-align:middle;'],
-    ['ui-ico-13', 7, 'width:13px;height:13px;vertical-align:middle;'],
+    ['ui-ico-13', 8, 'width:13px;height:13px;vertical-align:middle;'],   // 8 since the Quick Quote icon
     ['ui-note', 6, 'font-size:11px;color:var(--m);"'],
   ]) {
     const uses = (cust.match(new RegExp('class="[^"]*\\b' + cls + '\\b[^"]*"', 'g')) || []).length;

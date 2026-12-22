@@ -1360,7 +1360,7 @@ async function main() {
     // first, the rep chose a customer, and only then read "Not saved - 2 items have no price". The
     // card cannot change that answer, so it must not come first.
     const ID = 'jt_ex_vinyl_siding_repair_100sf';
-    const SENTENCE = 'Not saved — 2 items have no price: Vinyl siding panels (D4, color-matched), House wrap patch. Type a $/unit on the line or set it in your cost book.';
+    const SENTENCE = 'Not saved — 2 items have no price: Vinyl siding panels (D4, closest available color), House wrap patch. Type a $/unit on the line or set it in your cost book.';
     const T = boot({ jt: true });
     T.click('quick-use', ID);
     T.click('go-preview');

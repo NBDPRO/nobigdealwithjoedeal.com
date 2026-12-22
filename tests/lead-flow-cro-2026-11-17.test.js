@@ -29,7 +29,7 @@ const page = (r) => K.parseTags(K.read(r));
 const css = (doc) => doc.$$('style').map((s) => s.html).join('\n');
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
-const ins = page('docs/inspect.html');
+const ins = page('docs/roof-health-report.html');
 const sc = page('docs/roof-check.html');
 const est = page('docs/estimate.html');
 const insMain = ins.byId('main');

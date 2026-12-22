@@ -7,7 +7,8 @@
 //
 //   - STANDARD SCOPE LINES: preparation, tear-off, underlayment, flashings,
 //     nailing, magnetic sweeps (a stated number), ventilation, permit,
-//     cleanup, gutters, and a real measured quantity. A stored
+//     cleanup, gutters, and the roof quantity (called measured only when a
+//     measurement report supplied it, see isReportMeasured). A stored
 //     estimateScope.lines.<key> rewords or removes a line, but Settings has no
 //     screen for that yet: a company can change the sweep count and the
 //     not-included list, and the other sentences are platform wording.
@@ -79,10 +80,6 @@
     nailing: { label: 'Fastening',
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
-
-  // Added to the standard underlayment line only on a document that shows package cards (ctx.packages). An
-  // estimate priced by line and a single-price copy have no package table to point at.
-  const UNDERLAYMENT_PACKAGE_NOTE = 'The product for your package is named in the package table.';
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
   // this one: the count alone, no made-up schedule.
@@ -166,6 +163,31 @@
     return 'As low as ' + centsToText(cents) + ' a month for ' + o.months + (o.months === 1 ? ' month' : ' months') + ' at ' + o.apr + '% APR';
   }
 
+  // ── The company's switch for that line (Joe, 2026-12-17) ──────────────
+  // Off unless companyProfile.showMonthlyPaymentLine is true AND the company names its finance partner
+  // (companyProfile.financePartner; a company that kept NBD's default gets it blank from _legal()). Then the
+  // line still needs a real APR and term (financeLine above), so nothing is ever made up. The note says the
+  // figure is illustrative and the lender sets the real terms: the partner may be a lending marketplace
+  // (Acorn), where the contractor sets no rate. Same wording as the Financing Options sheet.
+  function financePartnerName(profile) {
+    const p = profile && profile.financePartner;
+    return typeof p === 'string' ? p.trim() : '';
+  }
+  function monthlyLineOn(profile) {
+    return !!profile && profile.showMonthlyPaymentLine === true && financePartnerName(profile) !== '';
+  }
+  /** financeLine, or '' while the company's switch is off or no partner is named. */
+  function monthlyLine(profile, totalDollars) {
+    return monthlyLineOn(profile) ? financeLine(profile, totalDollars) : '';
+  }
+  /** The disclaimer printed once with the line(s), naming the company's partner; '' when no line can print. */
+  function monthlyNote(profile) {
+    if (!monthlyLineOn(profile) || !financeOffer(profile)) return '';
+    return 'Monthly payment shown is an illustrative estimate only. Financing is through ' + financePartnerName(profile) +
+      ': your actual rate, term and monthly payment are set by the lender and depend on your credit profile. ' +
+      'All financing subject to credit approval. Not an offer of credit.';
+  }
+
   function _isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
   // Positive whole number or null. 0, negatives, NaN, '' and junk are null so a
@@ -230,10 +252,10 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
-   *                          { packages } true when the document shows package cards (see UNDERLAYMENT_PACKAGE_NOTE)
+   *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
-   *   blanks a line by saving an empty string for its key. The measured-quantity
-   *   line is added only when a real squares figure exists: it is never guessed.
+   *   blanks a line by saving an empty string for its key. The quantity line is
+   *   added only when a real squares figure exists: it is never guessed.
    */
   function resolveScopeLines(profile, ctx) {
     ctx = ctx || {};
@@ -248,7 +270,6 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
-      if (def === std && def.key === 'underlayment' && ctx.packages === true) template += ' ' + UNDERLAYMENT_PACKAGE_NOTE;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }
@@ -259,8 +280,8 @@
     });
     const sq = _posNum(ctx.squares);
     if (sq !== null) {
-      out.unshift({ key: 'quantity', label: 'Measured quantity',
-        text: roofQuantityText(sq) });
+      const measured = ctx.measured === true;
+      out.unshift({ key: 'quantity', label: measured ? 'Measured quantity' : 'Quantity', text: roofQuantityText(sq, measured) });
     }
     return out;
   }
@@ -273,13 +294,21 @@
     return raw === null ? null : Math.round(raw) / 100;
   }
 
-  function roofQuantityText(squares) {
+  // True only when the roof area on the estimate is the area a measurement report returned: the builder stamps
+  // reportSqft where a report enters it, and a typed figure, a template default, a drawn area or a hand edit stops
+  // matching it. Compared to the square foot, as squaresFromMeasurements rounds.
+  function isReportMeasured(m) {
+    const raw = _posNum(m && m.rawSqft), rep = _posNum(m && m.reportSqft);
+    return raw !== null && rep !== null && Math.round(raw) === Math.round(rep);
+  }
+
+  function roofQuantityText(squares, measured) {
     const sq = _posNum(squares);
     if (sq === null) return '';
     // 28 -> "28", 28.5 -> "28.5", 28.456 -> "28.46": one decimal place at most
     // two, never "28.00".
     const txt = String(Math.round(sq * 100) / 100);
-    return txt + '-square roof replacement (measured).';
+    return txt + '-square roof replacement' + (measured === true ? ' (measured).' : '.');
   }
 
   // The Itemized copy lists ORDER quantities: a line figured from roof area carries the waste factor (28.5
@@ -288,7 +317,7 @@
   function itemizedQuantityNote(ctx) {
     const sq = _posNum(ctx && ctx.squares);
     if (sq === null) return '';
-    let text = 'Measured roof area: ' + String(Math.round(sq * 100) / 100) + ' squares.';
+    let text = (ctx.measured === true ? 'Measured roof area: ' : 'Roof area used for this estimate: ') + String(Math.round(sq * 100) / 100) + ' squares.';
     const waste = _posNum(ctx && ctx.waste);
     const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
     if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.';
@@ -376,6 +405,10 @@
     financeOffer: financeOffer,
     monthlyPaymentCents: monthlyPaymentCents,
     financeLine: financeLine,
+    financePartnerName: financePartnerName,
+    monthlyLineOn: monthlyLineOn,
+    monthlyLine: monthlyLine,
+    monthlyNote: monthlyNote,
     SHORT_SUBJECT_TO_CONFIRMATION_TEXT: SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
     SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,
@@ -383,6 +416,7 @@
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
     squaresFromMeasurements: squaresFromMeasurements,
+    isReportMeasured: isReportMeasured,
     oneLineScope: oneLineScope,
     sweepPasses: sweepPasses,
     changeOrderRates: changeOrderRates,

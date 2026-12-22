@@ -110,3 +110,13 @@
   html body:has(#nbd-doc-viewer-overlay.open) #toastContainer { top: max(calc(env(safe-area-inset-top, 0px) + 74px), calc(var(--nbd-top-chrome, 0px) + 8px), calc(var(--nbd-notice-chrome, 0px) + 8px)) !important; bottom: auto !important; }
   html body:has(#estV2Modal.open) #toastContainer > div:nth-last-child(n+3) { display: none !important; }
 }
+
+/* Photo Report picker: the Roof Health card and its builder fields (2026-12-16).
+   The card is added by js/customer-photo-report-picker.js; these rules live here,
+   not in customer.html's inline <style>, so the page stays inside its boot budget. */
+#photoReportPicker .prp-card-wide { grid-column:1/-1; }
+#photoReportPicker .prp-card-ico { font-size:28px; margin-bottom:10px; }
+#photoReportPicker .prp-card-desc { font-size:12px; color:var(--m); line-height:1.45; }
+#prpBuilder .prp-rh-intro { display:block; white-space:normal; margin-bottom:10px; }
+#prpBuilder .prp-rh-field { margin-bottom:10px; }
+#prpBuilder .prp-rh-field>.prp-label { display:block; margin-bottom:4px; }

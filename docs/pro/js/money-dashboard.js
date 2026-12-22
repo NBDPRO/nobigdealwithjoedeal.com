@@ -212,8 +212,14 @@
         }
       });
     });
+    // Invoices made outside the CRM and linked in (external-invoice.js,
+    // source:'external', 2026-12-16) are ordinary A/R. A linked copy of an
+    // invoice the CRM also has (same number, same customer) counts once.
+    var XI = data.externalInvoice || (typeof window !== 'undefined' ? window.NBDExternalInvoice : null) || null;
+    var shadowed = (XI && typeof XI.shadowedExternalIds === 'function') ? XI.shadowedExternalIds(invoices) : {};
+    var arInvoices = invoices.filter(function (inv) { return !(inv && inv.id && shadowed[inv.id]); });
     var outstandingCents = 0;
-    invoices.forEach(function (inv) {
+    arInvoices.forEach(function (inv) {
       // isOwedInvoice/owedDollarsOf: void/draft/cancelled are not A/R, and a
       // balanceDue of 0 is 0 (not "missing → use total").
       outstandingCents += Math.round(owedDollarsOf(inv) * 100);
@@ -226,25 +232,30 @@
     // "Move to Collections" driven-UX action. `data.now` lets tests pin
     // the clock; defaults to the real time in the browser.
     var now = data.now ? toJSDate(data.now) : new Date();
-    var agingCents = { current: 0, d1_30: 0, d31_60: 0, d61_plus: 0 };
+    // Five buckets (2026-12-16): current, 1–30, 31–60, 61–90, over 90 days past due.
+    var agingCents = { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d91_plus: 0 };
     var collectionsQueue = [];
     var J = data.jurisdiction || (typeof window !== 'undefined' ? window.NBDJurisdiction : null);
     var tz = data.timeZone;
     if (tz === undefined && J && typeof J.resolveTimeZone === 'function' && typeof window !== 'undefined') {
       try { tz = J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})); } catch (_) { tz = undefined; }
     }
-    invoices.forEach(function (inv) {
+    arInvoices.forEach(function (inv) {
       var balC = Math.round(owedDollarsOf(inv) * 100);
       if (balC <= 0) return;
+      var linked = !!inv && inv.source === 'external';
       var lead = (inv.leadId && Array.isArray(leads)) ? leads.find(function (l) { return l && l.id === inv.leadId; }) : null;
       // THE overdue rule (ky-insurance-law.js invoiceOverdue — the server's
       // task, the Invoices tab and Today's plan agree): days past due count
       // tenant calendar days after the due date, and a Kentucky insurance
       // invoice inside its KRS 367.626 window is never past due (it stays
       // 'current' and out of Collections). No module → nothing past due.
-      var st = (J && typeof J.invoiceOverdue === 'function') ? J.invoiceOverdue(inv, lead, now, tz) : null;
+      // A linked invoice with no due date counts as due on its invoice date (agingDueOf).
+      var ageInv = (linked && (inv.dueDate == null || inv.dueDate === '') && XI && typeof XI.agingDueOf === 'function')
+        ? Object.assign({}, inv, { dueDate: XI.agingDueOf(inv) }) : inv;
+      var st = (J && typeof J.invoiceOverdue === 'function') ? J.invoiceOverdue(ageInv, lead, now, tz) : null;
       var daysPastDue = st ? st.days : 0;
-      var bucket = daysPastDue <= 0 ? 'current' : daysPastDue <= 30 ? 'd1_30' : daysPastDue <= 60 ? 'd31_60' : 'd61_plus';
+      var bucket = daysPastDue <= 0 ? 'current' : daysPastDue <= 30 ? 'd1_30' : daysPastDue <= 60 ? 'd31_60' : daysPastDue <= 90 ? 'd61_90' : 'd91_plus';
       agingCents[bucket] += balC;
       // Freeform-pipeline-safe: reads the LINKED lead's own current stage
       // (not a hardcoded string) so a tenant that renamed/relocated the
@@ -266,6 +277,11 @@
         inCollections: !!lead && (lead._stageKey || lead.stage) === 'collections',
         // Set by invoice-reminder.js on a real send (2026-10-01).
         lastReminderAt: inv.lastReminderAt || null,
+        // Billed outside the CRM (2026-12-16): its own number, invoice date and PDF link.
+        external: linked,
+        number: linked ? String(inv.externalNumber || '') : '',
+        invoiceDate: linked ? String(inv.invoiceDate || '') : '',
+        pdfUrl: (linked && XI && typeof XI.safePdfUrl === 'function') ? XI.safePdfUrl(inv.externalPdfUrl) : '',
       });
     });
     collectionsQueue.sort(function (a, b) { return b.daysPastDue - a.daysPastDue; });
@@ -684,7 +700,8 @@
       tile(invErr, 'Current', fmt(m.agingCents.current), 'not yet due', 'var(--blue,#3b82f6)'),
       tile(invErr, '1–30 Days', fmt(m.agingCents.d1_30), 'past due', 'var(--ui-warn-text,var(--gold,#eab308))'),
       tile(invErr, '31–60 Days', fmt(m.agingCents.d31_60), 'past due', 'var(--ui-accent-text,var(--orange,#BD5728))'),
-      tile(invErr, '60+ Days', fmt(m.agingCents.d61_plus), 'past due', 'var(--ui-danger-text,var(--red,#dc2626))'),
+      tile(invErr, '61–90 Days', fmt(m.agingCents.d61_90), 'past due', 'var(--ui-danger-text,var(--red,#dc2626))'),
+      tile(invErr, 'Over 90 Days', fmt(m.agingCents.d91_plus), 'past due', 'var(--ui-danger-text,var(--red,#dc2626))'),
     ]);
     html += '<div class="ui-card mdx-mb20">';
     if (invErr) {
@@ -694,7 +711,7 @@
     } else {
       var rowHtml = function (q) {
         var late = q.daysPastDue > 0;
-        var badgeColor = q.bucket === 'd61_plus' ? 'var(--ui-danger-text,var(--red,#dc2626))' : q.bucket === 'd31_60' ? 'var(--ui-accent-text,var(--orange,#BD5728))' : 'var(--ui-warn-text,var(--gold,#eab308))';
+        var badgeColor = (q.bucket === 'd61_90' || q.bucket === 'd91_plus') ? 'var(--ui-danger-text,var(--red,#dc2626))' : q.bucket === 'd31_60' ? 'var(--ui-accent-text,var(--orange,#BD5728))' : 'var(--ui-warn-text,var(--gold,#eab308))';
         var nameHtml = q.leadId
           ? '<a href="/pro/customer.html?id=' + encodeURIComponent(q.leadId) + '" class="mdx-link">' + esc(q.customerName) + '</a>'
           : '<span class="mdx-strong">' + esc(q.customerName) + '</span>';
@@ -712,10 +729,14 @@
         var dueJS = q.dueDate ? toJSDate(q.dueDate) : null;
         var remJS = q.lastReminderAt ? toJSDate(q.lastReminderAt) : null;
         var remDays = remJS ? Math.max(0, Math.floor((Date.now() - remJS.getTime()) / 86400000)) : null;
-        var dueLabel = (dueJS ? 'due ' + dueJS.toLocaleDateString() : 'no due date')
+        // A linked invoice (billed outside the CRM) names its own number; with no due date it ages from its invoice date.
+        var invDayJS = (q.external && /^\d{4}-\d{2}-\d{2}$/.test(q.invoiceDate)) ? new Date(q.invoiceDate + 'T12:00:00') : null;
+        var dueLabel = (q.external ? 'invoice ' + q.number + ' · billed outside the CRM · ' : '')
+          + (dueJS ? 'due ' + dueJS.toLocaleDateString() : invDayJS ? 'invoiced ' + invDayJS.toLocaleDateString() + ', no due date' : 'no due date')
           + (remDays != null ? ' · reminded ' + (remDays === 0 ? 'today' : remDays + 'd ago') : '');
+        if (q.pdfUrl) actionHtml = '<a href="' + esc(q.pdfUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm mdx-btn-sm">PDF</a> ' + actionHtml;
         return '<div class="mdx-row-wrap">' +
-          '<div class="mdx-minw140">' + nameHtml + '<div class="mdx-m11">' + dueLabel + '</div></div>' +
+          '<div class="mdx-minw140">' + nameHtml + '<div class="mdx-m11">' + esc(dueLabel) + '</div></div>' +
           '<div style="font-size:12px;font-weight:700;color:' + (late ? badgeColor : 'var(--m,#9ca3af)') + ';white-space:nowrap;">' + (late ? q.daysPastDue + 'd overdue' : q.kyHold ? 'On KY insurance hold' : 'Not overdue yet') + '</div>' +
           '<div class="mdx-amt-strong">' + fmt(q.balanceCents) + '</div>' +
           '<div class="mdx-nw">' + actionHtml + '</div>' +

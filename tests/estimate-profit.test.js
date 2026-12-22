@@ -122,10 +122,26 @@ function loadIIFE(file, pre) {
   ok('retailPreOhp = matRetail + labor (92.5)', near(sup.supplementRetailPreOhp, 92.5));
   ok('OH&P = (10%+10%) of preOhp (18.5)', near(sup.supplementOhp, 18.5));
   ok('subtotal = preOhp + OH&P (111)', near(sup.supplementSubtotal, 111));
-  ok('total rounded to nearest $25 (100)', sup.supplementTotal === 100);
-  ok('newGrandTotal = original + supplement (10100)', sup.newGrandTotal === 10100);
+  // UPDATED 2026-12-20 (Joe): a positive supplement rounds UP to the next $25 (was nearest: $100).
+  ok('total rounded UP to the next $25 (125)', sup.supplementTotal === 125);
+  ok('newGrandTotal = original + supplement (10125)', sup.newGrandTotal === 10125);
   ok('supplements skip tax (0)', sup.supplementTax === 0);
-  ok('deltaPct = supplement/original*100 (1%)', near(sup.deltaPct, 1));
+  ok('deltaPct = supplement/original*100 (1.25%)', near(sup.deltaPct, 1.25));
+
+  // Rounding UP (2026-12-20): labor-only rows, no markup or O&P, so the subtotal is the labor itself.
+  const total = (labor, step) => {
+    const x = { settingsSnapshot: { overheadPct: 0, profitPct: 0, materialMarkupPct: 0, roundTo: step || 25 }, originalTotal: 1000,
+      addedItems: labor >= 0 ? [{ quantity: 1, materialCostPerUnit: 0, laborCostPerUnit: labor }] : [], modifiedItems: labor < 0 ? [{ deltaMaterial: 0, deltaLabor: labor }] : [] };
+    ES.calculateDelta(x); return x.supplementTotal;
+  };
+  ok('$780.12 → $800 (up, not $775)', total(780.12) === 800, total(780.12));
+  ok('$800.00 stays $800', total(800) === 800);
+  ok('$800.01 → $825', total(800.01) === 825);
+  ok('$0.01 → $25 (a small approved supplement still bills one step)', total(0.01) === 25);
+  ok('a $50 step: $801 → $850', total(801, 50) === 850);
+  ok('float drift is not a cent: 0.1 + 0.2 dollars of labor rounds as $0.30 → $25', total(0.1 + 0.2) === 25);
+  ok('a zero delta stays $0', total(0) === 0);
+  ok('a credit keeps today\'s nearest rounding, unchanged (−$112 → −$100)', total(-112) === -100, total(-112));
 
   // line totals stamped on each added item
   ok('added item lineTotal stamped (10 * (5+3) = 80)', near(sup.addedItems[0].lineTotal, 80));

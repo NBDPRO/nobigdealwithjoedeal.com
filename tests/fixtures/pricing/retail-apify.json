@@ -1,0 +1,11 @@
+{
+  "_comment": "Hand-built in the shape of an Apify actor's dataset items (run-sync-get-dataset-items answers a JSON array). Field names vary by actor; these use common ones. TEST- SKUs, fictional titles, synthetic prices. Not a recorded response.",
+  "menards": [
+    { "sku": "TEST-MN-0009", "title": "Test Other Item", "price": 99.0 },
+    { "sku": "TEST-MN-0001", "title": "Test Brand Synthetic Ridge Vent 4 ft", "price": "$8.47", "regularPrice": 9.49, "inStock": true, "storeNumber": "7701" }
+  ],
+  "lowes": [
+    { "itemNumber": "TEST-LW-0001", "name": "Test Brand Synthetic Pipe Boot", "currentPrice": 15.48, "availability": "Limited stock" }
+  ],
+  "empty": []
+}

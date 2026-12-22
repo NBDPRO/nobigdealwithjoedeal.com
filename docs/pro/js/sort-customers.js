@@ -26,7 +26,7 @@
   'use strict';
   if (window.NBDSortCustomers) return;
 
-  var TYPES = ['insurance', 'cash', 'finance', 'service', 'warranty'];
+  var TYPES = ['insurance', 'cash', 'finance', 'service', 'repair', 'warranty'];
   var MODAL_ID = 'sortCustomersModal';
   var CHUNK = 200;
   var state = { filter: 'suggested', picks: {}, rows: [], saving: false };

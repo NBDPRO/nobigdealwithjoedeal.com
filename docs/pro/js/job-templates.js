@@ -73,7 +73,7 @@
   // {deckReplacePct: 1}) is an overlay, NEVER the whole context — using it
   // wholesale zeroed every formula-driven line (rawSqft/eaveLf/... all 0).
   const DEFAULT_MEASUREMENTS = {
-    rawSqft: 2000, pitch: 6, waste: 1.12, ridgeLf: 40, eaveLf: 120,
+    rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 40, eaveLf: 120,
     rakeLf: 60, hipLf: 0, valleyLf: 20, wallLf: 0, pipes: 3, chimneys: 1,
     skylights: 0, stories: 1, tearOffLayers: 1, deckReplacePct: 0.15,
     cutUpRoof: false
@@ -271,18 +271,38 @@
     return out;
   }
 
+  // Word search (2026-12-14, J-021): the query was matched as ONE substring,
+  // so "roof leak", "sweep nail" or a double space found nothing even when
+  // every word was in a template's name or description. Each word is matched
+  // on its own (a trailing "s" is optional: "leaks" finds "leak"). Templates
+  // holding every word come first; when none holds them all, the ones holding
+  // the most words show, best first, so a word no template uses ("garage")
+  // never empties the list.
+  function searchWords(q) {
+    return String(q || '').toLowerCase().split(/[^a-z0-9&/'-]+/).filter(Boolean);
+  }
+  function wordHits(t, words) {
+    const hay = [t.name, t.description, t.category, (t.tags || []).join(' ')]
+      .map(s => String(s || '')).join(' ').toLowerCase();
+    let n = 0;
+    words.forEach(w => {
+      if (hay.includes(w) || (w.length > 3 && /s$/.test(w) && hay.includes(w.slice(0, -1)))) n++;
+    });
+    return n;
+  }
   function search(q, filters) {
     filters = filters || {};
-    const needle = String(q || '').toLowerCase().trim();
-    return list().filter(t => {
+    const words = searchWords(q);
+    const pool = list().filter(t => {
       if (filters.category && t.category !== filters.category) return false;
       if (filters.jobType && t.jobType !== filters.jobType) return false;
-      if (!needle) return true;
-      return (t.name || '').toLowerCase().includes(needle)
-        || (t.description || '').toLowerCase().includes(needle)
-        || (t.category || '').toLowerCase().includes(needle)
-        || (t.tags || []).some(tag => String(tag).toLowerCase().includes(needle));
+      return true;
     });
+    if (!words.length) return pool;
+    const scored = pool.map((t, i) => ({ t, i, n: wordHits(t, words) })).filter(x => x.n > 0);
+    const all = scored.filter(x => x.n === words.length);
+    if (all.length) return all.map(x => x.t);
+    return scored.sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.t);
   }
 
   // ═════════════════════════════════════════════════════════
@@ -1019,6 +1039,114 @@
     return note;
   }
 
+  // ─── Crew day-rate floor (Joe 2026-12-19) ─────────────────────────────
+  // A template job must clear the company's margin floor against at least
+  // what the crew costs to send out: one person on solo repairs, two people
+  // on installs and replacements, for the days the job takes. The day rates
+  // are the COMPANY's, in its private cost book (catalogCosts/{companyId}
+  // .crewDayRates: one / two per full day, oneShort / twoShort for a short or
+  // half day). No rate lives in this file, and with none set the check is off.
+  const SOLO_JOB_TYPES = { repair: 1, maintenance: 1, inspection: 1, emergency: 1 };
+  function crewSizeOf(tpl) {
+    if (!tpl) return 1;
+    if (tpl.crew === 1 || tpl.crew === 2) return tpl.crew;
+    return SOLO_JOB_TYPES[tpl.jobType] ? 1 : 2;
+  }
+  // { days, short }: the upper end of the template's duration. Up to 4 hours
+  // (or "Half day") is a short day; a longer job counts whole days.
+  function crewDaysOf(tpl) {
+    if (tpl && Number(tpl.crewDays) > 0) return { days: Number(tpl.crewDays), short: false };
+    const h = String((tpl && tpl.durationHint) || '').toLowerCase();
+    if (/half\s*day/.test(h)) return { days: 1, short: true };
+    const m = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(day|days|hour|hours|hr|hrs)\b/.exec(h);
+    if (!m) return { days: 1, short: false };
+    const top = Number(m[2] || m[1]);
+    if (/^d/.test(m[3])) return { days: Math.max(1, Math.ceil(top)), short: false };
+    return top <= 4 ? { days: 1, short: true } : { days: 1, short: false };
+  }
+  function crewRates() {
+    const C = (typeof window !== 'undefined') && window.NBDCatalogCosts;
+    try { return (C && typeof C.crewDayRates === 'function') ? C.crewDayRates() : null; } catch (_) { return null; }
+  }
+  /**
+   * dayRateFloor(resolved, templates?) → { on, crew, days, short, crewCostCents,
+   * costCents, floorPct, preTaxCents, neededPreTaxCents, below }. `on` is false
+   * when the company set no day rate for that crew size. Cash jobs only (an
+   * insurance scope is the carrier's). Cost = materials + the larger of the
+   * line labor and the crew's day cost. Never changes a price.
+   */
+  function dayRateFloor(resolved, tplsIn) {
+    const off = { on: false, below: false };
+    const t = resolved && resolved.totals;
+    if (!t || (t.mode && t.mode !== 'cash')) return off;
+    const rates = crewRates();
+    if (!rates) return off;
+    const tpls = Array.isArray(tplsIn) ? tplsIn : ((resolved.sourceTemplates || []).map(get).filter(Boolean));
+    if (!tpls.length) return off;
+    let crew = 1, days = 0, short = true;
+    tpls.forEach(tp => {
+      crew = Math.max(crew, crewSizeOf(tp));
+      const d = crewDaysOf(tp);
+      if (d.days > days) days = d.days;
+      if (!d.short) short = false;
+    });
+    const full = crew === 2 ? rates.two : rates.one;
+    const shortRate = crew === 2 ? rates.twoShort : rates.oneShort;
+    const perDay = short ? (shortRate != null ? shortRate : full) : full;
+    if (!(Number(perDay) > 0)) return off;
+    const crewCostCents = Math.round(Number(perDay) * 100) * days;
+    const matCents = Math.max(0, Math.round(Number(t.materialCost || 0) * 100));
+    const labCents = Math.max(0, Math.round(Number(t.laborCost || 0) * 100));
+    const costCents = matCents + Math.max(labCents, crewCostCents);
+    const MF = (typeof window !== 'undefined') && window.NBDMarginFloor;
+    let floorPct = null;
+    try { const st = MF && typeof MF.settingsNow === 'function' ? MF.settingsNow() : null; if (st && st.on) floorPct = st.floorPct; } catch (_) { floorPct = null; }
+    if (floorPct == null) floorPct = 50; // Joe 2026-12-19: 50% gross margin until the company sets its own floor
+    const preTaxCents = Math.round((Number(t.total || 0) - Number(t.tax || 0)) * 100);
+    const tenths = Math.round(floorPct * 10);
+    const neededPreTaxCents = Math.ceil((costCents * 1000) / (1000 - tenths));
+    return { on: true, crew, days, short, crewCostCents, costCents, floorPct, preTaxCents, neededPreTaxCents,
+      below: preTaxCents < neededPreTaxCents };
+  }
+
+  // ─── Full-roof templates on the tier rates (Joe 2026-12-19) ──────────
+  // A template that says `pricing: 'tierRates'` (the ten jt_fr_* roof
+  // replacements) is priced the way the V2 per-square builder prices a roof:
+  // billed squares x the company's tier rate (estimate-config TIER_RATES,
+  // overridden by companyProfile.pricing.tierRates) plus the per-square
+  // add-ons, through EstimateBuilderV2.calculatePerSq, not the old line-item
+  // markup ladder. Its scope lines stay on the estimate as the scope of work,
+  // INCLUDED in that package price (fixedRetail 0: no customer price of their
+  // own, their cost still counts toward the margin). Cash jobs only: an
+  // insurance scope keeps its itemized line prices. No price lives here.
+  function perSqPriced(tpl) { return !!(tpl && tpl.pricing === 'tierRates'); }
+  function perSqEngine() {
+    const B = (typeof window !== 'undefined') && window.EstimateBuilderV2;
+    return (B && typeof B.calculatePerSq === 'function') ? B : null;
+  }
+  const PKG_TIER_LABEL = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+  function tierLabelOf(tier) {
+    const C = (typeof window !== 'undefined') && window.NBD_ESTIMATE_CONFIG;
+    try { if (C && typeof C.tierLabel === 'function') { const l = C.tierLabel(tier); if (l) return l; } } catch (_) { /* fall through */ }
+    return PKG_TIER_LABEL[tier] || tier;
+  }
+  const NONE = 0;
+  function packageLine(perSq, tier) {
+    const sq = Math.round(Number(perSq.sq) * 100) / 100;
+    return {
+      code: 'JT PKG-' + String(tier).toUpperCase(),
+      name: tierLabelOf(tier) + ' roof system (' + sq + ' SQ)',
+      desc: 'Complete roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
+      category: 'roofing', unit: 'JOB', qtyOverride: 1,
+      // No cost of its own: the scope lines it includes carry the cost.
+      materialCost: NONE, laborCost: NONE, costUnset: false,
+      // The package's whole customer price before tax: squares x tier rate plus
+      // the per-square add-ons (and the company's small-roof minimum).
+      fixedRetail: Math.round(Number(perSq.subtotal) * 100) / 100,
+      tier: 'any', source: 'job-template-package', tags: ['roof-package']
+    };
+  }
+
   function resolveSelection(selection, opts) {
     opts = opts || {};
     const sel = normalizeSelection(selection);
@@ -1036,6 +1164,8 @@
     let minJobCharge = null;
 
     const xact = window.NBD_XACT_CATALOG;
+    const perSqOn = (opts.jobMode || 'cash') === 'cash' && !!perSqEngine();
+    let perSqTier = null;
 
     sel.forEach(entry => {
       // opts.draftTemplate: the template open in the editor, priced before it
@@ -1048,6 +1178,8 @@
       }
       sourceTemplates.push(tpl.id);
       usedTpls.push(tpl);
+      const inPackage = perSqOn && perSqPriced(tpl);
+      if (inPackage && !perSqTier) perSqTier = tpl.defaultTier || 'better';
 
       // Overlay, never wholesale: a template's PARTIAL measurements object
       // (e.g. {deckReplacePct: 1}) merges over the typical-house defaults.
@@ -1096,6 +1228,10 @@
             line.costUnset = false;
             line.fixedRetail = null; // the typed price wins over a template fixed price
             warnings.push('Priced manually: ' + line.name);
+          } else if (inPackage) {
+            line.fixedRetail = 0;            // included in the roof package price
+            line.includedInPackage = true;
+            line.tags = (line.tags || []).concat('in-roof-package');
           }
           if (isUnpriced(line)) unpricedLines.push(line.name);
           lineItems.push(line);
@@ -1123,6 +1259,13 @@
             prev.qty = eff;
             prev.line.qtyOverride = eff;
           }
+          // A once-per-job line the roof package already charges (dumpster,
+          // permit, delivery) is included once, never billed twice.
+          if (inPackage && !prev.line.includedInPackage && prev.line.fixedRetail !== null) {
+            prev.line.fixedRetail = 0;
+            prev.line.includedInPackage = true;
+            prev.line.tags = (Array.isArray(prev.line.tags) ? prev.line.tags : []).concat('in-roof-package');
+          }
           return;
         }
 
@@ -1143,6 +1286,13 @@
           line.laborCost = Number(choice.unitPriceOverride) || 0;
           line.fixedRetail = null; // the typed price wins over a catalog fixed price
           warnings.push('Priced manually: ' + (line.name || code));
+        } else if (inPackage && base.sub !== 'decking') {
+          // Decking is extra work the per-square rate does not cover (Joe,
+          // 2026-12-21, J-052): Full Redeck cost the same as a plain reroof.
+          // Its lines keep their own line price on top of the package.
+          line.fixedRetail = 0;              // included in the roof package price
+          line.includedInPackage = true;
+          line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
         if (SINGLETON_CODES[code]) {
           seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1 };
@@ -1182,16 +1332,43 @@
     // the same here, so this changes no number; it only stops a stale tier
     // from riding along into the saved estimate.
     const settings = {
-      tier: tierApplies ? (opts.tier || (sel[0] && sel[0].tier) || 'better') : 'better',
+      tier: tierApplies ? (opts.tier || (sel[0] && sel[0].tier) || perSqTier || 'better') : 'better',
       mode: opts.jobMode || 'cash',
       county: county
     };
+    // The roof package line (perSqPriced above): one priced line for the
+    // selected tier, computed by the per-square engine from this estimate's
+    // measurements. The rest of the scope rides inside it.
+    let perSq = null;
+    if (perSqTier) {
+      const m = measurements;
+      // The waste factor typed on the estimate prices the package when it is
+      // above the pitch's own (Joe, 2026-12-21, J-052); never below it.
+      const eng = perSqEngine();
+      const typedWaste = Number(m.waste);
+      const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
+      perSq = eng.calculatePerSq({
+        wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
+        tier: settings.tier, mode: 'cash', county: county,
+        // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
+        // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
+        rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
+        pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
+        hasSkylightFlash: Number(m.skylights) > 0
+      });
+      if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
+      else warnings.push('Roof package price could not be worked out (check the roof measurements).');
+    }
     if (minJobCharge != null) settings.minJobCharge = minJobCharge;
     // The shop's saved line-item rates and Round to (repo sweep 2026-11-17,
     // M4 / M5; Jo, Q13 / Q14): a template estimate used the engine's own
     // 25 / 10 / 10 and $25 whatever Settings said, so the same scope priced
     // lower here than in the V2 builder. Same reader as the builder.
     Object.assign(settings, shopLineItemSettings());
+    // Sales tax off (2026-12-14, J-021): the Job Templates screen sends
+    // taxOn:false unless the rep ticks "Charge sales tax", so the quote carries
+    // no tax line by default. Any other caller (no taxOn) prices as before.
+    if (opts.taxOn === false) { settings.countyTax = {}; settings.fallbackTaxRate = 0; }
     const ratesNote = settingsRatesNote(settings);
 
     const totals = window.EstimateLogic.resolveEstimate(lineItems, measurements, settings);
@@ -1209,7 +1386,13 @@
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
-      ratesNote
+      ratesNote,
+      // The per-square quote behind the roof package line, or null.
+      perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
+        smallRoofApplied: perSq.smallRoofApplied === true } : null,
+      // The tax choice travels to the saved estimate, so reopening it in the
+      // V2 builder prices with the same choice (true / false / null = default).
+      taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
     };
   }
 
@@ -1398,6 +1581,9 @@
       taxAmount:       est.tax,
       taxRate:         est.taxRate,
       minJobApplied:   !!est.minJobApplied,
+      // "Charge sales tax" as the rep left it (2026-12-14, J-021). V2 reads it
+      // on reopen; without it V2 re-added county tax to a no-tax quote.
+      ...((resolved.taxOn === true || resolved.taxOn === false) ? { taxOn: resolved.taxOn } : {}),
       // B-8 retail-scope reconstruction inputs
       materialMarkupPct: num(est.materialMarkupPct),
       retailBeforeOHP:   num(est.retailBeforeOHP),
@@ -1662,6 +1848,16 @@
       err.unpricedLines = names;
       throw err;
     }
+    // Under the crew day-rate floor (dayRateFloor above): refused, so a
+    // template job never goes out underwater. opts.allowBelowFloor is the
+    // owner's / company admin's own confirmed exception, asked by the UI.
+    const crewFloor = dayRateFloor(resolved);
+    if (crewFloor.on && crewFloor.below && opts.allowBelowFloor !== true) {
+      const err = new Error('[JobTemplates] below the crew day-rate floor');
+      err.belowCrewFloor = { neededPreTaxCents: crewFloor.neededPreTaxCents, preTaxCents: crewFloor.preTaxCents,
+        crew: crewFloor.crew, days: crewFloor.days, short: crewFloor.short, floorPct: crewFloor.floorPct };
+      throw err;
+    }
     let payload = buildEstimatePayload(resolved, opts);
     if (opts.upgrades) {
       const up = applyUpgrades(payload, resolved, opts.upgrades);
@@ -1856,6 +2052,10 @@
     adoptLegacyCosts,
     jtCostKey,
     isUnpriced,
+    perSqPriced,
+    dayRateFloor,
+    crewSizeOf,
+    crewDaysOf,
     hydrateFromCloud,
     tiersApply,
     warrantyKindOf,

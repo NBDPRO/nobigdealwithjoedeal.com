@@ -62,6 +62,7 @@
     ['#v2valleyMetalLf', 'scope items'], ['#v2guttersLf', 'scope items'],
     ['#v2search', 'scope items'], ['#v2cats', 'scope items'], ['#v2items', 'scope items'],
     ['#v2scopeList', 'scope items review'],
+    ['#v2customLines', 'scope items review'],   // custom flat lines + O&P / tax opt-in (J-021)
     ['#v2ohioTerms', 'review'],
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
     ['.v2-total-card', 'review'],
@@ -684,6 +685,8 @@
       '#estV2Modal.v3-on .v2-section-content > :not(.v3-cur), #estV2Modal.v3-on .v3-extra > :not(.v3-cur) { display:none !important; }',
       '#estV2Modal.v3-on .v3-head { display:block; position:sticky; top:-12px; z-index:2; background:var(--s,#111418); margin:-12px -16px 12px; padding:10px 16px 8px; border-bottom:1px solid var(--br,#2a2f35); }',
       '#estV2Modal.v3-on .v3-extra { display:block; }',
+      // The header (Full editor toggle, Close) stays above the Jump to sheet (z-index 5), J-021.
+      '#estV2Modal.v3-on .v2-hdr { position:relative; z-index:6; }',
       '#estV2Modal .v3-jump { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; background:transparent; border:0; color:var(--t,#e8eaf0); font:inherit; cursor:pointer; padding:0; text-align:left; }',
       '#estV2Modal .v3-count { font-size:12px; color:var(--m,#8b8e96); font-weight:700; letter-spacing:.06em; }',
       '#estV2Modal .v3-title { font-family:"Barlow Condensed",sans-serif; font-size:22px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; flex:1; }',

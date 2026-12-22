@@ -732,11 +732,15 @@ test.describe('phone estbuilder: Job Templates upgrades, installed app at 412px 
       const total = async () => dollarsToCents(((await ho.locator('[data-ho-total] b').textContent()) || '').trim());
       const t0 = await total();
       const line = dollarsToCents(await ho.locator('[data-ho-px="downspout_3x4_step_up"] b').textContent());
-      const tax = await safeEvaluate(page, (c) => {
+      // Sales tax is a per-estimate box, off by default (2026-12-14): price
+      // the expected tax with the screen's own choice.
+      const taxBox = page.locator('#jtModal [data-jt-action="set-tax-on"]').first();
+      const taxOn = (await taxBox.count()) ? await taxBox.isChecked() : false;
+      const tax = await safeEvaluate(page, ([c, on]) => {
         const JT = window.JobTemplates;
-        const res = JT.resolveSelection([{ templateId: 'jt_gi_k5_seamless_full' }], {});
+        const res = JT.resolveSelection([{ templateId: 'jt_gi_k5_seamless_full' }], { taxOn: on });
         return window.NBDUpgrades.taxCentsAt(c, JT.buildEstimatePayload(res, {}).taxRate);
-      }, line);
+      }, [line, taxOn]);
       const add = ho.locator('[data-jt-action="upg-ho-add"][data-id="downspout_3x4_step_up"]');
       await add.scrollIntoViewIfNeeded();
       expect(await reachable(add), 'Add is reachable').toBe(true);

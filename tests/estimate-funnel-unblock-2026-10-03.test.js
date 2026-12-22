@@ -648,7 +648,7 @@ function fillContact(d) {
       ['docs/estimate.html', 'id="btnSubmit"'],
       ['docs/roof-check.html', 'id="rc-submit"'],
       ['docs/storm-alerts.html', 'id="alertSignupBtn"'],
-      ['docs/inspect.html', 'id="inspectSubmit"'],
+      ['docs/roof-health-report.html', 'id="inspectSubmit"'],
       // docs/index.html: #contact is the JS-built quick form since 2026-11-17 (its trust line is covered by the quick-form row below).
     ];
     for (const [p, submitId] of pages) {
@@ -701,7 +701,7 @@ function fillContact(d) {
   {
     const h = read('docs/index.html');
     const hero = (h.match(/<section class="hx-hero"[\s\S]*?<\/section>/) || [''])[0];
-    ok('the hero holds exactly one button, to the booking page', (hero.match(/class="hx-btn"/g) || []).length === 1 && /class="hx-btn" href="\/inspect"/.test(hero), hero.slice(0, 200));
+    ok('the hero holds exactly one button, to the booking page', (hero.match(/class="hx-btn"/g) || []).length === 1 && /class="hx-btn" href="\/roof-health-report"/.test(hero), hero.slice(0, 200));
     ok('...plus a call/text text link for people who would rather talk', /Rather talk\? <a href="tel:\+18594207382">/.test(hero));
     const main = h.slice(h.indexOf('<main id="main">'), h.indexOf('</main>'));
     ok('the home page body still links the Instant Estimate (/estimate)', /href="\/estimate"/.test(main));

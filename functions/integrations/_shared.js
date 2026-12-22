@@ -80,7 +80,13 @@ const SECRETS = {
 
   // Voice transcription — dictate, Voice Intelligence, call center.
   // Groq Whisper-large-v3-turbo ($0.04/hr).
-  GROQ_API_KEY:          defineSecret('GROQ_API_KEY')
+  GROQ_API_KEY:          defineSecret('GROQ_API_KEY'),
+
+  // Live big-box shelf prices (supplier price ledger slice 6, 2026-12-20,
+  // functions/price-retail-check.js): SerpApi for Home Depot, an Apify actor
+  // for Menards and Lowe's. Unset = "not configured"; the checks stay dark.
+  SERPAPI_API_KEY:       defineSecret('SERPAPI_API_KEY'),
+  APIFY_API_TOKEN:       defineSecret('APIFY_API_TOKEN')
 };
 
 // Provider preference for swappable categories. Set via env (not
