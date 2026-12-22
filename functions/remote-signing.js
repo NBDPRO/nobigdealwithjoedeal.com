@@ -1235,6 +1235,7 @@ exports.submitSignature = onRequest(
           }),
         });
         return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, htmlPath: t.htmlPath, signerName: t.signerName || '',
+          signerEmail: t.signerEmail || '', docTypeName: t.docTypeName || '',
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
           clauseRefsMismatch: t.clauseRefsMismatch === true,
@@ -1479,6 +1480,7 @@ exports.submitSignature = onRequest(
     // is recorded; a failure here only leaves the card where it was.
     // Only a STORED signed copy moves the job (Joe 2026-11-14, #3053) and retires the customer's other pending
     // contract links (#3055 review H1); an unsaved one leaves both as they were, so the re-sent link can finish it.
+    let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
@@ -1501,6 +1503,22 @@ exports.submitSignature = onRequest(
           + '), so bills follow the estimate as it stood at signing — check it.';
       }
       note.message += moved;
+      // What the page may say comes next, and (switch signedCopyEmail, default off) the signed copy as a draft for the rep.
+      try {
+        await awaitBriefly([require('./after-signing').afterSigning(db, {
+          leadId: info.leadId, spine: spineOut, emailedTo: info.signerEmail,
+          isContract: CW.isContractDocType(info.docType) || !!(spineOut && spineOut.spine),
+          contractorSigns: companyBlocks(signatureBlocks(recordHtml) || []).some((b) => !blockIsFinal(b.open)),
+        }).then((a) => { after = a; })]);
+      } catch (e) { logger.warn('[submitSignature] next steps left out', { msg: e.message }); }
+      try {
+        const SC = require('./signed-copy-draft');
+        // The person the link went to (the customer, when it was handed over another way), then a co-owner who signed on the same page.
+        const signers = [{ name: info.signerName, email: info.signerEmail, isCustomer: !info.signerEmail }]
+          .concat(DE.signedRoles(recordHtml).filter((r) => r.role === 'homeowner2').map(() => ({ name: '', email: '' })));
+        const sc = await SC.draftSignedCopy(db, { leadId: info.leadId, sourceId: 'doc-' + info.docId, docId: info.docId, title: info.docTypeName, signers });
+        note.message += SC.bellText(sc);
+      } catch (e) { logger.warn('[submitSignature] signed copy draft left out', { msg: e.message }); }
     }
     if (!notified) {
       try { await db.collection('notifications').add(note); } catch (e) {
@@ -1509,6 +1527,6 @@ exports.submitSignature = onRequest(
       }
     }
 
-    res.status(200).json(recordSaved ? { ok: true } : { ok: true, saved: false });
+    res.status(200).json(recordSaved ? { ok: true, ...after } : { ok: true, saved: false });
   }
 );
