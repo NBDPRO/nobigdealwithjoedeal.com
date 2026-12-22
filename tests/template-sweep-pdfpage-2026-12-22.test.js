@@ -275,6 +275,34 @@ async function openPage(name, W, search, more) {
     ok('typing in the search keeps the picked customer picked', P.$('ptLead').value === 'L1', JSON.stringify(P.$('ptLead').value));
   }
 
+  T.section('YOUR TEMPLATES: SAVING WHEN THE NETWORK DROPS');
+  {
+    const W = await withTemplate([]);
+    const P = await openPage('pdf-templates', W);
+    const sig = () => P.$('ptSig_tpl_test1');
+    const checks = () => P.$('ptList').querySelectorAll('input').filter((i) => i.type === 'checkbox');
+    const saveBtn = () => P.$('ptList').querySelectorAll('button').find((b) => b.textContent === 'Save signature line');
+    const flip = async (i) => { checks()[i].checked = !checks()[i].checked; fire(P.dom, checks()[i], 'change'); await tick(20); };
+    const unhandled = [];
+    const onUnhandled = (e) => unhandled.push(e.message);
+    process.on('unhandledRejection', onUnhandled);
+    sig().value = 'by Test Signer, Managing Member';
+    await flip(1);
+    ok('ticking a box keeps a signature line typed but not saved yet', sig().value === 'by Test Signer, Managing Member', JSON.stringify(sig().value));
+    ok('…and saves only the tick', W.db._get('pdfTemplates/tpl_test1').cancelFormsIncluded === true && !W.db._get('pdfTemplates/tpl_test1').signatory);
+    await P.click(saveBtn()); await tick(20);
+    ok('the signature line saves', W.db._get('pdfTemplates/tpl_test1').signatory === 'by Test Signer, Managing Member' && P.status() === 'Signature line saved.', P.status());
+    P.fail = { savePdfTemplate: 'No connection', listPdfTemplates: 'No connection' };
+    await flip(1);
+    ok('a tick that did not save goes back, and says why', checks()[1].checked === true && P.status() === 'No connection', checks()[1].checked + ' ' + P.status());
+    P.fail = { listPdfTemplates: 'No connection' };
+    await flip(1);
+    ok('a tick that did save says so even when the list cannot reload', checks()[1].checked === false && P.status() === 'Saved.' && W.db._get('pdfTemplates/tpl_test1').cancelFormsIncluded === false, P.status());
+    await tick(20);
+    process.off('unhandledRejection', onUnhandled);
+    ok('no error is left unhandled', unhandled.length === 0, unhandled.join());
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -132,15 +132,19 @@ function node(tag, cls, text) {
 async function save(t, patch, okText) {
   try {
     await call('savePdfTemplate', Object.assign({ templateId: t.id }, patch));
+    Object.assign(t, patch);
     setStatus(okText);
-    await loadTemplates();
   } catch (e) {
     setStatus(errText(e, 'Could not save that change.'), true);
-    await loadTemplates();
   }
+  // The list as saved; offline, what is known here (so a tick that did not save goes back).
+  try { await loadTemplates(); } catch (_) { renderTemplates(); }
 }
 
 function renderTemplates() {
+  // A signature line typed but not saved yet survives the redraw.
+  const typed = {};
+  el.list.querySelectorAll('.es-input').forEach((i) => { if (i.value !== i.dataset.saved) typed[i.id] = i.value; });
   el.list.textContent = '';
   el.empty.hidden = templates.length > 0;
   templates.forEach((t) => {
@@ -158,7 +162,8 @@ function renderTemplates() {
     const sig = node('input', 'es-input');
     sig.type = 'text'; sig.id = sigId; sig.maxLength = 120;
     sig.placeholder = 'by Full Name, Title';
-    sig.value = t.signatory || '';
+    sig.value = sigId in typed ? typed[sigId] : (t.signatory || '');
+    sig.dataset.saved = t.signatory || '';
     const sigRow = node('div', 'pt-row');
     const sigSave = node('button', 'es-ghost', 'Save signature line');
     sigSave.type = 'button';
