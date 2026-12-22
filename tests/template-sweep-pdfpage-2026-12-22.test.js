@@ -354,6 +354,17 @@ async function openPlacement(W, o) {
     ok('a template already placed and saved keeps what the rep chose', P.$('suCancelForms').checked === false);
   }
 
+  T.section('PLACING BOXES: ZOOMING TWICE');
+  {
+    const W = await withTemplate([], Array(6).fill([612, 792]), { fields: [box('s', 'signature', { page: 4, h: 40 })] });
+    const P = await openPlacement(W, { delay: 60 });
+    await P.click(P.$('suZoomIn')); await tick(150);            // the first redraw is under way
+    await P.click(P.$('suZoomIn')); await tick(900);
+    const at = P.pages().findIndex((p) => p.querySelector('.su-field'));
+    ok('zooming twice quickly leaves each page once', P.pages().length === 6, P.pages().length + ' pages');
+    ok('…and the box on its own page', at === 4, 'page ' + (at + 1));
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

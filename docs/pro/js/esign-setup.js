@@ -125,11 +125,16 @@ function updateVoidVisibility() {
 }
 
 /* ── render ────────────────────────────────────────────────────────────── */
+let renderRun = 0;
 async function renderAll() {
+  // A second zoom starts over: the redraw it overtakes stops, or it would add
+  // its remaining pages again and put boxes on the wrong page.
+  const run = ++renderRun;
   el.doc.textContent = '';
   pageViews.length = 0;
   for (let n = 1; n <= pdfDoc.numPages; n++) {
     const page = await pdfDoc.getPage(n);
+    if (run !== renderRun) return;
     const viewport = page.getViewport({ scale });
 
     const wrap = document.createElement('div');
@@ -160,6 +165,7 @@ async function renderAll() {
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
     }).promise;
+    if (run !== renderRun) return;
 
     const pv = { pageNum: n, index: n - 1, canvas, layer, hit, viewport, page };
     pageViews.push(pv);
