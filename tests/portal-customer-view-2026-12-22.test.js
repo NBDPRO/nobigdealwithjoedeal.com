@@ -7,6 +7,7 @@
  * docs/pro/js/customer-documents.js) in a vm. Made-up data, no network.
  *
  *   1. Documents: the rep shares one, and only a kind meant for a customer
+ *   2. The crew company on the Today card
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -317,6 +318,19 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     if (win.NBDCustomerDocs.render) win.NBDCustomerDocs.render();
     const differ = forms.filter((t) => btns().includes(t) !== P.isShareableKind({ type: t, htmlPath: 'x' }));
     ok('the CRM offers Share on exactly the types the server allows', differ.length === 0, differ.join());
+  }
+
+  console.log('\n2. The crew company on the Today card');
+  {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const crew = async (sub, leadOver) => {
+      world({ ['companies/' + CO + '/subs/s1']: sub, 'companies/coB/subs/s1': { name: 'Other Company Roofing' } }, Object.assign({ stage: 'crew_scheduled', scheduledDate: today, subId: 's1' }, leadOver || {}));
+      return (await view()).today;
+    };
+    ok('the sub on the job is named', (await crew({ name: 'Ridge Line Roofing', phone: '5555550199' })).crew === 'Ridge Line Roofing');
+    ok('…without their phone', !JSON.stringify(await crew({ name: 'Ridge Line Roofing', phone: '5555550199' })).includes('5555550199'));
+    const t = await crew({ name: 'Pat Person' });
+    ok('a sub entered under a person\'s name is not shown', t && t.crew === null, JSON.stringify(t));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

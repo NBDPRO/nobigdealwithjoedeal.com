@@ -1187,7 +1187,7 @@ exports.getHomeownerPortalView = onRequest(
 
     let _today = null;
     try {
-      _today = await PortalToday.loadToday(db, lead, { tenant, repName: rep.displayName || lead.repName || '' });
+      _today = await PortalToday.loadToday(db, lead, { tenant: tenantKey, repName: rep.displayName || lead.repName || '' });
     } catch (e) {
       logger.warn('portal today card failed', { err: e && e.message });
     }
