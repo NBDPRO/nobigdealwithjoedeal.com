@@ -753,7 +753,10 @@ exports.submitDealAcceptance = onRequest(
         // set on an earlier attempt (priceChangedFrom) must not survive into the one that commits.
         const evidence = Object.assign({}, baseEvidence);
         // Read before the expiry, which may pass between the two tries.
-        if (t.status === 'accepted' && isRepeat(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence)) return { repeat: true };
+        if (t.status === 'accepted') {
+          if (isRepeat(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence)) return { repeat: true };
+          throw alreadyDone('This deal has already been accepted.');
+        }
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This deal link has expired.'; throw e;
         }
