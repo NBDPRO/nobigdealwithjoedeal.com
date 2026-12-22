@@ -4925,6 +4925,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     nbdInvoiceNumberOf,
     dueNow,
     payLinkClosed,
+    copyText: _copyText,
     receiptDetailsOf,
     buildReceiptEmail,
     markReceiptSent,
@@ -5125,7 +5126,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           // Toast only once the copy has really happened (review R4 F6); a
           // failed copy shows the link so the rep can still send it.
           if (!id) break;
-          _copyText(id).then(function (copied) {
+          IP.copyText(id).then(function (copied) {
             if (typeof showToast !== 'function') return;
             if (copied) showToast('Payment link copied!', 'success');
             else showToast('Couldn\'t copy — payment link: ' + id, 'info');
