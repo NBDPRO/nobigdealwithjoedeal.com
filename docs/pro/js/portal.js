@@ -252,7 +252,7 @@
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
     const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
-    return '<div class="card" data-portal-other-estimate>' +
+    return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
         '<div class="kv-val">' + (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>') + '</div>' +
         '<div class="progress-actions">' +
@@ -534,7 +534,7 @@
     banner.id = 'liveBanner';
     banner.setAttribute('role', linkDead ? 'alert' : 'status');
     if (!linkDead) banner.setAttribute('aria-live', 'polite');
-    banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translate(-50%, -120%);background:' + (linkDead ? 'var(--nbd-danger, #dc2626)' : 'var(--green, #2ecc8a)') + ';color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
+    banner.style.cssText = 'position:fixed;top:calc(14px + var(--jump-top, 0px));left:50%;transform:translate(-50%, -120%);background:' + (linkDead ? 'var(--nbd-danger, #dc2626)' : 'var(--green, #2ecc8a)') + ';color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
     // Stack the messages — typically 1-2; cap at 3 lines so it can't
     // grow off-screen if a slow homeowner returns to a much-updated page.
     events.slice(0, 3).forEach((e) => {
@@ -571,7 +571,7 @@
     if (document.getElementById('livePill')) return;
     const pill = document.createElement('div');
     pill.id = 'livePill';
-    pill.style.cssText = 'position:fixed;bottom:14px;right:14px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:6px 10px;border-radius:999px;font-weight:500;letter-spacing:.04em;backdrop-filter:blur(6px);z-index:var(--z-fab, 9900);pointer-events:none;display:flex;align-items:center;gap:6px;';
+    pill.style.cssText = 'position:fixed;bottom:calc(14px + var(--jump-bottom, 0px));right:14px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:6px 10px;border-radius:999px;font-weight:500;letter-spacing:.04em;backdrop-filter:blur(6px);z-index:var(--z-fab, 9900);pointer-events:none;display:flex;align-items:center;gap:6px;';
     pill.innerHTML = '<span id="livePillDot" style="width:6px;height:6px;border-radius:50%;background:#2ecc8a;display:inline-block;transition:transform .2s;"></span><span>Live</span>';
     document.body.appendChild(pill);
   }
@@ -980,6 +980,56 @@
     window.scrollBy(0, mark.getBoundingClientRect().top - top);   // cards above may have grown
     return keep.map(function (c) { return c.id; });
   }
+
+  // ─── Jump bar (2026-12-22) ──────────────────────────────────────
+  // Sign, Pay, Photos and Message one tap away. The bar lives outside main
+  // (portal.html) and only shows or hides its links, read from the cards on
+  // the page (data-jump), so a redraw neither flickers it nor takes its focus.
+  // One link or none: no bar.
+  function _jumpCard(key) {
+    if (key === 'message') return IS_PREVIEW ? null : document.getElementById('pm-card');   // not the rep's preview
+    return document.querySelector('#mainWrap [data-jump="' + key + '"]');
+  }
+  function _syncJumpBar() {
+    const bar = document.getElementById('jumpBar');
+    if (!bar || typeof bar.querySelectorAll !== 'function') return;
+    const links = Array.from(bar.querySelectorAll('a'));
+    links.forEach(function (a) {
+      const key = a.getAttribute('data-jump-to');
+      const card = _jumpCard(key);
+      if (card) {
+        if (!card.id) card.id = 'jump-' + key;
+        a.setAttribute('href', '#' + card.id);
+      }
+      const lost = !card && a === document.activeElement;
+      a.hidden = !card;
+      if (lost) { const next = links.find(function (x) { return !x.hidden; }); if (next) next.focus({ preventScroll: true }); }
+    });
+    bar.hidden = links.filter(function (a) { return !a.hidden; }).length < 2;
+  }
+  function _focusJump(key) {
+    const card = _jumpCard(key);
+    const h = card && card.querySelector('.card-label');
+    if (!h) return null;
+    h.setAttribute('tabindex', '-1');
+    h.focus({ preventScroll: true });
+    return card;
+  }
+  document.addEventListener('click', function (e) {
+    const a = e.target && e.target.closest ? e.target.closest('#jumpBar a') : null;
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const card = _focusJump(a.getAttribute('data-jump-to'));
+    const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (card) card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
+  // The page's own scrolling, the Live label and the update notice keep clear
+  // of the bar by its real height (large text makes it taller).
+  try {
+    new ResizeObserver(function () {
+      document.documentElement.style.setProperty('--jump-h', document.getElementById('jumpBar').offsetHeight + 'px');
+    }).observe(document.getElementById('jumpBar'));
+  } catch (_) { /* very old browser: no extra clearance */ }
 
   function renderView(view) {
     const firstName = (view.homeowner && view.homeowner.firstName) || '';
@@ -1427,7 +1477,7 @@
     const signUrl = signLink(view.estimate && view.estimate.signUrl);
     if (awaitingSign && signUrl) {
       parts.push(
-        '<div class="card" style="border-color:var(--orange);">' +
+        '<div class="card" data-jump="sign" style="border-color:var(--orange);">' +
           '<div class="card-label">Sign Your Contract</div>' +
           '<div class="card-title">Ready for your signature</div>' +
           '<p style="color:var(--muted);margin:0 0 14px;">Review it on your phone and sign in about a minute. Once signed, you get a copy by email and your rep gets a confirmation.</p>' +
@@ -1560,7 +1610,7 @@
             + ' — the rest is due later, as your contract says.</p>'
           : '';
         parts.push(
-          '<div class="card">' +
+          '<div class="card"' + (/ href=/.test(payAction) || bal.zelle ? ' data-jump="pay"' : '') + '>' +
             '<div class="card-label">💳 ' + (isDeposit ? 'Deposit Due' : 'Balance Due') + '</div>' +
             '<div class="card-title">' + esc(amount) + '</div>' +
             (bal.invoiceNumber ? '<p class="progress-schedule-note" data-pay-invoice>' + esc('Invoice ' + bal.invoiceNumber) + '</p>' : '') +
@@ -1658,13 +1708,11 @@
       // Anything else this rep offers, as plain links under the embed.
       const others = bookOpts.filter((o) => o.url !== primary.url);
       const othersHtml = others.length
-        ? '<div style="margin-top:14px;border-top:1px solid var(--br);padding-top:12px;">' +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Need something else?</div>' +
+        ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
-              '<a class="btn" style="margin:0 8px 8px 0;" href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' +
-                esc(o.label) + '</a>'
+              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.label) + '</a>'
             ).join('') +
-          '</div>'
+          '</details>'
         : '';
 
       // A signed job's slot is a call about the build ("Questions before your
@@ -1702,7 +1750,7 @@
 
       // Stash globally so the tab/chip filter handlers can re-render.
       window._portalPhotos = sorted;
-      window._portalPhotoFilter = { phase: 'all' };
+      _photosNewest = photos;   // the server sends them newest first
 
       // Phase counts for tab labels. (Location chips were removed — the server
       // redacts photo `location` from the homeowner payload, so the chips never
@@ -1713,21 +1761,26 @@
           phaseCount[p.phase]++;
         }
       });
+      // The tab the customer is on outlives a live refresh.
+      const was = (window._portalPhotoFilter || {}).phase;
+      const phaseOn = phaseCount[was] > 0 ? was : 'all';
+      window._portalPhotoFilter = { phase: phaseOn };
       const phaseTabs = ['all', 'Before', 'During', 'After']
         .filter(function (k) { return phaseCount[k] > 0; })
         .map(function (k) {
           const label = k === 'all' ? 'All' : k;
-          return '<button class="ph-tab" data-phase="' + esc(k) + '"' + (k === 'all' ? ' aria-pressed="true"' : '') + '>' +
+          return '<button class="ph-tab" data-phase="' + esc(k) + '"' + (k === phaseOn ? ' aria-pressed="true"' : '') + '>' +
                    esc(label) + ' <span class="ph-tab-count">' + phaseCount[k] + '</span>' +
                  '</button>';
         }).join('');
 
       parts.push(
-        '<div class="card" id="portalPhotoCard">' +
+        '<div class="card" id="portalPhotoCard" data-jump="photos">' +
           '<div class="card-label">Project Photos</div>' +
           '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' from your project</div>' +
           (phaseTabs ? '<div class="ph-tabs" role="tablist" id="portalPhaseTabs">' + phaseTabs + '</div>' : '') +
           '<div class="ph-grid" id="portalPhotoGrid"></div>' +
+          '<button type="button" class="btn btn-ghost ph-more" id="portalPhotoMore" hidden></button>' +
           '<div class="ph-empty" id="portalPhotoEmpty" style="display:none;">No photos match these filters.</div>' +
         '</div>'
       );
@@ -2088,6 +2141,10 @@
       );
     }
 
+    // A jump put focus on a card's heading: it goes to the new copy of it.
+    const jumped = document.activeElement && document.activeElement.closest ? document.activeElement.closest('#mainWrap [data-jump] > .card-label') : null;
+    const jumpedTo = jumped ? jumped.parentElement.getAttribute('data-jump') : '';
+
     const inUse = _cardsInUse();
     const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
     if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
@@ -2095,6 +2152,8 @@
     // Each card's label is a heading a screen reader can jump to (the page had
     // only its h1).
     document.querySelectorAll('#mainWrap .card-label').forEach(function (h) { h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '2'); });
+    if (jumped && !jumped.isConnected) _focusJump(jumpedTo);
+    _syncJumpBar();
 
     // Thursday card: built once, moved into each re-render's slot.
     const thursdaySlot = document.getElementById('thursdayVideoSlot');
@@ -2368,13 +2427,16 @@
   // ─── Phase 5: portal photo gallery filtering ──────────────────
   // Filters the already-rendered photo grid in place. No round-trip;
   // the homeowner sees the new selection within a frame.
+  const PHOTOS_FIRST = 6;      // a longer gallery shows this many, newest first
+  let _photosAll = false;      // "See all" stays open across tabs and refreshes
+  let _photosNewest = [];
   function wirePhotoFilters() {
     const grid = document.getElementById('portalPhotoGrid');
     if (!grid || !Array.isArray(window._portalPhotos)) return;
 
     // Tile factory mirrors the original sorted-photo render so the
     // grid looks identical after a filter as it did at first paint.
-    function tileHtml(p) {
+    function tileHtml(p, folded) {
       // NOTE: photo src/href are server-origin Storage https URLs (and an
       // <img src> can't execute script), so they keep plain esc() — the
       // safeUrl scheme guard is applied to the click-anchors that matter
@@ -2387,7 +2449,7 @@
       // Audit batch 7: data-photo-id powers the photo_view event emission
       // via the delegated grid click handler below. Server validates token
       // → leadId binding, so a tampered photoId can't leak across leads.
-      return '<a class="ph-tile" href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
+      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
                '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(p.caption || p.phase || '') + '">' +
              '</a>';
     }
@@ -2402,6 +2464,15 @@
       if (photoId) _emitAuditEvent('photo_view', photoId);
     });
 
+    const more = document.getElementById('portalPhotoMore');
+    if (more) more.addEventListener('click', function () {
+      _photosAll = true;
+      const tiles = Array.from(grid.querySelectorAll('.ph-tile'));
+      tiles.forEach(function (t) { t.hidden = false; });
+      tiles[PHOTOS_FIRST].focus({ preventScroll: true });
+      more.hidden = true;
+    });
+
     function renderFiltered() {
       const f = window._portalPhotoFilter || { phase: 'all' };
       const filtered = window._portalPhotos.filter(function (p) {
@@ -2409,11 +2480,15 @@
         return true;
       });
       const empty = document.getElementById('portalPhotoEmpty');
+      // The rest are on the page but folded, so the viewer still steps through all.
+      const long = filtered.length > PHOTOS_FIRST;
+      const list = long ? _photosNewest.filter(function (p) { return filtered.indexOf(p) !== -1; }) : filtered;
+      if (more) { more.hidden = !long || _photosAll; more.textContent = 'See all ' + filtered.length + ' photos'; }
       if (filtered.length === 0) {
         grid.innerHTML = '';
         if (empty) empty.style.display = 'block';
       } else {
-        grid.innerHTML = filtered.map(tileHtml).join('');
+        grid.innerHTML = list.map(function (p, i) { return tileHtml(p, long && !_photosAll && i >= PHOTOS_FIRST); }).join('');
         if (empty) empty.style.display = 'none';
       }
     }

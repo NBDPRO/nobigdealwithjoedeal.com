@@ -320,6 +320,9 @@
     border: 1px solid var(--nbd-line);
     transition: transform .12s ease, box-shadow .12s ease;
   }
+  @media not print { .ph-tile[hidden] { display: none; } }   /* past the newest six, until "See all" */
+  .ph-more { width: 100%; margin-top: var(--nbd-space-3); }
+  .ph-more[hidden] { display: none; }
   .ph-tile:hover { transform: translateY(-1px); box-shadow: var(--nbd-shadow-md); }
   .ph-tile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 
@@ -506,15 +509,20 @@
     position:absolute; width:1px; height:1px; padding:0; margin:-1px;
     overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
   }
-  .progress-all{ margin-top: var(--nbd-space-3); }
+  .progress-all, .book-more{ margin-top: var(--nbd-space-3); }
+  .book-more a{
+    display:inline-flex; align-items:center; min-height:44px; margin-right: var(--nbd-space-4);
+    color: var(--nbd-orange-deep); font-size: var(--nbd-text-sm); font-weight:700;
+  }
+  .book-more > summary,
   .progress-all > summary{
     min-height:44px; display:flex; align-items:center; cursor:pointer;
     font-size: var(--nbd-text-sm); font-weight:700; color: var(--nbd-orange-text, var(--nbd-orange));
     list-style:none;
   }
-  .progress-all > summary::-webkit-details-marker{ display:none; }
-  .progress-all > summary::after{ content:'▾'; margin-left:6px; }
-  .progress-all[open] > summary::after{ content:'▴'; }
+  .progress-all > summary::-webkit-details-marker, .book-more > summary::-webkit-details-marker{ display:none; }
+  .progress-all > summary::after, .book-more > summary::after{ content:'▾'; margin-left:6px; }
+  .progress-all[open] > summary::after, .book-more[open] > summary::after{ content:'▴'; }
   .progress-list{ list-style:none; margin:0; padding:0; }
   .progress-item{
     display:flex; align-items:center; gap: var(--nbd-space-3);
@@ -627,6 +635,47 @@
   .cr-review-lede { color: var(--muted); margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
   a.cr-review-link { display: flex; width: 100%; box-sizing: border-box; padding: 13px; font-size: 15px; font-weight: 600; text-decoration: none; margin: 0 0 14px; }
   .cr-private-lede { color: var(--muted); margin: 4px 0 10px; font-size: 13px; line-height: 1.5; }
+
+  /* Jump bar (2026-12-22): Sign, Pay, Photos, Message, only the ones this job
+     has (_syncJumpBar in portal.js). A quiet row under the header; on a phone
+     it is last in the page and sticks to the bottom, so it keeps its own space
+     and never sits on the footer. --jump-h is its measured height. */
+  .jump-bar{
+    position: sticky; top: 0; z-index: var(--z-fab, 9900);
+    display: flex; justify-content: center; gap: var(--nbd-space-2);
+    background: var(--nbd-bg-elevated); border-bottom: 1px solid var(--nbd-line);
+  }
+  .jump-bar[hidden], .jump-bar a[hidden]{ display: none; }
+  .jump-bar a{
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    min-width: 44px; min-height: 48px; padding: 6px 14px;
+    color: var(--nbd-orange-deep); text-decoration: none;
+    font-family: var(--nbd-font-display); font-weight: 700; font-size: 15px;
+    line-height: 1.2; letter-spacing: var(--nbd-tracking-wide);
+  }
+  @media (hover: hover) { .jump-bar a:hover{ text-decoration: underline; } }
+  .jump-bar a:focus-visible{ outline: 2px solid currentColor; outline-offset: -4px; }
+  .jump-bar svg{ width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html{ --jump-top: var(--jump-h, 0px); --jump-bottom: 0px; scroll-padding: calc(var(--jump-top) + 12px) 0 calc(var(--jump-bottom) + 12px); }
+  @media (max-width: 767px) {
+    html{ --jump-top: 0px; --jump-bottom: var(--jump-h, 0px); }
+    .jump-bar{
+      order: 1; top: auto; bottom: 0; gap: 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      border-bottom: 0; border-top: 1px solid var(--nbd-line); box-shadow: 0 -2px 10px rgba(0,0,0,.06);
+    }
+    .jump-bar a{ flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 54px; padding: 6px 4px; font-size: 13px; }
+  }
+  /* While the on-screen keyboard is up the bar steps aside. It comes back a
+     moment after, so a tap on Send never lands on it. */
+  @media (max-width: 767px) and (pointer: coarse) {
+    .jump-bar{ transition: visibility 0s .4s; }
+    body:has(textarea:focus, input:focus) .jump-bar{ visibility: hidden; transition: none; }
+  }
+  @media print {
+    .jump-bar{ display: none !important; }
+    .ph-tile[hidden]{ display: block; }   /* paper has no "See all" button */
+  }
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 </head>
@@ -642,6 +691,14 @@
     <div class="hero-sub" id="heroSub">—</div>
   </div>
 </div>
+
+<!-- Outside main on purpose: a live refresh redraws main and leaves this be. -->
+<nav id="jumpBar" class="jump-bar" aria-label="Jump to" hidden>
+  <a data-jump-to="sign" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 16l1-4L16 2l3 3L9 15z"/></svg>Sign</a>
+  <a data-jump-to="pay" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M7 15h4"/></svg>Pay</a>
+  <a data-jump-to="photos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Photos</a>
+  <a data-jump-to="message" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H10l-5 4v-4H3z"/></svg>Message</a>
+</nav>
 
 <main id="mainWrap">
   <div class="loading-state" id="loadingState">
@@ -675,6 +732,6 @@
 <!-- "A video from Thursday" card (NBD only; ships dark until a video is
      configured). Before portal.js, which reads window.NBDThursdayVideo. -->
 <script defer src="js/thursday-video.js?v=1"></script>
-<script src="js/portal.js?v=33" defer></script>
+<script src="js/portal.js?v=34" defer></script>
 </body>
 </html>

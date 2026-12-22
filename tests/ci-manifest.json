@@ -2095,6 +2095,7 @@
     "esign-signature-reachable.test.js",
     "esign-signer-flow.test.js",
     "esign-stamp.test.js",
+    "portal-jump-bar-2026-12-22.test.js",
     "portal-page-polish-2026-12-22.test.js",
     "firestore-rules.contact-labels.test.js",
     "firestore-rules.messaging-controls.test.js",
