@@ -1446,17 +1446,6 @@ jobs:
         run: |
           cd tests
           npx playwright install --with-deps chromium
-      # Run from tests/ so `require('playwright')` resolves, and run each
-      # explicitly — no glob, so a renamed file fails loudly here rather than
-      # silently dropping out of the run.
-      - name: Run e-sign suites
-        run: |
-          cd tests
-          node esign-stamp.test.js
-          node esign-signer-flow.test.js
-          node esign-setup-placement.test.js
-          node esign-setup-void-2026-09-16.test.js
-          node esign-signature-reachable.test.js
       # A GAF quote and a TAMKO quote (2026-12-22, J-059): the builder's own payload printed by
       # render-pdf.js on real Handlebars and Chromium, read back page by page. It rides in this
       # job because it needs the same two installs. The PDFs are kept a week; the customer and
@@ -1472,6 +1461,17 @@ jobs:
           name: roof-brand-pdf
           path: tests/roof-brand-pdf/
           retention-days: 7
+      # Run from tests/ so `require('playwright')` resolves, and run each
+      # explicitly — no glob, so a renamed file fails loudly here rather than
+      # silently dropping out of the run.
+      - name: Run e-sign suites
+        run: |
+          cd tests
+          node esign-stamp.test.js
+          node esign-signer-flow.test.js
+          node esign-setup-placement.test.js
+          node esign-setup-void-2026-09-16.test.js
+          node esign-signature-reachable.test.js
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no
