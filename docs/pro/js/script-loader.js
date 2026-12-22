@@ -331,7 +331,7 @@
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=4',
+      'js/margin-floor.js?v=5',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',

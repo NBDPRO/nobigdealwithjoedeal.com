@@ -4601,15 +4601,19 @@
         </div>
 
         <!-- Estimate margin floor (2026-11-17): companyProfile.pricing.marginFloor,
-             read by js/margin-floor.js. Blank = off; there is no default. -->
+             read by js/margin-floor.js. A blank floor = off. Once a floor is set,
+             a blank target or danger line takes margin-floor.js DEFAULT_BANDS
+             (2026-12-16: target 50, floor 40, danger 30). -->
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">The margin you want on a cash job, before sales tax: (price − material − labor) ÷ price. Estimates show a band against it. Insurance scopes are left out. Blank = off.</div><div class="panel-title">Estimate Margin Floor</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">The margin you want on a cash job, before sales tax: (price − every job cost) ÷ price. Estimates show a band against it and the owner sees the cost build-up. Insurance scopes are left out. A blank floor = off. Suggested bands: target 50, floor 40, danger 30; a blank target or danger line uses these.</div><div class="panel-title">Estimate Margin Floor</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Floor (% margin, lowest you accept)</label>
                 <input type="number" id="cp_pricing_marginFloor_floorPct" min="1" max="94" step="0.5" placeholder="Off" inputmode="decimal"></div>
               <div class="sf"><label>Target (% margin, what you aim for)</label>
-                <input type="number" id="cp_pricing_marginFloor_targetPct" min="1" max="94" step="0.5" placeholder="Same as floor" inputmode="decimal"></div>
+                <input type="number" id="cp_pricing_marginFloor_targetPct" min="1" max="94" step="0.5" placeholder="50" inputmode="decimal"></div>
+              <div class="sf"><label>Danger line (% margin, under this is danger)</label>
+                <input type="number" id="cp_pricing_marginFloor_dangerPct" min="1" max="94" step="0.5" placeholder="30" inputmode="decimal"></div>
             </div>
           </div>
         </div>
