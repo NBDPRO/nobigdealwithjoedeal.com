@@ -217,7 +217,7 @@ async function upload(file) {
     await uploadBytes(storageRef(storage, sourcePath), file, { contentType: 'application/pdf' });
     const r = await call('createPdfTemplate', { templateId, sourcePath, title });
     el.title.value = '';
-    setStatus(`Template added (${r.pageCount} pages). Next, place its fields.`);
+    setStatus(`Template added (${r.pageCount} page${r.pageCount === 1 ? '' : 's'}). Next, place its fields.`);
     await loadTemplates();
   } catch (e) {
     setStatus(errText(e, 'Could not add that PDF.'), true);

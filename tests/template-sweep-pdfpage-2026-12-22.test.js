@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const FN = path.join(ROOT, 'functions');
 const kit = require('./lib/doc-evidence-kit');
-const { makeDom, fire, click, suite, cssRules } = require('./lib/src-kit');
+const { makeDom, fire, click, suite, cssRule } = require('./lib/src-kit');
 const PL = require(path.join(FN, 'node_modules', 'pdf-lib'));
 const stamp = require(path.join(FN, 'esign-stamp.js'));
 const PT = require(path.join(FN, 'pdf-template-logic.js'));
@@ -301,6 +301,17 @@ async function openPage(name, W, search, more) {
     await tick(20);
     process.off('unhandledRejection', onUnhandled);
     ok('no error is left unhandled', unhandled.length === 0, unhandled.join());
+  }
+
+  T.section('THE BACK LINK AND THE UPLOAD LINE');
+  {
+    const css = ['esign', 'pdf-templates'].map((n) => fs.readFileSync(path.join(ROOT, 'docs/pro/css', n + '.css'), 'utf8')).join('\n');
+    ok('"Back to the CRM" is not white on the white bar', cssRule(css, '.es-bar').background === '#fff' && cssRule(css, '.pt-back').color !== '#fff', cssRule(css, '.pt-back').color);
+    const W = world();
+    const P = await openPage('pdf-templates', W);
+    P.$('ptFile').files = [{ name: 'One page.pdf', type: 'application/pdf', size: 10, bytes: await blankPdf([[612, 792]]) }];
+    fire(P.dom, P.$('ptFile'), 'change'); await tick(50);
+    ok('one page is "1 page"', P.status() === 'Template added (1 page). Next, place its fields.', P.status());
   }
 
   //#SECTIONS
