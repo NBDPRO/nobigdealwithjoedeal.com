@@ -274,8 +274,11 @@ function serverDb(seed) {
     // A tenant that never set legalName looks like NBD by brand and carries
     // NBD's merged defaults — the Zelle consumers must still print nothing.
     ok('company profile: an unprovisioned tenant (NBD-looking brand) is NOT the platform tenant', win._isNbdPlatformTenant() === false);
-    if (IP) ok('browser: that tenant\'s Zelle text is empty even though its brand carries NBD\'s defaults',
-      bx.contact.zelleEmail === 'jd@nobigdealwithjoedeal.com' && IP.zelleTextFor(bx, win._isNbdPlatformTenant()) === '');
+    // Since 2026-12-22 its brand no longer carries NBD's Zelle at all; the
+    // consumer must still print nothing when handed NBD's defaults.
+    if (IP) ok('browser: that tenant\'s Zelle text is empty, and its brand no longer carries NBD\'s Zelle',
+      bx.contact.zelleEmail === '' && IP.zelleTextFor(bx, win._isNbdPlatformTenant()) === ''
+      && IP.zelleTextFor(win.NBD_COMPANY_PROFILE_DEFAULTS.brand, win._isNbdPlatformTenant()) === '');
     win._userClaims = { companyId: OWNER_UID, user_id: 'someone-else' };
     win._user = { uid: 'me' };
     ok('company profile: claims read for a different account never make you NBD', win._isNbdPlatformTenant() === false);
