@@ -20,6 +20,7 @@
 'use strict';
 
 const KyLaw = require('./ky-insurance-law');
+const { latinize } = require('./pdf-latin');
 
 let _pdfLib = null;
 function pdfLib() {
@@ -35,7 +36,7 @@ const BODY = 10.5;
 // The standard fonts are WinAnsi: map the few typographic characters the
 // copy uses to plain ones rather than let one glyph fail the whole stamp.
 function winAnsi(s) {
-  return String(s == null ? '' : s)
+  return latinize(s)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');

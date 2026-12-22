@@ -364,6 +364,29 @@ section('14. Itemized scope: no "Joe\'s preferred" on a carrier\'s paper');
   ok('the printed scope names the fastener and not Joe\'s preference', /LumaNails/.test(t) && !/Joe's preferred|Best-tier/.test(t));
 }
 
+section('15. Names keep every letter on signed contracts and cancel notices');
+{
+  const EP = require(path.join(FN, 'estimate-esign-pdf.js')), CN = require(path.join(FN, 'cancel-notice-pdf.js')), ST = require(path.join(FN, 'esign-stamp.js'));
+  const { PDFDocument, StandardFonts } = require(path.join(FN, 'node_modules/pdf-lib'));
+  const zlib = require('zlib');
+  // The words on a pdf-lib page: every text string in its content streams.
+  const pdfText = (bytes) => { const b = Buffer.from(bytes); let out = ''; let i = 0;
+    while ((i = b.indexOf('stream', i)) !== -1) { let s = i + 6; if (b[s] === 13) s++; if (b[s] === 10) s++; const e = b.indexOf('endstream', s); if (e === -1) break;
+      let c = b.subarray(s, e); try { c = zlib.inflateSync(c); } catch (_) { /* plain */ }
+      out += (c.toString('latin1').match(/<([0-9A-Fa-f]+)>\s*Tj/g) || []).map((h) => Buffer.from(h.slice(1, h.indexOf('>')), 'hex').toString('latin1')).join(' ') + ' '; i = e + 9; }
+    return out; };
+  const doc = async () => { const d = await PDFDocument.create(); await d.embedFont(StandardFonts.Helvetica); d.addPage([612, 792]); return d.save(); };
+  const who = 'Nguyễn Thị Hương & Björn Łukasz-Đặng';
+  const contract = await EP.buildEstimateContractPdf({ companyName: 'Test Roofing Co', sellerAddress: '12 Mill St, Goshen, OH 45122', state: 'KY', title: 'Roofing Contract', preparedDate: 'December 22, 2026',
+    customer: { name: who, address: '88 River Rd, Covington, KY 41011' }, lines: [{ name: 'Repair', quantity: '1 JOB', lineTotalCents: 50000 }], totalCents: 50000, signers: [{ id: 's0', name: who }] });
+  const ct = pdfText(contract.bytes);
+  ok('contract: "Nguyen Thi Huong" (was "Nguyn Th Hng"), and ö stays ö', ct.indexOf('Nguyen Thi Huong & Björn Lukasz-Dang') !== -1, (/Ngu[^<]{0,60}/.exec(ct) || [ct.slice(0, 200)])[0]);
+  const notice = await CN.appendCancelNotice(await doc(), { transactionDate: Date.UTC(2026, 11, 22, 17), sellerName: 'Test Roofing Co', sellerAddress: '12 Mill St, Goshen, OH 45122', homeownerName: who, propertyAddress: '88 River Rd, Covington, KY 41011', state: 'KY' });
+  ok('cancel notice: the same', pdfText(notice.bytes).indexOf('Nguyen Thi Huong & Björn Lukasz-Dang') !== -1);
+  ok('signature certificate: the same', ST.winAnsiSafe('Hương “Ana” Ķīlis — é') === 'Huong "Ana" Kilis - é', ST.winAnsiSafe('Hương “Ana” Ķīlis — é'));
+  ok('a letter with no Latin form is seen, not lost', ST.winAnsiSafe('李 Wei') === '? Wei');
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
