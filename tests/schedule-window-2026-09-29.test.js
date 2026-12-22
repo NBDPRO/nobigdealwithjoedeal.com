@@ -190,6 +190,16 @@ function suite(name, W) {
   ok('Oct 31 2026 23:30 is still EDT', W.localToUtcMs('2026-10-31', '23:30') === Date.UTC(2026, 10, 1, 3, 30));
   ok('another zone can be asked for', W.localToUtcMs('2026-07-01', '07:00', 'America/Chicago') === Date.UTC(2026, 6, 1, 12, 0));
   ok('bad input → null', W.localToUtcMs('2026-10-06', '7am') === null && W.localToUtcMs('nope', '07:00') === null);
+
+  console.log('\ndeal room install date → lead (fill-empty only)');
+  ok('empty lead date takes the deal date', W.installDateFill('', '2026-10-06') === '2026-10-06');
+  ok('missing lead date takes the deal date', W.installDateFill(undefined, '2026-10-06') === '2026-10-06');
+  ok('null lead date takes the deal date', W.installDateFill(null, '2026-10-06') === '2026-10-06');
+  ok('a date Jo typed is NEVER overwritten', W.installDateFill('2026-10-20', '2026-10-06') === null);
+  ok('even a date Jo typed that equals the deal date writes nothing', W.installDateFill('2026-10-06', '2026-10-06') === null);
+  ok('a free-text deal date is not copied', W.installDateFill('', 'next Tuesday') === null);
+  ok('a deal date the calendar lacks is not copied', W.installDateFill('', '2026-02-30') === null);
+  ok('no deal date → nothing', W.installDateFill('', null) === null && W.installDateFill('', '') === null);
 }
 
 // Load each copy fresh (no shared require cache) so a drifted server copy

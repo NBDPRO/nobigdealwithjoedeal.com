@@ -1095,7 +1095,8 @@ ${kyCss}
 /* Standalone generated page: define the token locally so the color-mix
    glow below resolves (visual audit 2026-07-19 — var(--orange) was
    undefined here, the declaration was invalid, glow never rendered). */
-:root{--orange:${BRAND.accent};--accent-text:${BRAND.accentText};--accent-ink:${BRAND.accentInk};}
+:root{--orange:${BRAND.accent};}
+:root{--accent-text:${BRAND.accentText};--accent-ink:${BRAND.accentInk};}
 :focus-visible{outline:3px solid #fff;outline-offset:2px;}
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height:100vh;}
