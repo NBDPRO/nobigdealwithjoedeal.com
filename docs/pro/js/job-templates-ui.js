@@ -522,10 +522,13 @@
     state.selected.forEach(function (tid) {
       var t = getTpl(tid);
       if (!t || !t.measurements) return;
-      if (!seeded) seeded = Object.assign({}, MEAS_DEFAULTS, t.measurements);
+      var tm = Object.assign({}, t.measurements);
+      var JT = engine();
+      if (tm.deckReplacePct != null && JT && typeof JT.deckShare === 'function') tm.deckReplacePct = JT.deckShare(tm.deckReplacePct);
+      if (!seeded) seeded = Object.assign({}, MEAS_DEFAULTS, tm);
       else {
         Object.keys(MEAS_DEFAULTS).forEach(function (k) {
-          var v = t.measurements[k];
+          var v = tm[k];
           if (typeof MEAS_DEFAULTS[k] === 'boolean') seeded[k] = seeded[k] || !!v;
           else if (num(v) != null) seeded[k] = Math.max(Number(seeded[k]) || 0, Number(v));
         });
@@ -1609,6 +1612,8 @@
           '<input type="checkbox" class="jt-check jtx-wd17px-hei17px-minw17px" data-jt-meas="' + esc(k) + '"' + (v ? ' checked' : '') + '>' +
           esc(MEAS_LABELS[k] || k) + '</label>';
       }
+      // Held as a share of the deck (0.15), shown and typed as a percent (15).
+      if (k === 'deckReplacePct') v = Math.round((Number(v) || 0) * 10000) / 100;
       return '<div><span class="jt-mini-lbl">' + esc(MEAS_LABELS[k] || k) + '</span>' +
         '<input type="number" step="any" class="jt-in jtx-wd100" data-jt-meas="' + esc(k) + '" value="' + esc(v == null ? '' : v) + '"></div>';
     }).join('');
@@ -3783,6 +3788,9 @@
         if (el.type === 'checkbox') state.measurements[mk] = !!el.checked;
         else {
           var mv = num(el.value);
+          // A percent: 1 is 1% of the deck, 100 all of it. Under 1 is a share
+          // (.15 = 15%), the way this box had to be typed until 2026-12-22.
+          if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
           state.measurements[mk] = mv == null ? 0 : mv;
         }
         scheduleResolve();
