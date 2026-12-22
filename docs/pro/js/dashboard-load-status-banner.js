@@ -17,7 +17,9 @@
 let _bootStartedAt; // module-local (globals Tranche 1 — was window.*)
 (function _loadStatusBanner() {
   const VERSION = 'v159.8';
-  const FAIL_GRACE_MS = 6000;         // wait this long before assuming "stuck"
+  // 12 s since 2026-12-20 (Grok QA): a normal hard reload took longer than 6 s
+  // and flashed "Still loading… Retry". An explicit read error still shows at once.
+  const FAIL_GRACE_MS = 12000;        // wait this long before assuming "stuck"
   const AUTO_DISMISS_MS = 30000;      // hide the banner after 30s of being shown
   let banner;
   let _detailsOpen = false;

@@ -23,7 +23,9 @@
 (function (root) {
   'use strict';
 
-  var KINDS = ['customer', 'prospect', 'contractor', 'sub', 'supplier', 'insurance', 'referral', 'personal', 'spam', 'recruiter', 'other'];
+  // J-043 (Joe, 2026-12-20): Realtor, Property manager, Inspector and Vendor rep joined.
+  var KINDS = ['customer', 'prospect', 'contractor', 'sub', 'supplier', 'insurance', 'referral', 'personal', 'spam', 'recruiter', 'other',
+    'realtor', 'property_manager', 'inspector', 'vendor_rep'];
   var POLICIES = ['surface', 'quiet', 'hide'];
   // The seven chips the sheet shows first; the rest sit behind "More".
   var PRIMARY_KINDS = ['customer', 'sub', 'supplier', 'insurance', 'personal', 'spam', 'recruiter'];
@@ -31,6 +33,7 @@
     customer: 'Customer', prospect: 'Prospect', contractor: 'Contractor', sub: 'Sub', supplier: 'Supplier',
     insurance: 'Adjuster / carrier', referral: 'Referral partner', personal: 'Personal', spam: 'Spam',
     recruiter: 'Job seeker', other: 'Other',
+    realtor: 'Realtor', property_manager: 'Property manager', inspector: 'Inspector', vendor_rep: 'Vendor rep',
   };
   var POLICY_LABEL = { surface: 'Keep on Today so I decide', quiet: 'Only if I promised', hide: 'Stop surfacing' };
   // quiet reproduces today's sub / supplier behaviour (counted through a
@@ -38,11 +41,18 @@
   var DEFAULT_POLICY = {
     customer: 'surface', prospect: 'surface', contractor: 'quiet', sub: 'quiet', supplier: 'quiet',
     insurance: 'surface', referral: 'surface', personal: 'hide', spam: 'hide', recruiter: 'quiet', other: 'surface',
+    realtor: 'surface', property_manager: 'surface', inspector: 'surface', vendor_rep: 'quiet',
   };
+  // A number that IS one customer can point at that customer (leadId). An
+  // adjuster's or a property manager's number covers many jobs, so it never does.
+  var LINKABLE_KINDS = ['customer', 'prospect'];
+  // Kinds whose calls are filed one by one on a job ("Which claim?").
+  var PER_CALL_JOB_KINDS = ['insurance'];
+  var LEAD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
   var SOURCES = ['manual', 'seed-tag', 'thursday', 'lead', 'pattern'];
   var NAME_MAX = 80, NOTE_MAX = 200;
   // The only keys a label doc may carry (firestore.rules hasOnly mirrors it).
-  var DOC_KEYS = ['digits', 'kind', 'policy', 'name', 'note', 'source', 'companyId', 'updatedBy', 'updatedAtMs', 'createdAtMs', 'ackAtMs', 'capture'];
+  var DOC_KEYS = ['digits', 'kind', 'policy', 'name', 'note', 'source', 'companyId', 'updatedBy', 'updatedAtMs', 'createdAtMs', 'ackAtMs', 'capture', 'leadId'];
 
   function digits10(v) {
     var d = String(v == null ? '' : v).replace(/\D/g, '');
@@ -85,6 +95,8 @@
     // transcribing future calls and texts from this number". Never inferred,
     // never carried over to another kind.
     if (o.capture === 'off' && o.kind === 'personal') doc.capture = 'off';
+    // leadId (J-043): the customer this number belongs to, for a customer or prospect only.
+    if (LINKABLE_KINDS.indexOf(o.kind) !== -1 && typeof o.leadId === 'string' && LEAD_ID_RE.test(o.leadId)) doc.leadId = o.leadId;
     return doc;
   }
 
@@ -103,6 +115,7 @@
         updatedBy: data.updatedBy || '', updatedAtMs: Number(data.updatedAtMs) || 0,
         createdAtMs: Number(data.createdAtMs) || 0, ackAtMs: Number(data.ackAtMs) || 0,
         capture: data.kind === 'personal' && data.capture === 'off' ? 'off' : '',
+        leadId: LINKABLE_KINDS.indexOf(data.kind) !== -1 && typeof data.leadId === 'string' && LEAD_ID_RE.test(data.leadId) ? data.leadId : '',
       };
     });
     return out;
@@ -266,7 +279,7 @@
 
   var API = {
     effectText: effectText, reconcile: reconcile,
-    KINDS: KINDS, POLICIES: POLICIES, PRIMARY_KINDS: PRIMARY_KINDS, KIND_LABEL: KIND_LABEL, POLICY_LABEL: POLICY_LABEL,
+    KINDS: KINDS, LINKABLE_KINDS: LINKABLE_KINDS, PER_CALL_JOB_KINDS: PER_CALL_JOB_KINDS, POLICIES: POLICIES, PRIMARY_KINDS: PRIMARY_KINDS, KIND_LABEL: KIND_LABEL, POLICY_LABEL: POLICY_LABEL,
     DEFAULT_POLICY: DEFAULT_POLICY, SOURCES: SOURCES, DOC_KEYS: DOC_KEYS, NAME_MAX: NAME_MAX, NOTE_MAX: NOTE_MAX,
     digits10: digits10, isKind: isKind, isPolicy: isPolicy, defaultPolicy: defaultPolicy,
     buildDoc: buildDoc, indexLabels: indexLabels, lookup: lookup, policyOf: policyOf,

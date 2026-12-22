@@ -86,8 +86,10 @@
         cell += ch;
         continue;
       }
-      // Outside quotes.
-      if (ch === '"') { inQuotes = true; continue; }
+      // Outside quotes. A quote opens a quoted cell only at the cell's start:
+      // a stray one mid-cell (Has 5" gutters) is the character itself, or it
+      // swallowed the rest of the file into one cell (J-052).
+      if (ch === '"' && cell.trim() === '') { inQuotes = true; cell = ''; continue; }
       if (ch === ',') { row.push(cell); cell = ''; continue; }
       if (ch === '\r') {
         // Eat the next \n if present (CRLF), then end the row.

@@ -1062,8 +1062,11 @@ async function loadCustomerData(id) {
     // Adding warranty + service here so the detail page displays them
     // correctly (previously they fell to '—').
     const jobType = lead.jobType || '';
-    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Cash', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
-    document.getElementById('infoJobType').textContent = jobTypeLabels[jobType] || jobType || '—';
+    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Retail', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
+    // J-041: Funding and Work Type beside the track, when set.
+    const JC = window.NBDJobClass;
+    const cls = JC ? [lead.fundingType && JC.fundingLabel(lead.fundingType), lead.workType && JC.workTypeLabel(lead.workType)].filter(Boolean) : [];
+    document.getElementById('infoJobType').textContent = (jobTypeLabels[jobType] || jobType || '—') + (cls.length ? ' · ' + cls.join(' · ') : '');
 
     // Cover photo hero (RoofLink "Set Cover") — typeof-guarded: the
     // renderer lives in customer-tasks-ui.js and defer order can race
@@ -2271,9 +2274,9 @@ async function loadEstimates(leadId) {
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
-            <button class="nbd-est-export cbx-mini" data-est-id="${esc(est.id)}" title="Export PDF">📤</button>
-            <button class="nbd-est-share cbx-mini cbx-mini-teal" data-est-id="${esc(est.id)}" title="Copy customer view link">🔗</button>
-            <button class="nbd-est-cert cbx-mini cbx-mini-orange" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate">🛡️</button>
+            <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
+            <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
+            <button class="nbd-est-cert cbx-mini cbx-mini-orange cbx-mini-nw" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate" aria-label="Generate Warranty Certificate">🛡️ Warranty</button>
           </div>
         </div>
       `;
@@ -2342,11 +2345,34 @@ async function loadEstimates(leadId) {
 // The same token can be reused across multiple estimates that belong
 // to the lead (the function checks lead-id match) so reps don't pile
 // up tokens.
+// Already in front of the customer: shared before, sent for signature, or a
+// status past draft. Anything else is a Draft as far as the homeowner knows.
+function _estimateAlreadyOut(est) {
+  const e = est || {};
+  if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
+  return /^(sent|viewed|signed|accepted|approved|won)$/i.test(String(e.status || ''));
+}
+window._estimateAlreadyOut = _estimateAlreadyOut;
 window.shareEstimateViewLink = async function(estId) {
   const leadId = window._customerId;
   if (!leadId || !estId) {
     if (typeof showToast === 'function') showToast('Missing estimate or lead context.', 'error');
     return;
+  }
+  // A Draft goes out only on purpose (Grok QA 2026-12-20, P0): the link button
+  // shared an unsent estimate with no question, and the homeowner's portal
+  // then listed it as "Sent to you" while the CRM still read Draft. Sharing
+  // is what puts an estimate in front of the customer, so a not-yet-shared,
+  // not-yet-sent estimate asks first, and one with no price is refused.
+  const _shEst = (window._customerEstimates || []).find((e) => e && String(e.id) === String(estId)) || null;
+  if (_shEst && !_estimateAlreadyOut(_shEst)) {
+    if (!(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
+      if (typeof showToast === 'function') showToast('This estimate has no price yet. Finish it before sharing it with the customer.', 'error');
+      return;
+    }
+    const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    const _go = await _ask('This estimate has not been sent yet. The link shows it to the homeowner, and their portal will list it as sent to them. Share it now?');
+    if (_go !== true) return;
   }
   // Check localStorage for a recently-minted token for this lead.
   // Tokens last 30 days by default; we also stash the expiry so we
