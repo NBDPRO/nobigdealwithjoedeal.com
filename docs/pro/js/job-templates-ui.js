@@ -105,13 +105,16 @@
 
   var TIERS = ['good', 'better', 'best'];
   var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
-  // The tiers the picker offers: Good/Better/Best, plus a selected roof
-  // package template's own tier when it sits outside them (HailGuard is Beyond).
+  // The tiers the picker offers: Good/Better/Best; with a roof package
+  // template selected, Economy first (Joe, 2026-12-21, J-052) and the
+  // template's own tier when it sits outside them (HailGuard is Beyond).
   function tierChoices() {
     var out = TIERS.slice();
     state.selected.forEach(function (id) {
       var t = getTpl(id);
-      if (t && t.pricing === 'tierRates' && TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
+      if (!t || t.pricing !== 'tierRates') return;
+      if (out.indexOf('economy') === -1) out.unshift('economy');
+      if (TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
     });
     return out;
   }
