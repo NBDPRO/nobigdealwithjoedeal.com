@@ -319,13 +319,13 @@
 
 1. Ask questions to isolate whether it's the overall cost, scope difference, or comparing apples to oranges
 2. Draft a scope comparison script showing WHERE the difference is (material tier, labor, warranty, code upgrades)
-3. Offer tier alternatives (Good / Better / Best) so they feel in control
+3. Offer tier alternatives (Standard / Preferred / Elite) so they feel in control
 4. Handle the "I saw the same work for half the price" objection without bashing the competitor`,
       playbook: [
         'Ask: "Can I see the other estimate so I can make sure we\'re comparing apples to apples?"',
         'Look for gaps: missing ice & water shield, cheaper shingles, no permit, no warranty',
         'Say: "Let me show you exactly what you\'re getting for the difference"',
-        'Offer to drop to the "Good" tier to match the competing price (same profit for you)',
+        'Offer to drop to the "Standard" tier to match the competing price (same profit for you)',
         'Warn about too-good-to-be-true prices: "If it sounds too cheap, there\'s a reason"',
         'Use the "3 quotes" rule: "If our number is in the middle of 3 real quotes, we\'re fair"',
         'If they won\'t budge, walk away — don\'t damage your brand chasing low margins'
@@ -674,7 +674,7 @@
         'If the competitor is cutting real scope: refuse to match, educate the customer instead',
         'If the competitor is legit and just priced tight: match or meet in the middle',
         'Never match below your cost basis (see Settings → Estimates for your floor)',
-        'If matching: get a written acknowledgment that you\'re dropping to Good tier'
+        'If matching: get a written acknowledgment that you\'re dropping to Standard tier'
       ],
       codeRefs: [],
       relatedScenarios: ['price-objection', 'tier-downsell']
@@ -682,18 +682,18 @@
     {
       id: 'tier-downsell',
       title: 'Customer wants cheaper option',
-      tagline: 'Budget-conscious customer — downsell to Good tier',
-      situation: 'Customer can\'t afford Better/Best tier. Need to downsell to Good without losing the sale.',
+      tagline: 'Budget-conscious customer — downsell to Standard tier',
+      situation: 'Customer can\'t afford Preferred/Elite tier. Need to downsell to Standard without losing the sale.',
       priority: 'medium',
       timeToResolve: 'minutes',
-      prompt: 'A customer is interested but can\'t afford my Better tier. Help me present the Good tier as a respectable option without bashing the Better tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
+      prompt: 'A customer is interested but can\'t afford my Preferred tier. Help me present the Standard tier as a respectable option without bashing the Preferred tier, and explain exactly what they\'re giving up (warranty length, impact rating, brand).',
       playbook: [
-        'Never say "cheap" — say "Good tier" or "Standard tier"',
+        'Never say "cheap" — say "Standard tier"',
         'Explain what they get: 30-year shingle, standard warranty, full code compliance',
         'Explain what they\'re giving up: impact rating, extended warranty, designer look',
         'Show the total price difference in absolute dollars, not %',
-        'Offer to upgrade specific items: "We can do Good tier shingles but upgrade the underlayment"',
-        'Never pressure — the Good tier is still a professional installation'
+        'Offer to upgrade specific items: "We can do Standard tier shingles but upgrade the underlayment"',
+        'Never pressure — the Standard tier is still a professional installation'
       ],
       codeRefs: [],
       relatedScenarios: ['price-match', 'financing-objection']
