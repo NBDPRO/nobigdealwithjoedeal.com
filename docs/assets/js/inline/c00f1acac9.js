@@ -415,7 +415,7 @@ function buildCard(post) {
     </article>`;
   } else {
     // Scheduled countdown card
-    return `<article class="post-card coming-soon" style="opacity:.8;">
+    return `<article class="post-card coming-soon">
       <div class="post-card-body">
         <span class="post-tag">${post.tag}</span>
         <h2>${post.title}</h2>

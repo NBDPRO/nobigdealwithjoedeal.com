@@ -145,18 +145,18 @@
           prompt: 'She shakes her head. "Look, I\'ve had three guys from different companies knock this week. My neighbor said they\'re all scammers. How do I know you\'re any different?"',
           options: [
             {
-              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can give you our Ohio license number to verify, or you can look us up on Google right now — No Big Deal Home Solutions. I\'d rather earn your trust than pressure you."',
+              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — No Big Deal Home Solutions. I\'d rather earn your trust than pressure you."',
               nextNode: 'trust_earned',
               score: 22,
               tags: { authority: 30, rapport: 25, empathy: 20, objection: 20 },
-              feedback: 'Outstanding. You validated the concern, differentiated yourself with facts (local, licensed, searchable), and gave her the tools to verify your credibility on the spot. "Earn your trust" is the key phrase — it reframes the whole dynamic.'
+              feedback: 'Outstanding. You validated the concern, differentiated yourself with facts (local, insured, searchable), and gave her the tools to verify your credibility on the spot. "Earn your trust" is the key phrase — it reframes the whole dynamic.'
             },
             {
-              text: '"I understand the concern. Here\'s my card — we\'re fully licensed, bonded, and insured. We\'ve done over 200 roofs in the Greater Cincinnati area. I can provide references from your actual neighborhood if you want."',
+              text: '"I understand the concern. Here\'s my card — we\'re fully insured. We\'ve done over 200 roofs in the Greater Cincinnati area. I can provide references from your actual neighborhood if you want."',
               nextNode: 'card_drop',
               score: 14,
               tags: { authority: 20, rapport: 10, empathy: 10, objection: 10 },
-              feedback: 'Decent credentials dump but it sounds rehearsed. Every company claims to be "licensed, bonded, and insured." References are good but she\'s not going to call them. You needed to make the credibility tangible and immediate — like telling her to Google you right now.'
+              feedback: 'Decent credentials dump but it sounds rehearsed. Every company says it\'s insured. References are good but she\'s not going to call them. You needed to make the credibility tangible and immediate — like telling her to Google you right now.'
             },
             {
               text: '"Well ma\'am, I can promise you we\'re not scammers. We do quality work. If you\'re not interested though, no problem — have a great day!"',
@@ -777,11 +777,11 @@
               feedback: '"Skeptical husbands" is dismissive and gendered. "I\'m pretty persuasive" is the last thing a burned homeowner wants to hear — they don\'t want to be persuaded, they want to be informed. Your confidence reads as arrogance here. The grin doesn\'t help.'
             },
             {
-              text: '"Tell you what — I\'ll leave you this folder with photos of damage I found on your neighbors\' roofs, plus my company info, license number, and insurance certificate. Give him all of it tonight. If he wants to meet, great. If not, no pressure."',
+              text: '"Tell you what — I\'ll leave you this folder with photos of damage I found on your neighbors\' roofs, plus my company info and insurance certificate. Give him all of it tonight. If he wants to meet, great. If not, no pressure."',
               nextNode: 'strong_leave_behind',
               score: 20,
               tags: { authority: 25, rapport: 15, empathy: 15, objection: 15, technical: 10 },
-              feedback: 'The leave-behind folder is professional and thorough — license, insurance cert, neighbor photos. This gives the husband tangible material to review instead of secondhand information. Slight miss on not scheduling a specific callback time, but the quality of the material compensates.'
+              feedback: 'The leave-behind folder is professional and thorough — company info, insurance cert, neighbor photos. This gives the husband tangible material to review instead of secondhand information. Slight miss on not scheduling a specific callback time, but the quality of the material compensates.'
             }
           ]
         },
@@ -1157,7 +1157,7 @@
           prompt: '"HEY! Are you one of those roofing guys going door to door? My last roofer took my deposit and disappeared. You guys are all the same!" He\'s standing in the Johnsons\' driveway, arms crossed, voice raised. Mrs. Johnson looks nervous.',
           options: [
             {
-              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with No Big Deal Home Solutions. We\'re licensed and bonded in [state] — here\'s my card with our license number. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
+              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with No Big Deal Home Solutions. We\'re local and insured — here\'s my card. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
               nextNode: 'calming_down',
               score: 25,
               tags: { empathy: 30, authority: 25, rapport: 20 },
@@ -1415,10 +1415,10 @@
       objection: '"How do I know you\'re not a scammer?"',
       context: 'Trust barrier — especially after storms',
       options: [
-        { text: '"Your concern is valid — storm chasers are a real problem. We\'re based right here in [city]. Google us right now — [company name]. Our license number is [X]. I\'d rather earn your trust than pressure you."', score: 3, correct: true, explanation: 'Validates the concern, provides instant verification, and the "earn your trust" line reframes the dynamic.' },
+        { text: '"Your concern is valid — storm chasers are a real problem. We\'re based right here in [city]. Google us right now — [company name]. I can show you our insurance certificate. I\'d rather earn your trust than pressure you."', score: 3, correct: true, explanation: 'Validates the concern, provides instant verification, and the "earn your trust" line reframes the dynamic.' },
         { text: '"I promise we\'re not scammers. Here\'s my card and our website."', score: 1, correct: false, explanation: '"I promise we\'re not scammers" is literally what a scammer would say. Provide proof, not promises.' },
         { text: '"We\'ve been in business for [X] years with a 4.9 star Google rating."', score: 2, correct: false, explanation: 'Stats are good but sound rehearsed. Give them a way to VERIFY rather than just claiming.' },
-        { text: '"That\'s understandable. Want to see my contractor\'s license and insurance?"', score: 2, correct: false, explanation: 'Offering to show documents is solid, but they don\'t know what a valid license looks like. Google verification is faster and more credible.' }
+        { text: '"That\'s understandable. Want to see my insurance certificate?"', score: 2, correct: false, explanation: 'Offering to show documents is solid, but they don\'t know what a valid certificate looks like. Google verification is faster and more credible.' }
       ],
       tags: { authority: 30, rapport: 15, objection: 15 }
     },
