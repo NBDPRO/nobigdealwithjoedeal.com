@@ -24,7 +24,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { stampPdf, uprightBox, readPdfGeometry, validateFields, winAnsiSafe, losesLetters } = require('./esign-stamp');
+const { stampPdf, uprightBox, fitFontSize, readPdfGeometry, validateFields, winAnsiSafe, losesLetters } = require('./esign-stamp');
 const ESL = require('./esign-logic');
 const { sha256 } = require('./esign-io');
 const PT = require('./pdf-template-logic');
@@ -76,6 +76,20 @@ function loadCardFeeTerms() {
 /** What to call a filled box in a message to the rep. */
 function fillName(f) {
   return (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'text').toLowerCase();
+}
+
+/** The first one-line text that overruns its box even at the smallest size, or null. */
+async function tooLongLine(bytes, fields, values) {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = pdf.getPages();
+  return fields.find((f) => {
+    const text = ((values[f.id] && values[f.id].text) || '').trim();
+    if (!text || !pages[f.page]) return false;
+    const box = uprightBox(pages[f.page], f);
+    return font.widthOfTextAtSize(text, fitFontSize(font, text, box.w, box.h)) > box.w;
+  }) || null;
 }
 
 async function drawParagraphs(bytes, fields, values) {
@@ -282,12 +296,16 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     values[k] = plan.values[k].checked === true ? { checked: true } : { text: winAnsiSafe(plan.values[k].text) };
   });
   const isPara = (f) => PT.PARAGRAPH_FILLS.includes(f.fill);
-  let out;
-  try { out = await stampPdf(src, plan.filled.filter((f) => !isPara(f)), values); }
-  catch (e) {
+  const lines = plan.filled.filter((f) => !isPara(f));
+  let out, over;
+  try {
+    over = await tooLongLine(src, lines, values);
+    if (!over) out = await stampPdf(src, lines, values);
+  } catch (e) {
     logger.error('[fillPdfTemplate] stamp failed', { templateId, err: e.message });
     throw new HttpsError('internal', 'Could not fill the template');
   }
+  if (over) throw new HttpsError('invalid-argument', 'The ' + fillName(over) + ' is too long for its box on the template.');
   let bytes = Buffer.from(out.bytes);
   const paras = plan.filled.filter(isPara);
   if (paras.length) bytes = await drawParagraphs(bytes, paras, values);

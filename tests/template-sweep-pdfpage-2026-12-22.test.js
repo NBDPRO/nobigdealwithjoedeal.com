@@ -144,6 +144,20 @@ async function withTemplate(fields, pages, extra) {
     ok('an emoji is still just left out', !r.error && (await runs(r.bytes)).list.some((x) => x.text.trim() === 'Replace the roof'), r.error);
   }
 
+  T.section('A LINE TOO LONG FOR ITS BOX');
+  {
+    const W = await withTemplate([
+      box('n', 'text', { fill: 'homeowner_name', w: 160 }), box('l', 'text', { fill: 'custom_text', label: 'Shingle color', w: 160, y: 560 }),
+    ]);
+    const long = 'Robin Sample and Casey Example, trustees of the Sample Family Living Trust, dated the first of January, and their successors in trust';
+    let r = await W.fill('L1', { homeownerName: long });
+    ok('a name that cannot fit is refused, as a paragraph is', r.error === 'The homeowner name is too long for its box on the template.', r.error || JSON.stringify((await runs(r.bytes)).list));
+    r = await W.fill('L1', { homeownerName: 'Robin Sample', custom: { l: long } });
+    ok('…and a typed box by the name the rep gave it', r.error === 'The Shingle color is too long for its box on the template.', r.error);
+    r = await W.fill('L1', { homeownerName: 'Robin Sample and Casey Example-Sampleton' });
+    ok('a long name that still fits is only made smaller', !r.error && (await runs(r.bytes)).list.some((x) => x.lines === 1 && x.size < 10), r.error);
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });
