@@ -12,6 +12,7 @@
  *   4. Every unpaid invoice is shown
  *   5. Photos a teammate took
  *   6. The newest item is never the one dropped
+ *   7. A customer in Trash, and an archived estimate
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -440,6 +441,38 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('estimate: the newest shared one', v.estimate.id === 'e059', v.estimate && v.estimate.id);
     ok('invoice: the unpaid one is found', v.balance && v.balance.invoiceNumber === 'T-59');
     ok('signed paperwork: the newest 20', v.documents.length === 20 && v.documents[0].name === 'Doc 59', v.documents.length + '');
+  }
+
+  console.log('\n7. A customer in Trash, and an archived estimate');
+  const est = (over) => Object.assign({ leadId: 'lead-1', userId: REP, companyId: CO, sharedWithHomeowner: true, grandTotal: 9000, rows: [{ desc: 'Roof', qty: '1', retailTotal: 9000, total: 9000 }], createdAt: ago(6) }, over || {});
+  {
+    const calls = {
+      getHomeownerPortalView: {}, getPortalDocumentHtml: { docId: 'contract' }, getEstimateForView: { estimateId: 'e1' }, getPortalMessages: {},
+      requestCallback: { slot: 'today' }, reportWarrantyClaim: { issueDescription: 'A leak' }, submitCustomerRating: { stars: 5 }, sendPortalMessage: { text: 'Hello' },
+    };
+    const seed = { 'estimates/e1': est(), [LEAD + '/documents/contract']: { type: 'contract', htmlPath: 'documents/' + REP + '/lead-1/c.html', sharedWithHomeowner: true } };
+    for (const name of Object.keys(calls)) {
+      world(seed, { deleted: true });
+      const before = Object.keys(W.docs).length;
+      const r = await post(name, Object.assign({ token: TOK }, calls[name]));
+      ok(name + ': the link is closed and nothing is written', r.statusCode === 404 && r.body.code === 'project_missing' && Object.keys(W.docs).length === before, r.statusCode + ' ' + JSON.stringify(r.body));
+    }
+    world(seed, { deleted: false });
+    ok('restored from Trash: the same link works again', (await post('getHomeownerPortalView', { token: TOK })).statusCode === 200);
+    world({ 'estimates/e1': est({ deleted: true }), 'estimates/e0': est({ grandTotal: 5000, createdAt: ago(9) }) });
+    ok('an archived estimate is off the page', (await view()).estimate.id === 'e0');
+    ok('…and its own page is closed', (await post('getEstimateForView', { token: TOK, estimateId: 'e1' })).statusCode === 404);
+    const SSR = require(fnPath('share-ssr.js'));
+    const page = async () => {
+      const r = mkRes(); r.type = () => r;
+      const req = mkReq({}); req.method = 'GET'; req.path = '/share/' + TOK; req.url = req.path; req.originalUrl = req.path; req.params = {}; req.query = { token: TOK };
+      await SSR[Object.keys(SSR).find((k) => typeof SSR[k] === 'function' && /share/i.test(k))](req, r); return r;
+    };
+    world({});
+    const live = await page();
+    world({}, { deleted: true });
+    const gone = await page();
+    ok('the link-preview card is closed too', /Sam|Riley/.test(live.body) && !/Sam|Riley/.test(gone.body) && gone.statusCode === 404, live.statusCode + ' ' + gone.statusCode);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

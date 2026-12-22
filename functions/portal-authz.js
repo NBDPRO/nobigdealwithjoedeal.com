@@ -165,8 +165,17 @@ function portalTokenRefusal(tok, nowMs) {
 }
 
 /**
- * The full check: the token half, then the lead it names must exist and be
- * held by the tenant the token was minted for (tokenMatchesLead).
+ * No customer behind the link: the lead does not exist, or it is in Trash
+ * (2026-12-22). Restoring it from Trash brings the same link back.
+ */
+function leadIsGone(lead) {
+  return !lead || lead.deleted === true || lead.isDeleted === true;
+}
+
+/**
+ * The full check: the token half, then the lead it names must exist (and not
+ * be in Trash) and be held by the tenant the token was minted for
+ * (tokenMatchesLead).
  *
  * @param {object|null} tok
  * @param {object|null} lead  leads/{tok.leadId} data (null = no such doc)
@@ -176,7 +185,7 @@ function portalTokenRefusal(tok, nowMs) {
 function portalLinkRefusal(tok, lead, nowMs) {
   const t = portalTokenRefusal(tok, nowMs);
   if (t) return t;
-  if (!lead || !tokenMatchesLead(tok, lead)) {
+  if (leadIsGone(lead) || !tokenMatchesLead(tok, lead)) {
     return { status: 404, code: 'project_missing', error: 'Project not found' };
   }
   return null;
@@ -206,5 +215,5 @@ function viewCountsAsOpen(tok, isPoll, nowMs) {
 
 module.exports = {
   canManageLead, staffOfRecord, portalTenant, recordInPortalTenant, tokenMatchesLead,
-  portalTokenRefusal, portalLinkRefusal, viewCountsAsOpen, POLL_SESSION_MS,
+  portalTokenRefusal, leadIsGone, portalLinkRefusal, viewCountsAsOpen, POLL_SESSION_MS,
 };

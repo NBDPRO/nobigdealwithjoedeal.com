@@ -84,7 +84,7 @@ const { safeDepositPlan } = require('./deposit-plan-view');
 // unit-tested there, not here.
 const {
   canManageLead, portalTenant, recordInPortalTenant, tokenMatchesLead,
-  portalTokenRefusal, portalLinkRefusal, viewCountsAsOpen,
+  portalTokenRefusal, leadIsGone, portalLinkRefusal, viewCountsAsOpen,
 } = require('./portal-authz');
 // The lead's arrival window (2026-09-29) — byte-identical copy of
 // docs/pro/js/schedule-window.js; see scheduleWindowFor() below.
@@ -2796,7 +2796,8 @@ exports.getEstimateForView = onRequest(
     // lead id; a lead id can be re-created by another tenant, and an estimate
     // can be written with any lead's id, so it must also be this tenant's.
     const tokLead = tokLeadSnap.exists ? (tokLeadSnap.data() || {}) : null;
-    if (!tokLead || !tokenMatchesLead(tok, tokLead)
+    if (leadIsGone(tokLead)) { res.status(404).json({ error: 'Project not found', code: 'project_missing' }); return; }
+    if (!tokenMatchesLead(tok, tokLead)
         || !recordInPortalTenant(est, ['userId'], portalTenant(tok, tokLead))) {
       res.status(403).json({ error: 'Estimate not available for this link.' });
       return;
