@@ -345,9 +345,9 @@ const liveTokens = (w, envId) => w.db._all('esign_tokens').filter((t) => t.envel
     const w = world();
     w.seedLink('LINKREVOKED1', 10000, NOW - MIN, { status: 'revoked' });
     const seen = await w.openLink('LINKREVOKED1');
-    ok('on load', seen.statusCode === 410 && seen.body.reason === 'revoked' && /no longer valid/.test(seen.body.error), JSON.stringify(seen.body));
+    ok('on load', seen.statusCode === 410 && seen.body.reason === 'revoked' && /cancelled by your rep/.test(seen.body.error), JSON.stringify(seen.body));
     const s = await w.signLink('LINKREVOKED1');
-    ok('on submit', s.statusCode === 410 && s.body.reason === 'revoked' && /no longer valid/.test(s.body.error), JSON.stringify(s.body));
+    ok('on submit', s.statusCode === 410 && s.body.reason === 'revoked' && /cancelled by your rep/.test(s.body.error), JSON.stringify(s.body));
   }
 
   console.log(`\n  ${passed} passed, ${failed} failed`);
