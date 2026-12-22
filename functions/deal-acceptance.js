@@ -826,8 +826,8 @@ exports.submitDealAcceptance = onRequest(
         return {
           dealId: t.dealId, ownerUid: t.ownerUid, companyId: t.companyId || null, leadId: t.leadId || null,
           customerName: t.customerName || '', price: acceptedPrice, htmlPath: t.htmlPath || null,
-          linkExpiry: { expiresAt: t.expiresAt || null, timeZone: t.timeZone || null },
           clauseRefs: t.clauseSetV1 && Array.isArray(t.clauseSetV1.refs) ? t.clauseSetV1.refs : null,
+          linkExpiry: { expiresAt: t.expiresAt || null, timeZone: t.timeZone || null },
         };
       });
     } catch (err) {
@@ -868,11 +868,11 @@ exports.submitDealAcceptance = onRequest(
     // read). deal-date-request.js has the rule. Best-effort like the bell:
     // the acceptance is already committed and must not fail on this.
     let askedFor = '';
-    let dateRequest = 'skipped';
+    let leadFill = 'skipped';   // how the request was noted, for the log below
     try {
       const DDR = require('./deal-date-request');
       askedFor = DDR.requestedDateText(scheduledDate);
-      dateRequest = await DDR.noteRequestedInstallDate(db, info, scheduledDate, { logger });
+      leadFill = await DDR.noteRequestedInstallDate(db, info, scheduledDate, { logger });
     } catch (e) { logger.warn('[submitDealAcceptance] date request note failed', { msg: e && e.message }); }
 
     // Token is burned AND the deal is recorded — both committed together
@@ -902,7 +902,7 @@ exports.submitDealAcceptance = onRequest(
     // Once per deal; never throws — the acceptance is already committed.
     const spine = await spineAfterDealAccept(db, info, tier);
 
-    logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, dateRequest, stageMoved: !!(spine && spine.moved), cancelBy });
+    logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
   }
 );
