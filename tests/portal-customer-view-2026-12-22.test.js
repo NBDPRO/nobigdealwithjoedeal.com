@@ -8,6 +8,7 @@
  *
  *   1. Documents: the rep shares one, and only a kind meant for a customer
  *   2. The crew company on the Today card
+ *   3. Refunds come off what the customer has paid
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -331,6 +332,36 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('…without their phone', !JSON.stringify(await crew({ name: 'Ridge Line Roofing', phone: '5555550199' })).includes('5555550199'));
     const t = await crew({ name: 'Pat Person' });
     ok('a sub entered under a person\'s name is not shown', t && t.crew === null, JSON.stringify(t));
+  }
+
+  console.log('\n3. Refunds come off what the customer has paid');
+  // An invoice for this job.
+  const inv = (over) => Object.assign({ leadId: 'lead-1', companyId: CO, createdBy: REP, status: 'sent', total: 1000, amountPaid: 0, balanceDue: 1000, createdAt: ago(5) }, over || {});
+  const PJS = fs.readFileSync(path.join(ROOT, 'docs/pro/js/portal.js'), 'utf8').replace(/\r\n/g, '\n');
+  const lift = (names, globals) => {
+    const parts = [/const esc = \(s\) => [\s\S]*?\);\n/, /const safeUrl = \(u\) => \{[\s\S]*?\n  \};/]
+      .concat(names.map((n) => new RegExp('\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}\\n'))).map((re) => { const m = re.exec(PJS); if (!m) throw new Error('not found: ' + re); return m[0]; });
+    const sb = Object.assign({}, globals || {}); vm.createContext(sb);
+    vm.runInContext(parts.join('\n') + '\nthis.fns = {' + names.join(',') + '};', sb);
+    return sb.fns;
+  };
+  const text = (h) => String(h).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  {
+    const pay = { amount: 1000, method: 'check', at: ago(4) };
+    // The refund kept the balance closed (the owner's own Stripe ledger).
+    world({ 'invoices/i1': inv({ status: 'paid', amountPaid: 1000, balanceDue: 0, payments: [pay], refundedTotal: 250,
+      refunds: [{ amount: 250, stripeRef: 're_secret', status: 'succeeded', kind: 'refund', at: ago(1) }, { amount: 99, status: 'failed', at: ago(1) }] }) });
+    let v = await view();
+    ok('paid $1,000, refunded $250: $750 paid', v.paid.totalPaidCents === 75000, JSON.stringify(v.paid));
+    ok('the refund is its own row; a refund that failed is not', v.paid.payments.length === 2 && v.paid.payments[1].refund === true && v.paid.payments[1].amountCents === 25000);
+    ok('no processor id leaves the server', !JSON.stringify(v).includes('re_secret'));
+    const card = text(lift(['paymentsCardHtml', 'paidSoFarCents', 'fmtCents', '_milestoneDateLabel']).paymentsCardHtml(v.paid));
+    ok('the card reads $750.00 paid with −$250.00 · Refund', /\$750\.00 paid/.test(card) && /−\$250\.00 .*Refund/.test(card), card);
+    // The refund went back into what is owed (a company on its own Stripe account).
+    world({ 'invoices/i1': inv({ status: 'partial', amountPaid: 600, balanceDue: 400, payments: [pay], refundedTotal: 400, refundReopenedTotal: 400,
+      refunds: [{ amount: 400, status: 'succeeded', kind: 'refund', reopens: true, at: ago(1) }] }) });
+    v = await view();
+    ok('a reopened refund: $600 paid, $400 due', v.paid.totalPaidCents === 60000 && v.balance.amountCents === 40000, JSON.stringify([v.paid.totalPaidCents, v.balance]));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

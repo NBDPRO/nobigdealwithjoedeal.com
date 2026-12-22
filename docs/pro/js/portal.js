@@ -234,7 +234,7 @@
     const rows = list.map(function (p) {
       const when = _milestoneDateLabel(p && p.date) || '';
       return '<li class="paid-row">' +
-          '<div class="paid-info"><div class="paid-amount">' + esc(fmtCents(p && p.amountCents)) + '</div>' +
+          '<div class="paid-info"><div class="paid-amount">' + esc((p && p.refund ? '−' : '') + fmtCents(p && p.amountCents)) + '</div>' +
           '<div class="paid-meta">' + esc([when, p && p.method].filter(Boolean).join(' · ')) + '</div></div>' +
           (p && p.invoiceNumber ? '<div class="paid-ref">' + esc('Invoice ' + p.invoiceNumber) + '</div>' : '') +
         '</li>';
@@ -480,9 +480,9 @@
     } else if (((prev.balance && prev.balance.stripePaymentLink) || '') !== ((next.balance && next.balance.stripePaymentLink) || '')) {
       events.push({ kind: 'paid', msg: `💳 Your payment details were updated` });
     } else if (((prev.balance && prev.balance.amountCents) || 0) !== ((next.balance && next.balance.amountCents) || 0)
-      || pProc !== nProc || !prev.balance !== !next.balance) {
+      || pProc !== nProc || !prev.balance !== !next.balance || nPaid !== pPaid) {
       // Any other balance change (amount due with no pay link, a bank payment
-      // that stopped processing without posting, a balance that went away)
+      // that stopped processing without posting, a balance that went away, a refund)
       // repaints too, or the open page keeps showing the old figure (2026-11-14).
       events.push({ kind: 'paid', msg: `💳 Your balance was updated` });
     }
