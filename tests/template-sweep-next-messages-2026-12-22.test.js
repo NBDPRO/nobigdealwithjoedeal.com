@@ -284,6 +284,26 @@ test('pipeline report funnel', async () => {
   ok('the headline count agrees', new RegExp('>' + stages.length + ' active leads<').test(html), (html.match(/>\d+ active leads</) || [])[0]);
 });
 
+// ── 7. A held Ohio balance is not overdue ────────────────────────────
+test('held Ohio balance', async () => {
+  const now = new Date('2026-12-22T15:00:00Z');
+  const inv = { id: 'i1', leadId: 'L1', status: 'partial', total: 32000, amountPaid: 3200, balanceDue: 28800, depositAmount: 3200, depositPaid: true, milestoneAmount: 12800, ohioHold: true, milestoneReleased: false, dueDate: '2026-11-20' };
+  for (const f of ['docs/pro/js/ky-insurance-law.js', 'functions/ky-insurance-law.js']) {
+    const K = require(path.join(ROOT, f));
+    const o = (x) => { const r = K.invoiceOverdue(Object.assign({}, inv, x), null, now, 'America/New_York'); return r.overdue + ' ' + r.days; };
+    eq(f + ': held, deposit in', o({}), 'false 0');
+    eq('  deposit still unpaid past its date', o({ depositPaid: false, amountPaid: 0 }), 'true 32');
+    eq('  released today', o({ milestoneReleased: true, milestoneReleasedAt: now }), 'false 0');
+    eq('  released 10 days ago', o({ milestoneReleased: true, milestoneReleasedAt: new Date('2026-12-12T15:00:00Z') }), 'true 10');
+    eq('  an invoice with no hold', o({ ohioHold: false }), 'true 32');
+  }
+  const p = await page({}, ['ky-insurance-law.js', 'money-dashboard.js']);
+  const r = p.W.MoneyDashboard.computePnL({ invoices: [inv], expenses: [], leads: [{ id: 'L1', firstName: 'Margaret', stage: 'crew_scheduled' }], suppliers: [], year: 2026, now, timeZone: 'America/New_York' });
+  ok('Collections: listed as not yet due, still counted as owed', r.collectionsQueue.length === 1 && r.collectionsQueue[0].bucket === 'current' && r.agingCents.d31_60 === 0 && r.agingCents.current === 2880000, r.collectionsQueue);
+  const d = require(path.join(ROOT, 'functions/invoice-overdue-logic.js')).decideOverdue(inv, { id: 'L1' }, now.getTime(), 'America/New_York');
+  ok('the server makes no "Invoice overdue" task', d.due === false && d.reason === 'not_yet', d);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);
