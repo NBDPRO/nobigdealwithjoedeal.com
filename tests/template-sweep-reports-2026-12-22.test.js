@@ -185,6 +185,66 @@ test('photo captions use the full width of the photo (reports #10, estimates #19
   }
 });
 
+// ── Client kit: a window with a fake Firestore, a captured renderPdf ──
+function clientWindow(over) {
+  const w = {
+    console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout, clearTimeout, Date, URL, Promise, Intl,
+    _user: { uid: 'u1', displayName: 'Sam Rep', email: 'sam@example.com' }, _leads: [], db: {}, _functions: {},
+    docs: {}, calls: [], opened: [], writes: [], toasts: [], failRender: false,
+    collection: (_d, ...p) => ({ path: p.join('/') }), doc: (_d, ...p) => ({ path: p.join('/') }), where: () => ({}), query: (c) => c, orderBy: () => ({}), limit: () => ({}),
+    getDoc: async () => ({ exists: () => false, data: () => ({}) }), serverTimestamp: () => 0,
+    addDoc: async (c, v) => { w.writes.push([c.path, v]); return { id: 'n1' }; }, setDoc: async () => {}, updateDoc: async () => {},
+    showToast: (m) => w.toasts.push(m), addEventListener() {}, removeEventListener() {},
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, navigator: { userAgent: '' }, location: { href: '', origin: 'https://app.example' },
+    document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), head: { appendChild() {} }, body: { appendChild() {} }, readyState: 'complete' },
+    NBDDocViewer: { open: (o) => w.opened.push(o) },
+  };
+  w.getDocs = async (q) => { const docs = (w.docs[q.path] || []).map((d) => ({ id: d.id, data: () => d, exists: () => true })); return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) }; };
+  w._httpsCallable = (_f, name) => async (a) => { w.calls.push([name, JSON.parse(JSON.stringify(a))]); if (w.failRender) throw new Error('render down'); return { data: { ok: true, url: 'https://cdn.example/x.pdf', filename: a.filename } }; };
+  w.window = w; w.self = w; w.globalThis = w;
+  Object.assign(w, over || {});
+  return vm.createContext(w);
+}
+const load = (w, ...files) => files.forEach((f) => vm.runInContext(read('docs/pro/js/' + f), w, { filename: f }));
+const photoDoc = (i, extra) => Object.assign({ id: 'p' + i, leadId: 'L1', urls: { thumb: 'https://cdn.example/' + i + 't.webp', med: 'https://cdn.example/' + i + 'm.webp', full: 'https://cdn.example/' + i + '.webp' }, createdAt: { seconds: 1790000000 + i } }, extra);
+const LEAD = { id: 'L1', firstName: 'Pat', lastName: 'Sample', address: '100 Example Lane, Testville, OH 45000' };
+
+async function photoReport(photos, mode, build, fail) {
+  const w = clientWindow({ _leads: [LEAD], docs: { photos }, failRender: !!fail });
+  load(w, 'photo-damage-types.js', 'claim-wording-filter.js', 'photo-report.js');
+  await w.generatePhotoReport('L1', mode || 'homeowner', build);
+  return fail ? w.opened[0].html : (w.calls.find((c) => c[0] === 'renderPdf') || [0, {}])[1].payload;
+}
+const metaValue = (p, label) => (p.projectMeta.concat(p.meta).find((m) => m.label === label) || {}).value;
+
+test('photo report: photos with no phase are not called Before (reports #8)', async () => {
+  const photos = [1, 2, 3].map((i) => photoDoc(i));
+  for (const mode of ['homeowner', 'adjuster']) {
+    const p = await photoReport(photos, mode);
+    ok(mode + ': one "Project Photos" section holds all 3', p.sections.length === 1 && p.sections[0].title === 'Project Photos' && p.sections[0].photos.length === 3, p.sections.map((s) => s.title));
+    ok(mode + ': no Before / During / After card, one count of 3', p.stats.length === 1 && p.stats[0].value === '3' && !/before|after/i.test(JSON.stringify([p.stats, p.summary, p.sections.map((s) => s.blurb)])), [p.stats, p.summary]);
+    ok(mode + ': the cover still has a photo', p.coverPhoto === 'https://cdn.example/1.webp', p.coverPhoto);
+  }
+  const typed = await photoReport(photos, 'homeowner', { sectionTitles: { before: 'Front porch' }, notes: { sections: { before: 'Taken Monday' } } });
+  ok('the heading and note typed for the first section print on it', typed.sections[0].title === 'Front porch' && typed.sections[0].note === 'Taken Monday', typed.sections[0]);
+  const html = await photoReport(photos, 'homeowner', null, true);
+  ok('on-screen fallback: no Before count either', !/stat-label">Before</.test(html) && /Total Photos/.test(html));
+});
+
+test('photo report: untagged photos print beside tagged ones, and the counts match (reports #9)', async () => {
+  const photos = Array.from({ length: 30 }, (_, i) => photoDoc(i, i < 4 ? { phase: 'Before' } : i < 6 ? { phase: 'After' } : {}));
+  const p = await photoReport(photos);
+  ok('Before 4, After 2, Other Photos 24', JSON.stringify(p.sections.map((s) => [s.title, s.photos.length])) === '[["Before",4],["After",2],["Other Photos",24]]', p.sections.map((s) => [s.title, s.photos.length]));
+  ok('cover and property grid say 30, and 30 print', metaValue(p, 'Total Photos') === '30' && metaValue(p, 'Photos') === '30' && p.sections.reduce((n, s) => n + s.photos.length, 0) === 30);
+  ok('every photo is numbered once, 1 to 30', p.sections.flatMap((s) => s.photos.map((x) => x.n)).join() === Array.from({ length: 30 }, (_, i) => i + 1).join());
+  const off = await photoReport(photos, 'homeowner', { disabledSections: ['before'] });
+  ok('a section the rep switched off is not counted: 26', metaValue(off, 'Total Photos') === '26' && off.stats[0].value === '0', off.projectMeta);
+  const tagged = await photoReport(photos.slice(0, 6));
+  ok('all tagged: the same three cards and no extra section', JSON.stringify(tagged.stats.map((x) => x.label + x.value)) === '["Before4","During0","After2"]' && tagged.sections.length === 2, tagged.stats);
+  const html = await photoReport(photos, 'homeowner', null, true);
+  ok('on-screen fallback prints all 30 too', (html.match(/class="ph-tile"/g) || []).length === 30 && /Other Photos/.test(html), (html.match(/class="ph-tile"/g) || []).length);
+});
+
 // ── run ──────────────────────────────────────────────────────────────
 (async () => {
   for (const [name, fn] of tests) {

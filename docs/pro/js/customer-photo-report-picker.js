@@ -214,7 +214,8 @@
         + (counts.unphased === 1
           ? '1 photo has no phase tag — it is'
           : counts.unphased + ' photos have no phase tag — they are')
-        + ' reported together under the first section.</div>';
+        + ' printed together ' + (counts.before + counts.during + counts.after
+          ? 'at the end, under "Other Photos".' : 'under "Project Photos".') + '</div>';
     }
     html += '</div>';
 
