@@ -161,13 +161,21 @@
     return;
   }
 
+  // A load that never answers (Grok QA 2026-12-20: "Loading your estimate…"
+  // sat 4-8 s, with no way out if it hung) gives up after 15 s with Try again.
+  var LOAD_TIMEOUT_MS = 15000;
   function load() {
-    root.innerHTML = '<div class="ev-loading">Loading your estimate…</div>';
+    root.innerHTML = '<div class="ev-loading" aria-busy="true">Loading your estimate…</div>';
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, LOAD_TIMEOUT_MS) : null;
+    var done = function () { if (timer) clearTimeout(timer); };
     fetch(FUNCTIONS_BASE + '/getEstimateForView', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: token, estimateId: estimateId }),
+      signal: ctl ? ctl.signal : undefined,
     })
+      .then(function (res) { done(); return res; }, function (e) { done(); throw e; })
       .then(function (res) {
         if (!res.ok) {
           // Best-effort read of the machine-readable code (as portal.js does);
@@ -248,7 +256,11 @@
     html +=   '</div>';
     html +=   '<div>';
     html +=     '<h1 class="ev-doc-title">Estimate</h1>';
-    html +=     '<div class="ev-doc-meta">' + escHtml(est.number || '') + '</div>';
+    // The day it was issued (the server already sends createdAt), so the
+    // homeowner can tell which estimate this is.
+    var _issued = '';
+    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) _issued = 'Issued ' + _d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); } } catch (_) { _issued = ''; }
+    html +=     '<div class="ev-doc-meta">' + escHtml([est.number || '', _issued].filter(Boolean).join(' · ')) + '</div>';
     html +=   '</div>';
     html += '</div>';
 
