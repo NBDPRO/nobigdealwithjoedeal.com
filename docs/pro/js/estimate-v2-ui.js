@@ -5665,6 +5665,12 @@
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
           ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty', 'TAMKO Synthetic Guard + Moisture Guard (required for the hail warranty)', 'TAMKO starter + hip & ridge', 'Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection']),
       ].filter(Boolean);
+      // "Packages to show" and the order (Settings, tenant-rules.js presentTiers): the
+      // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).
+      const _priced = ['economy', 'good', 'better', 'best', 'beyond'].filter((k) => meta.tiers[k]); // tierList's own order
+      const _keepTier = meta.tiers.recommended || _priced.find((k) => meta.tiers[k].total === estimate.total) || null;
+      const _shownKeys = (_trSp && typeof _trSp.presentTiers === 'function') ? _trSp.presentTiers(_priced, { keep: _keepTier }) : _priced;
+      tierList = _shownKeys.map((k) => tierList[_priced.indexOf(k)]);
     }
 
     // Line items mapped to the template shape — priced at RETAIL. The old map
@@ -6721,6 +6727,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // For each option card's own deposit (Ohio's 10% limit), as _depositPlanFor reads them.
+      specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
       // Measured roof area (rawSqft) for the scope standard's quantity line.
       measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
@@ -6816,7 +6824,10 @@
     // (cover, brand band, social rail, tier comparison, etc.). The
     // legacy html2canvas path stays as a fallback for any case the
     // server rejects (transient error, missing template, etc.).
-    if (format === 'retail-quote' || format === 'internal-view' || format === 'single-quote') {
+    // Not the Internal View (2026-12-22): the server template is the
+    // homeowner's proposal, so its download carried an acceptance signature and
+    // an Overhead & Profit row and no INTERNAL banner. It opens on-screen only.
+    if (format === 'retail-quote' || format === 'single-quote') {
       try {
         // Pass the client HTML so the viewer previews it same-origin (renders,
         // never blocked); the server PDF becomes the Download. See nbd-doc-viewer.

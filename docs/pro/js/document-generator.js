@@ -1651,6 +1651,13 @@ window.NBDDocGen = {
     return prefix + '-' + h.toString().padStart(n, '0').slice(-n);
   },
 
+  /** One document line in cents: its saved total, else qty × rate. */
+  _lineTotalCents(i) {
+    const own = [i.lineTotal, i.total, i.amount].find(v => v != null && v !== '' && isFinite(Number(v)));
+    if (own !== undefined) return Math.round(Number(own) * 100);
+    return Math.round((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0) * 100);
+  },
+
   /**
    * D-5: Map NBDDocGen legacy data to the new template payload shape.
    * Centralizes the conversion so the templates stay the only place
@@ -1686,6 +1693,8 @@ window.NBDDocGen = {
       email: _pbNbd ? 'jd@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    // A date box hands over "2026-12-22"; print "December 22, 2026", same day.
+    const day = (v) => this._longDateText(v);
 
     // ── Per-template payload shaping ──
     if (template === 'invoice') {
@@ -1695,16 +1704,18 @@ window.NBDDocGen = {
         quantity:    i.qty || i.quantity || 1,
         unit:        i.unit || 'ea',
         unitPrice:   Number(i.rate || i.unitPrice || 0),
-        lineTotal:   Number(i.lineTotal || ((i.qty || i.quantity || 1) * (i.rate || i.unitPrice || 0))),
+        // The line's own total when it has one: qty × a rate already rounded
+        // to the cent drifts off the quote (2026-12-22).
+        lineTotal:   this._lineTotalCents(i) / 100,
       }));
-      const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-      const tax = Number(data.tax || (subtotal * (data.taxRate || 0)));
+      const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
+      const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
       const rounding = Number(data.roundingAdjustment) || 0;
-      const total = subtotal + tax + rounding;
-      const balanceDue = total - paymentsReceived;
+      const total = Math.round((subtotal + tax + rounding) * 100) / 100;
+      const balanceDue = Math.round((total - paymentsReceived) * 100) / 100;
       const roundingRow = rounding ? {
         rounding, roundingLabel: data.roundingLabel || 'Rounding',
         roundingSign: rounding < 0 ? '−' : '', roundingAbs: Math.abs(rounding),
@@ -1712,14 +1723,14 @@ window.NBDDocGen = {
       // Blank due date → the ONE invoice due-date rule (deposit-rule.js
       // INVOICE_DUE_DAYS, 7 days), not "Upon receipt".
       const _drInv = window.NBDDepositRule;
-      const dueStr = data.dueDate || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
+      const dueStr = day(data.dueDate) || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
         coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Invoice Date', value: data.invoiceDate || todayStr },
+          { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
           { label: 'Invoice No.',  value: data.invoiceNumber || this._seededDocNumber('INV', [data.leadId, fullName, data.invoiceDate || todayStr]) },
           { label: 'Due',          value: dueStr },
         ],
@@ -1728,7 +1739,7 @@ window.NBDDocGen = {
           body: data.notes || null,
         },
         invoice: {
-          number: data.invoiceNumber, date: data.invoiceDate || todayStr, dueDate: dueStr, status: data.status || 'due',
+          number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
         lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
@@ -1773,11 +1784,11 @@ window.NBDDocGen = {
         coverSub:     'A complete agreement covering scope, price, schedule, payment terms, and warranty. Both parties sign at the foot.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Contract Date', value: data.contractDate || todayStr },
+          { label: 'Contract Date', value: day(data.contractDate) || todayStr },
           { label: 'Contract No.',  value: data.contractNumber || this._seededDocNumber('CT', [data.leadId, fullName, data.contractDate || todayStr]) },
-          { label: 'Start',         value: data.startDate || 'Upon execution' },
+          { label: 'Start',         value: day(data.startDate) || 'Upon execution' },
         ],
-        contract: { number: data.contractNumber, date: data.contractDate || todayStr, startDate: data.startDate, completionDate: data.completionDate },
+        contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
@@ -1860,14 +1871,14 @@ window.NBDDocGen = {
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'CO Date',         value: data.changeOrderDate || todayStr },
+          { label: 'CO Date',         value: day(data.changeOrderDate) || todayStr },
           { label: 'CO No.',          value: data.changeOrderNumber || this._seededDocNumber('CO', [data.leadId, fullName, data.changeOrderDate || todayStr, data.originalContractNumber]) },
           { label: 'Original Contract', value: data.originalContractNumber || '—' },
         ],
         changeOrder: {
           number: data.changeOrderNumber,
           originalContractNumber: data.originalContractNumber,
-          originalDate: data.originalContractDate,
+          originalDate: day(data.originalContractDate),
         },
         description: data.changesDescription || data.description || 'Additional work identified during project execution.',
         itemsAdded, itemsRemoved,
@@ -1877,29 +1888,34 @@ window.NBDDocGen = {
     }
 
     if (template === 'receipt') {
-      const amount = Number(data.amount || data.paymentAmount || 0);
+      // amountPaid is the pre-flight's field (same order as renderReceipt).
+      const amount = Number(data.amountPaid || data.amount || data.paymentAmount || 0);
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
+      const balanceRemaining = contractTotal ? Math.max(0, Math.round((contractTotal - priorPayments - amount) * 100) / 100) : null;
+      // Same rule as renderReceipt: a known contract total decides, else the
+      // rep's "settles the job in full" box.
+      const paidInFull = contractTotal ? balanceRemaining === 0 : data.paidInFull === true;
       return {
-        coverTagline: 'Payment<br>received.',
+        coverTagline: paidInFull ? 'Paid<br>in full.' : 'Payment<br>received.',
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Receipt Date', value: data.paymentDate || todayStr },
-          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, data.amount]) },
-          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { maximumFractionDigits: 0 }) },
+          { label: 'Receipt Date', value: day(data.paymentDate) || todayStr },
+          { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, amount]) },
+          { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
         ],
         payment: {
           number: data.receiptNumber,
-          date:   data.paymentDate || todayStr,
+          date:   day(data.paymentDate) || todayStr,
           method: data.paymentMethod || 'Check',
           reference: data.paymentReference || data.checkNumber || '—',
         },
         amount,
         contractTotal: contractTotal || null,
         priorPayments,
-        balanceRemaining: contractTotal ? Math.max(0, contractTotal - priorPayments - amount) : null,
-        appliedTo: data.appliedTo || (data.projectDescription) || null,
+        balanceRemaining,
+        appliedTo: data.appliedTo || data.workPerformed || data.projectDescription || null,
       };
     }
 
@@ -2830,8 +2846,10 @@ window.NBDDocGen = {
    */
   renderHeader(data = {}) {
     const L = this._letterhead(data);
-    const address = data.address || L.address;
-    // Escape: `address` originates from public lead intake and this header is
+    // The COMPANY's address. data.address is the customer's property, and it
+    // printed here as if it were ours (2026-12-22).
+    const address = L.address;
+    // Escape: `address` is free text and this header is
     // rendered into an <iframe srcdoc> (allow-scripts) by NBDDocViewer — an
     // unescaped value is stored XSS. Matches the escaped sibling at the
     // proposal title row (this._escHtml(merged.address)).
@@ -3073,11 +3091,13 @@ window.NBDDocGen = {
       const yrs = (cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[tier] && cfg.TIER_DISPLAY[tier].warranty && cfg.TIER_DISPLAY[tier].warranty.workmanshipYears)
         || (cfg && cfg.TIER_LABOR_YEARS && cfg.TIER_LABOR_YEARS[tier])
         || ({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier] || 0;
-      const warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
+      let warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
         ? cfg.tierWarrantyText(tier)
         : (tier === 'economy'
           ? '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
           : (yrs ? yrs + '-year written workmanship (labor) warranty.' : 'Written workmanship (labor) warranty per your package — see your estimate.'));
+      // A roof that is not GAF shingles carries no GAF System Plus (tenant-rules.js, 2026-12-22).
+      if (TR && typeof TR.gafSystemPlusFits === 'function' && data && (data.gafSystemPlus === false || !TR.gafSystemPlusFits(data.estimateLineItems))) warrantyText = TR.withoutSystemPlus(warrantyText);
       const work = yrs ? (yrs + '-Year Workmanship') : 'Workmanship';
       const pledge = lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
       if (opts && opts.v1) {

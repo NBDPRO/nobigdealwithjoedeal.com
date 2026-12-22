@@ -826,6 +826,14 @@
       beyond:  '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply).'
     })[tier] || 'Written workmanship (labor) warranty per your package — see your estimate.';
   }
+  // A roof that is not GAF shingles (tenant-rules.js) drops the System Plus part.
+  function roofTakesSystemPlus(est) {
+    var TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    return !(TR && typeof TR.gafSystemPlusFits === 'function') || TR.gafSystemPlusFits(manufacturerItems(est));
+  }
+  function warrantyForRoof(sentence, est) {
+    return roofTakesSystemPlus(est) ? sentence : window.NBDTenantRules.withoutSystemPlus(sentence);
+  }
 
   var DOC_SCHEMAS = {
 
@@ -3768,6 +3776,7 @@
     // Job-type warranty (2026-09-25) wins over the tier bridges below: its
     // sentence, or null for none so contract.hbs drops the section instead of
     // printing a promise. warrantyTier is '' here, so neither bridge fires.
+    if (data.warrantyTier && !roofTakesSystemPlus(state.estimate)) data.gafSystemPlus = false;                        // the on-screen warranty box (renderWarrantyBadge)
     if (data.warranty == null && typeof data.workmanshipWarranty === 'string') data.warranty = data.workmanshipWarranty || null;
     if (data.warranty == null && data.warrantyTier) {                                                                // contract (renderer's "5 · Warranty"
       // section is dropped entirely when warranty is null/empty). Mirrors
@@ -3783,7 +3792,7 @@
       var _wLines = (_wTR && typeof _wTR.warrantyLines === 'function')
         ? _wTR.warrantyLines({ tier: data.warrantyTier, isNbd: !_wTenant, lineItems: manufacturerItems(_wEst), extendedWarranty: (_wEst && _wEst.extendedWarranty) || data.extendedWarranty || null })
         : null;
-      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : tierWarrantySentence(data.warrantyTier);
+      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : warrantyForRoof(tierWarrantySentence(data.warrantyTier), _wEst);
       if (data.manufacturerWarranty == null && _wLines) data.manufacturerWarranty = _wLines.manufacturer;
       if (_wLines) data.warrantyIsPledge = !_wTenant && !!_wLines.isPledge;
       // NBD's Pledge (a promise, every tier) prints as its own block (2026-10-06).
@@ -3843,7 +3852,7 @@
     // dashboard.html), so this needs the same local fallback pattern used
     // elsewhere (_v2TierLabel() etc.) rather than assuming the config global.
     if (data.warranty == null && data.warrantyTier) {
-      data.warranty = tierWarrantySentence(data.warrantyTier);
+      data.warranty = warrantyForRoof(tierWarrantySentence(data.warrantyTier), state.estimate);
     }
 
     // Currency display version of totalPrice when supplied as number
@@ -3871,8 +3880,9 @@
     // cents-rounded here so both renderers print the same figure. While the
     // lines and the rate are still the estimate's own, the invoice carries
     // the quote's rounding / job-minimum row so it totals the estimate's
-    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). A gap wider
-    // than a rounding step is not rounding, so it is never labelled as one.
+    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). The quote rounds
+    // UP to the next step (#3568), so any gap under one whole step is rounding;
+    // a wider one is not, so it is never labelled as one.
     if (data.taxRatePct !== undefined) {
       var _pct = parseFloat(data.taxRatePct);
       if (!isFinite(_pct) || _pct < 0) _pct = 0;
@@ -3887,7 +3897,7 @@
         var _grandC = estimateGrandCents(_invEst);
         var _adjC = _grandC - _subC - _taxC;
         var _isFloor = !!_invEst.minJobApplied && _adjC > 0;
-        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) * 2 <= quoteRoundStepCents())) {
+        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) < quoteRoundStepCents())) {
           data.roundingAdjustment = _adjC / 100;
           data.roundingLabel = _isFloor ? 'Minimum job charge adjustment' : 'Rounding';
         }

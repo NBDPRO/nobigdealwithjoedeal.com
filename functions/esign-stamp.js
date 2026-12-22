@@ -31,6 +31,8 @@
 
 'use strict';
 
+const { latinize } = require('./pdf-latin');
+
 // Lazy + memoized: pdf-lib costs ~80ms to parse, and this module's exports
 // are only ever reached from an actual sign/stamp call, never at cold-start
 // module load — same memoized-require pattern already used for Stripe in
@@ -244,7 +246,7 @@ async function readPdfGeometry(pdfBytes) {
 // user agent, a curly quote in a name) would throw inside drawText and lose
 // the whole certificate. Map the common typographic characters, drop the rest.
 function winAnsiSafe(s) {
-  return String(s == null ? '' : s)
+  return latinize(s)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');

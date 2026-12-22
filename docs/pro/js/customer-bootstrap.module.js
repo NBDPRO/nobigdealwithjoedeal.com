@@ -4241,8 +4241,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
     ? _cfg.tierLabel(_tierKey) : ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[_tierKey] || '';
-  const warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
+  let warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
     ? _cfg.tierWarrantyBlurb(_tierKey) : '';
+  // No GAF System Plus on a roof that is not GAF shingles (tenant-rules.js, 2026-12-22).
+  if (window.NBDTenantRules?.gafSystemPlusFits && !window.NBDTenantRules.gafSystemPlusFits([].concat(est.rows || [], est.lineItems || []))) warrantyBlurb = window.NBDTenantRules.withoutSystemPlus(warrantyBlurb);
   // TIER_DISPLAY when loaded, else the same facts by key (pinned equal to
   // TIER_LABOR_YEARS by tests/warranty-pledge-labor-years-2026-10-06.test.js).
   // Economy: the shingle maker's standard limited warranty, NO system

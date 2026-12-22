@@ -309,8 +309,12 @@
   // Delta calculator — rolls up added + modified items
   // ═════════════════════════════════════════════════════════
 
+  function settingsOf(supplement) {
+    return supplement.settingsSnapshot || ((typeof window !== 'undefined' && window.EstimateBuilderV2) ? window.EstimateBuilderV2.loadSettings() : null) || {};
+  }
+
   function calculateDelta(supplement) {
-    const s = supplement.settingsSnapshot || ((typeof window !== 'undefined' && window.EstimateBuilderV2) ? window.EstimateBuilderV2.loadSettings() : null) || {};
+    const s = settingsOf(supplement);
 
     // Added items total
     let addedMat = 0, addedLab = 0;
@@ -424,6 +428,21 @@
   // Formal supplement letter (HTML output)
   // ═════════════════════════════════════════════════════════
 
+  // One line of the letter, in cents, priced as the original scope prices it:
+  // material marked up at the parent estimate's rate, labor as is. The stored
+  // materialCostPerUnit is OUR cost and never goes to a carrier (2026-12-22).
+  function lineRetailCents(supplement, item) {
+    const s = settingsOf(supplement);
+    const mk = 1 + Number(s.materialMarkupPct != null ? s.materialMarkupPct : 0.25);
+    const qty = Number(item.deltaQuantity != null ? item.deltaQuantity : item.quantity) || 0;
+    const unitMaterial = (Number(item.materialCostPerUnit) || 0) * mk;
+    const material = Math.round(qty * unitMaterial * 100);
+    let labor = Math.round(qty * (Number(item.laborCostPerUnit) || 0) * 100);
+    // An old line saved with no material / labor split keeps its own total.
+    if (!material && !labor) labor = Math.round((Number(item.deltaLineTotal != null ? item.deltaLineTotal : item.lineTotal) || 0) * 100);
+    return { unitMaterial, material, labor, total: material + labor };
+  }
+
   function formatSupplementLetter(supplement, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -481,6 +500,11 @@
     const fmtQty = EF ? EF.fmtQty : (n => Number(n).toFixed(2));
     const fmtDate = EF ? EF.fmtDate : (d => new Date(d).toLocaleDateString());
     const baseCSS = EF ? EF.BASE_CSS : '';
+    // "2026-05-01" → "May 1, 2026", the same calendar day in every time zone.
+    const _longDay = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+      return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : v;
+    };
 
     // KY claim wording (2026-10-18): the rep's free text (reason, per-line
     // justifications, line names, code refs) goes to the carrier's adjuster on
@@ -517,6 +541,7 @@
 
     // Added items table
     const addedRows = supplement.addedItems.map((item, i) => {
+      const line = lineRetailCents(supplement, item);
       const photoFlag = item.photos && item.photos.length
         ? `<span style="display:inline-block;font-size:8px;font-weight:700;color:#065f46;background:#ecfdf5;padding:2px 6px;border-radius:2px;letter-spacing:.08em;margin-left:6px;">${item.photos.length} PHOTO${item.photos.length > 1 ? 'S' : ''}</span>`
         : '';
@@ -535,9 +560,9 @@
             ${photoStripHtml(item.photos)}
           </td>
           <td class="num">${fmtQty(item.quantity, item.unit)} ${escape(item.unit)}</td>
-          <td class="num">${fmtMoney(item.materialCostPerUnit)}</td>
+          <td class="num">${fmtMoney(line.unitMaterial)}</td>
           <td class="num">${fmtMoney(item.laborCostPerUnit)}</td>
-          <td class="num"><strong>${fmtMoney(item.lineTotal)}</strong></td>
+          <td class="num"><strong>${fmtMoney(line.total / 100)}</strong></td>
         </tr>
       `;
     }).join('');
@@ -558,7 +583,7 @@
           </td>
           <td class="num">${fmtQty(mod.originalQuantity, mod.unit)} → <strong>${fmtQty(mod.newQuantity, mod.unit)}</strong></td>
           <td class="num">+${fmtQty(mod.deltaQuantity, mod.unit)} ${escape(mod.unit)}</td>
-          <td class="num"><strong>${fmtMoney(mod.deltaLineTotal)}</strong></td>
+          <td class="num"><strong>${fmtMoney(lineRetailCents(supplement, mod).total / 100)}</strong></td>
         </tr>
       `;
     }).join('');
@@ -604,13 +629,21 @@
       </table>
     ` : '';
 
-    // Financial summary
+    // Financial summary, in cents from the lines above, so the rows add up to
+    // the total; the round-up to the next step is its own row.
+    const _lines = supplement.addedItems.concat(supplement.modifiedItems).map((it) => lineRetailCents(supplement, it));
+    const _matC = _lines.reduce((sum, l) => sum + l.material, 0);
+    const _labC = _lines.reduce((sum, l) => sum + l.labor, 0);
+    const _ovhC = Math.round((Number(supplement.supplementOverhead) || 0) * 100);
+    const _proC = Math.round((Number(supplement.supplementProfit) || 0) * 100);
+    const _rndC = Math.round((Number(supplement.supplementTotal) || 0) * 100) - _matC - _labC - _ovhC - _proC;
     const summaryRows = [
       ['Original Estimate Total', fmtMoney(supplement.originalTotal)],
-      ['Supplement — Material', fmtMoney(supplement.supplementMatRetail || supplement.supplementMaterial)],
-      ['Supplement — Labor', fmtMoney(supplement.supplementLabor)],
-      ['Supplement — Overhead', fmtMoney(supplement.supplementOverhead)],
-      ['Supplement — Profit', fmtMoney(supplement.supplementProfit)],
+      ['Supplement — Material', fmtMoney(_matC / 100)],
+      ['Supplement — Labor', fmtMoney(_labC / 100)],
+      ['Supplement — Overhead', fmtMoney(_ovhC / 100)],
+      ['Supplement — Profit', fmtMoney(_proC / 100)],
+      ...(_rndC ? [['Rounding', fmtMoney(_rndC / 100)]] : []),
       ['SUPPLEMENT TOTAL', fmtMoneyBig(supplement.supplementTotal), 'grand'],
       ['NEW GRAND TOTAL', fmtMoneyBig(supplement.newGrandTotal), 'grand']
     ];
@@ -673,7 +706,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escape(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escape(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escape(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escape(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escape(_longDay(claim.dateOfLoss) || '—')}</div></div>
         <div class="field"><label>Original Est. Amount</label><div class="v">${fmtMoneyBig(supplement.originalTotal)}</div></div>
         <div class="field"><label>Supplement Reason</label><div class="v">${escape(cw('Supplement reason', supplement.reason) || 'Additional work required')}</div></div>
       </div>
@@ -1031,6 +1064,7 @@ ${signBlock}
     markSubmitted,
     recordResponse,
     formatSupplementLetter,
+    lineRetailCents,       // one line at the letter's price (never our cost)
     saveToFirestore,
     loadForEstimate,
     updateResponse,        // NEW: persists carrier response → billable status

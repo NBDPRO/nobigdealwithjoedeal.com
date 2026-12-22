@@ -109,16 +109,24 @@
       '</tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
+  // A line's price as the letter prints it (dollars). lineTotal on the saved
+  // line is our cost, so a partial approval used to add up to our cost.
+  function _linePrice(s, it) {
+    const ES = window.EstimateSupplement;
+    return (ES && typeof ES.lineRetailCents === 'function') ? ES.lineRetailCents(s, it).total / 100
+      : Number(it.deltaLineTotal != null ? it.deltaLineTotal : it.lineTotal) || 0;
+  }
+
   // Editable per-line decision rows for recording a PARTIAL response —
   // uncheck what the adjuster denied, adjust approved $ per line; the
   // billable total auto-sums into the amount field.
   function _decisionEditorHtml(s) {
     const items = [];
     (s.addedItems || []).forEach(function (it, i) {
-      items.push({ kind: 'added', index: i, code: it.code || '', name: it.name || '', requested: Number(it.lineTotal) || 0 });
+      items.push({ kind: 'added', index: i, code: it.code || '', name: it.name || '', requested: _linePrice(s, it) });
     });
     (s.modifiedItems || []).forEach(function (m, i) {
-      items.push({ kind: 'modified', index: i, code: m.originalCode || '', name: m.name || '', requested: Number(m.deltaLineTotal) || 0 });
+      items.push({ kind: 'modified', index: i, code: m.originalCode || '', name: m.name || '', requested: _linePrice(s, m) });
     });
     if (!items.length) return '';
     const prior = {};
@@ -293,7 +301,7 @@
         '<td class="sx-td sx-mono">' + _esc(it.code || '') + '</td>' +
         '<td class="sx-td sx-fs13">' + _esc(it.name || '') + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(it.quantity || 0)) + '</td>' +
-        '<td class="sx-td sx-r sx-tab">' + _money(it.lineTotal || 0) + '</td>' +
+        '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, it)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
           photoBtn('added', idx, it.photos) +
           '<button type="button" class="nbd-sup-remove-add sx-remove" data-idx="' + idx + '">Remove</button>' +
@@ -306,7 +314,7 @@
         '<td class="sx-td sx-mono">' + _esc(m.originalCode || '') + '</td>' +
         '<td class="sx-td sx-fs13">' + _esc(m.name || '') + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(m.originalQuantity)) + ' → ' + _esc(String(m.newQuantity)) + '</td>' +
-        '<td class="sx-td sx-r sx-tab">' + _money(m.deltaLineTotal || 0) + '</td>' +
+        '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, m)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
           photoBtn('modified', idx, m.photos) +
           '<button type="button" class="nbd-sup-remove-mod sx-remove" data-idx="' + idx + '">Remove</button>' +
