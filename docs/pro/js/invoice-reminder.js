@@ -44,6 +44,12 @@
     try { return (typeof require === 'function') ? require('./ky-insurance-law.js') : null; } catch (_) { return null; }
   }
 
+  // window.NBDDepositRule in the browser; the same file under Node (tests).
+  function depositRule() {
+    if (root && root.NBDDepositRule) return root.NBDDepositRule;
+    try { return (typeof require === 'function') ? require('./deposit-rule.js') : null; } catch (_) { return null; }
+  }
+
   /**
    * PURE. What a reminder for this invoice would say, and whether it may go.
    * opts: { company, repName, now, holdFn(lead, inv, now) -> {held, releaseDate} }
@@ -53,9 +59,19 @@
     var now = opts.now || new Date();
     var hold = (typeof opts.holdFn === 'function') ? (opts.holdFn(lead || null, inv, now) || {}) : {};
     var balance = (inv.balanceDue != null && inv.balanceDue !== '') ? Number(inv.balanceDue) : Number(inv.total) || 0;
+    // What is asked for now, the amount its pay link charges (deposit-rule.js
+    // chargeDueNow): less than the balance while a deposit or Ohio's second
+    // payment is what is due, and nothing while that payment is not released.
+    var D = depositRule();
+    var ask = (D && typeof D.chargeDueNow === 'function') ? D.chargeDueNow(Object.assign({}, inv, { total: balance + (Number(inv.amountPaid) || 0) })) : null;
+    var nothingDue = !!ask && (ask.kind === 'scheduled' || ask.kind === 'awaiting');
+    var part = !!ask && !nothingDue && ask.chargeCents > 0 && ask.chargeCents < Math.round(balance * 100);
     var due = toDate(inv.dueDate);
+    // Ohio's second payment is due the day it was released (invoiceOverdue counts from there too).
+    var released = (ask && ask.kind === 'milestone') ? toDate(inv.milestoneReleasedAt) : null;
+    if (due && released && released > due) due = released;
     // A linked outside invoice (external-invoice.js) is known by its own number.
-    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
+    var num = inv.invoiceNumber || inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
     var company = opts.company || 'us';
     var who = firstName(inv, lead);
     // ky-insurance-law.js payUrlOf: stripePaymentLink OR stripeHostedUrl (a
@@ -66,10 +82,14 @@
     // tenant calendar days after the due date, 0 under the Kentucky hold) —
     // the same count Money's Collections list shows.
     var daysPastDue = (J && typeof J.invoiceOverdue === 'function') ? J.invoiceOverdue(inv, lead || null, now, opts.timeZone).days : 0;
-    var link = hold.held ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
+    // A pay link that was used up or switched off is never sent again.
+    var closed = !!inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId;
+    var link = (hold.held || closed) ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
     var dueText = due ? due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': invoice'
-      + (num ? ' ' + num : '') + ' for ' + money(balance) + (dueText ? ' was due ' + dueText : ' is still open') + '.';
+    // "was due" only once it is past due; before that the date is still ahead.
+    var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': '
+      + (part ? 'a payment of ' + money(ask.chargeCents / 100) + ' on ' : '') + 'invoice' + (num ? ' ' + num : '') + (part ? '' : ' for ' + money(balance))
+      + (dueText ? (daysPastDue > 0 ? ' was due ' : ' is due ') + dueText : ' is still open') + '.';
     // Bank payment (ACH) is on the same page — lower fees (2026-10-04). The
     // Zelle line (opts.zelle — the company's Zelle pair) obeys the same hold.
     var zelle = (!hold.held && opts.zelle) ? ' Zelle: ' + String(opts.zelle) + '.' : '';
@@ -79,8 +99,11 @@
     var sign = opts.repName ? ' Thanks, ' + opts.repName : ' Thanks!';
     var last = toDate(inv.lastReminderAt);
     return {
-      allowed: !hold.held && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
+      allowed: !hold.held && !nothingDue && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
       held: !!hold.held,
+      nothingDue: nothingDue,
+      hasDueDate: !!due,
+      dueNow: part ? ask.chargeCents / 100 : balance,
       releaseDate: hold.releaseDate || '',
       balance: balance,
       daysPastDue: daysPastDue,
@@ -154,6 +177,7 @@
       holdFn: function (l, i, n) { return J.payLinkHold(l, i, n, tz); },
     });
     if (r.held) { toast('Kentucky insurance job — no payment requests until ' + (r.releaseDate || 'the cancellation window ends') + '.', 'error'); return; }
+    if (r.nothingDue) { toast('Nothing is due on this invoice yet, so there is nothing to remind about.', 'info'); return; }
     if (!r.allowed) { toast('Nothing to remind about — this invoice has no balance due.', 'info'); return; }
 
     close();
@@ -168,7 +192,7 @@
       '<div style="background:var(--s,#12223D);color:var(--t,#fff);border:1px solid var(--br,rgba(255,255,255,.12));border-radius:14px 14px 0 0;width:100%;max-width:560px;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">' +
           '<div style="font-weight:800;font-size:16px;">Payment reminder</div>' +
-          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.balance)) + ' · ' + esc(String(r.daysPastDue)) + 'd overdue</div>' +
+          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.dueNow)) + ' · ' + (r.daysPastDue > 0 ? esc(String(r.daysPastDue)) + 'd overdue' : r.hasDueDate ? 'Not overdue yet' : 'No due date') + '</div>' +
         '</div>' +
         (r.lastReminderAt ? '<div style="font-size:12px;margin-top:6px;color:' + (r.tooSoon ? 'var(--gold,#eab308)' : 'var(--m,#9ca3af)') + ';">Last reminded ' + esc(daysAgo(r.lastReminderAt)) + (r.reminderCount > 1 ? ' (' + r.reminderCount + ' so far)' : '') + (r.tooSoon ? ' — maybe give it a few more days.' : '') + '</div>' : '') +
         '<label for="nbdInvReminderText" style="display:block;font-size:12px;color:var(--m,#9ca3af);margin:12px 0 6px;">Message (edit before sending)</label>' +
