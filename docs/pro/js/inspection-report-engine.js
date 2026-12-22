@@ -782,7 +782,8 @@
             <div class="page">
               <h1>Findings &amp; Next Steps</h1>
 
-              <p>${this._stormFindingSentence(recommendations, stormType)}</p>
+              <p>${this._stormFindingSentence(recommendations, stormType,
+                [roofDamage, sidingDamage, gutterDamage, windowDamage, screenDamage].some(s => s && s.found) || Number(testSquare.hits) > 0)}</p>
 
               ${recommendations.estimatedScope ? `
               <h2 style="margin-top: 20px;">Estimated Scope</h2>
@@ -3410,11 +3411,13 @@
      * insurance. Observation only — never a recommendation to file, never a
      * promise about the claim. `damageObserved` is the wizard checkbox
      * ("Storm damage observed"); `fileClaim` is the same checkbox's old key,
-     * still read so saved drafts keep their answer.
+     * still read so saved drafts keep their answer. `found` is true when the
+     * report itself lists damage ("Damage Found: Yes", or hits in the test
+     * square): it can't list damage and then say none was observed.
      */
-    _stormFindingSentence(recommendations, stormType) {
+    _stormFindingSentence(recommendations, stormType, found) {
       const r = recommendations || {};
-      const observed = r.damageObserved != null ? !!r.damageObserved : !!r.fileClaim;
+      const observed = !!found || (r.damageObserved != null ? !!r.damageObserved : !!r.fileClaim);
       const t = String(stormType || '').trim().toLowerCase();
       const kind = (t === 'hail' || t === 'wind' || t === 'tornado') ? t : 'storm';
       return observed
