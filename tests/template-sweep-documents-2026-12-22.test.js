@@ -434,6 +434,39 @@ section('JT3. GAF System Plus prints only on a GAF shingle roof');
   ok('Elite certificate on GAF: unchanged', / \+ GAF System Plus$/.test(blurb([{ code: 'RFG 240-GAF-HDZ', desc: 'GAF Timberline HDZ' }])));
 }
 
+section('One quote, every paper: contract, invoice (screen and PDF), receipt and proposal agree to the cent');
+{
+  // Odd quantities, 7% tax, and a round-up of more than half a $25 step.
+  const est = savedEstimate([['Architectural shingles', 21.37, 'SQ', 7313.41], ['Drip edge', 183.5, 'LF', 641.07], ['Pipe boot', 3, 'EA', 187.33], ['Gutters, 5 inch K-style', 97.25, 'LF', 1213.77], ['Dumpster, not used', 0, 'EA', 0]], 0.07);
+  const price = cents(est.grandTotal);
+  const roundUp = price - cents(est.subtotal) - cents(est.taxAmount);
+  ok('the quote: $9,355.58 + $654.89 tax + $14.53 round-up = $10,025.00', cents(est.subtotal) === 935558 && cents(est.taxAmount) === 65489 && roundUp === 1453 && price === 1002500, est);
+  const amounts = (html, cell) => [...String(html).matchAll(cell)].map((m) => cents(m[1].replace(/,/g, '')));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+  for (const type of ['contract', 'proposal']) {
+    const d = makeDoc(nbd, type, est, { projectDescription: 'Replace the roof.' });
+    const t = text(d.html);
+    const table = /<tbody>([\s\S]*?)<\/tbody>/.exec(d.html.slice(d.html.search(/Itemized|line-items|Unit Price/i)));
+    const lines = table ? [...table[1].matchAll(/<tr[\s\S]*?<\/tr>/g)].map((r) => { const c = amounts(r[0], /\$([\d,]+\.\d\d)\s*<\/td>/g); return c[c.length - 1]; }).filter((c) => c != null) : [];
+    ok(type + ': its lines, tax and rounding add up to $10,025.00', lines.length === 6 && sum(lines) === price, { n: lines.length, sum: sum(lines) });
+    ok(type + ': it states $10,025.00', t.indexOf('$10,025.00') !== -1);
+  }
+  const inv = makeDoc(nbd, 'invoice', est);
+  const p = inv.server;
+  ok('invoice PDF: lines + tax + rounding = total = $10,025.00', sum(p.lines.map((l) => cents(l.lineTotal))) === cents(p.subtotal) && cents(p.subtotal) + cents(p.tax) + cents(p.rounding) === price && cents(p.total) === price && cents(p.balanceDue) === price, { sub: p.subtotal, tax: p.tax, rounding: p.rounding, total: p.total });
+  ok('invoice PDF prints Balance Due $10,025', /Balance Due \$10,025(?!\.[1-9])/.test(serverPaper('invoice', p)));
+  ok('invoice on screen: Balance Due $10,025.00', balanceDue(inv.html) === price);
+
+  const rc = makeDoc(nbd, 'receipt', est, { amountPaid: est.grandTotal, contractTotal: est.grandTotal, paymentMethod: 'Check', workPerformed: 'Roof replaced.' });
+  ok('receipt PDF: $10,025.00 received, $0 left', cents(rc.server.amount) === price && cents(rc.server.contractTotal) === price && rc.server.balanceRemaining === 0);
+  ok('receipt on screen: $10,025.00, paid in full', /rct-paid-amount">\$10,025\.00</.test(rc.html) && /PAID IN FULL/.test(rc.html));
+
+  // The signed contract (e-sign) reads the same rows on the server.
+  const srvRows = require(path.join(FN, 'customer-estimate-rows.js')).buildDisplayRows(est);
+  ok('e-signed contract lines add up to the same $10,025.00', sum(srvRows.map((r) => cents(r.total))) === price, srvRows.map((r) => [r.desc, r.total]));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
