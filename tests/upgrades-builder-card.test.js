@@ -224,12 +224,16 @@ const LEAF = ['amerimax_lockin_mesh', 'leafblaster_pro_micromesh', 'leafblaster_
     /data-jt-action="upg-pick" data-id="downspout_3x4_step_up" aria-pressed="false" disabled/.test(card)
       && !/data-jt-action="upg-star" data-id="downspout_3x4_step_up"/.test(card)
       && !/data-jt-action="upg-require" data-id="downspout_3x4_step_up"/.test(card));
-  ok('about three slots show, the rest behind "More (1)"', /data-jt-action="upg-more">More \(1\)</.test(card)
+  // Two behind More since 2026-12-22: the K5 apron line starts unticked, so the apron upgrade is offered too.
+  ok('about three slots show, the rest behind "More (2)"', /data-jt-action="upg-more">More \(2\)</.test(card)
     && !/data-upg-row="popup_emitter"/.test(card), (card.match(/More \(\d+\)/) || ['none'])[0]);
   env.click('upg-more');
   ok('"More" reveals the rest', /data-upg-row="popup_emitter"/.test(env.card()) && /Show fewer/.test(env.card()));
   env.click('upg-more');
-  ok('an item already in the base scope is not offered (the K5 apron line)', !/data-upg-row="gutter_apron"/.test(env.card()));
+  const tickApron = (on) => env.input({ jtAction: 'item-include', tid: K5, idx: String(JT.get(K5).items.findIndex((it) => it.code === 'RFG GAPR')) }, { checked: on, type: 'checkbox', closest: () => null });
+  tickApron(true); await wait(320);
+  ok('an item already in the base scope is not offered (the K5 apron line, ticked)', !/data-upg-row="gutter_apron"/.test(env.card()) && /upg-more">More \(1\)</.test(env.card()));
+  tickApron(false); await wait(320);
   ok('honest warranty lines: Alu-Rex lifetime clog-free, LeafBlaster 40-year PARTS + no clog coverage, Amerimax 10-year',
     /Alu-Rex lifetime clog-free limited warranty, transferable once; covers pine-needle areas\./.test(card)
       && /40-year limited parts warranty\./.test(card) && /does not cover clogging/.test(card)
