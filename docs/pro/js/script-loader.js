@@ -115,7 +115,7 @@
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
       'js/profit-tracker.js?v=10',
-      'js/expenses.js?v=20',
+      'js/expenses.js?v=21',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -133,8 +133,8 @@
       'css/receipt-health.css?v=1', 'js/receipt-health.js?v=4',
       // Home Depot Pro Xtra CSV import (2026-09-29) — the header button only
       // renders when this has loaded.
-      'js/hd-import.js?v=6',
-      'css/lowes-import.css?v=1', 'js/lowes-import.js?v=1', // Lowe's (flag lowesImport)
+      'js/hd-import.js?v=7',
+      'css/lowes-import.css?v=1', 'js/lowes-import.js?v=2', // Lowe's (flag lowesImport)
       // The company price book (2026-10-02) — hd-import.js records each
       // receipt's SKU prices into it; loads after, read at call time.
       'js/price-book.js?v=2',
@@ -364,10 +364,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=13',
-      'js/job-templates.js?v=18',
+      'js/job-templates-data.js?v=14',
+      'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=43',
+      'js/job-templates-ui.js?v=44',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle

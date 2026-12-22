@@ -527,6 +527,7 @@
     "hd-import-2026-09-29.test.js",
     "po-name-2026-10-18.test.js",
     "price-book-2026-10-02.test.js",
+    "receipt-import-fresh-dedupe-2026-12-21.test.js",
     "lowes-import-2026-10-18.test.js",
     "hd-aliases-2026-10-18.test.js",
     "csv-stray-quote-2026-12-21.test.js",
@@ -1342,6 +1343,7 @@
     "pipeline-rich-cards-2026-10-11.test.js",
     "r4-silent-jobs-2026-10-06.test.js",
     "invoice-due-7-days-2026-10-05.test.js",
+    "estimate-share-draft-2026-12-20.test.js",
     "grok-qa-doc-templates-2026-12-20.test.js",
     "grok-qa-crm-p2-2026-12-20.test.js",
     "invoice-save-new-button-2026-12-20.test.js",
@@ -1495,7 +1497,8 @@
     "nbd-doc-templates-2026-12-19.test.js",
     "jt-roof-pricing-2026-12-19.test.js",
     "jt-package-tier-pitch-2026-12-21.test.js",
-    "roof-health-photos-2026-12-16.test.js"
+    "roof-health-photos-2026-12-16.test.js",
+    "jt-package-joe-calls-2026-12-21.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
