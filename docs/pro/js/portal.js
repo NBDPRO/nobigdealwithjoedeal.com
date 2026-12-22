@@ -933,6 +933,44 @@
     });
   } catch (_) { /* printing is best-effort */ }
 
+  // ─── A repaint never takes what the customer is writing (2026-12-22) ───
+  // The 30s poll repaints the whole page when something changed. A card with a
+  // half-written message, a picked time, stars or a photo in it stays where it
+  // is, focus and all, and only the rest of the page is redrawn around it.
+  // Card id → the control its new version must still have: once the server
+  // answers with another card there (a rating saved, a claim open), that wins.
+  const KEEP_CARDS = { 'cuh-card': 'cuh-pick', 'cr-card': 'cr-send', 'pm-card': 'pm-text', 'cb-card': 'cb-send', 'wc-card': 'wc-send' };
+  function _markInUse(id, on) {
+    const card = document.getElementById(id);
+    if (card && card.dataset) card.dataset.inUse = on ? '1' : '';
+  }
+  function _cardsInUse() {
+    return Object.keys(KEEP_CARDS).map(function (id) { return document.getElementById(id); }).filter(function (card) {
+      if (!card || !card.dataset || typeof card.contains !== 'function') return false;
+      return card.dataset.inUse === '1' || card.contains(document.activeElement)
+        || (card.id === 'pm-card' && _pmPending.size > 0)
+        || Array.from(card.querySelectorAll('input, textarea')).some(function (f) { return String(f.value || '').trim() !== ''; });
+    });
+  }
+  // Redraws main around the cards in use; returns the ids it kept.
+  function _redrawAround(main, html, cards) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const keep = cards.filter(function (c) { return !!box.querySelector('#' + c.id + ' #' + KEEP_CARDS[c.id]); });
+    if (!keep.length) return [];
+    const mark = keep.find(function (c) { return c.contains(document.activeElement); }) || keep[0];
+    const top = mark.getBoundingClientRect().top;
+    Array.from(main.children).forEach(function (el) { if (keep.indexOf(el) === -1) el.remove(); });
+    let at = main.firstChild;
+    Array.from(box.children).forEach(function (el) {
+      const mine = keep.find(function (c) { return c.id === el.id; });
+      if (mine) at = mine.nextSibling;
+      else main.insertBefore(el, at);
+    });
+    window.scrollBy(0, mark.getBoundingClientRect().top - top);   // cards above may have grown
+    return keep.map(function (c) { return c.id; });
+  }
+
   function renderView(view) {
     const firstName = (view.homeowner && view.homeowner.firstName) || '';
     const lastName  = (view.homeowner && view.homeowner.lastName)  || '';
@@ -2037,7 +2075,9 @@
       );
     }
 
-    document.getElementById('mainWrap').innerHTML = parts.join('');
+    const inUse = _cardsInUse();
+    const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
+    if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
 
     // Thursday card: built once, moved into each re-render's slot.
     const thursdaySlot = document.getElementById('thursdayVideoSlot');
@@ -2047,20 +2087,21 @@
     // interval closed over the OLD (now-detached) node — rep replies would
     // append into an orphan and never show. Kill the stale interval so
     // wireMessagingCard() below rebinds it to the fresh node (QA finding).
-    if (_pmPollHandle) { clearInterval(_pmPollHandle); _pmPollHandle = null; }
+    // A card kept as it was (_redrawAround) is still wired: never twice.
+    if (_pmPollHandle && kept.indexOf('pm-card') === -1) { clearInterval(_pmPollHandle); _pmPollHandle = null; }
 
     // Wave 118: wire up the customer photo upload card.
-    wireUploadCard();
+    if (kept.indexOf('cuh-card') === -1) wireUploadCard();
     // Wave 119: wire up the callback request card.
-    wireCallbackCard();
+    if (kept.indexOf('cb-card') === -1) wireCallbackCard();
     // 2026-09-15 (Warranty Claim lane): wire up the warranty claim form
     // (no-op if not rendered — hidden entirely without a warranty cert, and
     // replaced with a status line instead of a form once a claim is open).
-    wireWarrantyClaimCard();
+    if (kept.indexOf('wc-card') === -1) wireWarrantyClaimCard();
     // Wave 121: wire up the rating card (no-op if not rendered).
-    wireRatingCard(view);
+    if (kept.indexOf('cr-card') === -1) wireRatingCard(view);
     // Wave 123: wire up the messaging thread + compose.
-    wireMessagingCard();
+    if (kept.indexOf('pm-card') === -1) wireMessagingCard();
     // D-2.7: hydrate each before/after slot with the slider widget.
     wireBeforeAfterSliders(view);
     // Step 16: wire the Refer-a-friend Copy button (no-op when card
@@ -2724,6 +2765,7 @@
     Array.from(starsWrap.querySelectorAll('.cr-star')).forEach(b => {
       b.addEventListener('click', () => {
         chosenStars = Number(b.dataset.stars) || 0;
+        _markInUse('cr-card', true);
         paintStars(chosenStars);
         // Reveal comment + submit on first pick.
         if (commentEl) commentEl.style.display = 'block';
@@ -2857,6 +2899,7 @@
 
     function selectSlot(btn) {
       chosenSlot = btn.dataset.slot || null;
+      _markInUse('cb-card', true);
       Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
         const isActive = b === btn;
         b.style.background = isActive ? 'var(--accent, #A14A22)' : 'var(--bg, #0a1424)';
@@ -2996,7 +3039,8 @@
     const status = document.getElementById('cuh-status');
     if (!pickBtn || !fileInput) return;
 
-    pickBtn.addEventListener('click', () => fileInput.click());
+    // In use from the tap: the phone's photo picker can stay open past a poll.
+    pickBtn.addEventListener('click', () => { _markInUse('cuh-card', true); fileInput.click(); });
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
@@ -3115,6 +3159,7 @@
               preview.style.display = 'none';
               preview.innerHTML = '';
               fileInput.value = '';
+              _markInUse('cuh-card', false);
               setStatus('Got more? Upload another.', 'info');
             }, 1500);
           } catch (err) {
