@@ -257,17 +257,33 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
 
 const METHOD_LABEL = { zelle: 'Zelle', check: 'Check', cash: 'Cash', stripe: 'Card / bank (online)', ach: 'ACH', cashapp: 'Cash App', other: 'Other' };
 
-/** Payload for print/templates/receipt.hbs — the payment that closed it out. */
-function receiptPayload(inv, lead, id, nowMs, plate) {
+/**
+ * Payload for print/templates/receipt.hbs — the payment that closed it out.
+ * opts.settles === false: this invoice is paid but the JOB is not (a deposit
+ * invoice, another invoice still owing — money-paper.js settlesJob). The
+ * receipt then speaks of the invoice only, never "paid in full" or a
+ * "contract total" (2026-12-22). Unset = the job is paid off.
+ */
+function receiptPayload(inv, lead, id, nowMs, plate, opts) {
+  const jobPaid = !(opts && opts.settles === false);
   const pays = Array.isArray(inv.payments) ? inv.payments : [];
   const last = pays[pays.length - 1] || {};
-  const amount = Number(last.amount) || 0;
-  const total = Number(inv.total) || 0;
-  const prior = Math.max(0, Math.round(((Number(inv.amountPaid) || 0) - amount) * 100) / 100);
+  const totalC = toCents(inv.total);
+  // Marked paid with no payments list: the money is amountPaid (else the total).
+  const amountC = pays.length ? toCents(last.amount) : (toCents(inv.amountPaid) || totalC);
+  const priorC = Math.max(0, toCents(inv.amountPaid) - amountC);
+  const amount = amountC / 100;
+  // A final invoice's total is net of what the job was already billed: put
+  // each "Less deposit …" credit back, so Contract total is the contract.
+  const footed = jobPaid ? footedInvoice(inv) : null;
+  // The stored line names the earlier invoice by its database id: not on paper.
+  const credits = (footed ? footed.credits : []).map((c) => ({ label: String(c.label).replace(/ \(invoice [^)]*\)$/, ''), amountAbs: c.amountAbs }));
+  const contractC = totalC + credits.reduce((s, c) => s + toCents(c.amountAbs), 0);
+  const overC = Math.max(0, priorC + amountC - totalC);
   const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis() : (t instanceof Date ? t.getTime() : (Number(t) || nowMs));
   return {
     docNumber: id,
-    coverTagline: 'Paid<br>in full.',
+    coverTagline: jobPaid ? 'Paid<br>in full.' : 'Payment<br>received.',
     coverSub: 'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
     preparedFor: preparedFor(inv, lead),
     preparedBy: PREPARED_BY,
@@ -283,8 +299,12 @@ function receiptPayload(inv, lead, id, nowMs, plate) {
       reference: last.reference || last.paymentIntentId || '—',
     },
     amount,
-    contractTotal: total || null,
-    priorPayments: prior,
+    contractTotal: contractC / 100 || null,
+    totalLabel: jobPaid ? 'Contract total' : 'Invoice total',
+    credits,
+    priorPayments: priorC / 100,
+    overpaid: overC / 100,
+    balanceLabel: jobPaid ? 'Balance remaining' : 'Balance remaining on this invoice',
     balanceRemaining: 0,
     appliedTo: (inv.invoiceNumber ? 'Invoice ' + inv.invoiceNumber : null) || inv.projectLine || null,
     photoPlate: plate || null,
