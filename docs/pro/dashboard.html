@@ -63,7 +63,7 @@
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
-<link rel="preload" href="js/crm-leads.js?v=12" as="script">
+<link rel="preload" href="js/crm-leads.js?v=13" as="script">
 <link rel="preload" href="js/crm-pipeline.js?v=67" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=61" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=62" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -167,7 +167,7 @@
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
-<link rel="stylesheet" href="css/dashboard-app.css?v=37">
+<link rel="stylesheet" href="css/dashboard-app.css?v=38">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
@@ -203,7 +203,7 @@
 <link rel="stylesheet" media="print" data-late-css href="css/storm-center.css?v=7">
 <link rel="stylesheet" href="css/my-skin.css?v=7">
 <!-- Kanban force CSS — extracted to css/kanban-force.css (Rock 4 Phase 2c). -->
-<link rel="stylesheet" href="css/kanban-force.css?v=18" id="kanban-force-css-link">
+<link rel="stylesheet" href="css/kanban-force.css?v=19" id="kanban-force-css-link">
 <!-- v5→DS theme bridge — extracted to css/theme-bridge.css (Rock 4 Phase 2d). -->
 <link rel="stylesheet" href="css/theme-bridge.css?v=9" id="nbd-theme-bridge-link">
 <!-- Surface styles for Shape & Depth (Clay, Liquid Glass, Skeuo, Spatial). -->
@@ -4160,10 +4160,11 @@
 
         <!-- ▸ Save/Reset -->
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-          <button class="btn btn-orange" data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
-          <button class="btn btn-ghost fs-11" data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
+          <button class="btn btn-orange" id="v2saveAll" disabled data-action="call" data-fn="_saveEstimateDefaultsV2">💾 Save All Estimate Settings</button>
+          <button class="btn btn-ghost fs-11" id="v2resetAll" disabled data-action="call" data-fn="_resetEstimateDefaultsV2">↺ Reset to Defaults</button>
           <button class="btn btn-ghost" data-action="call" data-fn="openEstimateV2Builder" style="font-size:11px;color:var(--orange);">✨ Open V2 Builder →</button>
         </div>
+        <div id="v2load-msg" class="fs-11 mt-14" role="status">Loading your saved rates… Save turns on when they are in.</div>
         <div id="v2save-msg" style="display:none;margin-top:10px;font-size:11px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#4caf82;">✓ Estimate settings saved</div>
 
       </div><!-- /stab-panel-estimates -->
@@ -7455,7 +7456,7 @@
 <!-- LAZY: rep-report-generator (reports view) loaded via ScriptLoader -->
 
 <script defer src="js/roof-report.js?v=2"></script>
-<script defer src="js/property-intel.js?v=7"></script>
+<script defer src="js/property-intel.js?v=8"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
 <script defer src="js/tools.js?v=16"></script>
 <!-- ALL scripts use defer for consistent load ordering.
@@ -7485,7 +7486,7 @@
 <!-- Today (2026-10-03): the pure plan + THE follow-up rule (followUpDue) that
      crm-pipeline / crm-snooze / analytics-kpi read — before them. -->
 <script defer src="js/today-plan.js?v=14"></script>
-<script defer src="js/crm-leads.js?v=12"></script>
+<script defer src="js/crm-leads.js?v=13"></script>
 <!-- Multi-job (2026-09-30): a customer's jobs; crm-pipeline renders one card per open job. -->
 <!-- Lead photos on demand (startup audit 2026-10-04): window.NBDPhotoCache
      replaces the unbounded every-photo read loadLeads used to do at boot. -->
@@ -7501,7 +7502,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=61"></script>
+<script defer src="js/crm-portal-bridge.js?v=62"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7561,7 +7562,7 @@
 <!-- W139: Hot-lead threshold-crossing alert -->
 <script defer src="js/lead-score-alert.js?v=3"></script>
 <script defer src="js/smart-followup-briefing.js?v=2"></script>
-<script defer src="js/home-attention.js?v=28"></script>
+<script defer src="js/home-attention.js?v=29"></script>
 <!-- Send from Jo's own phone (share sheet / Messages) + the estimate follow-up
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
@@ -7591,7 +7592,7 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=11"></script>
+<script defer src="js/layout-system.js?v=12"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>

@@ -54,10 +54,16 @@ for (const h of ['localhost', '127.0.0.1', '[::1]', 'nbd.localhost']) {
   l.fire('scroll'); l.fire('load'); l.timers.forEach(([fn]) => fn());
   ok('a local host (' + h + ') never fetches gtag.js', l.appended.length === 0 && Object.keys(l.listeners).every((k) => !l.listeners[k].length));
 }
+// 2026-12-20 (Grok's SEO audit, Joe's yes): the Firebase mirrors no longer report either; only the live site does.
+for (const h of ['nobigdeal-pro.web.app', 'nobigdeal-pro.firebaseapp.com']) {
+  const p = runLoader(URL_OK, 'complete', h);
+  p.fire('scroll'); p.timers.forEach(([fn]) => fn());
+  ok('the Firebase mirror (' + h + ') never fetches gtag.js', p.appended.length === 0);
+}
 {
-  const p = runLoader(URL_OK, 'complete', 'nobigdeal-pro.web.app');
+  const p = runLoader(URL_OK, 'complete', 'nobigdealwithjoedeal.com');
   p.fire('scroll');
-  ok('…while the Firebase mirror host still does', p.appended.length === 1);
+  ok('…while the live site still does', p.appended.length === 1);
 }
 {
   const a = runLoader(URL_OK, 'loading');
