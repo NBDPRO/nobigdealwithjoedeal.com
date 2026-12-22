@@ -542,10 +542,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
 // (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
-// +6 KB shipped, deliberate (2026-12-21, Joe: "Raise for all"): #3574 Call Center promise sheet (J-043). promise-logic.js
-// and promise-ui.js load at boot here (new chips, due times, the when-chip row, draft text); main 1,437,338 B ->
-// 1,445,691 B (+8,353), 5,691 B over. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 6 * 1024;
+// +8.25 KB shipped, deliberate (Joe: "Raise for all" 2026-12-21 for 6 KB, then "Raise and merge all 3" 2026-12-21 for
+// 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
+// load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
