@@ -2509,7 +2509,7 @@
           '<div class="dpf-warranty-tag">' + (work ? 'Workmanship warranty' : 'No workmanship warranty') + '</div>' +
           '<div class="dpf-warranty-desc">' + (work
             ? esc(work)
-            : 'None set for this package in Settings, so the document prints no workmanship warranty.') + '</div>' +
+            : 'No workmanship warranty is set for this package, so the document prints none.') + '</div>' +
         '</div>';
       }).join('');
       return '<div class="dpf-warranty-grid">' + tcards + '</div>';
