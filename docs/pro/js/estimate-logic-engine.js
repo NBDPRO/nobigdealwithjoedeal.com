@@ -985,6 +985,9 @@
     let materialCost = 0;
     let laborCost = 0;
     let retailSum = 0;
+    let fixedCents = 0;        // Σ fixed customer prices, in cents
+    let variableRetail = 0;    // Σ retail of the other lines, before O&P
+    let hasFixed = false;
     const ohpFactor = 1 + overheadPct + profitPct;
     resolved.forEach(line => {
       materialCost += line.materialTotal;
@@ -992,9 +995,12 @@
       if (line.fixedRetail != null && ohpFactor > 0) {
         line.retailPerUnit = line.fixedRetail / ohpFactor;
         line.retailTotal   = line.quantity * line.fixedRetail / ohpFactor;
+        fixedCents += Math.round(line.quantity * line.fixedRetail * 100);
+        hasFixed = true;
       } else {
         line.retailPerUnit = line.materialCostPerUnit * (1 + materialMarkupPct) + line.laborCostPerUnit;
         line.retailTotal   = line.materialTotal * (1 + materialMarkupPct) + line.laborTotal;
+        variableRetail += line.retailTotal;
       }
       retailSum += line.retailTotal;
     });
@@ -1010,7 +1016,19 @@
     const materialRetail = retailBeforeOHP - laborCost;
 
     const overheadCents = Math.round(retailCents * overheadPct);
-    const profitCents   = Math.round(retailCents * profitPct);
+    let profitCents     = Math.round(retailCents * profitPct);
+    // A fixed-price line is back-solved through O&P above, and rounding
+    // retail, overhead and profit each to the cent can leave the subtotal a
+    // cent or two over the fixed price ($12,350 package -> $12,350.01). Once
+    // the total rounds UP to the next step, that penny would quote $12,375.
+    // So the profit absorbs the penny and the subtotal foots to the fixed
+    // price exactly, as promised above. Only estimates with a fixed-price line
+    // can move, and only by up to 2 cents of profit.
+    if (hasFixed) {
+      const footCents = fixedCents + Math.round(variableRetail * 100 * ohpFactor);
+      const drift = footCents - (retailCents + overheadCents + profitCents);
+      if (drift !== 0 && Math.abs(drift) <= 2) profitCents += drift;
+    }
     const subtotalCents = retailCents + overheadCents + profitCents;
     let overhead = overheadCents / 100;
     let profit   = profitCents / 100;
@@ -1101,8 +1119,10 @@
     const taxCents = Math.round(subtotalCents * taxRate);
     const tax = taxCents / 100;
 
-    let total = (subtotalCents + taxCents) / 100;
-    total = Math.round(total / roundTo) * roundTo;
+    // Round UP to the next step, in cents (Joe, 2026-12-20): nearest-step
+    // rounding quoted $775 on a $780.12 subtotal. An exact multiple stays.
+    const roundToCents = Math.round(roundTo * 100) || 2500;
+    let total = (Math.ceil((subtotalCents + taxCents) / roundToCents) * roundToCents) / 100;
 
     let minJobApplied = false;
     if (total < minJobCharge) {
