@@ -1890,6 +1890,7 @@ window.NBDDocGen = {
       const amount = Number(data.amountPaid || data.amount || data.paymentAmount || 0);
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
+      const balanceRemaining = contractTotal ? Math.max(0, Math.round((contractTotal - priorPayments - amount) * 100) / 100) : null;
       return {
         coverTagline: 'Payment<br>received.',
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
@@ -4023,7 +4024,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   renderCustomerReport(data = {}) {
     const cp = data.companyProfile || (window._legal ? window._legal() : (window.NBD_COMPANY_PROFILE_DEFAULTS || {}));
     const C = this._resolveCompany();
-    const L = this._letterhead(data);
+    const L = this._letterhead(data); // every field but the address comes back escaped
     const esc = (s) => String(s == null ? '' : s)
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -4048,14 +4049,13 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       if (v == null || v === '') return null;
       const n = parseFloat(String(v).replace(/[^0-9.\-]/g,''));
       if (!isFinite(n)) return null;
-      return '$' + n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+      return '$' + n.toLocaleString(undefined, { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
     };
 
     const customer = data.customer || {};
     const project = data.project || {};
     const timeline = Array.isArray(data.timeline) ? data.timeline : [];
     const estimates = Array.isArray(data.estimates) ? data.estimates : [];
-    const notes = Array.isArray(data.notes) ? data.notes : [];
 
     const fullName = customer.name
       || ((customer.firstName || '') + ' ' + (customer.lastName || '')).trim()
@@ -4138,7 +4138,10 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 
     const estimateRowsHtml = estimates.map(e => {
       const title = e.title || e.name || 'Estimate';
-      const amount = (e.amount != null && e.amount !== '') ? (fmtMoney(e.amount) || 'Draft') : 'Draft';
+      // The price is in grandTotal (V2) or total / amount (Classic). Reading
+      // `amount` alone printed every V2 estimate as "Draft".
+      const price = [e.grandTotal, e.total, e.amount].find((v) => v != null && v !== '');
+      const amount = parseFloat(String(price).replace(/[^0-9.\-]/g, '')) > 0 ? fmtMoney(price) : 'Draft';
       const created = e.createdAt ? fmtDate(e.createdAt) : '—';
       const note = e.notes || e.description || '';
       return `
@@ -4146,14 +4149,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
         ${note ? `<tr class="est-note"><td colspan="3">${esc(note)}</td></tr>` : ''}`;
     }).join('');
 
-    const notesBlocksHtml = notes.map(n => `
-      <div class="note-card">
-        <div class="note-meta">${esc(n.createdBy || 'Note')} &middot; ${esc(n.createdAt ? fmtDateTime(n.createdAt) : '')}</div>
-        <div class="note-body">${esc(n.text || '').replace(/\n/g, '<br>')}</div>
-      </div>`).join('');
-
     const serviceArea = esc(cp.serviceArea || '');
-    const tagline = esc(L.tagline);
     const disclaimer = cp.cancellationProposalShort ? esc(cp.cancellationProposalShort) : '';
     const customerRowsFinal = customerRowsHtml || `<tr><td class="kv-k">Customer</td><td class="kv-v">${esc(fullName)}</td></tr>`;
 
@@ -4203,10 +4199,6 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   table.est td.num{text-align:right;font-weight:700;color:${C.colors.accent};font-family:'Barlow Condensed',sans-serif;font-size:14px;}
   table.est tr.est-note td{background:#fafafa;color:#666;font-size:11px;font-style:italic;padding-top:6px;padding-bottom:10px;}
 
-  .note-card{background:#fafbfc;border-left:3px solid ${C.colors.accent};border-radius:0 6px 6px 0;padding:10px 14px;margin-bottom:8px;page-break-inside:avoid;break-inside:avoid;}
-  .note-meta{font:600 10px/1.3 Barlow,sans-serif;color:#666;margin-bottom:4px;}
-  .note-body{font:500 12px/1.5 Barlow,sans-serif;color:#12223d;word-wrap:break-word;}
-
   .doc-ftr{margin-top:24px;padding:14px 36px 18px 36px;background:linear-gradient(180deg,${C.colors.secondary} 0%,${C.colors.primary} 100%);color:rgba(255,255,255,.92);border-top:4px solid ${C.colors.accent};text-align:center;font:600 10px/1.5 Barlow,sans-serif;letter-spacing:.04em;}
   .doc-ftr .ftr-brand{display:block;font:800 11px/1.2 Barlow,sans-serif;color:#fff;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px;}
   .doc-ftr .ftr-disc{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-top:6px;line-height:1.4;font-style:italic;}
@@ -4226,7 +4218,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     body{padding:0;}
     .page{max-width:none;margin:0;box-shadow:none;border-radius:0;}
     h2{page-break-after:avoid;break-after:avoid;}
-    .tl-row,.note-card{page-break-inside:avoid;break-inside:avoid;}
+    .tl-row{page-break-inside:avoid;break-inside:avoid;}
     @page{size:letter;margin:0.4in;}
   }
 </style></head>
@@ -4234,20 +4226,20 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 <div class="page">
   <div class="doc-hdr">
     <div class="doc-hdr-top">
-      ${logoSrc ? `<img class="doc-hdr-logo" src="${logoSrc}" alt="${esc(L.name)}"/>` : ''}
+      ${logoSrc ? `<img class="doc-hdr-logo" src="${logoSrc}" alt="${L.name}"/>` : ''}
       <div class="doc-hdr-contact">
-        ${L.phone ? `<div>${esc(L.phone)}</div>` : ''}
-        ${L.email ? `<div>${esc(L.email)}</div>` : ''}
-        ${L.website ? `<div>${esc(L.website)}</div>` : ''}
+        ${L.phone ? `<div>${L.phone}</div>` : ''}
+        ${L.email ? `<div>${L.email}</div>` : ''}
+        ${L.website ? `<div>${L.website}</div>` : ''}
       </div>
     </div>
-    <div class="doc-hdr-co">${esc(L.name)}</div>
-    <div class="doc-hdr-tag">${tagline}</div>
-    <div class="doc-hdr-row">${[esc(L.phone), esc(L.email), esc(L.website), L.address && esc(L.address), serviceArea].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
+    <div class="doc-hdr-co">${L.name}</div>
+    <div class="doc-hdr-tag">${L.tagline}</div>
+    <div class="doc-hdr-row">${[L.phone, L.email, L.website, L.address && esc(L.address), serviceArea].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
   </div>
 
   <div class="doc-title">Customer Report</div>
-  <div class="doc-sub">Prepared by ${esc(L.name)} &middot; ${esc(today)}</div>
+  <div class="doc-sub">Prepared by ${L.name} &middot; ${esc(today)}</div>
 
   <div class="section">
     <h2>Customer</h2>
@@ -4274,17 +4266,11 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     </table>
   </div>` : ''}
 
-  ${notes.length ? `
-  <div class="section">
-    <h2>Notes</h2>
-    ${notesBlocksHtml}
-  </div>` : ''}
-
   ${this.affiliateRow ? this.affiliateRow() : ''}
 
   <div class="doc-ftr">
-    <span class="ftr-brand">${esc(L.name)}</span>
-    <span>${[esc(L.phone), esc(L.email), esc(L.website)].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
+    <span class="ftr-brand">${L.name}</span>
+    <span>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
     ${disclaimer ? `<span class="ftr-disc">${disclaimer}</span>` : ''}
   </div>
 </div>
