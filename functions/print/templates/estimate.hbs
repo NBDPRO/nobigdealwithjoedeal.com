@@ -89,6 +89,7 @@
     <div class="tier-card{{#if this.isRecommended}} tier-card--recommended{{/if}}">
       {{#if this.isRecommended}}<div class="tier-flag">Recommended</div>{{/if}}
       <div class="tier-name">{{this.name}}</div>
+      {{#if this.tagline}}<div class="tier-tagline">{{this.tagline}}</div>{{/if}}
       <div class="tier-sub">{{this.subtitle}}</div>
       <div class="tier-price">{{money this.total}}</div>
       {{#if this.priceNote}}<div class="tier-price-note">{{this.priceNote}}</div>{{/if}}
