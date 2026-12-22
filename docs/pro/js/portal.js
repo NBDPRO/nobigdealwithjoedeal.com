@@ -392,8 +392,14 @@
     if (!main) return;
     main.innerHTML = '<div class="error-state" data-transient="' + (state.transient ? '1' : '0') + '">'
       + '<h2>' + esc(state.title) + '</h2>'
-      + '<div>' + esc(state.body) + '</div></div>';
+      + '<div>' + esc(state.body) + '</div>'
+      + (state.transient ? '<button type="button" class="btn" data-portal-retry>Try again</button>' : '') + '</div>';
   }
+  document.addEventListener('click', function (e) {
+    if (!(e.target && e.target.closest && e.target.closest('[data-portal-retry]'))) return;
+    document.getElementById('mainWrap').innerHTML = '<div class="loading-state">Loading your project...</div>';
+    loadView();
+  });
 
   async function loadView() {
     const token = getToken().trim();
