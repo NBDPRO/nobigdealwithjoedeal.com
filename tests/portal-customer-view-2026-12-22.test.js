@@ -9,6 +9,7 @@
  *   1. Documents: the rep shares one, and only a kind meant for a customer
  *   2. The crew company on the Today card
  *   3. Refunds come off what the customer has paid
+ *   4. Every unpaid invoice is shown
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -362,6 +363,39 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
       refunds: [{ amount: 400, status: 'succeeded', kind: 'refund', reopens: true, at: ago(1) }] }) });
     v = await view();
     ok('a reopened refund: $600 paid, $400 due', v.paid.totalPaidCents === 60000 && v.balance.amountCents === 40000, JSON.stringify([v.paid.totalPaidCents, v.balance]));
+  }
+
+  console.log('\n4. Every unpaid invoice is shown');
+  // The page's own card markup for a view: the invoice section of renderView, run as is.
+  const balanceCards = (v) => {
+    const a = PJS.indexOf('    // One pass per unpaid invoice'), b = PJS.indexOf('    // ── Payments (audit M3');
+    const fns = lift(['balancePayActionHtml', 'fmtCents']);
+    const sb = Object.assign({ view: v, parts: [], esc: (s) => String(s == null ? '' : s) }, fns); vm.createContext(sb);
+    vm.runInContext(PJS.slice(a, b), sb);
+    return sb.parts.map(text);
+  };
+  {
+    const link = (cents, u) => ({ stripePaymentLink: 'https://buy.example.invalid/' + u, stripeChargeCents: cents, stripeChargeKind: 'balance', stripeChargePaidCents: 0 });
+    world({
+      'invoices/a1': inv(Object.assign({ invoiceNumber: 'T-1', total: 700, balanceDue: 700, createdAt: ago(9) }, link(70000, 'one'))),
+      'invoices/a2': inv({ invoiceNumber: 'T-2', total: 300, balanceDue: 300, createdAt: ago(2) }),
+      'invoices/a3': inv({ invoiceNumber: 'T-3', status: 'paid', amountPaid: 50, balanceDue: 0, total: 50, createdAt: ago(1) }),
+      'invoices/a4': inv({ invoiceNumber: 'T-4', status: 'draft', createdAt: ago(1) }),
+      'invoices/a5': inv({ invoiceNumber: 'T-5', companyId: 'coB', createdAt: ago(1) }),
+    }, { stage: 'final_payment' });
+    const v = await view();
+    ok('both unpaid invoices are sent, newest first; paid, draft and another company\'s are not',
+      [v.balance].concat(v.otherBalances).map((b) => b.invoiceNumber + ':' + b.amountCents).join() === 'T-2:30000,T-1:70000', JSON.stringify([v.balance, v.otherBalances]));
+    const cards = balanceCards(v);
+    ok('the page shows a card for each, the older one with its own Pay button', cards.length === 2 && /\$300\.00.*T-2/.test(cards[0]) && /\$700\.00.*T-1.*Pay/.test(cards[1]), cards.join(' | '));
+    world({ 'invoices/a1': inv({ invoiceNumber: 'T-1', createdAt: ago(9) }), 'invoices/a2': inv({ invoiceNumber: 'T-2', awaitingCarrierNumbers: true, createdAt: ago(2) }) });
+    const w = await view();
+    ok('"Nothing is due yet" is never said beside an invoice that is due', w.balance.invoiceNumber === 'T-1' && w.otherBalances.length === 0 && balanceCards(w).length === 1, JSON.stringify([w.balance, w.otherBalances]));
+    world({ 'invoices/a1': inv({ invoiceNumber: 'T-1' }) });
+    const one = await view();
+    ok('one invoice: one card, as before', one.balance.amountCents === 100000 && one.otherBalances.length === 0 && balanceCards(one).length === 1);
+    world();
+    ok('no invoice: none', balanceCards(await view()).length === 0);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -167,13 +167,13 @@ group('Balance card: no button at all without a real link', () => {
   // 2026-10-07: a "nothing is due yet" card (KY hold / waiting on the
   // carrier's numbers) renders first; the Balance/Deposit Due card follows.
   // 2026-10-07 (R6-2-6): the pay line moved into balancePayActionHtml(b),
-  // which the card calls with view.balance; its behaviour (pending / ask the
+  // which the card calls with its balance; its behaviour (pending / ask the
   // rep / Pay Now) is run in tests/portal-after-signing-2026-10-07.test.js.
   // 2026-11-04: a bank payment in flight (processingCents) gets its own card
   // first and this one is skipped (tests/portal-pay-panel-2026-11-04.test.js).
-  const card = liftBetween(PORTAL, "if (view.balance && !_nothingDue && !_processingCents) {", "\n    }\n");
+  const card = liftBetween(PORTAL, "if (bal && !_nothingDue && !_processingCents) {", "\n      }\n");
   const block = liftBetween(PORTAL, "function balancePayActionHtml(b) {", "\n  }\n");
-  assert('found the balance-card render block', !!block && !!card && /balancePayActionHtml\(view\.balance\)/.test(card));
+  assert('found the balance-card render block', !!block && !!card && /balancePayActionHtml\(bal\)/.test(card));
   if (block) {
     assert('the Pay Now action is gated on the balance\'s stripePaymentLink specifically',
       /const url = b && safeUrl\(b\.stripePaymentLink\);\s*if \(url\)/.test(block), block);

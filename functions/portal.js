@@ -1083,9 +1083,9 @@ exports.getHomeownerPortalView = onRequest(
     // by docs/pro/js/invoice-pipeline.js only after a rep calls
     // createStripePaymentLink (functions/stripe.js), and is cleared back to
     // null by markPaid; there is no path here for a homeowner to charge
-    // themselves without a rep having sent a link first. Picks the most
-    // recently created invoice that still has a balance — most jobs have
-    // exactly one, but this doesn't assume that.
+    // themselves without a rep having sent a link first. One card for every
+    // invoice that still has a balance, newest first (2026-12-22; it used to
+    // be the newest only) — most jobs have exactly one.
     // Same tenant-filtered list and the same "still owes" predicate the
     // tracker's Final payment step used above — the card and the step cannot
     // disagree about whether money is owed. invoiceOwes goes through
@@ -1093,9 +1093,10 @@ exports.getHomeownerPortalView = onRequest(
     // deposit invoice, #2131) was never sent — showing it here would bill
     // the homeowner before Jo taps Send. Void / cancelled / deleted are not
     // owed either.
-    const _unpaidInvoice = tenantInvoices
+    const _unpaidInvoices = tenantInvoices
       .filter(invoiceOwes)
-      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))[0] || null;
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const _balanceCardFor = (_unpaidInvoice) => {
     // Pay link: stripePaymentLink OR stripeHostedUrl (a Stripe Invoice —
     // this read only the first, so a Stripe invoice showed no Pay Now), and
     // never while the Kentucky insurance hold applies: a hosted Stripe
@@ -1125,15 +1126,23 @@ exports.getHomeownerPortalView = onRequest(
     // Pay panel (CUSTOMER-PORTAL-PLAN Phase 3): a bank payment already in
     // flight withholds the link (no paying twice) and the invoice number
     // rides along. portal-pay.js never talks to Stripe.
-    const _payCard = PortalPay.withPayExtras(_balance, _unpaidInvoice);
+    return PortalPay.withPayExtras(_balance, _unpaidInvoice);
+    };
+    // "Nothing is due yet" is said once, and only when it is true of the whole
+    // job: never beside an invoice that does have something due.
+    const _allCards = _unpaidInvoices.map(_balanceCardFor).filter(Boolean);
+    const _dueCards = _allCards.filter((c) => c.amountCents > 0 || c.processingCents > 0);
+    const _payCards = _dueCards.length ? _dueCards : _allCards.slice(0, 1);
+    const _payCard = _payCards[0] || null;
+    const _linkCard = _payCards.find((c) => c.stripePaymentLink) || null;
     // The tracker's "Pay your invoice" link is this SAME already-sent link —
     // never a new one. A Kentucky insurance job's link is withheld at
     // creation (stripe.js runs ky-insurance-law.js server-side), so a held
     // invoice has no link here and the step shows no button. Only while the
     // current step is an unpaid Final payment: the build is done by then, so
     // this is never an ask for money up front.
-    if (hp.currentKey === 'payment' && hp.pending && _payCard && _payCard.stripePaymentLink) {
-      progress.payLink = _payCard.stripePaymentLink;
+    if (hp.currentKey === 'payment' && hp.pending && _linkCard) {
+      progress.payLink = _linkCard.stripePaymentLink;
     }
 
     // (_deals is read above, before the card's estimate is picked.)
@@ -1359,6 +1368,8 @@ exports.getHomeownerPortalView = onRequest(
       // null when there's no outstanding invoice — most jobs, most of the
       // time. See the build above for why this never mints a new link.
       balance: _payCard,
+      // The job's other unpaid invoices, same shape — [] for most jobs.
+      otherBalances: _payCards.slice(1),
       // { payments: [{ date, amountCents, method, invoiceNumber }],
       //   totalPaidCents } — null until money lands.
       paid: _paid,

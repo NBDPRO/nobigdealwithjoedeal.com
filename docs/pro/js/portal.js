@@ -480,7 +480,8 @@
     } else if (((prev.balance && prev.balance.stripePaymentLink) || '') !== ((next.balance && next.balance.stripePaymentLink) || '')) {
       events.push({ kind: 'paid', msg: `💳 Your payment details were updated` });
     } else if (((prev.balance && prev.balance.amountCents) || 0) !== ((next.balance && next.balance.amountCents) || 0)
-      || pProc !== nProc || !prev.balance !== !next.balance || nPaid !== pPaid) {
+      || pProc !== nProc || !prev.balance !== !next.balance || nPaid !== pPaid
+      || JSON.stringify(prev.otherBalances || []) !== JSON.stringify(next.otherBalances || [])) {
       // Any other balance change (amount due with no pay link, a bank payment
       // that stopped processing without posting, a balance that went away, a refund)
       // repaints too, or the open page keeps showing the old figure (2026-11-14).
@@ -1397,90 +1398,93 @@
     // next instead of a "Balance Due" with nothing to press.
     // Ohio ORC 4722.04 (2026-10-11): kind 'scheduled' — the signing deposit is
     // paid and the next payment is due when materials are delivered / work begins.
-    const _nothingDue = view.balance && (view.balance.kind === 'held' || view.balance.kind === 'awaiting' || view.balance.kind === 'scheduled');
-    if (_nothingDue) {
-      const _usd = (c) => (Number(c) / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' });
-      const held = view.balance.kind === 'held';
-      const scheduled = view.balance.kind === 'scheduled';
-      const next = Number(view.balance.nextCents) > 0 ? ' (' + esc(_usd(view.balance.nextCents)) + ')' : '';
-      const steps = scheduled
-        ? [
-          'Your deposit has been received — thank you.',
-          'Your next payment' + next + ' is due when your materials are delivered or work begins. We will send you the link then.',
-          'The rest is due when the job is finished.'
-        ]
-        : held
-        ? [
-          'Your insurance company sends you its written decision on your claim.',
-          // 2026-10-08: the hold also waits out the 3-business-day right to
-          // cancel the contract (ky-insurance-law.js payLinkHold), and
-          // releaseDate is the later of the two.
-          'Five business days after that decision, and after your 3-business-day right to cancel this contract has ended' +
-            (view.balance.releaseDate ? ' (on or after ' + esc(view.balance.releaseDate) + ')' : '') +
-            ', your deductible and the first insurance check are due' + next + '.',
-          'The rest is due when the job is finished.'
-        ]
-        : [
-          'Waiting on the carrier’s numbers.',
-          'Once your insurance company’s figures are in, your deductible and the first insurance check are due.',
-          'The rest is due when the job is finished.'
-        ];
-      parts.push(
-        '<div class="card" data-portal-nothing-due="' + (held ? 'held' : (scheduled ? 'scheduled' : 'awaiting')) + '">' +
-          '<div class="card-label">💳 Payments</div>' +
-          '<div class="card-title">Nothing is due yet</div>' +
-          '<p class="progress-schedule-note">Here’s what happens next:</p>' +
-          steps.map(function (s, n) { return '<p class="portal-pay-note">' + (n + 1) + '. ' + s + '</p>'; }).join('') +
-        '</div>'
-      );
-    }
-    // A bank (ACH) payment already in flight (portal-pay.js): no Pay button,
-    // just what is happening, so nobody pays twice while it settles.
-    const _processingCents = view.balance && !_nothingDue ? Number(view.balance.processingCents) || 0 : 0;
-    if (_processingCents > 0) {
-      parts.push(
-        '<div class="card" data-portal-pay-processing>' +
-          '<div class="card-label">💳 Payments</div>' +
-          '<div class="card-title">Bank payment processing</div>' +
-          '<p class="portal-pay-note">' + esc(fmtCents(_processingCents)) + ' from your bank account is on its way. Bank payments usually take 3 to 5 business days to clear. There is nothing more to do.</p>' +
-          (view.balance.invoiceNumber ? '<p class="progress-schedule-note">' + esc('Invoice ' + view.balance.invoiceNumber) + '</p>' : '') +
-        '</div>'
-      );
-    }
-    if (view.balance && !_nothingDue && !_processingCents) {
-      const amount = (view.balance.amountCents / 100).toLocaleString(undefined, {
-        style: 'currency', currency: 'USD'
-      });
-      // R6-2-6: a link that no longer charges what is due now (the spent
-      // deposit link) is never offered — "on its way" instead.
-      const payAction = balancePayActionHtml(view.balance);
-      // Bank payment (ACH) is on the same Stripe page as the card — say so,
-      // only beside a real link. Zelle: the company's Zelle pair from the
-      // server (null while the Kentucky hold applies, or none set).
-      const bankLine = view.balance.stripePaymentLink && view.balance.payByBank
-        ? '<p class="portal-pay-note" data-pay-by-bank>Pay by bank (ACH) — lower fees. Choose “US bank account” on the payment page.</p>' : '';
-      const zelleLine = view.balance.zelle
-        ? '<p class="portal-pay-note" data-zelle>Zelle: ' + esc(view.balance.zelle) + '</p>' : '';
-      // A deposit invoice (review R2-2-6): the server sends what is due NOW —
-      // the deposit while it is unpaid — and the whole amount owed beside it.
-      const isDeposit = view.balance.kind === 'deposit';
-      const owedCents = Number(view.balance.totalOwedCents);
-      const owedLine = (isDeposit && owedCents > view.balance.amountCents)
-        ? '<p class="progress-schedule-note">Total owed ' + esc((owedCents / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' }))
-          + ' — the rest is due later, as your contract says.</p>'
-        : '';
-      parts.push(
-        '<div class="card">' +
-          '<div class="card-label">💳 ' + (isDeposit ? 'Deposit Due' : 'Balance Due') + '</div>' +
-          '<div class="card-title">' + esc(amount) + '</div>' +
-          (view.balance.invoiceNumber ? '<p class="progress-schedule-note" data-pay-invoice>' + esc('Invoice ' + view.balance.invoiceNumber) + '</p>' : '') +
-          owedLine +
-          payAction +
-          bankLine +
-          zelleLine +
-        '</div>'
-      );
-    }
+    // One pass per unpaid invoice (2026-12-22); most jobs have one or none.
+    [view.balance].concat(view.otherBalances || []).filter(Boolean).forEach(function (bal) {
+      const _nothingDue = bal && (bal.kind === 'held' || bal.kind === 'awaiting' || bal.kind === 'scheduled');
+      if (_nothingDue) {
+        const _usd = (c) => (Number(c) / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+        const held = bal.kind === 'held';
+        const scheduled = bal.kind === 'scheduled';
+        const next = Number(bal.nextCents) > 0 ? ' (' + esc(_usd(bal.nextCents)) + ')' : '';
+        const steps = scheduled
+          ? [
+            'Your deposit has been received — thank you.',
+            'Your next payment' + next + ' is due when your materials are delivered or work begins. We will send you the link then.',
+            'The rest is due when the job is finished.'
+          ]
+          : held
+          ? [
+            'Your insurance company sends you its written decision on your claim.',
+            // 2026-10-08: the hold also waits out the 3-business-day right to
+            // cancel the contract (ky-insurance-law.js payLinkHold), and
+            // releaseDate is the later of the two.
+            'Five business days after that decision, and after your 3-business-day right to cancel this contract has ended' +
+              (bal.releaseDate ? ' (on or after ' + esc(bal.releaseDate) + ')' : '') +
+              ', your deductible and the first insurance check are due' + next + '.',
+            'The rest is due when the job is finished.'
+          ]
+          : [
+            'Waiting on the carrier’s numbers.',
+            'Once your insurance company’s figures are in, your deductible and the first insurance check are due.',
+            'The rest is due when the job is finished.'
+          ];
+        parts.push(
+          '<div class="card" data-portal-nothing-due="' + (held ? 'held' : (scheduled ? 'scheduled' : 'awaiting')) + '">' +
+            '<div class="card-label">💳 Payments</div>' +
+            '<div class="card-title">Nothing is due yet</div>' +
+            '<p class="progress-schedule-note">Here’s what happens next:</p>' +
+            steps.map(function (s, n) { return '<p class="portal-pay-note">' + (n + 1) + '. ' + s + '</p>'; }).join('') +
+          '</div>'
+        );
+      }
+      // A bank (ACH) payment already in flight (portal-pay.js): no Pay button,
+      // just what is happening, so nobody pays twice while it settles.
+      const _processingCents = bal && !_nothingDue ? Number(bal.processingCents) || 0 : 0;
+      if (_processingCents > 0) {
+        parts.push(
+          '<div class="card" data-portal-pay-processing>' +
+            '<div class="card-label">💳 Payments</div>' +
+            '<div class="card-title">Bank payment processing</div>' +
+            '<p class="portal-pay-note">' + esc(fmtCents(_processingCents)) + ' from your bank account is on its way. Bank payments usually take 3 to 5 business days to clear. There is nothing more to do.</p>' +
+            (bal.invoiceNumber ? '<p class="progress-schedule-note">' + esc('Invoice ' + bal.invoiceNumber) + '</p>' : '') +
+          '</div>'
+        );
+      }
+      if (bal && !_nothingDue && !_processingCents) {
+        const amount = (bal.amountCents / 100).toLocaleString(undefined, {
+          style: 'currency', currency: 'USD'
+        });
+        // R6-2-6: a link that no longer charges what is due now (the spent
+        // deposit link) is never offered — "on its way" instead.
+        const payAction = balancePayActionHtml(bal);
+        // Bank payment (ACH) is on the same Stripe page as the card — say so,
+        // only beside a real link. Zelle: the company's Zelle pair from the
+        // server (null while the Kentucky hold applies, or none set).
+        const bankLine = bal.stripePaymentLink && bal.payByBank
+          ? '<p class="portal-pay-note" data-pay-by-bank>Pay by bank (ACH) — lower fees. Choose “US bank account” on the payment page.</p>' : '';
+        const zelleLine = bal.zelle
+          ? '<p class="portal-pay-note" data-zelle>Zelle: ' + esc(bal.zelle) + '</p>' : '';
+        // A deposit invoice (review R2-2-6): the server sends what is due NOW —
+        // the deposit while it is unpaid — and the whole amount owed beside it.
+        const isDeposit = bal.kind === 'deposit';
+        const owedCents = Number(bal.totalOwedCents);
+        const owedLine = (isDeposit && owedCents > bal.amountCents)
+          ? '<p class="progress-schedule-note">Total owed ' + esc((owedCents / 100).toLocaleString(undefined, { style: 'currency', currency: 'USD' }))
+            + ' — the rest is due later, as your contract says.</p>'
+          : '';
+        parts.push(
+          '<div class="card">' +
+            '<div class="card-label">💳 ' + (isDeposit ? 'Deposit Due' : 'Balance Due') + '</div>' +
+            '<div class="card-title">' + esc(amount) + '</div>' +
+            (bal.invoiceNumber ? '<p class="progress-schedule-note" data-pay-invoice>' + esc('Invoice ' + bal.invoiceNumber) + '</p>' : '') +
+            owedLine +
+            payAction +
+            bankLine +
+            zelleLine +
+          '</div>'
+        );
+      }
+    });
 
     // ── Payments (audit M3, 2026-10-07): what was paid, when and how ──
     const paidHtml = paymentsCardHtml(view.paid);
