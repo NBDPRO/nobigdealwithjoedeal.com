@@ -3572,29 +3572,29 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <style>
-            body { margin: 0; font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { border-bottom: 3px solid #BD5728; padding-bottom: 15px; margin-bottom: 20px; }
-            .brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: ${_MAIL_ORANGE}; }
-            table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-            .total { text-align: right; font-weight: 700; }
-            .cta { background: ${_MAIL_ORANGE}; color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
-            .paynote { margin: 10px 0 0; font-size: 13px; color: #555; }
-            .sum td, .duenow td { text-align: right; padding: 10px; }
-            .sum.b td { font-weight: 700; }
-            .sum.rule { border-top: 2px solid #BD5728; }
-            .sum.big td { font-size: 16px; }
-            .duenow td { font-weight: 700; font-size: 16px; color: ${_MAIL_ORANGE}; }
-            th, td { font-size: 14px; vertical-align: top; }
-            th { font-size: 12px; }
-            td:first-child { word-break: break-word; }
-            .void { float: right; border: 3px solid #B3261E; color: #B3261E; font-size: 28px; font-weight: 800; letter-spacing: 3px; padding: 4px 14px; border-radius: 4px; }
-            .billto { font-size: 14px; line-height: 1.5; }
-            .smallprint { margin-top: 30px; font-size: 12px; color: #999; }
-            @media (max-width: 480px) { .container { padding: 14px; } th, td { font-size: 13px; padding-left: 4px !important; padding-right: 4px !important; } th { font-size: 11px; } }
-            @page { margin: 0.6in; }
-            @media print { .container { max-width: none; padding: 0; } tr { page-break-inside: avoid; } }
-          </style>
+body { margin: 0; font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif; color: #333; }
+.container { max-width: 600px; margin: 0 auto; padding: 20px; }
+.header { border-bottom: 3px solid #BD5728; padding-bottom: 15px; margin-bottom: 20px; }
+.brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: ${_MAIL_ORANGE}; }
+table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+.total { text-align: right; font-weight: 700; }
+.cta { background: ${_MAIL_ORANGE}; color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
+.paynote { margin: 10px 0 0; font-size: 13px; color: #555; }
+.sum td, .duenow td { text-align: right; padding: 10px; }
+.sum.b td { font-weight: 700; }
+.sum.rule { border-top: 2px solid #BD5728; }
+.sum.big td { font-size: 16px; }
+.duenow td { font-weight: 700; font-size: 16px; color: ${_MAIL_ORANGE}; }
+th, td { font-size: 14px; vertical-align: top; }
+th { font-size: 12px; }
+td:first-child { word-break: break-word; }
+.void { float: right; border: 3px solid #B3261E; color: #B3261E; font-size: 28px; font-weight: 800; letter-spacing: 3px; padding: 4px 14px; border-radius: 4px; }
+.billto { font-size: 14px; line-height: 1.5; }
+.smallprint { margin-top: 30px; font-size: 12px; color: #999; }
+@media (max-width: 480px) { .container { padding: 14px; } th, td { font-size: 13px; padding-left: 4px !important; padding-right: 4px !important; } th { font-size: 11px; } }
+@page { margin: 0.6in; }
+@media print { .container { max-width: none; padding: 0; } tr { page-break-inside: avoid; } }
+</style>
         </head>
         <body>
           <div class="container">
