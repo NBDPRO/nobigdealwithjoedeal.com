@@ -204,6 +204,8 @@
   function isInsurance(ctx) {
     ctx = ctx || {};
     if (normJobType(ctx.jobType) === 'insurance' || normJobType(ctx.mode || ctx.jobMode) === 'insurance') return true;
+    // J-041: Funding "Insurance Claim" or "Insurance + Upgrade" is an insurance job.
+    if (isInsuranceFunding(ctx.fundingType)) return true;
     if (ctx.isInsurance === true || ctx.isInsuranceJob === true || ctx.insuranceClaim === true || ctx.insurance === true) return true;
     if (_hasClaimIdentity(ctx)) return true;
     var ins = ctx.insurance;
@@ -220,6 +222,10 @@
   //     decides when it is set; the signals only decide while it is unset.
   //   - crm-stages inferJobType reads the type through normJobType too.
   var JOB_TYPES = ['insurance', 'cash', 'finance', 'warranty', 'service', 'repair'];
+  // J-041 (2026-12-20): Funding values that mean an insurance job. Insurance
+  // + Upgrade is treated exactly like Insurance Claim everywhere.
+  var INSURANCE_FUNDING = ['insurance_claim', 'insurance_plus_upgrade'];
+  function isInsuranceFunding(v) { return INSURANCE_FUNDING.indexOf(_str(v).trim()) !== -1; }
   /** 'Insurance ' → 'insurance'; anything not a known type → ''. */
   function normJobType(v) {
     var s = _str(v).trim().toLowerCase();
@@ -265,7 +271,7 @@
    */
   function claimPanelMode(lead) {
     var jt = normJobType(lead && lead.jobType);
-    if (jt === 'insurance') return 'full';
+    if (jt === 'insurance' || isInsuranceFunding(lead && lead.fundingType)) return 'full';
     var any = hasClaimSignals(lead);
     if (jt) {
       var s = claimSignals(lead);
@@ -1057,6 +1063,7 @@
     isInsurance: isInsurance,
     JOB_TYPES: JOB_TYPES.slice(),
     normJobType: normJobType,
+    isInsuranceFunding: isInsuranceFunding,
     claimSignals: claimSignals,
     hasClaimSignals: hasClaimSignals,
     claimPanelMode: claimPanelMode,

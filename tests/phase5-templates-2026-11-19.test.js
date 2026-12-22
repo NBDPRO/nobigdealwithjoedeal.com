@@ -97,7 +97,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     ok('SCH-2 prints verbatim from the registry', sch2 && sch2.length > 80 && tx.indexOf(sch2.replace(/\*\*/g, '')) !== -1);
     ok('DISP-6 (specific limits) prints verbatim from the registry', disp6 && tx.indexOf(disp6.replace(/\*\*/g, '')) !== -1);
     ok('party block names the legal party', tx.indexOf(NBD_PARTY) !== -1);
-    ok('signature caption: By: Joe Deal, Manager (NBD only)', h.indexOf('By: Joe Deal, Manager') !== -1);
+    ok('signature caption: By: Jonathan Deal, Managing Member (NBD only)', h.indexOf('By: Jonathan Deal, Managing Member') !== -1);
     const req = reqIds(h);
     const items = ['driveway', 'landscaping', 'gutters', 'satellite_dish', 'solar', 'skylights', 'wall_items', 'attic_items', 'ceilings', 'pets', 'utilities', 'parking'];
     ok('a required recorded tick for each of the twelve checklist items plus the notice', items.every((k) => req.indexOf('ack:pc_' + k) !== -1) && req.indexOf('ack:pc_notice') !== -1 && req.length === 13, req.join());
@@ -143,7 +143,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     ok('CO-2 prints verbatim from the registry, with the per-sheet price from payment terms', co2 && co2.indexOf('$100.00 per sheet') !== -1 && tx.indexOf(co2.replace(/\*\*/g, '')) !== -1);
     ok('sheets, price per sheet and the total (4 x $100.00 = $400.00) are shown', /Sheets to replace\s+4/.test(tx) && /Price per sheet\s+\$100\.00/.test(tx) && /Total for these sheets\s+\$400\.00/.test(tx), tx.slice(tx.indexOf('Sheets to replace') - 20, tx.indexOf('Sheets to replace') + 200));
     ok('photos are referenced by id (a thumbnail when a url is known)', h.indexOf('dk1.jpg') !== -1 && tx.indexOf('dk2') !== -1);
-    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Joe Deal, Manager') !== -1);
+    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1);
     ok('approve / decline is a recorded Yes/No pair, plus one required tick', /data-nbd-ack="rec:decking:yes"/.test(h) && /data-nbd-ack="rec:decking:no"/.test(h) && reqIds(h).join() === 'ack:decking_read' && ackIds(h).length === 3, ackIds(h).join());
     ok('neither answer is pre-selected and no initials', !/checked/.test(h.replace(/<style[\s\S]*?<\/style>/g, '')) && !/initial/i.test(h));
     ok('no placeholder on the good copy; never "licensed" or a claim promise', !/\{\{|\[[A-Z][A-Za-z ]+\]/.test(textOf(h).replace(/\[ \]/g, '')) && !/licensed|we handle|guarantee/i.test(tx));
@@ -232,7 +232,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
     ok('the completion and walkthrough dates are shown', /Completion date\s+November 19, 2026/.test(tx) && /Walkthrough date\s+November 19, 2026/.test(tx), tx.slice(tx.indexOf('Completion date') - 5, tx.indexOf('Completion date') + 120));
     ok('the listed items and the amount held back (cents: $150.00) are shown', tx.indexOf('Touch up paint on the drip edge, rear') !== -1 && tx.indexOf('Re-seal the pipe boot on the garage') !== -1 && /\$150\.00/.test(tx));
     ok('with items: the "listed items are all" tick, not the "no open items" tick', reqIds(h).join() === 'ack:fw_walked,ack:fw_items_listed' && /final_walkthrough items PAY-4_V1 -->/.test(h.replace(/<!-- nbd:p5 P5_FORMS_V1 /, '')), reqIds(h).join());
-    ok('party block and signature caption (By: Joe Deal, Manager)', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Joe Deal, Manager') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
+    ok('party block and signature caption (By: Jonathan Deal, Managing Member)', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
     const none = await gen(env, T, { completionDate: '2026-11-19', walkthroughDate: '2026-11-19', punchItems: [] });
     ok('no open items: the "no open items" tick and variant', reqIds(none.html || '').join() === 'ack:fw_walked,ack:fw_no_items' && /final_walkthrough none PAY-4_V1/.test(none.html || ''), none.toasts.join('|'));
     const unset = await gen(env, T, { completionDate: '2026-11-19', walkthroughDate: '2026-11-19' });
@@ -277,7 +277,7 @@ const ackIds = (html) => [...html.matchAll(/<input\b[^>]*data-nbd-ack="([^"]+)"/
       ['INS-2', 'CO-3', 'INS-5'].every((id) => { const t = CS.textV1(id, o)[0]; return t && t.length > 40 && tx.indexOf(t.replace(/\*\*/g, '')) !== -1; }));
     ok('four required recorded ticks, one per statement; no initials', reqIds(h).join() === 'ack:ins_claim,ack:ins_deductible,ack:ins_supplement,ack:ins_assignment' && ackIds(h).length === 4 && !/initial/i.test(h), ackIds(h).join());
     ok('the homeowner\'s own carrier and claim number are shown as theirs', /Your insurance company\s+Example Mutual/.test(tx) && /Your claim number\s+CLM-55/.test(tx));
-    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Joe Deal, Manager') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
+    ok('party block and signature caption', tx.indexOf(NBD_PARTY) !== -1 && h.indexOf('By: Jonathan Deal, Managing Member') !== -1 && (h.match(/data-nbd-sig="/g) || []).length === 2);
     ok('honesty: never "licensed", never "we handle", no outcome or guarantee wording', !/licensed|we handle|handle your claim|guarantee|approved by your insurer|we will get/i.test(tx));
     ok('no placeholder on the good copy', !/\{\{|\[[A-Z][A-Za-z ]+\]/.test(tx));
     ok('a marker names the type and the four refs', /<!-- nbd:p5 P5_FORMS_V1 ohio_insurance_ack base INS-1_V1,INS-2_V1,CO-3_V1,INS-5_V1 -->/.test(h));

@@ -407,14 +407,14 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
   });
   ok('no tier given → prices as Better ($660)', EB.calculatePerSq({ mode: 'insurance', rawSqft: 1000, wasteFactorOverride: 1.0 }).rate === 660);
 
-  // Waste by pitch ratio: ≤0.33 1.12 · ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25
+  // Waste by pitch ratio: ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25 (Joe 2026-12-19: 15% floor; was 1.12 up to 0.33)
   const W = EB.wasteFactorForPitch;
-  const pts = [[0, 1.12], [0.33, 1.12], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
+  const pts = [[0, 1.15], [0.33, 1.15], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
   pts.forEach(([ratio, w]) => ok('waste: ratio ' + ratio + ' → ' + w, W(ratio) === w, W(ratio)));
-  const viaStr = [['3/12', 1.12], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
+  const viaStr = [['3/12', 1.15], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
   viaStr.forEach(([p, w]) => {
     const g = EB.prepGeometry({ rawSqft: 1000, pitch: p });
-    ok('waste via pitch "' + p + '" → ' + w + (p === '4/12' ? ' (4/12 = 0.333… is just PAST the 0.33 breakpoint)' : ''), g.waste === w, g.waste);
+    ok('waste via pitch "' + p + '" → ' + w + (p === '3/12' || p === '4/12' ? ' (the 15% floor)' : ''), g.waste === w, g.waste);
   });
   const cut = EB.prepGeometry({ rawSqft: 1000, pitch: '6/12', cutUpRoof: true });
   ok('cut-up adds +0.03 waste: 6/12 1.15 → 1.18 (sq 11.8 on 1000 sf)', Math.abs(cut.waste - 1.18) < 1e-12 && Math.abs(cut.sq - 11.8) < 1e-9, j([cut.waste, cut.sq]));
@@ -464,10 +464,10 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
     ['missing', undefined, 0.667], ['""', '', 0.667], ['"abc"', 'abc', 0.667], ['NaN', NaN, 0.667],
   ];
   PP.forEach(([lbl, v, want]) => ok('#8: parsePitch(' + lbl + ') → ' + (+want.toFixed(4)), Math.abs(EB.parsePitch(v) - want) < 1e-12, EB.parsePitch(v)));
-  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → lowest band 1.12.
+  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → the 1.15 floor.
   const wv = (p) => EB.prepGeometry({ rawSqft: 1000, pitch: p }).waste;
-  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.12',
-    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.12 && wv('0') === 1.12,
+  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.15 (floor)',
+    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.15 && wv('0') === 1.15,
     j([wv('4'), wv('4/12'), wv('12'), wv('12/12'), wv('0.333'), wv(0), wv('0')]));
   // The builder UI sends "<rise>/12" — unchanged.
   ok('control: the UI\'s "<rise>/12" shape is unchanged — "8/12" = 0.667, "16/12" = 1.333', Math.abs(EB.parsePitch('8/12') - 8 / 12) < 1e-12 && Math.abs(EB.parsePitch('16/12') - 16 / 12) < 1e-12);

@@ -52,6 +52,8 @@ const HUBS = {
   'wood-siding-repair': 'Wood Siding Repair',
 };
 const REGION = /Greater Cincinnati & Northern (Kentucky|KY)/;
+// Lincoln J-049 (2026-12-21): the roof-inspection town page title leads with "Roof Check"; its H1 is unchanged.
+const TOWN_TITLE = { "roof-inspection": "Roof Check" };
 
 console.log('1. hubs target the region, town pages target Cincinnati, OH');
 for (const [slug, svc] of Object.entries(HUBS)) {
@@ -62,7 +64,7 @@ for (const [slug, svc] of Object.entries(HUBS)) {
   ok(slug + ' hub: no "Cincinnati OH"/"Cincinnati, OH" in title, og, twitter, meta', !/Cincinnati,? OH\b/.test([hub.title, hub.og, hub.tw, hub.desc, hub.ogd].join(' | ')));
   ok(slug + ' hub: descriptions name Northern Kentucky', /Northern Kentucky/.test(hub.desc) && /Northern Kentucky/.test(hub.ogd), hub.desc);
   ok(slug + ' hub: og:description is about this service (not a copied roof-replacement line)', !/roof replacement/i.test(hub.ogd) || slug === 'roof-replacement', hub.ogd);
-  ok(slug + '-cincinnati-oh: title and H1 = "' + svc + ' in Cincinnati, OH"', town.title.startsWith(svc + ' in Cincinnati, OH') && town.h1.startsWith(svc + ' in Cincinnati, OH'), town.title + ' / ' + town.h1);
+  ok(slug + '-cincinnati-oh: title and H1 = "' + svc + ' in Cincinnati, OH"', town.title.startsWith((TOWN_TITLE[slug] || svc) + ' in Cincinnati, OH') && town.h1.startsWith(svc + ' in Cincinnati, OH'), town.title + ' / ' + town.h1);
   ok(slug + ': hub and town titles differ', hub.title !== town.title);
 }
 

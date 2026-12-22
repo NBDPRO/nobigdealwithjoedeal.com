@@ -104,7 +104,20 @@
   };
 
   var TIERS = ['good', 'better', 'best'];
-  var TIER_LABELS = { good: 'Good', better: 'Better', best: 'Best' };
+  var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
+  // The tiers the picker offers: Good/Better/Best; with a roof package
+  // template selected, Economy first (Joe, 2026-12-21, J-052) and the
+  // template's own tier when it sits outside them (HailGuard is Beyond).
+  function tierChoices() {
+    var out = TIERS.slice();
+    state.selected.forEach(function (id) {
+      var t = getTpl(id);
+      if (!t || t.pricing !== 'tierRates') return;
+      if (out.indexOf('economy') === -1) out.unshift('economy');
+      if (TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
+    });
+    return out;
+  }
 
   // Default measurements used to seed the editable panel when every selected
   // template is measurement-driven (measurements: null in the schema).
@@ -423,8 +436,19 @@
 
   function toggleSelect(id, on) {
     var idx = state.selected.indexOf(id);
-    if (on && idx === -1) state.selected.push(id);
-    if (!on && idx !== -1) state.selected.splice(idx, 1);
+    if (on && idx === -1) {
+      // The first roof package template sets the tier to its own (Good, Best,
+      // HailGuard's Beyond): the picker's 'better' default priced them all at Better.
+      var t = getTpl(id);
+      var pkgAlready = state.selected.some(function (o) { var ot = getTpl(o); return ot && ot.pricing === 'tierRates'; });
+      if (t && t.pricing === 'tierRates' && !pkgAlready) state.tier = t.defaultTier || 'better';
+      state.selected.push(id);
+    }
+    if (!on && idx !== -1) {
+      state.selected.splice(idx, 1);
+      // Removing HailGuard must not leave the rest priced at Beyond.
+      if (tierChoices().indexOf(state.tier) === -1) state.tier = 'better';
+    }
   }
 
   function seedChoices(tid) {
@@ -707,6 +731,13 @@
     var q = num(line && (line.quantity != null ? line.quantity : line.qty));
     if (r != null && q) return r / q;
     return null;
+  }
+  // A scope line the per-square roof package price covers (job-templates.js tags it).
+  function inRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('in-roof-package') !== -1 && !((num(line.retailTotal) || 0) > 0));
+  }
+  function isRoofPackage(line) {
+    return !!(line && Array.isArray(line.tags) && line.tags.indexOf('roof-package') !== -1);
   }
   function lineQty(line) {
     var q = num(line && (line.quantity != null ? line.quantity : line.qty));
@@ -1481,7 +1512,7 @@
     // printed "Preferred" on the paperwork (2026-09-25).
     var tierSeg = tiersApplyNow()
       ? '<div><span class="jt-ctl-lbl">Tier</span><div class="jt-seg">' +
-        TIERS.map(function (t) {
+        tierChoices().map(function (t) {
           return '<button type="button" class="' + (state.tier === t ? 'on' : '') + '" data-jt-action="set-tier" data-id="' + t + '">' + TIER_LABELS[t] + '</button>';
         }).join('') + '</div></div>'
       : '';
@@ -2484,6 +2515,9 @@
         total: rt,
         unset: unset,
         category: l.category,
+        // The roof package tags (2026-12-19): the paper prints an included
+        // scope line as "Included" and the package price in Total only.
+        tags: Array.isArray(l.tags) ? l.tags : undefined,
         base: !unset && !l.upgrade && !l.memberDiscount && rt != null && rt > 0
       };
     });
@@ -2528,8 +2562,9 @@
     var totals = readTotals(res);
     var lines = readLines(res).filter(function (l) {
       // Customer preview: only lines that actually bill. Hides zero-qty
-      // formula lines (incl. the self-selecting dumpster trio).
-      return lineQty(l) > 0 && (lineRetailTotal(l) || 0) > 0;
+      // formula lines (incl. the self-selecting dumpster trio). A scope line
+      // included in a roof package price (2026-12-19) stays, as "Included".
+      return lineQty(l) > 0 && ((lineRetailTotal(l) || 0) > 0 || inRoofPackage(l));
     });
 
     // Upgrades (stage 2, 2026-09-25): the rows and totals of the payload
@@ -2599,8 +2634,10 @@
           '<td>' + esc(nm) + (unset ? ' <span class="jt-chip jt-chip-warn">Cost not set</span>' : '') + '</td>' +
           '<td class="num">' + esc(q % 1 ? q.toFixed(1) : q) + '</td>' +
           '<td>' + esc(l.unit || '') + '</td>' +
-          '<td class="num">' + (per != null ? esc(signedMoney(per)) : '—') + '</td>' +
-          '<td class="num">' + (rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
+          // The roof package is one job at one price: its Total carries it, so the
+          // Unit Price column stays narrow and the Item words keep their room on a phone.
+          '<td class="num">' + (inRoofPackage(l) || isRoofPackage(l) ? '—' : per != null ? esc(signedMoney(per)) : '—') + '</td>' +
+          '<td class="num">' + (inRoofPackage(l) ? 'Included' : rt != null ? esc(signedMoney(rt)) : '—') + '</td>' +
           '</tr>';
       });
     });
@@ -2629,6 +2666,16 @@
         ' item' + (nUnset === 1 ? '' : 's') + ' ha' + (nUnset === 1 ? 's' : 've') +
         ' no cost set and ' + (nUnset === 1 ? 'is' : 'are') +
         ' excluded from this total — type a $ / unit on each, or fill in your company\'s cost book.</div>';
+    }
+
+    // Internal only (the owner and company admins): this job is under the
+    // company's margin floor against its own crew day rates. Never shown to a
+    // rep, never on customer paper.
+    var MFv = window.NBDMarginFloor, JTv = engine();
+    if (MFv && typeof MFv.canSeeCosts === 'function' && MFv.canSeeCosts() && JTv && typeof JTv.dayRateFloor === 'function') {
+      var fl = null;
+      try { fl = JTv.dayRateFloor(res); } catch (_) { fl = null; }
+      if (fl && fl.on && fl.below) totsHtml += '<div class="jt-unpriced-note" data-jt-crew-floor="1">⚠ Internal: ' + esc(belowFloorFacts(fl)) + '</div>';
     }
 
     var d = new Date();
@@ -2829,7 +2876,7 @@
     var res;
     try {
       res = JT.resolveSelection([{ templateId: id }], {
-        tier: 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
+        tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
       });
     } catch (e) { return null; }
     if (!res || !res.totals) return null;
@@ -3161,6 +3208,39 @@
   }
 
   var _askedForCustomer = false;   // the customer card was answered for this tap of Create
+  var _floorOkOnce = false;        // the owner said yes to this one job under the crew floor
+
+  // The job came in under the company's margin floor against its own crew day
+  // rates (job-templates.js dayRateFloor). Internal wording only: a rep is told
+  // to raise the price; the owner or a company admin may confirm and go on.
+  function belowFloorFacts(f) {
+    var crew = f.crew === 2 ? 'a two-person crew' : 'a one-person crew';
+    var span = f.short ? 'a short day' : (f.days + ' day' + (f.days === 1 ? '' : 's'));
+    var need = Math.ceil(Number(f.neededPreTaxCents || 0) / 100);
+    return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
+      + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
+  }
+  function belowFloorRefused(f) {
+    var MF = window.NBDMarginFloor;
+    var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
+      && MF.canFinalizeUnder(MF.callerRole()));
+    var facts = belowFloorFacts(f);
+    if (!canOverride) {
+      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      toast(state.createErr, 'error');
+      paintModal();
+      return;
+    }
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+      _floorOkOnce = true;
+      paintModal();
+      // The customer card was already answered for this tap; do not ask again.
+      _askedForCustomer = true;
+      try { doCreateEstimate(); } finally { _askedForCustomer = false; }
+    }, function () { paintModal(); });
+  }
   function doCreateEstimate() {
     if (state.creating) return;
     var JT = engine();
@@ -3212,6 +3292,9 @@
 
     var opts = resolveOpts();
     opts.name = name;
+    // The owner's / company admin's yes to going under the crew day-rate floor,
+    // asked in the catch below, holds for this one tap only.
+    if (_floorOkOnce) { opts.allowBelowFloor = true; _floorOkOnce = false; }
     // The customer is the one in the picker (the same id as state.leadId unless
     // that customer could not be found), never one it does not show.
     opts.leadId = leadId;
@@ -3263,6 +3346,7 @@
         state.creating = false;
         var upErr = e && Array.isArray(e.upgradeErrors) && e.upgradeErrors[0];
         var noPrice = e && Array.isArray(e.unpricedLines) && e.unpricedLines.length ? e.unpricedLines : null;
+        if (!upErr && !noPrice && e && e.belowCrewFloor) { belowFloorRefused(e.belowCrewFloor); return; }
         state.createErr = upErr ? 'Not saved — fix the upgrade first: ' + upErr.message
           : noPrice ? unpricedSentence(noPrice)
           : 'Could not create the estimate. Try again.';
@@ -3564,7 +3648,7 @@
           if (id) { state.collapsed[id] = !state.collapsed[id]; paintModal(); }
           break;
         case 'set-tier':
-          if (id && TIERS.indexOf(id) !== -1) { state.tier = id; paintModal(); }
+          if (id && tierChoices().indexOf(id) !== -1) { state.tier = id; paintModal(); }
           break;
         case 'set-warranty-package':
           // Warranty terms only — no price change, so no re-resolve.
