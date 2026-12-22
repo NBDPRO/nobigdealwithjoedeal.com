@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=5';
+const QQ_SRC = '/pro/js/quick-quote.js?v=6';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -689,6 +689,11 @@ async function loadCustomerData(id) {
         });
         await updateDoc(doc(db, 'leads', id), { customerId: newId });
         lead.customerId = newId;
+        // The background revalidate may have swapped in a fresh copy of the
+        // lead meanwhile (read before this write landed): give it the id too,
+        // or Quick Quote and anything else reading window._currentLead says
+        // "Not on the record" beside a badge that shows it (J-006 SWP-019).
+        [window._currentLead, window._leadDoc].forEach((o) => { if (o && o !== lead && o.id === id && !o.customerId) o.customerId = newId; });
         console.log('✓ Assigned customer ID:', newId);
       } catch (cidErr) {
         console.warn('Could not assign customer ID:', cidErr);
@@ -2268,7 +2273,13 @@ async function loadEstimates(leadId) {
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
             <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
-            ${(window.NBDEstimateLog && window.NBDEstimateLog.metaLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.metaLine(est))}</div>` : ''}
+            ${(() => {
+              // The valid-through date prints once (J-006 SWP-018): the record
+              // flags line under the date shows it, with "(expired)" when past,
+              // so the meta line leaves it out.
+              const m = window.NBDEstimateLog ? window.NBDEstimateLog.metaLine(Object.assign({}, est, { validThrough: '' })) : '';
+              return m ? `<div class="est-meta">${esc(m)}</div>` : '';
+            })()}
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
@@ -4705,6 +4716,25 @@ window.filterTimeline = function(filter, pill) {
       el.classList.add('tl-hidden');
     }
   });
+
+  // A filter that matches nothing said nothing (J-006 SWP-015): blank space
+  // under a highlighted pill. Say so, and clear it on the next filter.
+  var list = document.getElementById('timelineList');
+  var empty = document.getElementById('tlFilterEmpty');
+  var anyShown = Array.prototype.some.call(items, function(el) { return !el.classList.contains('tl-hidden'); });
+  if (list && items.length && !anyShown) {
+    if (!empty) {
+      empty = document.createElement('div');
+      empty.id = 'tlFilterEmpty';
+      empty.className = 'empty';
+      list.appendChild(empty);
+    }
+    var label = pill ? String(pill.textContent || '').trim() : '';
+    empty.textContent = label ? 'Nothing under ' + label + ' yet.' : 'Nothing here yet.';
+    empty.hidden = false;
+  } else if (empty) {
+    empty.hidden = true;
+  }
 
   // Re-apply collapse after filtering
   applyTimelineCollapse();

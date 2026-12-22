@@ -62,6 +62,10 @@ business cards that get pocketed still scan.
 
 - **/inspect URLs:** the route is permanent. UTM params live in the
   QR — to change attribution, regenerate the QR with new UTMs.
+  *Update 2026-12-22:* the page moved to `/roof-health-report`. `/inspect`
+  now 301s there and Firebase keeps the query string, so every printed code
+  above still lands on the form with its UTMs. Keep that redirect for as long
+  as any of these pieces are out in the world.
 - **/r destination:** edit the `destination` field in `firebase.json`
   for the `/r` redirect and redeploy. The QRs themselves don't need
   to change. (302 not 301 was chosen here on purpose so old browser

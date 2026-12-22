@@ -92,6 +92,6 @@ If you have covered storm damage, your insurer pays its share under your policy 
 
 # Next step
 
-Start with a free inspection and a written estimate at nobigdealwithjoedeal.com/inspect, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
+Start with a free inspection and a written estimate at nobigdealwithjoedeal.com/roof-health-report, or get a ballpark first with the instant estimate at nobigdealwithjoedeal.com/estimate. When you're ready to see financing offers, the pre-qualification link is on our financing page at nobigdealwithjoedeal.com/services/financing. Questions? Call or text me at (859) 420-7382.
 
 Joe Deal, No Big Deal Home Solutions

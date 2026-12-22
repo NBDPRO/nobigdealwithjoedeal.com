@@ -11,7 +11,7 @@
             "/dev", "/dev/*",
             "/sites", "/sites/*",
             "/deal/*", "/share/*", "/report/*", "/api/*", "/cspReport",
-            "/inspect", "/inspect.html",
+            "/roof-health-report", "/roof-health-report.html", "/inspect", "/inspect.html",
             "/book", "/book/*",
             "/r", "/yardsign",
             "/*.pdf"

@@ -25,7 +25,7 @@ function ok(name, cond, detail) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const raw = fs.readFileSync(path.join(ROOT, 'docs', 'inspect.html'), 'utf8').replace(/\r\n/g, '\n');
+const raw = fs.readFileSync(path.join(ROOT, 'docs', 'roof-health-report.html'), 'utf8').replace(/\r\n/g, '\n');
 // Comments stripped so a commented-out line can't satisfy (or trip) a check.
 const html = raw.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
 // Visible text only: the JSON-LD schema-entity partial is owned elsewhere (#2203).

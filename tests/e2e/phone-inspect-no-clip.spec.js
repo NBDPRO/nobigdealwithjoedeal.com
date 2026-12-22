@@ -8,7 +8,7 @@
  * photo <input type=file> that js/intake-extras.js injects into the form.
  * body has overflow-x:clip, so nothing scrolled — the right 15-55px of the
  * hero copy, the inputs and the "Request Free Inspection" button were just cut
- * off. The fix is `minmax(0,1fr)` in the ≤880px block of docs/inspect.html.
+ * off. The fix is `minmax(0,1fr)` in the ≤880px block of docs/roof-health-report.html.
  *
  * Asserts on the real rendered page, after the intake block has mounted:
  * the hero grid is no wider than the viewport, and the form panel, the photo
@@ -36,7 +36,7 @@ for (const [width, height] of [[375, 812], [390, 844]]) {
         return route.continue();
       });
 
-      await page.goto('/inspect');
+      await page.goto('/roof-health-report');
       // The overflow came from the injected intake block — wait for it. Since
       // the short form (2026-10-06) /inspect mounts only the scheduling choice
       // (data-extras=false); the photo input moved to the thank-you screen.

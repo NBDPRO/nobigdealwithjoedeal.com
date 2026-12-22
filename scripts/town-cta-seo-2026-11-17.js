@@ -7,12 +7,12 @@
  *
  *   1. CTA: every cal.com button, the "/#contact" estimate buttons and the
  *      "Request Estimate" / "Email Joe" links in a final CTA become one button,
- *      "Book a free inspection" -> /inspect. Phone and sms: links stay.
+ *      "Book a free inspection" -> /roof-health-report. Phone and sms: links stay.
  *   2. Announcement bar: drop the "One free roof a year" /free-roof slide
  *      (there is no partial for the bar; each page carries its own copy).
  *      docs/index.html and docs/blog/ belong to other lanes and are skipped.
  *   3. Hero proof list (.svc-proof): "Fully insured" plus the live Google
- *      rating hook (same data-nbd-gr-rating hooks /inspect uses), with
+ *      rating hook (same data-nbd-gr-rating hooks /roof-health-report uses), with
  *      "Real Google reviews" kept as the no-JS / failed-fetch fallback.
  *   4. /areas/<town>: one title pattern, a per-town description built from
  *      site-src/data/towns.json (median build year, county), & escaped, og and
@@ -42,7 +42,7 @@ function walk(dir, out) {
 }
 const rel = (p) => path.relative(DOCS, p).split(path.sep).join('/');
 
-// Central KY pages book on the Lexington cal.com event: /inspect's "Pick My Time"
+// Central KY pages book on the Lexington cal.com event: /roof-health-report's "Pick My Time"
 // is hardcoded to the Cincinnati event and cannot route Lexington leads (Jo, 2026-11-17).
 const LEX_CAL = 'https://cal.com/nobigdeal/roof-inspection-lexington';
 const LEX_PAGES = new Set(['areas/lexington-ky.html', 'areas/georgetown-ky.html', 'areas/richmond-ky.html', 'areas/winchester-ky.html',
@@ -51,23 +51,23 @@ const LEX_PAGES = new Set(['areas/lexington-ky.html', 'areas/georgetown-ky.html'
 
 // ── 1. CTA ────────────────────────────────────────────────────────────
 function ctaButtons(h, lex) {
-  // cal.com buttons -> /inspect. Keep the calendar icon and the arrow if there was one.
+  // cal.com buttons -> /roof-health-report. Keep the calendar icon and the arrow if there was one.
   h = h.replace(/<a href="https:\/\/cal\.com\/[^"]*"[^>]*?class="(btn-cal|btn-white)"[^>]*>([\s\S]*?)<\/a>/g, (m, cls, inner) => {
     const svg = (inner.match(/<svg[\s\S]*?<\/svg>/) || [''])[0];
     const arrow = /→|&rarr;/.test(inner) ? ' →' : '';
-    const open = lex ? '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="' + cls + '">' : '<a href="/inspect" class="' + cls + '">';
+    const open = lex ? '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="' + cls + '">' : '<a href="/roof-health-report" class="' + cls + '">';
     return open + (svg ? svg + ' ' : '') + 'Book a free inspection' + arrow + '</a>';
   });
-  if (lex) h = h.replace(/<a href="\/inspect" class="(btn-cal|btn-white)">/g, '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="$1">');
+  if (lex) h = h.replace(/<a href="\/roof-health-report" class="(btn-cal|btn-white)">/g, '<a href="' + LEX_CAL + '" target="_blank" rel="noopener noreferrer" class="$1">');
   // "Email Joe" mailto and "Request Estimate" -> gone (own line, with its indent)
   h = h.replace(/\n[ \t]*<a href="mailto:[^"]*"[^>]*>[^<]*Email Joe<\/a>/g, '');
   h = h.replace(/\n[ \t]*<a href="\/#contact"[^>]*>Request Estimate<\/a>/g, '');
   // /#contact estimate buttons (not the <li> footer-column link, which is a partial)
-  h = h.replace(/<a href="\/#contact" class="(btn-[a-z]+)"((?: style="[^"]*")?)>Get My Free Estimate →<\/a>/g, '<a href="/inspect" class="$1"$2>Book a free inspection →</a>');
-  // one /inspect button per button row: drop a second one in the same .hero-btns
+  h = h.replace(/<a href="\/#contact" class="(btn-[a-z]+)"((?: style="[^"]*")?)>Get My Free Estimate →<\/a>/g, '<a href="/roof-health-report" class="$1"$2>Book a free inspection →</a>');
+  // one /roof-health-report button per button row: drop a second one in the same .hero-btns
   h = h.replace(/(<div class="hero-btns[^"]*"[^>]*>)([\s\S]*?)(<\/div>)/g, (m, open, body, close) => {
     let seen = 0;
-    body = body.replace(/\n?[ \t]*<a href="\/inspect"[^>]*>[\s\S]*?<\/a>/g, (a) => (++seen > 1 ? '' : a));
+    body = body.replace(/\n?[ \t]*<a href="\/roof-health-report"[^>]*>[\s\S]*?<\/a>/g, (a) => (++seen > 1 ? '' : a));
     return open + body + close;
   });
   return h;
@@ -154,8 +154,8 @@ function followUps(r, h) {
   // serviceType is already "Hail Damage Roof Inspection"; what still said "Repair" is the
   // breadcrumb (visible crumb + BreadcrumbList name) on the hail-damage town pages.
   if (/^services\/hail-damage-[a-z-]+-(oh|ky)\.html$/.test(r) && r !== 'services/hail-damage-insurance-claim.html') h = h.split('Hail Damage Repair').join('Hail Damage Inspection');
-  if (r === 'services/hail-damage-insurance-claim.html') h = h.replace('Or book online: <a href="/book">see all appointment types →</a>', 'Or book online: <a href="/inspect">Book a free inspection →</a>');
-  if (r === 'services/roof-care-plan.html') h = h.replace(/<a href="\/services\/roof-inspection"([^>]*)>Start with a free inspection<\/a>/g, '<a href="/inspect"$1>Book a free inspection</a>');
+  if (r === 'services/hail-damage-insurance-claim.html') h = h.replace('Or book online: <a href="/book">see all appointment types →</a>', 'Or book online: <a href="/roof-health-report">Book a free inspection →</a>');
+  if (r === 'services/roof-care-plan.html') h = h.replace(/<a href="\/services\/roof-inspection"([^>]*)>Start with a free inspection<\/a>/g, '<a href="/roof-health-report"$1>Book a free inspection</a>');
   return h;
 }
 

@@ -184,6 +184,6 @@ I check the whole roof, the flashing, the vents and pipe boots, the gutters and 
 
 # Next step
 
-If you've had hail or high wind, book a free inspection at nobigdealwithjoedeal.com/inspect, or call or text me at (859) 420-7382. I'll tell you straight whether it's storm damage. I document it with photos so you can decide whether to file a claim.
+If you've had hail or high wind, book a free inspection at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll tell you straight whether it's storm damage. I document it with photos so you can decide whether to file a claim.
 
 Joe Deal, No Big Deal Home Solutions
