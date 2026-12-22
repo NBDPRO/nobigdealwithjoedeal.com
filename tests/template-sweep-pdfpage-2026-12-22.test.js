@@ -365,6 +365,26 @@ async function openPlacement(W, o) {
     ok('…and the box on its own page', at === 4, 'page ' + (at + 1));
   }
 
+  T.section('PLACING BOXES: THE EDGE OF THE PAGE');
+  {
+    const W = await withTemplate([], Array(6).fill([612, 792]), { fields: [box('s', 'signature', { page: 4, h: 40 })] });
+    const P = await openPlacement(W);
+    const pw = 336, ph = 792 * 336 / 612;                        // the page on this screen, in px
+    const node = () => P.pages()[4].querySelector('.su-field');
+    await P.drag(node(), [100, 100], [-900, -900]);
+    let f = P.window.__peekFields()[0];
+    ok('a box dragged past the edge stops at the edge of the page', f.x >= -0.01 && f.y + f.h <= 792.01, JSON.stringify(f));
+    await P.drag(node(), [100, 100], [2000, 3000]);
+    f = P.window.__peekFields()[0];
+    ok('…on every side', f.x + f.w <= 612.01 && f.y >= -0.01 && f.w === 220 && f.h === 40, JSON.stringify(f));
+    await P.drag(node().querySelector('.su-grip'), [100, 100], [3000, 3000]);
+    f = P.window.__peekFields()[0];
+    ok('a box cannot be stretched off the page', f.x + f.w <= 612.01 && f.y >= -0.01, JSON.stringify(f));
+    await P.drag(P.pages()[1].querySelector('.su-page-hit'), [pw - 4, ph - 4], [pw - 4, ph - 4]);
+    f = P.window.__peekFields()[1];
+    ok('a tap in the corner puts the whole box on the page', f && f.page === 1 && f.x + f.w <= 612.01 && f.y >= -0.01, JSON.stringify(f));
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

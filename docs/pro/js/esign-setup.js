@@ -194,6 +194,9 @@ function toPdfBox(viewport, left, top, width, height) {
   };
 }
 
+/* Keep a dragged edge or corner on the page: a box off it prints nothing. */
+const within = (v, max) => Math.max(0, Math.min(v, Math.max(0, max)));
+
 const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text: 'Text', checkbox: 'Check' };
 // Text boxes the server fills when a copy is made (pdf-template-logic.js FILLS).
 const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line', cosigner_name: 'Co-owner name' };
@@ -292,7 +295,7 @@ function wireDraw(pv) {
   const finish = (e) => {
     if (!start) return;
     const r = pv.layer.getBoundingClientRect();
-    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    const cx = within(e.clientX - r.left, pv.viewport.width), cy = within(e.clientY - r.top, pv.viewport.height);
     let left = Math.min(start.x, cx), top = Math.min(start.y, cy);
     let w = Math.abs(cx - start.x), h = Math.abs(cy - start.y);
     if (ghost) { ghost.remove(); ghost = null; }
@@ -307,8 +310,8 @@ function wireDraw(pv) {
       const d = defaultSize(tool);
       w = d.w * scale;
       h = d.h * scale;
-      left = Math.max(0, left - w / 2);
-      top = Math.max(0, top - h / 2);
+      left = within(left - w / 2, pv.viewport.width - w);
+      top = within(top - h / 2, pv.viewport.height - h);
     }
     const box = toPdfBox(pv.viewport, left, top, w, h);
     // Finite-check, not just a size floor: `NaN < 4` is false, so a NaN box
@@ -362,8 +365,8 @@ function wireMove(node, grip, f, pv) {
     const dx = (e.clientX - r.left) - origin.x;
     const dy = (e.clientY - r.top) - origin.y;
     let left = box0.left, top = box0.top, w = box0.width, h = box0.height;
-    if (mode === 'move') { left += dx; top += dy; }
-    else { w = Math.max(MIN, w + dx); h = Math.max(MIN, h + dy); }
+    if (mode === 'move') { left = within(left + dx, pv.viewport.width - w); top = within(top + dy, pv.viewport.height - h); }
+    else { w = Math.max(MIN, within(w + dx, pv.viewport.width - left)); h = Math.max(MIN, within(h + dy, pv.viewport.height - top)); }
     node.style.left = `${left}px`;
     node.style.top = `${top}px`;
     node.style.width = `${w}px`;
