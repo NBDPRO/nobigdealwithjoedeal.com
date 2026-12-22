@@ -293,13 +293,13 @@ function bootCadence(opts) {
     dfWin.window = dfWin;
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/dark-features.js'), 'utf8'), { window: dfWin }, { filename: 'dark-features.js' });
     const fub = dfWin.ScriptLoader.bundles.followupboard || [];
-    ok('the followupboard bundle ends with the cadence logic then its section (v=1), after the board screen (v=3)',
-      fub.slice(-2).join() === 'js/lead-cadence-logic.js?v=1,js/lead-cadence.js?v=1' && fub.indexOf('js/follow-up-board.js?v=4') >= 0 && fub.indexOf('js/follow-up-board.js?v=4') < fub.length - 2, fub);
+    ok('the followupboard bundle ends with the cadence logic then its section (v=1), after the board screen (v=5 since the 2026-12-21 proposal touches)',
+      fub.slice(-2).join() === 'js/lead-cadence-logic.js?v=1,js/lead-cadence.js?v=1' && fub.indexOf('js/follow-up-board.js?v=6') >= 0 && fub.indexOf('js/follow-up-board.js?v=6') < fub.length - 2, fub);
     ok('no bundle or flag mapping of its own (it rides the board\'s bundle and checks its own flag)', !('leadCadence' in dfWin.NBDDarkFeatures.flags)
       && Object.keys(dfWin.NBDDarkFeatures.bundles).every((k) => k === 'followupboard' || !dfWin.NBDDarkFeatures.bundles[k].some((x) => /lead-cadence/.test(x))));
     const { parseTags } = require('./lib/src-kit');
     const srcs = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8')).$$('script').map((t) => t.attr('src') || '');
-    ok('dashboard.html loads dark-features.js?v=25 (deferred) and has no eager lead-cadence tag', srcs.indexOf('js/dark-features.js?v=25') >= 0 && !srcs.some((x) => /lead-cadence/.test(x)), srcs.filter((x) => /dark-features|lead-cadence/.test(x)));
+    ok('dashboard.html loads dark-features.js?v=27 (deferred) and has no eager lead-cadence tag', srcs.indexOf('js/dark-features.js?v=27') >= 0 && !srcs.some((x) => /lead-cadence/.test(x)), srcs.filter((x) => /dark-features|lead-cadence/.test(x)));
     ok('functions/flags-registry.js does not know the flag (client flag only)', !/leadCadence/.test(read('functions/flags-registry.js')));
     const envs = fs.readdirSync(path.join(ROOT, 'functions')).filter((f) => /^\.env/.test(f));
     ok('no functions/.env file mentions the flag', envs.every((f) => !/leadCadence/.test(read('functions/' + f))));

@@ -258,7 +258,9 @@ console.log('\n8. Promises');
   const r = raw();
   r.promises[0].kind = 'send_photos';
   ok('a kind off promise-logic KINDS falls back to callback', B.sanitizeBrief(r, ctx()).promises[0].kind === 'callback');
-  ok('KINDS are promise-logic.js KINDS', JSON.stringify(B.PROMISE_KINDS) === JSON.stringify(Object.keys(require(path.join(ROOT, 'functions', 'promise-logic.js')).KINDS)));
+  // J-043: the sheet gained chips; the brief keeps the six it was evaluated with, each still a promise-logic.js kind.
+  ok('KINDS are promise-logic.js kinds (the six the brief was built with)', JSON.stringify(B.PROMISE_KINDS) === JSON.stringify(['callback', 'estimate', 'text', 'order', 'permit', 'waiting'])
+    && B.PROMISE_KINDS.every((k) => Object.prototype.hasOwnProperty.call(require(path.join(ROOT, 'functions', 'promise-logic.js')).KINDS, k)));
   const r2 = raw();
   r2.promises[0].quote = 'I promise to waive your deductible';
   ok('an ungrounded promise is dropped', B.sanitizeBrief(r2, ctx()).promises.length === 1);

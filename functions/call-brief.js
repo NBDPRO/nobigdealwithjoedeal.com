@@ -386,7 +386,11 @@ async function decideCallable({ db, auth, data, nowMs, log = logger }) {
       const s = await tx.get(leadRef);
       // Filled under any name the CRM reads it by (insuranceCarrier, carrier, …) counts as filled.
       if (s.exists && !isBlank(L.leadFieldValue(s.data(), fieldKey))) return false;
-      tx.set(leadRef, { [leadField]: finalValue, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      // J-041: a job type heard on a call also fills Funding when it is blank
+      // (insurance → Insurance Claim, cash → Retail).
+      const funding = fieldKey === 'jobType' && !(s.exists && !isBlank((s.data() || {}).fundingType))
+        ? { fundingType: finalValue === 'insurance' ? 'insurance_claim' : 'retail' } : {};
+      tx.set(leadRef, { [leadField]: finalValue, ...funding, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       return true;
     });
     if (!written) throw new HttpsError('failed-precondition', 'That field is already filled in on the customer. Change it on the customer card if it is wrong.');

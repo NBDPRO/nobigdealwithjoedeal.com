@@ -328,6 +328,19 @@
     color: var(--nbd-ink-subtle);
     text-align: center;
   }
+  /* Loading placeholder (Grok QA 2026-12-20, 4D): grey bars in the estimate's
+     shape while it loads, instead of one line of text. */
+  .ev-loading { text-align: left; padding: 24px 0; }
+  .ev-skel { background: var(--nbd-line); border-radius: 6px; margin: 0 0 14px; height: 14px; animation: ev-pulse 1.4s ease-in-out infinite; }
+  .ev-skel-title { height: 28px; width: 45%; }
+  .ev-skel-meta { width: 30%; margin-bottom: 28px; }
+  .ev-skel-line { width: 100%; }
+  .ev-skel-total { height: 32px; width: 55%; margin: 28px 0 0 auto; }
+  @keyframes ev-pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .ev-skel { animation: none; } }
+  .ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ev-foot-contact { display: block; margin-top: 6px; }
+  .ev-foot-contact a { color: inherit; }
   @media print { body { background: #fff; } .ev-cta-row { display: none; } }
 </style>
 </head>
@@ -335,6 +348,6 @@
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
-<script src="js/estimate-view.js?v=8" defer></script>
+<script src="js/estimate-view.js?v=12" defer></script>
 </body>
 </html>
