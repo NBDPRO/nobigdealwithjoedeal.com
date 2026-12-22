@@ -22,7 +22,13 @@
   if (!box || !form) return;
   const slug = box.getAttribute('data-guide-copy') || '';
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return;
-  box.hidden = false;
+  // Show the box only when the guide's PDF is published (same rule as guide-pdf-slot.js):
+  // a PDF taken down for a rebuild means there is nothing to email yet.
+  if (typeof fetch !== 'function') return;
+  fetch('/guides/pdf/' + slug + '.pdf', { method: 'HEAD', credentials: 'omit', cache: 'no-cache' }).then(function (res) {
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && type.indexOf('application/pdf') !== -1) box.hidden = false;
+  }).catch(function () { /* offline: keep the box hidden */ });
 
   const msg = document.getElementById('guideCopyMsg');
   const btn = form.querySelector('button[type="submit"]');
