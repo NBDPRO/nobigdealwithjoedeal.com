@@ -14,6 +14,7 @@
  *
  * RUN (application-default credentials with Firestore + Storage read)
  *   node scripts/audit-customer-page-bugs-2026-12-22.js --company=<id> [--names]
+ * In Cloud Shell, with no packages: scripts/_admin-rest-readonly.js saved as _admin.js.
  */
 'use strict';
 
