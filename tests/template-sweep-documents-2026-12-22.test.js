@@ -315,6 +315,25 @@ section('12. The Internal View never downloads as a customer proposal');
   ok('the customer copy still gets its server PDF', !!(await clickCopy(app, 'retail-quote')).payload);
 }
 
+section('7. Supplement letter: priced like the estimate, and it adds up');
+{
+  const app = await bootBuilder();
+  const S = app.W.EstimateSupplement;
+  const parent = { id: 'E1', grandTotal: 14000, materialMarkupPct: 0.25, overheadPct: 0.1, profitPct: 0.1, rows: [{ code: 'IWS', desc: 'Ice and water shield', quantity: 6, materialCostPerUnit: 40, laborCostPerUnit: 20 }] };
+  const s = S.createSupplement(parent, { reason: 'Rotted decking under the first layer' });
+  S.addItem(s, { code: 'DECK', name: 'Decking, 4x8 sheet', unit: 'EA', quantity: 3, materialCost: 100, laborCost: 33.33 });
+  S.modifyItemQuantity(s, 'IWS', 9.5, 'The eave is longer than measured');
+  const letter = S.formatSupplementLetter(s, { customer: { name: 'Margaret Testworth', address: CUSTOMER_ADDR }, claim: { carrier: 'Test Mutual', number: 'CLM-1', dateOfLoss: '2026-05-01' } });
+  const t = text(letter.html);
+  ok('material prints at the price ($125.00), never our cost ($100.00)', /\$125\.00 \$33\.33 \$474\.99/.test(t) && !/\$100\.00/.test(t), t.slice(t.indexOf('Decking'), t.indexOf('Decking') + 200));
+  ok('the quantity change prints at the price: 3.5 more at $50 + $20 = $245.00', /\$245\.00/.test(t));
+  const row = (label) => { const m = new RegExp(label + ' (−?\\$[\\d,]+(?:\\.\\d\\d)?)').exec(t); return m ? cents(m[1].replace('−', '-').replace(/[$,]/g, '')) : null; };
+  const parts = ['Supplement — Material', 'Supplement — Labor', 'Supplement — Overhead', 'Supplement — Profit', 'Rounding'].map(row);
+  ok('the lines add up to Material + Labor', parts[0] + parts[1] === 47499 + 24500, parts);
+  ok('Material + Labor + Overhead + Profit + Rounding = SUPPLEMENT TOTAL', parts.every((c) => c !== null) && parts.reduce((a, b) => a + b, 0) === row('SUPPLEMENT TOTAL') && row('SUPPLEMENT TOTAL') === cents(s.supplementTotal), { parts, total: row('SUPPLEMENT TOTAL') });
+  ok('the total itself is unchanged', s.supplementTotal === 875, s.supplementTotal);
+}
+
 section('20. Dates on the server papers are written out, on the right day');
 {
   const wasTz = process.env.TZ;
