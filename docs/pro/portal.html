@@ -249,7 +249,7 @@
   .doc-info { min-width: 0; }
   .doc-name {
     font-weight: 700; color: var(--nbd-ink); font-size: var(--nbd-text-sm);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    overflow-wrap: anywhere;   /* the whole name, on as many lines as it takes */
   }
   .doc-meta { font-size: var(--nbd-text-xs); color: var(--nbd-ink-subtle); margin-top: 2px; }
   .doc-row .btn { flex-shrink: 0; }
