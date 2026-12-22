@@ -11,6 +11,9 @@
  *     Documents tab. The rep types the homeowner, signer and money for each
  *     copy (the record's name is only offered as a button: a record can be
  *     in a property manager's name),
+ *   - type or tick the template's own named boxes (scope of work, a
+ *     milestone, a price per sheet, "deposit" or "milestones") for that copy,
+ *     and name a co-owner who signs their own boxes after the first signer,
  *   - create a signing link for that copy WITHOUT sending anything: the
  *     link is minted with sendEmail:false and shown for the rep to copy.
  *
@@ -61,13 +64,13 @@ const el = {
   make: $('ptMake'), fillClose: $('ptFillClose'),
   result: $('ptResult'), resultText: $('ptResultText'), openCustomer: $('ptOpenCustomer'),
   makeLink: $('ptMakeLink'), linkBox: $('ptLinkBox'), link: $('ptLink'), copy: $('ptCopy'),
-  entries: $('ptEntries'), useRecordName: $('ptUseRecordName'),
+  entries: $('ptEntries'), useRecordName: $('ptUseRecordName'), custom: $('ptCustom'),
 };
 
 // Typed per copy -> fillPdfTemplate's entries (functions/pdf-template-logic.js ENTRY_FILLS).
 const ENTRY_INPUTS = {
   homeownerName: $('ptHomeowner'), propertyAddress: $('ptAddress'),
-  signerName: $('ptSignerName'), signerRole: $('ptSignerRole'),
+  signerName: $('ptSignerName'), signerRole: $('ptSignerRole'), cosignerName: $('ptCosigner'),
   contractPrice: $('ptPrice'), downPayment: $('ptDown'), balanceDue: $('ptBalance'),
   supplements: $('ptSupplements'),
 };
@@ -77,7 +80,8 @@ let uid = '';
 let templates = [];
 let leads = null;      // loaded on first "Fill for a customer"
 let fillTemplateId = '';
-let made = null;       // { envelopeId, leadId, signerName }
+let made = null;       // { envelopeId, leadId, signerName, secondSignerName }
+let customInputs = []; // [{ id, fill, input }] for the template's named boxes
 
 function setStatus(text, bad) {
   el.status.textContent = text || '';
@@ -219,11 +223,46 @@ function selectedLead() {
 // (the signing link is made out to that person).
 function resetEntries(t) {
   const used = new Set(Array.isArray(t.fills) ? t.fills : []);
+  if (t.secondSigner) used.add('cosigner_name');
   el.entries.querySelectorAll('.pt-entry').forEach((row) => {
     row.hidden = !(row.dataset.always || used.has(row.dataset.fill));
   });
   Object.values(ENTRY_INPUTS).forEach((i) => { i.value = ''; });
   addressFromRecord = '';
+  renderCustom(Array.isArray(t.customs) ? t.customs : []);
+}
+
+// The template's own named boxes, in page order: a line, a paragraph or an
+// amount to type, or a box to tick, for this copy only.
+function renderCustom(customs) {
+  el.custom.textContent = '';
+  customInputs = [];
+  customs.forEach((c, i) => {
+    const id = 'ptCustom_' + i;
+    const row = node('div', 'pt-entry');
+    let input;
+    if (c.fill === 'rep_check') {
+      const lab = node('label', 'pt-check');
+      input = node('input'); input.type = 'checkbox'; input.id = id;
+      lab.appendChild(input);
+      lab.appendChild(node('span', null, c.label));
+      row.appendChild(lab);
+    } else {
+      const lab = node('label', 'pt-label', c.label + (c.required ? ' (required)' : ''));
+      lab.htmlFor = id;
+      if (c.fill === 'custom_paragraph') {
+        input = node('textarea', 'es-input pt-textarea'); input.rows = 4; input.maxLength = 3000;
+      } else {
+        input = node('input', 'es-input'); input.type = 'text'; input.autocomplete = 'off';
+        if (c.fill === 'custom_money') { input.inputMode = 'decimal'; input.placeholder = '$0.00'; }
+        else input.maxLength = 240;
+      }
+      input.id = id;
+      row.appendChild(lab); row.appendChild(input);
+    }
+    el.custom.appendChild(row);
+    customInputs.push({ id: c.id, fill: c.fill, input });
+  });
 }
 
 // A new customer fills the address box from their record, unless the rep
@@ -249,6 +288,12 @@ function readEntryInputs() {
   Object.entries(ENTRY_INPUTS).forEach(([k, i]) => {
     if (!i.closest('.pt-entry').hidden && i.value.trim()) out[k] = i.value;
   });
+  const custom = {};
+  customInputs.forEach((c) => {
+    if (c.fill === 'rep_check') { if (c.input.checked) custom[c.id] = true; }
+    else if (c.input.value.trim()) custom[c.id] = c.input.value;
+  });
+  if (Object.keys(custom).length) out.custom = custom;
   return out;
 }
 
@@ -291,7 +336,9 @@ async function makeCopy() {
   setStatus('Making the filled copy…');
   try {
     made = await call('fillPdfTemplate', { templateId: fillTemplateId, leadId, entries });
-    el.resultText.textContent = `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} to sign. Nothing was sent.`;
+    el.resultText.textContent = made.secondSignerName
+      ? `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} and then ${made.secondSignerName} to sign. Nothing was sent. The link is for whoever signs next: after the first signer signs, create the link again for the co-owner.`
+      : `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} to sign. Nothing was sent.`;
     el.openCustomer.href = '/pro/customer.html?id=' + encodeURIComponent(made.leadId) + '#documentsTab';
     el.result.hidden = false; el.linkBox.hidden = true; el.link.value = '';
     setStatus('');
