@@ -546,6 +546,7 @@
     NBD_OWNER_UID: NBD_OWNER_UID,
     NBD_COMPANY: NBD_COMPANY,
     DEPOSIT_THRESHOLD_CENTS: DEPOSIT_THRESHOLD_CENTS,
+      validThrough: m.validThrough, // the name the estimate link and the proposal read
     CARD_FEE_PCT: CARD_FEE_PCT,
     DEBIT_NOTE: DEBIT_NOTE,
     MAX_PHOTOS: MAX_PHOTOS,

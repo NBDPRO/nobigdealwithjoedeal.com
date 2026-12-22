@@ -162,6 +162,15 @@ section('13. Quick Quote: another company\'s name is on it');
   ok('NBD\'s own header is unchanged', QQ.companyFor(QQ.NBD_OWNER_UID).name === 'No Big Deal Solutions LLC' && QQ.companyFor(QQ.NBD_OWNER_UID).signoff === 'Joe Deal, Owner');
 }
 
+section('23. Quick Quote: the chosen valid-through date reaches the estimate link and the proposal');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const rec = QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'Repair', price: '500' }], quoteDate: '2026-12-22', validThrough: '2027-02-15', lead: { address: CUSTOMER_ADDR } }));
+  ok('saved as validThrough, the name they read', rec.validThrough === '2027-02-15', rec.validThrough);
+  const t = text(makeDoc(nbd, 'proposal', Object.assign({ id: 'E1' }, rec), { projectDescription: 'Repair.' }).html);
+  ok('the proposal made from it says February 15, 2027', /February 15, 2027/.test(t));
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
