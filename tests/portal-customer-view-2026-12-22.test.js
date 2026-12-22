@@ -14,6 +14,7 @@
  *   6. The newest item is never the one dropped
  *   7. A customer in Trash, and an archived estimate
  *   8. The rep the page names
+ *   9. The rep's preview link looks and does not act
  *
  * Harness from tests/portal-after-signing-2026-10-07.test.js.
  * Run: node tests/portal-customer-view-2026-12-22.test.js
@@ -493,6 +494,30 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('nobody to name: the neutral wording, no phone', v.rep.displayName === 'Your Rep' && v.rep.phone === null);
     world({ ['users/' + REP]: {} }, { repName: 'Riley R.' });
     ok('the name saved on the customer still stands in for the same rep', (await view()).rep.displayName === 'Riley R.');
+  }
+
+  console.log('\n9. The rep\'s preview link looks and does not act');
+  {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const paid = { 'invoices/i1': inv({ status: 'paid', amountPaid: 1000, balanceDue: 0, payments: [{ amount: 1000, method: 'check', at: ago(1) }] }) };
+    const acts = {
+      sendPortalMessage: { text: 'Hello' }, requestCallback: { slot: 'today' }, reportWarrantyClaim: { issueDescription: 'A leak' },
+      submitCustomerRating: { stars: 5 }, uploadHomeownerPhoto: { dataUrl: png },
+    };
+    for (const name of Object.keys(acts)) {
+      const go = async (tokOver) => {
+        world(paid, { stage: 'closed' }, tokOver);
+        const before = Object.keys(W.docs).length;
+        const r = await post(name, Object.assign({ token: TOK }, acts[name]));
+        return { r, wrote: Object.keys(W.docs).length - before, lead: W.docs[LEAD] };
+      };
+      const p = await go({ purpose: 'preview' });
+      ok(name + ' from a preview is refused and writes nothing', p.r.statusCode === 403 && p.r.body.code === 'preview_only' && p.wrote === 0 && !p.lead.customerRating, p.r.statusCode + ' ' + JSON.stringify(p.r.body) + ' ' + p.wrote);
+      const c = await go();
+      ok('…the customer\'s own link still works', c.r.statusCode === 200 && c.wrote > 0, c.r.statusCode + ' ' + JSON.stringify(c.r.body));
+    }
+    world({}, {}, { purpose: 'preview' });
+    ok('the preview still opens the page', (await post('getHomeownerPortalView', { token: TOK })).statusCode === 200);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

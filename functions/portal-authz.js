@@ -192,6 +192,19 @@ function portalLinkRefusal(tok, lead, nowMs) {
 }
 
 /**
+ * The rep's own Preview link (portal-token-mint.js purpose 'preview') looks at
+ * the page and does nothing on it: every action endpoint refuses it, so a
+ * message, rating, photo, callback or warranty report on the record is always
+ * the customer's own (2026-12-22).
+ *
+ * @returns {null|{status:number, code:string, error:string}} null = not a preview
+ */
+function previewRefusal(tok) {
+  if (!tok || tok.purpose !== 'preview') return null;
+  return { status: 403, code: 'preview_only', error: 'This is your preview. Only the customer can send this, from their own link.' };
+}
+
+/**
  * Does this getHomeownerPortalView request spend one of the link's uses?
  *
  * The page polls every 30s while the tab is in front, and a poll used to be
@@ -215,5 +228,5 @@ function viewCountsAsOpen(tok, isPoll, nowMs) {
 
 module.exports = {
   canManageLead, staffOfRecord, portalTenant, recordInPortalTenant, tokenMatchesLead,
-  portalTokenRefusal, leadIsGone, portalLinkRefusal, viewCountsAsOpen, POLL_SESSION_MS,
+  portalTokenRefusal, leadIsGone, portalLinkRefusal, previewRefusal, viewCountsAsOpen, POLL_SESSION_MS,
 };

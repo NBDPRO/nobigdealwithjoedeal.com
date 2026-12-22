@@ -85,7 +85,7 @@ const { safeDepositPlan } = require('./deposit-plan-view');
 // unit-tested there, not here.
 const {
   canManageLead, portalTenant, recordInPortalTenant, tokenMatchesLead,
-  portalTokenRefusal, leadIsGone, portalLinkRefusal, viewCountsAsOpen,
+  portalTokenRefusal, leadIsGone, portalLinkRefusal, previewRefusal, viewCountsAsOpen,
 } = require('./portal-authz');
 // The lead's arrival window (2026-09-29) — byte-identical copy of
 // docs/pro/js/schedule-window.js; see scheduleWindowFor() below.
@@ -650,7 +650,7 @@ async function _readPortalLink(db, token) {
 }
 
 // Inside a quota-reservation transaction (upload / callback / message): the
-// same check on transactional reads, thrown as the { _http, _msg } error those
+// same check on transactional reads, plus the preview refusal, thrown as the { _http, _msg } error those
 // handlers already map to a response (plus _code). Returns the token data.
 async function _txReadPortalLink(tx, db, tokRef) {
   const snap = await tx.get(tokRef);
@@ -660,6 +660,7 @@ async function _txReadPortalLink(tx, db, tokRef) {
     const leadSnap = await tx.get(db.doc(`leads/${tok.leadId}`));
     refusal = portalLinkRefusal(tok, leadSnap.exists ? (leadSnap.data() || {}) : null, Date.now());
   }
+  refusal = refusal || previewRefusal(tok);
   if (refusal) {
     const e = new Error(refusal.code);
     e._http = refusal.status; e._msg = refusal.error; e._code = refusal.code;
@@ -2126,6 +2127,8 @@ exports.reportWarrantyClaim = onRequest(
       const link = await _readPortalLink(db, token);
       if (link.refusal) { res.status(link.refusal.status).json({ error: link.refusal.error, code: link.refusal.code }); return; }
       const data = link.tok;
+      const preview = previewRefusal(data);
+      if (preview) { res.status(preview.status).json({ error: preview.error, code: preview.code }); return; }
       tok = { ownerUid: data.ownerUid, leadId: data.leadId };
     } catch (err) {
       logger.error('[reportWarrantyClaim] token lookup failed', { msg: err.message });
@@ -2273,7 +2276,7 @@ exports.submitCustomerRating = onRequest(
     // Token half of the full link check here (review R3 item 3 — was
     // expiry-only); the lead half runs inside the transaction below, on the
     // lead it reads.
-    const tokRefusal = portalTokenRefusal(tok, Date.now());
+    const tokRefusal = portalTokenRefusal(tok, Date.now()) || previewRefusal(tok);
     if (tokRefusal) { res.status(tokRefusal.status).json({ error: tokRefusal.error, code: tokRefusal.code }); return; }
 
     const leadRef = db.doc(`leads/${tok.leadId}`);
