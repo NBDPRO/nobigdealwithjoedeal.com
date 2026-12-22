@@ -104,7 +104,7 @@
       const stored = ls.getItem(STORAGE_KEY);
       if (!stored) return [];
       const parsed = JSON.parse(stored);
-      return Array.isArray(parsed.items) ? parsed.items : [];
+      return Array.isArray(parsed.items) ? parsed.items.filter(t => !isGone(t)) : [];
     } catch (e) {
       console.error('[JobTemplates] load error:', e);
       return [];
@@ -495,9 +495,10 @@
   }
 
   // Removes a CUSTOM entry only. Removing a shadow restores the default.
-  // Best-effort cloud cleanup: the one-way mirror (persistCustoms) never
-  // deletes, so without this the removed doc lives in Firestore forever and
-  // any future sync/read path resurrects it. Guarded + never throws.
+  // The cloud doc is replaced by { id, deletedAt }, not deleted (2026-12-22):
+  // a doc that is simply missing looks, to another device that still holds the
+  // template, like one never uploaded, so that device put it back everywhere.
+  // Guarded + never throws.
   function remove(id) {
     const customs = loadCustoms();
     const idx = customs.findIndex(t => t && t.id === id);
@@ -515,8 +516,9 @@
     } catch (e) { /* usage cleanup is best-effort */ }
     try {
       if (window._db && window._user && window._user.uid
-          && typeof window.deleteDoc === 'function' && typeof window.doc === 'function') {
-        const p = window.deleteDoc(window.doc(window._db, 'users', window._user.uid, 'jobTemplates', id));
+          && typeof window.setDoc === 'function' && typeof window.doc === 'function') {
+        const p = window.setDoc(window.doc(window._db, 'users', window._user.uid, 'jobTemplates', id),
+          { id: id, deletedAt: new Date().toISOString() });
         if (p && typeof p.catch === 'function') {
           p.catch(e => console.error('[JobTemplates] Firestore delete failed:', e));
         }
@@ -801,6 +803,13 @@
     return isFinite(ms) ? ms : 0;
   }
 
+  // Deleted, and not saved again since. A later save merges over the marker
+  // with a newer updatedAt, which brings the template back on purpose.
+  function isGone(t) {
+    const d = t && t.deletedAt ? Date.parse(t.deletedAt) : NaN;
+    return isFinite(d) && !(tplTime(t) > d);
+  }
+
   /**
    * hydrateFromCloud() — pull users/{uid}/jobTemplates ONCE at init (no
    * listeners) and merge into local storage:
@@ -808,7 +817,8 @@
    *     STRICTLY newer to replace local; ties keep local (they're the same
    *     write echoed back). Cloud-only docs land locally (new device);
    *     local-side winners (offline edits / never-mirrored customs) are
-   *     mirrored back up. Write-through stays on saveCustom/remove.
+   *     mirrored back up. A { deletedAt } doc (remove()) drops the local copy
+   *     unless that was saved later. Write-through stays on saveCustom/remove.
    *   - the _usage doc id is NEVER a template: it routes into the usage
    *     map with per-entry LWW by .last, and mirrors back up only when the
    *     local side had newer entries.
@@ -865,12 +875,18 @@
       const cloudTime = {};
       cloudTpls.forEach(t => {
         if (!t || !t.id) return;
-        cloudTime[t.id] = tplTime(t);
         const cur = byId[t.id];
+        if (isGone(t)) {
+          // Deleted on another device: drop this one's copy unless it was saved later.
+          cloudTime[t.id] = Date.parse(t.deletedAt);
+          if (cur && tplTime(cur.tpl) <= cloudTime[t.id]) delete byId[t.id];
+          return;
+        }
+        cloudTime[t.id] = tplTime(t);
         if (!cur) { byId[t.id] = { tpl: t, src: 'cloud' }; order.push(t.id); return; }
         if (tplTime(t) > tplTime(cur.tpl)) byId[t.id] = { tpl: t, src: 'cloud' };
       });
-      const merged = order.map(id => byId[id].tpl);
+      const merged = order.filter(id => byId[id]).map(id => byId[id].tpl);
       // Local winners the cloud is missing (or holds stale) — push back up.
       const toUpload = merged.filter(t => byId[t.id].src === 'local'
         && (cloudTime[t.id] === undefined || tplTime(t) > cloudTime[t.id]));
