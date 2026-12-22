@@ -128,7 +128,7 @@ the E-sign suites job, which keeps the PDFs a week (`estimate-pages-pdf`). First
 
 - **Page one held only the letterhead** on every NBD estimate, pages or no pages. The cover
   (`.cover-v2`, 8.4in) was about 10pt taller than the room under the letterhead, so it moved
-  to page two whole. A cover with a photo missed by more. Now 7.8in, and a photo takes the
+  to page two whole. A cover with a photo missed by more. Now 7.2in, and a photo takes the
   room that is left. All eight server documents share that cover, so the fix is its own
   PR (#3630), with a test that prints all eight.
 - With own pages on, the letterhead printed again on the estimate's first page. Now once.
