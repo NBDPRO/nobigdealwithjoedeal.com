@@ -667,8 +667,22 @@ window.NBDDocGen = {
     let b = null;
     try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    return { isNbd, brand: b };
+    const looksNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    // Lincoln 2026-12-22 (J-053, same root cause as SWP-007): a signed-in company that never set its Legal / Company
+    // Name looks like NBD by brand, so it printed NBD's signer ("Jonathan Deal, Managing Member, No Big Deal Solutions
+    // LLC"). Once the account is known, only the NBD platform account counts as NBD; before sign-in nothing changes.
+    return { isNbd: looksNbd && !this._knownNonNbdAccount(), brand: b };
+  },
+
+  /** A signed-in account (a user or a companyId claim) that is not the NBD platform account. False when unknown. */
+  _knownNonNbdAccount() {
+    try {
+      if (typeof window === 'undefined' || typeof window._isNbdPlatformTenant !== 'function') return false;
+      const claims = window._userClaims || null;
+      const cur = (window.auth && window.auth.currentUser) || window._user || null;
+      const known = !!(cur && cur.uid) || !!(claims && claims.companyId);
+      return known && !window._isNbdPlatformTenant();
+    } catch (_) { return false; }
   },
 
   /**

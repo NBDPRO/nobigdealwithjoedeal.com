@@ -8,6 +8,8 @@
  *   C  company-profile.js: NBD's merged brand reads as its identity, and another company never inherits it.
  *   D  Signed paper (the real generator): a company that sets its signer prints "<signer>, <title>, <entity>"
  *      instead of "Authorized <seal> Representative"; one that has not keeps the old line.
+ *   D2 Lincoln 2026-12-22: a signed-in company with no legal name never prints NBD's signer (change order, scope,
+ *      supplement, completion, work authorization, lien waiver); the NBD account and pre-sign-in are unchanged.
  *   E  The Settings panel's pure half: parse, collect (and its refusals), previews.
  *   F  The lazy panel is loaded.
  *
@@ -123,6 +125,26 @@ section('D. signed paper through the real generator');
   const hOdd = H.render(odd, 'renderChangeOrder', v, {});
   ok('the signer line from Settings is escaped on the paper', hOdd.indexOf('Contractor — Sam, Owner, A&lt;b&gt;&amp;C LLC') !== -1 && hOdd.indexOf('A<b>') === -1);
   ok('the generator answers the same signer line clause-set.js does', set.win.NBDDocGen._companySignerLine() === 'Sam Oak, Owner, Oaks Roofing LLC' && nbd.win.NBDDocGen._companySignerLine() === CS.signerLineFor({}, true));
+}
+
+section('D2. a signed-in company with no legal name never prints NBD\'s signer (Lincoln 2026-12-22)');
+{
+  const v = H.VARIANTS.oh_cash;
+  const signIn = (env, uid) => { env.win._user = { uid }; env.win._userClaims = { companyId: uid, user_id: uid }; return env; };
+  const libEnv = (uid) => { const e = H.docs({}); H.load(e, 'docs/pro/js/document-generator-library.js'); return uid ? signIn(e, uid) : e; };
+  const other = libEnv('otherCompany1');
+  ok('the gate: a signed-in non-NBD account with NBD\'s default brand is not NBD', other.win.NBDDocGen._nbdGate().isNbd === false);
+  ['renderChangeOrder', 'renderScopeOfWork', 'renderSupplementRequest', 'renderCertificateOfCompletion', 'renderWorkAuthorization'].forEach((m) => {
+    const h = H.render(other, m, v, {});
+    ok(m + ': no "Jonathan Deal" and no "No Big Deal Solutions LLC"', !/Jonathan Deal|No Big Deal Solutions LLC/.test(h), (h.match(/.{30}(Jonathan Deal|No Big Deal Solutions LLC).{10}/) || [''])[0]);
+  });
+  const lw = String(other.win.NBDDocGen.getHTML('lien_waiver', { homeownerName: 'Jane Smith', address: H.OH_ADDR, amount: '1000', companyProfile: H.profileFor(other.win, H.BIZ_ADDR) }));
+  ok('lien waiver (library repLine): no "Jonathan Deal" and no "No Big Deal Solutions LLC"', !/Jonathan Deal|No Big Deal Solutions LLC/.test(lw), (lw.match(/.{30}(Jonathan Deal|No Big Deal Solutions LLC).{10}/) || [''])[0]);
+  const owner = libEnv('1phDvAVXHSg82wDLegAbQFq14Ci1');
+  ok('the NBD platform account still signs "Jonathan Deal, Managing Member, No Big Deal Solutions LLC"', owner.win.NBDDocGen._nbdGate().isNbd === true
+    && H.render(owner, 'renderChangeOrder', v, {}).indexOf('Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC') !== -1);
+  const pre = libEnv(null);
+  ok('before sign-in nothing changes (NBD paper)', pre.win.NBDDocGen._nbdGate().isNbd === true);
 }
 
 section('E. the Settings panel (pure half)');
