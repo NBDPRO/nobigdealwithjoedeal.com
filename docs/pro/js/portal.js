@@ -1851,7 +1851,7 @@
         // these himself; a tenant's turnaround is theirs to state, so a
         // tenant portal shows nothing here.
         (isNbdCompany ? '<p class="pm-reply-line" data-pm-reply-line>Joe usually answers the same day.</p>' : '') +
-        '<textarea id="pm-text" rows="2" maxlength="2000" placeholder="Type your message… (Enter to send · Shift+Enter for new line)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:6px;"></textarea>' +
+        '<textarea id="pm-text" rows="2" maxlength="2000" placeholder="Type your message…' + (_enterSends() ? ' (Enter to send · Shift+Enter for new line)' : '') + '" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:6px;"></textarea>' +
         '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px;">' +
           '<div id="pm-counter" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">0 / 2000</div>' +
         '</div>' +
@@ -2437,6 +2437,11 @@
   //     "burst" (>5 min gap from previous message)
   let _pmPollHandle = null;
   let _pmLastFetch = 0;
+  // On a touch screen Return starts a new line, as it does everywhere else on
+  // the phone; only a keyboard and mouse get Enter to send.
+  function _enterSends() {
+    try { return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { return true; }
+  }
   let _pmVisWired = false; // visibilitychange listener registered once, not per re-render
   // Locally-tracked outgoing messages waiting for the server roundtrip
   // to surface them in the next fetched thread. Keyed by client-side
@@ -2648,7 +2653,7 @@
     // the convention every messaging app on the planet uses; the help
     // text is in the textarea placeholder.
     textEl.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && !ev.shiftKey) {
+      if (ev.key === 'Enter' && !ev.shiftKey && _enterSends()) {
         ev.preventDefault();
         if (!sendBtn.disabled) sendBtn.click();
       }
