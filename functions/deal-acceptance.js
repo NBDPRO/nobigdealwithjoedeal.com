@@ -752,15 +752,11 @@ exports.submitDealAcceptance = onRequest(
         // Built fresh on EVERY attempt (review 2, item 10): a contention retry re-runs this callback, and a field
         // set on an earlier attempt (priceChangedFrom) must not survive into the one that commits.
         const evidence = Object.assign({}, baseEvidence);
-        // Read before the expiry, which may pass between the two tries.
-        if (t.status === 'accepted') {
-          if (isRepeat(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence)) return { repeat: true };
-          throw alreadyDone('This deal has already been accepted.');
-        }
+        if (t.status === 'accepted') return repeatOrDone(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence);
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This deal link has expired.'; throw e;
         }
-        if (t.status !== 'pending') throw alreadyDone('This deal has already been accepted.');
+        if (t.status !== 'pending') throw alreadyDone(LINK_USED_MSG);
         // Same resurrection hazard as getDealRoom: a rep can delete the deal
         // room after minting this token (Close Board "Remove" doesn't touch
         // deal_accept_tokens). Reading the doc inside the transaction means
@@ -917,14 +913,19 @@ function alreadyDone(msg) {
   return e;
 }
 
+const LINK_USED_MSG = 'This deal has already been accepted.';
+
 /**
- * The same acceptance sent again (2026-12-22): the page re-sends its request
- * when the first answer was lost. The recorded acceptance with this package
- * and this very signature gets a plain yes, and nothing is recorded twice.
+ * A link that was already accepted on, sent again (2026-12-22): the page
+ * re-sends its request when the first answer was lost. The recorded acceptance
+ * with this package and this very signature gets a plain yes, and nothing is
+ * recorded twice; anything else gets the 409. Asked before the link's expiry,
+ * which may pass between the two tries.
  */
-function isRepeat(roomSnap, tier, evidence) {
+function repeatOrDone(roomSnap, tier, evidence) {
   const room = roomSnap && roomSnap.exists ? (roomSnap.data() || {}) : {};
-  return room.acceptedTier === tier && !!room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256;
+  if (room.acceptedTier === tier && room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256) return { repeat: true };
+  throw alreadyDone(LINK_USED_MSG);
 }
 
 // ═══════════════════════════════════════════════════════════════
