@@ -321,6 +321,10 @@ SHIPPED_CEILING.localBytes += 1 * 1024;
 // +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
 // templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
+// dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
+// banner's grace (about 2.2 KB readable, less shipped). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -538,6 +542,10 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
 // (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +1.75 KB shipped, deliberate (2026-12-21, Joe: "Raise and merge all 3"): #3554, Grok's Dec 20 CRM QA P1 fixes, on the
+// customer page (the company-day dates and the typed-address merge). Measured with the pinned esbuild against main
+// 1,441,470 B: +1,613 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
