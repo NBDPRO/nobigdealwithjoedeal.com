@@ -310,6 +310,7 @@ async function submitDeal() {
     if (!res) {
       unconfirmed = body;
       btn.disabled = false; btn.textContent = 'Check again';
+      if (btn.focus) btn.focus({ preventScroll: true });   // it lost focus while it was off
       say('We could not confirm that your acceptance went through. Check your connection, then tap Check again. It will not be recorded twice.');
       return;
     }
