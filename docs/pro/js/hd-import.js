@@ -51,7 +51,7 @@
       if (q) {
         if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
         else cell += ch;
-      } else if (ch === '"') q = true;
+      } else if (ch === '"' && cell.trim() === '') { q = true; cell = ''; } // opens only at a cell's start (J-052)
       else if (ch === ',') { row.push(cell); cell = ''; }
       else if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && s[i + 1] === '\n') i++;

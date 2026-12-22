@@ -346,7 +346,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=4',
-      'js/estimate-finalization.js?v=27',
+      'js/estimate-finalization.js?v=28',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=124',
@@ -364,10 +364,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=13',
-      'js/job-templates.js?v=18',
+      'js/job-templates-data.js?v=14',
+      'js/job-templates.js?v=19',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=43',
+      'js/job-templates-ui.js?v=44',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -408,7 +408,7 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=9',
+      'js/inspection-report-engine.js?v=10',
       'js/photo-report.js?v=8'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
