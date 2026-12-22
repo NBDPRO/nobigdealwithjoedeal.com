@@ -131,8 +131,12 @@ for (const rel of ['functions/report-sharing.js', 'functions/calendar-feed.js'])
   const priv = read('docs/privacy.html');
   ok('privacy.html discloses Groq (primary voice transcription vendor)',
     /Groq/.test(priv));
-  ok('privacy.html discloses Deepgram (fallback voice transcription vendor)',
-    /Deepgram/.test(priv));
+  // 2026-12-22: Deepgram (voice memo/dictate moved to Groq 2026-10-04) and
+  // Kie.ai (visualizer alternate removed 2026-10-04) are called nowhere, so
+  // the policy no longer lists them. tests/deepgram-mip-opt-out-2026-12-22
+  // guards any Deepgram call that comes back.
+  ok('privacy.html no longer lists Deepgram or Kie.ai (neither is called)',
+    !/Deepgram|Kie\.ai/.test(priv));
   ok('privacy.html discloses Google Maps / Nominatim / Census for address lookups',
     /Google Maps/.test(priv) && /Nominatim/.test(priv) && /Census/.test(priv));
   ok('privacy.html discloses Upstash (rate-limit infra)',
