@@ -166,8 +166,12 @@
     return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
+  // A bare 'YYYY-MM-DD' (what the V2 builder hands over) is a calendar day:
+  // new Date('2026-12-22') is midnight UTC, still Dec 21 in the US, so build
+  // it from its parts (close-board.js fmtDate does the same).
   function fmtDate(d) {
-    const date = d ? new Date(d) : new Date();
+    const ymd = typeof d === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    const date = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : (d ? new Date(d) : new Date());
     return date.toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric'
     });

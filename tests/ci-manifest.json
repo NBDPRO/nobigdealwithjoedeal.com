@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
     "job-classification-2026-12-20.test.js",
@@ -412,6 +413,7 @@
     "estimate-render.test.js",
     "estimate-scope-display.test.js",
     "estimate-v2-payload.test.js",
+    "estimate-tier-button-names-2026-12-21.test.js",
     "estimate-pdf-material-logo-2026-12-21.test.js",
     "tier-taglines-2026-12-21.test.js",
     "estimate-rounding-line-2026-09-28.test.js",
@@ -1015,6 +1017,7 @@
     "quick-quote-reopen-terms-2026-12-22.test.js",
     "deal-page-2026-12-22.test.js",
     "quote-questions-2026-12-22.test.js",
+    "pay-link-close-2026-12-22.test.js",
     "quick-quote-paid-2026-12-14.test.js",
     "quick-quote-fee-off-job-2026-12-21.test.js",
     "thumbtack-backfill-price-2026-12-15.test.js",
