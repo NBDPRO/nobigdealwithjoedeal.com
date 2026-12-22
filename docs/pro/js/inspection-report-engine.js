@@ -3192,7 +3192,7 @@
           window.NBDDocViewer.open({
             html:     report.html,
             title:    report.title || ('Inspection Report' + (report.leadName ? ' — ' + report.leadName : '')),
-            filename: (report.title || 'inspection-report') + '.html',
+            filename: (report.title || 'inspection-report') + '.pdf',
           });
         } else {
           const blob = new Blob([report.html], { type: 'text/html' });
