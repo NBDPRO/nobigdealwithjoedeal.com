@@ -105,13 +105,16 @@
 
   var TIERS = ['good', 'better', 'best'];
   var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
-  // The tiers the picker offers: Good/Better/Best, plus a selected roof
-  // package template's own tier when it sits outside them (HailGuard is Beyond).
+  // The tiers the picker offers: Good/Better/Best; with a roof package
+  // template selected, Economy first (Joe, 2026-12-21, J-052) and the
+  // template's own tier when it sits outside them (HailGuard is Beyond).
   function tierChoices() {
     var out = TIERS.slice();
     state.selected.forEach(function (id) {
       var t = getTpl(id);
-      if (t && t.pricing === 'tierRates' && TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
+      if (!t || t.pricing !== 'tierRates') return;
+      if (out.indexOf('economy') === -1) out.unshift('economy');
+      if (TIER_LABELS[t.defaultTier] && out.indexOf(t.defaultTier) === -1) out.push(t.defaultTier);
     });
     return out;
   }
@@ -2679,6 +2682,12 @@
     var dateStr = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     // '' for an unticked repair or an inspection — then no warranty line.
     var warranty = warrantyNoYears(warrantySentence(res));
+    // CRM-046 follow-up (2026-12-14): the note states the valid-through date
+    // from the V2 builder's one rule (30 days from today, the date printed
+    // above); without that helper it keeps the old "for 30 days" wording.
+    var V2 = window.EstimateV2UI;
+    var vt = (V2 && typeof V2.validThrough === 'function') ? V2.validThrough('', '') : null;
+    var validity = (vt && vt.label) ? 'valid through ' + vt.label : 'valid for 30 days';
 
     // Lead-context flow: openPicker/openPreconfirm({leadId}) staged the
     // lead — _jtWireLeadPicker() (called from paintModal right after this
@@ -2739,7 +2748,7 @@
       '</tbody></table>' +
       '<div class="jt-prop-tots">' + totsHtml + '</div>' +
       (warranty ? '<div class="jt-prop-warranty"><b>Workmanship warranty:</b> ' + esc(warranty) + '</div>' : '') +
-      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is valid for 30 days. Final invoice follows the signed agreement.</div>' +
+      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
       '</div>' +
       // Create bar (rep-facing, below the paper)
       '<div class="jt-createbar">' +

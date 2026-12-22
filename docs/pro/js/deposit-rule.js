@@ -156,7 +156,8 @@
     if (!J || typeof J.isInsurance !== 'function') return false;
     return J.isInsurance({
       jobType: lead.jobType, claimNumber: lead.claimNumber,
-      insuranceCarrier: lead.insuranceCarrier, insCarrier: lead.insCarrier
+      insuranceCarrier: lead.insuranceCarrier, insCarrier: lead.insCarrier,
+      fundingType: lead.fundingType
     }) === true;
   }
 

@@ -127,6 +127,7 @@ const PLAN = {
   dormantLeadNudge:          { slug: 'weekly-crons' },
   weeklyVendorConfigExport:  { slug: 'weekly-crons' }, // Sun 04:30 ET config snapshot
   ownerWeeklyDigest:         { slug: 'weekly-crons' }, // Mon 07:30 ET owner digest into the Agent inbox
+  priceRetailRefresh:        { slug: 'weekly-crons' }, // Mon 05:00 ET live shelf prices for watched retail offers (dark)
 
   monthlyMarketingReport:    { slug: 'monthly-crons' },
   monthlyOverheadAlertCron:  { slug: 'monthly-crons' },

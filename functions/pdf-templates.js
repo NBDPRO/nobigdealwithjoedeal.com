@@ -83,7 +83,8 @@ async function drawParagraphs(bytes, fields, values) {
     const text = (values[f.id] && values[f.id].text) || '';
     if (!page || !text) continue;
     const lay = PT.layoutParagraph(text, f.w - 2, f.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
-    if (!lay) throw new HttpsError('invalid-argument', 'The ' + (PT.FILLS[f.fill] || 'paragraph').toLowerCase() + ' is too long for its box on the template.');
+    const name = (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'paragraph').toLowerCase();
+    if (!lay) throw new HttpsError('invalid-argument', 'The ' + name + ' is too long for its box on the template.');
     let y = f.y + f.h - lay.size;
     for (const line of lay.lines) {
       if (line) page.drawText(line, { x: f.x + 1, y, size: lay.size, font, color: rgb(0.10, 0.10, 0.18) });
@@ -100,6 +101,10 @@ function summary(id, t) {
     id, title: t.title || 'Template', pageCount: t.pageCount || 0,
     fillCount: fields.filter((f) => f.fill).length,
     fills: PT.fillsUsed(fields),
+    // The template's own named boxes (typed or ticked per copy) and whether
+    // a co-owner signs too: the fill form asks for exactly these.
+    customs: PT.customBoxes(fields),
+    secondSigner: PT.hasSecondSigner(fields),
     signerFieldCount: fields.filter((f) => !f.fill).length,
     signatory: t.signatory || '', replaces: t.replaces || null,
     cancelFormsIncluded: t.cancelFormsIncluded === true, updatedAtMs: ms,
@@ -230,15 +235,28 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
 
   // Names, money and the supplements paragraph are what the rep typed for
   // THIS copy; the homeowner never defaults to the record's name.
-  const typed = PT.readEntries((request.data || {}).entries);
+  const entries = (request.data || {}).entries || {};
+  const typed = PT.readEntries(entries);
   if (typed.error) throw new HttpsError('invalid-argument', typed.error);
+  const custom = PT.readCustom(t.fields, entries.custom);
+  if (custom.error) throw new HttpsError('invalid-argument', custom.error);
   const signer = PT.signerOf(typed.values);
   const signerName = signer.name;
   if (!signerName) throw new HttpsError('invalid-argument', 'Type the name of the person who will sign.');
-  const plan = PT.planFill(t, lead, { companyName, timeZone: profile.timezone || profile.timeZone, typed: typed.values });
-  if (plan.missing.length) throw new HttpsError('failed-precondition', PT.describeMissing(plan.missing));
+  const plan = PT.planFill(t, lead, { companyName, timeZone: profile.timezone || profile.timeZone, typed: typed.values, custom: custom.values });
+  if (plan.missing.length || custom.missing.length) throw new HttpsError('failed-precondition', PT.describeMissing(plan.missing, custom.missing));
   if (!plan.signerFields.some((f) => f.required !== false && (f.type === 'signature' || f.type === 'initials'))) {
     throw new HttpsError('failed-precondition', 'Mark where the customer signs on the template before making a copy.');
+  }
+  // A co-owner makes it two signers, each signing only their own boxes, in turn.
+  let signers = null;
+  if (plan.secondSigner) {
+    try {
+      signers = ESL.sanitizeSignerInput(PT.signersOf(typed.values, true), { requireEmail: false });
+      ESL.validateSignerLayout({ fields: plan.signerFields, signers });
+    } catch (e) {
+      throw new HttpsError('failed-precondition', 'Mark where the co-owner signs on the template (a required signature for the co-owner) before making a copy for two signers.');
+    }
   }
 
   // Fail closed like createEsignEnvelope (flag docEvidenceFoundation).
@@ -251,7 +269,9 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
 
   const src = await download(t.sourcePath);
   const values = {};
-  Object.keys(plan.values).forEach((k) => { values[k] = { text: winAnsiSafe(plan.values[k].text) }; });
+  Object.keys(plan.values).forEach((k) => {
+    values[k] = plan.values[k].checked === true ? { checked: true } : { text: winAnsiSafe(plan.values[k].text) };
+  });
   const isPara = (f) => PT.PARAGRAPH_FILLS.includes(f.fill);
   let out;
   try { out = await stampPdf(src, plan.filled.filter((f) => !isPara(f)), values); }
@@ -285,6 +305,7 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     signerName,
     signerRole: signer.role,
     signerEmail: null,
+    ...(signers ? { signers } : {}),
     cancelFormsIncluded: t.cancelFormsIncluded === true,
     templateId,
     templateSha256: t.sourceSha256 || null,
@@ -293,5 +314,5 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     audit: [{ event: 'created', at: Date.now(), by: uid, fromTemplate: templateId }],
   });
   logger.info('[fillPdfTemplate] copy made', { templateId, leadId, envelopeId });
-  return { envelopeId, leadId, title: t.title || 'Document', signerName };
+  return { envelopeId, leadId, title: t.title || 'Document', signerName, secondSignerName: signers ? signers[1].name : '' };
 });
