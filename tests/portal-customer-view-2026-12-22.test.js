@@ -256,7 +256,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const pdf = (id, over) => Object.assign({ type: 'application/pdf', typeName: 'Invoice', name: 'Invoice ' + id, source: 'nbd_invoice', pdfPath: 'documents/' + REP + '/lead-1/' + id + '.pdf', uploadedAt: ago(2) }, over || {});
     const share = { sharedWithHomeowner: true };
     world({
-      [docs + 'contract']: html('contract', share),
+      [docs + 'contract']: html('contract', Object.assign({ typeName: 'Contract name', filename: 'Sam-2026-12-22.pdf' }, share)),
       [docs + 'warranty']: html('warranty_certificate', share),
       [docs + 'unshared']: html('proposal'),
       [docs + 'flagged']: html('proposal', { generated: true }),
@@ -279,6 +279,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     const ids = v.documents.map((d) => d.id).sort();
     ok('the shared contract, warranty, invoice PDF and upload are listed; nothing else is', ids.join() === 'contract,inv1,upload,warranty', ids.join());
     const by = (id) => v.documents.find((d) => d.id === id) || {};
+    ok('a generated document is listed by what it is, an upload by its file name', by('contract').name === 'Contract name' && by('upload').name === 'Photo ID.pdf', JSON.stringify(v.documents.map((d) => d.name)));
     ok('a shared generated document opens in the viewer', by('contract').viaHtml === true && by('contract').url === null);
     ok('a shared filed PDF carries a signed link that expires within a day', /inv1\.pdf$/.test(by('inv1').url || '')
       && W.signed.length === 1 && W.signed[0].expires <= Date.now() + DAY, JSON.stringify(W.signed));

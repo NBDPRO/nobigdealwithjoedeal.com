@@ -128,7 +128,7 @@ group('_isDocVisibleToHomeowner: soft-delete overrides everything', () => {
    3. ONE gate, not two — the exact drift progressKeyFor's own history warns about
    ══════════════════════════════════════════════════════════════════ */
 group('The visibility gate is defined once and reused, not re-implemented', () => {
-  const defCount = (PORTAL_FN.match(/isDocVisibleToHomeowner: _isDocVisibleToHomeowner \} = require\('\.\/portal-doc-policy'\)/g) || []).length;
+  const defCount = (PORTAL_FN.match(/isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle \} = require\('\.\/portal-doc-policy'\)/g) || []).length;
   assert('_isDocVisibleToHomeowner has one definition, in portal-doc-policy.js', defCount === 1, 'found ' + defCount);
   const useCount = (PORTAL_FN.match(/_isDocVisibleToHomeowner(?!\s*\()/g) || []).length
     + (PORTAL_FN.match(/\.filter\(_isDocVisibleToHomeowner\)/g) || []).length;

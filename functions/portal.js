@@ -509,7 +509,7 @@ function _tenantInvoices(invDocs, tenant) {
 // getPortalDocumentHtml to re-check a specific docId before returning bytes —
 // the exact "two gates for one invariant" drift the progress-milestone comment
 // above describes, avoided by having one function.
-const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner } = require('./portal-doc-policy');
+const { isDocVisibleToHomeowner: _isDocVisibleToHomeowner, docTitle } = require('./portal-doc-policy');
 
 // A filed PDF (money-paper.js invoice / receipt) stores a path and no URL. The
 // row is client-writable and the signature is the admin SDK's, so the path
@@ -1076,7 +1076,7 @@ exports.getHomeownerPortalView = onRequest(
         || await _signedPdfUrl(db, d, tok.leadId, lead);
       return {
         id: d.id,
-        name: d.name || d.filename || d.typeName || 'Document',
+        name: docTitle(d),
         date: d.uploadedAt?.toDate?.()?.toISOString()
           || d.createdAt?.toDate?.()?.toISOString()
           || (typeof d.date === 'string' ? d.date : null),
@@ -1600,7 +1600,7 @@ exports.getPortalDocumentHtml = onRequest(
       const [buf] = await file.download();
       res.status(200).json({
         html: buf.toString('utf8'),
-        name: meta.name || meta.filename || meta.typeName || 'Document',
+        name: docTitle(meta),
       });
     } catch (err) {
       if (err && err.code === 404) { res.status(404).json({ error: 'Document file is no longer stored' }); return; }

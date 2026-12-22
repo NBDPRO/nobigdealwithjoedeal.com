@@ -52,4 +52,14 @@ function isDocVisibleToHomeowner(d) {
   return !!d && d.deleted !== true && d.sharedWithHomeowner === true && isShareableKind(d);
 }
 
-module.exports = { SHAREABLE_DOC_TYPES, PRIVATE_REPORT_TEMPLATES, FILED_PDF_SOURCES, isShareableKind, isDocVisibleToHomeowner };
+/**
+ * What the row is called on the customer's list. A generated document's file
+ * name is only the customer and the day, so two made on one day read the same:
+ * its type name ("Warranty Certificate") says what it is.
+ */
+function docTitle(d) {
+  const generated = typeof d.type === 'string' && d.type && d.type.indexOf('/') === -1;
+  return (generated && d.typeName) || d.name || d.filename || d.typeName || 'Document';
+}
+
+module.exports = { SHAREABLE_DOC_TYPES, PRIVATE_REPORT_TEMPLATES, FILED_PDF_SOURCES, isShareableKind, isDocVisibleToHomeowner, docTitle };
