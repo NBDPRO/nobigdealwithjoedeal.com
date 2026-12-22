@@ -114,6 +114,15 @@ section('1. Receipt: the downloaded copy shows the money that was paid');
   ok('"settles the job in full" says so on the cover', full.server.coverTagline === 'Paid<br>in full.' && /PAID IN FULL/.test(full.html));
 }
 
+section('2. Invoice: same total as the quote, whatever the rounding');
+{
+  for (const sub of [10001, 10005, 10012, 10012.5, 10013, 10024.99, 10025]) {
+    const est = savedEstimate([['Roof repair', 1, 'JOB', sub]], 0);
+    const d = makeDoc(nbd, 'invoice', est);
+    ok('lines of $' + sub + ' on a $10,025 quote bill $10,025.00', est.grandTotal === 10025 && cents(d.server.total) === 1002500 && balanceDue(d.html) === 1002500, { server: d.server.total, client: balanceDue(d.html) });
+  }
+}
+
 // ── end of sections ──
 console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) console.log('FAILED:\n  - ' + fails.join('\n  - '));
