@@ -280,7 +280,7 @@ function trigger(db) {
     const n = trigger(makeDb({ 'leads/L1': lead }));
     await n.write(base);
     await n.write({ status: 'sent' });
-    ok('sent with no pay link (check / Zelle): filed too', n.docs().length === 1 && n.seen[0].payUrl === null);
+    ok('sent with no pay link (check / Zelle): filed too, and its cover names no pay button', n.docs().length === 1 && n.seen[0].payUrl === null && !/button/.test(n.seen[0].coverSub));
 
     const old = Object.assign({}, base, { status: 'sent', stripeInvoiceId: 'plink_9', stripePaymentLink: 'https://buy.stripe.test/9' });
     const o = trigger(makeDb({ 'leads/L1': lead, 'invoices/I1': old }));

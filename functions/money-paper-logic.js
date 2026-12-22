@@ -245,7 +245,8 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
-    coverSub: 'Itemized invoice with payment detail and remaining balance. Pay online with the button, by Zelle, or by check.',
+    // The button is named only when the page prints one.
+    coverSub: 'Itemized invoice with payment detail and remaining balance.' + (payUrl ? ' Pay online with the button, by Zelle, or by check.' : ''),
     preparedFor: preparedFor(inv, lead),
     preparedBy: PREPARED_BY,
     projectMeta: [
