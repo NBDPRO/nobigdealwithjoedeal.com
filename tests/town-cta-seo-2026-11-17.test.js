@@ -3,7 +3,7 @@
  *
  * Pins the 2026-11-17 town/service page sweep (scripts/town-cta-seo-2026-11-17.js).
  * Structural checks only (parseTags), so a reflow does not break them:
- *   1. area and service pages book through /inspect: no cal.com button, no
+ *   1. area and service pages book through /roof-health-report: no cal.com button, no
  *      "Email Joe", no "Request Estimate", no /#contact estimate button;
  *   2. the "One free roof a year" announcement slide is gone from the pages
  *      this sweep owns (docs/index.html and docs/blog/ are other lanes);
@@ -66,13 +66,13 @@ section('1. one booking path on area and service pages');
     const a = docs.get(r).$$('.cta-section a, .final-cta a').filter((x) => (x.attr('href') || '') === LEX_CAL);
     return a.length !== 1 || squash(a[0].text) !== 'Book a free inspection' || a[0].attr('target') !== '_blank' || !a[0].attr('rel').includes('noopener');
   });
-  ok('the 10 Central KY pages book on the Lexington cal.com event (/inspect cannot route Lexington)', LEX.size === 10 && lexBad.length === 0, lexBad.join(', '));
+  ok('the 10 Central KY pages book on the Lexington cal.com event (/roof-health-report cannot route Lexington)', LEX.size === 10 && lexBad.length === 0, lexBad.join(', '));
   const fl = docs.get('docs/areas/florence-ky.html').$$('.cta-section a').map((a) => (a.attr('href') || '') + ' | ' + squash(a.text));
-  ok('Florence final CTA is the phone link then /inspect "Book a free inspection"',
-    fl.length === 2 && fl[0].startsWith('tel:+18594207382') && fl[1] === '/inspect | Book a free inspection', fl.join(' ;; '));
+  ok('Florence final CTA is the phone link then /roof-health-report "Book a free inspection"',
+    fl.length === 2 && fl[0].startsWith('tel:+18594207382') && fl[1] === '/roof-health-report | Book a free inspection', fl.join(' ;; '));
   const ri = docs.get('docs/services/roof-inspection.html').$$('.final-cta a').map((a) => (a.attr('href') || '') + ' | ' + squash(a.text));
-  ok('roof-inspection final CTA is /inspect then the phone link',
-    ri.length === 2 && ri[0] === '/inspect | Book a free inspection →' && ri[1].startsWith('tel:+18594207382'), ri.join(' ;; '));
+  ok('roof-inspection final CTA is /roof-health-report then the phone link',
+    ri.length === 2 && ri[0] === '/roof-health-report | Book a free inspection →' && ri[1].startsWith('tel:+18594207382'), ri.join(' ;; '));
 }
 
 section('2. announcement bar: no free-roof slide on the swept pages');
@@ -160,10 +160,10 @@ section('6. follow-ups: unsourced / outcome wording, breadcrumbs, remaining book
   const crumb = hail.filter((r) => { const d = docs.get(r); return d.$$('.breadcrumb span, .breadcrumb a').some((e) => squash(e.text).startsWith('Hail Damage Repair')) || d.$$('script[type="application/ld+json"]').some((e) => e.html.includes('Hail Damage Repair')); });
   ok(hail.length + ' hail & storm town pages: no "Hail Damage Repair" breadcrumb left over', hail.length >= 26 && crumb.length === 0, crumb.slice(0, 3).join(', '));
   const ic = docs.get('docs/services/hail-damage-insurance-claim.html').$$('.final-cta a').map((a) => a.attr('href'));
-  ok('hail-damage-insurance-claim final CTA books through /inspect, not /book', ic.includes('/inspect') && !ic.includes('/book'), ic.join(', '));
+  ok('hail-damage-insurance-claim final CTA books through /roof-health-report, not /book', ic.includes('/roof-health-report') && !ic.includes('/book'), ic.join(', '));
   const cp = docs.get('docs/services/roof-care-plan.html');
   const cpBook = cp.$$('a').filter((a) => squash(a.text) === 'Book a free inspection');
-  ok('roof-care-plan "start with an inspection" links are /inspect "Book a free inspection"', cpBook.length === 3 && cpBook.every((a) => a.attr('href') === '/inspect') && !cp.$$('a').some((a) => squash(a.text).startsWith('Start with a free inspection')), String(cpBook.length));
+  ok('roof-care-plan "start with an inspection" links are /roof-health-report "Book a free inspection"', cpBook.length === 3 && cpBook.every((a) => a.attr('href') === '/roof-health-report') && !cp.$$('a').some((a) => squash(a.text).startsWith('Start with a free inspection')), String(cpBook.length));
   ok('roof-care-plan keeps its plan sign-up buttons', cp.$$('a[data-careplan-cta]').length >= 2);
 }
 

@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=414"></script>
+<script src="js/script-loader.js?v=415"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -5912,7 +5912,7 @@
           <!-- Insurance track -->
           <optgroup label="Insurance Track">
             <option value="claim_filed">Claim Filed</option>
-            <option value="adjuster_meeting_scheduled">Adjuster Meeting</option>
+            <option value="adjuster_meeting_scheduled">Adjuster Mtg</option>
             <option value="adjuster_inspection_done">Adjuster Done</option>
             <option value="scope_received">Scope Received</option>
             <option value="estimate_submitted">Estimate Sent</option>
@@ -5921,7 +5921,7 @@
           </optgroup>
           <!-- Cash track -->
           <optgroup label="Cash Track">
-            <option value="estimate_sent_cash">Est. Sent (Cash)</option>
+            <option value="estimate_sent_cash">Est. Sent</option>
             <option value="negotiating">Negotiating</option>
           </optgroup>
           <!-- Finance track -->
@@ -6522,8 +6522,8 @@
      classic dashboard-actions.js mount/unmount wiring to call. -->
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/dashboard-widgets.js?v=22"></script>
-<script defer src="js/dashboard-ui.js?v=19"></script>
+<script defer src="js/dashboard-widgets.js?v=21"></script>
+<script defer src="js/dashboard-ui.js?v=20"></script>
 <script defer src="js/dashboard-actions.js?v=42"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
@@ -7519,13 +7519,13 @@
 <script defer src="js/agent-inbox.js?v=11"></script>
 <!-- Messaging Control Center nav reveal (2026-10-19): flag messagingControlCenter, owner/admin only. -->
 <script defer src="js/messaging-nav.js?v=1"></script>
-<script defer src="js/agent-bots-settings.js?v=7"></script>
+<script defer src="js/agent-bots-settings.js?v=8"></script>
 <script defer src="js/buying-intent-strike.js?v=4"></script>
 <script defer src="js/customer-match-client.js?v=1"></script>
 <script defer src="js/lead-dedup.js?v=5"></script>
 <script defer src="js/dup-review.js?v=2"></script>
 <script defer src="js/global-search.js?v=3"></script>
-<script defer src="js/bottleneck-widget.js?v=2"></script>
+<script defer src="js/bottleneck-widget.js?v=3"></script>
 <script defer src="js/pwa-install-nudge.js?v=7"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
 <script defer src="js/offline-sync-status.js?v=2"></script>
@@ -7645,7 +7645,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/production-logic.js?v=3"></script>
-<script defer src="js/production.js?v=12"></script>
+<script defer src="js/production.js?v=13"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
