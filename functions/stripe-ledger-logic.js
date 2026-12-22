@@ -163,6 +163,9 @@ function pickInvoice(invoices, ref) {
   const r = ref || {};
   const linked = live.find((i) => (r.stripeInvoiceId && i.stripeInvoiceId === r.stripeInvoiceId)
     || (r.chargeId && Array.isArray(i.stripeCreditKeys) && i.stripeCreditKeys.includes(r.chargeId)));
+  // A void / cancelled invoice takes no money (J-052): the payment goes to
+  // review instead of writing 'paid' over the void.
+  if (linked && /^(void|cancelled)$/i.test(String(linked.status || ''))) return { invoiceId: null, why: 'linked_invoice_closed', closedInvoiceId: linked.id };
   if (linked) return { invoiceId: linked.id, why: 'linked' };
   const open = live.filter((i) => cents(i.balanceDue) > 0 && i.status !== 'void');
   const exact = open.filter((i) => cents(i.balanceDue) === r.amountCents);
@@ -172,21 +175,44 @@ function pickInvoice(invoices, ref) {
   return { invoiceId: null, why: exact.length > 1 ? 'several_equal_balances' : open.length ? 'no_clear_fit' : 'no_open_invoice' };
 }
 
+// A phone's clock and Stripe's differ by seconds: an entry counts as typed in
+// BEFORE a charge only when it is earlier by more than this.
+const HAND_TYPED_BEFORE_MS = 10 * 60 * 1000;
+
 /**
  * Money Jo already recorded by hand. Before the ledger existed, a Stripe
  * payment could only reach the CRM by Jo clicking Mark Paid — so a Stripe
  * payment whose amount matches a manual (non-Stripe-ledger) payment on one of
  * the customer's invoices, within 14 days, IS that payment. Booking it again
- * would count the money twice. Returns { invoiceId } or null.
+ * would count the money twice.
+ *
+ * But the 50% deposit rule makes the final balance EQUAL the deposit, so a
+ * hand-entered deposit and a real Stripe final payment of the same cents look
+ * alike. Two things tell them apart (2026-12-16):
+ *   - recordedAt is when the owner TYPED the entry in (`at` is only the date he
+ *     chose for the money). An entry typed in before the charge existed cannot
+ *     be a record of it, so it is skipped — except for an invoice marked paid
+ *     outside Stripe (key '…:oob'), which the owner marks AFTER typing the money in.
+ *   - an entry that leaves the invoice owing at least this much cannot be told
+ *     from a second equal installment: { ambiguous: true } and the caller must
+ *     not book OR link it silently. One that leaves less owing is the duplicate.
+ * Returns { invoiceId, ambiguous, balanceCents, method } or null; a definite
+ * duplicate wins over an ambiguous one.
  */
 function findManualDuplicate(invoices, mv) {
   const WINDOW = 14 * 86400000;
+  const oob = /:oob$/.test(String(mv.key || ''));
+  let ambiguous = null;
   for (const inv of invoices || []) {
     if (!inv || inv.deleted === true) continue;
     // A manual payment the owner reversed (a negative entry naming it) is not money that arrived.
     const reversed = require('./reversal-pairs').reversedIndexes(inv.payments || []);
     for (const [pi, p] of (inv.payments || []).entries()) {
-      if (!p || p.source === 'stripe_ledger' || p.stripeRef) continue;
+      // A payment naming its payment intent is Stripe money, never a hand entry: the CRM pay-link path (stripe.js)
+      // writes { method: 'stripe', paymentIntentId } with no source or stripeRef. A charge on that SAME intent never
+      // gets here (findCreditedInvoice stops it first, by paidIntentIds or this entry, on any live invoice of the
+      // company), so a charge that does is a different payment.
+      if (!p || p.source === 'stripe_ledger' || p.stripeRef || p.paymentIntentId) continue;
       if (reversed.has(pi)) continue;
       // A catch-up "Paid in full?" entry is a stand-in, not a payment Jo
       // typed for this charge: planCatchUpAbsorb replaces it with the real
@@ -195,7 +221,13 @@ function findManualDuplicate(invoices, mv) {
       if (cents(p.amount) !== mv.amountCents) continue;
       const at = p.at && typeof p.at.toDate === 'function' ? p.at.toDate().getTime()
         : p.at && typeof p.at.seconds === 'number' ? p.at.seconds * 1000 : new Date(p.at).getTime();
-      if (!isFinite(at) || Math.abs(at - mv.atMs) <= WINDOW) return { invoiceId: inv.id };
+      if (isFinite(at) && Math.abs(at - mv.atMs) > WINDOW) continue;
+      const typedAt = msOf(p.recordedAt);
+      if (!oob && isFinite(typedAt) && typedAt < mv.atMs - HAND_TYPED_BEFORE_MS) continue;
+      const balanceCents = cents(inv.balanceDue);
+      const hit = { invoiceId: inv.id, ambiguous: balanceCents >= mv.amountCents, balanceCents, method: p.method || null };
+      if (!hit.ambiguous) return hit;
+      if (!ambiguous) ambiguous = hit;
     }
     // A pre-ledger invoice marked paid with no payments[] at all: same total,
     // paid within the window.
@@ -204,7 +236,21 @@ function findManualDuplicate(invoices, mv) {
       if (!isFinite(pa) || Math.abs(pa - mv.atMs) <= WINDOW) return { invoiceId: inv.id };
     }
   }
-  return null;
+  return ambiguous;
+}
+
+/**
+ * Why a Stripe payment was held back instead of booked or linked: the owner
+ * typed in a payment of the same amount, the invoice still owes this much, and
+ * nothing in the data says whether Stripe is that money or a second payment.
+ * Shown on the review card (r.review.message). dup = findManualDuplicate's hit.
+ */
+function handDuplicateMessage(dup, amountCents) {
+  const $ = (c) => '$' + ((Number(c) || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return 'This ' + $(amountCents) + ' Stripe payment is the same amount as a payment you entered by hand' + (dup && dup.method ? ' (' + dup.method + ')' : '')
+    + ' on this customer\'s invoice, and that invoice still owes ' + $(dup && dup.balanceCents) + '. It can\'t be told whether Stripe is that same money or a second equal payment, so nothing was recorded. '
+    + 'If it is a second payment, assign it to the customer and it is recorded as a payment: on the invoice if one clearly fits, otherwise as a new Stripe invoice. '
+    + 'If it is the money you already entered, reverse that hand entry on the invoice first; the Stripe payment is then recorded the same way (on the invoice if one clearly fits, otherwise as a new Stripe invoice).';
 }
 
 /**
@@ -518,9 +564,28 @@ function chargeEntry(ch, companyId, extra) {
     receiptUrl: ch.receipt_url || null,
     paymentIntentId: pi ? pi.id : (ch.payment_intent || null),
     crmInvoiceIdHint: (pi && pi.metadata && pi.metadata.invoiceId) || (ch.metadata && ch.metadata.invoiceId) || null,
+    // A Quick Quote card fee rides on the charge but is not job money (J-052).
+    cardSurchargeCents: quickQuoteSurchargeCents(ch),
     stripeInvoiceId: (ch.invoice && (ch.invoice.id || ch.invoice)) || null,
     party,
   }, extra || {});
+}
+
+/**
+ * The card fee a Quick Quote link added on top of the job (J-052, Joe
+ * 2026-12-21: "keep the 3% card fee out of job money"). quick-quote.js
+ * stamps nbdProduct 'quick_quote' and feeCents on the link's metadata; the
+ * fee is the customer's card surcharge, not job money, so the ledger books
+ * only amount - fee onto the job. 0 when it is not a Quick Quote charge or
+ * the stamp does not make sense (never more than the charge).
+ */
+function quickQuoteSurchargeCents(ch) {
+  const pi = ch && ch.payment_intent && typeof ch.payment_intent === 'object' ? ch.payment_intent : null;
+  const md = Object.assign({}, (ch && ch.metadata) || {}, (pi && pi.metadata) || {});
+  if (md.nbdProduct !== 'quick_quote') return 0;
+  const fee = Math.round(Number(md.feeCents));
+  const amt = ch.status === 'succeeded' ? (ch.amount_captured || ch.amount || 0) : 0;
+  return Number.isFinite(fee) && fee > 0 && fee < amt ? fee : 0;
 }
 
 function refundEntry(re, companyId, charge) {
@@ -683,7 +748,7 @@ module.exports = {
   normEmail, normPhone, addressKey, nameTokens, leadName,
   buildLeadIndex, matchLead, nameAgrees,
   cents, pickInvoice, findManualDuplicate, planCredit, findCreditedInvoice,
-  CATCHUP_BASIS, isCatchUpPayment, findCatchUpInvoice, planCatchUpAbsorb, catchUpConflictMessage,
+  CATCHUP_BASIS, isCatchUpPayment, findCatchUpInvoice, planCatchUpAbsorb, catchUpConflictMessage, handDuplicateMessage,
   methodOfCharge, partyFromCustomer, nbdNumberOf,
-  chargeEntry, refundEntry, disputeEntry, payoutEntry, outOfBandEntry, isPaidOutOfBand, oobAmountCents, mirrorInvoice, mirrorJobStamp,
+  chargeEntry, quickQuoteSurchargeCents, refundEntry, disputeEntry, payoutEntry, outOfBandEntry, isPaidOutOfBand, oobAmountCents, mirrorInvoice, mirrorJobStamp,
 };

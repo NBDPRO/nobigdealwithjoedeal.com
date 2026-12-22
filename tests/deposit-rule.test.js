@@ -1,8 +1,8 @@
 /**
  * tests/deposit-rule.test.js — ONE deposit rule, and every surface prints it.
  *
- * Jo's rule (2026-09-25): cash under $2,000 no deposit; cash $2,000+ 50% at
- * signing, balance on completion; insurance the deductible + the ACV payment
+ * Jo's rule (2026-09-25; threshold edge 2026-12-17): cash $2,000 or less no
+ * deposit; cash over $2,000 50% at signing, balance on completion; insurance the deductible + the ACV payment
  * (the carrier's first check) up front when possible, the deductible the
  * minimum and never waived / reduced. Before this suite the app answered five
  * ways at once: V2's on-screen Retail Quote fell back to 50/50, the server
@@ -171,10 +171,16 @@ const CASES = [
     dep: 0, bal: 199999, label: 'Due at signing', value: 'No deposit',
     summary: 'No deposit. The full $1,999.99 is due on completion.',
     rows: [['Payment in full', 'On completion', '$1,999.99']] },
+  // Exactly $2,000.00 is paid in full at completion; the 50% deposit is only
+  // OVER $2,000 (Joe, 2026-12-14 / 12-17). This pin read 50% until then.
   { name: 'cash $2,000.00', mode: 'cash', total: 2000,
-    dep: 100000, bal: 100000, label: 'Due at signing', value: '$1,000',
-    summary: '50% deposit of $1,000 due at signing; balance of $1,000 due on completion.',
-    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000']] },
+    dep: 0, bal: 200000, label: 'Due at signing', value: 'No deposit',
+    summary: 'No deposit. The full $2,000 is due on completion.',
+    rows: [['Payment in full', 'On completion', '$2,000']] },
+  { name: 'cash $2,000.01', mode: 'cash', total: 2000.01,
+    dep: 100000, bal: 100001, label: 'Due at signing', value: '$1,000',
+    summary: '50% deposit of $1,000 due at signing; balance of $1,000.01 due on completion.',
+    rows: [['50% deposit', 'At signing', '$1,000'], ['Balance', 'On completion', '$1,000.01']] },
   { name: 'cash $6,988.13', mode: 'cash', total: 6988.13,
     dep: 350000, bal: 348813, label: 'Due at signing', value: '$3,500',
     summary: '50% deposit of $3,500 due at signing; balance of $3,488.13 due on completion.',
@@ -721,7 +727,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const leadDed = R.fromEstimate({ grandTotal: 12000, mode: 'insurance' }, { lead: { deductibleOrOwedByHO: '1500', address: '1 Elm St, Cincinnati, OH 45202' } });
     ok('fromEstimate: the lead\'s deductible fills in for an estimate with none', leadDed.depositCents === 150000);
     // Doc pre-flight: a rep-edited Deposit Amount flows into the contract.
-    const c6 = CASES[2];
+    // By name, not index: the $2,000.00 / $2,000.01 edge rows (2026-12-17) moved it off CASES[2].
+    const c6 = CASES.find((x) => x.name === 'cash $6,988.13');
     const d6 = Object.assign({ id: 'est_ovr', leadId: 'lead_ovr' }, V2.buildSavePayload(
       (W._estimates = [savedDocFor(c6, 'est_ovr')], V2.rehydrateFromSaved('est_ovr'), V2.effectiveEstimate()), V2.getState()));
     const k = await contractFor(d6, null, '2000.00');
@@ -979,7 +986,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
   section('8. PAYMENT AGREEMENT — deductible at signing, the ACV check when released, the balance last; it foots');
   // ══════════════════════════════════════════════════════════════════
   {
-    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    // The company's day (America/New_York by default), as the documents now date
+    // themselves; the runner's own clock is UTC and turns over hours earlier.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const ins = await preflight('payment_agreement', pfDoc(15000, 'insurance', { deductible: 2000, acv: 10500 }), { jobValue: 15000 });
     ok('insurance + ACV: 1. Your deductible $2,000 today · 2. the ACV check $8,500 when released · 3. Balance $4,500',
       !!ins.html && sameRows(agreementRows(ins.html), [['Your deductible', '$2,000.00', today],
@@ -1157,6 +1166,11 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('fromEstimate (invoice + contract pre-flight path): cash estimate, KY claim lead → $0', fe.depositCents === 0 && fe.kyHold === true, fe.summary);
     const feOh = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OHA }, { lead: { address: OHA, claimNumber: 'CLM-1' } });
     ok('fromEstimate: OH claim lead, cash estimate → 50% unchanged', feOh.depositCents === 600000, feOh.summary);
+    // The Itemized estimate copy (estimate-finalization.js) calls a job an insurance job by this answer, so the
+    // contract it relies on is pinned: a Cash estimate on a Kentucky claim lead is the insurance-ky plan in
+    // insurance mode, and the same estimate on an Ohio claim lead is a plain cash split.
+    ok('fromEstimate: a Cash estimate on a KY claim lead is the insurance-ky plan (kyHold, mode insurance)', fe.rule === 'insurance-ky' && fe.mode === 'insurance' && fe.kyHold === true, JSON.stringify([fe.rule, fe.mode, fe.kyHold]));
+    ok('fromEstimate: the same Cash estimate on an OH claim lead is cash-percent, not held', feOh.rule === 'cash-percent' && feOh.mode === 'cash' && feOh.kyHold !== true, JSON.stringify([feOh.rule, feOh.mode, feOh.kyHold]));
 
     // The builder + on-screen quote, for real: a cash-mode V2 estimate linked
     // to the KY claim lead.

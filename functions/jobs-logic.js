@@ -28,6 +28,8 @@ const JOB_FIELDS = Object.freeze([
   'stage', 'stageRole', 'stageStartedAt', 'stageHistory', 'closedAt', 'lostReason',
   // what the job is
   'jobType', 'subType', 'trades', 'jobValue', 'source', 'scopeOfWork', 'damageType',
+  // J-041 (2026-12-20): how it is paid / what work / cause / property; jobType is the track
+  'fundingType', 'workType', 'lossCause', 'propertyClass', 'lenderKind', 'legacyJobType', 'warrantyAppliesManual',
   'primaryEstimateId', 'openWarrantyClaimId',
   // insurance claim
   'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
@@ -38,7 +40,7 @@ const JOB_FIELDS = Object.freeze([
   'scheduledDate', 'scheduledWeek', 'scheduledStart', 'scheduledEndDate', 'scheduledDurationMin',
   'adjusterMeetingDate', 'adjusterMeetingStart', 'adjusterName', 'adjusterPhone', 'crew',
   // paperwork
-  'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt',
+  'contractFiledAt', 'permitFiledAt', 'aobFiledAt', 'warrantyCertFiledAt', 'cocFiledAt', 'warrantyApplies',
   // done (2026-11-09: per job, so a second job never inherits the first one's date)
   'installCompletedAt',
   // billed outside the CRM (2026-12-12 live test): { number, date, amountCents }

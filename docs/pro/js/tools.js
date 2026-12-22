@@ -674,7 +674,7 @@ function exportLeadsCSV() {
   const SL = window.ScriptLoader;
   const fail = () => showToast('Could not load the export. Try again in a moment.', 'error');
   if (!SL || typeof SL.load !== 'function') return Promise.resolve(fail());
-  return SL.load('js/leads-csv-export.js?v=1').then(() => (window.NBDLeadsCsv ? run() : fail()));
+  return SL.load('js/leads-csv-export.js?v=2').then(() => (window.NBDLeadsCsv ? run() : fail()));
 }
 window.exportLeadsCSV = exportLeadsCSV;
 

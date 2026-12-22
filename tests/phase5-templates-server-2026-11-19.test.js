@@ -95,7 +95,7 @@ const generated = async (docType, extra) => {
 
     // remote link, end to end
     const GP = 'documents/REP/L1/d-1.html';
-    const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-gate', './attic-ack', './p5-forms', 'crypto'];
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-gate', './attic-ack', './p5-forms', 'crypto'];
     const stubs = () => ({ './cancel-window': require(path.join(FN, 'cancel-window.js')), './ky-insurance-law': K, './lead-artifact-paths': require(path.join(FN, 'lead-artifact-paths.js')),
       './esign-logic': ESL, './doc-evidence': DE, './await-briefly': require(path.join(FN, 'await-briefly.js')), './signed-price': require(path.join(FN, 'signed-price.js')), './attic-gate': AG, './attic-ack': AA, './p5-forms': P5 });
     const lead = { userId: 'REP', companyId: 'CO', firstName: 'Jane', lastName: 'Smith', email: 'jane@example.test', address: H.OH_ADDR, jobType: 'cash' };
@@ -150,7 +150,7 @@ const generated = async (docType, extra) => {
   {
     const Lg = require(path.join(FN, 'in-person-signing-logic.js'));
     const GP = 'documents/REP/L1/d-1.html';
-    const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-gate', './attic-ack', './p5-forms', 'crypto'];
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-gate', './attic-ack', './p5-forms', 'crypto'];
     const stubs = () => ({ './cancel-window': require(path.join(FN, 'cancel-window.js')), './ky-insurance-law': K, './lead-artifact-paths': require(path.join(FN, 'lead-artifact-paths.js')),
       './esign-logic': ESL, './doc-evidence': DE, './await-briefly': require(path.join(FN, 'await-briefly.js')), './signed-price': require(path.join(FN, 'signed-price.js')), './attic-gate': AG, './attic-ack': AA, './p5-forms': P5 });
     const L = (extra) => Object.assign({ userId: 'REP', companyId: 'CO', firstName: 'Jane', lastName: 'Smith', email: 'jane@example.test', address: H.OH_ADDR, jobType: 'cash' }, extra || {});

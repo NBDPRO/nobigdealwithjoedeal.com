@@ -7,7 +7,13 @@ function openEditCustomerModal() {
   document.getElementById('editFirstName').value = lead.firstName || '';
   document.getElementById('editLastName').value = lead.lastName || '';
   document.getElementById('editPhone').value = lead.phone || '';
-  document.getElementById('editEmail').value = lead.email || '';
+  // Read-time fallback (J-021, 2026-12-14): a lead whose email sits in another
+  // field opens with it filled in; Save writes it to lead.email.
+  const _em = window.NBDLeadEmailFallback.resolve(lead);
+  document.getElementById('editEmail').value = _em.email;
+  if (_em.from && typeof window.showToast === 'function') {
+    window.showToast('Email filled in from ' + _em.from + '. Check it, then Save.', 'info');
+  }
   document.getElementById('editAddress').value = lead.address || '';
   document.getElementById('editDamageType').value = lead.damageType || lead.serviceType || '';
   document.getElementById('editScope').value = lead.scopeOfWork || '';
@@ -37,7 +43,63 @@ function openEditCustomerModal() {
   if (window.NBDCustomerStageInvoice) window.NBDCustomerStageInvoice.fill(lead);
   // nbdModal owns visibility + Esc/backdrop close (batch-4 consolidation).
   window.nbdModal.open('editCustomerModal');
+  window._editInfoSnapshot = _editInfoValues();
 }
+
+// Unsaved edits on Esc (Grok QA 2026-12-20): Esc closed Edit Info and threw
+// the edits away without a word. With anything changed since it opened, Esc
+// now asks first. Capture phase on document, so this runs before nbdModal's
+// own Esc listener and can stop it.
+function _editInfoValues() {
+  const m = document.getElementById('editCustomerModal');
+  if (!m || typeof m.querySelectorAll !== 'function') return '';
+  return Array.prototype.map.call(m.querySelectorAll('input, select, textarea'),
+    (el) => (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : String(el.value == null ? '' : el.value)).join('\u0001');
+}
+let _editInfoAsking = false;
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  const m = document.getElementById('editCustomerModal');
+  if (!m || !m.classList.contains('open')) return;
+  if (_editInfoAsking) return; // the confirm is on top: its own Esc answers "Keep editing"
+  if (window._editInfoSnapshot == null || _editInfoValues() === window._editInfoSnapshot) return;
+  if (!window.nbdModal || typeof window.nbdModal.confirm !== 'function') return;
+  e.stopPropagation();
+  e.preventDefault();
+  _editInfoAsking = true;
+  window.nbdModal.confirm({ title: 'Discard unsaved changes?', body: 'Your edits to this customer have not been saved.', okLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })
+    .then(function (ok) { _editInfoAsking = false; if (ok) closeEditCustomerModal(); })
+    .catch(function () { _editInfoAsking = false; });
+}, true);
+
+// The lead's email for Edit Info: lead.email, else another email field on the
+// record, else (Thumbtack leads only) the one address written in the notes,
+// which carry the customer's own request text. { email, from } where from is
+// '' for lead.email and a plain label otherwise. Two addresses: no guess.
+window.NBDLeadEmailFallback = {
+  resolve: function (lead) {
+    const l = lead || {};
+    const valid = (v) => {
+      const s = (typeof v === 'string' ? v : '').trim();
+      return s.length <= 254 && /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[A-Za-z]{2,}$/.test(s) ? s : '';
+    };
+    if (valid(l.email)) return { email: valid(l.email), from: '' };
+    if (String(l.email || '').trim()) return { email: String(l.email).trim(), from: '' };
+    const other = valid(l.customerEmail) || valid(l.homeownerEmail)
+      || valid(l.contact && l.contact.email) || valid(l.customer && l.customer.email);
+    if (other) return { email: other, from: 'another email field on this lead' };
+    const tt = /thumbtack/i.test(String(l.source || '')) || l.publicLeadCollection === 'thumbtack_leads';
+    if (tt && typeof l.notes === 'string') {
+      const found = new Set();
+      (l.notes.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || []).forEach((m) => {
+        const e = valid(m.replace(/\.+$/, ''));
+        if (e) found.add(e.toLowerCase());
+      });
+      if (found.size === 1) return { email: [...found][0], from: 'the Thumbtack request' };
+    }
+    return { email: '', from: '' };
+  }
+};
 
 function closeEditCustomerModal() {
   window.nbdModal.close('editCustomerModal');

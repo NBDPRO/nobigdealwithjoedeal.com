@@ -1377,7 +1377,15 @@ function _mergeTypedAddress(typed, r) {
   if (!t.street && !t.city) return formatMailingAddress(r);
   const road = _abbreviateRoadSuffix(a.road || a.street || a.pedestrian || a.path || '');
   const tHouse = (t.street.match(/^(\d+[A-Za-z]?(?:-\d+)?)\s/) || [])[1] || '';
-  const street = road ? [a.house_number || tHouse, road].filter(Boolean).join(' ') : t.street;
+  // Grok QA 2026-12-20: "123 QA Test Lane" came back as "420 TES- Bus Loop".
+  // A typed house number now wins over the map's, and a typed street name is
+  // replaced only by a road that starts with the same word (a completion or
+  // suffix tidy: "Junedale" → "Junedale Dr"), never by a different road.
+  const tName = t.street.replace(/^\d+[A-Za-z]?(?:-\d+)?\s+/, '').trim();
+  const firstWord = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ')[0] || '';
+  // A half-typed first word ("1234 Dashn" → "Dashnav Draw Rd") is a completion too.
+  const sameRoad = !tName || (road && (firstWord(road) === firstWord(tName) || (firstWord(tName) && firstWord(road).startsWith(firstWord(tName)))));
+  const street = (road && sameRoad) ? [tHouse || a.house_number, road].filter(Boolean).join(' ') : t.street;
   const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
   // A half-typed city the suggestion completes ("Cinc" → "Cincinnati") is
   // taken from the suggestion; any other typed city stays exactly as typed.
@@ -1764,6 +1772,8 @@ const openUploadDoc = function(){
 // Blank button ever existed. goTo('docs') now calls it after hydration; it
 // reads data-target from the data-action="docgen" rows and is idempotent.
 function _injectBlankButtons() {
+  // The "Your PDF Templates" row (document-generator.js, lazy docgen bundle).
+  if (typeof window._injectPdfTemplatesRow === 'function') window._injectPdfTemplatesRow();
   // CRM audit 2026-11-06 (VW-F56): rows and category headers are divs with
   // data-action. Make them reachable by Tab and open them with Enter / Space.
   document.querySelectorAll('.tl-doc-row, .tl-cat-header').forEach(function(el) {

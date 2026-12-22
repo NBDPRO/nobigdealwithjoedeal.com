@@ -20,8 +20,13 @@
  *   - per-SQ docs return NO rows: their rows are the internal cost basis and
  *     can never foot to the selected-tier grandTotal (the invoice bills these
  *     as one summary line; the server quote suppresses lines the same way)
- *   - V2 docs with an O&P ladder get an 'Overhead & Profit (N%)' row appended
- *     so the printed lines foot to the subtotal, matching the signed scope.
+ *   - V2 docs with an O&P ladder have the Overhead & Profit amount SPREAD into
+ *     the line prices (in proportion, to the cent), so the printed lines foot
+ *     to the subtotal with no O&P row. Joe 2026-12-14: O&P is internal only;
+ *     it never prints on anything a customer sees. (It used to be appended as
+ *     an 'Overhead & Profit (N%)' row.)
+ *   - flat rate, never hourly (Joe 2026-12-14): a line saved in hours
+ *     ('2.00HR') prints as '1 JOB' at its total.
  *   - then the sales tax row and the Rounding / Minimum job charge
  *     adjustment row (footingRows, 2026-10-06), so the lines foot to the
  *     PRICE — the e-sign contract and the estimate link print no other tax.
@@ -40,6 +45,34 @@
   }
 
   function round2(n) { return Math.round(n * 100) / 100; }
+
+  // ── Customer-output rules (Joe, 2026-12-14) ─────────────────────────
+  // Flat rate, never hourly: a unit that means hours prints as one JOB.
+  const HOURLY_UNIT_RE = /^(hr|hrs|hour|hours|man ?hours?|labou?r ?hours?)$/i;
+  function unitOfQty(q) { return String(q == null ? '' : q).replace(/^[\s\d.,-]+/, '').trim(); }
+  function isHourlyUnit(u) { return HOURLY_UNIT_RE.test(String(u == null ? '' : u).trim().replace(/\.$/, '')); }
+  function isFaceValueRow(row) {
+    return !!row && (row.upgrade === true || row.source === 'passthru' || /^SVC /.test(String(row.code || '')));
+  }
+  // Spread addCents over the lines in proportion to their (positive) cents;
+  // largest remainder, so the result sums to Σbase + addCents exactly. A
+  // discount (negative) line takes none. All whole cents.
+  function spreadCents(baseCents, addCents) {
+    const base = (baseCents || []).map(function (c) { return Math.round(Number(c) || 0); });
+    const add = Math.round(Number(addCents) || 0);
+    if (!base.length || !add) return base.slice();
+    let w = base.map(function (c) { return c > 0 ? c : 0; });
+    let wSum = w.reduce(function (a, b) { return a + b; }, 0);
+    if (!(wSum > 0)) { w = base.map(function () { return 1; }); wSum = base.length; }
+    const exact = w.map(function (x) { return x * add / wSum; });
+    const fl = exact.map(function (x) { return Math.floor(x); });
+    let left = add - fl.reduce(function (a, b) { return a + b; }, 0);
+    const order = exact.map(function (x, i) { return { i: i, f: x - Math.floor(x) }; })
+      .filter(function (o) { return w[o.i] > 0; })
+      .sort(function (a, b) { return (b.f - a.f) || (a.i - b.i); });
+    for (let k = 0; left > 0 && order.length; k++, left--) fl[order[k % order.length].i] += 1;
+    return base.map(function (c, i) { return c + fl[i]; });
+  }
 
   // ONE money reader for a stored dollar field (lead.jobValue first of all;
   // review R2, 2026-10-06). jobValue is a number on every current writer, but
@@ -65,7 +98,7 @@
     const markup = Number(est.materialMarkupPct);
     const hasV2Pricing = Number.isFinite(markup);
 
-    const rows = (est.rows || []).map(function (row) {
+    let rows = (est.rows || []).map(function (row) {
       const explicitRetail = (row.retailTotal != null && Number.isFinite(Number(row.retailTotal)))
         ? Number(row.retailTotal) : null;
       const hasSplit = hasV2Pricing && (row.materialTotal != null || row.laborTotal != null);
@@ -92,26 +125,47 @@
         rate = row.rate == null ? '' : String(row.rate);
       }
 
+      const qtyStr = row.qty == null ? '' : String(row.qty);
       return {
         code: row.code == null ? '' : String(row.code),
         desc: String(row.desc || row.description || ''),
-        qty: row.qty == null ? '' : String(row.qty),
+        qty: qtyStr,
         rate: rate,
-        total: total
+        total: total,
+        _retail: explicitRetail != null || hasSplit,
+        _hourly: isHourlyUnit(row.unit) || isHourlyUnit(unitOfQty(qtyStr)),
+        // A picked upgrade (appended at its quoted face value after O&P was
+        // worked out, job-templates.js applyUpgrades) and a pass-through
+        // (SVC fee, aerial report: added outside the O&P base) carry no
+        // O&P, so none is spread onto them; they print exactly as quoted.
+        _face: isFaceValueRow(row),
+        // A scope row a job template's roof package covers (2026-12-19): a cost, a price of 0.
+        _in: explicitRetail === 0 && (row.materialTotal > 0 || row.laborTotal > 0)
       };
     });
+    // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
+    if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
+    // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
+    // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && rows.length) {
-      const pct = Math.round(((Number(est.overheadPct) || 0) + (Number(est.profitPct) || 0)) * 100);
-      rows.push({
-        code: 'O&P',
-        desc: 'Overhead & Profit' + (pct ? ' (' + pct + '%)' : ''),
-        qty: '',
-        rate: '',
-        total: round2(ohp)
+      let take = rows.filter(function (r) { return !r._face; });
+      if (!take.length) take = rows;
+      const spread = spreadCents(take.map(function (r) { return Math.round(r.total * 100); }), Math.round(ohp * 100));
+      take.forEach(function (r, i) {
+        r.total = spread[i] / 100;
+        if (r._retail) {
+          const q = numFrom(r.qty);
+          r.rate = '$' + round2((Number.isFinite(q) && q !== 0) ? r.total / q : r.total).toFixed(2);
+        }
       });
     }
+    rows.forEach(function (r) {
+      // Flat rate, never hourly: one JOB at the line's price.
+      if (r._hourly) { r.qty = '1 JOB'; r.rate = '$' + round2(r.total).toFixed(2); }
+      delete r._retail; delete r._hourly; delete r._face; delete r._in;
+    });
     if (rows.length) footingRows(est, rows).forEach(function (r) { rows.push(r); });
     return rows;
   }
@@ -316,6 +370,38 @@
   function estimateName(est) {
     if (!est) return 'Estimate';
     return est.title || est.name || est.addr || 'Estimate';
+  }
+
+  // ── Junk entries in an estimates LIST (2026-12-14, J-021) ───────────
+  // Test runs left rows like "GOOD ESTIMATE $1" and "… (COPY)" in the lists.
+  // Nothing is ever deleted: the lists HIDE these by default behind a
+  // "Show N hidden" toggle. Junk is any of:
+  //   - a stored total of $1 or less (grandTotal / total / amount present
+  //     and ≤ 1 — a record with no total at all is a draft, not junk)
+  //   - "(COPY)" in its name (an untouched Duplicate)
+  //   - the word TEST in its name
+  // and never: the lead's primary estimate, one out for or through e-sign,
+  // one shared with the homeowner, or a quick quote that was sent.
+  const JUNK_RULE_TEXT = 'a total of $1 or less, "(COPY)" in the name, or the word TEST in the name';
+  function isJunkEstimate(est, opts) {
+    if (!est || typeof est !== 'object') return false;
+    const o = opts || {};
+    if (o.primaryId && String(est.id) === String(o.primaryId)) return false;
+    const sig = String(est.signatureStatus || '');
+    if (sig === 'signed' || sig === 'sent' || sig === 'viewed') return false;
+    if (est.sharedWithHomeowner === true) return false;
+    if (est.type === 'quick_quote' && est.status && String(est.status).toLowerCase() !== 'draft') return false;
+    const label = [est.title, est.name].filter(function (s) { return typeof s === 'string'; }).join(' ');
+    if (/\(\s*copy\s*\)/i.test(label)) return true;
+    if (/\btest\b/i.test(label)) return true;
+    const hasTotal = est.grandTotal != null || est.total != null || est.amount != null;
+    return hasTotal && estimateValue(est) <= 1;
+  }
+  // { shown, hidden } in the list's own order.
+  function partitionEstimates(list, opts) {
+    const shown = [], hidden = [];
+    (Array.isArray(list) ? list : []).forEach(function (e) { (isJunkEstimate(e, opts) ? hidden : shown).push(e); });
+    return { shown: shown, hidden: hidden };
   }
 
   // ── Tier + workmanship warranty of a SAVED estimate (2026-09-25) ────
@@ -773,10 +859,17 @@
     buildDocLineItems: buildDocLineItems,
     buildDisplayRows: buildDisplayRows,
     footingRows: footingRows,
+    spreadCents: spreadCents,
+    isFaceValueRow: isFaceValueRow,
+    isHourlyUnit: isHourlyUnit,
+    unitOfQty: unitOfQty,
     numFrom: numFrom,
     moneyValue: moneyValue,
     estimateValue: estimateValue,
     estimateName: estimateName,
+    isJunkEstimate: isJunkEstimate,
+    partitionEstimates: partitionEstimates,
+    JUNK_RULE_TEXT: JUNK_RULE_TEXT,
     tierApplies: tierApplies,
     estimateWarranty: estimateWarranty,
     WORKMANSHIP_WARRANTY_FALLBACK: WORKMANSHIP_WARRANTY_FALLBACK,

@@ -35,7 +35,10 @@ section('standard scope lines');
   const keys = lines.map(l => l.key);
   ['quantity', 'preparation', 'tearoff', 'underlayment', 'flashings', 'nailing', 'sweeps', 'ventilation', 'permit', 'cleanup', 'gutters']
     .forEach(k => ok('has line: ' + k, keys.includes(k)));
-  ok('quantity line states the measured squares', /28\.5-square roof replacement/.test(lines[0].text), lines[0].text);
+  // Owner, 2026-12-15: "(measured)" prints only when a measurement report is attached. No report here (ctx.measured is
+  // not true), so the first line states the squares and claims nothing about where they came from.
+  ok('quantity line states the squares and, with no report, claims nothing: label "Quantity", no "(measured)"',
+    lines[0].key === 'quantity' && lines[0].label === 'Quantity' && lines[0].text === '28.5-square roof replacement.', JSON.stringify(lines[0]));
   ok('sweeps line states a number (default 2)', /2 times/.test(lines.find(l => l.key === 'sweeps').text));
   ok('tenant sweep count wins', /3 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 3 } }, {}).find(l => l.key === 'sweeps').text));
   ok('junk sweep count falls back, never "0"', /2 times/.test(S.resolveScopeLines({ estimateScope: { magneticSweepPasses: 0 } }, {}).find(l => l.key === 'sweeps').text));
@@ -70,16 +73,20 @@ section('standard scope lines');
   ok('non-shingle roof: a company\'s own wording for a line still wins, and so does a line it removed', line(own, 'nailing').text === 'Panels are clipped to the deck.' && !own.some(l => l.key === 'flashings') && line(own, 'underlayment').label === 'Underlayment');
   ok('a shingle roof, and a roof whose covering is not known, keep the standard wording', ['shingle', null, undefined, ''].every(c => S.resolveScopeLines({}, { squares: 28.5, covering: c }).map(l => l.label + l.text).join('|') === lines.map(l => l.label + l.text).join('|')));
   ok('the subject-to-confirmation box has a wording with no shingle in it', !/shingle/i.test(S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT) && S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT === S.SUBJECT_TO_CONFIRMATION_TEXT.replace('shingle color', 'product color') && /shingle color/.test(S.SUBJECT_TO_CONFIRMATION_TEXT));
-  // The underlayment line points at the package table only on a document that has one (the caller says so).
+  // The underlayment line is the same sentence on every document. "The product for your package is named in the package
+  // table." was taken out (owner, 2026-12-15), so the old ctx.packages flag no longer changes anything.
   const UNDER = 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
-  const POINTER = 'The product for your package is named in the package table.';
-  const withPackages = S.resolveScopeLines({}, { squares: 28.5, packages: true });
-  ok('no package table on the document: the underlayment line does not point at one', line(lines, 'underlayment').text === UNDER && !lines.some(l => /package table/i.test(l.text)), line(lines, 'underlayment').text);
-  ok('...and that is so for anything but a plain yes', [false, undefined, null, 'yes', 1, {}].every(p => line(S.resolveScopeLines({}, { packages: p }), 'underlayment').text === UNDER));
-  ok('package table on the document: the underlayment line points at it', line(withPackages, 'underlayment').text === UNDER + ' ' + POINTER, line(withPackages, 'underlayment').text);
-  ok('...and no other line changes', withPackages.filter(l => l.key !== 'underlayment').map(l => l.label + l.text).join('|') === lines.filter(l => l.key !== 'underlayment').map(l => l.label + l.text).join('|'));
-  ok('a roof that is not shingles never points at the package table', !S.resolveScopeLines({}, { covering: 'other', packages: true }).some(l => /package table/i.test(l.text)));
-  ok('a company\'s own underlayment sentence is printed as written, package table or not', [true, false].every(p => line(S.resolveScopeLines({ estimateScope: { lines: { underlayment: 'We use what the code calls for.' } } }, { packages: p }), 'underlayment').text === 'We use what the code calls for.'));
+  const PACKAGE_FLAGS = [true, false, undefined, null, 'yes', 1, {}];
+  const packageTalk = (list) => list.filter(l => /package table|named in the package/i.test(l.label + ' ' + l.text));
+  ok('the underlayment line is the standard sentence, word for word', line(lines, 'underlayment').text === UNDER, line(lines, 'underlayment').text);
+  ok('...and it stays that sentence whatever a caller passes as packages, true included', PACKAGE_FLAGS.every(p => line(S.resolveScopeLines({}, { squares: 28.5, packages: p }), 'underlayment').text === UNDER),
+    PACKAGE_FLAGS.map(p => line(S.resolveScopeLines({}, { squares: 28.5, packages: p }), 'underlayment').text.slice(-40)).join(' | '));
+  ok('...no line of any kind on any document names a package table', PACKAGE_FLAGS.every(p => packageTalk(S.resolveScopeLines({}, { squares: 28.5, packages: p })).length === 0)
+    && packageTalk(S.resolveScopeLines({}, { squares: 28.5, packages: true, measured: true })).length === 0);
+  ok('...and no line changes with packages: every line is the same as when it is left out', PACKAGE_FLAGS.every(p => S.resolveScopeLines({}, { squares: 28.5, packages: p }).map(l => l.label + l.text).join('|') === lines.map(l => l.label + l.text).join('|')));
+  ok('a roof that is not shingles never points at a package table', PACKAGE_FLAGS.every(p => packageTalk(S.resolveScopeLines({}, { covering: 'other', packages: p })).length === 0)
+    && line(S.resolveScopeLines({}, { covering: 'other', packages: true }), 'underlayment').text === line(other, 'underlayment').text);
+  ok('a company\'s own underlayment sentence is printed as written, whatever packages says', PACKAGE_FLAGS.every(p => line(S.resolveScopeLines({ estimateScope: { lines: { underlayment: 'We use what the code calls for.' } } }, { packages: p }), 'underlayment').text === 'We use what the code calls for.'));
 }
 
 section('change-order rates (cents, never invented)');
@@ -101,8 +108,8 @@ section('change-order rates (cents, never invented)');
 
 section('insurance additions');
 {
-  // The helper lays out facts. Whether the job is an insurance job is the formatter's call (the estimate's mode):
-  // see "wired into the real formatters" below and tests/estimate-two-copies-2026-12-10.test.js.
+  // The helper lays out facts. Whether the job is an insurance job is the formatter's call (the estimate's mode, or a
+  // Kentucky claim hold): see "wired into the real formatters" below and tests/estimate-two-copies-2026-12-10.test.js.
   ok('nothing to lay out -> null; an insurance job with no facts gets the wording and no rows', S.insuranceAdditions(null) === null && S.insuranceAdditions({}).rows.length === 0);
   const a = S.insuranceAdditions({ damageType: 'Roof - Hail', roofAge: 14 });   // the linked lead's Damage Type and roof age
   ok('uses "Repair Estimate" wording', a.title === 'Repair Estimate');
@@ -114,12 +121,51 @@ section('insurance additions');
   ok('a roof age of 1 reads "1 year", not "1 years"', ageOf(1) === '1 year' && ageOf('1') === '1 year' && ageOf(2) === '2 years' && ageOf(1.5) === '1.5 years' && ageOf('about 15') === 'about 15', [ageOf(1), ageOf('1'), ageOf(2), ageOf(1.5), ageOf('about 15')].join(' | '));
 }
 
-section('itemized copy: the measured area beside its order quantities');
+section('itemized copy: the roof area beside its order quantities');
 {
-  ok('the measured area and the waste the lines carry', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }) === 'Measured roof area: 28.5 squares. Quantities figured from roof area include 15% for waste, so they are order quantities.', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }));
-  ok('the engine default of 1.17 reads as 17%', S.itemizedQuantityNote({ squares: 20, waste: 1.17 }).indexOf('include 17% for waste') > -1);
-  ok('no waste factor known, or none applied: the area alone', S.itemizedQuantityNote({ squares: 28.5 }) === 'Measured roof area: 28.5 squares.' && S.itemizedQuantityNote({ squares: 28.5, waste: 1 }) === 'Measured roof area: 28.5 squares.');
-  ok('no measurement: nothing is claimed', S.itemizedQuantityNote({ waste: 1.15 }) === '' && S.itemizedQuantityNote(null) === '' && S.itemizedQuantityNote({ squares: 'abc', waste: 1.15 }) === '');
+  // "Measured roof area" is said only when a measurement report supplied the area (ctx.measured === true). Otherwise
+  // the sentence says what the area is for: the roof area used for this estimate.
+  const WASTE = ' Quantities figured from roof area include 15% for waste, so they are order quantities.';
+  ok('a measurement report: "Measured roof area" and the waste the lines carry', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15, measured: true }) === 'Measured roof area: 28.5 squares.' + WASTE, S.itemizedQuantityNote({ squares: 28.5, waste: 1.15, measured: true }));
+  ok('no report: "Roof area used for this estimate", the waste sentence unchanged', S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }) === 'Roof area used for this estimate: 28.5 squares.' + WASTE, S.itemizedQuantityNote({ squares: 28.5, waste: 1.15 }));
+  ok('...anything but a plain true is "no report"', ['yes', 1, {}, [], null, undefined, false].every(m => S.itemizedQuantityNote({ squares: 28.5, waste: 1.15, measured: m }) === 'Roof area used for this estimate: 28.5 squares.' + WASTE));
+  ok('the engine default of 1.17 reads as 17%, with or without a report', S.itemizedQuantityNote({ squares: 20, waste: 1.17 }).indexOf('include 17% for waste') > -1 && S.itemizedQuantityNote({ squares: 20, waste: 1.17, measured: true }).indexOf('include 17% for waste') > -1);
+  ok('no waste factor known, or none applied: the area alone',
+    S.itemizedQuantityNote({ squares: 28.5 }) === 'Roof area used for this estimate: 28.5 squares.' && S.itemizedQuantityNote({ squares: 28.5, waste: 1 }) === 'Roof area used for this estimate: 28.5 squares.'
+    && S.itemizedQuantityNote({ squares: 28.5, measured: true }) === 'Measured roof area: 28.5 squares.' && S.itemizedQuantityNote({ squares: 28.5, waste: 1, measured: true }) === 'Measured roof area: 28.5 squares.');
+  ok('no roof area: nothing is claimed, report or not', S.itemizedQuantityNote({ waste: 1.15 }) === '' && S.itemizedQuantityNote(null) === '' && S.itemizedQuantityNote({ squares: 'abc', waste: 1.15 }) === ''
+    && S.itemizedQuantityNote({ waste: 1.15, measured: true }) === '' && S.itemizedQuantityNote({ squares: 0, measured: true }) === '');
+}
+
+section('"(measured)" only with a measurement report');
+{
+  const isRM = (m) => (typeof S.isReportMeasured === 'function' ? S.isReportMeasured(m) : 'S.isReportMeasured is missing');
+  const first = (ctx) => S.resolveScopeLines({}, ctx)[0];
+  // The signal: the area on the estimate still equals the area the report returned. reportSqft is stamped where a report
+  // enters the builder; a typed figure, a template default or a hand edit stops matching it.
+  ok('isReportMeasured is exported (gate)', typeof S.isReportMeasured === 'function');
+  ok('the estimate holds the report\'s own area: measured', isRM({ rawSqft: 2850, reportSqft: 2850 }) === true);
+  ok('...compared to the square foot, as the quantity line is: 2850.4 against 2850 is the same roof', isRM({ rawSqft: 2850.4, reportSqft: 2850 }) === true && isRM({ rawSqft: 2850, reportSqft: 2850.4 }) === true);
+  ok('the area was changed after the report (typed, a template default, the draw tool): not measured', isRM({ rawSqft: 2000, reportSqft: 2850 }) === false && isRM({ rawSqft: 2851, reportSqft: 2850 }) === false && isRM({ rawSqft: 2849, reportSqft: 2850 }) === false);
+  ok('no report ever stamped (a typed figure, a template default, a saved estimate from before the stamp): not measured', isRM({ rawSqft: 2850 }) === false && isRM({ rawSqft: 2850, reportSqft: 0 }) === false && isRM({ rawSqft: 2850, reportSqft: null }) === false);
+  ok('a report with no area on the estimate, or nothing at all: not measured', isRM({ reportSqft: 2850 }) === false && isRM({ rawSqft: 0, reportSqft: 0 }) === false && isRM({}) === false && isRM(null) === false && isRM(undefined) === false && isRM('x') === false);
+  ok('...and junk in either field is not a report', [NaN, 'abc', -5, {}, []].every(v => isRM({ rawSqft: v, reportSqft: v }) === false && isRM({ rawSqft: 2850, reportSqft: v }) === false && isRM({ rawSqft: v, reportSqft: 2850 }) === false));
+
+  ok('roofQuantityText: the squares, then "(measured)" only for a report',
+    S.roofQuantityText(28.5) === '28.5-square roof replacement.' && S.roofQuantityText(28.5, false) === '28.5-square roof replacement.' && S.roofQuantityText(28.5, true) === '28.5-square roof replacement (measured).'
+    && S.roofQuantityText(28.456) === '28.46-square roof replacement.' && S.roofQuantityText(28) === '28-square roof replacement.', [S.roofQuantityText(28.5), S.roofQuantityText(28.5, true)].join(' | '));
+  ok('roofQuantityText: anything but a plain true is no report', ['yes', 1, {}, [], null, undefined, 0, ''].every(m => S.roofQuantityText(28.5, m) === '28.5-square roof replacement.'));
+  ok('roofQuantityText: no squares, no sentence', S.roofQuantityText(null, true) === '' && S.roofQuantityText(0, true) === '' && S.roofQuantityText('abc') === '');
+
+  const un = first({ squares: 28.5 }), rep = first({ squares: 28.5, measured: true });
+  ok('first scope line, no report: label "Quantity", no "(measured)"', un.key === 'quantity' && un.label === 'Quantity' && un.text === '28.5-square roof replacement.', JSON.stringify(un));
+  ok('first scope line, a report: label "Measured quantity" and "(measured)"', rep.key === 'quantity' && rep.label === 'Measured quantity' && rep.text === '28.5-square roof replacement (measured).', JSON.stringify(rep));
+  ok('measured:"yes", 1, {} and false stay unmeasured: only a plain true is a report', ['yes', 1, {}, [], false, null, undefined].every(m => { const l = first({ squares: 28.5, measured: m }); return l.label === 'Quantity' && l.text === '28.5-square roof replacement.'; }));
+  ok('a report with no squares prints no quantity line at all (the flag alone claims nothing)', !S.resolveScopeLines({}, { measured: true }).some(l => l.key === 'quantity') && !S.resolveScopeLines({}, { squares: 0, measured: true }).some(l => l.key === 'quantity'));
+  ok('the word "measured" is on no other line, report or not', [{ squares: 28.5 }, { squares: 28.5, measured: true }, { squares: 28.5, covering: 'other', measured: true }].every(c => !S.resolveScopeLines({}, c).slice(1).some(l => /measured/i.test(l.label + ' ' + l.text)))
+    && !S.resolveScopeLines({}, { squares: 28.5 }).some(l => /measured/i.test(l.label + ' ' + l.text)));
+  ok('"measured" changes only the first line: the rest of the block is identical', S.resolveScopeLines({}, { squares: 28.5 }).slice(1).map(l => l.label + l.text).join('|') === S.resolveScopeLines({}, { squares: 28.5, measured: true }).slice(1).map(l => l.label + l.text).join('|'));
+  ok('the cover line never says "(measured)": that word belongs to the scope list', S.oneLineScope({ squares: 28.5, address: '1 Main St' }) === '28.5-square roof replacement at 1 Main St' && !/measured/i.test(S.oneLineScope({ squares: 28.5, address: '1 Main St' })));
 }
 
 section('wired into the real formatters (vm)');
@@ -157,10 +203,37 @@ section('wired into the real formatters (vm)');
   ok('included AND not-included sections', /What Is Included/.test(cust) && /What Is Not Included/.test(cust));
   ok('change order prints the tenant rate', /\$99 per sheet/.test(cust));
   ok('both copies carry the same total', /\$18,250/.test(cust) && /\$18,250/.test(item));
+  // "(measured)" on the real copies: this estimate's meta carries a typed 2850 and no report stamp.
+  ok('no report: the Customer Total copy lists "Quantity: 28.5-square roof replacement." and never says measured', cust.indexOf('Quantity: 28.5-square roof replacement. ') > -1 && !/measured/i.test(cust), (/[^.]*measured[^.]*/i.exec(cust) || [''])[0]);
+  ok('no report: the Itemized copy says "Roof area used for this estimate: 28.5 squares" and never "Measured roof area"', item.indexOf('Roof area used for this estimate: 28.5 squares.') > -1 && !/measured/i.test(item), (/[^.]*measured[^.]*/i.exec(item) || [''])[0]);
+  {
+    const withReport = load(tenant, true).formatEstimatePair(estimate, Object.assign({}, meta, { measurements: { rawSqft: 2850, reportSqft: 2850 } }));
+    const rc = text(withReport.customerTotal.html), ri = text(withReport.itemized.html);
+    ok('a report is attached (gate: rendered)', rendered(withReport.customerTotal.html) && rendered(withReport.itemized.html));
+    ok('a report: the Customer Total copy lists "Measured quantity: 28.5-square roof replacement (measured)."', rc.indexOf('Measured quantity: 28.5-square roof replacement (measured). ') > -1, (/[^.]*roof replacement[^.]*/i.exec(rc) || [''])[0]);
+    ok('a report: the Itemized copy says "Measured roof area: 28.5 squares"', ri.indexOf('Measured roof area: 28.5 squares.') > -1 && ri.indexOf('Roof area used for this estimate') === -1);
+    const edited = load(tenant, true).formatEstimatePair(estimate, Object.assign({}, meta, { measurements: { rawSqft: 3100, reportSqft: 2850 } }));
+    ok('the rep changed the area after the report: both copies print plain, at the new 31 squares', text(edited.customerTotal.html).indexOf('Quantity: 31-square roof replacement. ') > -1 && !/measured/i.test(text(edited.customerTotal.html))
+      && text(edited.itemized.html).indexOf('Roof area used for this estimate: 31 squares.') > -1 && !/measured/i.test(text(edited.itemized.html)));
+  }
   ok('insurance block on the itemized copy only', /Repair Estimate/.test(item) && !/Repair Estimate/.test(cust));
   ok('...with the lead\'s damage type and roof age, and no dash rows', item.indexOf('Damage type Roof - Hail') > -1 && item.indexOf('Roof age 14 years') > -1 && item.indexOf('Cause of loss') === -1);
   const cashPair = load(tenant, true).formatEstimatePair(Object.assign({}, estimate, { mode: 'cash' }), meta);
   ok('the same estimate as a cash job: no insurance block on either copy', rendered(cashPair.itemized.html) && text(cashPair.itemized.html).indexOf('Repair Estimate') === -1 && text(cashPair.customerTotal.html).indexOf('Repair Estimate') === -1);
+
+  // The job decides the wording, not the mode switch alone (Joe, 2026-12-15). deposit-rule.js is not loaded in this
+  // harness, so the plan stamped on the estimate is the only answer there is: a stamped Kentucky hold makes a Cash
+  // estimate an insurance scope, and with no rule and no stamp the copy follows the estimate's own mode. No throw.
+  const cashEstimate = Object.assign({}, estimate, { mode: 'cash' });
+  const kyHold = { rule: 'insurance-ky', mode: 'insurance', kyHold: true, totalCents: 1825000, depositCents: 0 };
+  const held = load(tenant, true).formatInsuranceScope(cashEstimate, Object.assign({}, meta, { depositPlan: kyHold }));
+  ok('a Cash estimate with a stamped Kentucky hold plan (no rule loaded): the Itemized copy is the insurance scope', rendered(held.html) && held.title === 'Insurance Scope' && /Repair Estimate/.test(text(held.html)), held.title);
+  ok('...the same stamp on the estimate itself counts too', load(tenant, true).formatInsuranceScope(Object.assign({}, cashEstimate, { depositPlan: kyHold }), meta).title === 'Insurance Scope');
+  let bareErr = null, plain = null;
+  try { plain = load(tenant, true).formatInsuranceScope(cashEstimate, meta); } catch (e) { bareErr = e; }
+  ok('a Cash estimate with no rule loaded and no stamped plan: cash wording, and it does not throw', !bareErr && !!plain && rendered(plain.html) && plain.title === 'Itemized Estimate' && text(plain.html).indexOf('Repair Estimate') === -1, bareErr && bareErr.message);
+  const ohHold = Object.assign({}, kyHold, { rule: 'cash-percent', mode: 'cash', kyHold: false, depositCents: 912500 });
+  ok('a stamped plan that is not a Kentucky hold leaves a Cash estimate as a Cash estimate', load(tenant, true).formatInsuranceScope(cashEstimate, Object.assign({}, meta, { depositPlan: ohHold })).title === 'Itemized Estimate');
 
   // Another tenant with nothing set: never NBD's wording, rates or brand.
   const other = load({}, true).formatEstimatePair(estimate, meta);
@@ -187,6 +260,28 @@ section('wired into the real formatters (vm)');
     ok(tag + 'no sentence runs past 35 words', Math.max.apply(null, sents.map((x) => x.split(/\s+/).length)) <= 35);
     ok(tag + 'no insider shorthand or leaked placeholder text', !/\b(SQ|LF|RCV|ACV|O&P|R&R|Xactimate|TODO|undefined|NaN|null)\b|\[object/.test(full));
   });
+
+  // scopeData is the ONE source of the scope text for the screen copies and the server-PDF payload. The builder stamps the
+  // report's own area (reportSqft) where a report enters it; "(measured)" prints only while the estimate still holds it.
+  {
+    const UNDER = 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
+    const sdOf = (measurements, extra) => load({}, true).scopeData({ lines: [], total: 18250 }, Object.assign({ measurements: measurements, customer: { address: '1 Main St' } }, extra || {}));
+    const firstOf = (sd) => sd.included[0].label + ': ' + sd.included[0].text;
+    const tiersMeta = { tiers: { good: { total: 10000 }, better: { total: 12000 }, best: { total: 14000 } } };
+    ok('a report supplied the area: "Measured quantity: 28.5-square roof replacement (measured)."', firstOf(sdOf({ rawSqft: 2850, reportSqft: 2850 })) === 'Measured quantity: 28.5-square roof replacement (measured).', firstOf(sdOf({ rawSqft: 2850, reportSqft: 2850 })));
+    ok('no report stamped (typed squares, or an estimate saved before the stamp): "Quantity: 28.5-square roof replacement."', firstOf(sdOf({ rawSqft: 2850 })) === 'Quantity: 28.5-square roof replacement.', firstOf(sdOf({ rawSqft: 2850 })));
+    ok('the area changed after the report (the 2,000 template default against a 2,850 report): plain, at the number on the estimate', firstOf(sdOf({ rawSqft: 2000, reportSqft: 2850 })) === 'Quantity: 20-square roof replacement.', firstOf(sdOf({ rawSqft: 2000, reportSqft: 2850 })));
+    ok('no measurement at all: no quantity line, report stamp or not', [{}, { reportSqft: 2850 }, { rawSqft: 0, reportSqft: 0 }].every(m => !sdOf(m).included.some(l => l.label.indexOf('uantity') > -1)));
+    ok('the cover line is the same sentence whether or not there is a report, and never says "(measured)"', ['2850', '2000'].every(raw => sdOf({ rawSqft: Number(raw), reportSqft: 2850 }).oneLine === (Number(raw) / 100) + '-square roof replacement at 1 Main St')
+      && sdOf({ rawSqft: 2850, reportSqft: 2850 }).oneLine === '28.5-square roof replacement at 1 Main St');
+    // The package-table sentence is gone from every document. meta.tiers (a document with package cards) changes nothing.
+    ok('a document with package cards (meta.tiers) gets no package-table sentence: the standard underlayment line, report or not',
+      [{ rawSqft: 2850, reportSqft: 2850 }, { rawSqft: 2850 }].every(m => { const sd = sdOf(m, tiersMeta); const u = sd.included.find(l => /^Underlayment/.test(l.label)); return !!u && u.text === UNDER && !sd.included.some(l => /package table/i.test(l.text)); }));
+    ok('...and the same scope text with or without meta.tiers', JSON.stringify(sdOf({ rawSqft: 2850, reportSqft: 2850 }, tiersMeta)) === JSON.stringify(sdOf({ rawSqft: 2850, reportSqft: 2850 })));
+    // Form numbers are not part of the scope text: this change prints no NBD-2xx stamp and the word PRO appears nowhere in it.
+    const scopeText = (sd) => [sd.oneLine, sd.subjectToConfirmation].concat(sd.included.map(l => l.label + ' ' + l.text), sd.notIncluded, [sd.changeOrders]).join(' | ');
+    ok('the scope text names no NBD-2xx form number and never the word PRO, report or not', [{ rawSqft: 2850, reportSqft: 2850 }, { rawSqft: 2850 }].every(m => { const t = scopeText(sdOf(m, tiersMeta)); return t.length > 500 && !/NBD-2\d\d|Form NBD/.test(t) && !/\bPRO\b/.test(t); }));
+  }
 
   // The scope file not loaded: the retail quote still renders, minus the new blocks.
   const bare = load({}, false).formatRetailQuote(estimate, meta);
@@ -390,7 +485,8 @@ section('estimated monthly payment (financingTiers: real APR only, whole cents)'
   const fm = { customer: { name: 'Pat Homeowner', address: '1 Main St' }, measurements: { rawSqft: 2850 }, estimate: { number: 'T-1', date: '2026-12-09' },
     tiers: { good: { total: 15000 }, better: { total: 18250 }, best: { total: 22000 } } };
   const ren = (h) => typeof h === 'string' && h.length > 500 && /Pat Homeowner/.test(h);
-  const on = loadFin({ financingTiers: [{ months: 60, apr: 9.99 }] }).formatRetailQuote(est, fm).html;
+  // 2026-12-17: the line is off unless the company turns it on and names its partner (tests/monthly-payment-line-2026-12-17.test.js).
+  const on = loadFin({ financingTiers: [{ months: 60, apr: 9.99 }], showMonthlyPaymentLine: true, financePartner: 'Example Lending' }).formatRetailQuote(est, fm).html;
   ok('tier cards render (gate)', ren(on) && /As low as/.test(on));
   ok('every tier card shows its own payment and the disclaimer prints once', (text(on).match(/As low as/g) || []).length === 3 && (text(on).match(/Not an offer of credit/g) || []).length === 1);
   const off = loadFin({ financingTiers: [{ months: 60, apr: 0 }] }).formatRetailQuote(est, fm).html;

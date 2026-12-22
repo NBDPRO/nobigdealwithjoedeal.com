@@ -2405,6 +2405,9 @@
         stage,
         ...(['new', 'active', 'job', 'won', 'lost'].includes(_stageRole) ? { stageRole: _stageRole } : {}),
         jobType,
+        // J-041: an insurance disposition is Funding "Insurance Claim"; the
+        // cause of a "Storm Damage" knock stays blank for the rep to pick.
+        ...(jobType === 'insurance' ? { fundingType: 'insurance_claim' } : {}),
         // 'Door Knock' is the canonical source string (Joe, 2026-09-06). This
         // line used to write 'Door-to-Door' while maps-overlays.js wrote
         // 'Door Knock' for the same act, so every panel that tested for one
@@ -3343,6 +3346,10 @@
       function(err) {
         console.warn('Geolocation error:', err);
         if (_gpsErrorNotified) return; // only surface once per session
+        // Grok QA 2026-12-20: the 10 s GPS timeout can land after the rep has
+        // moved on, and the 7 s warning then sat on top of Schedule. Say it only
+        // while Door-to-Door is on screen, and take it down when they leave.
+        if (!_d2dOnScreen()) return;
         _gpsErrorNotified = true;
         // err.code: 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT
         let msg;
@@ -3363,7 +3370,17 @@
         } else {
           msg = 'GPS is unavailable. Tap on the map to log knocks manually.';
         }
-        window.showToast?.(msg, 'warning', 7000);
+        const _gpsToastId = window.showToast?.(msg, 'warning', 7000);
+        if (_gpsToastId) {
+          const _gpsToastWatch = setInterval(function () {
+            const t = document.getElementById(_gpsToastId);
+            if (!t) { clearInterval(_gpsToastWatch); return; }
+            if (!_d2dOnScreen()) {
+              clearInterval(_gpsToastWatch);
+              if (typeof window._closeToast === 'function') window._closeToast(_gpsToastId); else t.remove();
+            }
+          }, 400);
+        }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
@@ -3380,6 +3397,12 @@
   // Resume on visibility-restore is conditional on the map still being
   // mounted; D2D module unload paths leave d2dMap === null which short-
   // circuits the resume.
+  // True while the Door-to-Door view is the one showing.
+  function _d2dOnScreen() {
+    const v = typeof document !== 'undefined' && document.getElementById('view-d2d');
+    return !v || !v.classList || v.classList.contains('active');
+  }
+
   function stopLocationWatch() {
     if (state.watchId !== null && navigator.geolocation) {
       try { navigator.geolocation.clearWatch(state.watchId); } catch (_) {}

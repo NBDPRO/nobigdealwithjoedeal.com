@@ -215,7 +215,7 @@ function loadPriceTools() {
   if (priceTools()) return Promise.resolve(priceTools());
   if (!state.prices.loading) {
     state.prices.loading = Promise.all([
-      Array.isArray(window.NBD_JOB_TEMPLATES) ? true : loadScriptOnce('js/job-templates-data.js?v=10'),
+      Array.isArray(window.NBD_JOB_TEMPLATES) ? true : loadScriptOnce('js/job-templates-data.js?v=14'),
       window.NBDCompanyPrices ? true : loadScriptOnce('js/company-prices.js?v=1'),
     ]).then(() => priceTools());
   }

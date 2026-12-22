@@ -92,7 +92,7 @@ function tileSub(html, label) {
     ok('invoices failed: Collected says it couldn\'t load', /couldn/.test(tileSub(h, 'Collected') || ''));
     ok('invoices failed: Outstanding A/R is not $0', tileValue(h, 'Outstanding A/R') !== '$0');
     ok('invoices failed: Net Cash is not a number', !/\$/.test(tileValue(h, 'Net Cash') || '$'));
-    ok('invoices failed: aging tiles are not $0', tileValue(h, 'Current') !== '$0' && tileValue(h, '60+ Days') !== '$0');
+    ok('invoices failed: aging tiles are not $0', tileValue(h, 'Current') !== '$0' && tileValue(h, 'Over 90 Days') !== '$0');
     ok('invoices failed: the queue does not claim "Nothing overdue"', h.indexOf('Nothing overdue') < 0);
     ok('invoices failed: Spent still shows the real expense ($250)', tileValue(h, 'Spent') === '$250');
     ok('invoices failed: a page-level notice says figures could not load', /Some figures couldn/.test(h));
