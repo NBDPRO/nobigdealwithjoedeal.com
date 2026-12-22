@@ -3077,6 +3077,7 @@ exports.getEstimateForView = onRequest(
     if (safeEstimate.pricePending) {
       Object.assign(safeEstimate, {
         grandTotal: null, total: null, tiers: null, depositPlan: null,
+        quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
         lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
       });
     }
