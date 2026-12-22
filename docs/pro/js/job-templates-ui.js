@@ -150,6 +150,8 @@
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
+    workFor: '',             // whose job is on the screen (startWork): '' = no customer
+    workLead: null,          // the customer it was last aimed at when it closed unsaved
     taxOn: false,            // "Charge sales tax" — off by default, per estimate (2026-12-14, J-021)
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
@@ -192,6 +194,36 @@
   //           toasted here was never seen (review of #1763, 2026-09-25).
   function freshUpg() {
     return { picks: {}, qty: {}, required: {}, stars: {}, declined: {}, more: false, homeowner: false, shown: false, notice: null };
+  }
+
+  // ── One customer's job at a time (2026-12-22) ──
+  // The picks, prices, measurements, mode, county and tier used to stay on the
+  // screen after a saved quote and showed up on the next customer's. Now a
+  // finished job (saved, sent, inserted, or cleared) leaves a clean screen, and
+  // an unsaved one is set aside under its customer and comes back only when that
+  // customer opens again. In memory only: a reload starts clean, as before.
+  function freshWork() {
+    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
+      measurements: Object.assign({}, MEAS_DEFAULTS), measSeedKey: '', measOpen: false,
+      lastPaper: null, lastResolved: null, workLead: null };
+  }
+  var setAside = {};
+  function startWork(who) {
+    var key = String(who || '');
+    if (key === state.workFor) return;
+    // Built with no customer, then aimed at this one: it is this customer's.
+    if (key && !setAside[key] && !state.workFor && state.workLead === key) { state.workFor = key; return; }
+    var mine = {};
+    Object.keys(freshWork()).forEach(function (k) { mine[k] = state[k]; });
+    if (state.selected.length) setAside[state.workFor] = mine;
+    Object.assign(state, setAside[key] || freshWork());
+    delete setAside[key];
+    state.workFor = key;
+  }
+  function finishWork(who) {
+    if (who === undefined || who === state.workFor) Object.assign(state, freshWork());
+    else delete setAside[who];
+    state.floorNote = null; // a yes to going under the margin floor was for that one estimate
   }
 
   // costEdits: jt-cost-book key → {materialCost, laborCost}, staged while the
@@ -1183,7 +1215,9 @@
     state.step = 'library';
     state.creating = false;
     state.createErr = '';
+    state.workLead = state.leadId || state.workLead;
     state.leadId = null; // lead context is per-open, never sticky
+    startWork('');       // a customer's unsaved job waits for that customer
     state.pickedCustomer = null;
     state.attachMsg = '';
     state.repairWarranty = false; // a warranty is chosen per estimate — never carried into the next one
@@ -3135,6 +3169,7 @@
     state.forScope = false;
     state.scopeCb = null;
     state.leadId = (opts && opts.leadId) ? String(opts.leadId) : null;
+    startWork(state.leadId);
     state.step = 'library';
     showModal();
     paintModal();
@@ -3155,6 +3190,12 @@
     state.host = 'modal';
     state.forScope = true;
     state.scopeCb = (typeof cb === 'function') ? cb : null;
+    // The open builder's own estimate or customer; with neither, start clean.
+    var V2 = window.EstimateV2UI;
+    var est = (V2 && typeof V2.getState === 'function' && V2.getState()) || {};
+    var who = est.leadId || (est.customer && est.customer.leadId) || '';
+    startWork('builder:' + who);
+    if (!who) finishWork();
     state.step = 'library';
     showModal();
     paintModal();
@@ -3188,6 +3229,7 @@
       if (warns.length > room) msgs.push('+' + (warns.length - room) + ' more warning' + (warns.length - room === 1 ? '' : 's'));
       toast(msgs.slice(0, 4).join('\n'), warns.length ? 'info' : 'success');
       var cb = state.scopeCb;
+      finishWork();
       closeModal();
       if (typeof cb === 'function') { try { cb(sel); } catch (e) { /* caller's problem */ } }
     } catch (e) {
@@ -3299,6 +3341,7 @@
     }
 
     state.creating = true;
+    var work = state.workFor;
     var btn = document.querySelector('[data-jt-action="create-estimate"]');
     if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
 
@@ -3348,6 +3391,7 @@
         // mint a portal token whose leadId matches the estimate's leadId.
         state.createdLeadId = leadId || null;
         state.createdName = name;
+        finishWork(work); // saved: the next quote starts clean
         state.attachMsg = '';
         state.step = 'success';
         paintModal();
@@ -3537,6 +3581,7 @@
     if (!rec) { showCreateErr('Nothing to send yet — this quote has no priced lines.'); return; }
     showCreateErr('');
     if (typeof window.openQuickQuote === 'function' && String(window._customerId || '') === leadId) {
+      finishWork();
       closeModal();
       window.openQuickQuote(rec);
       return;
@@ -3547,6 +3592,7 @@
       showCreateErr('Could not open Quick Quote from here. Save this estimate instead.');
       return;
     }
+    finishWork();
     window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId);
   }
 
@@ -3634,8 +3680,7 @@
         case 'set-category': state.category = id || 'all'; reRender(); break;
         case 'set-jobtype': state.jobType = id || 'all'; reRender(); break;
         case 'clear-selection':
-          state.selected = [];
-          state.choices = {};
+          Object.assign(state, freshWork());
           state.upg = freshUpg();
           reRender();
           break;
