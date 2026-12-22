@@ -36,7 +36,7 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail !== undefined ? '\n      ' + JSON.stringify(detail) : '')); }
 }
 
-const HTML = read('docs/inspect.html');
+const HTML = read('docs/roof-health-report.html');
 const FORM = (/<form id="inspectForm"[\s\S]*?<\/form>/.exec(HTML) || [''])[0];
 const SUCCESS = (/<div class="form-success" id="inspectSuccess">[\s\S]*?<div id="insIntakeAfter"><\/div>/.exec(HTML) || [''])[0];
 

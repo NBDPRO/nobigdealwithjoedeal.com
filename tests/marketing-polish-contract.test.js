@@ -145,7 +145,7 @@ console.log('MARKETING POLISH CONTRACT — batch 1 invariants');
 
 // 4. funnel pages load nbd-mobile.css
 {
-  const bad = ['inspect.html', 'roof-check.html']
+  const bad = ['roof-health-report.html', 'roof-check.html']
     .filter((p) => !read(path.join(DOCS, p)).includes('nbd-mobile.css'));
   ok('lead-tool pages load nbd-mobile.css', bad.length === 0, bad.join(', '));
 }
@@ -470,7 +470,7 @@ const certBarTargets = marketing.filter((f) => /^services\/[a-z0-9-]+-(oh|ky)\.h
 }
 {
   // 9. inspect mini-footer carries the phone (funnel-family parity).
-  const s = fs.readFileSync(path.join(DOCS, 'inspect.html'), 'utf8');
+  const s = fs.readFileSync(path.join(DOCS, 'roof-health-report.html'), 'utf8');
   ok('inspect mini-footer carries the phone number',
     /mini-footer/.test(s) && /<span class="ph"><a href="tel:\+18594207382">/.test(s));
 }

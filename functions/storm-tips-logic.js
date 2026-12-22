@@ -296,7 +296,7 @@ function renderIssue(issueId) {
       <p>Hi there,</p>
 ${paras}${link}
       <p style="text-align:center;">
-        <a class="cta-button" href="${SITE}/inspect">Book a free inspection</a>
+        <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
       <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>
@@ -309,7 +309,7 @@ ${paras}${link}
     i.heading, '', 'Hi there,', '',
     ...i.paras.flatMap((p) => [p, '']),
     i.link ? i.link.text + ': ' + i.link.href : '',
-    'Book a free inspection: ' + SITE + '/inspect',
+    'Book a free inspection: ' + SITE + '/roof-health-report',
     'Or call or text me at ' + PHONE_DISPLAY + ', or just reply to this email.',
     '', '- Joe', 'No Big Deal Home Solutions', '',
     'You’re getting this because you ticked "email me storm-season tips" when you asked for one of my guides.',
