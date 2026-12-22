@@ -180,6 +180,21 @@ section('4. Blank forms: a line to write the amount on, never $0');
   ok('a filled form is untouched: a real $0.00 still prints, and the PDF still comes from the server', /Amount Received \$0\.00/.test(text(p.opened[0].html)) && p.asked.length === 1);
 }
 
+section('5. Materials list: NBD\'s supplier is not every company\'s');
+{
+  const list = (tenant) => {
+    const p = page(tenant, ['tenant-rules.js', 'company-profile.js', 'estimate-catalog-xactimate.js', 'materials-list.js', 'price-materials.js']);
+    const M = p.win.NBDMaterials;
+    const L = M.buildList([{ code: 'RFG 240-GAF-HDZ', quantity: 20, unit: 'SQ', materialTotal: 100, desc: 'Shingles' }, { code: 'RFG DRPE-AL', quantity: 100, unit: 'LF', materialTotal: 50, desc: 'Drip edge' }]);
+    const repriced = p.win.NBDPriceMaterials.supplierView(L, [{ state: 'no_price' }, { state: 'no_price' }], [{ supplierId: 's1', label: 'Testco Supply', type: 'distributor', active: true }], () => null, M.DISTRIBUTOR, M.HOME_DEPOT);
+    return { text: M.toText(L, 'Materials'), stores: L.groups.map((g) => g.store), own: repriced.groups.map((g) => g.store) };
+  };
+  const n = list('nbd'), o = list('oaks');
+  ok('NBD keeps Gulf Eagle Supply', n.stores.join() === 'Gulf Eagle Supply,Home Depot', n.stores);
+  ok('another company: "Your roofing distributor", listed first', o.stores.join() === 'Your roofing distributor,Home Depot' && !/Gulf Eagle/.test(o.text), o);
+  ok('another company that has added its supplier still gets that name', o.own.indexOf('Testco Supply') !== -1, o.own);
+}
+
 // The drawing tool's two papers, run from the shipped functions.
 async function drawing(counts) {
   const p = page('oaks', ['tenant-rules.js', 'company-profile.js']);

@@ -22,6 +22,9 @@
 
   const DISTRIBUTOR = 'Gulf Eagle Supply';
   const HOME_DEPOT = 'Home Depot';
+  // Gulf Eagle is NBD's distributor. Another company's list says "Your roofing
+  // distributor", the label price-materials.js uses when it knows no supplier.
+  const distributor = () => (window.NBDTenantRules?.isPlatformTenant() === false ? 'Your roofing distributor' : DISTRIBUTOR);
 
   // Purchase rules: [test(code, sub, unit) → { per, buyUnit, store }].
   // per = estimate units per purchase unit (e.g. 1/3 SQ per bundle).
@@ -84,7 +87,7 @@
     });
     const order = [DISTRIBUTOR, HOME_DEPOT];
     const groups = Object.keys(byStore).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((store) => ({
-      store, items: byStore[store], cost: Math.round(byStore[store].reduce((s, i) => s + i.cost, 0) * 100) / 100,
+      store: store === DISTRIBUTOR ? distributor() : store, items: byStore[store], cost: Math.round(byStore[store].reduce((s, i) => s + i.cost, 0) * 100) / 100,
     }));
     return { groups, total: Math.round(total * 100) / 100, skipped };
   }
@@ -151,5 +154,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.getElementById('mlOverlay')) close(); });
   }
 
-  window.NBDMaterials = { open, close, buildList, toText, DISTRIBUTOR, HOME_DEPOT };
+  window.NBDMaterials = { open, close, buildList, toText, get DISTRIBUTOR() { return distributor(); }, HOME_DEPOT };
 })();
