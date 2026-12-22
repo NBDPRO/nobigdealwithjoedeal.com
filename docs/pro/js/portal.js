@@ -2085,6 +2085,10 @@
     const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
     if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
 
+    // Each card's label is a heading a screen reader can jump to (the page had
+    // only its h1).
+    document.querySelectorAll('#mainWrap .card-label').forEach(function (h) { h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '2'); });
+
     // Thursday card: built once, moved into each re-render's slot.
     const thursdaySlot = document.getElementById('thursdayVideoSlot');
     if (thursdaySlot && TV) TV.mountInto(thursdaySlot, 'portal', thursdayIsNbd);
