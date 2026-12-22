@@ -280,7 +280,9 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
       memberDiscountPreview: () => null, money: (n) => '$' + n, signedMoney: (n) => '$' + n, totalsAdjustmentRow: () => '', warrantySentence: () => '',
       brandColors: () => ({ primary: '#000', accent: '#000' }), brandLogo: () => '', companyName: () => 'Test Co', paperLogo: () => '', ensurePaperFonts: () => {}, tiersApplyNow: () => false, TIER_LABELS: {}, defaultEstimateName: () => 'Test' };
     vm.createContext(ctx);
-    vm.runInContext(K.sliceFn(ui, 'renderTplSection') + '\n' + K.sliceFn(ui, 'renderPreview'), ctx);
+    // main's renderPreview reads these file-level vars and helpers (slices below).
+    ['HOURLY_UNIT_RE', 'WARRANTY_YEARS_RE'].forEach((v) => { const m = ui.match(new RegExp('var ' + v + ' = (/.+/[a-z]*);')); ctx[v] = vm.runInNewContext(m[1]); }); ctx.window = {}; ctx.engine = () => null;
+    vm.runInContext(['renderTplSection', 'renderPreview', 'paperRows', 'isHourlyLine', 'customerLineName', 'warrantyNoYears', 'tiedLead', 'leadDisplayName'].map((n) => K.sliceFn(ui, n)).join('\n'), ctx);
     const build = visibleText(ctx.renderTplSection('T1'));
     const preview = visibleText(ctx.renderPreview(null, null));
     ok('rep notes: positive control: the rep build screen shows the template\'s scopeNotes', build.includes(SENT), build.slice(0, 200));

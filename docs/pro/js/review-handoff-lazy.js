@@ -30,7 +30,7 @@
 
   var BUNDLE = 'reviewhandoff';
   // QR first; same paths and ?v= as Field's needs (layout-system.js), so one cache key per file.
-  var FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=2'];
+  var FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=3'];
 
   // ── review-handoff.js's job-done rule, copied ───────────────────────────
   var DONE_STAGES = {

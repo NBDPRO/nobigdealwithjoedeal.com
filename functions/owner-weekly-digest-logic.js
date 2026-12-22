@@ -21,6 +21,7 @@ const WL = require('./weekly-logic');
 // docs/pro/js/lead-source-fixer.js SOURCES (pinned equal by tests/owner-weekly-digest-weekly-2026-12-10.test.js).
 // Only these keys are sources; anything else (a typo, "__proto__") counts as not confirmed, as on the tab.
 const SOURCES = [
+  { key: 'yelp', label: 'Yelp' },
   { key: 'thumbtack_paid', label: 'Thumbtack (paid lead)' },
   { key: 'thumbtack_direct', label: 'Thumbtack (hired me directly)' },
   { key: 'referral', label: 'Referral' },
@@ -41,9 +42,10 @@ const SOURCES = [
 ];
 const SOURCE_LABEL = new Map(SOURCES.map((s) => [s.key, s.label]));
 const isSourceKey = (k) => typeof k === 'string' && SOURCE_LABEL.has(k);
-// LEGACY, read-only (2026-12-12, Yelp dropped): an answer stored as 'yelp' counts as Other,
-// the same fold as lead-source-fixer.js LEGACY_SOURCE (pinned equal by the same test).
-const LEGACY_SOURCE = { yelp: 'other' };
+// LEGACY, read-only: a retired answer key -> the source it counts as, the same map as
+// lead-source-fixer.js LEGACY_SOURCE (pinned equal by the same test). Empty since 2026-12-16
+// (Yelp is a source again; 2026-12-12 to 2026-12-16 it held { yelp: 'other' }).
+const LEGACY_SOURCE = {};
 const sourceOf = (k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_SOURCE, k) ? LEGACY_SOURCE[k] : k);
 const sourceLabel = (k) => SOURCE_LABEL.get(k) || 'Not confirmed yet';
 
@@ -87,7 +89,9 @@ function jobsThisWeek(leads, jobsByLead, bounds) {
   L.activeLeads(leads).forEach((l) => {
     const rows = [l].concat(((jobsByLead && jobsByLead[l.id]) || []).filter((j) => j && j.deleted !== true && j.id !== l.activeJobId));
     rows.forEach((r) => {
-      if (inWeek(r.scheduledDate)) out.push({ leadId: l.id, name: name(l), day: r.scheduledDate });
+      // A lost job keeps its scheduledDate but is off the calendar (2026-12-16): the job's own
+      // stage decides, so a lost customer card does not hide that customer's open other job.
+      if (inWeek(r.scheduledDate) && !stageRoles.isLost(r)) out.push({ leadId: l.id, name: name(l), day: r.scheduledDate });
     });
   });
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));

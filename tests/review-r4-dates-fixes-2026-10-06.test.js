@@ -294,8 +294,18 @@ console.log('R4-6-9 / R4-6-10 / R4-6-11 — local dates in the browser (9:30pm E
   const v2 = src('docs/pro/js/estimate-v2-ui.js');
   const m1 = v2.match(/const dateStr = \(meta\.estimate && meta\.estimate\.date\)\s*\|\|\s*([^;]+);/);
   const m2 = v2.match(/date:\s*([^\n]+?),\s*\n\s*preparedBy: _v2PreparedBy\(\)/);
-  ok('V2 estimate date fallback is the local date', !!m1 && atClock(EVENING, m1[1]) === want, m1 && safe(() => atClock(EVENING, m1[1])));
-  ok('V2 estimate meta date is the local date', !!m2 && atClock(EVENING, m2[1]) === want, m2 && safe(() => atClock(EVENING, m2[1])));
+  // Since 2026-12-20 (Grok QA) these call the file's own _nbdTenantTodayYmd()
+  // (the company's day, America/New_York by default): run that real helper
+  // under the same pinned clock.
+  const tdAt = v2.indexOf('function _nbdTenantTodayYmd()');
+  const tdSrc = tdAt === -1 ? '' : v2.slice(tdAt, v2.indexOf('\n  }', tdAt) + 4);
+  const withToday = (code) => {
+    class FD extends Date { constructor(...a) { if (a.length) super(...a); else super(EVENING); } static now() { return EVENING; } }
+    const today = tdSrc ? new Function('Date', 'window', tdSrc + '\nreturn _nbdTenantTodayYmd;')(FD, {}) : undefined;
+    return atClock(EVENING, code, { _nbdTenantTodayYmd: today });
+  };
+  ok('V2 estimate date fallback is the local date', !!m1 && withToday(m1[1]) === want, m1 && safe(() => withToday(m1[1])));
+  ok('V2 estimate meta date is the local date', !!m2 && withToday(m2[1]) === want, m2 && safe(() => withToday(m2[1])));
   const wc = src('docs/pro/js/warranty-cert.js').match(/getElementById\('wcDate'\)\.value\s*=\s*([^;]+);/);
   ok('warranty certificate defaults to the local date', !!wc && atClock(EVENING, wc[1]) === want, wc && safe(() => atClock(EVENING, wc[1])));
   const ir = src('docs/pro/js/inspection-report-engine.js').match(/state\.data\.inspectionDate \|\| ([^}]+)\}" required>/);

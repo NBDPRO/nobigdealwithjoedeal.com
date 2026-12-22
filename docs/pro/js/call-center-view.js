@@ -34,6 +34,10 @@
  * companyId for company_admin / manager / viewer. Viewers get no buttons.
  * Lazy bundle 'callcenter' (script-loader.js); goTo('calls') calls init().
  * Styles: css/phone-calls.css (pc-*, cc-*). No inline handlers.
+ *
+ * "Customer words" (game plan row 40, 2026-12-17; client flag callCustomerWords, default off,
+ * owner / admin only): the words and phrases callers use, by theme, from the transcripts loaded
+ * here. call-words-logic.js + call-words-panel.js load on the first tap; no AI, no writes.
  */
 (function () {
   'use strict';
@@ -82,6 +86,16 @@
   }
   function claims() { return window._userClaims || {}; }
   function isViewer() { return claims().role === 'viewer'; }
+  // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps): the pipeline
+  // health line and "Said you'd do" are the owner's. They show for a platform admin,
+  // an account with no team role, and a company's own owner (company_admin whose
+  // companyId is their uid). A teammate (another company admin, manager, rep,
+  // viewer) never calls them (no silent 403) and never sees them.
+  function ownerPanels() {
+    var c = claims(), r = c.role || '';
+    var me = (window._user && window._user.uid) || (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null;
+    return r === '' || r === 'admin' || (r === 'company_admin' && !!me && c.companyId === me);
+  }
   // A Thursday call's phone_calls copy (source 'thursday', roadmap step 17C):
   // filed, confirmed and reprocessed from the Thursday inbox on Home, so its
   // card offers only what callCenterAction takes for it (Handled, labels, tasks).
@@ -1029,6 +1043,7 @@
       (promises.items.length && !isViewer() && window.NBDTriageDeck ? ' <button type="button" class="btn btn-orange pc-play cc-deck-btn" data-cc="promises">Said you\'d do (' + groupPromises(promises.items).length + ')</button>' : '') +
       // Owner only (the callable refuses anyone else; promises.denied = not the owner).
       (promises.loaded && !promises.denied && !isViewer() ? ' <button type="button" class="btn btn-ghost pc-play cc-deck-btn" data-cc="tagmatch">Match my tagged contacts</button>' : '') +
+      (wordsOn() ? ' <button type="button" class="btn btn-ghost pc-play cc-deck-btn" data-cc="words" aria-expanded="' + !!state.words + '">Customer words</button>' : '') +
       '</div>' + (CX ? compactPanels(healthPanel() + tagPanel() + autoBriefPanel()) : healthPanel() + tagPanel() + autoBriefPanel());
     // A viewer reads no calls or texts (Call to Close Q11): with nothing to search or
     // filter, the "hidden for your role" note shows without the toolbar's tabs and chips.
@@ -1080,7 +1095,7 @@
     // A redraw drops keyboard focus: remember which control had it (or which one an arrow key is moving to) and put it back.
     var fk = state.refocus || focusKeyOf(document.activeElement);
     state.refocus = '';
-    el.innerHTML = '<div class="cc-wrap' + (CX ? ' cc-compact' : '') + '">' + head + (viewerNote ? '<div id="ccPanel" tabindex="-1">' : '<div id="ccPanel" role="tabpanel" aria-labelledby="ccTab-' + active[0] + '" tabindex="-1">') + thPanel + '<div class="cc-list">' + body + '</div></div>' + (CX ? compactSheet(state.filter === 'attention') : '') + '</div>';
+    el.innerHTML = '<div class="cc-wrap' + (CX ? ' cc-compact' : '') + '">' + head + wordsMount() + (viewerNote ? '<div id="ccPanel" tabindex="-1">' : '<div id="ccPanel" role="tabpanel" aria-labelledby="ccTab-' + active[0] + '" tabindex="-1">') + thPanel + '<div class="cc-list">' + body + '</div></div>' + (CX ? compactSheet(state.filter === 'attention') : '') + '</div>';
     focusedCard();
     a11yPass(el, shownN, active);
     if (hadFocus) { var s = document.getElementById('ccSearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
@@ -1362,7 +1377,7 @@
   var health = { data: null, error: false, denied: false, loading: false, open: false };
 
   async function loadHealth() {
-    if (health.loading || health.denied || isViewer()) return;
+    if (health.loading || health.denied || isViewer() || !ownerPanels()) return;
     health.loading = true;
     try {
       health.data = await callable('callPipelineHealth', {});
@@ -1376,7 +1391,7 @@
   }
 
   function healthPanel() {
-    if (health.denied || isViewer()) return '';
+    if (health.denied || isViewer() || !ownerPanels()) return '';
     if (health.error) return '<div class="panel pc-card cc-health cc-health-bad" role="status">⚠ Could not check the call pipeline just now. <button type="button" class="btn btn-ghost" data-cc="health-reload">Try again</button></div>';
     var d = health.data;
     if (!d) return '';
@@ -1445,7 +1460,7 @@
   // ── end auto-brief switch
 
   async function loadPromises() {
-    if (promises.loading || promises.denied || isViewer()) return;
+    if (promises.loading || promises.denied || isViewer() || !ownerPanels()) return;
     promises.loading = true;
     try {
       var r = await callable('callPromisesList', {});
@@ -1796,7 +1811,7 @@
     var tries = 0;
     (function wait() {
       if (promises.loaded && window.NBDTriageDeck && splashGone()) return what ? runEmailAction(item, what) : openPromiseDeck(item);
-      if (promises.denied || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
+      if (promises.denied || !ownerPanels() || ++tries > 60) { if (what && !promises.denied && !isViewer()) plainToast('Could not do that from the email - open "Said you\'d do" and tap it there.'); return; }
       setTimeout(wait, 250);
     })();
   }
@@ -2072,12 +2087,50 @@
     }
   }
 
+  // ── Customer words (game plan row 40, 2026-12-17) ─────────────────────
+  // Client flag callCustomerWords (feature_flags, default off) and owner / admin only, the same
+  // client-side gate as Settings → prod flags: platform admin, company_admin, or the company's own
+  // owner (companyId === uid, or a solo owner with no role). Reads only state.calls; no AI, no writes.
+  var WORDS_JS = ['/pro/js/call-words-logic.js?v=1', '/pro/js/call-words-panel.js?v=1'];
+  function wordsOn() {
+    var F = window.NBDFlags;
+    if (!(F && typeof F.enabled === 'function' && F.enabled('callCustomerWords'))) return false;
+    var cl = claims(), r = String(cl.role || '').toLowerCase(), me = window._user && window._user.uid;
+    if (!me || r === 'viewer') return false;
+    if (r === 'admin' || r === 'company_admin') return true;
+    if (cl.companyId) return cl.companyId === me;
+    return !r;
+  }
+  // The owner's own first name, so a transcript labelled "Joe: … / Kim: …" counts only the caller's lines.
+  function ownerLabels() {
+    var n = String((window._user && window._user.displayName) || '').trim().split(/\s+/)[0];
+    return n ? [n] : [];
+  }
+  function wordsMount() {
+    if (!state.words || !wordsOn()) return '';
+    var P = window.NBDCallWordsPanel;
+    var inner = P && window.NBDCallWords
+      ? P.html({ calls: state.calls, leads: window._leads || [], ownerLabels: ownerLabels(), capped: !!state.cappedBefore, nowMs: Date.now() })
+      : '<div class="cc-empty">' + (state.wordsFailed ? 'Customer words could not load. Tap Customer words to try again.' : 'Loading customer words\u2026') + '</div>';
+    return '<div id="ccWordsMount" class="cc-words-mount">' + inner + '</div>';
+  }
+  function toggleWords() {
+    state.words = !state.words;
+    state.wordsFailed = false;
+    render();
+    if (!state.words || (window.NBDCallWords && window.NBDCallWordsPanel)) return;
+    var SL = window.ScriptLoader;
+    if (!SL || typeof SL.load !== 'function') { state.wordsFailed = true; render(); return; }
+    WORDS_JS.reduce(function (p, u) { return p.then(function () { return SL.load(u); }); }, Promise.resolve())
+      .then(function () { render(); }, function () { state.wordsFailed = true; render(); });
+  }
+
   // The Call Brief sheet (call-brief-ui.js) loads on the first tap only.
   async function openBrief(id, tx) {
     var c = byId(id);
     if (!c) return;
     try {
-      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=7');
+      if (!window.NBDCallBrief && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/call-brief-ui.js?v=8');
     } catch (_) { /* reported below */ }
     if (!window.NBDCallBrief) { status(id, 'Could not open the call brief. Try again in a moment.'); return; }
     var lead = c.leadId ? leadsById()[c.leadId] : null;
@@ -2098,6 +2151,7 @@
     else if (a === 'cxsort') { if (state.filter === 'attention') sortSel.people = b.getAttribute('data-arg'); else sortSel.list = b.getAttribute('data-arg'); sortSel = FX.normalizeSort(sortSel); sortSave(); state.sheet = ''; render(); }
     else if (a === 'expand') { state.expanded[id] = !state.expanded[id]; render(); }
     else if (a === 'panels') { state.panels = !state.panels; render(); }
+    else if (a === 'words') toggleWords();
     else if (a === 'moretabs') { state.moreTabs = !state.moreTabs; render(); }
     else if (a === 'info') { state.info = !state.info; render(); }
     else if (a === 'clearfilters') clearFlt();
@@ -2123,7 +2177,7 @@
       var lc = byId(id);
       if (lc && window.NBDContactLabels) {
         var ll = lc.leadId ? leadsById()[lc.leadId] : null;
-        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll) });
+        window.NBDContactLabels.openSheet({ digits: lc.phoneDigits, name: lc.contactName || leadName(ll), leadName: leadName(ll), callIds: [lc.id], leadId: lc.leadId ? String(lc.leadId) : '' });
       }
     }
     else if (a === 'reload') { loadPromises(); load(); }

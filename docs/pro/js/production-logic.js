@@ -48,6 +48,22 @@
   const JOB_STAGES = ['job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered', 'crew_scheduled', 'install_in_progress'];
   const AFTER_STAGES = ['install_in_progress', 'install_complete', 'final_photos'];
   const stageOf = (l) => str(l && (l._stageKey || l.stage)).toLowerCase();
+  // Is this lead lost? Moving a lead to Lost keeps its scheduledDate, so every
+  // list of booked days here (the 7-day strip, tomorrow's installs, who a sub is
+  // already on) drops it (2026-12-16), as the feed, the Google sync, the brief
+  // and the Today lists do. Same rule as functions/stage-roles.js isLost, whose
+  // role list and aliases this mirrors, with the in-memory role first the way
+  // numbers-logic.js roleOf reads it: moveCard rewrites _stageRole (never the
+  // persisted stageRole) on a drag and the lead book is not live, so right after
+  // a move _stageRole is the truth. Then the persisted stageRole, then the stage
+  // name.
+  function isLostLead(l) {
+    const r = l._stageRole || l.stageRole;
+    if (r === 'lost') return true;
+    if (r === 'new' || r === 'active' || r === 'job' || r === 'won') return false;
+    const s = str(l._stageKey || l.stage);
+    return s === 'Closed Lost' || s.toLowerCase() === 'lost';
+  }
 
   /** The job's days: { start, end } (end = last day, inclusive), or null. */
   function jobRange(lead) {
@@ -188,7 +204,7 @@
     if (!subId || !range) return [];
     const out = [];
     for (const l of leads || []) {
-      if (!l || l.deleted || l.id === excludeLeadId || str(l.subId) !== String(subId)) continue;
+      if (!l || l.deleted || l.id === excludeLeadId || str(l.subId) !== String(subId) || isLostLead(l)) continue;
       const r = jobRange(l);
       if (overlaps(r, range)) out.push({ id: l.id, name: nameOf(l), start: r.start, end: r.end });
     }
@@ -543,7 +559,7 @@
       const r = jobRange(l);
       if (!r || r.start !== tomorrow) continue;
       const s = stageOf(l);
-      if (s === 'lost' || s === 'closed') continue;
+      if (isLostLead(l) || s === 'closed') continue;
       out.push({ id: l.id, name: nameOf(l), address: str(l.address), phone: str(l.phone), email: str(l.email),
         when: W().formatWindow(l, todayYmd), text: reminderText(l, ctx) });
     }
@@ -597,7 +613,7 @@
         mark(L(date, '00:00'), L(W().addDays(date, 1), '00:00'), 'deliv', '🚚 ' + (ord.store || 'Delivery'));
       }
       for (const l of opts.leads || []) {
-        if (!l || l.deleted || !W().coversDay(l, date)) continue;
+        if (!l || l.deleted || isLostLead(l) || !W().coversDay(l, date)) continue;
         const w = W().normalize(l);
         day.jobs.push({ id: l.id, name: nameOf(l) });
         let s, e;

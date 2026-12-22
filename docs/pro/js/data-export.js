@@ -185,6 +185,14 @@
     { key: 'updatedAt',      label: 'Updated' },
     { key: 'stageStartedAt', label: 'Current Stage Since' },
     { key: 'notes',          label: 'Notes' },
+    // J-041 (2026-12-20): stored values; Job Type above is the pipeline track.
+    { key: 'fundingType',    label: 'Funding' },
+    { key: 'workType',       label: 'Work Type' },
+    { key: 'trades',         label: 'Trades',
+      value: r => Array.isArray(r.trades) ? r.trades.join('; ') : '' },
+    { key: 'lossCause',      label: 'Loss Cause' },
+    { key: 'propertyClass',  label: 'Property' },
+    { key: 'legacyJobType',  label: 'Legacy Job Type' },
     // One row per pipeline card (CRM-012): a customer with two jobs has two
     // cards and two rows. This names the job (blank for a customer with one
     // job, or a job with no title).

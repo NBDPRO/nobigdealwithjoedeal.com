@@ -919,6 +919,25 @@
     const companyName = (view.company && view.company.name) || (_coNotNbd ? '' : 'No Big Deal Home Solutions');
     const isNbdCompany = _coNotNbd ? false : (!_coNamed || view.company.name === 'No Big Deal Home Solutions');
 
+    // How to reach the company in the footer (Grok QA 2026-12-20, 4D): the
+    // server sends the tenant's own phone / email (NBD's only on NBD's portal).
+    try {
+      var _ff = document.getElementById('portalFooter');
+      var _cc = view.company || {};
+      if (_ff && (_cc.phone || _cc.email) && !document.getElementById('portalFooterContact')) {
+        var _fc = document.createElement('span');
+        _fc.id = 'portalFooterContact';
+        [[_cc.phone, 'tel:' + String(_cc.phone || '').replace(/[^\d+]/g, '')], [_cc.email, 'mailto:' + _cc.email]].forEach(function (x) {
+          if (!x[0]) return;
+          var a = document.createElement('a');
+          a.href = x[1]; a.textContent = x[0];
+          _fc.appendChild(document.createTextNode(' · '));
+          _fc.appendChild(a);
+        });
+        _ff.appendChild(_fc);
+      }
+    } catch (_) { /* the footer is best-effort */ }
+
     // Full white-label (2026-07-19): tenant portals get the tenant's title,
     // logo (server-guarded https, tenant-set only), footer, and accent —
     // NBD keeps every literal byte-identical.

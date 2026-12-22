@@ -54,7 +54,7 @@
   // The default pipeline order (= functions/call-brief-logic.js DEFAULT_STAGES,
   // which mirrors crm-stages.js STAGE_META). A suggestion that sits EARLIER
   // than where the customer is would move them back: never one tap.
-  var STAGE_ORDER = ['new', 'contacted', 'inspected', 'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done',
+  var STAGE_ORDER = ['new', 'contacted', 'qualified', 'inspected', 'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done',
     'scope_received', 'estimate_submitted', 'supplement_requested', 'supplement_approved', 'estimate_sent_cash', 'negotiating',
     'prequal_sent', 'loan_approved', 'contract_signed', 'job_created', 'permit_pulled', 'materials_ordered', 'materials_delivered',
     'crew_scheduled', 'install_in_progress', 'install_complete', 'final_photos', 'deductible_collected', 'invoiced', 'final_payment',

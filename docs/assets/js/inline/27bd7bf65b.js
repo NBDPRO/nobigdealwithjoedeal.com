@@ -615,7 +615,7 @@ renderPills('featurePills',         VIZ_OPTIONS.features,        { stateKey: 'fe
 renderPills('roofLinePills',        VIZ_OPTIONS.roofLines,       { stateKey: 'roofLine',                     onChange: onRoofLineChange });
 // Roof colors are line-specific — start with whatever the default roofLine carries.
 renderSwatches('roofColors',        getRoofPaletteForLine(state.roofLine), 'roofColor');
-{ const lbl = document.getElementById('roofColorLabel'); if (lbl) lbl.textContent = paletteHeaderLabel(state.roofLine); }
+{ const lbl = document.getElementById('roofColorLabel'); if (lbl) lbl.textContent = paletteHeaderLabel(state.roofLine); updateRoofColorHelp(state.roofLine); }
 renderPills('sidingMaterialPills',  VIZ_OPTIONS.sidingMaterials, { stateKey: 'sidingMaterial' });
 renderPills('sidingStylePills',     VIZ_OPTIONS.sidingStyles,    { stateKey: 'sidingStyle' });
 renderSwatches('sidingColors',      VIZ_OPTIONS.sidingColors,    'sidingColor');
@@ -644,6 +644,22 @@ function paletteHeaderLabel(lineId) {
   return `Roof Color · ${brand}${line.label} Palette`;
 }
 
+// The note under the swatches named GAF Timberline even with a TAMKO line
+// picked (Grok QA 2026-12-20). It now follows the line's maker; the GAF and
+// metal note is the page's own text, kept as it was.
+var _roofHelpGaf;
+function updateRoofColorHelp(lineId) {
+  const p = document.getElementById('roofColorHelp');
+  if (!p) return;
+  if (_roofHelpGaf == null) _roofHelpGaf = p.innerHTML;
+  const line = VIZ_OPTIONS.roofLines.find(l => l.id === lineId);
+  if (line && line.mfr === 'TAMKO') {
+    p.textContent = 'Colors shown model the TAMKO ' + line.label + ' line. Screen colors are approximate; we confirm your exact TAMKO color from a physical sample at your estimate.';
+  } else {
+    p.innerHTML = _roofHelpGaf;
+  }
+}
+
 function onRoofLineChange() {
   const palette = getRoofPaletteForLine(state.roofLine);
   // If current roofColor isn't in the new palette, default to first
@@ -651,6 +667,7 @@ function onRoofLineChange() {
   // Update the header label to reflect the active line
   const lbl = document.getElementById('roofColorLabel');
   if (lbl) lbl.textContent = paletteHeaderLabel(state.roofLine);
+  updateRoofColorHelp(state.roofLine);
   // Re-render swatches with new palette (replace listener via fresh render)
   const c = document.getElementById('roofColors');
   if (c) c.replaceWith(c.cloneNode(false)); // strip old listener

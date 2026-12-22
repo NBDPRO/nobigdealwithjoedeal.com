@@ -66,6 +66,9 @@ const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
 const leadId = qs.get('lead') || '';
 let envelopeId = qs.get('env') || '';
+// 2026-12-18: ?template=<id> places fields on an uploaded PDF TEMPLATE
+// (functions/pdf-templates.js) instead of an envelope: no signer, no send.
+const templateId = envelopeId ? '' : (qs.get('template') || '');
 
 const el = {
   title: $('suTitle'), drop: $('suDrop'), file: $('suFile'), dropErr: $('suDropErr'),
@@ -96,6 +99,7 @@ let pdfDoc = null;
 let pdfBytes = null;
 let scale = 1, fitScale = 1;
 let tool = 'signature';
+let toolFill = '';
 let fields = [];
 const pageViews = [];
 let seq = 0;
@@ -185,6 +189,10 @@ function toPdfBox(viewport, left, top, width, height) {
 }
 
 const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text: 'Text', checkbox: 'Check' };
+// Text boxes the server fills when a copy is made (pdf-template-logic.js FILLS).
+const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line', cosigner_name: 'Co-owner name' };
+// Boxes the rep names on the template and types or ticks per copy (2026-12-21).
+const NAMED_FILLS = ['custom_text', 'custom_paragraph', 'custom_money', 'rep_check'];
 
 function paintFields() {
   for (const pv of pageViews) {
@@ -198,7 +206,8 @@ function paintFields() {
     const node = document.createElement('div');
     node.className = 'su-field'
       + (f.source === 'auto' ? ' is-auto' : '')
-      + (f.required === false ? ' is-optional' : '');
+      + (f.required === false ? ' is-optional' : '')
+      + (!f.fill && f.role === 'signer2' ? ' is-cosigner' : '');
     node.style.left = `${r.left}px`;
     node.style.top = `${r.top}px`;
     node.style.width = `${r.width}px`;
@@ -207,7 +216,9 @@ function paintFields() {
 
     const lbl = document.createElement('span');
     lbl.className = 'su-lbl';
-    lbl.textContent = LABEL[f.type] || f.type;
+    lbl.textContent = (NAMED_FILLS.includes(f.fill) && f.label)
+      || (f.fill && FILL_LABEL[f.fill])
+      || ((!f.fill && f.role === 'signer2' ? 'Co-owner ' : '') + (LABEL[f.type] || f.type));
     lbl.style.fontSize = `${Math.max(8, Math.min(12, r.height * 0.4))}px`;
     node.appendChild(lbl);
 
@@ -298,10 +309,19 @@ function wireDraw(pv) {
     // sailed past a bare size check and was placed with null coordinates.
     if (![box.x, box.y, box.w, box.h].every(Number.isFinite)) return;
     if (box.w < 4 || box.h < 4) return;
+    // A typed or ticked box carries the name the rep gave it (asked for on the fill form).
+    const boxName = NAMED_FILLS.includes(toolFill) ? (($('suBoxName') || {}).value || '').trim() : '';
+    if (NAMED_FILLS.includes(toolFill) && !boxName) {
+      status('Type a box name first (for example Scope of work), then place the box.', true);
+      return;
+    }
+    const roleSel = $('suRole');
     fields.push(Object.assign({
       id: nid(), type: tool, page: pv.index,
-      required: tool !== 'text', label: '', role: 'signer',
-    }, box));
+      required: tool !== 'text' && !toolFill, label: boxName,
+      role: !toolFill && templateId && roleSel ? roleSel.value : 'signer',
+    }, toolFill ? { fill: toolFill } : {}, box));
+    if (boxName) $('suBoxName').value = '';
     paintFields();
   };
   pv.hit.addEventListener('pointerup', finish);
@@ -412,6 +432,7 @@ el.tools.addEventListener('click', (e) => {
   const b = e.target.closest('.su-tool');
   if (!b) return;
   tool = b.dataset.type;
+  toolFill = b.dataset.fill || '';
   el.tools.querySelectorAll('.su-tool').forEach((n) => n.classList.toggle('on', n === b));
 });
 
@@ -436,6 +457,7 @@ function wireFields() {
     x: +f.x.toFixed(2), y: +f.y.toFixed(2), w: +f.w.toFixed(2), h: +f.h.toFixed(2),
     required: f.required !== false,
     label: f.label || '', role: f.role || 'signer',
+    ...(f.fill ? { fill: f.fill } : {}),
   }));
 }
 
@@ -447,6 +469,19 @@ function wireFields() {
 window.__peekFields = () => wireFields();
 
 async function save() {
+  if (templateId) {
+    try {
+      await httpsCallable(fns, 'savePdfTemplate')({
+        templateId, fields: wireFields(),
+        cancelFormsIncluded: Boolean(el.cancelForms && el.cancelForms.checked),
+      });
+      status(`Template saved — ${fields.length} field${fields.length === 1 ? '' : 's'}.`);
+      return true;
+    } catch (e) {
+      status(e && e.message ? e.message : 'Could not save.', true);
+      return false;
+    }
+  }
   if (!envelopeId) { status('Upload a PDF first.', true); return false; }
   try {
     await httpsCallable(fns, 'saveEsignFields')({
@@ -522,6 +557,35 @@ el.copy.addEventListener('click', async () => {
 });
 
 /* ── load ──────────────────────────────────────────────────────────────── */
+// Template mode: the layout belongs to an uploaded template, so there is no
+// signer to name and nothing to send from here.
+async function openTemplate() {
+  busy('Loading…', 'Fetching your template.');
+  try {
+    const r = await httpsCallable(fns, 'getPdfTemplateForOwner')({ templateId });
+    const d = r.data || {};
+    const bytes = Uint8Array.from(atob(d.pdf), (c) => c.charCodeAt(0));
+    fields = (d.fields || []).map((f) => Object.assign({}, f));
+    if (el.cancelForms) el.cancelForms.checked = d.cancelFormsIncluded === true;
+    // style, not the hidden attribute: these carry author display rules.
+    el.signerName.closest('.su-signer').style.display = 'none';
+    el.send.style.display = 'none';
+    el.void.style.display = 'none';
+    el.save.textContent = 'Save template';
+    const fillTools = $('suFillTools');
+    if (fillTools) fillTools.hidden = false;
+    if (el.generatedHint) el.generatedHint.hidden = true;
+    await openBytes(bytes, d.title ? d.title + ' (template)' : 'Template');
+    idle();
+    status('Place the customer’s signature and date boxes, the boxes filled in from the customer record, and any box you type or tick for each copy. Then Save template.');
+  } catch (e) {
+    idle();
+    el.drop.hidden = false;
+    el.dropErr.textContent = (e && e.message) || 'Could not load that template.';
+    el.dropErr.hidden = false;
+  }
+}
+
 async function openBytes(bytes, title) {
   pdfBytes = bytes;
   pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
@@ -609,6 +673,7 @@ el.file.addEventListener('change', async () => {
 onAuthStateChanged(auth, async (user) => {
   if (!user) { location.href = '/pro/login?next=' + encodeURIComponent(location.pathname + location.search); return; }
   uid = user.uid;
+  if (templateId) { await openTemplate(); return; }
   if (!envelopeId) {                        // new envelope: wait for a file
     // Pre-fill the signer from this customer (the rep had to retype both,
     // and a typo'd email sends a legal document to the wrong person). Only

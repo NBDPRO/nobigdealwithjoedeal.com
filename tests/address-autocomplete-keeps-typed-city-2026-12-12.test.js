@@ -152,5 +152,21 @@ console.log('4. The list shows what a pick will write');
   ok('the row reads with the typed city', /146 Junedale Dr, Cincinnati, OH 45218/.test(h.drop.innerHTML), h.drop.innerHTML);
 }
 
+console.log('5. A typed street is never swapped for a different road (Grok QA 2026-12-20)');
+{
+  // "123 QA Test Lane" came back as "420 TES- Bus Loop": the map's house number
+  // and a different road replaced what was typed.
+  const OTHER = { display_name: '420, TES- Bus Loop, Cincinnati, Hamilton County, Ohio, 45202, United States',
+    address: { house_number: '420', road: 'TES- Bus Loop', city: 'Cincinnati', postcode: '45202', state: 'Ohio', 'ISO3166-2-lvl4': 'US-OH', country_code: 'us' } };
+  ok('a different road leaves the typed street alone',
+    pick('123 QA Test Lane, Cincinnati, OH 45202', OTHER) === '123 QA Test Lane, Cincinnati, OH 45202', pick('123 QA Test Lane, Cincinnati, OH 45202', OTHER));
+  const OTHER_NUM = { display_name: '150, Junedale Drive, Greenhills, Ohio', address: Object.assign({ house_number: '150', road: 'Junedale Drive', village: 'Greenhills', postcode: '45218' }, GH) };
+  ok('the same road with another house number keeps the typed number',
+    pick('146 Junedale, Cincinnati, OH 45218', OTHER_NUM) === '146 Junedale Dr, Cincinnati, OH 45218', pick('146 Junedale, Cincinnati, OH 45218', OTHER_NUM));
+  const DASH = { display_name: '1234, Dashnav Draw Road, Cincinnati, Ohio, 45202', address: { house_number: '1234', road: 'Dashnav Draw Road', city: 'Cincinnati', postcode: '45202', state: 'Ohio', 'ISO3166-2-lvl4': 'US-OH', country_code: 'us' } };
+  ok('a half-typed street is still completed by the suggestion',
+    pick('1234 Dashn', DASH) === '1234 Dashnav Draw Rd, Cincinnati, OH 45202', pick('1234 Dashn', DASH));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

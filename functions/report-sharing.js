@@ -735,7 +735,7 @@ exports.getSharedReport = onRequest(
       // attached and sent for review (docs/{owner}/{leadId}_… upload or a
       // documents/{uid}/{leadId}/… filed PDF) — still pinned to the TOKEN's
       // lead. estimate-send-logic.js isServableLeadDocPath.
-      if (!RENDER_PATH_RE.test(path) && !ESL.isServableLeadDocPath(path, tok.leadId)) {
+      if (!RENDER_PATH_RE.test(path) && !ESL.isServableTokenPath(tok)) {
         errPage(404, 'This report is no longer available.'); return;
       }
       // "They opened it" (2026-10-03): stamp lead.lastViewedAt + the ONE

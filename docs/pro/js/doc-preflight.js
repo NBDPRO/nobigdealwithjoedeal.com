@@ -153,6 +153,19 @@
   }
 
   /** Convert date-ish value to yyyy-mm-dd for <input type="date">. */
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function toDateInput(v) {
     if (!v) return '';
     try {
@@ -401,7 +414,13 @@
     }
 
     if (typeof src === 'string' && src.indexOf('lead.') === 0) {
-      return getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      var _lv = getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      // Grok QA 2026-12-20: Roofing Contract "Description of Work" and
+      // Proposal "Project Description" (required) opened blank when the lead
+      // had no scopeOfWork, though an estimate was attached. Fill them from
+      // that estimate: its own description, else its line names, one a line.
+      if (!_lv && src === 'lead.scopeOfWork') _lv = estimateScopeText(ctx.estimate);
+      return _lv;
     }
 
     if (typeof src === 'string' && src.indexOf('estimate.') === 0) {
@@ -438,6 +457,17 @@
    * customer.html; the local fallback below only runs if that ever stops being
    * true, and handles the classic shape exactly as before.
    */
+  // The estimate's scope as text for a description field: est.description,
+  // else the customer line names (the same rows the document prints), one a
+  // line, up to 12. '' with no estimate. No prices.
+  function estimateScopeText(est) {
+    if (!est) return '';
+    if (typeof est.description === 'string' && est.description.trim()) return est.description.trim();
+    var names = mapEstimateLineItems(est).map(function (it) { return String((it && (it.name || it.description)) || '').trim(); })
+      .filter(function (n) { return n && n !== 'Line item'; });
+    return names.slice(0, 12).join('\n');
+  }
+
   function mapEstimateLineItems(est) {
     if (!est) return [];
     var api = (typeof window !== 'undefined') && window.NBDCustomerEstimateRows;
@@ -638,7 +668,7 @@
       case 'today':
         return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       case 'todayISO':
-        return toDateInput(new Date());
+        return _nbdTenantTodayYmd();
       case 'jobValue': {
         // The estimate being documented wins over lead.jobValue (review
         // R2-2-4, 2026-10-06): a revised estimate's contract prefilled the
@@ -1028,7 +1058,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Insurance Damage Report',
+      title: 'Roof Damage Report',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,
@@ -1565,7 +1595,7 @@
     // The per-tier prices come from the estimate itself (hydrateDerivedFields),
     // never from a field the rep retypes.
     proposal_options: {
-      title: 'Good-Better-Best Options',
+      title: 'Roof System Options',
       subtitle: 'One page comparing every priced package on the estimate.',
       sections: [
         CUSTOMER_SECTION,
@@ -3032,7 +3062,7 @@
   // shows the words that were said and "Copy into scope", which only adds a
   // fixed phrase to the visible scope list: nothing is written until the
   // person presses Generate, and nothing here ever stops Generate (Q10).
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=3';
   function saidProposal() {
     var v = state.values || {};
     return { projectDescription: v.projectDescription, scopeItems: v.scopeItems, termsNote: v.termsNote, lineItems: v.lineItems };
@@ -3457,6 +3487,25 @@
    * Validate, persist, and fire the document generator.
    */
   async function submit() {
+    // A money or number box holding something that isn't a number reads as
+    // blank to the page, so a typo silently became $0 on a signed change order
+    // (Grok QA 2026-12-20). Name the box and stop instead.
+    var notNumbers = [];
+    var _root = document.getElementById(MODAL_ID);
+    if (_root && _root.querySelectorAll) {
+      Array.prototype.forEach.call(_root.querySelectorAll('input[type="number"][data-field]'), function (el) {
+        if (el.validity && el.validity.badInput) {
+          var fk = el.getAttribute('data-field');
+          var fdef = state.fieldIndex[fk];
+          notNumbers.push((fdef && fdef.label) || fk);
+        }
+      });
+    }
+    if (notNumbers.length) {
+      toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
     // Validate required fields
     var missing = [];
     Object.keys(state.fieldIndex).forEach(function (k) {
@@ -3621,6 +3670,14 @@
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
       return;
     }
+
+    // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
+    // files the document on leads/{id}/documents only when it knows the lead:
+    // data.leadId, data.customer.id, else window._customerId, which only the
+    // customer page sets. Opened from the dashboard (Documents window, a
+    // pipeline card), mergedData carried none of them, so "Save to Customer"
+    // filed nothing and the invoice was gone after a reload.
+    if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
 
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {
@@ -3967,6 +4024,7 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,
     _said: said

@@ -892,7 +892,7 @@
   A({ code:'LAB CLN-M', name:'Magnetic Nail Sweep', sub:'labor-cleanup', cat:'labor', unit:'JOB', mat:0, lab:125,
       tier:'any', reason:'Magnetic nail sweep of yard and driveway post-install.',
       tags:['labor','cleanup','magnetic-sweep'], insuranceDefault:true });
-  A({ code:'LAB PHOTO', name:'Photo Documentation (Insurance)', sub:'labor-documentation', cat:'labor', unit:'JOB', mat:0, lab:125,
+  A({ code:'LAB PHOTO', name:'Damage Photo Documentation', sub:'labor-documentation', cat:'labor', unit:'JOB', mat:0, lab:125,
       desc:'Complete photo documentation for insurance claim.', tier:'any',
       reason:'Photo documentation for insurance scope validation and pre/post-damage records.',
       tags:['labor','documentation','insurance','photos'], insuranceDefault:true });
@@ -1086,7 +1086,7 @@
   A({ code:'EMR DBR', name:'Emergency Debris Removal', sub:'emergency', cat:'emergency', unit:'JOB', mat:85, lab:325,
       tier:'any', reason:'Emergency debris removal from roof and yard.',
       tags:['emergency','debris','removal'] });
-  A({ code:'EMR INS', name:'Initial Damage Inspection', sub:'emergency', cat:'emergency', unit:'JOB', mat:0, lab:150,
+  A({ code:'EMR INS', name:'Initial Damage Roof Check', sub:'emergency', cat:'emergency', unit:'JOB', mat:0, lab:150,
       tier:'any', reason:'Initial damage inspection and documentation.',
       tags:['emergency','inspection','documentation'] });
   A({ code:'EMR MOB', name:'Emergency Mobilization Adder', sub:'emergency', cat:'emergency', unit:'JOB', mat:0, lab:250,
