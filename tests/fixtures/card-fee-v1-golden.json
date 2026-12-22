@@ -1,8 +1,15 @@
 {
-  "invoice.nolink": "08b9c5d9eaf1868b95c0380062ff887b0233a312f64ba706c06e8b1bac3daabd",
-  "invoice.link": "1633ab16edde8cd6963e5bc24d6141c4d3a96a5705c3320f0fab0671eaa886dd",
-  "invoice.paid": "947c387b8c1712fe4b9d74d379550db5ce7fde674fa7845023a142c522844142",
-  "receipt.card": "a6bbc3ed6298adfdf0abe8306d8236b7b9678a9e55a1c1a3cbfa5739f6d754b6",
-  "receipt.nototal": "73ec6cfbf36d1445ea0b024508d0d8dd47a8a9dd632ae111e039e21f28a17b85",
-  "pa.default": "1fa126392b8d2f831251c2dde0278ef5c83232bff8cce1723ca71fc4365cfb96"
+  "tenant": {
+    "invoice.nolink": "5477c5074daa7f70dec9bf69a62a8a10c35a5c3d76b8a5f0bb28d93e1750b305",
+    "invoice.link": "09669f6d84c57d5e9a66609bd6426c54e65d96ad30905e8ea5a3a5b000ac3722",
+    "invoice.paid": "3ce754180a4a8adb09adbc0ab6063a704f02df7e2340ab4aff2c2d75c51ba19b",
+    "receipt.card": "48f56539f06fef9c3fd35673b2ed95bc2988631ac5daf73c8303c52090d2bdc2",
+    "receipt.nototal": "4a275c25b42108341fb8d2944565f134a2f8f5ac94fb0375aa15198db1a1e68b",
+    "pa.default": "960ed33da6f83f536ea44a773f92be66fc7add8a5168bde3284175932c93907a"
+  },
+  "nbd": {
+    "receipt.card": "a6bbc3ed6298adfdf0abe8306d8236b7b9678a9e55a1c1a3cbfa5739f6d754b6",
+    "receipt.nototal": "73ec6cfbf36d1445ea0b024508d0d8dd47a8a9dd632ae111e039e21f28a17b85",
+    "pa.default": "3f9d91293c6a457346fba3cb118cca4205f1c9548d042ce3617719e9e943ca98"
+  }
 }

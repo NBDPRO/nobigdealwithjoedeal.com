@@ -114,7 +114,12 @@ async function run() {
   await check('control: a valid doc is accepted', 'allow', shaped({}, '5550149001'));
   await check('unknown kind denied', 'deny', shaped({ kind: 'billionaire' }, '5550149002'));
   await check('unknown policy denied', 'deny', shaped({ policy: 'block' }, '5550149003'));
-  await check('an extra key denied (no smuggled fields)', 'deny', shaped({ leadId: 'abc' }, '5550149004'));
+  await check('an extra key denied (no smuggled fields)', 'deny', shaped({ amountCents: 100 }, '5550149004'));
+  // J-043: a customer / prospect label may name its customer (leadId); no other kind may.
+  await check('leadId on a customer label accepted', 'allow', shaped({ kind: 'customer', policy: 'surface', leadId: 'L_abc-1' }, '5550149030'));
+  await check('leadId on a sub label denied', 'deny', shaped({ kind: 'sub', leadId: 'L_abc' }, '5550149031'));
+  await check('leadId with a slash denied', 'deny', shaped({ kind: 'customer', policy: 'surface', leadId: 'a/b' }, '5550149032'));
+  await check('new kind (property_manager) accepted', 'allow', shaped({ kind: 'property_manager', policy: 'surface' }, '5550149033'));
   await check('digits field must equal the doc id', 'deny', setDoc(ref(carol, '5550149005'), label({ digits: '5550149006' })));
   await check('doc id must be 10 digits (9 denied)', 'deny', setDoc(ref(carol, '555014900'), label({ digits: '555014900' })));
   await check('doc id must be digits only', 'deny', setDoc(ref(carol, '555-014-9007'), label({ digits: '555-014-9007' })));
@@ -210,10 +215,27 @@ async function run() {
   await check('company_admin deletes (undo of a first label)', 'allow', deleteDoc(ref(carol, '5550149001')));
   await check('solo owner deletes', 'allow', deleteDoc(ref(owner, D2)));
 
+  // ── call_settings (J-043): the company's chips and label choices ─────────
+  const csRef = (db, id, co) => doc(db, 'companies/' + (co || 'co-a') + '/call_settings/' + (id || 'main'));
+  const cs = (over, by) => Object.assign({ promiseChips: ['callback', 'visit', 'other'], endOfDay: '17:30', labelKinds: ['customer', 'realtor'], labelPolicy: { realtor: 'quiet' },
+    companyId: 'co-a', updatedBy: by || 'carol', updatedAtMs: 1 }, over || {});
+  await check('call_settings: company_admin writes main', 'allow', setDoc(csRef(carol), cs()));
+  await check('call_settings: solo owner writes main', 'allow', setDoc(csRef(owner), cs({}, 'co-a')));
+  await check('call_settings: a manager cannot write', 'deny', setDoc(csRef(eve), cs({}, 'eve')));
+  await check('call_settings: a viewer cannot write', 'deny', setDoc(csRef(vic), cs({}, 'vic')));
+  await check('call_settings: a sales rep cannot write', 'deny', setDoc(csRef(alice), cs({}, 'alice')));
+  await check('call_settings: a sales rep reads (the promise sheet is theirs too)', 'allow', getDoc(csRef(alice)));
+  await check('call_settings: another tenant cannot read', 'deny', getDoc(csRef(bobCA)));
+  await check('call_settings: only the main doc', 'deny', setDoc(csRef(carol, 'other'), cs()));
+  await check('call_settings: a bad end of day is denied', 'deny', setDoc(csRef(carol), cs({ endOfDay: '25:00' })));
+  await check('call_settings: an extra key is denied', 'deny', setDoc(csRef(carol), cs({ secret: 1 })));
+  await check('call_settings: updatedBy must be the writer', 'deny', setDoc(csRef(carol), cs({}, 'someone')));
+  await check('call_settings: nobody deletes', 'deny', deleteDoc(csRef(carol)));
+
   await env.cleanup();
   const bad = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ✓ ' : '  ✗ ') + r.label + (r.ok ? '' : '  >>> ' + r.note)));
-  console.log('\ncontact_labels rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
+  console.log('\ncontact_labels + call_settings rules: ' + (results.length - bad.length) + '/' + results.length + ' passed');
   if (bad.length) process.exit(1);
 }
 
