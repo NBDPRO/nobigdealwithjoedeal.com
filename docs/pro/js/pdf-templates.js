@@ -99,8 +99,25 @@ function newId() {
 function leadName(l) {
   return ((((l.firstName || '') + ' ' + (l.lastName || '')).trim()) || l.name || l.customerName || 'Customer');
 }
-function leadAddress(l) {
-  return [l.address, l.city].filter((x) => typeof x === 'string' && x.trim()).join(', ');
+// The address the server prints for this record: same code as propertyAddress in
+// functions/pdf-template-logic.js (tests/template-sweep-pdfpage-2026-12-22).
+function propertyAddress(lead) {
+  const l = lead || {};
+  const [street, city, state, zip] = [l.address, l.city, l.state, l.zip].map((v) => String(v == null ? '' : v).trim());
+  const stateZip = [state, zip].filter(Boolean).join(' ');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (street && !city && stateZip && new RegExp('\\b' + esc(state || zip) + '\\b[\\s\\d-]*$', 'i').test(street)) return street;
+  if (street && city) {
+    // An address already typed with its city (one-line entry) is not repeated.
+    // A street named after the city ("12 Newport Ave", Newport) is not that.
+    const c = esc(city);
+    const after = '[\\s,]+(?:' + (state ? esc(state) + '\\b|' : '') + '(?:[a-z]+\\.?[\\s,]+)?\\d{5}\\b)';
+    if (new RegExp('(?:^|[\\s,])' + c + after, 'i').test(street)) return street;
+    // Its city, but nothing after it: only the state and zip are added.
+    if (new RegExp('(?:,\\s*|^\\S+\\s+\\S+\\s+\\S.*\\s)' + c + '\\s*$', 'i').test(street)) return stateZip ? street + ', ' + stateZip : street;
+    if (new RegExp(',\\s*' + c + '\\s*,', 'i').test(street)) return street;
+  }
+  return [street, city, stateZip].filter(Boolean).join(', ');
 }
 
 function node(tag, cls, text) {
@@ -206,10 +223,10 @@ function renderLeads() {
   const q = el.search.value.trim().toLowerCase();
   el.lead.textContent = '';
   (leads || [])
-    .filter((l) => !q || (leadName(l) + ' ' + leadAddress(l)).toLowerCase().includes(q))
+    .filter((l) => !q || (leadName(l) + ' ' + propertyAddress(l)).toLowerCase().includes(q))
     .slice(0, 200)
     .forEach((l) => {
-      const o = node('option', null, leadAddress(l) ? `${leadName(l)} · ${leadAddress(l)}` : leadName(l));
+      const o = node('option', null, propertyAddress(l) ? `${leadName(l)} · ${propertyAddress(l)}` : leadName(l));
       o.value = l.id;
       el.lead.appendChild(o);
     });
@@ -271,7 +288,7 @@ function onLeadChange() {
   const l = selectedLead();
   const box = ENTRY_INPUTS.propertyAddress;
   if (box.value.trim() === '' || box.value === addressFromRecord) {
-    addressFromRecord = l ? leadAddress(l) : '';
+    addressFromRecord = l ? propertyAddress(l) : '';
     box.value = addressFromRecord;
   }
 }

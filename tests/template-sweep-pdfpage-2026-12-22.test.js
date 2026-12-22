@@ -92,6 +92,55 @@ async function withTemplate(fields, pages, extra) {
   return W;
 }
 
+// ── a page module over the small fake DOM, calling the real callables ───────
+async function openPage(name, W, search, more) {
+  const dom = makeDom();
+  const { document, El } = dom;
+  Object.defineProperty(El.prototype, 'dataset', { configurable: true, get() {
+    return new Proxy(this, { get: (n, k) => { const v = n.getAttribute('data-' + String(k)); return v == null ? undefined : v; }, set: (n, k, v) => { n.setAttribute('data-' + String(k), v); return true; } });
+  } });
+  Object.defineProperty(El.prototype, 'href', { configurable: true, get() { return this.getAttribute('href'); }, set(v) { this.setAttribute('href', v); } });
+  // A <select> holds a value only while it has that option.
+  Object.defineProperty(El.prototype, 'value', { configurable: true,
+    get() { return this.tagName === 'SELECT' && !this.children.some((o) => o.attrs && (o._v == null ? o.getAttribute('value') : o._v) === this._v) ? '' : (this._v == null ? '' : this._v); },
+    set(v) { this._v = String(v); } });
+  const html = fs.readFileSync(path.join(ROOT, 'docs/pro', name + '.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
+  document.body.querySelectorAll('[hidden]').forEach((n) => { n.hidden = true; });
+  const P = { dom, calls: [], fail: {}, win: { listeners: {} }, $: (id) => document.getElementById(id) };
+  const win = Object.assign({
+    document, location: { search: search || '', pathname: '/pro/' + name, href: '' }, crypto: { getRandomValues: (b) => crypto.randomFillSync(b) },
+    addEventListener: (t, f) => { (P.win.listeners[t] = P.win.listeners[t] || []).push(f); },
+  }, more || {});
+  P.window = win;
+  const callable = (_f, fn) => async (data) => {
+    P.calls.push([fn, clone(data)]);
+    if (P.fail[fn]) throw new Error(P.fail[fn]);
+    if (fn === 'sendEsignEnvelope') return { data: { link: 'https://example.test/sign/' + data.envelopeId } };
+    return { data: await W.call(fn, data) };
+  };
+  const given = {
+    window: win, document, location: win.location, crypto: win.crypto, navigator: {},
+    initializeApp: () => ({}), getApps: () => [], initializeAppCheck() {}, ReCaptchaEnterpriseProvider: class {},
+    getAuth: () => ({}), onAuthStateChanged: (_a, cb) => { P.booted = Promise.resolve().then(() => cb({ uid: 'u1', getIdTokenResult: async () => ({ claims: REP.token }) })); },
+    getStorage: () => ({}), storageRef: (_s, p) => p, uploadBytes: async (p, f) => { W.st.files.set(p, f.bytes); },
+    getFunctions: () => ({}), httpsCallable: callable,
+    getFirestore: () => ({}), collection: () => ({}), query: () => ({}), where: () => ({}),
+    getDocs: async () => ({ docs: W.db._all('leads').map((l) => ({ id: l._id, data: () => l })) }),
+    connectEmulatorsIfLocal: async () => {}, emulatorAppCheckIfLocal: async () => false,
+    pdfjsLib: win.pdfjsLib || {},
+  };
+  const src = fs.readFileSync(path.join(ROOT, 'docs/pro/js', name + '.js'), 'utf8').replace(/^import [^;]*;$/gm, '');
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction(...Object.keys(given), src)(...Object.values(given));
+  await P.booted;
+  P.click = async (n) => { click(dom, n); await tick(5); };
+  P.pick = async (id) => { P.$('ptLead').value = id; fire(dom, P.$('ptLead'), 'change'); await tick(); };
+  P.type = (id, v) => { P.$(id).value = v; };
+  P.status = () => P.$('ptStatus').textContent;
+  return P;
+}
+
 (async () => {
   T.section('A LINE THAT IS SHRUNK TO FIT STAYS ON ONE LINE');
   {
@@ -156,6 +205,37 @@ async function withTemplate(fields, pages, extra) {
     ok('…and a typed box by the name the rep gave it', r.error === 'The Shingle color is too long for its box on the template.', r.error);
     r = await W.fill('L1', { homeownerName: 'Robin Sample and Casey Example-Sampleton' });
     ok('a long name that still fits is only made smaller', !r.error && (await runs(r.bytes)).list.some((x) => x.lines === 1 && x.size < 10), r.error);
+  }
+
+  T.section('THE PROPERTY ADDRESS');
+  {
+    const cases = [
+      ['street, city, state and zip in their own boxes', { address: '100 Test Rd', city: 'Covington', state: 'KY', zip: '00001' }, '100 Test Rd, Covington, KY 00001'],
+      ['a street named after the city', { address: '12 Newport Ave', city: 'Newport', state: 'KY', zip: '00001' }, '12 Newport Ave, Newport, KY 00001'],
+      ['a street that is only the city\'s name', { address: '65 Hamilton', city: 'Hamilton', state: 'OH', zip: '00002' }, '65 Hamilton, Hamilton, OH 00002'],
+      ['one line that already has it all', { address: '5 Vine St, Sampletown, OH 00002', city: 'Sampletown', state: 'OH', zip: '00002' }, '5 Vine St, Sampletown, OH 00002'],
+      ['one line with no commas', { address: '5 Vine St Sampletown OH 00002', city: 'Sampletown', state: 'OH', zip: '00002' }, '5 Vine St Sampletown OH 00002'],
+      ['one line with the city but no state', { address: '5 Vine St, Sampletown', city: 'Sampletown', state: 'OH', zip: '00002' }, '5 Vine St, Sampletown, OH 00002'],
+      ['one line and no other boxes', { address: '5 Vine St, Sampletown, OH' }, '5 Vine St, Sampletown, OH'],
+      ['a city with regex characters', { address: '5 Vine St', city: 'St. Test (West)', state: 'OH' }, '5 Vine St, St. Test (West), OH'],
+      ['one line with only the state in its own box', { address: '5 Vine St, Sampletown, OH', state: 'OH' }, '5 Vine St, Sampletown, OH'],
+      ['nothing on the record', {}, ''],
+    ];
+    for (const [name, lead, want] of cases) ok(name, PT.propertyAddress(lead) === want, PT.propertyAddress(lead));
+  }
+
+  T.section('THE FILL FORM: THE ADDRESS IT OFFERS');
+  {
+    const W = await withTemplate([box('n', 'text', { fill: 'homeowner_name' }), box('a', 'text', { fill: 'property_address', w: 260, y: 560 })]);
+    const P = await openPage('pdf-templates', W, '?use=tpl_test1');
+    await P.pick('L1');
+    ok('the address box has the city, state and zip', P.$('ptAddress').value === '100 Test Rd, Covington, KY 00001', P.$('ptAddress').value);
+    await P.pick('L2');
+    ok('an address saved on one line is not doubled', P.$('ptAddress').value === '5 Vine St, Sampletown, OH 00002', P.$('ptAddress').value);
+    P.type('ptHomeowner', 'Casey Example');
+    await P.click(P.$('ptMake')); await tick(200);
+    const env = W.db._all('esign_envelopes')[0];
+    ok('…and that is what the copy prints', !!env && !!(await runs(W.st.files.get(env.sourcePath))).list.find((x) => x.text === '5 Vine St, Sampletown, OH 00002'), P.status());
   }
 
   //#SECTIONS
