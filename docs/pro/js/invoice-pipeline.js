@@ -3674,7 +3674,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     try {
       const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
       if (!snap.exists()) throw new Error('Invoice not found');
-      if (!window.NBDDocViewer || typeof window.NBDDocViewer.open !== 'function') throw new Error('The document viewer did not load. Reload and try again.');
+      if (!window.NBDDocViewer || typeof window.NBDDocViewer.open !== 'function') throw new Error('The viewer did not load. Reload and try again.');
       const inv = Object.assign({ id: invoiceId }, snap.data());
       if (!inv.customerAddress && inv.leadId) {
         try { inv.customerAddress = ((await _readLeadForHold(String(inv.leadId))) || {}).address || ''; } catch (_) { /* prints without it */ }
@@ -3685,7 +3685,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const title = 'Invoice' + (nbdInvoiceNumberOf(inv) ? ' ' + nbdInvoiceNumberOf(inv) : '');
       window.NBDDocViewer.open({ html, title, filename: title.replace(/[^A-Za-z0-9-]+/g, '-') + '.pdf' });
     } catch (e) {
-      _toast('Error: ' + ((e && e.message) || 'could not open the invoice'), 'error');
+      _toast('Error: ' + e.message, 'error');
     }
   }
 
