@@ -351,7 +351,8 @@ window.quickSmsPortalLink = async function () {
     // platform; we use the more universal ?body= format.
     const firstName = String(lead.firstName || '').trim();
     const greeting = firstName ? `Hi ${firstName}, ` : 'Hi, ';
-    const body = `${greeting}here's your project portal — photos, status updates, and what's coming next: ${url}`;
+    let body = `${greeting}here's your project portal — photos, status updates, and what's coming next: ${url}`;
+    if (window.TemplatesLibrary && window.TemplatesLibrary.smsFooter) body = window.TemplatesLibrary.smsFooter(body);
 
     // Build the sms: URL. Per spec the body parameter goes after
     // the phone, separated by ?body= on iOS and &body= on Android.

@@ -48,7 +48,7 @@ const SHIM_PATH = 'docs/pro/js/review-handoff-lazy.js';
 const SHIM = readMaybe(SHIM_PATH);
 const LOADER = read('docs/pro/js/script-loader.js');
 const HANDOFF = read('docs/pro/js/review-handoff.js');
-const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=2'];
+const FILES = ['js/qr-code.js?v=1', 'js/review-handoff.js?v=3'];
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
 // ── a customer page: real ScriptLoader, a <head> that keeps its tags, manual timers ──
@@ -274,7 +274,7 @@ function makePage(opts) {
     ok('...after the deferred script-loader.js it registers and loads through', html.indexOf('js/script-loader.js') > 0 && html.indexOf('js/review-handoff-lazy.js') > html.indexOf('js/script-loader.js'));
     const eager = ['qr-code', 'review-handoff'].filter((n) => new RegExp('<script[^>]*src="[^"]*js/' + n + '\\.js').test(html));
     ok('neither qr-code.js nor review-handoff.js is an eager tag any more', eager.length === 0, eager);
-    ok('the stylesheet stays an eager link (it styles the hidden button at boot)', /<link rel="stylesheet" href="css\/review-handoff\.css\?v=1">/.test(html) && /#jobDoneHandoffBtn\[hidden\] \{ display: none; \}/.test(read('docs/pro/css/review-handoff.css')));
+    ok('the stylesheet stays an eager link (it styles the hidden button at boot)', /<link rel="stylesheet" href="css\/review-handoff\.css\?v=2">/.test(html) && /#jobDoneHandoffBtn\[hidden\] \{ display: none; \}/.test(read('docs/pro/css/review-handoff.css')));
     ok('the button markup is unchanged: hidden, data-rh-open, no inline handler', /<button type="button" class="btn" id="jobDoneHandoffBtn" data-rh-open hidden title="[^"]+">\s*📱 Job done\s*<\/button>/.test(html));
     const LS = require(path.join(ROOT, 'docs/pro/js/layout-system.js'));
     const fn = LS.get('field') && LS.get('field').needs;

@@ -18,6 +18,11 @@ export const S = {
   // ── Shared lead stages ──
   NEW:                'new',
   CONTACTED:          'contacted',
+  // 2026-12-21 (J-045, flag qualifyLeads): the four first-call questions sorted
+  // this lead as ready now or later. Role ACTIVE. In NO default view: a board
+  // shows a Qualified column only once the company adds it in its pipeline
+  // settings; until then a qualified lead sits in Contacted (or New).
+  QUALIFIED:          'qualified',
   INSPECTED:          'inspected',
 
   // ── Insurance track ──
@@ -94,6 +99,7 @@ export const STAGE_META = {
   // ── Lead stages ──────────────────────────
   [S.NEW]:                { label: 'New Lead',           color: '#374151', headerClass: 'kh-new',       track: 'shared',    type: 'lead', icon: '🆕' },
   [S.CONTACTED]:          { label: 'Contacted',          color: '#2563eb', headerClass: 'kh-contacted', track: 'shared',    type: 'lead', icon: '📞' },
+  [S.QUALIFIED]:          { label: 'Qualified',          color: '#1d4ed8', headerClass: 'kh-contacted', track: 'shared',    type: 'lead', icon: '✅' },
   [S.INSPECTED]:          { label: 'Inspected',          color: '#2d5a8e', headerClass: 'kh-insp',      track: 'shared',    type: 'lead', icon: '🔍' },
 
   [S.CLAIM_FILED]:        { label: 'Claim Filed',        color: '#7c3aed', headerClass: 'kh-claim',     track: 'insurance', type: 'lead', icon: '📋' },
@@ -539,6 +545,8 @@ export function resolveColumn(stageKey, viewStages) {
 
   // ── Cross-track collapse for the cash / finance tracks ──────────────────
   if (normalized === S.CONTACTED && !viewStages.includes(S.CONTACTED)) return S.NEW;
+  // Qualified (J-045) is in no default view: Contacted when the board has it, else New.
+  if (normalized === S.QUALIFIED) return viewStages.includes(S.CONTACTED) ? S.CONTACTED : S.NEW;
   if (normalized === S.ESTIMATE_SENT_CASH && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
   if (normalized === S.NEGOTIATING && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
   if (normalized === S.PREQUAL_SENT && viewStages.includes(S.ESTIMATE_SUBMITTED)) return S.ESTIMATE_SUBMITTED;
@@ -673,12 +681,47 @@ export function trackOf(jobType) {
   return jobType === JOB_TYPES.REPAIR ? JOB_TYPES.SERVICE : jobType;
 }
 
+// ─────────────────────────────────────────────
+// FUNDING + WORK TYPE (J-041, Jo's locked spec 2026-12-20)
+// jobType is the pipeline TRACK, derived from Funding + Work Type. The lists
+// and labels live in job-classification.js (window.NBDJobClass); this copy of
+// the derivation keeps the module pure for the gates and their tests
+// (tests/job-classification-2026-12-20.test.js pins the two equal).
+// ─────────────────────────────────────────────
+export const INSURANCE_FUNDING = ['insurance_claim', 'insurance_plus_upgrade'];
+export const WARRANTY_DEFAULT_ON = ['full_replacement', 'partial_replacement', 'new_construction'];
+export const WARRANTY_DEFAULT_OFF = ['repair', 'maintenance', 'emergency_tarp', 'roof_check', 'warranty_callback'];
+
+export function trackFromClassification(fundingType, workType, currentJobType) {
+  const f = fundingType || '', w = workType || '';
+  if (!f && !w) return currentJobType == null ? '' : currentJobType;
+  if (INSURANCE_FUNDING.includes(f)) return JOB_TYPES.INSURANCE;
+  if (w === 'warranty_callback' || f === 'warranty_no_charge') return JOB_TYPES.WARRANTY;
+  if (f === 'financed') return JOB_TYPES.FINANCE;
+  if (['repair', 'maintenance', 'emergency_tarp', 'roof_check'].includes(w)) return JOB_TYPES.SERVICE;
+  return JOB_TYPES.CASH;
+}
+
+/**
+ * Does "Warranty applies" count as ticked? (spec §5) A person's own tick or
+ * untick (warrantyAppliesManual) always wins. Otherwise the Work Type's
+ * default: ON for a replacement or new construction; OFF (the stored box,
+ * as before) for repair-like work; no Work Type → the stored box, as before.
+ * Never looser than #3562: a stored tick still counts.
+ */
+export function effectiveWarrantyApplies(lead) {
+  if (!lead) return false;
+  if (lead.warrantyAppliesManual === true) return lead.warrantyApplies === true;
+  if (WARRANTY_DEFAULT_ON.includes(lead.workType)) return true;
+  return lead.warrantyApplies === true;
+}
+
 /**
  * Metadata for each job type — drives labels, icons, default behaviors.
  */
 export const JOB_TYPE_META = {
   insurance: { label: 'Insurance',  icon: '📋', color: '#7c3aed', description: 'Claim-based restoration paid by the carrier' },
-  cash:      { label: 'Cash',       icon: '💵', color: '#16a34a', description: 'Homeowner pays out of pocket' },
+  cash:      { label: 'Retail',     icon: '💵', color: '#16a34a', description: 'Homeowner pays out of pocket' },
   finance:   { label: 'Finance',    icon: '🏦', color: '#0891b2', description: 'Job funded through a lender' },
   warranty:  { label: 'Warranty',   icon: '🛠️', color: '#0369a1', description: 'Callback or service under existing warranty' },
   service:   { label: 'Service',    icon: '🔧', color: '#ea580c', description: 'Small repair or maintenance, not a full replacement' },
@@ -700,6 +743,9 @@ export function inferJobType(lead) {
   const raw = String(lead.jobType || '').trim().toLowerCase();
   const jt = ((K && typeof K.normJobType === 'function') ? K.normJobType(raw) : '') || raw;
   if (jt) return jt;
+  // J-041: Funding + Work Type set but no track stored yet.
+  const fromClass = trackFromClassification(lead.fundingType, lead.workType, '');
+  if (fromClass) return fromClass;
   // Check insurance indicators
   if (lead.insCarrier || lead.insuranceCarrier || lead.claimNumber ||
       lead.claimStatus === 'Filed' || lead.claimStatus === 'Claim Filed' || lead.claimStatus === 'Approved') {
@@ -896,19 +942,22 @@ export function missingClaimFields(claim, newStatus) {
 // Stored on a lead as `lead.trades` (array of values).
 // ─────────────────────────────────────────────
 
+// J-041 (2026-12-20): the offered list. Old values map on read
+// (roof → roofing, fascia → fascia_soffit, windows → windows_doors); paint
+// and skylights stay readable as stored but are no longer offered.
 export const TRADES = [
-  { value: 'roof',      label: 'Roof',            icon: '🏠' },
-  { value: 'gutters',   label: 'Gutters',         icon: '🌧️' },
-  { value: 'siding',    label: 'Siding',          icon: '🧱' },
-  { value: 'windows',   label: 'Windows',         icon: '🪟' },
-  { value: 'fascia',    label: 'Fascia / Soffit', icon: '🔲' },
-  { value: 'paint',     label: 'Paint',           icon: '🎨' },
-  { value: 'skylights', label: 'Skylights',       icon: '☀️' },
-  { value: 'other',     label: 'Other',           icon: '🔧' },
+  { value: 'roofing',                label: 'Roofing',                  icon: '🏠' },
+  { value: 'siding',                 label: 'Siding',                   icon: '🧱' },
+  { value: 'gutters',                label: 'Gutters',                  icon: '🌧️' },
+  { value: 'fascia_soffit',          label: 'Fascia / Soffit',          icon: '🔲' },
+  { value: 'windows_doors',          label: 'Windows / Doors',          icon: '🪟' },
+  { value: 'fire_water_restoration', label: 'Fire & Water Restoration', icon: '🔥' },
+  { value: 'other',                  label: 'Other',                    icon: '🔧' },
 ];
+const LEGACY_TRADE_LABELS = { roof: 'Roofing', fascia: 'Fascia / Soffit', windows: 'Windows / Doors', paint: 'Paint', skylights: 'Skylights' };
 
 export function tradeLabel(value) {
-  return TRADES.find(t => t.value === value)?.label || value || '';
+  return TRADES.find(t => t.value === value)?.label || LEGACY_TRADE_LABELS[value] || value || '';
 }
 
 export function tradesLabel(values) {
@@ -933,6 +982,9 @@ export const STAGE_ACTIONS = {
   [S.CONTACTED]: [
     { id: 'sched_inspect',   label: 'Schedule Inspection',     icon: '📅',  kind: 'action' },
     { id: 'photo_intake',    label: 'Capture Photos',          icon: '📸',  kind: 'action' },
+  ],
+  [S.QUALIFIED]: [
+    { id: 'sched_inspect',   label: 'Schedule Inspection',     icon: '📅',  kind: 'action' },
   ],
   [S.INSPECTED]: [
     { id: 'photo_report',    label: 'Photo Report',            icon: '📸',  kind: 'doc' },
@@ -1187,6 +1239,18 @@ export const REQUIRED_FIELDS_BY_TYPE = {
 // (missingRequiredFields / warrantyCertRequired).
 REQUIRED_FIELDS_BY_TYPE.repair = REQUIRED_FIELDS_BY_TYPE.service;
 
+// J-041: on every track, Funding before Contract Signed (Service Approved on
+// the service track), and Work Type + at least one Trade before an estimate
+// goes out. Added by missingRequiredFields, so the per-type table above stays
+// as it was.
+export const CLASSIFICATION_REQUIRED = {
+  [S.CONTRACT_SIGNED]:    ['fundingType'],
+  [S.SERVICE_APPROVED]:   ['fundingType'],
+  [S.ESTIMATE_SUBMITTED]: ['workType', 'trades'],
+  [S.ESTIMATE_SENT_CASH]: ['workType', 'trades'],
+  [S.SERVICE_QUOTED]:     ['workType', 'trades'],
+};
+
 // Human labels for the gate fields above — a rep reads "Carrier", not
 // "insCarrier". crm-pipeline.js's card chip keeps its own short copy.
 export const REQUIRED_FIELD_LABELS = {
@@ -1196,7 +1260,7 @@ export const REQUIRED_FIELD_LABELS = {
   jobValue: 'Job Value', financeCompany: 'Lender', loanAmount: 'Loan $',
   scheduledDate: 'Schedule Date', contractFiledAt: 'Contract Filed',
   permitFiledAt: 'Permit Filed', warrantyCertFiledAt: 'Warranty Cert Filed',
-  cocFiledAt: 'COC Filed',
+  cocFiledAt: 'COC Filed', fundingType: 'Funding', workType: 'Work Type', trades: 'Trades',
 };
 export function requiredFieldLabel(f) {
   return REQUIRED_FIELD_LABELS[f] || f;
@@ -1233,13 +1297,19 @@ export function missingRequiredFields(lead, ctx) {
     return anyTypeRequires ? ['jobType'] : [];
   }
   let required = requiredFieldsFor(jobType, lead.stage);
+  // J-041: Funding / Work Type / Trades, on every track.
+  (CLASSIFICATION_REQUIRED[normalizeStage(lead.stage)] || []).forEach(f => {
+    if (!required.includes(f)) required = required.concat(f);
+  });
   // Warranty applies (2026-12-20): a ticked box asks for the certificate at
-  // Closed on a track that never listed it (Service, Repair).
+  // Closed on a track that never listed it (Service, Repair). J-041: the
+  // Work Type's default counts as ticked until a person changes the box.
   if (normalizeStage(lead.stage) === S.CLOSED && !required.includes('warrantyCertFiledAt')
-      && lead.warrantyApplies === true && warrantyCertRequired({ ...lead, jobType }, ctx)) {
+      && effectiveWarrantyApplies(lead) && warrantyCertRequired({ ...lead, jobType }, ctx)) {
     required = required.concat('warrantyCertFiledAt');
   }
   return required.filter(f => {
+    if (f === 'trades') return !(Array.isArray(lead.trades) && lead.trades.length > 0);
     // "No permit required" (2026-10-03, stage-flow lane) answers the permit
     // question as fully as a filed permit does: plenty of KY/OH re-roofs need
     // none, and the gate used to force a false "Permit filed" tick. Only this
@@ -1348,8 +1418,9 @@ export function warrantyCertRequired(lead, ctx) {
   const jobType = inferJobType(lead);
   // A warranty callback works under an existing warranty: never a new one.
   if (!jobType || jobType === JOB_TYPES.WARRANTY) return false;
-  // The Warranty applies box on the job: the rep says this job carries one.
-  if (lead.warrantyApplies === true) return true;
+  // The Warranty applies box on the job: the rep says this job carries one
+  // (J-041: or a replacement Work Type's default, until a person unticks it).
+  if (effectiveWarrantyApplies(lead)) return true;
   // Otherwise only a type that lists the certificate at Closed (insurance /
   // cash / finance) can need one. Service and Repair never do unticked.
   if (!(REQUIRED_FIELDS_BY_TYPE[jobType]?.[S.CLOSED] || []).includes('warrantyCertFiledAt')) return false;
