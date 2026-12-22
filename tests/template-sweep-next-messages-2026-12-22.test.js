@@ -225,6 +225,17 @@ test('storm report email: nothing found at the address', async () => {
   ok('an unreadable summary is not "no storms"', S.noStorms('something else') === false && S.noStorms('') === false);
 });
 
+// ── 3. Door knock with no address ────────────────────────────────────
+test('door knock with no address', async () => {
+  const p = await page(OAKS, ['d2d-tracker-core-2026b.js']);
+  const D = p.W._D2DState;
+  const send = (k) => { D.sendFollowUpSMS ? D.sendFollowUpSMS(k, 'not_home') : p.W.D2DCore.sendFollowUpSMS(k, 'not_home'); return p.out.sms.pop(); };
+  const none = send({ id: 'k', phone: '5135550142', smsConsent: true });
+  ok('"I stopped by today", one space', /I stopped by today but missed you\./.test(none) && !/ {2}/.test(none), none);
+  const has = send({ id: 'k', phone: '5135550142', smsConsent: true, address: '1420 Sample Ridge Rd' });
+  ok('with an address it is unchanged', /I stopped by 1420 Sample Ridge Rd today but missed you\./.test(has), has);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     console.log('\n' + name);

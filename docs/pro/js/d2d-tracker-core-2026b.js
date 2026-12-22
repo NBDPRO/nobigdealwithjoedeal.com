@@ -251,7 +251,8 @@
       .replace(/\{company\}/g, (vars && vars.company) || _d2dCompany())
       .replace(/\{name\}/g, (vars && vars.name) || 'there')
       .replace(/\{rep\}/g, (vars && vars.rep) || '')
-      .replace(/\{address\}/g, (vars && vars.address) || '')
+      // No address on the knock: drop the space too ("stopped by  today", 2026-12-22).
+      .replace(/ ?\{address\}/g, (m) => (vars && vars.address ? m.replace('{address}', () => vars.address) : ''))
       .replace(/\{follow_up_date\}/g, (vars && vars.follow_up_date) || 'soon');
   }
 
