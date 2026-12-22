@@ -10,7 +10,7 @@
  * (backfillWriterOk) make that move and refuses a rep once money was recorded.
  *
  * Not offered (voidBlockedReason): paid, already void, a backfill invoice
- * (its own Undo), an invoice with an online pay link or from Stripe (void it
+ * (its own Undo), an invoice billed through a Stripe invoice (void it
  * in Stripe, so the homeowner cannot still pay it online), a bank payment in
  * flight, supplements billed, refunds, or any money still recorded.
  *
@@ -29,7 +29,10 @@
     if (st === 'paid') return 'The invoice is paid: reverse its payments first';
     if (st === 'sending') return 'The invoice is being sent: try again in a minute';
     if (String(inv.source || '').toLowerCase() === 'backfill') return 'Undo a backfilled payment from the backfill screen';
-    if (inv.source === 'stripe' || inv.stripePaymentLink || inv.stripeHostedUrl) return 'This invoice has an online payment link: void it in Stripe so it cannot still be paid';
+    // A pay link NBD Pro made (plink_) is switched off by the server as soon as the invoice is void
+    // (functions/pay-link-close.js); a Stripe invoice still has to be voided in Stripe.
+    var ownLink = /^plink_/.test(String(inv.stripeInvoiceId || '')) && !inv.stripeHostedUrl;
+    if (inv.source === 'stripe' || (inv.stripePaymentLink && !ownLink) || inv.stripeHostedUrl) return 'This invoice has an online payment link: void it in Stripe so it cannot still be paid';
     if (inv.achPending) return 'A bank payment is still processing on this invoice';
     if (Array.isArray(inv.supplementIds) && inv.supplementIds.length) return 'This invoice bills supplements: ask for help to void it';
     var net = 0;
