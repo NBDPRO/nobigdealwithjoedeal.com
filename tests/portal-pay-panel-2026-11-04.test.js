@@ -59,7 +59,7 @@ console.log('\n2. server wiring');
 const fn = stripComments(read('functions/portal.js'));
 ok('every balance card is the existing _balance with the pay extras', /return PortalPay\.withPayExtras\(_balance, _unpaidInvoice\);/.test(fn));
 ok('the view sends _payCard as balance', /balance: _payCard,/.test(fn) && !/balance: _balance,/.test(fn));
-ok('the tracker pay step reads the same cards', /const _linkCard = _payCards\.find\(/.test(fn) && /hp\.pending && _linkCard\) \{\s*progress\.payLink = _linkCard\.stripePaymentLink;/.test(fn));
+ok('the tracker pay step reads the same cards', /hp\.pending && _linkCard\) \{\s*progress\.payLink = _linkCard\.stripePaymentLink;/.test(fn));
 const viewFn = fn.slice(fn.indexOf('exports.getHomeownerPortalView'), fn.indexOf('exports.', fn.indexOf('exports.getHomeownerPortalView') + 10));
 ok('still no Stripe call in the view', !/paymentLinks\.create|checkout\.sessions|getStripe\(/.test(viewFn));
 

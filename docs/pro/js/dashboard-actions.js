@@ -2131,6 +2131,14 @@ function _mountDocumentsHub() {
   })();
 }
 
+// The Share button's new state, once customer-documents.js has saved it.
+window.addEventListener('nbd:doc-share', () => {
+  const host = document.getElementById('mJdTabDocuments');
+  if (!host || !host.dataset.loadedFor) return;
+  delete host.dataset.loadedFor;
+  _mountDocumentsHub();
+});
+
 // data-fn dispatch target for the Delete button above. Kept as its own
 // tiny wrapper (rather than pointing the button straight at
 // window.deleteCustomerDoc) so it can re-run _mountDocumentsHub's fetch

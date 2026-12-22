@@ -721,6 +721,8 @@
         showToast(next ? 'Shared with the homeowner' : 'No longer shown to the homeowner', 'success');
       }
       await refresh();
+      // The phone's job panel paints its own list (dashboard-actions.js).
+      try { window.dispatchEvent(new CustomEvent('nbd:doc-share')); } catch (_) {}
     } catch (e) {
       console.warn('toggleHomeownerShare failed:', e && e.message);
       if (typeof showToast === 'function') showToast('Could not update sharing: ' + (e.message || 'unknown'), 'error');
