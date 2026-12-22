@@ -76,6 +76,20 @@
     document.getElementById('spMsgTitle').textContent = title;
     document.getElementById('spMsgBody').textContent = body;
   }
+  // A link that can no longer be signed (409 / 410), titled by the server's `reason`. With no reason (an older server
+  // answer) the title stays neutral: only a signed link may say it was signed.
+  var CLOSED = {
+    signed: ['✅', 'Already signed'],
+    signed_unsaved: ['✍️', 'We received your signature'],
+    expired: ['⏳', 'This link expired'],
+    superseded: ['🔗', 'This link was replaced'],
+    revoked: ['🚫', 'This link was cancelled'],
+    changed: ['🔄', 'This document changed'],
+  };
+  function closedMsg(data) {
+    var c = CLOSED[data.reason] || ['⚠️', 'This link no longer works'];
+    msg(c[0], c[1], data.error || 'Contact your rep for a new one.');
+  }
   function hideMsg() { document.getElementById('spMsg').style.display = 'none'; }
 
   async function post(path, body) {
@@ -100,7 +114,7 @@
     catch (e) { msg('📡', 'Connection problem', 'Could not reach the server. Check your connection and reload.'); return; }
 
     if (!r.ok) {
-      if (r.status === 410) msg('✅', 'Already signed', (r.data.error || 'This document has already been signed — nothing more to do.'));
+      if (r.status === 410) closedMsg(r.data);
       else if (r.status === 404) msg('🔗', 'Invalid link', (r.data.error || 'This signing link is not valid.'));
       else if (r.status === 429) msg('⏳', 'Too many tries', 'Please wait a minute and reload.');
       else msg('⚠️', 'Could not load', (r.data.error || 'Something went wrong. Try again shortly.'));
@@ -209,7 +223,7 @@
     } else {
       submitBtn.disabled = false; submitBtn.textContent = orig;
       if (r.status === 409 || r.status === 410) {
-        msg('✅', 'Already signed', (r.data.error || 'This document was already signed.'));
+        closedMsg(r.data);
         foot.style.display = 'none';
       } else {
         _spNotify(r.data.error || 'Could not submit. Please try again.', 'error');
