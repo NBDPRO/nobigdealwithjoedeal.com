@@ -207,7 +207,7 @@ const deps = (o) => Object.assign({ env: ON, FieldValue: FV, logger: quiet, nowM
     const r1 = await AUTO.runForUser(db, NBD, deps({ resend }));
     const m = resend.sent[0] || {};
     ok('ONE email, to the customer', r1.asked === 1 && resend.sent.length === 1 && m.to === 'pat@example.com', JSON.stringify(r1.results));
-    ok('from jd@ (Joe Deal), replies to jd@', /jd@nobigdealwithjoedeal\.com/.test(m.from) && m.reply_to === 'jd@nobigdealwithjoedeal.com');
+    ok('from jd@ (Joe Deal), replies to info@ (Joe, 2026-12-14)', /jd@nobigdealwithjoedeal\.com/.test(m.from) && m.reply_to === 'info@nobigdealwithjoedeal.com');
     ok('CAN-SPAM: the postal address and an unsubscribe link in the footer (html + text)', (m.html || '').indexOf(POSTAL) > 0 && /Unsubscribe/.test(m.html || '') && (m.text || '').indexOf(POSTAL) > 0 && /\/unsubscribe\/[A-Za-z0-9_-]{43}/.test(m.text || ''));
     ok('one-click unsubscribe headers + the bounce tag', /^<https:\/\/nobigdealwithjoedeal\.com\/unsubscribe\/[A-Za-z0-9_-]{43}>$/.test((m.headers || {})['List-Unsubscribe'] || '')
       && (m.headers || {})['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click' && Array.isArray(m.tags) && m.tags[0].name === 'nbd_unsub');

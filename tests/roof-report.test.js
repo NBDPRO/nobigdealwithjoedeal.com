@@ -27,7 +27,7 @@ console.log('ROOF REPORT GENERATOR');
 
 // score → advisory narrative bands
 {
-  ok('score ≤30 → inspection strongly recommended', RR.scoreNarrative(20, 28).band === 'Inspection strongly recommended');
+  ok('score ≤30 → roof check strongly recommended', RR.scoreNarrative(20, 28).band === 'Roof check strongly recommended');
   ok('score 31-60 → worth a closer look', RR.scoreNarrative(50, 18).band === 'Worth a closer look');
   ok('score 61-80 → good shape', RR.scoreNarrative(70, 12).band.startsWith('Good shape'));
   ok('score >80 → healthy', RR.scoreNarrative(92, 4).band === 'Looking healthy');

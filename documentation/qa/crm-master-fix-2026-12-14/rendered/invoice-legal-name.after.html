@@ -1,0 +1,172 @@
+<!-- crm-master-fix-2026-12-14 G7 render (after: working tree), fake data only -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Invoice | No Big Deal Home Solutions</title>
+    <style>
+    @media print { .no-print { display:none!important; } body { margin:0; } @page { margin:0.5in; } }
+    * { box-sizing:border-box; }
+    body { font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; color:#14181F; line-height:1.55; margin:0; padding:0; background:#fff; }
+    h1,h2,h3,h4 { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; color:#1A3057; margin:0 0 12px 0; }
+    .doc-page { max-width:8.5in; margin:0 auto; padding:40px 50px; }
+    .orange { color:#BD5728; }
+    .section { margin-bottom:28px; }
+    .section-title { font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em;
+      color:#1A3057; padding-bottom:8px; margin-bottom:14px; position:relative; display:inline-block; padding-right:24px;
+      font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; }
+    .section-title:after { content:""; position:absolute; left:0; bottom:0; width:32px; height:3px;
+      background:#BD5728; border-radius:2px; }
+
+    .section-num { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-weight:800; font-size:15px; color:#BD5728;
+      margin-right:10px; letter-spacing:0.04em; }
+    table.items { width:100%; border-collapse:collapse; margin:16px 0; }
+    table.items th { background:#1A3057; color:#fff; padding:10px 14px; text-align:left; font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif;
+      font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; }
+    table.items td { padding:10px 14px; border-bottom:1px solid #DFE2E7; font-size:14px; }
+    table.items tr:nth-child(even) td { background:#F6F7F8; }
+
+    table.items .right { text-align:right; }
+
+    .total-bar { display:flex; justify-content:space-between; align-items:center;
+      background:#12223D; color:#fff; font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-size:14px; font-weight:700;
+      padding:14px 20px; border-radius:4px; margin:18px 0; letter-spacing:0.04em; }
+    .total-bar .total-figure { font-size:18px; }
+    .sig-line { display:inline-block; width:280px; border-bottom:2px solid #1A3057; margin:0 20px; }
+    .sig-label { font-size:11px; color:#4C4C4D; margin-top:4px; }
+    .photo-zone { border:2px dashed #DFE2E7; border-radius:8px; min-height:180px; display:flex; align-items:center;
+      justify-content:center; color:#4C4C4D; font-size:13px; background:#F6F7F8; }
+    .photo-cap { font-size:11px; color:#4C4C4D; margin-top:6px; line-height:1.4; }
+    .badge { display:inline-block; padding:6px 16px; border-radius:20px; font-size:12px; font-weight:700;
+      font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; letter-spacing:0.04em; }
+
+    .affiliates { display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap; margin:28px 0 8px 0; }
+    .affiliate { border:1px solid #DFE2E7; border-radius:6px; background:#fff;
+      padding:8px 14px; text-align:left; }
+    .affiliate-name { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-size:11px; font-weight:700; color:#1A3057;
+      letter-spacing:0.04em; }
+    .affiliate-num { font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; font-size:10px; color:#4C4C4D; margin-top:2px; }
+
+    .affiliate-badge { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px 12px 8px; }
+    .affiliate-badge-img { display:block; height:52px; width:auto; }
+    .affiliate-badge-num { font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; font-size:10px; color:#4C4C4D; margin-top:5px;
+      letter-spacing:0.02em; }
+
+    .pay-panel { border:2px solid #BD5728; border-radius:6px; background:#F6F7F8;
+      padding:16px 20px; margin:18px 0; }
+    .pay-panel-title { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-size:12px; font-weight:700; color:#1A3057;
+      text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px; }
+    .fine-print { font-size:11px; color:#4C4C4D; line-height:1.5; }
+    .letterhead { background:linear-gradient(180deg,#1A3057 0%,#12223D 100%); color:#fff;
+      padding:24px 32px; margin:-40px -50px 28px -50px; border-bottom:6px solid #BD5728;
+      display:flex; justify-content:space-between; align-items:center; gap:18px; }
+    .letterhead-brand { display:flex; align-items:center; gap:14px; min-width:0; position:relative; }
+
+    .letterhead-logo-img { display:block; width:160px; height:auto;
+      object-fit:contain; object-position:left center; flex-shrink:0;
+      background:#fff; border-radius:8px; padding:6px 10px; box-sizing:border-box; }
+    .letterhead-name { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-size:22px; font-weight:800;
+      color:#fff; letter-spacing:.04em; text-transform:uppercase; line-height:1.1; }
+
+    .letterhead-tagline { font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; font-size:12px; color:rgba(255,255,255,.88);
+      font-style:italic; margin-top:4px; }
+    .letterhead-contact { text-align:right; font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif;
+      font-size:11px; color:rgba(255,255,255,.92); line-height:1.7; flex-shrink:0; letter-spacing:.02em; }
+    .footer { background:linear-gradient(180deg,#12223D 0%,#1A3057 100%); color:rgba(255,255,255,.92);
+      margin:40px -50px -40px -50px; padding:18px 32px; border-top:4px solid #BD5728;
+      display:flex; justify-content:space-between; align-items:center; gap:18px;
+      font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; font-size:10px; letter-spacing:.04em; }
+    .footer .footer-brand { font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; font-weight:800; text-transform:uppercase; letter-spacing:.1em; color:#fff; font-size:11px; }
+    .footer .footer-docnum { font-variant-numeric:tabular-nums; }
+    .closing-tag { text-align:center; font-family:'Lato','Segoe UI',Helvetica,Arial,sans-serif; font-style:italic; font-size:11px;
+      color:#4C4C4D; margin-top:22px; }
+    .print-btn { text-align:center; padding:24px; }
+    .print-btn button { background:#BD5728; color:#fff; border:none; padding:14px 36px; border-radius:8px;
+      font-size:16px; cursor:pointer; font-weight:600; font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; }
+    .print-btn button:hover { opacity:0.9; }
+  </style></head><body><div class="doc-page">
+      <style>
+        .inv-balance { background:#12223D; color:#fff; padding:20px 28px; border-radius:8px; text-align:center; margin:20px 0; }
+        .inv-balance-label { font-size:12px; text-transform:uppercase; letter-spacing:0.1em; opacity:0.9;
+          font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; }
+        .inv-balance-amount { font-size:36px; font-weight:700; margin-top:4px; font-family:'Montserrat','Segoe UI',Helvetica,Arial,sans-serif; }
+      </style>
+      <div class="letterhead">
+      <div class="letterhead-brand">
+        <!-- Real NBD logo via inline data URI (docs/assets/images/nbd-logo.png).
+             <img> not <object> — the iframe srcdoc CSP has object-src 'none'.
+             img-src allows data:, so this renders the actual brand mark
+             (wordmark + roof + Home Solutions + script tagline) as a real
+             image instead of a hand-drawn SVG approximation. -->
+        <img class="letterhead-logo-img" src="https://nobigdealwithjoedeal.com/assets/images/nbd-logo-light-bg.png" alt="No Big Deal Home Solutions"/>
+        <div><div class="letterhead-name">No Big Deal Home Solutions</div>
+        <div class="letterhead-tagline">No Big Deal — We've Got You Covered</div></div>
+      </div>
+      <div class="letterhead-contact">(859) 420-7382<br>info@nobigdealwithjoedeal.com<br>nobigdealwithjoedeal.com</div></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
+        <div>
+          <h1 style="font-size:36px;color:#12223D;margin:0;">INVOICE</h1>
+          <p style="color:#666;font-size:13px;margin:4px 0 0;">#INV-2</p>
+        </div>
+        <div style="text-align:right;font-size:14px;">
+          <div><strong>Invoice Date:</strong> December 22, 2026</div>
+          <div><strong>Due Date:</strong> December 29, 2026</div>
+          
+        </div>
+      </div>
+
+      <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;">
+        <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Bill To</div>
+        <div style="font-size:16px;font-weight:700;color:#12223D;">Test Homeowner</div>
+        <div style="font-size:14px;color:#555;">1 Test St, Testville, OH 45000</div>
+        
+        
+      </div>
+
+      
+
+      <div class="section">
+        <table class="items">
+          <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Rate</th><th>Amount</th></tr></thead>
+          <tbody></tbody>
+        </table>
+
+        <div style="max-width:300px;margin-left:auto;font-size:14px;">
+          <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;">
+            <span>Subtotal</span><span>$0.00</span></div>
+          
+          
+          <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;font-weight:700;">
+            <span>Total</span><span>$0.00</span></div>
+          
+        </div>
+      </div>
+
+      <div class="inv-balance">
+        <div class="inv-balance-label">Balance Due</div>
+        <div class="inv-balance-amount">$0.00</div>
+      </div>
+
+      <div class="section" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div class="pay-panel">
+      <div class="pay-panel-title">How to pay</div>
+      
+      <div style="font-size:13px;line-height:1.8;"><div>Check — payable to <strong>No Big Deal Solutions LLC</strong></div><div>Zelle — info@nobigdealwithjoedeal.com</div><div>Credit Card — ask for secure link</div><div>Financing — through our financing marketplace partner</div></div>
+    </div>
+        <div style="background:#fff8f5;padding:16px;border-radius:8px;border:1px solid #f0d0c0;">
+          <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Late Payment</div>
+          <div style="font-size:13px;line-height:1.8;color:#555;">
+            Payment is due within 7 days of the invoice date (Net 7) unless otherwise agreed in writing. Accounts past 30 days may be
+            subject to a simple interest rate of 8% per year (not compounded).
+          </div>
+        </div>
+      </div>
+
+      <div class="section" style="text-align:center;font-style:italic;color:#555;font-size:14px;
+        padding:16px;border-top:1px solid #eee;margin-top:20px;">Thank you for choosing No Big Deal Home Solutions. We appreciate your business and trust in our team.</div>
+
+      
+      <div class="footer">
+      <span class="footer-brand">No Big Deal Solutions LLC</span>
+      <span>(859) 420-7382 &middot; info@nobigdealwithjoedeal.com &middot; nobigdealwithjoedeal.com</span>
+      <span>Invoice #INV-2</span>
+    </div>
+    </div>
+    <div class="no-print print-btn"><button data-dgt-action="print">Print / Save as PDF</button></div>
+    </body></html>

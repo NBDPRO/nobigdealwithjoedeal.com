@@ -615,7 +615,11 @@
     // Both modes lock aspect-ratio so phone/drone/closeup photos land
     // uniform — the old report rendered native aspect ratios and looked
     // like a collage.
-    const photoGrid = (photos) => photos.map((p, i) => {
+    // CRM-053 (2026-12-14): `start` carries the count of earlier sections so
+    // the fallback numbers continuously (Photo 7 is one frame), like the
+    // builder path's _numberSections('continuous'); adjuster tiles print the
+    // photo's date the same way the builder does (_dateLabel).
+    const photoGrid = (photos, start) => photos.map((p, i) => {
       const cap = _captionFor(p, mode);
       const loc = _locationLabel(p);
       const dmg = _damageLabel(p);
@@ -627,12 +631,14 @@
       const scale = _scaleNote(p);
 
       if (isAdjuster) {
-        const num = (i + 1).toString().padStart(2, '0');
+        const num = ((start || 0) + i + 1).toString().padStart(2, '0');
+        const when = _dateLabel(p);
         return (
           '<div class="ph-tile ph-tile-adj">' +
             '<div class="ph-img"><img ' + _imgAttrs(p, '200px') + ' alt="Photo ' + num + '"></div>' +
             '<div class="ph-meta">' +
               '<div class="ph-num">#' + num + '</div>' +
+              (when ? '<div class="ph-row"><span class="ph-k">Date</span><span class="ph-v">' + _esc(when) + '</span></div>' : '') +
               (loc ? '<div class="ph-row"><span class="ph-k">Location</span><span class="ph-v">' + _esc(loc) + '</span></div>' : '') +
               (dmg ? '<div class="ph-row"><span class="ph-k">Damage</span><span class="ph-v">' + _esc(dmg) + (sev ? ' · ' + _esc(sev) : '') + '</span></div>' : '') +
               (cap ? '<div class="ph-cap">' + _esc(cap) + '</div>' : '') +
@@ -762,10 +768,13 @@
     -webkit-font-smoothing: antialiased;
   }
   h1,h2,h3,h4{ font-family:'Montserrat','Lato','Segoe UI',Helvetica,Arial,sans-serif; font-weight:800; letter-spacing:.02em; line-height:1.15; color:#111827; }
+  .adj-sign{ margin-top:28px; }
+  .adj-sign-row{ display:grid; grid-template-columns:2fr 1fr; gap:24px; font-size:12px; color:#374151; }
+  .adj-sign-line{ border-bottom:1px solid #111827; height:32px; }
   @media print{
     .no-print{ display:none!important; }
     body{ margin:0; }
-    @page{ margin:0.5in; }
+    @page{ margin:0.5in; @bottom-right{ content:"Page " counter(page) " of " counter(pages); font:8px Helvetica,Arial,sans-serif; color:#666; } }
     .section,.ba-pair,.ph-tile{ break-inside: avoid; }
     .page-break{ page-break-before: always; }
   }
@@ -1146,14 +1155,21 @@
     <div class="section-eyebrow is-during">During</div>
     <h2 class="section-title">Work In Progress<span class="section-count">${during.length} photo${during.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Mid-project documentation of work in progress.' : 'Photos taken while the crew was on the property.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(during, before.length)}</div>
   </section>` : ''}
 
   ${after.length > 0 ? `<section class="section">
     <div class="section-eyebrow is-after">After</div>
     <h2 class="section-title">Completed Project<span class="section-count">${after.length} photo${after.length === 1 ? '' : 's'}</span></h2>
     <p class="section-lead">${isAdjuster ? 'Final-condition documentation post-completion.' : 'The finished work — what the property looks like now.'}</p>
-    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after)}</div>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after, before.length + during.length)}</div>
+  </section>` : ''}
+
+  ${isAdjuster && allPhotos.length ? `<section class="section adj-sign">
+    <div class="adj-sign-row">
+      <div><div class="adj-sign-line"></div>Prepared by (signature)</div>
+      <div><div class="adj-sign-line"></div>Date</div>
+    </div>
   </section>` : ''}
 
 </main>
@@ -1592,7 +1608,12 @@
     ];
 
     // ── D-6: the document as a function of options ────────────────
-    const O = _reportOptions(mode, opts.options);
+    // CRM-055 (2026-12-14): a homeowner report on a claim job (claim number or
+    // carrier on the lead) dates every photo unless the rep chose otherwise.
+    const _claimLead = !!(lead && (String(lead.claimNumber || '').trim() || String(lead.insCarrier || lead.insuranceCompany || '').trim()));
+    const _optsIn = opts.options || {};
+    const O = _reportOptions(mode, (mode !== 'adjuster' && _claimLead && !Object.prototype.hasOwnProperty.call(_optsIn, 'showDate'))
+      ? Object.assign({}, _optsIn, { showDate: true }) : opts.options);
 
     // Ordered section list. This is what replaced the template's three fixed
     // phase blocks: the caller can reorder, retitle, drop a section, or add a

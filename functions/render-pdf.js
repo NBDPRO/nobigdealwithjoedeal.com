@@ -366,11 +366,11 @@ const NBD_DOC_COMPANY = {
   // Was 'Insurance Restoration Specialists' — KRS 367.628(1)(a)2 bars a
   // contractor holding itself out as an insurance/claims specialist (2026-09-27).
   brandTag: 'Roofing · Siding · Gutters · Greater Cincinnati',
-  brandContact: '(859) 420-7382 · jd@nobigdealwithjoedeal.com',
-  footerContact: '(859) 420-7382 · jd@nobigdealwithjoedeal.com · Greater Cincinnati, OH',
+  brandContact: '(859) 420-7382 · info@nobigdealwithjoedeal.com',
+  footerContact: '(859) 420-7382 · info@nobigdealwithjoedeal.com · Greater Cincinnati, OH',
   // Individual contact pieces the invoice/receipt body templates reference
   // (they used to hardcode these). NBD keeps the exact literals → byte-identical.
-  email: 'jd@nobigdealwithjoedeal.com',
+  email: 'info@nobigdealwithjoedeal.com',
   phone: '(859) 420-7382',
   contactName: 'Joe',
   seal: 'NBD',
@@ -448,9 +448,14 @@ function hbsEsc(s) {
 // chrome, which resolveDocCompany() already de-brands for stranger tenants
 // (NEUTRAL_DOC_COMPANY), so this cannot stamp NBD's name or number on someone
 // else's document. Values are escaped — footerName is tenant-controlled input.
+// CRM-060 (2026-12-14): money paper (estimate, invoice, receipt) names the
+// tenant's registered entity (companyProfile brand.entityName) when it is set;
+// every other document, and a blank field, keeps footerName as before.
 function buildFooterTemplate(company, tmplCfg, docNumber) {
   const c = company || {};
-  const left = [c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
+  const legalDocTypes = { 'Project Estimate': 1, 'Invoice': 1, 'Payment Receipt': 1 };
+  const useLegal = !!(tmplCfg && legalDocTypes[tmplCfg.docType] && c.legalEntityName);
+  const left = [useLegal ? c.legalEntityName : c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
   const doc = [tmplCfg && tmplCfg.docType, docNumber].filter(Boolean).map(hbsEsc).join(' &middot; ');
   // Barlow is loaded by _layout for the page body, but NOT inside this isolated
   // footer document — name a real system stack so the footer never falls back
@@ -540,6 +545,7 @@ async function resolveDocCompany(companyId) {
           logoUrl: b.logoUrl || '',
           nameHtml: hbsEsc(b.legalName),
           footerName: b.legalName,
+          legalEntityName: typeof b.entityName === 'string' ? b.entityName.trim() : '',
           brandTag: b.tagline || '',
           brandContact: [c.phone, c.email].filter(Boolean).join(' · '),
           footerContact: [c.phone, c.email, c.address].filter(Boolean).join(' · '),
@@ -558,6 +564,10 @@ async function resolveDocCompany(companyId) {
           reviewUrl: (b.integrations && typeof b.integrations.reviewUrl === 'string') ? b.integrations.reviewUrl : '',
         };
       }
+      // The platform tenant keeps its canonical chrome; only the registered
+      // entity name (CRM-060) is read from its profile, when Joe fills it in.
+      const ent = isPlatform && typeof b.entityName === 'string' ? b.entityName.trim() : '';
+      if (ent) return Object.assign({}, NBD_DOC_COMPANY, { legalEntityName: ent });
     }
   } catch (e) {
     logger.error('[renderPdf] tenant resolve failed', { companyId, err: e && e.message });

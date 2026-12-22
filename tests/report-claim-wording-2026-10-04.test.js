@@ -136,12 +136,12 @@ ok('the rep draft itself is not mutated (filter returns a copy)',
   /Insurance will cover/.test(FIXTURE.roofDamage.description));
 
 const html2 = E.generateReport('lead-1', 'storm-damage', { stormType: 'Wind', recommendations: { damageObserved: false } }) || '';
-ok('no damage observed → says so, no insurer line', /No damage consistent with wind was observed during this inspection\./.test(html2) && !/contact their insurer/.test(html2));
+ok('no damage observed → says so, no insurer line', /No damage consistent with wind was observed during this roof check\./.test(html2) && !/contact their insurer/.test(html2));
 
 console.log('\n4. filter missing → AI text is omitted, never printed unchecked');
 const E2 = loadEngine(false);
 const html3 = E2.generateReport('lead-1', 'storm-damage', JSON.parse(JSON.stringify(FIXTURE))) || '';
-ok('AI observations are not printed without the filter', !/insurer will approve/.test(html3) && !/AI Assessment/.test(html3));
+ok('AI observations are not printed without the filter', !/insurer will approve/.test(html3) && !/AI Assessment|AI Photo Note/.test(html3));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) { console.log('Failures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }

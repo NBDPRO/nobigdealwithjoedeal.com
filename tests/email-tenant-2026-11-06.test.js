@@ -38,8 +38,10 @@ const OAKS = { legalName: 'Oaks Roofing', contact: { phone: '(513) 555-0100' } }
   const nbdCash = await build(NBD, 'estimate_sent_cash');
   const oakCash = await build(OAKS, 'estimate_sent_cash');
   ok('both cash-estimate emails build (positive control)', !!nbdCash && !!oakCash && /Oaks Roofing/.test(oakCash.body), oakCash && oakCash.body.slice(0, 80));
-  ok('NBD keeps its offer sentence', /the NBD Pledge/.test(nbdCash.body) && /up to 20 years/.test(nbdCash.body));
-  ok('another company gets no NBD Pledge, warranty years or NBD package names', !/NBD Pledge|up to 20 years|Standard, Preferred, and Elite/.test(oakCash.body), oakCash.body);
+  // Lincoln's second look (2026-12-14): NBD's own sentence no longer names warranty
+  // years or the NBD Pledge; the tenant swap still finds and replaces it.
+  ok('NBD keeps its offer sentence (Lincoln, Dec 14 wording)', nbdCash.body.includes("This includes all materials and labor. Written labor warranty by package, plus the shingle manufacturer's limited warranty for the package you choose. Terms are on your estimate. We offer Standard, Preferred, and Elite options to fit your budget.") && !/NBD Pledge|up to 20 years/.test(nbdCash.body), nbdCash.body);
+  ok('another company gets no NBD Pledge, warranty years or NBD package names', !/NBD Pledge|up to 20 years|Standard, Preferred, and Elite|Written labor warranty by package/.test(oakCash.body) && /This includes all materials and labor\. Your estimate lists the warranty and package options\./.test(oakCash.body), oakCash.body);
   const nbdPre = await build(NBD, 'prequal_sent');
   const oakPre = await build(OAKS, 'prequal_sent');
   ok('NBD keeps Acorn Finance', /Acorn Finance/.test(nbdPre.body));

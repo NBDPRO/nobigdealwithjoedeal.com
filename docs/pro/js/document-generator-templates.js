@@ -131,7 +131,7 @@
     change_order: { name: 'Change Order', template: 'renderChangeOrder' },
     invoice: { name: 'Invoice', template: 'renderInvoice' },
     receipt: { name: 'Receipt', template: 'renderReceipt' },
-    roof_assessment: { name: 'Roof Assessment Report', template: 'renderRoofAssessment' },
+    roof_assessment: { name: 'Roof Condition Report (Detailed)', template: 'renderRoofAssessment' },
     company_intro: { name: 'Company Introduction', template: 'renderCompanyIntro' },
     before_after_report: { name: 'Before & After Report', template: 'renderBeforeAfterReport' },
     financing_options: { name: 'Financing Options', template: 'renderFinancingOptions' },
@@ -309,11 +309,21 @@
       <div class="letterhead-contact">${[C.phone, C.email, C.website].filter(Boolean).join('<br>')}</div></div>`;
   }
 
-  function footer(extra) {
+  // CRM-060 (2026-12-14): the tenant's registered entity name (Company
+  // Profile brand.entityName) for money and claim paper — invoices, receipts,
+  // supplement requests, lien waivers. Blank → the brand name, as before.
+  // The brand stays the sign-off everywhere else.
+  function legalName() {
+    let n = '';
+    try { const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; n = b && typeof b.entityName === 'string' ? b.entityName.trim() : ''; } catch (_) { n = ''; }
+    return n || C.name;
+  }
+
+  function footer(extra, useLegalName) {
     // Every caller passes plain text; some carry record fields (a claim # the
     // phone-intake AI copies from a caller) — escaped (security audit 2026-09-29).
     return `<div class="footer">
-      <span class="footer-brand">${esc(C.name)}</span>
+      <span class="footer-brand">${esc(useLegalName ? legalName() : C.name)}</span>
       <span>${[C.phone, C.email, C.website].filter(Boolean).map(esc).join(' &middot; ')}</span>
       <span>${esc(extra || C.tagline || '')}</span>
     </div>`;
@@ -450,28 +460,69 @@
   }
   DG.payPanel = payPanel;
 
-  function photoGrid(count, cols) {
-    cols = cols || 3;
-    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:12px;margin:16px 0;">`;
-    for (let i = 0; i < count; i++) html += `<div class="photo-zone">Click to add photo</div>`;
-    return html + '</div>';
+  // Render the rep's ACTUAL selected photos (array of url strings or photo
+  // records) as numbered, captioned, dated figures (CRM-048/049/050,
+  // 2026-12-14). With no photos it returns '' so the caller leaves the whole
+  // section out: a customer document padded with empty "Click to add photo"
+  // boxes reads as unfinished work. Inline styles only: printCSS() is pinned
+  // by functions/attic-gate.js (PAGE_CSS_CANON), so a new class there would
+  // get every stored attic form refused.
+  //   opts.start  first photo number (continuous numbering across sections)
+  function photoGridReal(photos, cols, opts) {
+    return photoFigures(photos, cols, opts).html;
   }
-
-  // Render the rep's ACTUAL selected photos (array of url strings or {url}
-  // objects). Falls back to the empty placeholder grid when none were selected,
-  // so a doc generated without photos still looks complete. The url is escaped
-  // for the src attribute (quotes + angle brackets).
-  function photoGridReal(photos, cols) {
+  function photoRecords(photos) {
+    return (Array.isArray(photos) ? photos : [])
+      .map(p => typeof p === 'string' ? { url: p } : p)
+      .filter(p => p && typeof p.url === 'string' && p.url);
+  }
+  // The rep's own words only. The AI caption is never printed here: it has
+  // not been through the claim-wording filter on this path.
+  function photoCaption(p) {
+    return String(p.homeownerCaption || p.description || p.caption || '').trim();
+  }
+  function photoMs(v) {
+    if (v == null || v === '') return 0;
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    if (typeof v.getTime === 'function') return v.getTime();
+    if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+    return 0;
+  }
+  // "Taken Oct 4, 2026" from a capture time; "Uploaded Oct 4, 2026" when the
+  // only date is the upload's write time (CRM-052): an upload date is not a
+  // capture date and must not read as one.
+  function photoDateLine(p) {
+    const fmt = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const taken = photoMs(p.exif && p.exif.takenAt) || photoMs(p.takenAt) || photoMs(p.capturedAt);
+    if (taken) return 'Taken ' + fmt(taken);
+    const up = photoMs(p.createdAt) || photoMs(p.uploadedAt) || photoMs(p.date);
+    return up ? 'Uploaded ' + fmt(up) : '';
+  }
+  function photoFigures(photos, cols, opts) {
     cols = cols || 2;
-    const urls = (Array.isArray(photos) ? photos : [])
-      .map(p => typeof p === 'string' ? p : (p && p.url))
-      .filter(Boolean);
-    if (!urls.length) return photoGrid(cols * 2, cols);
+    const list = photoRecords(photos);
+    const start = (opts && Number(opts.start) > 0) ? Math.floor(Number(opts.start)) : 1;
+    if (!list.length) return { html: '', count: 0 };
     const safeUrl = (u) => String(u).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:12px;margin:16px 0;">`;
-    urls.forEach(u => { html += `<div class="photo-zone has-image" style="padding:0;overflow:hidden;"><img src="${safeUrl(u)}" alt="Photo" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>`; });
-    return html + '</div>';
+    let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:14px;margin:16px 0;">`;
+    list.forEach((p, i) => {
+      const n = start + i;
+      const cap = photoCaption(p);
+      const when = photoDateLine(p);
+      html += `<div style="break-inside:avoid;page-break-inside:avoid;">` +
+        `<div style="border:1px solid ${RL};border-radius:6px;overflow:hidden;background:${WSH};height:200px;">` +
+        `<img src="${safeUrl(p.url)}" alt="${esc(cap || ('Photo ' + n))}" style="width:100%;height:100%;object-fit:cover;display:block;"/></div>` +
+        `<div class="photo-cap">` +
+        `<strong style="color:${P};">Photo ${n}</strong>${when ? ' &middot; ' + esc(when) : ''}` +
+        (cap ? `<div style="color:${INK};font-size:12px;margin-top:2px;">${esc(cap)}</div>` : '') +
+        `</div></div>`;
+    });
+    return { html: html + '</div>', count: list.length };
   }
+  DG._photoFigures = photoFigures;
+  DG._photoDateLine = photoDateLine;
 
   // & and quotes too — used in alt="…" (security audit 2026-09-29).
   // Where a Zelle payment goes (Jo, 2026-10-04): the company's Zelle pair —
@@ -590,9 +641,8 @@
     const vp = cpDefaults().valueProps;
     if (Array.isArray(vp) && vp.length) return vp;
     return [
-      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.'},
-      {icon:'📋',title:'Storm Damage Documentation',desc:'We inspect and photograph the damage and give you a detailed repair estimate. You manage your claim with your insurer, and we can meet your adjuster after you file.'},
-      {icon:'⭐',title:'5-Star Service',desc:'Exceptional service from first contact through final walkthrough and beyond.'},
+      {icon:'🛡️',title:'Warranty Protection',desc:'Written labor warranty by package, plus the shingle manufacturer\'s limited warranty for the package you choose. Terms are on your estimate.'},
+      {icon:'📋',title:'Photo-Documented Roof Checks',desc:'We check your roof, photograph what we find and give you a detailed written repair estimate.'},
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
     ];
   }
@@ -791,6 +841,29 @@
     `);
   };
 
+  // Optional structured blocks for claim documents (CRM-057, 2026-12-14).
+  // Every one is EMPTY BY DEFAULT and prints only what the rep typed: no
+  // policy or legal wording is written here. The justification block argues
+  // compatibility, availability and repairability (never "matching").
+  function claimJustificationBlock(d) {
+    const rows = [['Compatibility', d.justCompatibility], ['Availability', d.justAvailability], ['Repairability', d.justRepairability]]
+      .map(([k, v]) => [k, String(v == null ? '' : v).trim()]).filter(([, v]) => v);
+    if (!rows.length) return '';
+    return `<div class="section">
+        <div class="section-title">Compatibility, Availability and Repairability</div>
+        ${rows.map(([k, v]) => `<div style="font-size:14px;margin-bottom:8px;"><strong>${k}:</strong> ${esc(v)}</div>`).join('')}
+      </div>`;
+  }
+  function optionalTextSections(d) {
+    return [['Homeowner Statement', d.homeownerStatement], ['Policy Duties', d.policyDuties]]
+      .map(([t, v]) => [t, String(v == null ? '' : v).trim()]).filter(([, v]) => v)
+      .map(([t, v]) => `<div class="section">
+        <div class="section-title">${t}</div>
+        <p style="font-size:14px;white-space:pre-line;">${esc(v)}</p>
+      </div>`).join('');
+  }
+  DG._claimJustificationBlock = claimJustificationBlock;
+
   // ═══════════════════════════════════════════════════════════════
   // TEMPLATE 2: SUPPLEMENT REQUEST
   // ═══════════════════════════════════════════════════════════════
@@ -863,14 +936,18 @@
           <label><input type="checkbox"${isOn(d.docRevisedScope) ? ' checked' : ''} disabled> Revised scope of work</label><br>
           <label><input type="checkbox"${isOn(d.docManufacturerSpecs) ? ' checked' : ''} disabled> Manufacturer specifications</label><br>
           <label><input type="checkbox"${isOn(d.docCodeCompliance) ? ' checked' : ''} disabled> Code compliance documentation</label><br>
-          <label><input type="checkbox"${isOn(d.docThirdParty) ? ' checked' : ''} disabled> Third-party assessment</label>
+          <label><input type="checkbox"${isOn(d.docThirdParty) ? ' checked' : ''} disabled> Third-party report</label>
         </div>
       </div>
 
-      <div class="section">
+      ${claimJustificationBlock(d)}
+
+      ${(() => { const ph = photoFigures(d.photos, 2); return ph.count ? `<div class="section">
         <div class="section-title">Photo Evidence</div>
-        ${photoGrid(4,2)}
-      </div>
+        ${ph.html}
+      </div>` : ''; })()}
+
+      ${optionalTextSections(d)}
 
       ${signEaseOn()
         // DRAFTER WORDING: attorney to confirm. Neutral: the homeowner has read the request and lets the contractor pass a copy on.
@@ -878,7 +955,7 @@
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
           + sigBlock(['Homeowner authorization', 'Contractor — ' + C.name], d)
         : sigBlock(['Contractor — '+C.name])}
-      ${footer('Supplement Request — Claim #' + d.claimNumber)}
+      ${footer('Supplement Request — Claim #' + d.claimNumber, true)}
     `);
   };
 
@@ -905,7 +982,7 @@
     const sections = [
       { title:'1. Removal & Demolition', items:[
         'Remove all existing roofing materials down to decking','Remove all existing flashing, vents, and pipe boots',
-        'Inspect decking for damage and replace as needed','Remove and dispose of all debris in dumpster on-site'] },
+        'Check decking for damage and replace as needed','Remove and dispose of all debris in dumpster on-site'] },
       { title:'2. Decking & Substrate', items:[
         'Replace any damaged or rotted decking (7/16" OSB or equivalent)','Ensure all decking is properly nailed per code requirements',
         'Verify structural integrity of all rafters and trusses'] },
@@ -924,7 +1001,7 @@
         'Verify balanced intake/exhaust ventilation per code'] },
       { title:'7. Cleanup & Final', items:[
         'Magnetic sweep of entire property for nails and debris','Remove dumpster and all materials from property',
-        'Final inspection walk-around with homeowner','Touch up any landscaping disturbed during work'] }
+        'Final walk-around with homeowner','Touch up any landscaping disturbed during work'] }
     ];
 
     return page('Scope of Work', `
@@ -1051,7 +1128,7 @@
       {item:'Ventilation system installed and verified',checked:isOn(d.chkVentilation)},
       {item:'Property cleaned and all debris removed',checked:isOn(d.chkCleanup)},
       {item:'Magnetic nail sweep of entire property completed',checked:isOn(d.chkNailSweep)},
-      {item:'Final quality inspection completed by crew lead',checked:isOn(d.chkQualityInspection)},
+      {item:'Final quality check completed by crew lead',checked:isOn(d.chkQualityInspection)},
       {item:'Homeowner walkthrough and approval obtained',checked:isOn(d.chkWalkthrough),onlyWhenChecked:true}
     ].filter(c => c.checked || !c.onlyWhenChecked);
 
@@ -1094,10 +1171,10 @@
           <p style="font-size:14px;">${esc(d.qualitySignoff)}</p>
         </div>` : ''}
 
-        <div class="section">
-          <div class="section-title">Final Inspection Photos</div>
+        ${photoGridReal([].concat(d.afterPhotos || [], d.beforePhotos || []), 2) ? `<div class="section">
+          <div class="section-title">Final Walk-Through Photos</div>
           ${photoGridReal([].concat(d.afterPhotos || [], d.beforePhotos || []), 2)}
-        </div>
+        </div>` : ''}
 
         <div class="section" style="background:#f0fdf4;padding:20px;border-radius:8px;border:1px solid #bbf7d0;">
           <p style="font-size:14px;margin:0;color:#166534;">
@@ -1108,7 +1185,7 @@
 
         <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:16px;">
           <p style="font-size:14px;margin:0;">
-            I confirm that the work described above has been completed to my satisfaction and I have inspected the
+            I confirm that the work described above has been completed to my satisfaction and I have walked through the
             finished project with the contractor.
           </p>
         </div>
@@ -1360,7 +1437,7 @@
           payQr: d.payQr || '',
           amount: money(balance),
           alternatives: [
-            'Check — payable to <strong>' + esc(C.name) + '</strong>',
+            'Check — payable to <strong>' + esc(legalName()) + '</strong>',
             zelleTo() ? 'Zelle — ' + esc(zelleTo()) : '',
             d.payUrl ? '' : 'Credit Card — ask for secure link',
             _invFinancePartner ? 'Financing — through ' + esc(_invFinancePartner) : '',
@@ -1381,7 +1458,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Invoice #'+d.invoiceNumber)}
+      ${footer('Invoice #'+d.invoiceNumber, true)}
     `);
   };
 
@@ -1506,7 +1583,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Receipt #'+d.receiptNumber)}
+      ${footer('Receipt #'+d.receiptNumber, true)}
     `);
   };
 
@@ -1573,16 +1650,16 @@
         ${p.caption ? `<div style="font-size:12px;color:#666;margin-top:6px;font-style:italic;">${esc(p.caption)}</div>` : ''}
       </div>`).join('');
 
-    return page('Roof Assessment Report', `
+    return page('Roof Condition Report', `
       ${letterhead()}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
         <div>
-          <h1 style="font-size:32px;color:${S};margin:0;">ROOF ASSESSMENT</h1>
+          <h1 style="font-size:32px;color:${S};margin:0;">ROOF CONDITION REPORT</h1>
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.reportNumber)}</p>
         </div>
         <div style="text-align:right;font-size:14px;">
-          <div><strong>Inspected:</strong> ${esc(d.inspectionDate)}</div>
-          ${d.inspectorName ? `<div><strong>Inspected by:</strong> ${esc(d.inspectorName)}</div>` : ''}
+          <div><strong>Checked:</strong> ${esc(d.inspectionDate)}</div>
+          ${d.inspectorName ? `<div><strong>Checked by:</strong> ${esc(d.inspectorName)}</div>` : ''}
           ${d.roofSystem ? `<div><strong>Roof system:</strong> ${esc(d.roofSystem)}</div>` : ''}
         </div>
       </div>
@@ -1624,7 +1701,7 @@
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}
-      ${footer('Assessment #'+d.reportNumber)}
+      ${footer('Report #'+d.reportNumber)}
     `);
   };
 
@@ -1688,8 +1765,8 @@
         <h1>${C.name}</h1>
         <div class="tagline">${tagline}</div>
         <p style="margin-top:16px;font-size:14px;opacity:0.9;max-width:500px;margin-left:auto;margin-right:auto;">
-          Your trusted partner for roofing, exteriors, and storm damage restoration.
-          We handle everything from the first inspection to the final nail — so you don't have to stress.</p>
+          Your trusted partner for roofing and exteriors.
+          We handle the roofing work from the first roof check to the final nail — so you don't have to stress.</p>
       </div>
 
       ${services.length || d.serviceArea ? `<div class="section">
@@ -1717,10 +1794,10 @@
         </div>
       </div>` : ''}
 
-      <div class="section">
+      ${photoGridReal(d.photos, 2) ? `<div class="section">
         <div class="section-title">Project Photos</div>
-        ${photoGrid(4,2)}
-      </div>
+        ${photoGridReal(d.photos, 2)}
+      </div>` : ''}
 
       ${financePartner ? `<div class="finance-cta">
         <div style="font-size:20px;font-weight:700;">Flexible Financing Available</div>
@@ -1731,7 +1808,7 @@
 
       <div style="text-align:center;padding:24px 0;border-top:2px solid ${A};">
         <div style="font-size:20px;font-weight:700;color:${S};font-family:'Helvetica Neue',Arial,sans-serif;">
-          Schedule Your Free Inspection</div>
+          Schedule Your Free Roof Check</div>
         <div style="font-size:18px;color:${A};font-weight:700;margin-top:8px;">${C.phone}</div>
         <div style="font-size:14px;color:#555;margin-top:4px;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -1793,9 +1870,7 @@
       <div class="section">
         <div class="ba-label ba-before">BEFORE</div>
         <div class="section-title">Pre-Project Condition</div>
-        ${photoGridReal(d.beforePhotos, 3)}
-        <p style="font-size:12px;color:#666;text-align:center;margin-top:8px;">
-          Add captions describing damage or existing conditions below each photo.</p>
+        ${photoGridReal(d.beforePhotos, 3) || '<p class="fine-print">No before photos were included.</p>'}
       </div>
 
       <div class="section">
@@ -1806,9 +1881,7 @@
       <div class="section">
         <div class="ba-label ba-after">AFTER</div>
         <div class="section-title">Completed Project</div>
-        ${photoGridReal(d.afterPhotos, 3)}
-        <p style="font-size:12px;color:#666;text-align:center;margin-top:8px;">
-          Add captions highlighting improvements and quality of work.</p>
+        ${photoGridReal(d.afterPhotos, 3, { start: photoRecords(d.beforePhotos).length + 1 }) || '<p class="fine-print">No after photos were included.</p>'}
       </div>
 
       ${highlightItems.length ? `<div class="section">
@@ -1973,7 +2046,9 @@
     const rewardLabel = (d.bonusAmount !== undefined && d.bonusAmount !== null && d.bonusAmount !== '')
       ? money(d.bonusAmount)
       : 'Ask Us For Details!';
-    const terms = d.terms || 'Referral reward is paid after referred project is completed. See us for full program details and terms.';
+    // Lincoln's second look (2026-12-14): no default reward-terms line; a rep's
+    // own terms still print.
+    const terms = (d.terms || '').trim();
 
     return page('Referral Card', `
       <style>
@@ -2008,7 +2083,6 @@
           <div class="ref-reward">
             <div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Referral Reward</div>
             <div style="font-size:20px;font-weight:700;color:${A};">${esc(rewardLabel)}</div>
-            <div style="font-size:12px;color:#888;margin-top:4px;">Earn rewards for every referral that becomes a project</div>
             ${d.referralCode ? `<div style="font-size:13px;color:${S};margin-top:10px;">Referral Code: <strong style="letter-spacing:0.04em;">${esc(d.referralCode)}</strong></div>` : ''}
           </div>
 
@@ -2016,7 +2090,6 @@
             <div style="font-size:13px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">How It Works</div>
             <div class="ref-step"><div class="ref-step-num">1</div><div>Share our number or pass along this card to someone you know</div></div>
             <div class="ref-step"><div class="ref-step-num">2</div><div>Have them mention your name when they call or schedule</div></div>
-            <div class="ref-step"><div class="ref-step-num">3</div><div>Get rewarded once their project is completed!</div></div>
           </div>
 
           <div class="ref-from">
@@ -2033,8 +2106,8 @@
         </div>
       </div>
 
-      <p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
-        ${esc(terms)}</p>
+      ${terms ? `<p style="text-align:center;font-size:10px;color:#999;margin-top:20px;">
+        ${esc(terms)}</p>` : ''}
     `);
   };
 
@@ -2181,12 +2254,12 @@
       ${letterhead()}
       <div class="storm-hero">
         <h1 style="margin:0;color:#fff;font-size:28px;">STORM DAMAGE CHECKLIST</h1>
-        <p style="color:${A};margin:12px 0 0;font-size:16px;">Free Inspection Reference Guide</p>
+        <p style="color:${A};margin:12px 0 0;font-size:16px;">Free Roof Check Reference Guide</p>
         ${(d.stormType || d.stormDate) ? `<p style="margin:10px 0 0;font-size:14px;font-weight:600;color:#fff;">
           ${d.stormType ? `${esc(d.stormType)} Storm` : 'Storm Event'}${d.stormDate ? ` &middot; ${esc(d.stormDate)}` : ''}</p>` : ''}
         <p style="margin:16px 0 0;font-size:13px;opacity:0.85;max-width:500px;margin-left:auto;margin-right:auto;">
           After a storm, use this checklist to identify potential damage to your property.
-          Mark anything you notice and contact us for a professional inspection — always free, always no obligation.</p>
+          Mark anything you notice and contact us for a professional roof check — always free, always no obligation.</p>
       </div>
 
       ${sections.map(s => `<div class="check-section">
@@ -2210,7 +2283,7 @@
       <div class="section" style="background:${A};color:#fff;padding:28px;border-radius:12px;text-align:center;">
         <div style="font-size:20px;font-weight:700;">Found Damage? We Can Help.</div>
         <div style="font-size:14px;margin-top:8px;opacity:0.9;">
-          Schedule your free, no-obligation inspection today.</div>
+          Schedule your free, no-obligation roof check today.</div>
         <div style="font-size:22px;font-weight:700;margin-top:12px;">${esc(d.emergencyPhone) || C.phone}</div>
         <div style="font-size:13px;margin-top:4px;opacity:0.8;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2218,8 +2291,8 @@
       ${affiliateRow()}
 
       <p style="font-size:10px;color:#999;text-align:center;margin-top:20px;">
-        This checklist is for reference only and does not constitute a professional inspection.
-        ${C.name} recommends a qualified, insured roofer inspect any suspected damage. We provide free inspections with no obligation.</p>
+        This checklist is for reference only and does not replace a professional roof check.
+        ${C.name} recommends a qualified, insured roofer check any suspected damage. We provide free roof checks with no obligation.</p>
     `);
   };
 
@@ -2315,8 +2388,8 @@
         Source: ${esc(sr.source || 'NWS Local Storm Reports (NOAA) via Iowa Environmental Mesonet')}.
         Publicly available, independently verifiable government weather data — not a paid third-party
         weather-verification service. This report documents recorded storm activity near the property;
-        it is not an inspection and does not determine whether damage occurred or whether a claim will
-        be approved. A free on-site inspection is the next step to confirm actual roof condition.
+        it is not a roof check and does not determine whether damage occurred or whether a claim will
+        be approved. A free on-site roof check is the next step to confirm actual roof condition.
       </p>
 
       ${(() => {
@@ -2331,8 +2404,8 @@
           ? (hasNotable ? 'Verified storm activity near this property.' : 'Some storm activity on record — mostly minor.')
           : 'No storm reports on file for this property in the lookback window.';
         const body = c.total > 0
-          ? 'The next step is a free, no-obligation roof inspection to document any damage.'
-          : 'That doesn’t rule out damage — a free on-site inspection is still the only way to know for sure.';
+          ? 'The next step is a free, no-obligation roof check to document any damage.'
+          : 'That doesn’t rule out damage — a free on-site roof check is still the only way to know for sure.';
         return `<div class="section" style="background:${A};color:#fff;padding:24px;border-radius:12px;text-align:center;">
         <div style="font-size:18px;font-weight:700;">${esc(headline)}</div>
         <div style="font-size:13px;margin-top:6px;opacity:.9;">${esc(body)}</div>
@@ -2355,15 +2428,15 @@
     // and the "What to Expect" notes keep their prior hardcoded copy as fallback
     // so a blank field still yields a complete document.
     const insCarrier = esc(d.insCarrier);
-    const timeline = esc(d.timeline) || '30-60 days from claim filing';
+    const timeline = esc(d.timeline) || 'Timelines vary by insurer';
     const guideNotes = esc(d.guideNotes)
-      || 'Adjuster will contact you within 48-72 hours of filing. We will meet the adjuster on-site to review damage together.';
+      || 'Adjuster will contact you after you file; timelines vary by insurer. If you ask us to, we can be at the home to point out the damage we documented.';
 
     const steps = [
       { num:1, title:'Document the Damage', desc:'Take photos and video of all visible damage from multiple angles. Include wide shots and close-ups. Note the date and time of the storm.', icon:'📸' },
       { num:2, title:'File Your Claim', desc:'Contact your insurance company to file a claim. Provide the date of loss, description of damage, and your policy number. Write down your claim number.', icon:'📞' },
-      { num:3, title:'Schedule Your Free Inspection', desc:'Call us to schedule a no-cost professional inspection. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
-      { num:4, title:'Meet the Adjuster', desc:'Your insurance company will send an adjuster to assess the damage. After you have filed, we can be there to walk the adjuster through the damage we documented.', icon:'🤝' },
+      { num:3, title:'Schedule Your Free Roof Check', desc:'Call us to schedule a no-cost roof check. We will document all damage using industry standards and create a comprehensive report.', icon:'🔍' },
+      { num:4, title:'Meet the Adjuster', desc:'Your insurance company will send an adjuster to look at the damage. After you have filed, if you ask us to, we can be at the home to point out the damage we documented.', icon:'🤝' },
       { num:5, title:'Review the Estimate', desc:'Once the insurance company issues its estimate, we compare it with our own repair estimate. If items are missing, we give you our estimate and supporting photos, and you decide what to send your insurer.', icon:'📋' },
       { num:6, title:'Approve & Schedule', desc:'Once you have your insurer’s decision and approve the scope of work, we handle scheduling, permits and coordination for the repair.', icon:'✅' },
       { num:7, title:'Project Completion', desc:'Our crew completes the work to the highest standard. We conduct a final walkthrough with you to ensure complete satisfaction before closing out the project.', icon:'🏠' }
@@ -2391,7 +2464,7 @@
         <h2 style="margin:8px 0 0;font-size:18px;color:${A};font-weight:400;">Step-by-Step Process Guide</h2>
         <p style="margin:16px 0 0;font-size:14px;opacity:0.9;max-width:500px;margin-left:auto;margin-right:auto;">
           Filing an insurance claim can feel overwhelming. This guide walks you through every step
-          so you know what to expect. Your insurance company decides your claim; we are here to inspect, document and estimate the repair.</p>
+          so you know what to expect. Your insurance company decides your claim; we are here to check the roof, document the damage and estimate the repair.</p>
         ${insCarrier ? `<div style="margin:16px 0 0;font-size:13px;color:#fff;opacity:0.92;">
           Prepared for your claim with <strong>${insCarrier}</strong></div>` : ''}
       </div>
@@ -2428,7 +2501,7 @@
         </div>
         <div class="faq-item">
           <div class="faq-q">How long does the process take?</div>
-          <div class="faq-a">How long a claim takes is up to your insurance company. Once you have its decision and have approved the scope of work, we typically begin within 1–2 weeks, depending on crew and material availability.</div>
+          <div class="faq-a">How long a claim takes is up to your insurance company; timelines vary by insurer. Once you have its decision and have approved the scope of work, we schedule the work around crew and material availability.</div>
         </div>
         <div class="faq-item">
           <div class="faq-q">What if the insurance estimate is too low?</div>
@@ -2438,7 +2511,7 @@
 
       <div class="section" style="background:${A};color:#fff;padding:28px;border-radius:12px;text-align:center;">
         <div style="font-size:20px;font-weight:700;">Ready to Get Started?</div>
-        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your free inspection. We will walk you through every step.</div>
+        <div style="font-size:14px;margin-top:8px;opacity:0.9;">Call us today for your free roof check. We will walk you through the roof check and estimate.</div>
         <div style="font-size:22px;font-weight:700;margin-top:12px;">${C.phone}</div>
         <div style="font-size:13px;margin-top:4px;opacity:0.8;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2464,7 +2537,7 @@
       : (Array.isArray(cp.services) && cp.services.length
         ? cp.services.map(s => `${s.name} — ${s.desc}`)
         : !isNbdDoc() ? [] : [
-            'Roofing — replacements, repairs, storm damage',
+            'Roofing — replacements and repairs',
             'Siding — vinyl, fiber cement, LP SmartSide',
             'Gutters — seamless systems and guards',
             'Windows & Doors — energy-efficient upgrades'
@@ -2494,13 +2567,13 @@
           ${LOGO_URL ? `<img class="hanger-logo" src="${LOGO_URL}" alt="${C.name}"/>` : ''}
           <div style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:${A};margin-bottom:8px;">
             WE'RE IN YOUR NEIGHBORHOOD</div>
-          <h2 style="margin:0;font-size:22px;color:#fff;line-height:1.3;">${d.headline ? esc(d.headline) : 'FREE ROOF<br>INSPECTION'}</h2>
+          <h2 style="margin:0;font-size:22px;color:#fff;line-height:1.3;">${d.headline ? esc(d.headline) : 'FREE ROOF<br>CHECK'}</h2>
           <p style="margin:12px 0 0;font-size:13px;opacity:0.85;">${isNbdDoc() ? 'No cost. No obligation. No big deal.' : 'No cost. No obligation.'}</p>
         </div>
         <div class="hanger-body">
           <p style="font-size:13px;color:#555;margin:0 0 16px;line-height:1.6;">
             Hi Neighbor! ${String(d.nearbyJobAddress || '').trim() ? 'Our crew is working on a project nearby. While we are in the area, we would be happy' : 'We would be happy'}
-            to provide a complimentary roof and exterior inspection at no cost to you.</p>
+            to provide a complimentary roof and exterior check at no cost to you.</p>
 
           <div style="font-size:11px;font-weight:700;color:${S};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">
             Our Services</div>
@@ -2567,19 +2640,17 @@
         </div>
         <div class="mailer-body">
           <p style="font-size:14px;color:#333;line-height:1.7;margin:0 0 20px;">
-            Whether your home was affected by the same storm or you have been thinking about an upgrade,
-            we would love the opportunity to take a look. Our inspections are always free, and there is
+            Whether you have noticed a problem or you have been thinking about an upgrade,
+            we would love the opportunity to take a look. Our roof checks are always free, and there is
             never any pressure or obligation.</p>
 
           <div style="background:#fff8f5;border-radius:8px;padding:16px;border-left:4px solid ${A};margin-bottom:20px;">
             <div style="font-size:14px;font-weight:700;color:${S};margin-bottom:4px;">
               Ask about our neighbor referral program!</div>
-            <div style="font-size:13px;color:#555;">
-              Earn rewards for every referral that turns into a completed project.</div>
           </div>
 
           <div style="text-align:center;padding:20px;background:${A};border-radius:8px;color:#fff;">
-            <div style="font-size:18px;font-weight:700;">${esc(d.ctaText || 'Schedule Your Free Inspection')}</div>
+            <div style="font-size:18px;font-weight:700;">${esc(d.ctaText || 'Schedule Your Free Roof Check')}</div>
             <div style="font-size:22px;font-weight:700;margin-top:8px;">${C.phone}</div>
             <div style="font-size:13px;margin-top:4px;opacity:0.9;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
           </div>
@@ -2652,7 +2723,7 @@
       <div class="section" style="text-align:center;margin-top:28px;">
         <div style="font-size:18px;font-weight:700;color:${S};">Join Our Growing List of Happy Homeowners</div>
         <div style="font-size:14px;color:#555;margin-top:8px;">
-          Schedule your free inspection and see why our customers love working with us.</div>
+          Schedule your free roof check and see why our customers love working with us.</div>
         <div style="font-size:22px;font-weight:700;color:${A};margin-top:12px;">${C.phone}</div>
         <div style="font-size:13px;color:#666;margin-top:4px;">${[C.email, C.website].filter(Boolean).join(' | ')}</div>
       </div>
@@ -2948,7 +3019,7 @@
   // same per-render brand resolve every render* above runs; brand() reads the
   // values it set. Not a render* name, so the loop above leaves it alone.
   DG._tpl = {
-    page: page, letterhead: letterhead, footer: footer, sigBlock: sigBlock,
+    page: page, letterhead: letterhead, footer: footer, legalName: legalName, sigBlock: sigBlock,
     affiliateRow: affiliateRow, esc: esc, money: money, today: today,
     toCents: toCents, centsText: centsText, longDate: longDate,
     resolveDocManufacturer: resolveDocManufacturer,

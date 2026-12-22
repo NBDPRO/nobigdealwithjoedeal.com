@@ -72,6 +72,23 @@ window.NBDDocGen = {
    * NBD renders byte-identically because the brand defaults carry exactly the
    * base values (email info@, the document tagline, no address).
    */
+  /**
+   * The legal name a money or claim document prints (CRM-060, 2026-12-14):
+   * invoices, quotes, lien waivers and claim documents name the contracting
+   * entity ("No Big Deal Solutions LLC"), while the letterhead, logo and
+   * sign-off keep the brand. Read from the tenant's brand.entityName (Company
+   * Profile; NBD's default is its LLC, company-profile.js), else the brand
+   * name the document printed before. Raw text: callers escape it.
+   */
+  _legalEntityName() {
+    try {
+      const b = (typeof window !== 'undefined' && typeof window._brand === 'function') ? window._brand() : null;
+      const own = String((b && b.entityName) || '').trim();
+      if (own) return own;
+    } catch (_) { /* fall back to the brand name */ }
+    return String(this._resolveCompany().name || '');
+  },
+
   _resolveCompany() {
     // NBD's Zelle pair is the default ONLY for the NBD platform tenant
     // (company-profile.js _isNbdPlatformTenant — companyId, not brand
@@ -735,7 +752,12 @@ window.NBDDocGen = {
    * identity.
    */
   _deBrandSignerLabel(label) {
-    const s = String(label == null ? '' : label);
+    const s0 = String(label == null ? '' : label);
+    // CRM-065 (2026-12-14): "Certified NBD Inspector" / "Certified NBD Damage
+    // Assessor" named a certification nobody issues. A signer stored with
+    // either label (older saved documents) now signs as the company's
+    // authorized representative, for NBD and for every other tenant.
+    const s = (s0 === 'Certified NBD Inspector' || s0 === 'Certified NBD Damage Assessor') ? 'Authorized NBD Representative' : s0;
     const g = this._nbdGate();
     // NBD keeps every label but its own rep line, which names the signer.
     if (g.isNbd) {
@@ -751,8 +773,6 @@ window.NBDDocGen = {
     // so a non-NBD tenant's inspection paper carries THEIR name, not 'NBD'.
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     if (s === 'NBD Inspector') return (who + ' Inspector').trim();
-    if (s === 'Certified NBD Inspector') return ('Certified ' + who + ' Inspector').replace(/\s+/g, ' ').trim();
-    if (s === 'Certified NBD Damage Assessor') return ('Certified ' + who + ' Damage Assessor').replace(/\s+/g, ' ').trim();
     return s;
   },
 
@@ -794,7 +814,7 @@ window.NBDDocGen = {
     inspectionHomeowner:   { name: 'Roof Condition Report (Homeowner)', template: 'renderInspectionHomeowner',
                              defaultSigners: [
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
-                               { role: 'rep',       label: 'NBD Inspector',                   required: true },
+                               { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
     inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
@@ -1683,7 +1703,7 @@ window.NBDDocGen = {
       name:  (window._user && window._user.displayName) || (_pbNbd ? 'Joe Deal' : _pbCo.name),
       role:  _pbNbd ? 'Project Owner · No Big Deal Home Solutions' : ('Project Owner · ' + _pbCo.name),
       phone: _pbNbd ? '(859) 420-7382' : (_pbCo.phone || ''),
-      email: _pbNbd ? 'jd@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
+      email: _pbNbd ? 'info@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -2461,6 +2481,11 @@ window.NBDDocGen = {
           grid-template-columns: repeat(3, 1fr);
         }
 
+        /* A numbered photo figure (renderPhotoGrid, CRM-050). */
+        .photo-figure { break-inside: avoid; }
+        .photo-figure-cap { font-size: 9px; color: #555; line-height: 1.35; }
+        .photo-figure-cap .photo-figure-text { color: #222; }
+
         /* SIGNATURE BLOCKS */
         .signature-block {
           margin: 0.25in 0;
@@ -2610,8 +2635,14 @@ window.NBDDocGen = {
           }
 
           @page {
-            margin: 0;
+            margin: 0 0 0.3in 0;
             size: letter;
+            @bottom-right {
+              content: "Page " counter(page) " of " counter(pages);
+              font: 8px Helvetica, Arial, sans-serif;
+              color: #666;
+              padding-right: 0.4in;
+            }
           }
         }
 
@@ -2865,13 +2896,18 @@ window.NBDDocGen = {
    */
   renderFooter(data = {}) {
     const L = this._letterhead(data);
+    // Real "Page X of Y" comes from the @page rule in the print CSS (CRM-051);
+    // a hard-coded "Page 1" on a multi-page document is gone. An explicit
+    // pageNumber from a caller still prints.
     const pageNum = data.pageNumber || '';
     const pageText = pageNum ? `<span class="footer-page-number">Page ${pageNum}</span>` : '';
+    // Money and claim documents name the legal entity (CRM-060).
+    const footName = data.legalName ? this._escHtml(this._legalEntityName()) || L.name : L.name;
     const licenseLine = L.license ? `<div class="footer-license">License #${L.license}</div>` : '';
 
     return `
       <div class="document-footer">
-        <span class="footer-brand">${L.name}</span>
+        <span class="footer-brand">${footName}</span>
         <div>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</div>
         ${licenseLine}
         ${pageText}
@@ -3000,33 +3036,51 @@ window.NBDDocGen = {
    * @returns {string} HTML
    */
   renderPhotoGrid(photos = [], columns = 2) {
+    // CRM-050 (2026-12-14): every photo prints as a numbered figure with its
+    // date and the rep's caption, and NO photos prints nothing at all (the
+    // caller drops the section) instead of empty "Photo" boxes. The
+    // pre-flight photo selector hands over photo RECORDS ({ id, url, … });
+    // a bare URL string still works (no caption or date to print).
+    const list = (Array.isArray(photos) ? photos : [])
+      .map(p => (typeof p === 'string' ? { url: p } : p))
+      .filter(p => p && typeof p.url === 'string' && p.url);
+    if (!list.length) return '';
     const colClass = columns === 3 ? 'three-col' : '';
     let html = `<div class="photo-grid ${colClass}">`;
-
-    if (!photos || photos.length === 0) {
-      // Empty placeholders
-      for (let i = 0; i < 2; i++) {
-        html += '<div class="photo-zone">Photo</div>';
-      }
-    } else {
-      photos.forEach(photo => {
-        // The pre-flight photo selector hands over photo RECORDS ({ id, url,
-        // … }), not URL strings, so this printed src="[object Object]" for
-        // every photo on a proposal (2026-10-06, found by the sample
-        // account's photos). Take the record's url, and escape it: it sits
-        // inside an attribute.
-        const url = typeof photo === 'string' ? photo : ((photo && photo.url) || '');
-        if (url) {
-          const safe = String(url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          html += `<div class="photo-zone has-image"><img src="${safe}" alt="Photo" /></div>`;
-        } else {
-          html += '<div class="photo-zone">Photo</div>';
-        }
-      });
-    }
-
+    list.forEach((photo, i) => {
+      const safe = String(photo.url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const cap = String(photo.homeownerCaption || photo.description || photo.caption || '').trim();
+      const when = this._photoDateLine(photo);
+      html += `<div class="photo-figure">` +
+        `<div class="photo-zone has-image"><img src="${safe}" alt="${this._escHtml(cap || ('Photo ' + (i + 1)))}" /></div>` +
+        `<div class="photo-figure-cap"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
+        (cap ? `<div class="photo-figure-text">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
+    });
     html += '</div>';
     return html;
+  },
+
+  /**
+   * "Taken Oct 4, 2026" from a capture time; "Uploaded Oct 4, 2026" when the
+   * only date is the upload's write time (CRM-052) — an upload date must not
+   * read as the day the photo was taken. '' with no date. Pure.
+   */
+  _photoDateLine(p) {
+    const ms = (v) => {
+      if (v == null || v === '') return 0;
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      if (typeof v.toMillis === 'function') return v.toMillis();
+      if (typeof v.seconds === 'number') return v.seconds * 1000;
+      if (typeof v.getTime === 'function') return v.getTime();
+      if (typeof v === 'string') { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
+      return 0;
+    };
+    const fmt = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (!p) return '';
+    const taken = ms(p.exif && p.exif.takenAt) || ms(p.takenAt) || ms(p.capturedAt);
+    if (taken) return 'Taken ' + fmt(taken);
+    const up = ms(p.createdAt) || ms(p.uploadedAt) || ms(p.date);
+    return up ? 'Uploaded ' + fmt(up) : '';
   },
 
   /**
@@ -3314,10 +3368,10 @@ window.NBDDocGen = {
             </div>`}
 
             <!-- PHOTOS -->
-            <div class="section">
+            ${this.renderPhotoGrid(merged.photos, 2) ? `<div class="section">
               <div class="section-title">Site Documentation</div>
               ${this.renderPhotoGrid(merged.photos, 2)}
-            </div>
+            </div>` : ''}
 
             <!-- TERMS & CONDITIONS -->
             <div class="section">
@@ -3346,7 +3400,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>
@@ -3578,7 +3632,7 @@ window.NBDDocGen = {
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter()}
         </div>
       </body>
       </html>
@@ -3646,7 +3700,7 @@ window.NBDDocGen = {
     } else if (merged.recommendationsNote) {
       recommendationsHTML = `<div class="summary-text">${this._escHtml(merged.recommendationsNote)}</div>`;
     } else {
-      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this inspection.</div>';
+      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this roof check.</div>';
     }
 
     const inspectionHTML = `
@@ -3655,7 +3709,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Inspection Report</title>
+        <title>${this._docTitleCompany()} - Roof Condition Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -3666,12 +3720,12 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Home Inspection Report</div>
+          <div class="document-title">Roof Condition Report</div>
 
           <div class="document-subtitle">
             <div><strong>Property:</strong> {{address}}</div>
             <div><strong>Homeowner:</strong> {{homeownerName}}</div>
-            <div><strong>Inspection Date:</strong> {{inspectionDate}}</div>
+            <div><strong>Report Date:</strong> {{inspectionDate}}</div>
             ${merged.roofType ? `<div><strong>Roof Type:</strong> {{roofType}}</div>` : ''}
             ${merged.roofAge ? `<div><strong>Roof Age:</strong> {{roofAge}} years</div>` : ''}
             ${merged.squareFootage ? `<div><strong>Square Footage:</strong> {{squareFootage}} sq ft</div>` : ''}
@@ -3688,7 +3742,7 @@ window.NBDDocGen = {
 
             <!-- ROOF CONDITION -->
             ${merged.roofCondition ? `<div class="section">
-              <div class="section-title">Roof Assessment</div>
+              <div class="section-title">Roof Condition</div>
               <div class="summary-text">
                 {{roofCondition}}
               </div>
@@ -3702,8 +3756,11 @@ window.NBDDocGen = {
               </div>
             </div>` : ''}
 
-            <!-- INSPECTION PHOTOS -->
-            ${this.renderPhotoGrid(Array.isArray(merged.photoUrls) ? merged.photoUrls : (Array.isArray(merged.photos) ? merged.photos.map(p => typeof p === 'string' ? p : (p && p.url)).filter(Boolean) : []), 2)}
+            <!-- PHOTOS (records carry the caption and date; photoUrls is the bare-URL fallback) -->
+            ${(() => { const g = this.renderPhotoGrid(Array.isArray(merged.photos) && merged.photos.length ? merged.photos : (Array.isArray(merged.photoUrls) ? merged.photoUrls : []), 2); return g ? `<div class="section">
+              <div class="section-title">Photos</div>
+              ${g}
+            </div>` : ''; })()}
 
             <!-- RECOMMENDATIONS -->
             <div class="section">
@@ -3719,19 +3776,19 @@ window.NBDDocGen = {
               </div>
             </div>
 
-            <!-- INSPECTOR INFO -->
+            <!-- PREPARED BY -->
             <div class="section">
-              <div class="section-title">Inspector Information</div>
+              <div class="section-title">Prepared By</div>
               ${this.renderSignatureBlock(
                 (Array.isArray(data.signers) && data.signers.length)
                   ? data.signers
-                  : ['Inspector']
+                  : ['Checked by']
               )}
             </div>
           </div>
 
           ${this.affiliateRow ? this.affiliateRow() : ''}
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter()}
         </div>
       </body>
       </html>
@@ -3750,6 +3807,30 @@ window.NBDDocGen = {
    * @param {object} data - Document data
    * @returns {string} Complete HTML document
    */
+  /**
+   * Optional claim blocks (CRM-057, 2026-12-14). Empty by default; each prints
+   * only what the rep typed. The justification argues compatibility,
+   * availability and repairability (never "matching"); homeowner statement
+   * and policy duties are the homeowner's own notes. No policy or legal
+   * wording is written here.
+   */
+  _claimJustificationHtml(d) {
+    const e = (v) => this._escHtml(String(v == null ? '' : v).trim());
+    const rows = [['Compatibility', d.justCompatibility], ['Availability', d.justAvailability], ['Repairability', d.justRepairability]]
+      .filter(([, v]) => String(v == null ? '' : v).trim());
+    const just = rows.length ? `<div class="section">
+              <div class="section-title">Compatibility, Availability and Repairability</div>
+              ${rows.map(([k, v]) => `<div style="margin:0.05in 0;"><strong>${k}:</strong> ${e(v)}</div>`).join('')}
+            </div>` : '';
+    const extra = [['Homeowner Statement', d.homeownerStatement], ['Policy Duties', d.policyDuties]]
+      .filter(([, v]) => String(v == null ? '' : v).trim())
+      .map(([t, v]) => `<div class="section">
+              <div class="section-title">${t}</div>
+              <div class="summary-text" style="white-space:pre-line;">${e(v)}</div>
+            </div>`).join('');
+    return just + extra;
+  },
+
   renderInspectionInsurance(data = {}) {
     const cp = data.companyProfile || (window._legal ? window._legal() : (window.NBD_COMPANY_PROFILE_DEFAULTS || {}));
     const merged = {
@@ -3761,7 +3842,7 @@ window.NBDDocGen = {
       dateOfLoss: '',
       propertyAddress: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      inspectorName: 'NBD Damage Assessor',
+      inspectorName: 'NBD Representative',
       damageType: '',
       damageNotes: '',
       scopeItems: [],
@@ -3791,9 +3872,10 @@ window.NBDDocGen = {
       .map(s => `<li>${this._escHtml(s)}</li>`).join('')
       || '<li style="color:#888;">Restoration scope to be determined.</li>';
     // Real damage photos the assessor selected (never the 6 empty placeholders).
-    const _insPhotos = Array.isArray(merged.photoUrls)
-      ? merged.photoUrls
-      : (Array.isArray(merged.photos) ? merged.photos.map(p => typeof p === 'string' ? p : (p && p.url)).filter(Boolean) : []);
+    // Records first: they carry the caption and date the grid prints.
+    const _insPhotos = (Array.isArray(merged.photos) && merged.photos.length)
+      ? merged.photos
+      : (Array.isArray(merged.photoUrls) ? merged.photoUrls : []);
 
     const insuranceHTML = `
       <!DOCTYPE html>
@@ -3827,13 +3909,13 @@ window.NBDDocGen = {
                 <strong>Claimant Name:</strong> {{claimantName}}<br/>
                 <strong>Property Address:</strong> {{address}}<br/>
                 <strong>Claim Number:</strong> {{claimNumber}}<br/>
-                <strong>Inspection Date:</strong> {{inspectionDate}}
+                <strong>Report Date:</strong> {{inspectionDate}}
               </div>
             </div>
 
-            <!-- DAMAGE ASSESSMENT -->
+            <!-- DAMAGE FINDINGS -->
             <div class="section">
-              <div class="section-title">Damage Assessment & Cause</div>
+              <div class="section-title">Damage Findings & Cause</div>
               <div style="margin: 0.1in 0;">
                 ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
                 <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
@@ -3843,11 +3925,13 @@ window.NBDDocGen = {
               </div>` : ''}
             </div>
 
-            <!-- PHOTO EVIDENCE -->
-            <div class="section">
+            <!-- PHOTO EVIDENCE (left out when no photo was picked) -->
+            ${this.renderPhotoGrid(_insPhotos, 3) ? `<div class="section">
               <div class="section-title">Photographic Evidence</div>
               ${this.renderPhotoGrid(_insPhotos, 3)}
-            </div>
+            </div>` : ''}
+
+            ${this._claimJustificationHtml(merged)}
 
             <!-- SCOPE OF RESTORATION -->
             <div class="section">
@@ -3867,11 +3951,11 @@ window.NBDDocGen = {
 
             <!-- RESTORATION CERTIFICATION -->
             <div class="section">
-              <div class="section-title">Assessor Certification</div>
+              <div class="section-title">Prepared By</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
-                I certify that I have personally inspected the subject property and that the damages, measurements, and repair estimates contained in this report are accurate to the best of my knowledge and belief.
+                I certify that I personally checked the roof and documented the conditions in this report, and that the measurements and repair estimates are accurate to the best of my knowledge and belief.
               </div>
-              ${this.renderSignatureBlock(['Damage Assessor'])}
+              ${this.renderSignatureBlock(['Prepared by'])}
             </div>${this._signEaseOn() ? `
             <!-- HOMEOWNER RELEASE (flag docClauseSetV1) -->
             <div class="section" data-nbd-auth="release">
@@ -3884,7 +3968,7 @@ window.NBDDocGen = {
             </div><!--end-auth-->` : ''}
           </div>
 
-          ${this.renderFooter({ pageNumber: '1' })}
+          ${this.renderFooter({ legalName: true })}
         </div>
       </body>
       </html>
