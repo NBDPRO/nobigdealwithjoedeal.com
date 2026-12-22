@@ -107,7 +107,7 @@ console.log('\nEstimate codes to products');
   vm2.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-catalog-xactimate.js'), 'utf8'), c2);
   const ids = new Set(w2.NBD_PRODUCTS.map((p) => p.id));
   const bad = Object.keys(L.PL_LINE_STARTER).filter((c) => !w2.NBD_XACT_CATALOG.find(c) || !ids.has(L.PL_LINE_STARTER[c]));
-  ok('every starter code is a real estimate code and every product a real catalog product', Object.keys(L.PL_LINE_STARTER).length === 45 && bad.length === 0, bad);
+  ok('every starter code is a real estimate code and every product a real catalog product', Object.keys(L.PL_LINE_STARTER).length === 49 && bad.length === 0, bad);
   ok('the codes left out on purpose (more than one product fits) are not in it', ['RFG SYN', 'RFG NAIL-C', 'RFG RIDG', 'RFG SKY-STD', 'RFG PWR', 'RFG SOLAR', 'RFG TURB', 'GTR GG-MESH'].every((c) => !(c in L.PL_LINE_STARTER)));
   const m0 = L.lineCodeMap([]);
   ok('no company links: the starter list as is', m0['RFG 240-GAF-HDZ'] === 'shingle_001' && m0['RFG 3T20'] === 'shingle_010' && m0['RFG 3T25'] === 'shingle_010' && !('RFG SYN' in m0));
@@ -137,7 +137,7 @@ console.log('\nCode ratios (an estimate code in another unit than its product)')
   vm3.runInContext(fs.readFileSync(path.join(ROOT, 'docs/pro/js/estimate-catalog-xactimate.js'), 'utf8'), c3);
   const mism = Object.keys(L.PL_LINE_STARTER).map((code) => [code, w3.NBD_PRODUCTS.find((p) => p.id === L.PL_LINE_STARTER[code]), w3.NBD_XACT_CATALOG.find(code).unit]).filter(([, p, u]) => u !== p.unit);
   const none = mism.filter(([, p, u]) => !L.suggestCodeRatio(p, u));
-  ok('every one of the 15 starter codes in another unit gets a suggestion from its product', mism.length === 15 && none.length === 0, none.map((x) => x[0]));
+  ok('every one of the 19 starter codes in another unit gets a suggestion from its product', mism.length === 19 && none.length === 0, none.map((x) => x[0]));
   const sug = (code) => { const m = mism.find((x) => x[0] === code); return L.ratioText(L.suggestCodeRatio(m[1], m[2])); };
   ok('the suggestions read the product\'s coverage: 10 squares a roll, 25 ft a bundle, 32 sq ft a sheet, 100 pieces a box', sug('RFG SYN-TAMKO') === '10' && sug('RFG RIDG-ARC') === '25' && sug('RFG OSB716') === '32' && sug('RFG STPF-AL') === '100' && sug('RFG RIDG-TAMKO') === '33.3');
   ok('no suggestion when the units match or the product says nothing', L.suggestCodeRatio({ unit: 'SQ', coverage: { bundlesPerSq: 3 } }, 'SQ') === null && L.suggestCodeRatio({ unit: 'EA', coverage: null }, 'SF') === null);

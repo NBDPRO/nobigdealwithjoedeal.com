@@ -67,7 +67,7 @@
     best:    'Impact-Rated',
     beyond:  'TAMKO HailGuard'
   };
-  function _tierCardSub(key) {
+  function _tierCardSub(key, lines) {
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
@@ -82,7 +82,12 @@
     // GAF System Plus is included on Standard/Preferred/Elite (2026-10-05) —
     // NBD's GAF certification, so the platform tenant only.
     const tr = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
-    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) warranty += ' + GAF System Plus';
+    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) {
+      // On another maker's shingle: TAMKO Shield where the job carries it, else nothing.
+      const rs = window.NBDRoofSystems;
+      const other = rs && rs.shingleOf(lines) && rs.brandOf(lines) !== 'gaf';
+      warranty += !other ? ' + GAF System Plus' : (rs.brandOf(lines) === 'tamko' && key !== 'good') ? ' + TAMKO Shield' : '';
+    }
     return (_TIER_MATERIAL[key] || 'Custom Scope') + ' · ' + warranty;
   }
 
@@ -1203,7 +1208,8 @@ ${footer}
       const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
-        sub: _tierCardSub(key),
+        // Economy's shingle is unnamed, so it says nothing about the other cards.
+        sub: _tierCardSub(key, estimate.tier === 'economy' ? null : estimate.lines),
         color: _tierColors[key] || '#6b7280'
       }));
       tierCards = `

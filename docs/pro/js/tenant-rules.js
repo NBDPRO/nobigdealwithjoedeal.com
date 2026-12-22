@@ -397,6 +397,12 @@
     return out.filter(function (x, i) { return out.indexOf(x) === i; });
   }
 
+  // TAMKO Shield needs parts from three of TAMKO's four accessory groups.
+  function _shieldFits(items) {
+    var c = items.map(function (i) { return i.code; }).join(' ');
+    return /240-TAMKO-(TITAN|SFFLEX)/.test(c) && ['SYN', 'IWS', 'STRT', 'RIDG'].filter(function (k) { return c.indexOf(k + '-TAMKO') !== -1; }).length >= 3;
+  }
+
   // The manufacturer line's terms (no "Manufacturer warranty:" prefix).
   // opts: { tier, lineItems, extendedWarranty, isNbd, label }
   function manufacturerWarranty(opts) {
@@ -419,6 +425,9 @@
     } else if (tier && nbd && maker === 'GAF') {
       // GAF System Plus is included on Standard and up (Jo, 2026-10-05).
       base = 'GAF System Plus Limited Warranty, included with the ' + label + ' package (registered with GAF; GAF’s terms apply)';
+    } else if (tier && nbd && maker === 'TAMKO' && _shieldFits(items)) {
+      // Joe, 2026-12-22: included on Titan XT and StormFighter FLEX, with TAMKO's own parts.
+      base = 'TAMKO Shield Enhanced Limited System Warranty, included with the ' + label + ' package (registered with TAMKO; TAMKO’s terms apply)';
     } else if (maker) {
       base = maker + '’s standard limited warranty on the ' + (sh.name || 'shingles') + ' (manufacturer terms apply)';
     }

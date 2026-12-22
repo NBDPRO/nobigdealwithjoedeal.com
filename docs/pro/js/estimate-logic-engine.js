@@ -594,6 +594,7 @@
     if (item.laborId) return item.laborId;
     // Per-code override
     if (LABOR_BY_CODE[item.code]) return LABOR_BY_CODE[item.code];
+    if (item.costLike && LABOR_BY_CODE[item.costLike]) return LABOR_BY_CODE[item.costLike];
     // Subcategory default
     if (item.sub && LABOR_BY_SUB[item.sub] !== undefined) return LABOR_BY_SUB[item.sub];
     // Category default
@@ -719,8 +720,11 @@
     // the quantity ~10x (CRM audit 2026-11-06, OR-F06 / ED-F03).
     'RFG IWS-HT':      'max(sq * 0.10, eaveLf * 3 / 100)', // high-temp: valleys/penetrations, not the deck
     'RFG IWS-TAMKO':   'max(sq * 0.10, eaveLf * 3 / 100)', // TAMKO Moisture Guard
+    'RFG IWS-GAF-WW':  'max(sq * 0.10, eaveLf * 3 / 100)', // GAF WeatherWatch
+    'RFG IWS-GAF-SG':  'max(sq * 0.10, eaveLf * 3 / 100)', // GAF StormGuard
     'RFG RNB-MEM':     'max(sq * 0.10, eaveLf * 3 / 100)', // rain & ice barrier: eaves, valleys, penetrations
     'RFG IWS-FC':      'sq',                                // full coverage
+    'RFG IWS-TAMKO-FC': 'sq',                               // Moisture Guard over the whole deck (Beyond)
     // Decking replacement
     'RFG OSB716':      'adjustedSqft * deckReplacePct',
     'RFG OSB12':       'adjustedSqft * deckReplacePct',

@@ -116,7 +116,12 @@
   // card prints no warranty line. null = roofing: the tier sentence above.
   function dealWarrantyText(deal, key) {
     if (deal && typeof deal.jobWarranty === 'string') return deal.jobWarranty;
-    return tierDisplayWarrantyText(key);
+    // GAF System Plus only on a GAF roof (2026-12-22): a TAMKO deal's cards
+    // promised it. TAMKO Shield is in Preferred and Elite on a TAMKO job.
+    const text = tierDisplayWarrantyText(key), maker = deal && deal.roofMaker;
+    if (!maker || maker === 'gaf' || !/GAF System Plus/.test(text)) return text;
+    const shield = (maker === 'tamko' && key !== 'good') ? '; TAMKO Shield enhanced system warranty included — TAMKO\'s manufacturer warranty on the TAMKO shingles and qualifying TAMKO accessories (TAMKO terms apply)' : '';
+    return text.replace(/;\s*GAF System Plus[^;.]*/, shield);
   }
   // estimateData.jobType → the job-type sentence, or null for roofing.
   // Fails closed: with the rows helper missing, a repair or a non-roof Job
@@ -554,6 +559,7 @@
       // The job type's warranty sentence (dealWarrantyText): a string for a
       // repair or other Job Template job ('' = none), null for roofing.
       jobWarranty: typeof opts.jobWarranty === 'string' ? opts.jobWarranty : null,
+      roofMaker: typeof opts.roofMaker === 'string' ? opts.roofMaker : null,   // dealWarrantyText
 
       // Insurance
       insuranceClaim: opts.insuranceClaim || false,
@@ -793,6 +799,7 @@
         tiers,
         depositBasis: _depBasis || existing.depositBasis || null,
         jobWarranty: _jobWarranty,
+        roofMaker: estimateData?.roofMaker || null,
         insuranceClaim: _isIns,
         insuranceCarrier: _carrier,
         claimNumber: leadData?.claimNumber || '',
@@ -812,6 +819,7 @@
       scopeSummary: _scope,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
+      roofMaker: estimateData?.roofMaker,
       selectedProducts,
       insuranceClaim: _isIns,
       insuranceCarrier: _carrier,

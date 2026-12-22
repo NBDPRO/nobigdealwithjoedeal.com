@@ -35,6 +35,19 @@ suite. Strict CSP: no inline scripts, no inline handlers
   `job-templates.js` / `job-templates-data.js` / `job-templates-ui.js`. Server
   mirrors: `functions/deposit-rule.js`, `functions/customer-estimate-rows.js`,
   `functions/deal-accepted-tier.js`.
+- **Roof lineup (locked, Joe 2026-12-22):** `docs/pro/js/roof-systems.js` is the one source; the
+  job templates, the estimate builder and the estimate PDFs read it. Never keep a second lineup.
+  | Package | GAF | TAMKO |
+  |---|---|---|
+  | Economy | no line named: "Economy shingles, three colors to pick from" | same |
+  | Standard | Timberline NS | TAMKO Heritage |
+  | Preferred | Timberline HDZ | Titan XT (Class 3) |
+  | Elite | Timberline UHDZ (**Class 4**, Joe's GAF Class 4 offer) | StormFighter FLEX (Class 4) |
+  | Beyond | TAMKO HailGuard only (Class 4) | TAMKO HailGuard only |
+
+  GAF is NS, HDZ and UHDZ only. HD, UHD, Armorshield, CS and Camelot II are not sold: their
+  codes stay readable for saved estimates and never return to a picker, a template or a quote.
+  Guard: `tests/roof-systems-2026-12-22.test.js`. Ask Joe nothing about this again.
 - **Document templates**: `docs/pro/js/document-generator.js`,
   `document-generator-templates.js`, `document-generator-library.js` (OH/KY
   template library), `doc-preflight.js`; server PDFs in `functions/render-pdf.js`.

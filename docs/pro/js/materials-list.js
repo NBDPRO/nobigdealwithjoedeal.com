@@ -73,7 +73,8 @@
       const store = rule ? rule.store : HOME_DEPOT;
       const buyQty = rule && rule.buyUnit ? Math.ceil((qty / rule.per) - 1e-9) : Math.ceil(qty * 100) / 100;
       const item = {
-        name: r.desc || meta.name || code, code,
+        // Economy names no line to the customer; the supplier needs the real one.
+        name: (/^Economy shingles\b/.test(r.desc || '') ? meta.name : r.desc) || meta.name || code, code,
         estQty: Math.round(qty * 100) / 100, estUnit: unit,
         buyQty, buyUnit: rule && rule.buyUnit ? rule.buyUnit : unit,
         note: rule && rule.note ? rule.note : '',
