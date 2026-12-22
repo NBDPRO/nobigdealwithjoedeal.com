@@ -309,7 +309,8 @@ function carryKept(prevPromises, nextPromises, closedAtMs) {
 }
 
 const TEXT_NOTES_SYSTEM = [
-  'You read one day of text messages between Jo, who runs No Big Deal Home Solutions (a small roofing / gutters / siding contractor near Cincinnati), and one other person.',
+  'You read one day of text messages between Joe, who runs No Big Deal Home Solutions (a small roofing / gutters / siding contractor near Cincinnati), and one other person. His name is Joe, never "Jo".',
+  '"jo" in promises means Joe; "them" means the other person.',
   'Return ONE JSON object and nothing else:',
   '{"call_type": one of ["customer","insurance","supplier","sub","lead","personal","spam","other"],',
   ' "summary": "1-2 plain sentences: what the texts were about and what was decided",',
@@ -325,11 +326,11 @@ const TEXT_NOTES_SYSTEM = [
 function buildTextNotesPrompt({ day, leadName }) {
   const lines = day.messages.map((m) => {
     const t = new Date(m.sentAtMs).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
-    return '[' + t + '] ' + (m.direction === 'outbound' ? 'Jo' : 'Them') + ': ' + String(m.body || '').slice(0, 2000);
+    return '[' + t + '] ' + (m.direction === 'outbound' ? 'Joe' : 'Them') + ': ' + String(m.body || '').slice(0, 2000);
   });
   return [
     'Date (Eastern): ' + day.ymd,
-    'Other person (from Jo\'s phone contacts): ' + (day.contactName ? fence('contact_name', day.contactName) : 'not a saved contact'),
+    'Other person (from Joe\'s phone contacts): ' + (day.contactName ? fence('contact_name', day.contactName) : 'not a saved contact'),
     leadName ? 'CRM customer this number belongs to: ' + fence('lead_name', leadName) : 'Not matched to a CRM customer.',
     '',
     'Texts:',

@@ -43,7 +43,34 @@ function openEditCustomerModal() {
   if (window.NBDCustomerStageInvoice) window.NBDCustomerStageInvoice.fill(lead);
   // nbdModal owns visibility + Esc/backdrop close (batch-4 consolidation).
   window.nbdModal.open('editCustomerModal');
+  window._editInfoSnapshot = _editInfoValues();
 }
+
+// Unsaved edits on Esc (Grok QA 2026-12-20): Esc closed Edit Info and threw
+// the edits away without a word. With anything changed since it opened, Esc
+// now asks first. Capture phase on document, so this runs before nbdModal's
+// own Esc listener and can stop it.
+function _editInfoValues() {
+  const m = document.getElementById('editCustomerModal');
+  if (!m || typeof m.querySelectorAll !== 'function') return '';
+  return Array.prototype.map.call(m.querySelectorAll('input, select, textarea'),
+    (el) => (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : String(el.value == null ? '' : el.value)).join('\u0001');
+}
+let _editInfoAsking = false;
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  const m = document.getElementById('editCustomerModal');
+  if (!m || !m.classList.contains('open')) return;
+  if (_editInfoAsking) return; // the confirm is on top: its own Esc answers "Keep editing"
+  if (window._editInfoSnapshot == null || _editInfoValues() === window._editInfoSnapshot) return;
+  if (!window.nbdModal || typeof window.nbdModal.confirm !== 'function') return;
+  e.stopPropagation();
+  e.preventDefault();
+  _editInfoAsking = true;
+  window.nbdModal.confirm({ title: 'Discard unsaved changes?', body: 'Your edits to this customer have not been saved.', okLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })
+    .then(function (ok) { _editInfoAsking = false; if (ok) closeEditCustomerModal(); })
+    .catch(function () { _editInfoAsking = false; });
+}, true);
 
 // The lead's email for Edit Info: lead.email, else another email field on the
 // record, else (Thumbtack leads only) the one address written in the notes,

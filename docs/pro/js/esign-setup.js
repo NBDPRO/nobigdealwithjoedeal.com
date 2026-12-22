@@ -190,7 +190,9 @@ function toPdfBox(viewport, left, top, width, height) {
 
 const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text: 'Text', checkbox: 'Check' };
 // Text boxes the server fills when a copy is made (pdf-template-logic.js FILLS).
-const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line' };
+const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line', cosigner_name: 'Co-owner name' };
+// Boxes the rep names on the template and types or ticks per copy (2026-12-21).
+const NAMED_FILLS = ['custom_text', 'custom_paragraph', 'custom_money', 'rep_check'];
 
 function paintFields() {
   for (const pv of pageViews) {
@@ -204,7 +206,8 @@ function paintFields() {
     const node = document.createElement('div');
     node.className = 'su-field'
       + (f.source === 'auto' ? ' is-auto' : '')
-      + (f.required === false ? ' is-optional' : '');
+      + (f.required === false ? ' is-optional' : '')
+      + (!f.fill && f.role === 'signer2' ? ' is-cosigner' : '');
     node.style.left = `${r.left}px`;
     node.style.top = `${r.top}px`;
     node.style.width = `${r.width}px`;
@@ -213,7 +216,9 @@ function paintFields() {
 
     const lbl = document.createElement('span');
     lbl.className = 'su-lbl';
-    lbl.textContent = (f.fill && FILL_LABEL[f.fill]) || LABEL[f.type] || f.type;
+    lbl.textContent = (NAMED_FILLS.includes(f.fill) && f.label)
+      || (f.fill && FILL_LABEL[f.fill])
+      || ((!f.fill && f.role === 'signer2' ? 'Co-owner ' : '') + (LABEL[f.type] || f.type));
     lbl.style.fontSize = `${Math.max(8, Math.min(12, r.height * 0.4))}px`;
     node.appendChild(lbl);
 
@@ -304,10 +309,19 @@ function wireDraw(pv) {
     // sailed past a bare size check and was placed with null coordinates.
     if (![box.x, box.y, box.w, box.h].every(Number.isFinite)) return;
     if (box.w < 4 || box.h < 4) return;
+    // A typed or ticked box carries the name the rep gave it (asked for on the fill form).
+    const boxName = NAMED_FILLS.includes(toolFill) ? (($('suBoxName') || {}).value || '').trim() : '';
+    if (NAMED_FILLS.includes(toolFill) && !boxName) {
+      status('Type a box name first (for example Scope of work), then place the box.', true);
+      return;
+    }
+    const roleSel = $('suRole');
     fields.push(Object.assign({
       id: nid(), type: tool, page: pv.index,
-      required: tool !== 'text' && !toolFill, label: '', role: 'signer',
+      required: tool !== 'text' && !toolFill, label: boxName,
+      role: !toolFill && templateId && roleSel ? roleSel.value : 'signer',
     }, toolFill ? { fill: toolFill } : {}, box));
+    if (boxName) $('suBoxName').value = '';
     paintFields();
   };
   pv.hit.addEventListener('pointerup', finish);
@@ -563,7 +577,7 @@ async function openTemplate() {
     if (el.generatedHint) el.generatedHint.hidden = true;
     await openBytes(bytes, d.title ? d.title + ' (template)' : 'Template');
     idle();
-    status('Place the customer’s signature and date boxes, and the boxes filled in from the customer record. Then Save template.');
+    status('Place the customer’s signature and date boxes, the boxes filled in from the customer record, and any box you type or tick for each copy. Then Save template.');
   } catch (e) {
     idle();
     el.drop.hidden = false;

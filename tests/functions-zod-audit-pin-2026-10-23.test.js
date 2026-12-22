@@ -13,6 +13,9 @@
  * launches Chrome over the default CDP, so it must never opt into BiDi
  * without re-checking this pin.
  *
+ * 2026-12-21: the same check for minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4,
+ * fixed in 11.0.8). The override used to hold it at 10.x, below what glob 14 asks for.
+ *
  * Zero deps.  Run: node tests/functions-zod-audit-pin-2026-10-23.test.js
  */
 'use strict';
@@ -38,6 +41,8 @@ const bidi = lock.packages['node_modules/chromium-bidi'];
 ok('lockfile resolves zod at or above the patched 4.6.6', zod && gte(zod.version, '4.6.6'), zod && zod.version);
 ok('chromium-bidi resolves to a build that depends on zod 4', bidi && /\^4\./.test((bidi.dependencies || {}).zod || ''), JSON.stringify(bidi && bidi.dependencies));
 ok('package.json overrides pin chromium-bidi to the resolved version', pkg.overrides && pkg.overrides['chromium-bidi'] === (bidi && bidi.version), JSON.stringify(pkg.overrides));
+const minimatch = Object.keys(lock.packages).filter((k) => /(^|\/)node_modules\/minimatch$/.test(k)).map((k) => lock.packages[k].version);
+ok('every minimatch in the lockfile is at or above the patched 11.0.8', minimatch.length > 0 && minimatch.every((v) => gte(v, '11.0.8')), minimatch.join(', '));
 ok('puppeteer-core stays on its tested pin (no silent CDP-client bump)', pkg.dependencies['puppeteer-core'] === '25.11.0', pkg.dependencies['puppeteer-core']);
 ok('render-pdf.js launches over the default CDP (never opts into webDriverBiDi)', /puppeteer\.launch\(/.test(render) && !/webDriverBiDi/.test(render));
 

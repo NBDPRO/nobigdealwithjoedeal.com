@@ -36,6 +36,7 @@
   var KIND_TO_PLAYBOOK = {
     customer: 'customer', prospect: 'prospect', contractor: 'sub', sub: 'sub', supplier: 'supplier',
     insurance: 'insurance', referral: 'referral', personal: 'personal', spam: 'spam', recruiter: 'recruiter', other: 'unknown',
+    realtor: 'referral', property_manager: 'customer', inspector: 'unknown', vendor_rep: 'supplier',
   };
   var PLAYBOOK_LABEL = {
     customer: 'Customer', prospect: 'Prospect', sub: 'Sub / contractor', supplier: 'Supplier', insurance: 'Adjuster / carrier',

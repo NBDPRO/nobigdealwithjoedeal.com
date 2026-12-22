@@ -206,7 +206,7 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
    */
   function _jobTypePrompt(leadId) {
     const viewer = !!(window.NBDRole && typeof window.NBDRole.isViewer === 'function' && window.NBDRole.isViewer());
-    const types = [['insurance', 'Insurance'], ['cash', 'Cash'], ['finance', 'Finance'], ['service', 'Service'], ['warranty', 'Warranty']];
+    const types = [['insurance', 'Insurance'], ['cash', 'Cash'], ['finance', 'Finance'], ['service', 'Service'], ['repair', 'Repair'], ['warranty', 'Warranty']];
     const btn = 'border: 1px solid var(--br,rgba(255,255,255,.15)); background: transparent; color: var(--t); border-radius: 999px; padding: 10px 16px; min-height: 44px; font-size: 13px; cursor: pointer;';
     return '<div class="claim-type-prompt" style="' + _BOX + '">' +
       '<div style="color: var(--t); font-weight: 600; margin-bottom: ' + (viewer ? '0' : '10px') + ';">Insurance job? <span class="icx-cm-w400">The job type isn\'t set.</span></div>' +
