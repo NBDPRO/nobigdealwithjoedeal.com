@@ -46,8 +46,11 @@
 
   function canSeeStripe(claims, uid) {
     if (!uid) return false;
-    const r = (claims || {}).role || '';
-    return r !== 'sales_rep' && r !== 'viewer';
+    const c = claims || {}, r = c.role || '';
+    // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps). The strip's
+    // companyId query is answered by the rules only for an admin or the company's own
+    // admin; anyone else got "could not check" for a read that can never pass.
+    return r === 'admin' || (r === 'company_admin' && !!c.companyId);
   }
   function tenantOf(claims, uid) { return (claims && claims.companyId) || uid || null; }
 

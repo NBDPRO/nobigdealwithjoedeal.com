@@ -1067,31 +1067,55 @@ async function runTranscribe({ db, bucket, live, nowMs, only, feed }) {
       }
       out.noted++;
 
-      // An urgent call tells Jo now, not at the next 2-hourly callWatch.
-      if (notes.urgent === true && !call.urgentPushedAtMs) {
-        if (await pushUrgent({ db, d, call, notes, leadName, nowMs, feed: fd })) out.urgentPushed = (out.urgentPushed || 0) + 1;
-      }
+      // After 'noted', nothing may fall into the catch below (J-052): it put a
+      // transcribe error on a call that had succeeded, could stop the run, and
+      // a noted call is never retried, so the customer's timeline entry and
+      // follow-up task were lost for good.
+      try {
+        // An urgent call tells Jo now, not at the next 2-hourly callWatch.
+        if (notes.urgent === true && !call.urgentPushedAtMs) {
+          if (await pushUrgent({ db, d, call, notes, leadName, nowMs, feed: fd })) out.urgentPushed = (out.urgentPushed || 0) + 1;
+        }
 
-      // "Looks like X" (2026-10-03): a call on no customer gets its one
-      // likely customer stored with it, so every call screen can offer
-      // "File on X" in one tap. A suggestion only — never filed by itself.
-      if (!call.leadId) {
-        if (!leadsForSuggest) leadsForSuggest = await ownerLeads(db, fd);
-        await callRef.set(suggestionPatch(Object.assign({}, call, { summary: notes.summary, transcript: t.text, callerFacts: notes.callerFacts }), leadsForSuggest, nowMs), { merge: true });
+        // "Looks like X" (2026-10-03): a call on no customer gets its one
+        // likely customer stored with it, so every call screen can offer
+        // "File on X" in one tap. A suggestion only — never filed by itself.
+        if (!call.leadId) {
+          if (!leadsForSuggest) leadsForSuggest = await ownerLeads(db, fd);
+          await callRef.set(suggestionPatch(Object.assign({}, call, { summary: notes.summary, transcript: t.text, callerFacts: notes.callerFacts }), leadsForSuggest, nowMs), { merge: true });
+        }
+      } catch (e) {
+        logger.warn('call_center_after_noted_failed', { id: call.id, err: String((e && e.message) || e).slice(0, 200) });
       }
 
       if (call.leadId) {
-        const full = Object.assign({}, call, { durationSec: Number(t.durationSec) || 0 });
-        await db.doc('leads/' + call.leadId + '/activity/cube-' + call.id)
-          .set(Object.assign(L.buildCallActivity({ call: full, notes, ownerUid: fd.owner, companyId: fd.nbd ? undefined : fd.companyId }), { createdAt: FieldValue.serverTimestamp() }));
-        const task = L.buildFollowUpTask({ call: full, notes, leadId: call.leadId, ownerUid: fd.owner, todayYmd: today, nowMs });
-        // A tenant's task carries its company, so its teammates' task list
-        // (scoped by companyId) sees it; NBD's stays as it was.
-        if (task && !fd.nbd) task.companyId = fd.companyId;
-        // create(): a re-run must never un-tick a task Jo already completed.
-        if (task && await TCT.createTaskIfAbsent(db, createIfAbsent, 'leads/' + call.leadId + '/tasks/cube-' + call.id, Object.assign(task, { createdAt: FieldValue.serverTimestamp() }))) out.tasks++;
-        // The lead itself knows Jo talked to them (lastContactedAt, followUp).
-        if (leadDoc && leadDoc.deleted !== true && await applyLeadContact({ db, leadId: call.leadId, lead: leadDoc, call, notes, todayYmd: today, nowMs })) out.leadsUpdated = (out.leadsUpdated || 0) + 1;
+        try {
+          const full = Object.assign({}, call, { durationSec: Number(t.durationSec) || 0 });
+          await db.doc('leads/' + call.leadId + '/activity/cube-' + call.id)
+            .set(Object.assign(L.buildCallActivity({ call: full, notes, ownerUid: fd.owner, companyId: fd.nbd ? undefined : fd.companyId }), { createdAt: FieldValue.serverTimestamp() }));
+          const task = L.buildFollowUpTask({ call: full, notes, leadId: call.leadId, ownerUid: fd.owner, todayYmd: today, nowMs });
+          // A tenant's task carries its company, so its teammates' task list
+          // (scoped by companyId) sees it; NBD's stays as it was.
+          if (task && !fd.nbd) task.companyId = fd.companyId;
+          // create(): a re-run must never un-tick a task Jo already completed.
+          if (task && await TCT.createTaskIfAbsent(db, createIfAbsent, 'leads/' + call.leadId + '/tasks/cube-' + call.id, Object.assign(task, { createdAt: FieldValue.serverTimestamp() }))) out.tasks++;
+          // The lead itself knows Jo talked to them (lastContactedAt, followUp).
+          if (leadDoc && leadDoc.deleted !== true && await applyLeadContact({ db, leadId: call.leadId, lead: leadDoc, call, notes, todayYmd: today, nowMs })) out.leadsUpdated = (out.leadsUpdated || 0) + 1;
+        } catch (e) {
+          // Filing on the customer failed (a brief Firestore error): put the call
+          // back to 'stored' with its transcript, so the next run files it again.
+          // The timeline entry has a fixed id and the task is create-if-absent.
+          // At most 3 tries, so a filing that can never work does not re-run the
+          // notes every half hour; after that the call stays noted and is logged.
+          const tries = (Number(call.refileCount) || 0) + 1;
+          logger[tries > 3 ? 'error' : 'warn']('call_center_lead_filing_failed', { id: call.id, tries, err: String((e && e.message) || e).slice(0, 200) });
+          if (tries <= 3) try {
+            out.noted--;
+            await callRef.set({ status: 'stored', transcriptSaved: true, transcript: String(t.text || '').slice(0, 100000), transcriptSavedAtMs: nowMs, refileReason: 'lead_filing_failed', refileCount: tries }, { merge: true });
+          } catch (e2) {
+            logger.error('call_center_lead_filing_rollback_failed', { id: call.id, err: String((e2 && e2.message) || e2).slice(0, 200) });
+          }
+        }
       }
     } catch (e) {
       // Groq's hourly/daily rate limit is about the account, not this call:

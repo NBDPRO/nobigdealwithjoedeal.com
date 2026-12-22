@@ -1286,7 +1286,10 @@
           line.laborCost = Number(choice.unitPriceOverride) || 0;
           line.fixedRetail = null; // the typed price wins over a catalog fixed price
           warnings.push('Priced manually: ' + (line.name || code));
-        } else if (inPackage) {
+        } else if (inPackage && base.sub !== 'decking') {
+          // Decking is extra work the per-square rate does not cover (Joe,
+          // 2026-12-21, J-052): Full Redeck cost the same as a plain reroof.
+          // Its lines keep their own line price on top of the package.
           line.fixedRetail = 0;              // included in the roof package price
           line.includedInPackage = true;
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
@@ -1339,7 +1342,13 @@
     let perSq = null;
     if (perSqTier) {
       const m = measurements;
-      perSq = perSqEngine().calculatePerSq({
+      // The waste factor typed on the estimate prices the package when it is
+      // above the pitch's own (Joe, 2026-12-21, J-052); never below it.
+      const eng = perSqEngine();
+      const typedWaste = Number(m.waste);
+      const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
+      perSq = eng.calculatePerSq({
+        wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
         tier: settings.tier, mode: 'cash', county: county,
         // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.

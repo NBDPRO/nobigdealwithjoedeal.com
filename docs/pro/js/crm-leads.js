@@ -180,7 +180,7 @@ function _leadModalReset(){
   // editLead adds the lead's own stored source as an extra option when the
   // select has none for it (crm-portal-bridge.js, PL-F02); drop it again so
   // it never lingers into the next lead's list.
-  ['lSource'].forEach(id=>{ const e=document.getElementById(id); if(e && e.querySelectorAll) e.querySelectorAll('option[data-nbd-stored]').forEach(o=>o.remove()); });
+  document.querySelectorAll('option[data-nbd-stored]').forEach(o=>o.remove());
   ['lDamageType','lClaimStatus','lSource','lSubType'].forEach(id=>{ const e=document.getElementById(id); if(e && e.options && e.options.length) e.value=e.options[0].value; });
   // 2026-09-15 (Paperwork Filing) — checkboxes, not text fields: .value='' is
   // a no-op on an <input type="checkbox"> (it never uncheckes one). Without
