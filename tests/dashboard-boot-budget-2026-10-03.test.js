@@ -338,6 +338,10 @@ SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
 // charges (deposit-rule.js chargeDueNow, moved here from the server), honest portal-link copy and the failed-bank-payment
 // note (invoice-pipeline.js). 2,443 B over with the pinned esbuild. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024 + 512;
+// +4.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): the rule for
+// "no working link", the plain-words refusal and the Send Invoice choice (invoice-pipeline.js). 2,706,081 B, 4,461 B over
+// with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024 + 512;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -549,6 +553,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +1.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
 // "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 1,035 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+// +512 B shipped, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): Open invoice on an
+// unpaid row (customer-tasks-ui.js). 365 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
 CUSTOMER_CEILING.htmlBytes += 512;

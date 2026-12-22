@@ -153,8 +153,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     });
 
     if (!response.ok) {
-      const errData = await response.json();
-      throw new Error(errData.error || `API ${response.status}`);
+      const errData = (await response.json().catch(() => null)) || {};
+      // error is a code for some refusals; message is then the sentence for the rep.
+      throw Object.assign(new Error(errData.error || `API ${response.status}`), { publicMessage: errData.message || '' });
     }
 
     return await response.json();
@@ -358,6 +359,31 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   /** This invoice's pay link was used up or switched off (functions/pay-link-close.js, ach-payments.js). */
   function payLinkClosed(inv) {
     return !!(inv && inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId);
+  }
+
+  /** This invoice's pay link charges exactly what is due now (the server stamps every link it makes, stripe.js) and is unused. */
+  function payLinkFits(inv) {
+    const i = inv || {};
+    if (payLinkClosed(i) || i.achPending || i.stripeChargeCents == null) return false;
+    const due = dueNow(i);
+    return Number(i.stripeChargeCents) === due.chargeCents && (!i.stripeChargeKind || i.stripeChargeKind === due.kind)
+      && (i.stripeChargePaidCents == null || Number(i.stripeChargePaidCents) === Math.max(0, toCents(i.amountPaid)));
+  }
+  /**
+   * Something is due now and no pay link can take it (2026-12-22): no link, or
+   * one that is switched off or asks for another amount. Never paid, void or
+   * deleted, billed elsewhere, under the $1 a link can charge, or with a bank
+   * payment on its way.
+   */
+  function needsPayLink(inv) {
+    const i = inv || {};
+    if (!inv || i.deleted === true || i.achPending || /^(paid|void|voided|cancell?ed)$/i.test(String(i.status || ''))
+      || /^(external|stripe|backfill)$/i.test(String(i.source || '')) || !(dueNow(i).chargeCents >= 100)) return false;
+    return !(i.stripePaymentLink || i.stripeHostedUrl) || payLinkClosed(i) || (i.stripeChargeCents != null && !payLinkFits(i));
+  }
+  /** …and this person, at this company, can make one (the server re-checks both). */
+  async function _canMakePayLink(inv) {
+    return needsPayLink(inv) && ((window._userClaims || {}).role !== 'viewer') && await _canCollectOnline();
   }
 
   /**
@@ -1206,6 +1232,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // ═══════════════════════════════════════════════════════════════════════
   // BANK PAYMENT (ACH) + ZELLE lines on the pay surfaces (2026-10-04)
   // ═══════════════════════════════════════════════════════════════════════
+  const LINK_MAKE = 'Create Payment Link';
+  const LINK_BUSY = 'Making the link…';
   const PAY_BY_BANK_LINE = 'Pay by bank (ACH) — lower fees. Choose "US bank account" on the payment page.';
 
   // Where a Zelle payment goes: the company's Zelle pair (company-profile.js
@@ -2485,15 +2513,51 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     } catch (error) {
       if (error && !error.code && /ONLINE_PAYMENTS_UNAVAILABLE/.test(String(error.message || ''))) {
         error.code = 'ONLINE_PAYMENTS_UNAVAILABLE';
+        error.message = error.publicMessage || error.message;
       }
       if (error && !error.code && /KY_CANCELLATION_WINDOW/.test(String(error.message || ''))) {
         error.code = 'KY_CANCELLATION_WINDOW';
         const _J = (typeof window !== 'undefined') && window.NBDJurisdiction;
-        error.message = (_J && _J.MSG.payLinkHeld) || 'Online payment link withheld until the Kentucky cancellation window has run.';
+        error.message = error.publicMessage || (_J && _J.MSG.payLinkHeld) || 'Online payment link withheld until the Kentucky cancellation window has run.';
       }
       console.error('generateStripePaymentLink error:', error);
       throw error;
     }
+  }
+
+  /** Why no link was made, in words. The server writes its refusals to people as sentences; the rest are for a log. */
+  function payLinkRefusedText(e) {
+    const m = String((e && e.message) || '');
+    if (/amount out of allowed range$/.test(m)) return 'An amount on this invoice is too small or too large to pay online. No link was made. Check its lines.';
+    if (/does not reconcile|has no line items/.test(m)) return 'The lines on this invoice do not add up to its total. No link was made. Check its lines.';
+    return / .*[.!]$/.test(m) ? m : 'The pay link could not be made just now. Nothing was charged. Try again in a minute.';
+  }
+
+  // One link per tap: a second tap while one is being made waits for the same one.
+  const _linkTaps = {};
+  const _linkRefusals = {}; // invoiceId → why, shown on the invoice's next render
+  /** @returns {Promise<{ok: true}|{ok: false, error: Error, why: string}>} */
+  function _makePayLink(invoiceId) {
+    if (!_linkTaps[invoiceId]) {
+      _linkTaps[invoiceId] = (async () => {
+        try {
+          // Made meanwhile on another device: use that one.
+          const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
+          if (snap.exists() && snap.data().stripePaymentLink && payLinkFits(snap.data())) return { ok: true };
+          await generateStripePaymentLink(invoiceId);
+          return { ok: true };
+        } catch (error) {
+          return { ok: false, error, why: payLinkRefusedText(error) };
+        } finally { delete _linkTaps[invoiceId]; }
+      })();
+    }
+    return _linkTaps[invoiceId];
+  }
+  /** Repaint the open invoice, and the customer page's invoice card behind it. */
+  function _refreshOpenInvoice(invoiceId) {
+    const host = document.getElementById('nbd-inv-detail-host');
+    if (host && host.dataset && host.dataset.ipInv === String(invoiceId)) renderInvoiceDetail('nbd-inv-detail-host', invoiceId);
+    _refreshCustomerInvoices();
   }
 
   // Offline SMS outbox (sms-outbox.js). An invoice text sent while offline is
@@ -2727,10 +2791,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * @param {string} invoiceId
    * @param {string} method - 'email' | 'sms' | 'portal' ('portal' copies the
    *   customer's portal link and sends nothing: → { copied: true, nowOnPortal })
-   * @returns {Promise<void|{queued: true, id: string|null}>} `{queued:true}` when
+   * @param {{noPayLink?: boolean}} [opts] the rep chose to send without a pay link
+   * @returns {Promise<void|{queued: true, id: string|null}|{noLink: string}>} `{queued:true}` when
    *   the SMS went to the offline outbox — the invoice is NOT marked sent.
+   *   `{noLink}`: it went, but its pay link could not be made, and why.
    */
-  async function sendInvoice(invoiceId, method) {
+  async function sendInvoice(invoiceId, method, opts) {
     const db = getDb();
     if (method === 'portal') return _copyInvoicePortalLink(db, window.doc(db, 'invoices', invoiceId), invoiceId);
     // What the invoice was before this send (see _priorStatusOf): restored
@@ -2835,7 +2901,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // The amount named in the message is the amount the link charges: the
       // server's own figure when it just made the link, else the same rule.
       let dueCents = due.chargeCents;
-      if (balanceSend && invoice.stripePaymentLink) {
+      const noPayLink = !!(opts && opts.noPayLink);
+      let noLink = '';
+      if (balanceSend && invoice.stripePaymentLink && !noPayLink && !payLinkFits(invoice)) {
         try {
           const minted = await generateStripePaymentLink(invoiceId);
           linkSource = Object.assign({}, invoice, { stripePaymentLink: (minted && minted.url) || null, stripeInvoiceId: (minted && minted.paymentLinkId) || null });
@@ -2843,11 +2911,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         } catch (regenErr) {
           console.warn('sendInvoice: balance link re-mint failed — sending without a link', regenErr && regenErr.message);
           linkSource = Object.assign({}, invoice, { stripePaymentLink: null, stripeHostedUrl: null });
+          noLink = payLinkRefusedText(regenErr);
         }
       }
       // The homeowner's pay link: stripePaymentLink OR stripeHostedUrl, and
       // '' while the Kentucky insurance hold applies (_homeownerPayUrl).
-      const payUrl = await _homeownerPayUrl(Object.assign({ id: invoiceId }, linkSource));
+      const payUrl = noPayLink ? '' : await _homeownerPayUrl(Object.assign({ id: invoiceId }, linkSource));
       const balanceText = balanceSend ? formatCurrency(invoice.balanceDue) : '';
       // Less than the balance is due now (rest of the deposit, Ohio's second payment).
       const partText = (balanceSend && dueCents > 0 && dueCents < toCents(invoice.balanceDue)) ? formatCurrency(dueCents / 100) : '';
@@ -2943,6 +3012,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // 'sent'; a paid (partial, overdue, void) invoice keeps its status and
       // only gets lastSentAt.
       await window.updateDoc(invRef, _sentPatch(invoice, priorStatus, new Date()));
+      if (noLink) return { noLink };
 
     } catch (error) {
       console.error('sendInvoice error:', error);
@@ -3245,9 +3315,13 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // Before the send (2026-10-04): can this company take a card payment?
       const _canCollect = (inv && inv.status !== 'paid' && !inv.stripePaymentLink)
         ? await _canCollectOnline() : true;
+      const _needLink = needsPayLink(inv);
+      const _offerLink = await _canMakePayLink(inv);
+      const _refused = _linkRefusals[invoiceId] || '';
+      delete _linkRefusals[invoiceId];
       // Copy Payment Link copies what the homeowner will be sent — so it
       // goes through the same Kentucky hold as the SMS / email / portal.
-      const _payUrl = await _homeownerPayUrl(Object.assign({ id: invoiceId }, inv));
+      const _payUrl = _needLink ? '' : await _homeownerPayUrl(Object.assign({ id: invoiceId }, inv));
       const _esc = (s) => String(s == null ? '' : s)
         .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
         .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -3377,9 +3451,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             ${_payUrl ? `<button type="button" class="btn btn-ghost" data-ip-action="copyStripeLink" data-ip-id="${_esc(_payUrl)}">Copy Payment Link</button>` : ''}
             ${(inv.status === 'sending' && _isOwnerSide() && !_lockIsFresh(inv)) ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseSendLock" data-ip-id="${_escJs(invoiceId)}">Release send lock</button>` : ''}
             ${(inv.ohioHold === true && inv.milestoneReleased !== true && inv.status !== 'paid') ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseMilestone" data-ip-id="${_escJs(invoiceId)}">Materials delivered / work begun — release next payment</button>` : ''}
-            ${((payLinkClosed(inv) && inv.status !== 'draft' && dueNow(inv).chargeCents > 0) || (!inv.stripePaymentLink && inv.kyInsuranceHold)) && inv.status !== 'paid' ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}">Create Payment Link</button>` : ''}
+            ${_offerLink ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}"${_linkTaps[invoiceId] ? ' disabled>' + LINK_BUSY : '>' + LINK_MAKE}</button>` : ''}
             ${(!inv.stripePaymentLink && inv.status !== 'paid' && !inv.emergencyServices) ? `<button type="button" class="btn btn-ghost" data-ip-action="markEmergency" data-ip-id="${_escJs(invoiceId)}">Emergency tarp / repair invoice</button>` : ''}
           </div>
+          ${_refused && !(inv.kyInsuranceHold && _refused === window.NBDJurisdiction?.MSG.payLinkHeld) ? `<div data-ip-link-refused role="alert" class="ipx-note"><div class="ipx-m12">${_esc(_refused)}</div></div>` : ''}
           ${connectStripeNoteHtml(inv, _canCollect)}
           ${(_payUrl && inv.status !== 'paid' && _platformTenant()) ? `<div data-pay-by-bank class="ipx-m11 ipx-mt8">🏦 ${_esc(PAY_BY_BANK_LINE)}</div>` : ''}
           ${(inv.kyInsuranceHold && !inv.stripePaymentLink && inv.status !== 'paid') ? `
@@ -3745,7 +3820,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         showInvoiceDetailModal(invoiceId);
 
         try {
-          await generateStripePaymentLink(invoiceId);
+          const link = await _makePayLink(invoiceId);
+          if (!link.ok) throw link.error;
         } catch (linkErr) {
           // Not a failure of the invoice. This is the expected path for a
           // tenant whose payouts aren't connected yet, so say what to do
@@ -3757,10 +3833,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             showToast('Invoice ready. ' + linkErr.message, 'info');
           } else {
             console.warn('payment link failed:', linkErr && linkErr.message);
-            showToast('Invoice created, but the online payment link could not be '
-              + 'generated — you can still send it and use Mark Paid.', 'warning');
+            _linkRefusals[invoiceId] = payLinkRefusedText(linkErr);
+            showToast('Invoice created, with no pay link yet. ' + _linkRefusals[invoiceId], 'warning');
           }
         }
+        _refreshOpenInvoice(invoiceId);
       } catch (error) {
         showToast(`Error: ${error.message}`, 'error');
       }
@@ -3775,13 +3852,14 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * billable before the window ends. The rep's attestation, recorded.
    */
   async function createPayLinkUI(invoiceId) {
-    try {
-      await generateStripePaymentLink(invoiceId);
-      if (typeof showToast === 'function') showToast('Payment link created', 'success');
-    } catch (e) {
-      if (typeof showToast === 'function') showToast(String((e && e.message) || 'Payment link could not be created'), e && e.code === 'KY_CANCELLATION_WINDOW' ? 'info' : 'error');
+    const r = await _makePayLink(invoiceId);
+    if (!r.ok) _linkRefusals[invoiceId] = r.why; // stays on the invoice; a toast is gone before it can be read
+    if (typeof showToast === 'function') {
+      if (r.ok) showToast('Payment link created', 'success');
+      else showToast(r.why, r.error.code === 'KY_CANCELLATION_WINDOW' ? 'info' : 'error');
     }
     try { showInvoiceDetailModal(invoiceId); } catch (_) { /* modal refresh is best-effort */ }
+    if (r.ok) _refreshCustomerInvoices();
   }
   /**
    * Ohio ORC 4722.04 (2026-10-11): release the next payment once the
@@ -3926,6 +4004,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       <div class="modal ipx-max380">
         <div class="ipx-title">Send Invoice</div>
         <div class="ipx-m12 ipx-mb16">How would you like to send this invoice?</div>
+        <div id="nbd-send-link" aria-live="polite"></div>
         <div class="ipx-col8">
           <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="email">📧 Send via Email</button>
           <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="sms">💬 Send via SMS</button>
@@ -3939,20 +4018,57 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     const done = new Promise((resolve) => { resolveP = resolve; });
     const closeModal = openOverlay(overlay, () => resolveP());
 
+    // No working pay link (2026-12-22): say so here, with one tap to make it.
+    // The email and text buttons then say that they go without one.
+    let noPayLink = false;
+    const paint = (missing, words, busy) => {
+      noPayLink = missing;
+      overlay.querySelectorAll('.nbd-send-method').forEach((b) => {
+        const said = { email: ['📧 Send via Email', '📧 Email without a pay link'], sms: ['💬 Send via SMS', '💬 Text without a pay link'] }[b.dataset.method];
+        if (said) b.textContent = said[missing ? 1 : 0];
+        b.disabled = !!busy;
+      });
+      const box = overlay.querySelector('#nbd-send-link');
+      box.innerHTML = `<div class="ipx-note"><div class="ipx-m12">${escHtml(words)}</div>${missing ? `<button type="button" class="btn btn-orange ipx-btn-full44"${busy ? ' disabled' : ''}>${busy ? LINK_BUSY : LINK_MAKE}</button>` : ''}</div>`;
+      const make = box.querySelector('button');
+      if (make) make.onclick = async () => {
+        paint(true, words, true);
+        const r = await _makePayLink(invoiceId);
+        paint(!r.ok, r.ok ? 'Pay link ready. It goes out with this invoice.' : r.why);
+        const next = r.ok ? overlay.querySelector('.nbd-send-method') : box.querySelector('button');
+        if (next && next.focus) next.focus();
+        if (r.ok) _refreshOpenInvoice(invoiceId);
+      };
+    };
+    let checked = false;
+    const check = (async () => {
+      try {
+        const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
+        const inv = snap.exists() ? snap.data() : null;
+        // 'sent' and unpaid: sendInvoice will not send it twice, so there is nothing to ask.
+        if (inv && (inv.status !== 'sent' || isPartPaid(inv)) && await _canMakePayLink(inv)) paint(true, 'This invoice has no working pay link. Make one now, or send it without one.');
+      } catch (_) { /* sendInvoice reads it again and says what is wrong */ }
+      checked = true;
+    })();
+
     overlay.querySelector('#nbd-send-cancel').onclick = () => closeModal();
     overlay.querySelectorAll('.nbd-send-method').forEach(btn => {
       btn.onclick = async () => {
         const method = btn.dataset.method;
+        // Tapped before the link was checked: a missing link is asked about, not skipped.
+        if (!checked) { await check; if (noPayLink && method !== 'portal') return; }
         closeModal();
         try {
           if (method !== 'portal') showToast(`Sending invoice via ${method}...`, 'info');
-          const sent = await sendInvoice(invoiceId, method);
+          const sent = await sendInvoice(invoiceId, method, { noPayLink });
           if (sent && sent.copied) {
             showToast('Portal link copied. Nothing was sent: paste it into a text or email.'
               + (sent.nowOnPortal ? ' This invoice now shows on their portal.' : ''), 'success');
           } else if (sent && sent.queued) {
             // Stored in the offline outbox — nothing has reached the customer.
             showToast('You\'re offline — the invoice text is queued (see Pending texts). The invoice stays unsent until the text goes.', 'info');
+          } else if (sent && sent.noLink) {
+            showToast('Invoice sent without a pay link. ' + sent.noLink, 'warning');
           } else {
             showToast('Invoice sent successfully', 'success');
           }
@@ -3984,7 +4100,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         <div class="ipx-end8">
           <button id="nbd-inv-detail-close" type="button" class="btn btn-ghost">✕ Close</button>
         </div>
-        <div id="nbd-inv-detail-host"></div>
+        <div id="nbd-inv-detail-host" data-ip-inv="${escHtml(invoiceId)}"></div>
       </div>
     `;
     const closeModal = openOverlay(overlay);
@@ -4925,6 +5041,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     nbdInvoiceNumberOf,
     dueNow,
     payLinkClosed,
+    needsPayLink,
+    payLinkRefusedText,
     copyText: _copyText,
     receiptDetailsOf,
     buildReceiptEmail,
@@ -5096,7 +5214,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           if (typeof IP.viewProofUI === 'function' && Number.isInteger(idx)) IP.viewProofUI(id, idx);
           break;
         }
-        case 'createPayLink':   if (typeof IP.createPayLinkUI === 'function') IP.createPayLinkUI(id); break;
+        case 'createPayLink':   t.disabled = true; t.textContent = 'Making the link…'; if (typeof IP.createPayLinkUI === 'function') IP.createPayLinkUI(id); break;
         case 'markEmergency':   if (typeof IP.markEmergencyUI === 'function') IP.markEmergencyUI(id); break;
         case 'releaseMilestone': if (typeof IP.releaseMilestoneUI === 'function') IP.releaseMilestoneUI(id); break;
         case 'releaseSendLock': if (typeof IP.releaseSendLockUI === 'function') IP.releaseSendLockUI(id); break;
