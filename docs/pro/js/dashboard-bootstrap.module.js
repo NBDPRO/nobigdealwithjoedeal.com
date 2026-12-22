@@ -384,8 +384,11 @@
   function refreshSubTypeAndTrades(jobType) {
     const row = document.getElementById('lSubTypeRow');
     if (!row) return;
-    if (!jobType) { row.style.display = 'none'; return; }
+    // J-041: Trades stand on their own now, so the row always shows; only
+    // the Sub-Type field waits for a job type.
     row.style.display = '';
+    const subField = document.getElementById('lSubType')?.closest('.mfield');
+    if (subField) subField.style.display = jobType ? '' : 'none';
 
     // Sub-type select — preserve current value if still valid for the new type
     const subSel = document.getElementById('lSubType');
@@ -527,7 +530,20 @@
   function setSelectedTrades(trades) {
     const group = document.getElementById('lTradesGroup');
     if (!group) return;
-    const set = new Set(Array.isArray(trades) ? trades : []);
+    // J-041: old values read as the new ones (roof → roofing …); a legacy
+    // trade with no chip (paint, skylights) gets one, so saving keeps it.
+    const JC = window.NBDJobClass;
+    const list = JC ? JC.normalizeTrades(trades) : (Array.isArray(trades) ? trades : []);
+    group.querySelectorAll('.trade-chip[data-legacy="1"]').forEach(b => b.remove());
+    list.forEach(v => {
+      if (group.querySelector('.trade-chip[data-value="' + CSS.escape(v) + '"]')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'trade-chip dbx-fs11px-p4px10px-r14px';
+      b.dataset.value = v; b.dataset.legacy = '1'; b.dataset.action = 'tradeChip';
+      b.textContent = JC ? JC.tradeLabel(v) : v;
+      group.appendChild(b);
+    });
+    const set = new Set(list);
     group.querySelectorAll('.trade-chip').forEach(b => {
       const on = set.has(b.dataset.value);
       b.dataset.selected = on ? '1' : '0';

@@ -378,7 +378,7 @@ async function lazyChecks() {
   vm.runInContext(K.sliceFn(tools, 'exportLeadsCSV') + '\nthis.__x = exportLeadsCSV;', sb, { filename: 'tools.js (exportLeadsCSV)' });
   ok('control: nothing is loaded before the first export', loads.length === 0 && !sb.NBDLeadsCsv);
   await sb.__x();
-  ok('the first export loads js/leads-csv-export.js once, then writes the CSV', loads.length === 1 && loads[0] === 'js/leads-csv-export.js?v=1' && out.csv.length === 1 && /1 Test St/.test(out.csv[0]), loads);
+  ok('the first export loads js/leads-csv-export.js once, then writes the CSV', loads.length === 1 && loads[0] === 'js/leads-csv-export.js?v=2' && out.csv.length === 1 && /1 Test St/.test(out.csv[0]), loads);
   await sb.__x();
   ok('…a second export reuses it (no second fetch)', loads.length === 1 && out.csv.length === 2);
   const sb2 = { console, Promise, showToast: (m, kind) => out.toast.push([m, kind]) };

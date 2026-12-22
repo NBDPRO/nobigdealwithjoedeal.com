@@ -329,6 +329,11 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // (J-043). today-home.js, today-plan.js and tenant-account-ui.js grow; main 2,679,851 B -> 2,681,789 B (+1,938),
 // 1,725 B over. call-settings.js rides the lazy bundles. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +9.5 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
+// Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
+// export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
+// 2,690,229 B (+9,614 B), 9,512 B over. Own line.
+SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -554,6 +559,13 @@ CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
 // 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
 // load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
+// +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
+// the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
+CUSTOMER_CEILING.localScripts += 1;
+// +10.25 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, "Yes to all three" for 9.5 KB, then "Raise and
+// merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
+// shipped with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

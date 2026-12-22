@@ -1062,8 +1062,11 @@ async function loadCustomerData(id) {
     // Adding warranty + service here so the detail page displays them
     // correctly (previously they fell to '—').
     const jobType = lead.jobType || '';
-    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Cash', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
-    document.getElementById('infoJobType').textContent = jobTypeLabels[jobType] || jobType || '—';
+    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Retail', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
+    // J-041: Funding and Work Type beside the track, when set.
+    const JC = window.NBDJobClass;
+    const cls = JC ? [lead.fundingType && JC.fundingLabel(lead.fundingType), lead.workType && JC.workTypeLabel(lead.workType)].filter(Boolean) : [];
+    document.getElementById('infoJobType').textContent = (jobTypeLabels[jobType] || jobType || '—') + (cls.length ? ' · ' + cls.join(' · ') : '');
 
     // Cover photo hero (RoofLink "Set Cover") — typeof-guarded: the
     // renderer lives in customer-tasks-ui.js and defer order can race
