@@ -419,6 +419,22 @@ async function openPlacement(W, o) {
     ok('a tap places one', P.window.__peekFields().length === 1);
   }
 
+  T.section('A PDF THAT ALREADY HAS FILLABLE FIELDS');
+  {
+    const W = await withTemplate([box('n', 'text', { fill: 'homeowner_name' })]);
+    const d = await PL.PDFDocument.create();
+    const page = d.addPage([612, 792]);
+    const own = d.getForm().createTextField('Printed name');
+    own.setText('Printed on the form');
+    own.addToPage(page, { x: 72, y: 596, width: 220, height: 26, backgroundColor: PL.rgb(1, 1, 1) });
+    W.st.files.set('doc-templates/u1/tpl_test1/template.pdf', Buffer.from(await d.save()));
+    const r = await W.fill('L1', { homeownerName: 'Robin Sample' });
+    const out = await PL.PDFDocument.load(r.bytes);
+    const p = await runs(r.bytes);
+    ok('the PDF\'s own field cannot cover the name: it is part of the page, under it', out.getForm().getFields().length === 0 && !((out.getPages()[0].node.Annots() || { size: () => 0 }).size()), out.getForm().getFields().length + ' fields left');
+    ok('…drawn before the name', p.src.search(/\/FlatWidget\S* Do/) >= 0 && p.src.search(/\/FlatWidget\S* Do/) < p.src.lastIndexOf('BT') && !!p.find(/^Robin Sample$/), p.src.slice(0, 300));
+  }
+
   //#SECTIONS
   T.done();
 })().catch((e) => { console.error(e); process.exit(1); });

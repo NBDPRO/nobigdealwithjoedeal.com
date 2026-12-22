@@ -78,6 +78,30 @@ function fillName(f) {
   return (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'text').toLowerCase();
 }
 
+/**
+ * A fillable PDF's own fields are drawn over the page, so one with a background
+ * hid the text (and later the signature) written there, and stayed editable on
+ * the signed copy. They become part of the page first. A form pdf-lib cannot
+ * flatten is left as it was.
+ */
+async function flattenOwnFields(bytes) {
+  const { PDFDocument } = require('pdf-lib');
+  try {
+    const pdf = await PDFDocument.load(bytes);
+    if (!pdf.catalog.getAcroForm() || !pdf.getForm().getFields().length) return bytes;
+    pdf.getForm().flatten();
+    // pdf-lib leaves the removed fields listed on their pages; viewers call that damage.
+    for (const page of pdf.getPages()) {
+      const annots = page.node.Annots();
+      for (let i = annots ? annots.size() - 1 : -1; i >= 0; i--) if (!annots.lookup(i)) annots.remove(i);
+    }
+    return Buffer.from(await pdf.save());
+  } catch (e) {
+    logger.warn('[fillPdfTemplate] own form fields not flattened', { err: e.message });
+    return bytes;
+  }
+}
+
 /** The first one-line text that overruns its box even at the smallest size, or null. */
 async function tooLongLine(bytes, fields, values) {
   const { PDFDocument, StandardFonts } = require('pdf-lib');
@@ -290,7 +314,7 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
   const lost = plan.filled.find((f) => losesLetters(plan.values[f.id].text));
   if (lost) throw new HttpsError('invalid-argument', 'The ' + fillName(lost) + ' has letters this PDF can\'t print. Type it in English letters.');
 
-  const src = await download(t.sourcePath);
+  const src = await flattenOwnFields(await download(t.sourcePath));
   const values = {};
   Object.keys(plan.values).forEach((k) => {
     values[k] = plan.values[k].checked === true ? { checked: true } : { text: winAnsiSafe(plan.values[k].text) };
