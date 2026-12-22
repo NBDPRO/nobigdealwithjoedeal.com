@@ -1463,6 +1463,20 @@ jobs:
           node esign-signature-reachable.test.js
           node portal-page-polish-2026-12-22.test.js
           node portal-jump-bar-2026-12-22.test.js
+      # Page one of all eight server PDFs (2026-12-22): render-pdf.js on real Handlebars and
+      # the function's own Chromium, read back page by page. It rides in this job because it
+      # needs the same two installs. The PDFs are kept a week; everything in them is made up.
+      - name: Print every server PDF and read page one
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/server-pdfs" node server-pdf-page-one-2026-12-22.test.js
+      - name: Keep the server PDFs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-pdfs
+          path: tests/server-pdfs/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no
