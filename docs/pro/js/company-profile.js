@@ -830,16 +830,23 @@
   function _resolveBrand() {
     const profile = window._companyProfile || NBD_COMPANY_PROFILE_DEFAULTS;
     const merged = profile.brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
-    if (_isNbdBrand(merged)) return merged; // NBD / unconfigured → full defaults
+    // NBD / pre-sign-in → full defaults. A signed-in company that is not NBD
+    // falls through even with no legalName of its own (Lincoln, 2026-12-22).
+    if (_isNbdBrand(merged) && !_knownNonPlatform()) return merged;
     // Non-NBD tenant: keep only what the tenant set itself (raw override),
     // blank the rest of the identity surface.
     const raw = _brandOverrideRaw || {};
     const rawContact = raw.contact || {};
     const out = Object.assign({}, merged);
-    out.displayName = ('displayName' in raw) ? merged.displayName : (merged.legalName || '');
+    // No legal name of its own: the deep-merged one is NBD's, so blank it.
+    if (_isNbdBrand(merged)) out.legalName = '';
+    out.displayName = ('displayName' in raw) ? merged.displayName : (out.legalName || '');
     _IDENTITY_TOP.forEach(function (k) { if (!(k in raw)) out[k] = ''; });
     out.contact = Object.assign({}, merged.contact);
     _IDENTITY_CONTACT.forEach(function (k) { if (!(k in rawContact)) out.contact[k] = ''; });
+    // Renderers read a blank legalName as NBD; this marks the brand as another
+    // company's. Non-enumerable, so it is never copied into a save.
+    Object.defineProperty(out, 'notPlatform', { value: true });
     return out;
   }
 
@@ -876,7 +883,7 @@
   window._brandLogoSrc = function () {
     try {
       const b = _resolveBrand() || {};
-      if (_isNbdBrand(b) && typeof window !== 'undefined' && window.NBD_LOGO_DATA_URI) {
+      if (_isNbdBrand(b) && !b.notPlatform && typeof window !== 'undefined' && window.NBD_LOGO_DATA_URI) {
         return window.NBD_LOGO_DATA_URI;
       }
       return b.logoUrl || '';

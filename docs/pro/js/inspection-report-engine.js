@@ -32,9 +32,9 @@
     try { if (typeof window._brand === 'function') return window._brand() || {}; } catch (e) { /* fall through */ }
     return {};
   }
-  function _isNbdBrand(b) { return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions'; }
+  function _isNbdBrand(b) { return !b || ((!b.legalName || b.legalName === 'No Big Deal Home Solutions') && !b.notPlatform); }
   const BRAND = {
-    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || 'No Big Deal Home Solutions'); },
+    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || ''); },
     // Non-NBD branch falls back to '' (NOT the NBD literal): _resolveBrand()
     // blanks an unset tenant contact field to '', so `|| NBD-literal` would
     // re-leak Joe's number/email/site onto a stranger's cover. NBD unchanged.

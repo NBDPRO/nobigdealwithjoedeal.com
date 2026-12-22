@@ -104,5 +104,33 @@ ok('NBD itself keeps its own defaults (byte-identical)', JSON.stringify(nbd.valu
 const preAuth = profileWorld()._legal();
 ok('before sign-in nothing changes (NBD defaults)', JSON.stringify(preAuth.valueProps) === JSON.stringify(nbdDefaults.valueProps));
 
+// ── SWP-007 brand resolver (Lincoln, 2026-12-22): _brand() for the same company ──
+console.log('\nSWP-007 — the brand of a company with no legal name');
+const ACME = { _user: { uid: 'acme1' }, _userClaims: { companyId: 'acme1' } };
+const acmeWin = profileWorld(ACME);
+const acmeBrand = acmeWin._brand();
+const acmeText = JSON.stringify(acmeBrand);
+const nbdBrand = nbdDefaults.brand;
+ok('a signed-in company with no legal name gets no NBD name, phone, email or tagline',
+  acmeText.indexOf('No Big Deal') === -1 && acmeBrand.contact.phone === '' && acmeBrand.contact.email === '' && acmeBrand.tagline === '', acmeText);
+acmeWin.NBD_LOGO_DATA_URI = 'data:image/png;base64,NBD';
+ok('...and no NBD logo', acmeWin._brandLogoSrc() !== acmeWin.NBD_LOGO_DATA_URI);
+ok('NBD and the page before sign-in keep NBD\'s brand (same object)',
+  profileWorld({ _user: { uid: OWNER }, _userClaims: { companyId: OWNER } })._brand() === nbdBrand || JSON.stringify(profileWorld({ _user: { uid: OWNER }, _userClaims: { companyId: OWNER } })._brand()) === JSON.stringify(nbdBrand));
+ok('before sign-in _brand() is NBD\'s', JSON.stringify(profileWorld()._brand()) === JSON.stringify(nbdBrand));
+// The two renderers Lincoln named read _brand(): run their BRAND block against it.
+function rendererBrand(file, brand) {
+  const src = K.read(file);
+  const a = src.indexOf('  function _isNbdBrand(b)'), b = src.indexOf('\n  };', a);
+  const win = { _brand: () => brand };
+  return vm.runInNewContext('var window = this.win; function _brandRaw() { return window._brand() || {}; }\n' + src.slice(a, b + 5) + '\n({ name: BRAND.name, phone: BRAND.phone, email: BRAND.email, website: BRAND.website });', { win });
+}
+['docs/pro/js/inspection-report-engine.js', 'docs/pro/js/customer-portal.js'].forEach((file) => {
+  const r = rendererBrand(file, acmeBrand);
+  ok(file.split('/').pop() + ': no NBD name, phone, email or site for that company', JSON.stringify(r).indexOf('No Big Deal') === -1 && JSON.stringify(r).indexOf('nobigdeal') === -1 && r.phone === '', JSON.stringify(r));
+  const n = rendererBrand(file, nbdBrand);
+  ok(file.split('/').pop() + ': NBD unchanged', n.name === 'No Big Deal Home Solutions' && n.phone === '(859) 420-7382');
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
