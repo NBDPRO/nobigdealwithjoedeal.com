@@ -544,7 +544,9 @@
   function anyMeasurementDriven() {
     return state.selected.some(function (tid) {
       var t = getTpl(tid);
-      return t && (t.measurements === null || t.measurements === undefined);
+      // A roof template that sets one field (redeck, two-layer, steep) still has
+      // no roof size of its own: it quoted 2,000 sq ft without asking.
+      return t && (!t.measurements || num(t.measurements.rawSqft) == null);
     });
   }
 
