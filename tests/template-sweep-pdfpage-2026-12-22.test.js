@@ -1,0 +1,107 @@
+/**
+ * tests/template-sweep-pdfpage-2026-12-22.test.js — the PDF Templates page:
+ * what lands on a filled copy, and what the two pages do (docs/pro/js/
+ * pdf-templates.js and, for a template, docs/pro/js/esign-setup.js).
+ *
+ * The real code runs: the real callables (functions/pdf-templates.js) over an
+ * in-memory Firestore + Storage, real PDFs through pdf-lib, and the two page
+ * modules over a small fake DOM. Fake data only, no network, no browser.
+ * Run: node tests/template-sweep-pdfpage-2026-12-22.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const FN = path.join(ROOT, 'functions');
+const kit = require('./lib/doc-evidence-kit');
+const { makeDom, fire, click, suite, cssRules } = require('./lib/src-kit');
+const PL = require(path.join(FN, 'node_modules', 'pdf-lib'));
+const stamp = require(path.join(FN, 'esign-stamp.js'));
+const PT = require(path.join(FN, 'pdf-template-logic.js'));
+const SHARED = require(path.join(FN, 'shared.js'));
+
+const T = suite('\ntemplate-sweep-pdfpage-2026-12-22 — PDF templates\n');
+const ok = T.ok;
+const tick = (n) => new Promise((r) => setTimeout(r, n || 0));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// ── what a PDF page prints: every text run with its place, size and angle ──
+async function runs(bytes, pageIndex) {
+  const pdf = await PL.PDFDocument.load(bytes);
+  const page = pdf.getPages()[pageIndex || 0];
+  const arr = page.node.Contents();
+  const streams = arr instanceof PL.PDFArray ? arr.asArray().map((r) => pdf.context.lookup(r)) : [arr];
+  const src = streams.map((s) => {
+    const raw = Buffer.from(s.getContents());
+    try { return zlib.inflateSync(raw).toString('latin1'); } catch (_) { return raw.toString('latin1'); }
+  }).join('\n');
+  const out = [];
+  for (const m of src.matchAll(/BT([\s\S]*?)ET/g)) {
+    const size = Number((/\/\S+ ([\d.]+) Tf/.exec(m[1]) || [])[1]);
+    const tm = (/([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) ([-\d.e]+) Tm/.exec(m[1]) || []).slice(1).map(Number);
+    const lines = [...m[1].matchAll(/<([0-9A-Fa-f]*)> Tj/g)].map((h) => new TextDecoder('windows-1252').decode(Buffer.from(h[1], 'hex')));
+    out.push({ text: lines.join('\n'), lines: lines.length, size, x: tm[4], y: tm[5], angle: Math.round(Math.atan2(tm[1], tm[0]) * 180 / Math.PI) });
+  }
+  return { list: out, src, find: (re) => out.find((r) => re.test(r.text)) };
+}
+
+async function blankPdf(pages) {
+  const d = await PL.PDFDocument.create();
+  for (const [w, h, rot] of pages) { const p = d.addPage([w, h]); if (rot) p.setRotation(PL.degrees(rot)); }
+  return Buffer.from(await d.save());
+}
+
+// ── the real callables over a made-up company ──────────────────────────────
+const REP = { uid: 'u1', token: { role: 'company_admin', companyId: 'co-a' } };
+const LEADS = {
+  'leads/L1': { userId: 'u1', companyId: 'co-a', firstName: 'Robin', lastName: 'Sample', address: '100 Test Rd', city: 'Covington', state: 'KY', zip: '00001' },
+  'leads/L2': { userId: 'u1', companyId: 'co-a', firstName: 'Casey', lastName: 'Example', address: '5 Vine St, Sampletown, OH 00002', city: 'Sampletown', state: 'OH', zip: '00002' },
+};
+function world() {
+  const db = kit.makeDb(Object.assign(clone(LEADS), { 'companyProfile/co-a': { brand: { legalName: 'Sample Roofing LLC' }, timezone: 'America/New_York' } }));
+  const st = kit.makeStorage();
+  const extra = {
+    './shared': { callableRateLimit: async () => {}, assertNotViewer: SHARED.assertNotViewer },
+    './esign-io': { sha256: (b) => crypto.createHash('sha256').update(b).digest('hex') },
+    './card-fee-terms': null,
+    'pdf-lib': PL,
+  };
+  for (const id of ['./esign-stamp', './esign-logic', './pdf-template-logic', './doc-evidence', './ky-insurance-law']) extra[id] = require(path.join(FN, id.slice(2) + '.js'));
+  const { fns } = kit.loadHandler('pdf-templates.js', db, st, extra, []);
+  const call = async (name, data, who) => clone(await fns[name]({ data, auth: who || REP }));
+  return { db, st, call };
+}
+const box = (id, type, extra) => Object.assign({ id, type, page: 0, x: 72, y: 600, w: 220, h: 18, required: type === 'signature', label: '', role: 'signer' }, extra || {});
+async function withTemplate(fields, pages, extra) {
+  const W = world();
+  const p = 'doc-templates/u1/tpl_test1/template.pdf';
+  W.st.files.set(p, await blankPdf(pages || [[612, 792]]));
+  await W.call('createPdfTemplate', { templateId: 'tpl_test1', sourcePath: p, title: 'Sample Agreement' });
+  await W.call('savePdfTemplate', Object.assign({ templateId: 'tpl_test1', fields: fields.concat([box('sig', 'signature', { y: 100, h: 40 })]) }, extra || {}));
+  W.fill = async (leadId, entries) => {
+    try {
+      const r = await W.call('fillPdfTemplate', { templateId: 'tpl_test1', leadId, entries });
+      const env = W.db._get('esign_envelopes/' + r.envelopeId);
+      return { env, bytes: W.st.files.get(env.sourcePath), error: '' };
+    } catch (e) { return { error: e.message }; }
+  };
+  return W;
+}
+
+(async () => {
+  T.section('A LINE THAT IS SHRUNK TO FIT STAYS ON ONE LINE');
+  {
+    // 160pt wide: the address has to shrink, and used to print its zip 24pt lower, over the next line.
+    const W = await withTemplate([box('addr', 'text', { fill: 'property_address', w: 160 }), box('n', 'text', { fill: 'homeowner_name', y: 560 })]);
+    const r = await W.fill('L1', { homeownerName: 'Robin Sample' });
+    const a = (await runs(r.bytes)).find(/Test Rd/);
+    ok('the address prints whole, on one line', a && a.text === '100 Test Rd, Covington, KY 00001' && a.lines === 1, JSON.stringify(a));
+  }
+
+  //#SECTIONS
+  T.done();
+})().catch((e) => { console.error(e); process.exit(1); });

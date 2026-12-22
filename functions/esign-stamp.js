@@ -203,7 +203,10 @@ async function stampPdf(pdfBytes, fields, values, opts) {
       size,
       font,
       color: INK(),
-      maxWidth: box.w,
+      // Only text too long even at the smallest size wraps. pdf-lib counts the
+      // space after each word, so a line shrunk to just fit used to drop its
+      // last word 24pt lower, onto the next line of the form.
+      ...(font.widthOfTextAtSize(text, size) > box.w ? { maxWidth: box.w, lineHeight: size * 1.2 } : {}),
     });
   }
 
