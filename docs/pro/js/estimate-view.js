@@ -273,7 +273,7 @@
       html +=   '<div class="ev-brand"><span>NBD</span> · No Big Deal</div>';
       html +=   '<div class="ev-badge">Roofing &amp; Restoration</div>';
     } else if (company && company.logoUrl) {
-      html +=   '<img class="ev-brand-logo" src="' + escHtml(company.logoUrl) + '" alt="' + escHtml(coName) + '" style="max-height:44px;max-width:220px;display:block;">';
+      html +=   '<img class="ev-brand-logo" src="' + escHtml(company.logoUrl) + '" alt="' + escHtml(coName) + '" style="max-height:44px;max-width:min(220px,100%);display:block;">';
     } else if (coName) {
       html +=   '<div class="ev-brand">' + escHtml(coName) + '</div>';
     }
