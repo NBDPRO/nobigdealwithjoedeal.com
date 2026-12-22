@@ -202,6 +202,8 @@ const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text
 const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line', cosigner_name: 'Co-owner name' };
 // Boxes the rep names on the template and types or ticks per copy (2026-12-21).
 const NAMED_FILLS = ['custom_text', 'custom_paragraph', 'custom_money', 'rep_check'];
+// Amount boxes can drop their own "$" when the PDF already prints one (2026-12-22).
+const MONEY_FILLS = ['contract_price', 'down_payment', 'balance_due', 'custom_money'];
 
 function paintFields() {
   for (const pv of pageViews) {
@@ -243,6 +245,21 @@ function paintFields() {
       paintFields();
     });
     node.appendChild(req);
+
+    if (MONEY_FILLS.includes(f.fill)) {
+      const sym = document.createElement('button');
+      sym.type = 'button';
+      sym.className = 'su-sym' + (f.noSymbol ? ' off' : '');
+      sym.textContent = f.noSymbol ? 'NO $' : '$';
+      sym.title = f.noSymbol ? 'The amount prints without "$" (the PDF has its own). Tap to print "$".' : 'The amount prints with "$". Tap if the PDF already prints "$" before this box.';
+      sym.addEventListener('pointerdown', (e) => e.stopPropagation());
+      sym.addEventListener('click', (e) => {
+        e.stopPropagation();
+        f.noSymbol = !f.noSymbol;
+        paintFields();
+      });
+      node.appendChild(sym);
+    }
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -467,6 +484,7 @@ function wireFields() {
     required: f.required !== false,
     label: f.label || '', role: f.role || 'signer',
     ...(f.fill ? { fill: f.fill } : {}),
+    ...(f.noSymbol && MONEY_FILLS.includes(f.fill) ? { noSymbol: true } : {}),
   }));
 }
 

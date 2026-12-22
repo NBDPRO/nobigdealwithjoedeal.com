@@ -70,6 +70,14 @@
 }
 .su-field .su-req.req { color: var(--es-bad); }
 .su-field .su-req.opt { color: var(--es-muted); }
+/* An amount box's "$" choice (2026-12-22): sits under the REQ/OPT tag. */
+.su-field .su-sym {
+  position: absolute; bottom: -10px; left: -8px;
+  border-radius: 9px; border: 1px solid var(--es-line); background: #fff; color: var(--es-ink);
+  font-size: 9px; font-weight: 800; padding: 2px 5px; cursor: pointer; line-height: 1.2;
+  box-shadow: 0 1px 3px rgba(16,24,40,.2);
+}
+.su-field .su-sym.off { color: var(--es-muted); }
 .su-field .su-grip {
   position: absolute; right: -7px; bottom: -7px;
   width: 16px; height: 16px; border-radius: 3px;

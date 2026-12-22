@@ -11,6 +11,7 @@
   ],
   "node": [
     "template-sweep-pdfpage-2026-12-22.test.js",
+    "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
     "job-classification-2026-12-20.test.js",
@@ -458,6 +459,7 @@
     "google-reviews-static-hooks.test.js",
     "imagery-sources.test.js",
     "client-dead-vendors-2026-10-04.test.js",
+    "deepgram-mip-opt-out-2026-12-22.test.js",
     "inbound-sms-route.test.js",
     "instantroofer-field-wiring.test.js",
     "instantroofer-measurement.test.js",
