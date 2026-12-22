@@ -62,6 +62,16 @@ const OPTIONAL_FILLS = ['cosigner_name'];
 /** The two people a template's customer boxes can belong to. */
 const SIGNER_ROLES = ['signer', 'signer2'];
 const SECOND_SIGNER = 'signer2';
+/**
+ * Fills written as money ("$1,200.00"). A box marked noSymbol prints the
+ * amount without its "$", for a PDF that already prints one before the
+ * blank (2026-12-22). Unmarked boxes print the "$" as before.
+ */
+const MONEY_FILLS = ['contract_price', 'down_payment', 'balance_due', 'custom_money'];
+
+function withoutSymbol(text) {
+  return String(text).replace(/^\$/, '');
+}
 const MAX_CUSTOM_BOXES = 80;
 
 /** Fill -> the key the rep types it under when making a copy. */
@@ -259,6 +269,7 @@ function sanitizeTemplateFields(fields) {
       }
       out.fill = f.fill;
       out.role = 'signer';
+      if (MONEY_FILLS.includes(f.fill) && f.noSymbol === true) out.noSymbol = true;
       // A named box keeps REQ (the rep must type it) or OPT (may stay blank);
       // every other fill is checked by planFill and a ticked box is never required.
       out.required = CUSTOM_FILLS.includes(f.fill) ? f.required === true : false;
@@ -303,7 +314,11 @@ function planFill(template, lead, opts) {
   for (const f of fields) {
     if (CUSTOM_FILLS.includes(f.fill) || f.fill === CHECK_FILL) {
       // readCustom checked these; a blank or unticked box stays empty.
-      if (custom[f.id]) { values[f.id] = custom[f.id]; filled.push(f); }
+      if (custom[f.id]) {
+        const v = custom[f.id];
+        values[f.id] = f.noSymbol === true && v.text ? { text: withoutSymbol(v.text) } : v;
+        filled.push(f);
+      }
       continue;
     }
     if (f.fill) {
@@ -312,7 +327,7 @@ function planFill(template, lead, opts) {
         if (!OPTIONAL_FILLS.includes(f.fill) && !missing.includes(f.fill)) missing.push(f.fill);
         continue;
       }
-      values[f.id] = { text: v };
+      values[f.id] = { text: f.noSymbol === true && MONEY_FILLS.includes(f.fill) ? withoutSymbol(v) : v };
       filled.push(f);
     } else if (f.role === SECOND_SIGNER && !secondSigner) {
       continue;
@@ -402,7 +417,7 @@ function canShare(uid, claims, team) {
 
 module.exports = {
   sharedWith, canShare,
-  FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, CUSTOM_FILLS, CHECK_FILL, OPTIONAL_FILLS, SIGNER_ROLES, SECOND_SIGNER, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
+  FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, CUSTOM_FILLS, CHECK_FILL, OPTIONAL_FILLS, SIGNER_ROLES, SECOND_SIGNER, MONEY_FILLS, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
   propertyAddress, formatToday, sanitizeTemplateFields, planFill, describeMissing,
   parseDollars, formatCents, readEntries, layoutParagraph, fillsUsed, signerOf, withCardFeeAddendum,
   readCustom, signersOf, customBoxes, hasSecondSigner, boxName,
