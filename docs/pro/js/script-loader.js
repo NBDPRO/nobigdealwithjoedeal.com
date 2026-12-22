@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=55',
-      'js/document-generator-templates.js?v=36',
-      'js/document-generator-library.js?v=24', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator.js?v=58',
+      'js/document-generator-templates.js?v=38',
+      'js/document-generator-library.js?v=26', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=35',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -346,10 +346,10 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=4',
-      'js/estimate-finalization.js?v=27',
+      'js/estimate-finalization.js?v=28',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=122',
+      'js/estimate-v2-ui.js?v=124',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
