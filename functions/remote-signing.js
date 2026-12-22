@@ -249,6 +249,22 @@ function signablePathUid(htmlPath, leadId) {
  * this misses one.
  */
 const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+const REVOKED_MSG = 'This signing link is no longer valid. Contact your rep for a new one.';
+/** Mark one link superseded unless it was signed meanwhile (a signature is never overwritten). → true when it was still open. */
+async function supersedeIfPending(db, tokenId, keepToken, why) {
+  const ref = db.doc(`doc_sign_tokens/${tokenId}`);
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists || (s.data() || {}).status !== 'pending') return false;
+    tx.update(ref, { status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
+    return true;
+  });
+}
+/** The same contract sent through the other route (an e-sign envelope of the same estimate), esign-io.js. Never throws. */
+async function retireEnvelopesFor(db, o) {
+  try { return await require('./esign-io').retireOtherOffers(db, o); }
+  catch (e) { logger.warn('[remoteSigning] retire older e-sign contracts failed', { leadId: o.leadId, err: e && e.message }); return { envelopes: 0, links: 0 }; }
+}
 /**
  * A pending link that is this customer's to retire: the owner's own, or one a customer merge moved onto this
  * customer from another rep's duplicate (the merge left its ownerUid where it was and stamped mergedFromLeadId;
@@ -272,8 +288,7 @@ async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, lin
       if (!CW.isContractDocType(type)) continue;
       // Flag docSignPanelV1 only (linkSeq given): never retire a link with a higher sequence number than this mint (review item 5).
       if (Number.isFinite(linkSeq) && Number.isFinite(t.linkSeq) && (t.linkSeq > linkSeq || (t.linkSeq === linkSeq && String(d.id) > String(keepToken)))) continue;
-      await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
-      n++;
+      if (await supersedeIfPending(db, d.id, keepToken, why)) n++;
     }
   } catch (e) {
     logger.warn('[remoteSigning] supersede older contract links failed', { leadId, err: e && e.message });
@@ -300,8 +315,7 @@ async function supersedeDocTokens(db, leadId, ownerUid, docId, keepToken, why, l
       if (!linkIsThisCustomers(t, ownerUid) || t.docId !== docId) continue;
       const theirs = Number.isFinite(t.linkSeq) ? t.linkSeq : -Infinity;
       if (theirs > linkSeq || (theirs === linkSeq && String(d.id) > String(keepToken))) continue; // newer than this mint: leave it live
-      await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
-      n++;
+      if (await supersedeIfPending(db, d.id, keepToken, why)) n++;
     }
   } catch (e) {
     logger.warn('[remoteSigning] supersede older document links failed', { leadId, err: e && e.message });
@@ -730,6 +744,11 @@ exports.createSignRequest = onCall(
       const cr = await supersedeContractTokens(db, leadId, lead.userId, token, 'new_link', signPanelOn ? linkSeq : undefined);
       supersededOld = cr.n > 0;
       if (cr.error && signPanelOn) supersedeError = true; // flag off: best-effort and silent, as on main
+      // ... and the older e-sign envelope of the same estimate, so only the newest contract can be signed.
+      if (priceSnapshot) {
+        const er = await retireEnvelopesFor(db, { leadId, estimateId: priceSnapshot.estimateId, before: priceSnapshot.mintedAtMs, why: 'new_link', by: uid, reason: 'superseded by contract link for document ' + docId, keepToken: token });
+        if (er.envelopes) supersededOld = true;
+      }
     }
     if (signPanelOn) {
       const sr = await supersedeDocTokens(db, leadId, lead.userId, docId, token, 'new_link', linkSeq);
@@ -833,10 +852,13 @@ exports.getSignDocument = onRequest(
     if (tok.status !== 'pending') {
       // A superseded link says so (#3055); a signature whose signed copy could not be stored (#3053) says so on a
       // reload too, not "nothing more to do".
-      res.status(410).json({ error: tok.status === 'superseded' ? SUPERSEDED_MSG
+      // Neither a superseded link nor a revoked one (portal.js revokes them) was signed: each says so, with its reason.
+      res.status(410).json({ error: tok.status === 'superseded' ? (ESL.replacedLinkMessage(tok.supersededWhy) || SUPERSEDED_MSG)
+        : tok.status === 'revoked' ? REVOKED_MSG
         : tok.signedSaveFailed === true
           ? 'We received your signature, but the signed copy could not be saved. Your contractor will contact you to confirm.'
-          : 'This document has already been signed.' }); return;
+          : 'This document has already been signed.',
+      ...(tok.status === 'superseded' || tok.status === 'revoked' ? { reason: tok.status } : {}) }); return;
     }
 
     // Re-check the path on every use: a token minted before the 2026-10-05
@@ -1143,7 +1165,8 @@ exports.submitSignature = onRequest(
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This signing link has expired.'; throw e;
         }
-        if (t.status === 'superseded') { const e = new Error('superseded'); e._http = 410; e._msg = SUPERSEDED_MSG; throw e; }
+        if (t.status === 'superseded') { const e = new Error('superseded'); e._http = 410; e._msg = ESL.replacedLinkMessage(t.supersededWhy) || SUPERSEDED_MSG; e._reason = 'superseded'; throw e; }
+        if (t.status === 'revoked') { const e = new Error('revoked'); e._http = 410; e._msg = REVOKED_MSG; e._reason = 'revoked'; throw e; }
         if (t.status !== 'pending') {
           const e = new Error('done'); e._http = 409; e._msg = 'This document has already been signed.'; throw e;
         }
@@ -1166,7 +1189,7 @@ exports.submitSignature = onRequest(
           priceSnapshotMissing: t.priceSnapshotMissing === true, priceLockReason: t.priceLockReason || null };
       });
     } catch (err) {
-      if (err && err._http) { res.status(err._http).json({ error: err._msg }); return; }
+      if (err && err._http) { res.status(err._http).json(err._reason ? { error: err._msg, reason: err._reason } : { error: err._msg }); return; }
       logger.error('[submitSignature] burn txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your signature. Try again.' }); return;
     }
@@ -1406,6 +1429,10 @@ exports.submitSignature = onRequest(
       const spineOut = await spineAfterRemoteSign(db, info);
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
         await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
+        // ... and the open e-sign envelope of the estimate this contract was priced from.
+        if (info.priceSnapshot) {
+          await retireEnvelopesFor(db, { leadId: info.leadId, estimateId: info.priceSnapshot.estimateId, before: signedAtNow.getTime(), why: 'contract_signed', by: 'remote signing', reason: 'signed on document ' + info.docId, keepToken: token });
+        }
       }
       // The estimate was re-priced while the link was out: the bills use the price the homeowner signed. Say so on
       // the rep's bell (finding 8); signed-price.js also writes it to the lead's activity feed.

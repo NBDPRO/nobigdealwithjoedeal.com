@@ -1484,6 +1484,7 @@
     "touch-targets-2026-11-14.test.js",
     "offline-one-indicator-2026-12-10.test.js",
     "sign-price-snapshot-2026-11-14.test.js",
+    "one-live-contract-per-estimate-2026-12-22.test.js",
     "sweep-lows-server-2026-11-17.test.js",
     "atproto-did-2026-11-16.test.js",
     "call-center-reupload-dedupe-2026-11-18.test.js",
