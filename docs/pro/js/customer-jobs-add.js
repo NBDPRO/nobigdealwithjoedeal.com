@@ -26,7 +26,7 @@
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const J = () => window.NBDJobs;
-  const TYPES = [['', 'Not set'], ['insurance', 'Insurance'], ['cash', 'Cash'], ['finance', 'Finance'], ['warranty', 'Warranty'], ['service', 'Service'], ['repair', 'Repair']];
+  const TYPES = [['', 'Not set'], ['insurance', 'Insurance'], ['cash', 'Retail'], ['finance', 'Finance'], ['warranty', 'Warranty'], ['service', 'Service'], ['repair', 'Repair']];
 
   function canWrite() { return ((window._userClaims || {}).role || '') !== 'viewer'; }
 

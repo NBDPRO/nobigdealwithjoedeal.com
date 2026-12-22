@@ -77,13 +77,14 @@ const plain = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === '
 (async () => {
   console.log('\n1. slot 0 / absent: byte-identical to today');
   // Captured from callCenterAction BEFORE the slot change (2026-11-09, base 2c2647142).
+  // J-043 (Joe, 2026-12-20): every promise carries a time, end of day (17:00) unless picked.
   // Q11 (Jo, 2026-11-09, review item 2): four fields moved on purpose. text,
   // title and why are now the chip alone ('Send estimate', why ''), callText
   // is true, and the old values are the task's call text, pinned below.
   // Every other field is as captured.
   const GOLDEN_TASK = {
     kind: 'promise', promiseKind: 'estimate', text: 'Send estimate', why: '', done: false,
-    dueDate: '2026-11-06', dueBy: null, madeYmd: '2026-11-05', madeBy: OWN, source: 'call', sourceCallId: ID, missCount: 0, rescheduleCount: 0,
+    dueDate: '2026-11-06', dueBy: '17:00', madeYmd: '2026-11-05', madeBy: OWN, source: 'call', sourceCallId: ID, missCount: 0, rescheduleCount: 0,
     leadId: 'L1', userId: OWN, title: 'Send estimate', createdBy: 'Promise capture', phoneCallId: ID,
     updatedAt: '<serverTimestamp>', callText: true, companyId: 'co1', madeAt: '<serverTimestamp>', createdAt: '<serverTimestamp>',
   };
