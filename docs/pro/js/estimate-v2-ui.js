@@ -1103,6 +1103,12 @@
         line-height:1.6;
       }
       .v2-rollup strong { color:var(--t,#e8eaf0); }
+      /* Cost build-up (2026-12-16, margin-floor.js quotePanelHtml). Internal. */
+      .v2-mbu { margin-top:8px; padding-top:8px; border-top:1px solid var(--br,#2a2f35); text-align:left; }
+      .v2-mbu-head { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--m,#888); margin-bottom:4px; }
+      .v2-mbu-row { display:flex; justify-content:space-between; gap:8px; color:var(--t,#e8eaf0); }
+      .v2-mbu-total { font-weight:700; border-top:1px solid var(--br,#2a2f35); margin-top:2px; padding-top:2px; }
+      .v2-mbu-note { color:var(--m,#888); }
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
@@ -4323,7 +4329,21 @@
       OH+Profit: <strong>$${Math.round(estimate.overhead + estimate.profit).toLocaleString()}</strong>
       ${taxDisplay}
       <br>${_marginLineHtml(estimate)}
+      ${_marginBuildupHtml(estimate)}
     `;
+  }
+
+  // The cost build-up (2026-12-16, js/margin-floor.js quoteView): every cost
+  // the job carries by kind, the margin, the price that reaches the company's
+  // target and what a discount takes out of gross profit. The owner and a
+  // company admin only (this function is reached from their branch of the
+  // rollup), only once the company has set a floor, never on an insurance
+  // scope. A warning: it reads the estimate and changes no price. Internal:
+  // this is the builder screen; no customer document calls it.
+  function _marginBuildupHtml(estimate) {
+    const MF = window.NBDMarginFloor;
+    if (!MF || typeof MF.quoteView !== 'function' || !estimate) return '';
+    try { return MF.quotePanelHtml(MF.quoteView(estimate)); } catch (_) { return ''; }
   }
 
   // The rollup's margin line (2026-11-17). Margin is measured BEFORE sales tax
@@ -8771,6 +8791,7 @@
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
