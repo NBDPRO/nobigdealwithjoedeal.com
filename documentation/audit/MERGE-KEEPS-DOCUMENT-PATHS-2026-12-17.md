@@ -332,6 +332,9 @@ are reaped with the duplicate.
   is skipped as before and stays in the duplicate's Communication Log. Their `uid` is provable by the same test, but they are
   communication-log rows with no stored path, outside this decision, so they were not widened here. The client-written
   collections in the merge's list are created under rules that name an owner field; they were not re-read row by row.
+  **Updated 2026-12-23 (Joe, round 7b): `sms_log` and `email_log` rows now move on that same proof of `uid`, with the other rep's
+  photos, communications, estimates and top-level tasks; `job_events` markers still stay (they have no owner to prove).
+  See "Round 7b: leftovers move" below.**
 - Not changed: `esign_tokens` rows (a signer's link) keep the duplicate's `leadId` and owner; no reader looks at them.
 
 **Fixtures flipped, on purpose.** `seedLead` and the two signing-link rows of section 15b now write the signing link as the
@@ -465,6 +468,8 @@ were not, and the card now names a different rep than the one who receives what 
   id, which is only true for a solo owner. `dashboard-bootstrap.module.js` (quick upload, `addDoc(collection(db,'photos'), {...,
   userId:uid, ...})`) writes such rows, so rep B's quick-uploaded photos stay on the trashed duplicate and go with it. The same
   owner proof the real signing link needed (`uidProvenInTenant` on `userId`) would move them.
+  **Updated 2026-12-23: fixed, see "Round 7b: leftovers move" below** (Joe: "Move everything that rep created, same owner proof").
+  The merge now moves such a photo when its `userId` is somebody in the kept customer's company.
 - The kept owner's own **homeowner uploads** (the ones the homeowner sent through the portal) show on a moved link with their
   stored URL; the 7-day re-sign (`_refreshHomeownerPhotoUrls`) only covers the link owner's own uploads, and it still runs for the
   kept customer's own link, which writes the fresh URL back to the photo. Two older suites pin that call as the only one, so a second
@@ -557,6 +562,90 @@ tenant key following the new uid.
   kept owner's link at all.
 - Not changed: the Secure Document Link's bell and reminder, and the deal room (not portal links, see above); the portal view's
   `recordEstimateView` (already routes to the kept owner).
+
+## Round 7b: leftovers move (2026-12-23, Joe: "Move everything that rep created, same owner proof")
+
+Rep B's customer is merged into the owner's. The merge moved every row that names the company, but a row rep B wrote **under his
+own uid with no company stamp** stayed on the trashed duplicate. When the duplicate left Trash, `onLeadDeleted` swept the photos
+that still named it (row **and** Storage object), so rep B's quick-upload photos were lost; the other collections were just
+orphaned (invisible on the kept customer). Now they move too, by the same owner proof the signing links and file paths use. IDs
+and counts only in this note.
+
+**What keys each collection to the duplicate, who wrote it, and who reads it** (production shapes, read from the writers and rules):
+
+| Collection | Keyed by | Creator field | Written by | Kept customer's page reads it by |
+|---|---|---|---|---|
+| `photos` | `leadId` | `userId` (rep B's uid; `companyId` only on rows made since quick upload stamped it; also `jobId`, `storagePath`) | dashboard quick upload (client; rules need `userId == auth.uid`) | company readers: `leadId` alone (rule reads the lead's company); a rep: `leadId` + own `userId` |
+| `communications` | `leadId` | `userId` (no `companyId`) | call/text taps, notes, primary-switch rows (client) | `leadId` + `userId == viewer` |
+| `tasks` (top-level) | `leadId` | `userId` | the **retired** pre-unify task store (no live writer; 1 doc seen in 2026-09) | no live reader found (retired store) |
+| `estimates` | `leadId` (+ `jobId`) | `userId` (older rows have no `companyId`; current ones stamp it) | estimate builder (client) | `leadId` (+ company or owner by rules) |
+| `sms_log` / `email_log` | `leadId` | `uid` (the sender) and `companyId` only when the sender had one | `sendSms` / `sendEmail` (admin write only) | the team thread: `leadId` + `companyId`; everyone else `leadId` + `uid` |
+| `job_events` | doc id `<lead>__<event>__<source>` and `leadId` | **none** (`companyId`, or null for a customer with no company, `actor`, `at`) | `job-spine.js` (admin only, `allow read, write: if false`) | `stripe.js hasSignEvent` (`leadId` + event) |
+
+**The mover** (`functions/customer-merge-leftovers.js`, rules in `customer-merge-logic.js` `leftoverVerdict`): for each of the six
+collections above except `job_events`, read the rows that name the duplicate (`where('leadId','==',dup)`, pages of 400 with a
+`startAfter` cursor), and move a row only when **all three** hold:
+1. its `leadId` is the duplicate (the query) and the duplicate and the kept customer are in the caller's company (the merge's own check);
+2. it names **no other company** (a `companyId` that is not this company means the stamp decides, whoever made it; the existing mover
+   already took rows that name this company);
+3. its creator uid (`userId`, or `uid` for the two logs) is proven in the **kept** customer's company by
+   `path-owner.js uidProvenInTenant`: the kept lead's own owner, the company id, or a `users` record whose server-only `companyId`
+   is the kept lead's. A kept customer with no `companyId` admits only its own owner.
+
+A stamp written in the row (`mergedFromLeadId`, `pathLeadId`) is never read: those fields are client-writable on these collections.
+The write is `repointPatch` and nothing else: `leadId` becomes the kept customer, `mergedFromLeadId` the duplicate, and `jobId`
+follows the job the merge copied (`m_<dup>_<job>`) when the row had one. **No `companyId` or `userId` is stamped and no Storage
+object is touched**, so who can read a row does not change.
+
+**It cannot fail the merge.** The scan is read-only and never throws; the merge transaction (the move, the trash mark, the trail
+row) commits first, then the moves run in batches of at most 400 (Firestore allows 500). A batch that fails is retried row by row;
+a row that still cannot be written, a `users` record that cannot be read (those rows stay, counted `unreadable`), a collection that
+cannot be read and a cap all end as counts in the answer and on the `customer_merges` row (`leftovers: { repointed, left,
+unreadable, failed, capped, unscanned }`, collection names and numbers only), plus a log line. The preview (dry run) shows the same
+counts without writing. Rerunning is idempotent: a moved row no longer names the duplicate.
+
+**Bounded:** at most 5 pages (2,000 rows) per collection per merge (a bigger collection reports `capped`), at most 50 distinct creator
+uids looked up per merge (each uid once, not once per row; the rest are counted `left`).
+
+**Rows that stay, counted (never guessed):** another company's user, a uid nobody knows, a user who left the company, a row with no
+creator uid, a row that names another company, a row in another customer or another company's customer (the query never reads it),
+and every `job_events` marker. The kept customer's rows are never touched.
+
+**The repair for merges already made, and for a failure** (`scripts/repair-merge-leftovers.js`; `repairCompany` in the same module).
+There was no Firestore repair for merged customers (`sweep-orphan-lead-artifacts.js` is Storage-only, `dedup-report.js` read-only), so
+this is a new small script, not an extension. It reads the company's `customer_merges` rows (admin-SDK only, the server's own record
+that a merge happened; a lead that only says `mergedInto` is never believed, a trail row of another company is not read, and a kept
+customer in another company is refused), oldest first so a chain A -> B -> C settles in one run, reads the jobs the merge copied
+from the kept customer's own jobs (`mergedFromLeadId`), and runs the same scan and move. **Dry run by default**; `--company` is
+required; `--apply` needs `--yes`; output is lead ids and counts only; at most 1,000 merges per run. A trail that cannot be read stops
+the run before any write. **Nobody has run it with `--apply`: Joe's OK first (standing rule f).**
+
+**Pinned** (section 32 of `tests/customer-merge-keeps-paths-2026-12-17.test.js`, 53 new checks; the whole suite passes 630): the
+production-shaped rows above, the preview writing nothing, the moved rows' other fields byte-identical, the foreign-company /
+outsider / ghost / left-company / no-creator / forged-stamp / other-customer rows unchanged, the photo and its Storage object
+surviving the duplicate leaving Trash, a write failure and an unreadable `users` record not failing the merge (and the repair finishing
+it), 1,000 and 2,100 extra photos (batches of at most 400, the 2,000 cap, the 50-uid cap), a chain, a solo account, both directions,
+and the repair and its script (dry run, `--yes`, `--company`, idempotent, forged `mergedInto` ignored, another company's trail row,
+trail rows read out of order, unreadable trail). Mutations that were run and killed: proof always true, unreadable counted as proven,
+foreign company not refused, no paging cursor, no per-row fallback, jobs not remapped, the 50-uid and 2,000-row caps removed, the
+repair's keeper-company check removed, the repair's order removed, a creator guessed for `job_events`, the script's `--yes` and
+`--company` guards. One survives on purpose: the repair's in-memory `companyId` filter on trail rows duplicates the query's own
+`where('companyId','==',...)`, so it is defence in depth that no fake can reach.
+
+**Limits, said plainly:**
+- **Visibility is unchanged.** The row keeps its own `userId` / `uid` and gets no `companyId`, so the kept owner and managers can
+  read the moved photos (company readers query by `leadId` alone) but still **cannot** see rep B's older `communications`, estimates
+  and `sms_log` / `email_log` rows in their own views (those are read by owner or by `companyId`). They are no longer lost when the
+  duplicate leaves Trash, and they follow the customer for rep B.
+- `job_events` markers with no company are not moved: they carry no owner, so no uid can be proven. They are idempotency records, so
+  the cost of leaving one is that a "contract signed" step could be recorded again on the kept customer.
+- The retired top-level `tasks` collection is covered because the merge list names it, not because anything writes it today.
+- The existing movers read at most 500 rows per collection of the rows that already name the company; rows past that were left
+  before and still are (a pre-existing limit, not widened here).
+- No emulator suite: the existing merge suites are in-memory node suites (an emulator one would also need the `tests/package.json`
+  script, the `ci.yml` step and an emulator manifest entry), so the new checks run in that pattern. The fake gained a `startAfter`
+  cursor, per-path write failures and a batch-size record to pin paging and batching; a real Firestore `startAfter` on an equality
+  query is the documented behaviour.
 
 ## Checks left on purpose
 
