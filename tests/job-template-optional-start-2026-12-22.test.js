@@ -4,7 +4,8 @@
  * Optional lines in job templates start unticked (Joe, 2026-12-22). Behaviour
  * of the real engine + the real build screen in a fake DOM:
  *   1  what starts ticked: every required line, plus the optional lines whose
- *      own scope note or customer description makes them part of the job
+ *      own scope note or customer description makes them part of the job, and
+ *      haul-away on every job that has it (Joe, 2026-12-22)
  *   2  every way in opens on the same lines (build screen, card price,
  *      resolveSelection, insertIntoV2, createEstimate)
  *   3  ticking brings the line back exactly; all ticked = the old total
@@ -128,12 +129,7 @@ const flatBook = (crew) => { const b = book({}, {}, crew); b.jobItem = () => pai
 const KEPT = [
   ['jt_rr_wind_10', 'LAB PHOTO', 'Photo documentation is toggled on by default'],
   ['jt_rr_section_2sq', 'LAB CARP', 'Carpentry hours are toggled on'],
-  ['jt_lf_chimney_cap', 'DSP HAUL', 'Old cap hauled away (toggle off if homeowner keeps it)'],
   ['jt_gr_downspout_ext_4ea', 'GTR SPLASH', 'splash blocks included by default toggle'],
-  ['jt_gi_partial_run_60', 'DSP HAUL', 'toggle off when this is a new add'],
-  ['jt_gi_copper_accent', 'DSP HAUL', 'toggle off if front run is a new add'],
-  ['jt_gi_new_construction', 'DSP HAUL', "toggle off when the builder's dumpster is on site"],
-  ['jt_sf_fascia_board_repair', 'DSP HAUL', 'Includes tear-off and haul-away of the old board'],
   ['jt_sf_fascia_replacement_wrap', 'SFT DMG-R', 'Two rot-chase hours included'],
   ['jt_sf_soffit_replacement_vented', 'SFT DMG-R', 'Two rot-chase hours toggled on'],
   ['jt_sf_rot_cutout_fascia_splice', 'RFG DRPE-AL', 'Drip-edge re-set over the splice is toggled on'],
@@ -159,13 +155,15 @@ const priced = (r) => JSON.stringify([r.lines, r.totals]);
   const TPLS = env.win.NBD_JOB_TEMPLATES;
   const WITH = TPLS.filter((t) => t.items.some((it) => it.optional));
   const keptKey = new Set(KEPT.map((k) => k[0] + '|' + k[1]));
-  const wantOn = (t, it) => !it.optional || keptKey.has(t.id + '|' + labelOf(it));
+  const wantOn = (t, it) => !it.optional || it.code === 'DSP HAUL' || keptKey.has(t.id + '|' + labelOf(it));
 
   section('1 — what starts ticked');
   {
     const wrong = [];
     TPLS.forEach((t) => t.items.forEach((it) => { if (JT.startsIncluded(t, it) !== wantOn(t, it)) wrong.push(t.id + ' ' + labelOf(it)); }));
     none('required lines and the kept optional lines start ticked, every other optional line does not', wrong);
+    const hauls = TPLS.filter((t) => t.items.some((it) => it.optional && it.code === 'DSP HAUL'));
+    ok('haul-away starts ticked on all ' + hauls.length + ' jobs where it is optional', hauls.length === 32 && hauls.every((t) => JT.resolveSelection(t.id, {}).lines.some((l) => l.code === 'DSP HAUL')), hauls.length);
     none('each kept line is one optional line, and its template still says so', KEPT.filter(([id, line, words]) => {
       const t = TPLS.find((x) => x.id === id);
       return !t || t.items.filter((it) => it.optional && labelOf(it) === line).length !== 1 || (t.scopeNotes + ' ' + t.description).indexOf(words) === -1;

@@ -395,16 +395,12 @@
   // Optional lines that start ticked, because the template's own scope notes
   // or customer description make them part of the job. template id → the
   // line's catalog code, or its name when it is a custom item. A line not
-  // listed starts unticked.
+  // listed starts unticked. Haul-away (DSP HAUL) always starts ticked (Joe,
+  // 2026-12-22): forgotten, it comes out of the company's pocket.
   const STARTS_TICKED = {
     jt_rr_wind_10: ['LAB PHOTO'],                   // "Photo documentation is toggled on by default"
     jt_rr_section_2sq: ['LAB CARP'],                // "Carpentry hours are toggled on"
-    jt_lf_chimney_cap: ['DSP HAUL'],                // "Old cap hauled away (toggle off if homeowner keeps it)"
     jt_gr_downspout_ext_4ea: ['GTR SPLASH'],        // "splash blocks included by default toggle"
-    jt_gi_partial_run_60: ['DSP HAUL'],             // "toggle off when this is a new add"
-    jt_gi_copper_accent: ['DSP HAUL'],              // "toggle off if front run is a new add"
-    jt_gi_new_construction: ['DSP HAUL'],           // "toggle off when the builder's dumpster is on site"
-    jt_sf_fascia_board_repair: ['DSP HAUL'],        // "Includes tear-off and haul-away of the old board"
     jt_sf_fascia_replacement_wrap: ['SFT DMG-R'],   // "Two rot-chase hours included"
     jt_sf_soffit_replacement_vented: ['SFT DMG-R'], // "Two rot-chase hours toggled on"
     jt_sf_rot_cutout_fascia_splice: ['RFG DRPE-AL'], // "Drip-edge re-set over the splice is toggled on"
@@ -430,6 +426,7 @@
     if (!item || !item.optional) return true;
     if (typeof item.startsOff === 'boolean') return !item.startsOff;
     if (!tpl || tpl.custom === true) return true;
+    if (item.code === 'DSP HAUL') return true;
     const on = STARTS_TICKED[tpl.id] || [];
     return on.indexOf(item.code || (item.custom && item.custom.name)) !== -1;
   }
