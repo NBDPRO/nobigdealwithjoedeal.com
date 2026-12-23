@@ -364,10 +364,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=15',
-      'js/job-templates.js?v=20',
+      'js/job-templates-data.js?v=16',
+      'js/job-templates.js?v=21',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=47',
+      'js/job-templates-ui.js?v=48',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
