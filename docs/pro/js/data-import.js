@@ -414,7 +414,7 @@
     if (will < rows) {
       text += ' Only the first ' + fmt(will) + ' of these ' + fmt(rows) + ' rows will be imported'
         + (cap.monthlyLeft > 0 ? ' (the rest of your allowance plus ' + fmt(cap.monthlyLeft) + ' left on this month’s plan).' : '.')
-        + ' Upgrade your plan to import more.';
+        + ' ' + (window.NBDAuth?.askOwner?.() || 'Upgrade your plan to import more.');
     }
     return { willImport: will, text: text };
   }
@@ -719,7 +719,7 @@
               <strong class="dix-cf59e0b">${result.skippedCap}</strong>
             </div>
             <div class="dix-fs11px-cf59e0b-taleft">
-              Upgrade your plan to import the rest.
+              ${window.NBDAuth?.askOwner?.() || 'Upgrade your plan to import the rest.'}
             </div>` : ''}
           ${result.skippedEmpty > 0 ? `
             <div class="dix-dflex-jcspacebet-p8px12px">

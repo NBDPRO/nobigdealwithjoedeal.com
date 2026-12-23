@@ -138,7 +138,7 @@ if (typeof window.openLeadImport !== 'function') {
     };
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return run();
-    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=11'];
+    if (sl.bundles && !sl.bundles.leadimport) sl.bundles.leadimport = ['js/data-import.js?v=13'];
     return Promise.resolve(sl.loadBundle('leadimport')).then(run, run);
   };
   window.openLeadImport = leadImportStub;
@@ -428,7 +428,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 function goTo(name, params = {}) {
   // ── Lite tier gate: block Pro-only views ──
   if (window._userPlan === 'lite' && PRO_ONLY_VIEWS.includes(name)) {
-    showToast('Upgrade to access this feature — plans start at $99/mo', 'error');
+    showToast(window.NBDAuth?.askOwner?.() || 'Upgrade to access this feature — plans start at $99/mo', 'error');
     return;
   }
   // Every view but Home may need a late stylesheet (late-css.js): apply them

@@ -422,7 +422,7 @@ let _NBD_BG_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       // Approaching limit — show warning toast
       const remaining = limit - (_usage[feature] || 0);
       if (typeof showToast === 'function') {
-        showToast(remaining + ' ' + featureLabel + ' remaining this month. Upgrade for more.', 'warning');
+        showToast(remaining + ' ' + featureLabel + ' remaining this month. ' + (window.NBDAuth?.askOwner?.() || 'Upgrade for more.'), 'warning');
       }
     }
     return true;
@@ -454,6 +454,8 @@ let _NBD_BG_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     }
 
     const nextInfo = PLANS[nextPlan];
+    // Only the owner, a company_admin and a platform admin can change the plan (Jo 2026-12-20): everyone else is told who to ask.
+    const ask = window.NBDAuth?.askOwner?.();
     const overlay = document.createElement('div');
     overlay.id = 'nbd-upgrade-modal';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px;';
@@ -467,11 +469,11 @@ let _NBD_BG_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         You've used <strong style="color:var(--orange,#BD5728);">${used} of ${limit}</strong> ${featureLabel} this month on the <strong>${(PLANS[_plan] || {}).label || 'Free'}</strong> plan.
       </div>
       <div style="font-size:13px;color:var(--t,#fff);margin-bottom:20px;">
-        Upgrade to <strong style="color:var(--orange,#BD5728);">${nextInfo.label}</strong> for ${nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature] === Infinity ? 'unlimited' : nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature]} ${featureLabel}/mo — <strong>$${nextInfo.price}/mo</strong>
+        ${ask || `Upgrade to <strong style="color:var(--orange,#BD5728);">${nextInfo.label}</strong> for ${nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature] === Infinity ? 'unlimited' : nextInfo[feature === 'aiCalls' ? 'aiCalls' : feature]} ${featureLabel}/mo — <strong>$${nextInfo.price}/mo</strong>`}
       </div>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button data-bg-action="closeUpgrade" style="background:var(--s2);border:1px solid var(--br);color:var(--m);padding:10px 20px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;">Maybe Later</button>
-        <button data-bg-action="closeUpgradeAndGoBilling" style="background:var(--orange,#BD5728);border:none;color:#fff;padding:10px 24px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;">View Plans</button>
+        ${ask ? '' : '<button data-bg-action="closeUpgradeAndGoBilling" style="background:var(--orange,#BD5728);border:none;color:#fff;padding:10px 24px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;">View Plans</button>'}
       </div>
       <div style="font-size:10px;color:var(--m,#888);margin-top:14px;">New leads pause until you upgrade or your cycle resets — everything you already have stays fully editable.</div>
     `;
