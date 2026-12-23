@@ -26,7 +26,11 @@
  * moved row no longer names the duplicate, so a second run finds nothing to do.
  *
  * BOUNDED. A page of PAGE rows per query (and per batch: Firestore's cap is 500 writes), at most MAX_PAGES
- * pages per collection (counted as capped beyond that), at most UID_CHECKS users reads per scan.
+ * pages per collection (counted as capped beyond that), at most UID_CHECKS users reads per scan. The first
+ * PAGE * MAX_PAGES rows by id are a window rows nobody can prove may fill (communications and tasks take any leadId and
+ * a client-chosen id), so a collection that overflows it is also asked, by name, for the rows of the creators the proof
+ * accepts without a search: the kept customer's owner, the company id and the duplicate's owner (byNamedCreators). A row
+ * by anybody else past the window is still not seen: `capped` says the collection needs a manual look.
  */
 'use strict';
 
@@ -37,7 +41,8 @@ const PO = require('./path-owner');
 const PAGE = 400;
 const MAX_PAGES = 5;
 const UID_CHECKS = 50;
-const TRAIL_CAP = 1000;       // customer_merges rows one repair run reads for a company
+const TRAIL_PAGE = 500;       // customer_merges rows per read of one repair run
+const TRAIL_MAX_PAGES = 40;   // ...so one run looks at 20,000 merges of a company at most
 
 const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
 
@@ -58,23 +63,58 @@ async function prove(db, uid, keep, cache) {
 }
 
 /**
+ * A collection that overflowed the window: ask for the rows of the creators the proof accepts with no search (the kept customer's
+ * owner, the company id, the duplicate's owner), one equality query each, so a window full of rows that can never move does not
+ * hide the ones that can. Only rows that move are added (never counted as left: the window may or may not have counted them).
+ */
+async function byNamedCreators(db, plan, ctx, name, seen) {
+  const field = M.LEFTOVER_CREATOR[name];
+  if (!field) return;
+  const named = [];
+  [ctx.keep.userId, ctx.companyId, ctx.dup && ctx.dup.userId].forEach((u) => { if (typeof u === 'string' && u && named.indexOf(u) === -1) named.push(u); });
+  for (const uid of named) {
+    const ok = await prove(db, uid, ctx.proofLead, ctx.cache);
+    if (ok === 'unreadable') { bump(plan.unreadable, name); continue; }
+    if (ok !== true) continue;
+    let after = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      let q = db.collection(name).where('leadId', '==', ctx.dupId).where(field, '==', uid).limit(PAGE);
+      if (after) q = q.startAfter(after);
+      const snap = await q.get();
+      for (const d of snap.docs) {
+        if (seen.has(d.ref.path)) continue;
+        const row = d.data() || {};
+        const v = M.leftoverVerdict(name, row, ctx.companyId);
+        if (v.kind !== 'prove' || v.uid !== uid) continue;
+        seen.add(d.ref.path);
+        plan.items.push({ name, ref: d.ref, patch: M.repointPatch(row, ctx.keep.id, ctx.dupId, ctx.jobMap, name) });
+      }
+      if (snap.docs.length < PAGE) break;
+      after = snap.docs[snap.docs.length - 1];
+    }
+  }
+}
+
+/**
  * Read-only. The rows that name `dupId` in the leftover collections, judged: which move to `keep`, which stay.
  * `keep` is the kept customer's lead ({ id, userId, companyId, ... }), `companyId` the company both leads belong to
- * (the caller has checked that), `jobMap` the jobs the merge copied (old job id -> new). Never throws.
+ * (the caller has checked that), `jobMap` the jobs the merge copied (old job id -> new), `dup` (optional) the duplicate's
+ * lead, whose owner is one of the creators looked up by name when a collection overflows. Never throws.
  */
 async function scan(db, args) {
   const { keep, dupId, companyId } = args;
   const jobMap = args.jobMap || {};
   const plan = { items: [], left: {}, unreadable: {}, capped: [], unscanned: [] };
   const cache = new Map();
+  const seen = new Set();   // paths of the rows already planned
   // The kept customer's tenant is `companyId` (both callers checked tenantOf(keep) === companyId before this): a customer with no companyId
   // of its own is the older card of an owner whose uid IS the company id, and the proof needs that company to read a rep's users record.
   const proofLead = Object.assign({}, keep, { companyId });
   for (const name of M.LEFTOVER_COLLECTIONS) {
     try {
-      let after = null;
+      let after = null, full = false;
       for (let page = 0; ; page++) {
-        if (page >= MAX_PAGES) { plan.capped.push(name); break; }
+        if (page >= MAX_PAGES) { plan.capped.push(name); full = true; break; }
         let q = db.collection(name).where('leadId', '==', dupId).limit(PAGE);
         if (after) q = q.startAfter(after);
         const snap = await q.get();
@@ -84,7 +124,7 @@ async function scan(db, args) {
           if (v.kind === 'taken') continue;
           if (v.kind === 'prove') {
             const ok = await prove(db, v.uid, proofLead, cache);
-            if (ok === true) { plan.items.push({ name, ref: d.ref, patch: M.repointPatch(row, keep.id, dupId, jobMap, name) }); continue; }
+            if (ok === true) { seen.add(d.ref.path); plan.items.push({ name, ref: d.ref, patch: M.repointPatch(row, keep.id, dupId, jobMap, name) }); continue; }
             if (ok === 'unreadable') { bump(plan.unreadable, name); continue; }
           }
           bump(plan.left, name);
@@ -92,6 +132,7 @@ async function scan(db, args) {
         if (snap.docs.length < PAGE) break;
         after = snap.docs[snap.docs.length - 1];
       }
+      if (full) await byNamedCreators(db, plan, { keep, dup: args.dup, dupId, companyId, jobMap, proofLead, cache }, name, seen);
     } catch (e) {
       plan.unscanned.push(name);
       logger.warn('[customerMerge] leftover rows could not be read', { dupId, collection: name, err: String((e && e.message) || e).slice(0, 200) });
@@ -160,9 +201,21 @@ async function repairCompany(db, opts) {
   const doApply = !!(opts && opts.apply === true);
   const out = { pairs: [], notes: [] };
   if (!PO.ID_RE.test(String(companyId || ''))) { out.notes.push('no usable company id'); return out; }
-  const trail = await db.collection('customer_merges').where('companyId', '==', companyId).limit(TRAIL_CAP + 1).get();
-  if (trail.docs.length > TRAIL_CAP) out.notes.push('more than ' + TRAIL_CAP + ' merges: the rest were not looked at');
-  const rows = trail.docs.slice(0, TRAIL_CAP).map((d) => d.data() || {})
+  // The whole trail, a page of ids at a time (an equality query lists by id and needs no index): a fixed first window of it would be the same
+  // rows on every run. A page that cannot be read throws, so the run stops before it writes anything.
+  const trail = [];
+  let after = null, more = false;
+  for (let page = 0; ; page++) {
+    if (page >= TRAIL_MAX_PAGES) { more = true; break; }
+    let q = db.collection('customer_merges').where('companyId', '==', companyId).limit(TRAIL_PAGE);
+    if (after) q = q.startAfter(after);
+    const snap = await q.get();
+    snap.docs.forEach((d) => { trail.push(d.data() || {}); });
+    if (snap.docs.length < TRAIL_PAGE) break;
+    after = snap.docs[snap.docs.length - 1];
+  }
+  if (more) out.notes.push('more than ' + (TRAIL_PAGE * TRAIL_MAX_PAGES) + ' merges: the rest were not looked at');
+  const rows = trail
     .filter((m) => String(m.companyId || '') === companyId && PO.ID_RE.test(String(m.keepId || '')) && PO.ID_RE.test(String(m.dupId || '')) && m.keepId !== m.dupId)
     .sort((a, b) => millis(a.at) - millis(b.at));
   for (const m of rows) {
@@ -172,7 +225,12 @@ async function repairCompany(db, opts) {
     if (!ks.exists) { pair.status = 'kept customer is gone'; continue; }
     const keep = Object.assign({ id: m.keepId }, ks.data() || {});
     if (PO.tenantOf(keep) !== companyId) { pair.status = 'kept customer is in another company'; continue; }
-    const plan = await scan(db, { keep, dupId: m.dupId, companyId, jobMap: await jobMapFor(db, m.keepId, m.dupId) });
+    // The trail proves the merge HAPPENED, not that the duplicate is still merged away: the Trash drawer's restore clears deleted and keeps
+    // mergedInto, and a restored duplicate is a live customer again whose new rows are its own. A duplicate that is gone entirely is fine.
+    const ds = await db.doc('leads/' + m.dupId).get();
+    const dup = ds.exists ? Object.assign({ id: m.dupId }, ds.data() || {}) : null;
+    if (dup && (dup.deleted !== true || (dup.mergedInto && dup.mergedInto !== m.keepId))) { pair.status = 'duplicate was restored or merged into another customer, not touched'; continue; }
+    const plan = await scan(db, { keep, dup, dupId: m.dupId, companyId, jobMap: await jobMapFor(db, m.keepId, m.dupId) });
     const applied = doApply ? await apply(db, plan) : null;
     pair.leftovers = summarize(plan, applied);
     pair.status = doApply ? 'checked and moved' : 'checked (dry run)';
@@ -180,4 +238,4 @@ async function repairCompany(db, opts) {
   return out;
 }
 
-module.exports = { PAGE, MAX_PAGES, UID_CHECKS, TRAIL_CAP, scan, apply, summarize, needsRepair, jobMapFor, repairCompany };
+module.exports = { PAGE, MAX_PAGES, UID_CHECKS, TRAIL_PAGE, TRAIL_MAX_PAGES, scan, apply, summarize, needsRepair, jobMapFor, repairCompany };

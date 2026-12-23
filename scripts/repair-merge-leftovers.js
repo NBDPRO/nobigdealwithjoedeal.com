@@ -20,8 +20,10 @@
  *
  * SAFETY. DRY RUN by default: it prints what it would move and writes nothing. --apply needs --yes. --company is
  * required (no default). Idempotent: a moved row no longer names the duplicate. Output is lead ids and counts
- * only (no names, phones, emails or addresses), so it can be pasted into a chat or a ticket. At most 1,000 merges
- * per run; at most 2,000 rows per collection per pair (a capped pair is reported; run it again).
+ * only (no names, phones, emails or addresses), so it can be pasted into a chat or a ticket. At most 20,000 merges
+ * per run (read 500 at a time); at most 2,000 rows per collection per pair, then the rows of the kept owner, the company
+ * id and the duplicate's owner are asked for by name (a capped pair is reported: the rest needs a manual look). A pair
+ * whose duplicate was restored from Trash (it is live again) or merged into another customer is reported and not touched.
  *
  *   gcloud auth application-default login
  *   node scripts/repair-merge-leftovers.js --company <companyId>                 # dry run
@@ -47,7 +49,7 @@ function pairLine(p, apply) {
   if (Object.keys(l.left).length) parts.push('left (nothing proves them) ' + pairs(l.left));
   if (l.unreadable) parts.push('left (a users record could not be read; run again) ' + pairs(l.unreadable));
   if (l.failed) parts.push('NOT written (run again) ' + pairs(l.failed));
-  if (l.capped) parts.push('more than 2,000 rows in ' + l.capped.join(', ') + ' (run again)');
+  if (l.capped) parts.push('more than 2,000 rows name the duplicate in ' + l.capped.join(', ') + ': past the first 2,000 only the kept owner\'s, the company\'s and the duplicate owner\'s rows were looked up; anything else needs a manual look (running again reads the same 2,000)');
   if (l.unscanned) parts.push('could not be read: ' + l.unscanned.join(', '));
   return head + parts.join(' · ');
 }

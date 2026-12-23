@@ -2659,8 +2659,8 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   // the order of the trail is the order of the merges, not the order the rows happen to be read in
   reset();
   put('users/' + REPB, { companyId: OWNER });
-  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
-  put('leads/bL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD32));
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER, deleted: true, mergedInto: 'bL' }, LEAD32));      // trashed, as a merge leaves a duplicate
+  put('leads/bL', Object.assign({ userId: OWNER, companyId: OWNER, deleted: true, mergedInto: 'cL' }, LEAD32));
   put('leads/cL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD32));
   put('customer_merges/laterFirst', { companyId: OWNER, keepId: 'cL', dupId: 'bL', by: OWNER, at: { seconds: 2000 } });
   put('customer_merges/earlierSecond', { companyId: OWNER, keepId: 'bL', dupId: 'aL', by: OWNER, at: { seconds: 1000 } });
@@ -2685,6 +2685,75 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   try { await repair(true); } catch (e) { trailBoom = e; }
   failTrailRead = false;
   ok('a trail that cannot be read stops the run before anything is written (never read as "no merges")', !!trailBoom && JSON.stringify([...store.entries()]) === before32i);
+
+  // 32k. the repair believes the trail for "this merge happened", not for "the duplicate is still merged away" (review of round 7b): the Trash drawer's restore
+  //      only clears deleted / deletedAt, so a duplicate rep B restored and keeps working has new rows that are HIS, and nothing may move them
+  w = world32();
+  failUpdatePaths.add('photos/qPhoto1');
+  await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  store.get('leads/dupL').deleted = false; delete store.get('leads/dupL').deletedAt;          // restored from Trash: mergedInto stays
+  put('photos/afterRestore', PHOTO({ userId: REPB }));
+  put('communications/afterRestoreCall', COMM({ userId: REPB }));
+  const beforeRestored = JSON.stringify([...store.entries()]);
+  rr = await repair(false);
+  ok('a restored duplicate: the dry run says so and offers nothing to move', rr.pairs.length === 1 && /restored/.test(rr.pairs[0].status) && rr.pairs[0].leftovers === null, JSON.stringify(rr.pairs));
+  rr = await repair(true);
+  ok('...applied: nothing is written (the restored card keeps its new photos and call taps, and the row the failure left)', JSON.stringify([...store.entries()]) === beforeRestored && /not touched/.test(rr.pairs[0].status), JSON.stringify(rr.pairs));
+  store.get('leads/dupL').deleted = true; store.get('leads/dupL').mergedInto = 'thirdL';        // restored, then merged into ANOTHER customer: that is its story now
+  const beforeElsewhere = JSON.stringify([...store.entries()]);
+  rr = await repair(true);
+  ok('a duplicate whose own mergedInto names another customer is not moved onto this keeper either', JSON.stringify([...store.entries()]) === beforeElsewhere && /not touched/.test(rr.pairs[0].status), JSON.stringify(rr.pairs));
+  store.get('leads/dupL').mergedInto = 'keepL';                                                  // trashed again, as the merge left it
+  rr = await repair(true);
+  ok('control: the same pair with the duplicate in Trash again is repaired as before', store.get('photos/qPhoto1').leadId === 'keepL' && rr.pairs[0].leftovers.repointed.photos >= 1, JSON.stringify(rr.pairs));
+  w = world32();
+  failUpdatePaths.add('photos/qPhoto1');
+  await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  store.delete('leads/dupL');                                                                   // hard-deleted: nothing to protect, the trail still proves the merge
+  rr = await repair(true);
+  ok('control: a duplicate that no longer exists at all is still repaired from the trail', store.get('photos/qPhoto1').leadId === 'keepL', JSON.stringify(rr.pairs));
+
+  // 32l. a window full of rows that can never move does not hide the ones that can (review of round 7b: communications and tasks rows take any leadId and a
+  //      client-chosen id, so 2,000 rows an outsider wrote can fill the first 2,000 ids, and every run saw the same 2,000)
+  const crowd32 = () => {
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('users/' + OUTSIDER, { companyId: OTHER });
+    put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+    for (let i = 0; i < 2100; i++) put('communications/aaa' + String(i).padStart(5, '0'), COMM({ userId: OUTSIDER }));
+    put('communications/zzzReal', COMM({ userId: REPB }));
+  };
+  crowd32();
+  const res32l = await merge('keepL', 'dupL');
+  ok('2,100 rows an outsider wrote ahead of rep B\'s one: rep B\'s still moves (rows by the kept owner, the company and the duplicate\'s owner are asked for by name)', res32l.ok === true && store.get('communications/zzzReal').leadId === 'keepL' && store.get('communications/zzzReal').mergedFromLeadId === 'dupL', JSON.stringify(res32l.leftovers));
+  ok('...the outsider\'s rows all stay, and the answer still says the collection was too big to read whole', rowsOf32('communications').filter(([, v]) => v.leadId === 'dupL').length === 2100 && JSON.stringify(res32l.leftovers.capped) === '["communications"]', JSON.stringify(res32l.leftovers));
+  crowd32();
+  failUpdatePaths.add('communications/zzzReal');
+  await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  ok('premise: the write of that one row failed after the merge', store.get('communications/zzzReal').leadId === 'dupL');
+  rr = await repair(true);
+  ok('the repair finds it the same way, and does not need to be run twice', store.get('communications/zzzReal').leadId === 'keepL' && rr.pairs[0].leftovers.repointed.communications === 1, JSON.stringify(rr.pairs));
+  if (RML) {
+    crowd32(); put('communications/zzzReal2', COMM({ userId: GHOST }));
+    failUpdatePaths.add('communications/zzzReal'); await merge('keepL', 'dupL'); failUpdatePaths.clear();
+    const cappedText = await RML.run(['--company', OWNER], { db });
+    ok('the script does not tell the operator to run again over a window of rows that stay: it says a manual look is needed', /manual look/.test(cappedText) && !/communications \(run again\)/.test(cappedText) && /communications 1/.test(cappedText), cappedText);
+  }
+
+  // 32m. a company with more than 1,000 merges: the repair reads the whole trail, not the same first 1,000 ids every time
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  for (let i = 0; i < 1205; i++) put('customer_merges/junk' + String(i).padStart(5, '0'), { companyId: OWNER, keepId: 'goneK' + i, dupId: 'goneD' + i, by: OWNER, at: { seconds: 1 + i } });
+  put('photos/lateB', PHOTO({ userId: REPB }));
+  failUpdatePaths.add('photos/lateB');
+  await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  rr = await repair(true);
+  ok('1,205 older merges ahead of it: the real pair (the 1,206th by id) is still reached and its row moves', rr.pairs.length === 1206 && store.get('photos/lateB').leadId === 'keepL', rr.pairs.length + ' ' + JSON.stringify(rr.notes));
 
   // 32j. the script: dry run unless told, --apply needs --yes and a company, output is ids and counts
   ok('the script exists and exports run()', !!RML && typeof RML.run === 'function');

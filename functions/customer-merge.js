@@ -144,7 +144,7 @@ async function handleMergeCustomers(request, deps) {
   const plan = await loadPlan(db, keep, dup, companyId);
   const out = summary(plan);
   // Read-only, never throws: the rows a teammate made under his own uid, judged now so the preview can say what would move.
-  const left = await LEFT.scan(db, { keep, dupId, companyId, jobMap: plan.jobMap });
+  const left = await LEFT.scan(db, { keep, dup, dupId, companyId, jobMap: plan.jobMap });
   // A users record or a collection that could not be read stops the merge here, before any write (as ownerInDupCompany does for a link's
   // owner): going on would report success and leave those rows on the duplicate, and removing the duplicate from Trash deletes them.
   if (Object.keys(left.unreadable).length || left.unscanned.length) {
