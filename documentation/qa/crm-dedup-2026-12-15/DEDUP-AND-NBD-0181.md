@@ -188,55 +188,89 @@ change referral rewards) and the unknown-number text convert
      archived-aware match helper.
 
 **Update 2026-12-20 (Joe's answer to open question 2: "Yes, also match name and
-street").** A Care Plan member whose card is archived and who signs up again with
-a new email AND a new phone now lands on their own plan: `already_member` (409),
-no second pending plan, no second Stripe Checkout session.
+street"; corrected and extended 2026-12-23).** A Care Plan member whose card is
+archived (or has a second card beside it, or was merged away) and who signs up
+again with a new email AND a new phone now lands on their own plan:
+`already_member` (409), no second pending plan, no second Stripe Checkout session.
 
-- *Where a returning member is matched today, in order* (`findOrCreateLead` in
+**Corrected 2026-12-23 (adversarial review of the first build).** The first
+version of this section said the name was matched "in any case, ignoring Jr/Sr" and
+that every limit was "no match, never a wrong match". Both were false: the lookup
+asked Firestore for four spellings of the typed last name and gave up at 40 cards,
+so McDonald/Mcdonald, DeLuca/Deluca, Muñoz/Munoz, Doe/Doe Jr, a trailing space or a
+common surname missed the member; the street rule dropped the unit, a direction or
+suffix after the street and the city, so a different person could be refused; and
+counting every card at the name and street meant a live fresh card, a spouse, an
+archived duplicate or a merged-away duplicate still ended in a second plan. The
+text below is what the code does now.
+
+- *Where a returning member is matched, in order* (`findOrCreateLead` in
   `functions/care-plan.js`): (1) email, then phone, each a query on this company's
-  cards; an archived card that holds a membership is handed back
-  (`archivedMemberCard`), otherwise the first live card is used; (2) the shared
-  duplicate check (`customer-match.js`), which never matches an archived card;
-  (3) NEW, last of all: full name + street. A card that none of them finds gets a
-  fresh card, as the 2026-12-16 answer says.
-- *The name + street lookup* (`archivedMemberByNameStreet`, rule in
-  `care-plan-logic.js` `sameNameAndStreet`). Same company only: the query carries
-  `companyId`, and the row is checked again. Cards that are archived are included,
-  deleted and merged-away cards are not. Names and street go through the shared
-  rule's own normalizers (`nameOf`, `parseStreet`, `streetMatch`, `zipOf`), and it
-  is stricter than that rule on purpose: first and last name both equal (a missing
-  or one-letter last name is not enough, `Jr`/`Sr` is ignored), house number and
-  street name equal, a near spelling of the street is not accepted, and two ZIPs
-  that differ rule it out. The lookup is bounded: one equality query per spelling
-  of the last name (as typed, lower, UPPER, Title Case, because a card keeps the
-  name as it was typed and there is no normalized name field), each limited to 40
-  cards. A query that fills its limit means too many people share the name for a
-  bounded read to be sure, so there is no match.
-- *Exactly one match, and only for an archived member.* Of the cards that share
-  the name and street there must be exactly one, and it must be archived and hold
-  an active or past-due plan. Two or more cards (two people with one name at one
-  street, or a live card beside the archived one), a name alone, another street,
-  another company's card, or an archived card with no membership (none, pending,
-  cancelled, expired) is no match and the sign-up behaves as it did: a fresh card
-  for an archived customer, the shared check's attach to a live card. The match
-  only hands the card back to be read: nothing is written, so the card stays
-  archived and untouched, and so does its plan. A lookup that throws fails open to
-  today's behaviour, as the shared check does. The log line
-  `carePlan.archived_member_by_name_street` carries IDs only.
-- *Known limits, left on purpose (each is "no match", never a wrong match).* A
-  card whose last name is spelled differently from the sign-up beyond case (an
-  apostrophe or a hyphen on one side only, a typo) is not found, because the query
-  is on the stored last name. A live card with the same name and street as the
-  archived member makes two candidates: the sign-up goes to the live card (the
-  shared check attaches it), and nothing there looks at the membership on the
-  archived card, so that one customer could still start a second plan. Whether to
-  refuse that case is Joe's call (it is in the PR body). Only an archived member
-  is handed back: if the shared check itself fails (it fails open), a live member
-  card found only by name and street is not handed back either.
-- Tests: `tests/care-plan-archived-name-street-2026-12-20.test.js` (the exact
-  scenario, active and past-due, name typed in any case, plus the negatives above
-  and the ordinary no-archive path). Written first: 19 of its checks failed on the
-  unfixed code, the scenario answered 200 with a second plan.
+  cards; a card that holds a membership is handed back (an archived one first, then a
+  live one); (2) the company's cards are read ONCE (`loadTenantLeads`, the read the
+  shared duplicate check already makes, handed on to it so there is no second read) and
+  the name + street rule runs over that list (`memberCardByNameStreet`); (3) the first
+  live card found by email or phone; (4) the shared duplicate check
+  (`customer-match.js`), which never matches an archived card; (5) a fresh card, as
+  the 2026-12-16 answer says. Step (2) comes before (3) and (4) on purpose: the
+  live fresh card the 2026-12-16 rule makes, or a spouse's card, would otherwise take
+  the sign-up and start the second plan.
+- *The rule* (`sameNameAndStreet` in `care-plan-logic.js`). Names and street go
+  through the shared rule's own normalizers (`nameOf`, `parseStreet`, `streetMatch`,
+  `zipOf`, `placeOf`), so case, accents (Muñoz / Munoz), an apostrophe (O'Brien /
+  OBrien), spacing, a trailing space and a Jr / Sr on ONE side do not matter, and
+  there is no query key to miss. It is stricter than that rule on purpose, because a
+  wrong match refuses a purchase: first and last name both in full (a one-letter
+  first or last name is not enough), the street exactly (a near spelling is not
+  accepted), two ZIPs that differ rule it out, and after the street the unit (Apt 2,
+  #2 and Unit 2 are one unit), a direction or suffix after the street (Main St E /
+  Main St W, Fox Run Dr / Fox Run Ct), the city and the state must agree when BOTH
+  sides give them (one side leaving a part off is the same house). A Jr on one side
+  and a Sr on the other (or II and III) are two people at one house: no match. A Jr or
+  Sr on only one side is one person, as the shared normalizer reads it (decided and
+  pinned in the suite).
+- *Reading the company's cards.* `loadTenantLeads` has no limit: it reads every card of
+  the company (`companyId`, plus the older cards that carry only the owner's `userId`),
+  archived and merged-away ones included, so there is no per-name query and no bound to
+  fill. If that read fails, the member lookup is skipped and the shared check retries
+  the read itself and fails open to "create", which is the behaviour before this
+  change. The one new cost: a sign-up that a live card WITHOUT a plan answers by email
+  or phone now reads the company's cards once (before, only a sign-up nothing matched
+  did). A live card that already holds the membership still answers without the read.
+- *Settled by the plans, not by counting cards.* Of the cards that share the name and
+  street, the ones that hold an active or past-due plan (this company's plan,
+  `memberPlanFor`) are counted. Exactly ONE member card is handed back, whatever else
+  sits beside it (a live fresh card, a spouse with the same last name, an archived
+  duplicate with no plan, two live duplicates), and the sign-up answers 409
+  `already_member`. Zero member cards, two or more, more than 20 cards at the name and
+  street, a name alone, another street, unit, direction, suffix or city, another
+  company's card: no match, and the sign-up behaves exactly as it did. The card is only
+  handed back to be read: nothing is written, so an archived card stays archived and
+  its plan untouched. A lookup that throws (the cards, a plan, the trail) fails open
+  to today's behaviour. The log line `carePlan.member_by_name_street` carries IDs only.
+- *A duplicate merged away.* A merge trashes the duplicate (`deleted`, `mergedInto`)
+  and leaves its Care Plan on it (`careplans` is not in `REPOINT_COLLECTIONS`). Such a
+  card counts as a candidate only when the server's own trail agrees (`customer_merges`,
+  admin-only, read through `path-owner.js` `mergedInto`); the `mergedInto` field on
+  its own is not believed, because a rep can write it (Joe, round 7). A trail that
+  cannot be read counts as no. A card that is merely trashed (`deleted` with no merge)
+  is still not a candidate, as the 2026-12-16 answer has it.
+- *Known limits, left on purpose.* (a) "Smith-Jones" and "Smith Jones" are not read as
+  one name (`nameOf` reads a spaced name by its last word); changing the shared
+  normalizer would change every duplicate check. (b) A typo in the name or street is
+  not found. (c) First names are compared by their first word, so "Mary Ann" and
+  "Mary Beth" with one last name at one street read as one person: the one wrong match
+  left (it needs a shared first word, last name and street at once). (d) After a merge
+  the Care Plan stays on the trashed duplicate, not on the kept customer: the sign-up
+  is stopped correctly, but the kept customer's page does not show the membership. That
+  is a separate gap in the merge, not changed here.
+- Tests: `tests/care-plan-archived-name-street-2026-12-20.test.js` (the scenario for
+  active and past-due, every spelling above through the real checkout, the live fresh
+  card, the spouse, the archived duplicate, two member cards, the merged-away card with
+  and without the trail, unit / direction / suffix / city, Sr / Jr, one read of the
+  company, fail-open). Written first: 43 of its checks failed on the first build.
+  Eighteen mutations of the lookup (order, each place comparison, Sr / Jr, one-letter
+  name, trail proof, member count, cap, single read, fail-open, scope) are each caught.
 
 ## 2. Job names on job cards
 
