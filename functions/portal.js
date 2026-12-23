@@ -756,8 +756,9 @@ exports.getHomeownerPortalView = onRequest(
     // The gallery above is the LINK OWNER's own photos (userId == tok.ownerUid: a lead id another tenant re-creates must not lend its
     // photos). A link a customer merge moved onto ANOTHER rep's customer keeps its first rep's uid, so on its own the page showed that rep's
     // photos and dropped the kept customer's: when path-owner.js keptCustomerOwner believes the merge's stamp (the link's company, or the
-    // merge trail), the kept customer's owner's shared photos are added. The rep card and every homeowner action (callback, message,
-    // upload, rating) stay with the link's owner on purpose: they are one rep, the one the page names and who gets what the page sends.
+    // merge trail), the kept customer's owner's shared photos are added. The rep card, the tenant key and every storage path stay
+    // with the link's owner on purpose (the page names one rep). What the homeowner does on the page (callback, message, upload, rating)
+    // is told to the kept customer's owner instead: path-owner.js keptOwnerForRequest, at each of those handlers.
     const keptOwnerUid = await PO.keptCustomerOwner(db, tok, tok.leadId, lead);
     let keptPhotoDocs = [];
     if (typeof keptOwnerUid === 'string' && keptOwnerUid && keptOwnerUid !== tok.ownerUid) {

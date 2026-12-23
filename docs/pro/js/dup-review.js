@@ -80,7 +80,8 @@
     const sum = (o) => Object.keys(o || {}).reduce((n, k) => n + (Number(o[k]) || 0), 0);
     const parts = [];
     if (r.jobs) parts.push(r.jobs + ' job' + (r.jobs === 1 ? '' : 's'));
-    const moved = sum(r.repointed), copied = sum(r.copied);
+    // leftovers.repointed: the rows the other rep made under his own uid (photos, texts, notes...), which the merge moves too
+    const moved = sum(r.repointed) + sum(r.leftovers && r.leftovers.repointed), copied = sum(r.copied);
     if (moved) parts.push(moved + ' linked item' + (moved === 1 ? '' : 's') + ' (invoices, photos, estimates…)');
     if (copied) parts.push(copied + ' note' + (copied === 1 ? '' : 's') + ', task' + (copied === 1 ? '' : 's') + ' or document' + (copied === 1 ? '' : 's'));
     return parts.length ? parts.join(', ') : 'no linked items';

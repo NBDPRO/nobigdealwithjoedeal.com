@@ -106,5 +106,22 @@ console.log('\nWIRING');
   ok('the review stacks BELOW the delete-confirm dialog it opens', /z-overlay-top, 10001\) - 1/.test(src));
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed) { console.log('FAILED:', fails.join(' | ')); process.exit(1); }
+(async () => {
+  console.log('\nMERGE PREVIEW COUNTS');
+  // The server's dry run lists the linked rows it moves (repointed) AND the rows the other rep made under his own uid (leftovers.repointed:
+  // photos, texts, notes...); the confirmation the rep reads has to count both.
+  let asked = '';
+  win.nbdConfirm = (m) => { asked = m; return Promise.resolve(false); };
+  win._leads = [{ id: 'k', firstName: 'Pat', lastName: 'Doe' }, { id: 'd', firstName: 'Pat', lastName: 'Doe', customerId: 'C-2' }];
+  win._functions = {};
+  const answer = (extra) => (args) => Promise.resolve({ data: Object.assign({ ok: true, dryRun: true, keepId: args.keepId, dupId: args.dupId, jobs: 1, copied: { notes: 2 }, repointed: { invoices: 1 } }, extra) });
+  win._httpsCallable = () => answer({ leftovers: { repointed: { photos: 3, communications: 2 }, left: { photos: 1 } } });
+  await win.__NBD_DUP_REVIEW.mergeGroup('k', ['d']);
+  ok('the preview counts the rows the other rep made too: 1 invoice + 3 photos + 2 call taps = 6 linked items', /6 linked items/.test(asked), asked);
+  win._httpsCallable = () => answer({});
+  await win.__NBD_DUP_REVIEW.mergeGroup('k', ['d']);
+  ok('control: an answer with no leftovers counts what it always did (1 linked item)', /1 linked item /.test(asked) && !/6 linked/.test(asked), asked);
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) { console.log('FAILED:', fails.join(' | ')); process.exit(1); }
+})();
