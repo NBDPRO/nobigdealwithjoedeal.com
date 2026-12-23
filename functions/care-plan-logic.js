@@ -158,6 +158,8 @@ function generationOf(rec) {
  * THEM; one side leaving a part off is the same house (the ZIP is compared by the
  * caller). The tail, unit, city and state are read by the shared placeOf, so
  * "#2", "Apt 2" and "Unit 2" are one unit and a card's own city/state fields count.
+ * A ZIP present and equal on both sides settles the city: a township, a mailing city
+ * or a spelling of the town is still the same house (Loveland / Symmes Township).
  */
 function samePlace(card, probe) {
   const a = CM.placeOf(card);
@@ -166,6 +168,8 @@ function samePlace(card, probe) {
   if (a.tail && b.tail && a.tail !== b.tail) return false;
   if (a.unit && b.unit && a.unit !== b.unit) return false;
   if (a.state && b.state && a.state !== b.state) return false;
+  const za = CM.zipOf(card);
+  if (za && za === CM.zipOf(probe)) return true;
   const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
   return !(a.city.length && b.city.length && !within(a.city, b.city) && !within(b.city, a.city));
 }
@@ -177,7 +181,7 @@ function samePlace(card, probe) {
  * a Jr on one side and a Sr (or II and III) on the other are two people at one
  * house, so no. House number + street name equal, the ZIPs not in conflict when
  * both give one, and the unit, direction / suffix tail, city and state in
- * agreement when both give them (samePlace). Never true on a name alone or a
+ * agreement when both give them (samePlace; two equal ZIPs settle the city). Never true on a name alone or a
  * street alone.
  */
 function sameNameAndStreet(card, probe) {

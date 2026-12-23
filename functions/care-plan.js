@@ -161,12 +161,14 @@ async function archivedMemberCard(db, snaps) {
 // merged-away ones included): no query of its own, no per-name limit, and the
 // shared normalizers (C.sameNameAndStreet) do the matching, so spelling, case,
 // accents, Jr/Sr and spacing are not a key anyone has to guess. The candidates
-// are then settled by the plans, not by counting cards: exactly ONE distinct card
-// holding an active or past-due membership is handed back (the sign-up lands on
-// it and handleCheckout answers 409 already_member), whatever else sits beside it
-// (the live fresh card, a spouse, an archived duplicate). Zero member cards, or
-// two or more, or more cards than a family could be: no match, and the sign-up
-// behaves exactly as it did. Conservative on the way in:
+// are then settled by the plans, not by counting cards: a card holding an active
+// or past-due membership is handed back (the sign-up lands on it and
+// handleCheckout answers 409 already_member), whatever else sits beside it (the
+// live fresh card, a spouse, an archived duplicate). Two member cards are more
+// evidence that this is a member, not less, and the answer is the same whichever
+// is picked, so the first found is handed back. Zero member cards, or more cards
+// than a family could be: no match, and the sign-up behaves exactly as it did.
+// Conservative on the way in:
 //   - a card that is deleted or claims mergedInto counts only when the server's
 //     own trail agrees (customer_merges, admin-only; a rep can write mergedInto
 //     on any card), because a merge leaves the plan on the trashed duplicate;
@@ -180,12 +182,11 @@ async function memberCardByNameStreet(db, tenant, data) {
     const cards = tenant.filter((x) => (x.companyId ? String(x.companyId) === OWNER : x.userId === OWNER) && C.sameNameAndStreet(x, probe));
     if (!cards.length || cards.length > NAME_STREET_MAX_CARDS) return null;
     const PO = require('./path-owner');
-    const members = [];
     for (const x of cards) {
       if ((x.deleted === true || x.mergedInto) && !(x.mergedInto && await PO.mergedInto(db, x.id, x.mergedInto, OWNER))) continue;
-      if ((await memberPlanFor(db, x.id)).member) members.push(x);
+      if ((await memberPlanFor(db, x.id)).member) return x;
     }
-    return members.length === 1 ? members[0] : null;
+    return null;
   } catch (e) {
     // Fail open, as the shared duplicate check does: a broken lookup never blocks a sign-up.
     logger.warn('carePlan.name_street_lookup_failed', { err: e && e.message });
@@ -210,9 +211,12 @@ async function findOrCreateLead(db, data, carePlanId) {
   try { tenant = await CM.loadTenantLeads(db, OWNER); } catch (e) { logger.warn('carePlan.tenant_load_failed', { err: e && e.message }); }
   // A returning member whose plan sits on ANOTHER card of theirs (archived, merged away) lands on
   // that plan, even when a live card (the sign-up's own email or phone, a spouse) would take them.
+  const logMeta = { companyId: OWNER, source: 'care-plan', sourceRef: COL + '/' + carePlanId };
   const byName = tenant ? await memberCardByNameStreet(db, tenant, data) : null;
   if (byName) {
     logger.info('carePlan.member_by_name_street', { leadId: byName.id, carePlanId });
+    // The row the shared check wrote when it attached a sign-up to a live member card (audit only: IDs and reason codes).
+    await CM.recordDecision(db, { decision: 'attach', leadId: byName.id, candidateIds: [byName.id], reasons: ['first-name', 'last-name', 'street', 'member-plan'] }, logMeta);
     return { leadId: byName.id, lead: byName, created: false };
   }
   if (hit) return { leadId: hit.id, lead: hit.data() || {}, created: false };
@@ -221,7 +225,6 @@ async function findOrCreateLead(db, data, carePlanId) {
   const cm = await CM.findCustomerMatch(db, { companyId: OWNER, leads: tenant || undefined, probe: {
     firstName: data.firstName, lastName: data.lastName, phone: data.phone, email: data.email, address: data.address, zip: data.zip,
   } });
-  const logMeta = { companyId: OWNER, source: 'care-plan', sourceRef: COL + '/' + carePlanId };
   if (cm.decision === 'attach' && cm.leadId) {
     const snap = await leads.doc(cm.leadId).get();
     if (snap.exists && (snap.data() || {}).deleted !== true) {

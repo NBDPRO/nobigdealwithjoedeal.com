@@ -16,12 +16,16 @@
  * company (archived ones included, no per-name query or limit); the shared
  * normalizers (nameOf, parseStreet, streetMatch, zipOf, placeOf) do the matching;
  * and the candidates are settled by the cards that hold an active or past-due plan:
- * exactly ONE such card, whatever else sits beside it (a live fresh card from the
- * 2026-12-16 rule, a spouse, an archived duplicate, a duplicate merged away with the
- * server's merge trail behind it), and the sign-up lands on it (409 already_member).
- * Zero or two or more member cards, a name-only match, another street, unit,
- * direction, suffix or city, another company's card: no match, behaviour as before.
- * Nothing is written, the card stays as it was.
+ * a member card, whatever else sits beside it (a live fresh card from the 2026-12-16
+ * rule, a spouse, an archived duplicate, a duplicate merged away with the server's
+ * merge trail behind it), and the sign-up lands on it (409 already_member). Two or
+ * more member cards (what the original bug left behind) answer the same, 409, not a
+ * third plan. Zero member cards, a name-only match, another street, unit, direction,
+ * suffix or city (a city is not compared when both ZIPs are equal), another
+ * company's card: no match, behaviour as before. The only write is the decision-log
+ * row (dedup_decisions, audit only); the card and the plan stay as they were.
+ * Known limits, pinned on purpose (Joe has not been asked): a blank last name and a
+ * first name that only STARTS the same (Pat / Patricia) are no match.
  *
  * Seeds are written the way production writes them: the original member signs up
  * through the real handleCheckout (so the card and the plan have the real shape),
@@ -187,7 +191,7 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     ok('both ZIPs given and different: no', same(card({ address: '123 Russell St 45036' })) === false && same(card(), { zip: '45036' }) === false);
     ok('another first name (a spouse at the same house): no', same(card({ firstName: 'Sam' })) === false);
     ok('another last name: no', same(card({ lastName: 'Roe' })) === false);
-    ok('a first name that only STARTS the same (Pat / Patrick): no', same(card({ firstName: 'Patrick' })) === false);
+    ok('a first name that only STARTS the same (Pat / Patrick, Pat / Patricia): no (known limit, pinned; the shared rule would accept a 3+ letter prefix)', same(card({ firstName: 'Patrick' })) === false);
     ok('a name alone, with no street on the card: no', same(card({ address: '' })) === false && same(card({ address: undefined })) === false);
     ok('a name alone, with no house number on the request: no', same(card(), { address: 'Mason, OH', zip: '' }) === false);
     ok('no last name on the request (first name only): no', same(card(), { lastName: '' }) === false);
@@ -212,6 +216,17 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     ok('…the city kept in the card\'s own city and state fields counts the same', house('123 Main St', '123 Main St, Covington, KY', { city: 'Mason', state: 'OH' }) === false && house('123 Main St', '123 Main St, Mason, OH', { city: 'Mason', state: 'OH' }) === true);
     ok('…the same city (or a city on one side only): yes', house('123 Main St, Mason, OH', '123 Main St, Mason OH') === true && house('123 Main St', '123 Main St, Mason, OH') === true && house('123 Main St, Mason, OH 45040', '123 Main St') === true);
     ok('…the same city in another state: no', house('123 Main St, Mason, OH', '123 Main St, Mason, KY') === false);
+    // A ZIP present AND equal on both sides is the better key: a township, a mailing city or a spelling of the town is the same house.
+    ok('the same ZIP on BOTH sides settles the city (Loveland / Symmes Township, Cincinnati / Blue Ash): yes',
+      house('123 Russell St, Loveland, OH 45140', '123 Russell St, Symmes Township, OH 45140') === true
+      && house('123 Russell St, Cincinnati, OH 45242', '123 Russell St, Blue Ash, OH', {}, { zip: '45242' }) === true);
+    ok('…a ZIP on only ONE side does not settle it (the city veto stands), nor does a different ZIP',
+      house('123 Russell St, Loveland, OH 45140', '123 Russell St, Symmes Township, OH') === false
+      && house('123 Russell St, Loveland, OH 45140', '123 Russell St, Symmes Township, OH 45242') === false);
+    ok('…and the unit, the direction and the state are still compared when the ZIPs agree',
+      house('100 Main St Apt 1, Mason OH 45040', '100 Main St Apt 2, Lebanon OH 45040') === false
+      && house('100 Main St E, Mason OH 45040', '100 Main St W, Mason OH 45040') === false
+      && house('123 Main St, Mason, OH 45040', '123 Main St, Mason, KY 45040') === false);
   }
   console.log('\n1c. the name, as the shared normalizers read it');
   {
@@ -258,6 +273,15 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     ok('the sign-up typed in other case: still 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(db).length === 1, show(r));
   }
   {
+    // The town typed another way, the ZIP the same (a township, a mailing city): the same house.
+    const m = await member({ first: { address: '123 Russell St, Loveland, OH', zip: '45140' } });
+    const { r, stripe } = await signUp(m.db, again({ address: '123 Russell St, Symmes Township, OH', zip: '45140' }));
+    ok('the archived member lives at "Loveland, OH 45140", the sign-up says "Symmes Township, OH" with the same ZIP: 409, nothing created', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 1, show(r));
+    const g = await member({ first: { address: '123 Russell St, Loveland, OH', zip: '' } });
+    const o2 = await signUp(g.db, again({ address: '123 Russell St, Symmes Township, OH', zip: '' }));
+    ok('control: the same two towns with no ZIP on either side stay two properties (the city veto): a fresh card as before', o2.r.status === 200 && o2.stripe.sessions.length === 1, show(o2.r));
+  }
+  {
     // A common surname: the whole company is read, so nobody is crowded out by 45 other people with the name.
     const m = await member({ first: { firstName: 'John', lastName: 'Smith', address: '5 Oak St' } });
     for (let i = 0; i < 45; i++) m.db.store.set('leads/s' + i, addLeadCard({ firstName: 'Kim' + i, lastName: 'Smith', phone: '', phoneDigits: '', address: (900 + i) + ' Elm Ct, Lebanon, OH 45036', createdAt: 3000 + i }));
@@ -292,7 +316,7 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
   await goesAhead('the same street, another house number', () => member(), again({ address: '125 Russell Street, Mason OH' }));
   await goesAhead('the same name and street but another ZIP', () => member(), again({ zip: '45036' }));
   await goesAhead('the same street, another first name (a spouse)', () => member(), again({ firstName: 'Sam' }));
-  await goesAhead('the same street, a first name only (no last name)', () => member(), again({ lastName: '' }));
+  await goesAhead('the same street, a first name only (no last name; known limit, pinned)', () => member(), again({ lastName: '' }));
   await goesAhead('the same name, an address with no house number (name only)', () => member(), again({ address: 'Mason, OH', zip: '' }));
   await goesAhead('the same name, a card with no address on it', async () => {
     const m = await member();
@@ -375,19 +399,56 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     m.db.store.set('leads/arch2', addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, archivedBy)));
     return m;
   }, again());
-  await goesAhead('two archived cards at the name and street that EACH hold an active plan (two member cards: not sure which)', async () => {
-    const m = await member();
-    m.db.store.set('leads/arch2', addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, archivedBy)));
-    m.db.store.set('careplans/cpB', { companyId: OWNER, leadId: 'arch2', status: 'past_due', memberName: 'Pat Doe' });
-    return m;
-  }, again());
   {
-    // A live member card and an archived member card: two member cards, so no match here; the shared check then answers as it always did.
+    // Two member cards at the name and street: what the original bug left behind (the second plan sat on a fresh card that was
+    // then archived or merged into the original). Two plans are MORE evidence the person is a member, not less, and the answer
+    // is the same whichever card is picked: 409, not a third plan and a third Checkout session.
+    // The second plan is the first one's real shape (the signed-up record plus the webhook's fields), on another card.
+    const withSecondPlan = async (cardId, cardExtra, planExtra) => {
+      const m = await member();
+      const plan = JSON.parse(JSON.stringify(m.db.store.get('careplans/' + m.planId)));
+      m.db.store.set('leads/' + cardId, addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, cardExtra)));
+      m.db.store.set('careplans/plan2_' + cardId, Object.assign(plan, { leadId: cardId, stripeSubscriptionId: 'sub_test_second' }, planExtra));
+      return m;
+    };
+    const untouched = (m, o) => ['leads/' + m.cardId, 'leads/' + o.card, 'careplans/' + m.planId, 'careplans/' + o.plan].map((k) => snap(m.db, k)).join('|');
+    for (const secondStatus of ['active', 'past_due']) {
+      const m = await withSecondPlan('arch2', archivedBy, { status: secondStatus });
+      const before = untouched(m, { card: 'arch2', plan: 'plan2_arch2' });
+      const { r, stripe } = await signUp(m.db, again());
+      ok('two archived cards at the name and street, each with a plan (the second ' + secondStatus + '): 409 already_member', r.status === 409 && r.body.error === 'already_member', show(r));
+      ok('…no third plan, no Stripe session, no new card; both cards and both plans exactly as they were', stripe.sessions.length === 0 && planKeys(m.db).length === 2 && leadKeys(m.db).length === 2 && untouched(m, { card: 'arch2', plan: 'plan2_arch2' }) === before, show([planKeys(m.db), leadKeys(m.db), stripe.sessions.length]));
+    }
+    {
+      // Joe merged the second plan's card into the archived original: it is trashed with mergedInto, the server's trail behind it.
+      const m = await withSecondPlan('dup2', { deleted: true });
+      mergeAway(m.db, 'dup2', m.cardId);
+      const { r, stripe } = await signUp(m.db, again());
+      ok('a merged-away duplicate (trail on file) holds the second plan beside the archived original: 409, no third plan', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2, show(r));
+    }
+    {
+      const m = await withSecondPlan('arch2', archivedBy);
+      m.db.store.set('leads/arch3', addLeadCard(Object.assign({ phone: '(859) 555-0188', phoneDigits: '8595550188', createdAt: 2500 }, archivedBy)));
+      m.db.store.set('careplans/plan3', Object.assign(JSON.parse(JSON.stringify(m.db.store.get('careplans/' + m.planId))), { leadId: 'arch3' }));
+      const { r, stripe } = await signUp(m.db, again());
+      ok('three archived member cards: 409, no fourth plan', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 3, show(r));
+    }
+    {
+      // The cap still bounds the lookup: more cards than a family could be is "not sure", whatever the plans say.
+      const CAP = CP.NAME_STREET_MAX_CARDS;
+      const m = await withSecondPlan('arch2', archivedBy);
+      for (let i = 0; i < CAP; i++) m.db.store.set('leads/dup' + i, addLeadCard(Object.assign({ phone: '', phoneDigits: '', createdAt: 3000 + i }, archivedBy)));
+      const { r, stripe } = await signUp(m.db, again());
+      ok('CAP+1 cards at the name and street, two of them members: still "not sure", a fresh card as before', r.status === 200 && stripe.sessions.length === 1, show(r.status));
+    }
+  }
+  {
+    // A live member card and an archived member card: the lookup hands one back (either answers the same), 409.
     const m = await member();
     m.db.store.set('leads/live1', addLeadCard({ createdAt: 5000 }));
     m.db.store.set('careplans/cpL', { companyId: OWNER, leadId: 'live1', status: 'active', memberName: 'Pat Doe' });
     const { r, stripe } = await signUp(m.db, again());
-    ok('a live member card AND an archived member card (two): no name + street match, and the shared check\'s attach to the live card still ends in 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2, show(r));
+    ok('a live member card AND an archived member card (two): 409, no third plan', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2, show(r));
   }
   {
     // Another company's card with the identical name and street. The plan seed is adversarial (a
@@ -572,6 +633,33 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     const m = await member();
     const { r } = await signUp(m.db, again({ email: 'pat.first@example.test', phone: '513 555 0101' }));
     ok('control: email and phone of the archived member (the existing repair): 409', r.status === 409);
+  }
+
+  // ─── 6. the decision log ──────────────────────────────────────────────────
+  console.log('\n6. the decision log (dedup_decisions: audit only)');
+  // The rows a sign-up wrote: the member's own first sign-up (member()) already logged a "create".
+  const decisionRows = (db) => keys(db, /^dedup_decisions\/[^/]+$/).map((k) => db.store.get(k));
+  const newRows = async (m, body) => { const n = decisionRows(m.db).length; const out = await signUp(m.db, body); return { r: out.r, rows: decisionRows(m.db).slice(n) }; };
+  const PERSONAL = /Pat|Doe|Russell|555|example\.test|45040/;
+  {
+    // Before this lookup, the shared check attached a sign-up like this to the live member card and logged it.
+    const m = await member({ archive: false });
+    const { r, rows } = await newRows(m, again());
+    ok('a LIVE member card found by name + street (new email and phone): 409 and ONE decision row, "attach" to that card', r.status === 409 && rows.length === 1 && rows[0].decision === 'attach' && rows[0].leadId === m.cardId, show([r.status, rows]));
+    ok('…the row is this company\'s and says where it came from (source care-plan, the plan it was for)', rows.length === 1 && rows[0].companyId === OWNER && rows[0].source === 'care-plan' && /^careplans\/[A-Za-z0-9]+$/.test(rows[0].sourceRef), show(rows));
+    ok('…and holds IDs and reason codes only: no name, phone, email, address or ZIP', rows.length === 1 && !PERSONAL.test(JSON.stringify(rows[0])), show(rows));
+  }
+  {
+    const m = await member();
+    const { r, rows } = await newRows(m, again());
+    ok('an ARCHIVED member card found by name + street: 409 and ONE decision row, "attach" to that card', r.status === 409 && rows.length === 1 && rows[0].decision === 'attach' && rows[0].leadId === m.cardId, show([r.status, rows]));
+  }
+  {
+    // No member card at the name and street: the shared check's own row only (one "create"), as before.
+    const db = makeDb();
+    await signUp(db, again());
+    const rows = decisionRows(db);
+    ok('a brand-new customer: still exactly the shared check\'s one row ("create")', rows.length === 1 && rows[0].decision === 'create', show(rows));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
