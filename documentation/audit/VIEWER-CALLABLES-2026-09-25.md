@@ -58,10 +58,62 @@ finish refuse a viewer first, through one shared guard. Branch
 > live-subscription guard, and the owner, company_admin, platform admin and
 > solo-owner paths are unchanged. `createStripePaymentLink` was not part of
 > this change. Pinned by
-> `tests/checkout-owner-admin-only-2026-12-16.test.js`. Still open: the
-> portal buttons on that tab ("Change plan", "Downgrade", "Manage
-> Subscription") are still shown to a rep and end in the same message from the
-> server.
+> `tests/checkout-owner-admin-only-2026-12-16.test.js`. (Update 2026-12-20,
+> below: the portal buttons on that tab and the other Upgrade prompts are now
+> hidden from a rep too.)
+
+> **Update 2026-12-20 (the other Upgrade prompts and the billing-portal
+> buttons are hidden from anyone who cannot change the plan).** Joe's answer
+> to the "Still open" question that stood here ("Yes, hide them from reps").
+> One predicate, `NBDAuth.canChangePlan()` in `docs/pro/js/nbd-auth.js`, is the
+> claims half of the server's `billingPortalRefusal`: role `admin` or
+> `company_admin`, or a user with no company claim (or a company claim equal
+> to their own uid) whose role is not `member`, `manager`, `sales_rep` or
+> `viewer`. The Billing tab used to carry its own copy of that rule; it now
+> uses the shared one, so the role list lives in one browser file (pinned).
+> The server stays the authority (it also reads `companies/{id}.ownerId`).
+> `NBDAuth.askOwner(verb)` is the one line every site shows instead: "Ask your
+> owner to upgrade." ("... to resubscribe." on the lapsed-subscription strip),
+> and an empty string for anyone who may change the plan, so a site reads
+> `window.NBDAuth?.askOwner?.() || '<the prompt>'`. Unknown or missing role,
+> a solo owner, claims not loaded yet, and a page where `NBDAuth` never
+> loaded (or a cached older `nbd-auth.js` without `askOwner`, which the
+> `?.()` tolerates) all still get the prompt, byte for byte as before.
+> Sites changed: the upgrade wall (`showUpgradeWall`, `nbd-auth.js`: the
+> sentence and the Upgrade button); the trial banners
+> (`dashboard-auth-gate.module.js`; the two copies of the link now share
+> one, which also saved bytes); the Free-plan strip, the lapsed-subscription
+> strip and the lead-limit toast (`dashboard-bootstrap.module.js`); the 80%
+> usage toast and the plan-limit modal (`billing-gate.js`: the pitch and the
+> "View Plans" button, "Maybe Later" stays); the locked-feature toast (`goTo`
+> in `dashboard-actions.js`); the CSV import's two "Upgrade your plan to
+> import ..." lines (`data-import.js`); and the Billing tab: View All Plans,
+> Manage Subscription and the pricing-page link are hidden, and the plan
+> cards lose Upgrade, Contact sales, Change plan and Downgrade (the "Ask the
+> owner or an admin to change the plan." note stays). The hide runs at the
+> top of `renderBillingTab`, before its "plan unknown" return, so a failed
+> plan read hides them too. Not done: hiding them in the moment between
+> opening the tab and the plan read finishing (the billing gate is primed at
+> login, so that is normally instant); a hook-level hide cost 147 B of the
+> shared boot headroom. The footer line in the plan-limit modal ("New leads
+> pause until you upgrade or your cycle resets") is a status, not a prompt,
+> and stays.
+> Pinned by `tests/upgrade-prompts-owner-admin-only-2026-12-20.test.js` (the
+> real shipped code in a fake DOM, every site against rep, manager, member,
+> viewer, owner, company_admin, platform admin and unknown role, and the
+> browser predicate against `billingPortalRefusal` on 17 claim sets) and
+> section B of `tests/checkout-owner-admin-only-2026-12-16.test.js`.
+> Left alone on purpose: the public pricing page; the team-tab seat
+> purchase (already owner/admin only); the Agent Bots "See plans" button
+> (already behind `canManage`); the Stripe Connect settings link in
+> `invoice-pipeline.js` (not plan checkout). Known edge: a user with a
+> company claim, no role claim, and a company id that is not their own uid is
+> treated as unable to change the plan, as on the Billing tab and on the
+> server when `ownerId` is unknown; the server would admit them if
+> `companies/{id}.ownerId` names them. Byte note: the boot ceiling counts
+> `<script src>` tags in `dashboard.html`, not files a module imports, so
+> the +405 B shipped in `nbd-auth.js` (the predicate and `askOwner`) is not
+> in that number; the counted growth is +55 B (dashboard) and 0 (customer).
 
 Prod today (read-only counts, 2026-09-25): 10 Auth users, **0** with a `viewer`
 role claim (admin 1, company_admin 2, member 1, demo 1, no role 5); 0
