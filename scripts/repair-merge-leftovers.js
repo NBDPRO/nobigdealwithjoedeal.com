@@ -5,15 +5,15 @@
  *
  * WHY. mergeCustomers (functions/customer-merge.js) moves the duplicate's rows to the kept customer. A row a
  * teammate wrote under his own uid with no company stamp (an older dashboard quick-upload photo, a call or
- * text tap, an estimate, a retired task, a text or email in sms_log / email_log) used to stay behind on the
+ * text tap, a timeline note, an estimate, a retired task, a text or email in sms_log / email_log) used to stay behind on the
  * trashed duplicate, and a photo's row and file went with it when the duplicate left Trash. New merges move
  * them (functions/customer-merge-leftovers.js). This script does the same for merges already made, and for any
  * row a failure or an unreadable users record left behind (the merge's answer and its trail row say so).
  *
  * WHAT IT DOES. Reads every customer_merges row of one company (the server's own record of a merge: the admin
  * SDK is the only writer, so a lead that merely says `mergedInto` is never believed), oldest first, and for each
- * keeper/duplicate pair finds the rows that still name the duplicate in photos, communications, tasks, estimates,
- * sms_log and email_log. A row moves only when it names no other company AND its creator uid is somebody in the
+ * keeper/duplicate pair finds the rows that still name the duplicate in photos, communications, notes, tasks,
+ * estimates, sms_log and email_log. A row moves only when it names no other company AND its creator uid is somebody in the
  * kept customer's company (path-owner.js uidProvenInTenant). Everything else stays and is counted, including
  * job_events markers (they carry no owner). It writes leadId, mergedFromLeadId and (for a copied job) jobId,
  * nothing else: no companyId or userId, no Storage object.

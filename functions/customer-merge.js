@@ -16,9 +16,10 @@
  * the kept record.
  *
  * The rows a teammate made under his own uid with no company stamp (older photos,
- * call and text taps, estimates, texts and emails) move last, after the merge is
- * written, by customer-merge-leftovers.js (Joe 2026-12-20): a failure there never
- * fails the merge, and scripts/repair-merge-leftovers.js finishes it.
+ * call and text taps, notes, estimates, texts and emails) move last, after the merge is
+ * written, by customer-merge-leftovers.js (Joe 2026-12-20): they are read and judged
+ * BEFORE any write (an unreadable users record stops the merge), a write that fails
+ * after it never fails the merge, and scripts/repair-merge-leftovers.js finishes it.
  *
  * Owner of the company only. dryRun defaults to TRUE: the caller is shown
  * what would move before anything is written.
@@ -144,6 +145,11 @@ async function handleMergeCustomers(request, deps) {
   const out = summary(plan);
   // Read-only, never throws: the rows a teammate made under his own uid, judged now so the preview can say what would move.
   const left = await LEFT.scan(db, { keep, dupId, companyId, jobMap: plan.jobMap });
+  // A users record or a collection that could not be read stops the merge here, before any write (as ownerInDupCompany does for a link's
+  // owner): going on would report success and leave those rows on the duplicate, and removing the duplicate from Trash deletes them.
+  if (Object.keys(left.unreadable).length || left.unscanned.length) {
+    throw new HttpsError('unavailable', 'Could not check who made some of this customer\'s rows just now. Nothing was merged. Try again in a moment.');
+  }
   if (dryRun) return Object.assign({ ok: true, dryRun: true, keepId, dupId }, out, { leftovers: LEFT.summarize(left) });
 
   const now = FieldValue.serverTimestamp();

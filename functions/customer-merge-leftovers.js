@@ -6,7 +6,7 @@
  * (customer-merge-logic.js docInTenant) or is an owner-only link (ownerOnlyUid). A row rep B wrote
  * under his OWN uid with no company stamp is neither, so it stayed on the trashed duplicate and went
  * with it when the duplicate left Trash (a photo: the row, and then its Storage object). Those rows are
- * in six collections (customer-merge-logic.js LEFTOVER_CREATOR): photos, communications, tasks,
+ * in seven collections (customer-merge-logic.js LEFTOVER_CREATOR): photos, communications, notes, tasks,
  * estimates, sms_log, email_log; job_events markers have no owner field at all and are only counted.
  *
  * THE RULE. A row moves only when (1) its leadId is the duplicate (the query), (2) it names no other
@@ -18,10 +18,12 @@
  * job was copied) jobId are written, like every other moved row; no companyId or userId is stamped, so
  * who can read a row does not change. Storage is never touched.
  *
- * NEVER FAILS THE MERGE. scan() and apply() do not throw: an unreadable users record, a failed query or a
- * failed write is counted and logged, the rows stay where they are, and repairCompany() (the script
- * scripts/repair-merge-leftovers.js) finds them again through customer_merges (admin-SDK only) and moves
- * them. Idempotent: a moved row no longer names the duplicate, so a second run finds nothing to do.
+ * scan() and apply() never throw. scan() runs BEFORE any write: an unreadable users record or a query that failed is counted
+ * (`unreadable`, `unscanned`) and the merge then refuses with 'unavailable' (customer-merge.js), because going on would report
+ * success and leave those rows on the duplicate, and removing the duplicate from Trash deletes them. apply() runs AFTER the merge
+ * is written and on its trail: a write that fails is counted and logged, never fails the merge, and repairCompany() (the script
+ * scripts/repair-merge-leftovers.js) finds the rows again through customer_merges (admin-SDK only) and moves them. Idempotent: a
+ * moved row no longer names the duplicate, so a second run finds nothing to do.
  *
  * BOUNDED. A page of PAGE rows per query (and per batch: Firestore's cap is 500 writes), at most MAX_PAGES
  * pages per collection (counted as capped beyond that), at most UID_CHECKS users reads per scan.
@@ -65,6 +67,9 @@ async function scan(db, args) {
   const jobMap = args.jobMap || {};
   const plan = { items: [], left: {}, unreadable: {}, capped: [], unscanned: [] };
   const cache = new Map();
+  // The kept customer's tenant is `companyId` (both callers checked tenantOf(keep) === companyId before this): a customer with no companyId
+  // of its own is the older card of an owner whose uid IS the company id, and the proof needs that company to read a rep's users record.
+  const proofLead = Object.assign({}, keep, { companyId });
   for (const name of M.LEFTOVER_COLLECTIONS) {
     try {
       let after = null;
@@ -78,7 +83,7 @@ async function scan(db, args) {
           const v = M.leftoverVerdict(name, row, companyId);
           if (v.kind === 'taken') continue;
           if (v.kind === 'prove') {
-            const ok = await prove(db, v.uid, keep, cache);
+            const ok = await prove(db, v.uid, proofLead, cache);
             if (ok === true) { plan.items.push({ name, ref: d.ref, patch: M.repointPatch(row, keep.id, dupId, jobMap, name) }); continue; }
             if (ok === 'unreadable') { bump(plan.unreadable, name); continue; }
           }

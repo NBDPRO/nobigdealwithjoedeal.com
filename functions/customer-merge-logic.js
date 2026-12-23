@@ -40,13 +40,14 @@ const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes'
 const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
 // Top-level rows a rep writes under his OWN uid with no company stamp: a dashboard quick-upload photo (userId, companyId only since it
-// was stamped), a call or text tap in communications (userId), an older estimate (userId), a retired top-level task (userId), an
-// sms_log / email_log row (uid: the sender; companyId only when the sender had one). docInTenant cannot decide these (the uid is
-// not the company id), so before 2026-12-20 a cross-rep merge left rep B's on the trashed duplicate, where a photo went with it
-// (row and Storage object) when the duplicate left Trash. The value is the field that names the creator; '' = the row has no owner
-// at all (a job_events idempotency marker: leadId, event, sourceId, a company or null), so it can never be proven and is only counted.
+// was stamped), a call or text tap in communications (userId), a timeline note in notes (userId: the author, the rule makes it the signed-in
+// user; no companyId), an older estimate (userId), a retired top-level task (userId), an sms_log / email_log row (uid: the sender;
+// companyId only when the sender had one). docInTenant cannot decide these (the uid is not the company id), so before 2026-12-20 a
+// cross-rep merge left rep B's on the trashed duplicate, where a photo went with it (row and Storage object) and so did every note
+// (onLeadDeleted sweeps notes by leadId) when the duplicate left Trash. The value is the field that names the creator; '' = the row has
+// no owner at all (a job_events idempotency marker: leadId, event, sourceId, a company or null), so it can never be proven and is only counted.
 const LEFTOVER_CREATOR = Object.freeze({
-  photos: 'userId', communications: 'userId', tasks: 'userId', estimates: 'userId',
+  photos: 'userId', communications: 'userId', notes: 'userId', tasks: 'userId', estimates: 'userId',
   sms_log: 'uid', email_log: 'uid', job_events: '',
 });
 const LEFTOVER_COLLECTIONS = Object.freeze(Object.keys(LEFTOVER_CREATOR));
