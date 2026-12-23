@@ -395,13 +395,6 @@
     return out.filter(function (x, i) { return out.indexOf(x) === i; });
   }
 
-  // TAMKO Shield (Joe, 2026-12-22): on Titan XT and StormFighter FLEX, with
-  // parts from three of TAMKO's four accessory groups.
-  function _shieldFits(items) {
-    var c = items.map(function (i) { return i.code; }).join();
-    return /240-TAMKO-[TS]/.test(c) && new Set(c.match(/(SYN|IWS|STRT|RIDG)-TAMKO/g)).size > 2;
-  }
-
   // The manufacturer line's terms (no "Manufacturer warranty:" prefix).
   // opts: { tier, lineItems, extendedWarranty, isNbd, label }
   function manufacturerWarranty(opts) {
@@ -411,6 +404,7 @@
     var items = _items(opts.lineItems);
     var sh = _shingle(items);
     var maker = sh && sh.maker;
+    var codes = items.map(function (i) { return i.code; }).join();
     var cfg = _cfg();
     var label = opts.label || (tier && cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(tier) : TIER_FALLBACK_LABEL[tier]) || '';
     var base = '';
@@ -419,8 +413,10 @@
     } else if ((tier === 'beyond' && nbd) || (sh && sh.hail && maker === 'TAMKO')) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
-    } else if (tier && nbd && (maker === 'GAF' || (maker === 'TAMKO' && _shieldFits(items)))) {
+    } else if (tier && nbd && (maker === 'GAF' || (maker === 'TAMKO' && /240-TAMKO-[TS]/.test(codes) && new Set(codes.match(/(SYN|IWS|STRT|RIDG)-TAMKO/g)).size > 2))) {
       // GAF System Plus is included on Standard and up (Jo, 2026-10-05).
+      // TAMKO Shield (Joe, 2026-12-22): on Titan XT and StormFighter FLEX, with
+      // parts from three of TAMKO's four accessory groups.
       base = (maker === 'GAF' ? 'GAF System Plus Limited' : 'TAMKO Shield Enhanced Limited System') + ' Warranty, included with the ' + label + ' package (registered with ' + maker + '; ' + maker + '’s terms apply)';
     } else if (maker) {
       base = maker + '’s standard limited warranty on the ' + (sh.name || 'shingles') + ' (manufacturer terms apply)';
