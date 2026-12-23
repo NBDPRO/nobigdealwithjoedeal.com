@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=3';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=4';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -107,7 +107,7 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: !!qq.termsText,
+      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos
     };
   }

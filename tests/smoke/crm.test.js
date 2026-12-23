@@ -709,12 +709,13 @@ section('Team visibility: lead-activity notes readable across the lead (rules + 
     /allow update:\s*if \(\(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\)\)\s*&& ownershipWriteOnce\(\)\s*&& didNotChange\(\['leadId'\]\);/.test(notesBlock)
     && /allow delete:\s*if \(isOwner\(resource\.data\.userId\) && notViewer\(\)\) \|\| isAdmin\(\);/.test(notesBlock));
 
-  // Client: timeline + report note reads query by leadId ONLY (no author
-  // filter), so teammates' notes appear; the rule authorizes it.
+  // Client: timeline note reads query by leadId ONLY (no author filter), so
+  // teammates' notes appear; the rule authorizes it. The customer report reads
+  // no notes at all since 2026-12-22 (it goes to the customer).
   const cust = read(path.join(ROOT, 'docs/pro/js/customer-bootstrap.module.js'));
   assert('customer timeline reads notes by leadId only (no userId filter)',
-    /collection\(window\.db, 'notes'\), where\('leadId', '==', leadId\)\)/.test(cust) &&
-    !/collection\(window\.db, 'notes'\), where\('leadId', '==', leadId\), where\('userId'/.test(cust));
+    /collection\(db, 'notes'\), where\('leadId', '==', leadId\)\)/.test(cust) &&
+    !/collection\((?:window\.)?db, 'notes'\), where\('leadId', '==', leadId\), where\('userId'/.test(cust));
   const rpt = read(path.join(ROOT, 'docs/pro/js/customer-photo-report-generator.js'));
   assert('notes panel reads by leadId only (no userId filter)',
     /collection\(db, 'notes'\), where\('leadId', '==', leadId\)\)/.test(rpt) &&
@@ -1019,9 +1020,8 @@ section('Task unification + Add Event + Job Checklist (RoofLink parity, feature 
     /updateDoc\(window\.doc\(window\.db, 'leads', window\._customerId, 'tasks', taskId\)/.test(tasksUi));
   assert('customer page no longer writes the legacy top-level tasks collection',
     !/addDoc\(window\.collection\(window\.db, 'tasks'\)/.test(tasksUi));
-  assert('both bootstrap timelines read the subcollection with title||text fallback',
+  assert('the bootstrap timeline reads the subcollection with title||text fallback',
     /collection\(db, 'leads', leadId, 'tasks'\)/.test(boot)
-    && /collection\(window\.db, 'leads', leadId, 'tasks'\)/.test(boot)
     && !/collection\(db, 'tasks'\)/.test(boot)
     && !/collection\(window\.db, 'tasks'\)/.test(boot)
     && /task\.title \|\| task\.text \|\| 'Task'/.test(boot));

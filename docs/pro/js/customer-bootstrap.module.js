@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=7';
+const QQ_SRC = '/pro/js/quick-quote.js?v=8';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -4455,10 +4455,7 @@ window.exportCustomerPDF = async function() {
     // Best-effort full-history gather. If any sub-query fails the section
     // just renders with whatever events did come back; the report still
     // ships rather than blocking on a partial Firestore outage.
-    const [timeline, notes] = await Promise.all([
-      _gatherTimelineForReport(window._customerId, lead).catch(() => []),
-      _gatherNotesForReport(window._customerId).catch(() => [])
-    ]);
+    const timeline = await _gatherTimelineForReport(window._customerId, lead).catch(() => []);
 
     const estimates = Array.isArray(window._customerEstimates) ? window._customerEstimates : [];
 
@@ -4472,8 +4469,7 @@ window.exportCustomerPDF = async function() {
       customer,
       project,
       timeline,
-      estimates,
-      notes
+      estimates
     });
 
   } catch (error) {
@@ -4502,6 +4498,11 @@ async function _overlayCallText(leadId, docs) {
 // Rebuild the activity timeline from source collections so the exported
 // PDF isn't capped by what the on-screen timeline happened to render.
 // Mirrors loadTimeline() above but returns a plain array instead of HTML.
+//
+// This paper is for the customer, so nothing the office wrote for itself goes
+// on it (2026-12-22): no notes, no to-dos or appointments (their titles and
+// notes are the rep's own words), and a call or text is a plain dated line
+// without what was said.
 async function _gatherTimelineForReport(leadId, lead) {
   const timeline = [];
 
@@ -4513,7 +4514,7 @@ async function _gatherTimelineForReport(leadId, lead) {
         time: r.time || new Date(0),
         timeUnknown: !r.timeKnown,
         title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from || '?'} → ${(h.to && window.stageLabel(h.to)) || h.to || '?'}`,
-        desc:  r.desc,
+        desc:  '',
         type:  'stage'
       });
     });
@@ -4537,22 +4538,6 @@ async function _gatherTimelineForReport(leadId, lead) {
   }
 
   try {
-    // Unified store: leads/{leadId}/tasks (title on customer-created
-    // docs, text on dashboard/quick-capture ones).
-    const snap = await getDocs(query(collection(window.db, 'leads', leadId, 'tasks')));
-    (await _overlayCallText(leadId, snap.docs)).forEach(d => {
-      const t = d.data();
-      const created = t.createdAt?.toDate ? t.createdAt.toDate() : (t.createdAt ? new Date(t.createdAt) : new Date());
-      timeline.push({
-        time:  t.type === 'event' && t.eventAt ? new Date(t.eventAt) : created,
-        title: (t.type === 'event' ? '📅 ' : (t.done ? '✓ ' : '')) + (t.title || t.text || 'Task'),
-        desc:  t.type === 'event' ? (t.notes || '') : (t.dueDate ? `Due ${t.dueDate}` : ''),
-        type:  t.type === 'event' ? 'event' : 'task'
-      });
-    });
-  } catch (_) { /* ignore */ }
-
-  try {
     const estDocs = await _getEstimateDocsForLead(leadId);
     estDocs.forEach(d => {
       const e = d.data();
@@ -4561,7 +4546,7 @@ async function _gatherTimelineForReport(leadId, lead) {
       timeline.push({
         time:  created,
         title: 'Estimate created',
-        desc:  e.amount ? `$${parseFloat(e.amount).toLocaleString()}` : 'Draft',
+        desc:  _reportEstimatePrice(e),
         type:  'document'
       });
     });
@@ -4592,26 +4577,8 @@ async function _gatherTimelineForReport(leadId, lead) {
       timeline.push({
         time:  when,
         title: `${COMM_LABELS[t] || 'Contacted'} ${c.direction === 'inbound' ? 'from' : ''} customer`,
-        desc:  c.content || c.note || '',
+        desc:  '',
         type:  'communication'
-      });
-    });
-  } catch (_) { /* ignore */ }
-
-  try {
-    // Read by leadId only (no author filter) so the timeline shows EVERY note on
-    // this lead — including a manager's stage-change note on a rep's lead. The
-    // /notes rule authorizes this by parent-lead ownership / same-company, so a
-    // leadId-scoped query is rule-valid for the owner and same-company members.
-    const snap = await getDocs(query(collection(window.db, 'notes'), where('leadId', '==', leadId)));
-    snap.docs.forEach(d => {
-      const n = d.data();
-      const when = n.createdAt?.toDate ? n.createdAt.toDate() : (n.createdAt ? new Date(n.createdAt) : new Date());
-      timeline.push({
-        time:  when,
-        title: 'Note added',
-        desc:  (n.text || '').substring(0, 200),
-        type:  'note'
       });
     });
   } catch (_) { /* ignore */ }
@@ -4623,8 +4590,9 @@ async function _gatherTimelineForReport(leadId, lead) {
       const snap = await CT.activityDocs(window, window.db, leadId);
       snap.docs.forEach(d => {
         const row = CT.fromActivity(d.id, d.data());
-        // the away hand-back line is an internal note to the owner: not in a report
-        if (row && row.kind !== 'away') timeline.push({ time: row.time, title: row.title, desc: row.desc, type: row.type });
+        // Calls and texts only: voice memos, visit recordings and the away
+        // hand-back line are the office's own notes.
+        if (row && (row.kind === 'call' || row.kind === 'text')) timeline.push({ time: row.time, title: row.kind === 'text' ? 'Texts' : 'Phone call', desc: '', type: row.type });
       });
     }
   } catch (_) { /* ignore */ }
@@ -4632,39 +4600,20 @@ async function _gatherTimelineForReport(leadId, lead) {
   return _sortReportTimeline(timeline);
 }
 
+// An estimate's price, whichever shape saved it (V2 grandTotal, Classic total
+// or amount); 'Draft' only when it has none.
+function _reportEstimatePrice(e) {
+  const rows = window.NBDCustomerEstimateRows || {};
+  const v = typeof rows.estimateValue === 'function' ? rows.estimateValue(e)
+    : Number(e.grandTotal != null ? e.grandTotal : e.total != null ? e.total : e.amount) || 0;
+  if (!(v > 0)) return 'Draft';
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
 // Newest first; a stage entry with no recorded time sorts last and goes to the
 // report with no time (it prints a dash), never 1969 or "now" (CRM-001).
 function _sortReportTimeline(timeline) {
   return timeline.sort((a, b) => b.time - a.time).map((t) => (t.timeUnknown ? Object.assign({}, t, { time: null }) : t));
-}
-
-async function _gatherNotesForReport(leadId) {
-  if (!window.db) return [];
-  const uid = window.auth?.currentUser?.uid || null;
-  if (!uid) return [];
-  const getDocs    = window.getDocs;
-  const query      = window.query;
-  const collection = window.collection;
-  const where      = window.where;
-  if ([getDocs, query, collection, where].some(fn => typeof fn !== 'function')) return [];
-  try {
-    // leadId-only (no author filter) so a report includes the whole lead's
-    // notes; the /notes rule authorizes by parent lead. Sort createdAt desc in
-    // JS instead of orderBy so no [leadId, createdAt] composite index is needed.
-    const snap = await getDocs(
-      query(collection(window.db, 'notes'), where('leadId', '==', leadId))
-    );
-    const ms = (v) => (v && v.toDate ? v.toDate().getTime() : (v ? new Date(v).getTime() : 0)) || 0;
-    return snap.docs
-      .map(d => {
-        const n = d.data();
-        const when = n.createdAt?.toDate ? n.createdAt.toDate() : (n.createdAt ? new Date(n.createdAt) : null);
-        return { text: n.text || '', createdBy: n.createdBy || '', createdAt: when };
-      })
-      .sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
-  } catch (_) {
-    return [];
-  }
 }
 
 
