@@ -150,7 +150,11 @@
   // claim was entered on the lead. Then the fresh, held plan wins.
   function _quoteDepositPlan(rule, estimate, meta, total, stamped) {
     const lead = _quoteLead(meta);
-    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead }) : null;
+    // The address typed on the quote decides the state even with no lead linked
+    // (Ohio's 10% limit, the Kentucky hold), as in the builder's own plan.
+    const address = (meta.customer && meta.customer.address) || undefined;
+    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead, address: address,
+      specialOrder: meta.specialOrder, constructionLoan: meta.constructionLoan }) : null;
     if (stamped && !(lead && _isKyPlan(fresh) && !_isKyPlan(stamped))) return stamped;
     return fresh;
   }
