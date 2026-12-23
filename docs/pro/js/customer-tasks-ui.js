@@ -1460,7 +1460,7 @@ window.loadInvoices = async function(leadId) {
               <button type="button" class="doc-btn" data-void-invoice data-action="NBDCustomerInvoices.voidInvoice" data-arg="${esc(inv.id)}"
                       title="Nothing was paid on it: void it (kept with your reason)">Void</button>
             ` : ''}
-            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount) ? `
+            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount && !(inv.ohioHold === true && inv.milestoneReleased !== true)) ? `
               <button type="button" class="doc-btn ipx-send-balance" data-send-balance data-action="NBDCustomerInvoices.sendBalance" data-arg="${esc(inv.id)}"
                       title="Send the remaining balance — you pick email, text or portal">Send balance</button>
             ` : ''}

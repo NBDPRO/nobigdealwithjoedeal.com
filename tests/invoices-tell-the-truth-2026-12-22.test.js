@@ -314,10 +314,10 @@ function trigger(db) {
     const mail = M.emails[0] || { subject: '', html: '' };
     const dueRow = (/data-due-now>[\s\S]*?<td>([^<]+)<\/td>/.exec(mail.html) || [])[1];
     ok('email: subject and "Due now" say $8,000.00', /^Payment due \$8,000\.00/.test(mail.subject) && dueRow === '$8,000.00', [mail.subject, dueRow]);
-    ok('reminder: the same figure', /a payment of \$8,000\.00 on invoice/.test(REM.buildReminder(ohio({ dueDate: new Date(T0) }), lead, { now: new Date(T0) }).text));
+    ok('reminder: the same figure', /invoice [^ ]* ?for \$8,000\.00/.test(REM.buildReminder(ohio({ dueDate: new Date(T0) }), lead, { now: new Date(T0) }).text));
     const H = browser(ohio({ milestoneReleased: false }));
     const h = await attempt(() => IP.sendInvoice('i1', 'sms'));
-    ok('second payment not released: nothing is sent, and the rep is told why', H.sms.length === 0 && /not due yet/.test(h.err || '') && H.store['invoices/i1'].status === 'partial', h);
+    ok('second payment not released: nothing is sent, and the rep is told why', H.sms.length === 0 && /nothing is due until you release/.test(h.err || '') && H.store['invoices/i1'].status === 'partial', h);
     const P = browser(ohio({ depositPaid: false, amountPaid: 500, balanceDue: 19500 }));
     await attempt(() => IP.sendInvoice('i1', 'sms'));
     ok('part of the deposit paid: the rest of the deposit', /payment of \$1,500\.00 due now/.test((P.sms[0] || {}).message || ''), P.sms[0]);
