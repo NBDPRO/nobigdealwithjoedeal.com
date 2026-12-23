@@ -60,7 +60,9 @@ const NearJobs = require('./near-job-templates');
 // 2026-12-17 (appointment reminders, flag apptReminders): three more, same builder and gates,
 // with {day} / {time} filled by the server from the lead's own appointment (see buildLeadTextDraft).
 const ApptReminder = require('./appt-reminder-templates');
-const ALL_TEMPLATES = Object.freeze(Object.assign({}, TEMPLATES, EstimateFollow.TEMPLATES, FollowUp.TEMPLATES, NearJobs.TEMPLATES, ApptReminder.TEMPLATES));
+// 2026-12-21 (post-proposal touches, days 1/3/7/14, flag proposalTouches): four more, same builder and gates.
+const ProposalTouch = require('./proposal-touch-templates');
+const ALL_TEMPLATES = Object.freeze(Object.assign({}, TEMPLATES, EstimateFollow.TEMPLATES, FollowUp.TEMPLATES, NearJobs.TEMPLATES, ApptReminder.TEMPLATES, ProposalTouch.TEMPLATES));
 const ALL_TEMPLATE_KEYS = Object.freeze(Object.keys(ALL_TEMPLATES));
 
 /** The words no template line may contain (see the header). Tested, not run on a finished body. */

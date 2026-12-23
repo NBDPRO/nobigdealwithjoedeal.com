@@ -576,6 +576,9 @@ function checkPayload(label, built) {
     // may sit below its modelled cost. Its own test is in estimate-pricing.
     const _fx = (XACT && typeof XACT.find === 'function') ? XACT.find(r.code) : null;
     if (_fx && _fx.fixedRetail != null) return;
+    // A full-roof template's scope line rides inside the roof package price
+    // (fixedRetail 0 on the saved row, Joe 2026-12-19): priced on purpose.
+    if (r.fixedRetail != null) return;
     if (markup > 0 &&
         Number.isFinite(r.materialTotal) && r.materialTotal > 0 &&
         Number.isFinite(r.laborTotal) && Number.isFinite(r.total)) {
@@ -597,8 +600,11 @@ function checkPayload(label, built) {
 
 // Representative picks.
 const repairA = TPLS.find(function (t) { return t && t.jobType === 'repair'; });
-const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement'; }) ||
-                 TPLS.find(function (t) { return t && t.jobType === 'replacement'; });
+// The cost-plus payload contract needs a cost-plus replacement: the jt_fr_*
+// roofs price on the tier rates since 2026-12-19 (pricing 'tierRates', their
+// own suite: nbd-doc-templates-2026-12-19), so the pick skips them.
+const fullRoof = TPLS.find(function (t) { return t && t.category === 'roof_replacement' && t.pricing !== 'tierRates'; }) ||
+                 TPLS.find(function (t) { return t && t.jobType === 'replacement' && t.pricing !== 'tierRates'; });
 // For the pair, prefer two repairs that EACH carry LAB MOB so the dedupe
 // assertion ("exactly one") is well-posed.
 const repairsWithMob = TPLS.filter(function (t) {

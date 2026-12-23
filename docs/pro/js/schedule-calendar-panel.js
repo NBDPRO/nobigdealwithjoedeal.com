@@ -37,7 +37,7 @@
 
   var VENDOR_CSS = '/assets/vendor/event-calendar/event-calendar.min.css';
   var VENDOR_JS = '/assets/vendor/event-calendar/event-calendar.min.js';
-  var ADAPTER_JS = '/pro/js/schedule-ec-events.js?v=1';
+  var ADAPTER_JS = '/pro/js/schedule-ec-events.js?v=3';
   var PANEL_CSS = '/pro/css/schedule-calendar.css?v=1';
   var PHONE_MQ = '(max-width: 700px)';
   var VIEWS_DESKTOP = ['dayGridMonth', 'timeGridWeek', 'listWeek'];
@@ -239,12 +239,20 @@
       events: [],
       eventClassNames: function (info) { return ['sc2-k-' + ((info.event.extendedProps && info.event.extendedProps.kind) || 'job')]; },
       eventContent: body,
-      datesSet: function (info) { loadRange(info.start, info.end); },
+      // The view buttons follow the view the calendar actually drew (J-006
+      // SWP-028: a fast Week → List left Week lit over the List view).
+      datesSet: function (info) { markActive(info.view && info.view.type); loadRange(info.start, info.end); },
       eventClick: function (info) {
         var id = info.event.extendedProps && info.event.extendedProps.leadId;
         if (id && typeof W.openCardDetailModal === 'function') W.openCardDetailModal(id);
       }
     });
+  }
+
+  function markActive(v) {
+    var bar = $('schedCalViews');
+    if (!bar || !v) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sc2-view]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sc2-view') === v)); });
   }
 
   function render() {
@@ -275,9 +283,13 @@
       return;
     }
     var v = t.getAttribute('data-sc2-view');
-    _ec.setOption('view', v);
-    var bar = $('schedCalViews');
-    if (bar) Array.prototype.forEach.call(bar.querySelectorAll('[data-sc2-view]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sc2-view') === v)); });
+    try { _ec.setOption('view', v); }
+    finally {
+      // What the calendar shows now, not what was asked for.
+      var cur = null;
+      try { cur = _ec.getView && _ec.getView(); } catch (e) { cur = null; }
+      markActive((cur && cur.type) || v);
+    }
   });
 
   // Template-stamped view: wait for the panel and the leads, then render

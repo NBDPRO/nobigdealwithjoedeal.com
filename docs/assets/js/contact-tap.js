@@ -15,6 +15,13 @@
  * richer places (hero/form/thanks); this file stands down there so a tap is
  * never counted twice.
  *
+ * phone_click (2026-12-20, Grok's SEO audit, Joe's yes): a tel: tap also sends
+ * one `phone_click` {link_location, page_path}, the event to mark as a GA4 key
+ * event for calls. sms: taps don't send it. A second tap on the same link
+ * within 2 s (a double tap) sends no second phone_click, so one call is one
+ * key event. Mark phone_click as the key event, not contact_tap, or a call
+ * counts twice. inspect-analytics.js does the same on /inspect.
+ *
  * No PII: never reads the number or any input. Listens only; a page works
  * the same without it. GA4's gtag uses sendBeacon, so the event survives the
  * hand-off to the dialer.
@@ -34,17 +41,30 @@
     return 'other';
   }
 
+  var lastPhoneLink = null, lastPhoneAt = 0;
+
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href^="tel:"], a[href^="sms:"]') : null;
     if (!a) return;
     try {
       if (typeof window.gtag !== 'function') return;
       var href = a.getAttribute('href') || '';
+      var isSms = href.indexOf('sms:') === 0;
+      var place = placeOf(a);
+      var page = String(location.pathname || '/').slice(0, 100);
       window.gtag('event', 'contact_tap', {
-        method: href.indexOf('sms:') === 0 ? 'sms' : 'tel',
-        place: placeOf(a),
-        page: String(location.pathname || '/').slice(0, 100)
+        method: isSms ? 'sms' : 'tel',
+        place: place,
+        page: page
       });
+      if (!isSms) {
+        var now = Date.now();
+        if (a !== lastPhoneLink || now - lastPhoneAt > 2000) {
+          window.gtag('event', 'phone_click', { link_location: place, page_path: page });
+        }
+        lastPhoneLink = a;
+        lastPhoneAt = now;
+      }
     } catch (err) { /* analytics never blocks a call */ }
   }, true);
 })();

@@ -40,6 +40,29 @@ finish refuse a viewer first, through one shared guard. Branch
 > contracts) changed `createStripePaymentLink`; its view-only refusal still
 > runs before the new Kentucky pay-link hold and before any Stripe call.
 
+> **Update 2026-12-16 (plan checkout is for the owner, a company_admin and a
+> platform admin only).** The "Left open" line below that said
+> `createCheckoutSession`, `createCustomerPortalSession` and
+> `createStripePaymentLink` "admit any non-viewer member of the tenant" is out
+> of date for two of the three. The portal was tightened on 2026-10-06 (R3
+> review, Jo) and refuses everyone but the owner, a company_admin and a
+> platform admin (`billingPortalRefusal`, `functions/shared.js`). Jo decided on
+> 2026-12-16 that plan checkout follows the portal, so `createCheckoutSession`
+> now runs the same `billingPortalRefusal` right after the viewer refusal,
+> reading `companies/{companyId}.ownerId` the way the portal does. A
+> sales_rep, manager or member gets the portal's own 403
+> (`billing-owner-only`, "Only the company owner or an admin can manage
+> billing") and no Stripe call is made. The Billing tab no longer shows them an
+> Upgrade button; it says "Ask the owner or an admin to change the plan."
+> instead (`docs/pro/js/dashboard-billing-tab.js`). The viewer refusal, the 409
+> live-subscription guard, and the owner, company_admin, platform admin and
+> solo-owner paths are unchanged. `createStripePaymentLink` was not part of
+> this change. Pinned by
+> `tests/checkout-owner-admin-only-2026-12-16.test.js`. Still open: the
+> portal buttons on that tab ("Change plan", "Downgrade", "Manage
+> Subscription") are still shown to a rep and end in the same message from the
+> server.
+
 Prod today (read-only counts, 2026-09-25): 10 Auth users, **0** with a `viewer`
 role claim (admin 1, company_admin 2, member 1, demo 1, no role 5); 0
 `users/{uid}` docs with `role == 'viewer'`; 0 `companies/*/members` docs. The
@@ -322,7 +345,9 @@ spec provisions one); the capture guard itself is covered by role-gate.test.js.
   read only their own leads. `createCheckoutSession`,
   `createCustomerPortalSession` and `createStripePaymentLink` admit any
   non-viewer member of the tenant. "Do not change any other role's rights"
-  kept these as they were.
+  kept these as they were. (Update 2026-12-16: no longer true of the first two.
+  The portal has refused reps and managers since 2026-10-06, and checkout
+  follows it now; see the update at the top.)
 - **`member`** (the access-code login; 1 in prod) is not refused by the new
   guard. Only `sendEmail` and `markEmailUnsubscribed` refuse it.
 - **Links minted before someone became a viewer keep working** (portal, share,

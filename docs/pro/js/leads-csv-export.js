@@ -76,8 +76,12 @@
       'Estimates','Latest Estimate','Latest Estimate Date','Latest Estimate Total','Latest Estimate Status','Estimate Valid Through',
       'Invoices','Latest Invoice Status','Latest Invoice Total',
       'Open Tasks','Next Event','Photos',
-      'Scheduled Start','Scheduled End'
+      'Scheduled Start','Scheduled End',
+      // J-041: the job's classification, as labels (stored values in the full export)
+      'Job Type','Funding','Work Type','Trades','Loss Cause','Property'
     ];
+    const JC = (typeof window !== 'undefined' && window.NBDJobClass) || null;
+    const lbl = (fn, v) => (v ? (JC ? JC[fn](v) : String(v)) : '');
 
     const rows = leads.map((l) => {
       let last = null;
@@ -112,7 +116,10 @@
         invoicesLoaded ? invs.length : '',
         inv ? String(inv.status || '') : '', inv ? money(inv.total) : '',
         openTasks, nextEvent, photoBag ? photoBag.length : '',
-        _csvDay(l.scheduledStart || l.scheduledDate), _csvDay(l.scheduledEndDate)
+        _csvDay(l.scheduledStart || l.scheduledDate), _csvDay(l.scheduledEndDate),
+        l.jobType || '', lbl('fundingLabel', l.fundingType), lbl('workTypeLabel', l.workType),
+        Array.isArray(l.trades) ? l.trades.map((t) => (JC ? JC.tradeLabel(t) : t)).join('; ') : '',
+        lbl('lossCauseLabel', l.lossCause), l.propertyClass ? lbl('propertyLabel', l.propertyClass) : ''
       ];
     });
     return { headers, rows };

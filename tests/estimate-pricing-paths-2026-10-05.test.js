@@ -193,11 +193,12 @@ section('A. JOB MINIMUM — per-SQ (estimate-builder-v2.js calculatePerSq: tax �
   r = near2500(149.99);
   ok('$2,499.99 → rounds to $2,500 BEFORE the floor, so minJobApplied stays false', r.subtotal === 2499.99 && r.total === 2500 && r.minJobApplied === false, j([r.subtotal, r.total, r.minJobApplied]));
   r = near2500(150.01);
-  ok('$2,500.01 → $2,500 by rounding, never floored', r.subtotal === 2500.01 && r.total === 2500 && r.minJobApplied === false, j([r.total, r.minJobApplied]));
+  // UPDATED 2026-12-20 (Joe): the total rounds UP to the next $25, so it never drops below its subtotal.
+  ok('$2,500.01 → $2,525 by rounding UP, never floored', r.subtotal === 2500.01 && r.total === 2525 && r.minJobApplied === false, j([r.total, r.minJobApplied]));
   r = near2500(137.50);
   ok('$2,487.50 → rounds UP to $2,500 (half-up), no floor', r.subtotal === 2487.5 && r.total === 2500 && r.minJobApplied === false, j([r.total, r.minJobApplied]));
   r = near2500(137.49);
-  ok('$2,487.49 → rounds DOWN to $2,475 → floored to $2,500, minJobApplied true', r.total === 2500 && r.minJobApplied === true, j([r.total, r.minJobApplied]));
+  ok('$2,487.49 → rounds UP to $2,500, meets the floor, minJobApplied false (was: down to $2,475, then floored; 2026-12-20)', r.total === 2500 && r.minJobApplied === false, j([r.total, r.minJobApplied]));
   r = near2500(124.99);
   ok('$2,474.99 → $2,475 → floored to $2,500, minJobApplied true', r.total === 2500 && r.minJobApplied === true, j([r.total, r.minJobApplied]));
   r = near2500(162.50);
@@ -214,9 +215,10 @@ section('A. JOB MINIMUM — per-SQ (estimate-builder-v2.js calculatePerSq: tax �
   // The size where Economy floors but Beyond does not: 3 SQ + $850 add-ons.
   //   economy 3×440=1320+850=2170 → 2175 → FLOORED 2500
   //   good    3×550=1650+850=2500 → exactly 2500, not floored
-  //   better  1980+850=2830 → 2825 · best 2310+850=3160 → 3150 · beyond 2640+850=3490 → 3500
+  //   better  1980+850=2830 → 2850 · best 2310+850=3160 → 3175 · beyond 2640+850=3490 → 3500
+  //   (UPDATED 2026-12-20: rounding is UP to the next $25; was 2825 / 3150 at nearest)
   const all = EB.calculateAllTiers({ mode: 'insurance', rawSqft: 300, pitch: '6/12', wasteFactorOverride: 1.0 });
-  const want = { economy: [2500, true], good: [2500, false], better: [2825, false], best: [3150, false], beyond: [3500, false] };
+  const want = { economy: [2500, true], good: [2500, false], better: [2850, false], best: [3175, false], beyond: [3500, false] };
   TIERS.forEach((t) => {
     ok('3 SQ ' + t + ' → $' + want[t][0] + (want[t][1] ? ' (floored)' : ' (no floor)'), all[t].total === want[t][0] && all[t].minJobApplied === want[t][1], j([all[t].subtotal, all[t].total, all[t].minJobApplied]));
   });
@@ -282,9 +284,9 @@ section('B. JOB MINIMUM — line-item path (calculateLineItem) and the logic eng
   // $489.58 → 48958¢ + 2 × round(4895.8)=4896 → 58750¢ = $587.50 → rounds UP to $600.
   r = li(489.58, { minJobCharge: 600 });
   ok('calculateLineItem: $587.50 rounds up to $600 → meets a $600 floor, minJobApplied false', r.subtotal === 587.5 && r.total === 600 && r.minJobApplied === false, j([r.subtotal, r.total, r.minJobApplied]));
-  // $489.57 → 48957 + 9792 = 58749¢ = $587.49 → $575 → floored to $600.
+  // $489.57 → 48957 + 9792 = 58749¢ = $587.49 → rounds UP to $600 (2026-12-20; was $575 → floored).
   r = li(489.57, { minJobCharge: 600 });
-  ok('calculateLineItem: $587.49 rounds down to $575 → floored to $600, minJobApplied true', r.subtotal === 587.49 && r.total === 600 && r.minJobApplied === true, j([r.subtotal, r.total, r.minJobApplied]));
+  ok('calculateLineItem: $587.49 rounds UP to $600 → meets a $600 floor, minJobApplied false', r.subtotal === 587.49 && r.total === 600 && r.minJobApplied === false, j([r.subtotal, r.total, r.minJobApplied]));
   // Material markup: 2 × ($100 mat + $50 lab) → mat retail 2×125=250 + lab 100 = 350
   // → +35 +35 = 420 → $425.
   r = EB.calculateLineItem({ mode: 'insurance', rawSqft: 0, settingsOverride: Object.assign(EB.getDefaultSettings(), { minJobCharge: 1 }),
@@ -348,7 +350,7 @@ section('B. JOB MINIMUM — line-item path (calculateLineItem) and the logic eng
   e = res(587.5, { minJobCharge: 600 });
   ok('resolveEstimate: $587.50 rounds up to $600 → not floored', e.total === 600 && e.minJobApplied === false, j([e.total, e.minJobApplied]));
   e = res(587.49, { minJobCharge: 600 });
-  ok('resolveEstimate: $587.49 rounds down to $575 → floored to $600', e.total === 600 && e.minJobApplied === true, j([e.total, e.minJobApplied]));
+  ok('resolveEstimate: $587.49 rounds UP to $600 → not floored (2026-12-20)', e.total === 600 && e.minJobApplied === false, j([e.total, e.minJobApplied]));
   // O&P defaults + retail: 2 × ($100 × 1.25 + $50) = $350 → ×1.20 = $420 → $425.
   e = EL.resolveEstimate([{ code: 'TST MIX', name: 'Synthetic mixed', unit: 'EA', materialCost: 100, laborCost: 50, qtyOverride: 2 }], { rawSqft: 0 }, { mode: 'insurance' });
   ok('resolveEstimate: retail = material × 1.25 + labor; overhead 10% + profit 10% — $350 → $420 → $425', e.retailBeforeOHP === 350 && Math.abs(e.subtotal - 420) < 1e-9 && e.total === 425, j([e.retailBeforeOHP, e.subtotal, e.total]));
@@ -407,14 +409,14 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
   });
   ok('no tier given → prices as Better ($660)', EB.calculatePerSq({ mode: 'insurance', rawSqft: 1000, wasteFactorOverride: 1.0 }).rate === 660);
 
-  // Waste by pitch ratio: ≤0.33 1.12 · ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25
+  // Waste by pitch ratio: ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25 (Joe 2026-12-19: 15% floor; was 1.12 up to 0.33)
   const W = EB.wasteFactorForPitch;
-  const pts = [[0, 1.12], [0.33, 1.12], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
+  const pts = [[0, 1.15], [0.33, 1.15], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
   pts.forEach(([ratio, w]) => ok('waste: ratio ' + ratio + ' → ' + w, W(ratio) === w, W(ratio)));
-  const viaStr = [['3/12', 1.12], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
+  const viaStr = [['3/12', 1.15], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
   viaStr.forEach(([p, w]) => {
     const g = EB.prepGeometry({ rawSqft: 1000, pitch: p });
-    ok('waste via pitch "' + p + '" → ' + w + (p === '4/12' ? ' (4/12 = 0.333… is just PAST the 0.33 breakpoint)' : ''), g.waste === w, g.waste);
+    ok('waste via pitch "' + p + '" → ' + w + (p === '3/12' || p === '4/12' ? ' (the 15% floor)' : ''), g.waste === w, g.waste);
   });
   const cut = EB.prepGeometry({ rawSqft: 1000, pitch: '6/12', cutUpRoof: true });
   ok('cut-up adds +0.03 waste: 6/12 1.15 → 1.18 (sq 11.8 on 1000 sf)', Math.abs(cut.waste - 1.18) < 1e-12 && Math.abs(cut.sq - 11.8) < 1e-9, j([cut.waste, cut.sq]));
@@ -464,10 +466,10 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
     ['missing', undefined, 0.667], ['""', '', 0.667], ['"abc"', 'abc', 0.667], ['NaN', NaN, 0.667],
   ];
   PP.forEach(([lbl, v, want]) => ok('#8: parsePitch(' + lbl + ') → ' + (+want.toFixed(4)), Math.abs(EB.parsePitch(v) - want) < 1e-12, EB.parsePitch(v)));
-  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → lowest band 1.12.
+  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → the 1.15 floor.
   const wv = (p) => EB.prepGeometry({ rawSqft: 1000, pitch: p }).waste;
-  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.12',
-    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.12 && wv('0') === 1.12,
+  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.15 (floor)',
+    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.15 && wv('0') === 1.15,
     j([wv('4'), wv('4/12'), wv('12'), wv('12/12'), wv('0.333'), wv(0), wv('0')]));
   // The builder UI sends "<rise>/12" — unchanged.
   ok('control: the UI\'s "<rise>/12" shape is unchanged — "8/12" = 0.667, "16/12" = 1.333', Math.abs(EB.parsePitch('8/12') - 8 / 12) < 1e-12 && Math.abs(EB.parsePitch('16/12') - 16 / 12) < 1e-12);
@@ -478,13 +480,14 @@ section('D. FIVE TIERS — same inputs, only the rate differs; line-item column 
 // ════════════════════════════════════════════════════════════════════
 {
   // 20 SQ, 8/12, cash, Hamilton. Add-ons: permit 185 + dump 550 + delivery 150 + steep 20×25 = $1,385.
-  //   economy  8800+1385=10185 → tax 794.43 → 10979.43 → $10,975
-  //   good    11000+1385=12385 → tax 966.03 → 13351.03 → $13,350
+  //   economy  8800+1385=10185 → tax 794.43 → 10979.43 → $11,000
+  //   good    11000+1385=12385 → tax 966.03 → 13351.03 → $13,375
+  //   (UPDATED 2026-12-20: totals round UP to the next $25; economy/good were $10,975/$13,350)
   //   better  13200+1385=14585 → tax 1137.63 → 15722.63 → $15,725
   //   best    15400+1385=16785 → tax 1309.23 → 18094.23 → $18,100
   //   beyond  17600+1385=18985 → tax 1480.83 → 20465.83 → $20,475
   const all = EB.calculateAllTiers({ mode: 'cash', county: 'hamilton-oh', rawSqft: 2000, pitch: '8/12', wasteFactorOverride: 1.0 });
-  const WANT = { economy: [10185, 794.43, 10975], good: [12385, 966.03, 13350], better: [14585, 1137.63, 15725], best: [16785, 1309.23, 18100], beyond: [18985, 1480.83, 20475] };
+  const WANT = { economy: [10185, 794.43, 11000], good: [12385, 966.03, 13375], better: [14585, 1137.63, 15725], best: [16785, 1309.23, 18100], beyond: [18985, 1480.83, 20475] };
   ok('calculateAllTiers returns exactly the five tiers, in TIER_ORDER', j(Object.keys(all)) === j(TIERS) && j(CFG.TIER_ORDER) === j(TIERS));
   TIERS.forEach((t) => ok(t + ': subtotal $' + WANT[t][0] + ' + tax $' + WANT[t][1] + ' → $' + WANT[t][2],
     all[t].subtotal === WANT[t][0] && all[t].tax === WANT[t][1] && all[t].total === WANT[t][2], j([all[t].subtotal, all[t].tax, all[t].total])));

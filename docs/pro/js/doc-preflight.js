@@ -153,6 +153,19 @@
   }
 
   /** Convert date-ish value to yyyy-mm-dd for <input type="date">. */
+  function _nbdTenantTodayYmd() {
+    // "Today" on the company's clock (Grok QA 2026-12-20): a device set to
+    // another zone (or a UTC slice after 7 PM ET) dated forms a day off.
+    try {
+      var J = window.NBDJurisdiction;
+      var tz = J && typeof J.resolveTimeZone === 'function'
+        ? J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})) : null;
+      if (tz) return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) { /* fall back to the device's own day */ }
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function toDateInput(v) {
     if (!v) return '';
     try {
@@ -401,7 +414,13 @@
     }
 
     if (typeof src === 'string' && src.indexOf('lead.') === 0) {
-      return getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      var _lv = getPath(ctx.lead, src.slice('lead.'.length)) || '';
+      // Grok QA 2026-12-20: Roofing Contract "Description of Work" and
+      // Proposal "Project Description" (required) opened blank when the lead
+      // had no scopeOfWork, though an estimate was attached. Fill them from
+      // that estimate: its own description, else its line names, one a line.
+      if (!_lv && src === 'lead.scopeOfWork') _lv = estimateScopeText(ctx.estimate);
+      return _lv;
     }
 
     if (typeof src === 'string' && src.indexOf('estimate.') === 0) {
@@ -438,6 +457,17 @@
    * customer.html; the local fallback below only runs if that ever stops being
    * true, and handles the classic shape exactly as before.
    */
+  // The estimate's scope as text for a description field: est.description,
+  // else the customer line names (the same rows the document prints), one a
+  // line, up to 12. '' with no estimate. No prices.
+  function estimateScopeText(est) {
+    if (!est) return '';
+    if (typeof est.description === 'string' && est.description.trim()) return est.description.trim();
+    var names = mapEstimateLineItems(est).map(function (it) { return String((it && (it.name || it.description)) || '').trim(); })
+      .filter(function (n) { return n && n !== 'Line item'; });
+    return names.slice(0, 12).join('\n');
+  }
+
   function mapEstimateLineItems(est) {
     if (!est) return [];
     var api = (typeof window !== 'undefined') && window.NBDCustomerEstimateRows;
@@ -581,7 +611,7 @@
   }
 
   // The quote's rule on a new line sum: tax at the estimate's saved rate,
-  // total to the nearest step, then the job minimum the estimate was floored
+  // total UP to the next step, then the job minimum the estimate was floored
   // to (estimate-builder-v2.js resolveEstimate). The floor is only known when
   // the estimate was floored — its saved grandTotal is that floor.
   function quoteTotalsCents(est, subtotalCents) {
@@ -589,7 +619,7 @@
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
     var step = quoteRoundStepCents();
-    var totalCents = Math.round((subtotalCents + taxCents) / step) * step;
+    var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
       floorCents = est.minJobCharge != null && Number(est.minJobCharge) > 0
@@ -638,7 +668,7 @@
       case 'today':
         return new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       case 'todayISO':
-        return toDateInput(new Date());
+        return _nbdTenantTodayYmd();
       case 'jobValue': {
         // The estimate being documented wins over lead.jobValue (review
         // R2-2-4, 2026-10-06): a revised estimate's contract prefilled the
@@ -1028,7 +1058,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Insurance Damage Report',
+      title: 'Roof Damage Report',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,
@@ -1519,7 +1549,7 @@
     // The per-tier prices come from the estimate itself (hydrateDerivedFields),
     // never from a field the rep retypes.
     proposal_options: {
-      title: 'Good-Better-Best Options',
+      title: 'Roof System Options',
       subtitle: 'One page comparing every priced package on the estimate.',
       sections: [
         CUSTOMER_SECTION,
@@ -2479,7 +2509,7 @@
           '<div class="dpf-warranty-tag">' + (work ? 'Workmanship warranty' : 'No workmanship warranty') + '</div>' +
           '<div class="dpf-warranty-desc">' + (work
             ? esc(work)
-            : 'None set for this package in Settings, so the document prints no workmanship warranty.') + '</div>' +
+            : 'No workmanship warranty is set for this package, so the document prints none.') + '</div>' +
         '</div>';
       }).join('');
       return '<div class="dpf-warranty-grid">' + tcards + '</div>';
@@ -2488,9 +2518,9 @@
     // Five tiers since 2026-10-02; written labor years by package (Jo, 2026-10-06).
     var tiers = [
       { id: 'economy', name: 'Economy', tag: '1-Year Labor',              desc: '1-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
-      { id: 'good',   name: 'Good',   tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
-      { id: 'better', name: 'Better', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
-      { id: 'best',   name: 'Best',   tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
+      { id: 'good',   name: 'Standard',  tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
+      { id: 'better', name: 'Preferred', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
+      { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
       { id: 'beyond', name: 'Beyond', tag: '20-Year Labor + HailGuard',   desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. TAMKO HailGuard shingles with TAMKO\'s hail warranty.' }
     ];
     var cur = (value || 'better').toLowerCase();
@@ -2986,7 +3016,7 @@
   // shows the words that were said and "Copy into scope", which only adds a
   // fixed phrase to the visible scope list: nothing is written until the
   // person presses Generate, and nothing here ever stops Generate (Q10).
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=3';
   function saidProposal() {
     var v = state.values || {};
     return { projectDescription: v.projectDescription, scopeItems: v.scopeItems, termsNote: v.termsNote, lineItems: v.lineItems };
@@ -3125,6 +3155,27 @@
       }
     }
     return ests[0];
+  }
+
+  /**
+   * The estimate's own created day as YYYY-MM-DD (CRM-046 follow-up,
+   * Lincoln's third look, 2026-12-14): its createdAt (a Firestore Timestamp,
+   * a Date, an ISO string or epoch ms) read as a local calendar day, the
+   * rule estimate-view.js applies to the same createdAt. null when absent.
+   */
+  function estimateIssuedYmd(est) {
+    var c = est && est.createdAt;
+    if (c == null || c === '') return null;
+    // A bare day is taken as written: new Date('2026-11-20') is UTC midnight,
+    // which reads as Nov 19 in the evening hours of a US time zone.
+    if (typeof c === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c)) return c;
+    var d = null;
+    if (typeof c.toDate === 'function') d = c.toDate();
+    else if (typeof c.seconds === 'number') d = new Date(c.seconds * 1000);
+    else if (Object.prototype.toString.call(c) === '[object Date]' || typeof c === 'string' || typeof c === 'number') d = new Date(c);
+    if (!d || typeof d.getTime !== 'function' || isNaN(d.getTime())) return null;
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
   /**
@@ -3411,6 +3462,25 @@
    * Validate, persist, and fire the document generator.
    */
   async function submit() {
+    // A money or number box holding something that isn't a number reads as
+    // blank to the page, so a typo silently became $0 on a signed change order
+    // (Grok QA 2026-12-20). Name the box and stop instead.
+    var notNumbers = [];
+    var _root = document.getElementById(MODAL_ID);
+    if (_root && _root.querySelectorAll) {
+      Array.prototype.forEach.call(_root.querySelectorAll('input[type="number"][data-field]'), function (el) {
+        if (el.validity && el.validity.badInput) {
+          var fk = el.getAttribute('data-field');
+          var fdef = state.fieldIndex[fk];
+          notNumbers.push((fdef && fdef.label) || fk);
+        }
+      });
+    }
+    if (notNumbers.length) {
+      toast('Enter a number in: ' + notNumbers.join(', '), 'error');
+      return;
+    }
+
     // Validate required fields
     var missing = [];
     Object.keys(state.fieldIndex).forEach(function (k) {
@@ -3576,6 +3646,14 @@
       return;
     }
 
+    // Which customer this document is for (Grok QA 2026-12-20, P0). generate()
+    // files the document on leads/{id}/documents only when it knows the lead:
+    // data.leadId, data.customer.id, else window._customerId, which only the
+    // customer page sets. Opened from the dashboard (Documents window, a
+    // pipeline card), mergedData carried none of them, so "Save to Customer"
+    // filed nothing and the invoice was gone after a reload.
+    if (state.customerId && !mergedData.leadId) mergedData.leadId = state.customerId;
+
     // Fire generator
     if (window.NBDDocGen && typeof window.NBDDocGen.generate === 'function') {
       try {
@@ -3724,6 +3802,19 @@
     if ((state.type === 'warranty_certificate' || state.type === 'material_selection' || state.type === 'proposal_options') && data.estimateLineItems == null) {
       data.estimateLineItems = manufacturerItems(_est);
     }
+    // CRM-046 follow-up (2026-12-14): the proposal states the estimate's own
+    // saved valid-through date (YYYY-MM-DD), not a second "date + 30".
+    if (state.type === 'proposal' && data.validThrough == null && _est && /^\d{4}-\d{2}-\d{2}$/.test(String(_est.validThrough || ''))) {
+      data.validThrough = _est.validThrough;
+    }
+    // Lincoln's third look (2026-12-14): an older estimate with no saved date
+    // gives the proposal its own created day, so the proposal and the
+    // homeowner estimate page (estimate-view.js, same rule) count 30 days from
+    // the same day; only without it does the proposal count from its own date.
+    if (state.type === 'proposal' && data.validThrough == null && data.estimateIssuedYmd == null) {
+      var _issued = estimateIssuedYmd(_est);
+      if (_issued) data.estimateIssuedYmd = _issued;
+    }
     // Good-Better-Best options: every tier price the estimate saved (dollars,
     // estimate-v2-ui.js `prices`) and the tier it was quoted at.
     if (state.type === 'proposal_options') {
@@ -3780,8 +3871,9 @@
     // cents-rounded here so both renderers print the same figure. While the
     // lines and the rate are still the estimate's own, the invoice carries
     // the quote's rounding / job-minimum row so it totals the estimate's
-    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). A gap wider
-    // than a rounding step is not rounding, so it is never labelled as one.
+    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). The quote rounds
+    // UP to the next step (#3568), so any gap under one whole step is rounding;
+    // a wider one is not, so it is never labelled as one.
     if (data.taxRatePct !== undefined) {
       var _pct = parseFloat(data.taxRatePct);
       if (!isFinite(_pct) || _pct < 0) _pct = 0;
@@ -3796,7 +3888,7 @@
         var _grandC = estimateGrandCents(_invEst);
         var _adjC = _grandC - _subC - _taxC;
         var _isFloor = !!_invEst.minJobApplied && _adjC > 0;
-        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) * 2 <= quoteRoundStepCents())) {
+        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) < quoteRoundStepCents())) {
           data.roundingAdjustment = _adjC / 100;
           data.roundingLabel = _isFloor ? 'Minimum job charge adjustment' : 'Rounding';
         }
@@ -3921,6 +4013,7 @@
     _resolveFieldValue: resolveFieldValue,
     _applyDocEdits: applyDocEdits,
     _hydrateDerivedFields: hydrateDerivedFields,
+    _estimateScopeText: estimateScopeText,
     _saveLineItemsToEstimate: saveLineItemsToEstimate,
     _renderLineItems: renderLineItems,
     _said: said

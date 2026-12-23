@@ -272,6 +272,14 @@
   // double-sends). Same latent class as TOKEN above: unreachable while the
   // script was CSP-dead. Hoisted to module scope; renderView assigns it.
   let repName = 'Your Rep';
+  // The rep's first name for a sentence. With no name on the account the
+  // label is the fallback "Your Rep", and its first word made "Your will see
+  // this in their CRM" and "Start a conversation with Your" (J-006 SWP-033).
+  function repFirst(cap) {
+    const n = String(repName || '').trim();
+    if (!n || n === 'Your Rep') return cap ? 'Your rep' : 'your rep';
+    return n.split(' ')[0];
+  }
 
   // ─── Live-poll state ────────────────────────────────────────────
   // Step 13: portal becomes "push-feeling" via 30s visibility-aware
@@ -918,6 +926,25 @@
     const _coNotNbd = !_coNamed && !!view.company && view.company.isNbd === false;
     const companyName = (view.company && view.company.name) || (_coNotNbd ? '' : 'No Big Deal Home Solutions');
     const isNbdCompany = _coNotNbd ? false : (!_coNamed || view.company.name === 'No Big Deal Home Solutions');
+
+    // How to reach the company in the footer (Grok QA 2026-12-20, 4D): the
+    // server sends the tenant's own phone / email (NBD's only on NBD's portal).
+    try {
+      var _ff = document.getElementById('portalFooter');
+      var _cc = view.company || {};
+      if (_ff && (_cc.phone || _cc.email) && !document.getElementById('portalFooterContact')) {
+        var _fc = document.createElement('span');
+        _fc.id = 'portalFooterContact';
+        [[_cc.phone, 'tel:' + String(_cc.phone || '').replace(/[^\d+]/g, '')], [_cc.email, 'mailto:' + _cc.email]].forEach(function (x) {
+          if (!x[0]) return;
+          var a = document.createElement('a');
+          a.href = x[1]; a.textContent = x[0];
+          _fc.appendChild(document.createTextNode(' · '));
+          _fc.appendChild(a);
+        });
+        _ff.appendChild(_fc);
+      }
+    } catch (_) { /* the footer is best-effort */ }
 
     // Full white-label (2026-07-19): tenant portals get the tenant's title,
     // logo (server-guarded https, tenant-set only), footer, and accent —
@@ -1675,7 +1702,7 @@
           '<div class="card-title">Rate your experience</div>' +
           (crReviewLink
             ? '<p class="cr-review-lede">A Google review, good or bad, helps your neighbors pick a contractor.</p>' + crReviewLink +
-              '<p class="cr-private-lede">Or tell ' + esc(repName.split(' ')[0]) + ' privately how it went:</p>'
+              '<p class="cr-private-lede">Or tell ' + esc(repFirst()) + ' privately how it went:</p>'
             : '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Your rep would love to hear how the project went. It only takes a tap.</p>') +
           '<div id="cr-stars" style="display:flex;justify-content:space-between;gap:6px;margin-bottom:14px;">' +
             [1,2,3,4,5].map(n =>
@@ -1696,7 +1723,7 @@
           '<div style="font-size:24px;letter-spacing:4px;color:#fbbf24;">' +
             '★'.repeat(stars) + '<span style="color:#444;">' + '☆'.repeat(5 - stars) + '</span>' +
           '</div>' +
-          '<div style="color:var(--muted);font-size:13px;margin-top:8px;">Thanks for rating ' + esc(repName.split(' ')[0]) + '!</div>' +
+          '<div style="color:var(--muted);font-size:13px;margin-top:8px;">Thanks for rating ' + esc(repFirst()) + '!</div>' +
           crReviewLink +
         '</div>'
       );
@@ -1726,11 +1753,11 @@
       '<div class="card" id="pm-card">' +
         '<div class="card-label">💬 Message Your Rep</div>' +
         '<div class="card-title">Quick questions, anytime</div>' +
-        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repName.split(' ')[0]) + ' will see this in their CRM.</p>' +
+        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see this in their CRM.</p>' +
         '<div id="pm-thread" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:12px;">' +
           '<div id="pm-empty" style="color:var(--muted);font-size:13px;text-align:center;padding:18px 8px;line-height:1.5;">' +
             '<div style="font-size:28px;margin-bottom:6px;">💬</div>' +
-            '<div style="font-weight:600;color:inherit;margin-bottom:4px;">Start a conversation with ' + esc(repName.split(' ')[0]) + '</div>' +
+            '<div style="font-weight:600;color:inherit;margin-bottom:4px;">Start a conversation with ' + esc(repFirst()) + '</div>' +
             'Ask anything — pricing, scheduling, what to expect.' +
           '</div>' +
         '</div>' +
@@ -1957,7 +1984,9 @@
     }
 
     // ── Expiry note ──
-    if (view.tokenInfo && view.tokenInfo.daysRemaining != null) {
+    // Not on the rep's preview: preview links last a day on purpose, and
+    // "active for 1 more day" read as the homeowner's link expiring (SWP-033).
+    if (!IS_PREVIEW && view.tokenInfo && view.tokenInfo.daysRemaining != null) {
       const d = view.tokenInfo.daysRemaining;
       parts.push(
         '<div style="font-size:11px;color:var(--muted);text-align:center;padding:10px;">' +
@@ -2443,7 +2472,7 @@
         const showTime = shouldShowTime(prev, m);
         const statusLine = showTime
           ? '<div style="font-size:10px;opacity:0.7;margin-top:4px;text-align:' + (isYou ? 'right' : 'left') + ';">' +
-              (isYou ? 'You' : esc(repName.split(' ')[0])) + ' · ' + bubbleStatusLine(m, isYou) +
+              (isYou ? 'You' : esc(repFirst(true))) + ' · ' + bubbleStatusLine(m, isYou) +
             '</div>'
           : '';
 
@@ -2739,7 +2768,7 @@
               '<div style="font-size:15px;font-weight:600;color:var(--nbd-success);margin-bottom:8px;">🎉 Thank you!</div>' +
               '<div style="color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:' + (reviewUrl ? '12px' : '0') + ';">' +
               'It means the world that we earned ' + chosenStars + ' stars. ' +
-              (reviewUrl ? 'A public Google review helps other homeowners find us — tap below if you have a sec.' : '&mdash; ' + esc(repName.split(' ')[0]) + ' will be in touch.') +
+              (reviewUrl ? 'A public Google review helps other homeowners find us — tap below if you have a sec.' : '&mdash; ' + esc(repFirst()) + ' will be in touch.') +
               '</div>' +
               reviewBtn;
           } else {
@@ -2749,7 +2778,7 @@
             thanksEl.innerHTML =
               '<div style="font-size:15px;font-weight:600;color:#fbbf24;margin-bottom:8px;">Thank you for the honest feedback.</div>' +
               '<div style="color:var(--muted);font-size:13px;line-height:1.5;">' +
-              'We take this seriously. ' + esc(repName.split(' ')[0]) + ' will reach out within 24 hours to make this right.' +
+              'We take this seriously. ' + esc(repFirst(true)) + ' will reach out within 24 hours to make this right.' +
               (reviewUrl ? ' You are also welcome to leave a public Google review.' : '') +
               '</div>' + reviewBtn;
           }

@@ -26,6 +26,12 @@
  *   apptReminders       → apptreminders       (js/appt-reminders-logic.js, js/appt-reminders.js:
  *                                              the Reminders due section of the Follow-up
  *                                              board, 2026-12-17)
+ *   qualifyLeads        → qualifyleads        (js/lead-qualify-logic.js, js/lead-qualify.js:
+ *                                              the four first-call questions and the lead
+ *                                              sort, J-045, 2026-12-21)
+ *   rehashRecap         → rehashrecap         (js/unsold-rehash-logic.js, js/unsold-rehash.js:
+ *                                              Rehash and visit recap sections of the
+ *                                              Follow-up board, 2026-12-17)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -48,11 +54,11 @@
     leadsourcefixer: ['js/weekly-logic.js?v=7', 'js/weekly-data.js?v=3', 'js/lead-source-fixer.js?v=16'],
     speedtolead: ['js/speed-to-lead.js?v=2'],
     reputation: ['js/reputation.js?v=3'],
-    estimatefollowboard: ['js/estimate-follow-board.js?v=2'],
+    estimatefollowboard: ['js/estimate-follow-board.js?v=3'],
     followupboard: [
-      'js/estimate-follow-board.js?v=2',
-      'js/follow-up-board-logic.js?v=1',
-      'js/follow-up-board.js?v=4',
+      'js/estimate-follow-board.js?v=3',
+      'js/follow-up-board-logic.js?v=3',
+      'js/follow-up-board.js?v=6',
       'js/opp-approval-logic.js?v=1',
       'js/opp-approval.js?v=1',
       'js/lead-cadence-logic.js?v=1',
@@ -61,7 +67,9 @@
     supplierpricing: ['js/price-materials.js?v=4'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
-    apptreminders: ['js/estimate-follow-board.js?v=2', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1']
+    apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
+    qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
+    rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -73,7 +81,9 @@
     supplierPricing: 'supplierpricing',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
-    apptReminders: 'apptreminders'
+    apptReminders: 'apptreminders',
+    qualifyLeads: 'qualifyleads',
+    rehashRecap: 'rehashrecap'
   };
   var requested = {};
 

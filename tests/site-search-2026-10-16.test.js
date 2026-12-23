@@ -90,11 +90,11 @@ function ok(label, cond, detail) {
   console.log('\nD. the public index');
   {
     const S = await import(require('url').pathToFileURL(path.join(ROOT, 'scripts/build-site-search.mjs')).href);
-    const xml = '<urlset><url><loc>https://nobigdealwithjoedeal.com/</loc></url><url><loc>https://nobigdealwithjoedeal.com/inspect</loc></url>' +
+    const xml = '<urlset><url><loc>https://nobigdealwithjoedeal.com/</loc></url><url><loc>https://nobigdealwithjoedeal.com/roof-health-report</loc></url>' +
       '<url><loc>https://nobigdealwithjoedeal.com/pro/dashboard</loc></url><url><loc>https://nobigdealwithjoedeal.com/sites/oaks</loc></url>' +
       '<url><loc>https://nobigdealwithjoedeal.com/admin</loc></url><url><loc>https://nobigdealwithjoedeal.com/search</loc></url><url><loc>https://example.com/x</loc></url></urlset>';
     const urls = S.publicPages(xml).map((p) => p.url);
-    ok('only public sitemap pages are indexed', JSON.stringify(urls) === JSON.stringify(['/', '/inspect']), JSON.stringify(urls));
+    ok('only public sitemap pages are indexed', JSON.stringify(urls) === JSON.stringify(['/', '/roof-health-report']), JSON.stringify(urls));
     ok('private prefixes are refused by path too', ['/pro', '/pro/x', '/admin/y', '/sites/oaks', '/tools/a', '/dev', '/search'].every(S.isPrivate) && !S.isPrivate('/products') && !S.isPrivate('/services/roof-repair'));
     ok('pagefind is pinned to 1.5.2', S.PAGEFIND_VERSION === '1.5.2');
     ok('nav, header, footer and forms are not indexed', ['nav', 'header', 'footer', 'form'].every((x) => S.EXCLUDE_SELECTORS.indexOf(x) !== -1));

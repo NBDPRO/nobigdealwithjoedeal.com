@@ -79,7 +79,8 @@ console.log('\n2/3. stage-gate sheet: only the missing fields, pre-filled, re-ch
   if (G && G.buildPatch) {
     const NOW = '2026-10-03T15:00:00.000Z';
     // Insurance → Contract Signed needs Estimate $; the primary estimate has it.
-    const lead = { id: 'L1', jobType: 'insurance', stage: 'supplement_approved', primaryEstimateId: 'E2' };
+    // J-041: Funding is set (Contract Signed asks for it too since 2026-12-20).
+    const lead = { id: 'L1', jobType: 'insurance', fundingType: 'insurance_claim', stage: 'supplement_approved', primaryEstimateId: 'E2' };
     const ests = [{ id: 'E1', grandTotal: 9000 }, { id: 'E2', grandTotal: '18,450.50' }];
     const miss = missingRequiredFields(Object.assign({}, lead, { stage: 'contract_signed' }));
     ok('the gate asks for Estimate $ at insurance Contract Signed', JSON.stringify(miss) === '["estimateAmount"]', JSON.stringify(miss));
@@ -131,7 +132,10 @@ console.log('\n2/3. stage-gate sheet: only the missing fields, pre-filled, re-ch
     ['insurance', 'cash', 'finance', 'warranty', 'service'].every((jt) => missingRequiredFields({ jobType: jt, permitNotRequired: true, stage: 'materials_ordered' }).length === 0));
   ok('gate: permitNotRequired does NOT clear the contract at Job Created', JSON.stringify(missingRequiredFields(Object.assign({}, base, { stage: 'job_created' }))) === '["contractFiledAt"]');
   ok('gate: …nor Crew Scheduled', JSON.stringify(missingRequiredFields(Object.assign({}, base, { stage: 'crew_scheduled' }))) === '["scheduledDate"]');
-  ok('gate: …nor insurance Closed', missingRequiredFields(Object.assign({}, base, { stage: 'closed' })).length === 2);
+  // A job that carries a warranty (here an extended manufacturer warranty) still
+  // owes the certificate and the COC; a no-warranty job owes the COC only
+  // (warranty-cert-gate-2026-12-20.test.js).
+  ok('gate: …nor insurance Closed', missingRequiredFields(Object.assign({}, base, { stage: 'closed', extendedWarranty: 'GAF System Plus' })).length === 2);
   ok('gate: a truthy-but-not-true flag ("yes") does not count', missingRequiredFields({ jobType: 'cash', permitNotRequired: 'yes', stage: 'materials_ordered' }).length === 1);
   ok('gate: no flag → permit still required', missingRequiredFields({ jobType: 'cash', stage: 'materials_ordered' }).length === 1);
 

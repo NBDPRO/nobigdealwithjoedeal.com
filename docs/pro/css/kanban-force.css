@@ -1957,3 +1957,11 @@
 :root .cl-card-btn.cl-call{border-color:color-mix(in srgb, var(--green) 55%, transparent);}
 :root .cl-card-btn.cl-open{background:var(--orange);border-color:var(--orange);color:var(--accent-fg);}
 :root .cl-card-btn span{letter-spacing:.05em;}
+
+/* J-006 SWP-036: on a phone the ⋯ field-tools launcher floats over the
+   bottom-right of the board, on top of a column's last card, and a column
+   at the end of its own scroll could not move that card clear. Room at the
+   foot of each column body lets the last card scroll above the launcher. */
+@media (max-width:768px){
+  .kcol-body{ padding-bottom:72px; }
+}

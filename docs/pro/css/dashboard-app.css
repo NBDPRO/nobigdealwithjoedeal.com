@@ -2561,6 +2561,15 @@ body[data-nbd-size="comfortable"] .crm-icon-btn { width: calc(32px * var(--nbd-s
     -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent 100%);
     mask-image:linear-gradient(to right,#000 calc(100% - 24px),transparent 100%);
   }
+  /* J-006 SWP-038: the fade alone read as the end of the row (13 tabs, 3
+     showing at 412px). A chevron pinned to the right edge says "swipe for
+     more", and rests past the last tab once scrolled to the end. */
+  #stab-bar::after{
+    content:'›'; position:sticky; right:0; flex:0 0 22px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; font-weight:700; line-height:1; color:var(--orange);
+    pointer-events:none;
+  }
 }
 .stab-panel{animation:fadeIn .15s ease;}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
@@ -2586,6 +2595,7 @@ body[data-nbd-size="comfortable"] .crm-icon-btn { width: calc(32px * var(--nbd-s
 .tl-category.tl-collapsed .tl-cat-body{display:none;}
 .tl-doc-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--br);cursor:pointer;transition:background .15s,padding-left .15s;-webkit-tap-highlight-color:transparent;}
 .tl-doc-row:last-child{border-bottom:none;}
+a.tl-doc-row{color:inherit;text-decoration:none;}
 .tl-doc-row:hover{background:var(--s2);padding-left:20px;}
 .tl-doc-row:active{background:color-mix(in srgb, var(--orange) 6%, transparent);}
 .tl-doc-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;transition:transform .15s;}
@@ -4937,7 +4947,10 @@ body {
      nothing is mounted so this stays byte-equivalent to the old rule. */
   body { padding-bottom:calc(62px + var(--nbd-bottom-chrome, 0px) + env(safe-area-inset-bottom, 0px))!important; }
   #mobile-nav { height:calc(62px + env(safe-area-inset-bottom, 0px))!important; padding-bottom:env(safe-area-inset-bottom, 0px)!important; }
-  #mobile-more-menu { padding-bottom:calc(80px + env(safe-area-inset-bottom, 0px))!important; }
+  /* + --nbd-bottom-chrome (J-006 SWP-008): the Free-plan strip sits at
+     z 9999 over this drawer (z 2001), so without the term it covered the
+     drawer's last row (Expenses) and no scroll could bring it clear. */
+  #mobile-more-menu { padding-bottom:calc(80px + var(--nbd-bottom-chrome, 0px) + env(safe-area-inset-bottom, 0px))!important; }
   header { padding-top:env(safe-area-inset-top, 0px)!important; }
   /* 2026-12-10 (Jo, installed app on an iPhone): the header above is the only
      thing that keeps the status-bar zone clear, and on a phone it scrolls away
@@ -5665,3 +5678,22 @@ body {
 /* Schedule's calendar-feed row: the read-only link field kept its intrinsic width and pushed "Create my link" off a
    320 px screen (same sweep). */
 #calFeedUrl, #calBookingUrl{min-width:0;}
+
+/* J-006 SWP-037 / SWP-036: the Free-plan strip (#liteBanner) on a phone.
+   Its text was white-on-light in the light themes (colour set inline for a
+   dark strip), and it wrapped to two rows (~70px) under the tab bar. Theme
+   text colour, one row, the message trimmed with an ellipsis; the upgrade
+   link and the ✕ stay whole. Scoped to #liteBanner: the lapse strip's
+   message is a warning and must never be cut. */
+#liteBanner{ color:var(--t)!important; }
+#liteBanner .dbx-bgnone-bdnone-crgba2552{ color:var(--m)!important; }
+@media (max-width:768px){
+  #liteBanner{
+    flex-wrap:nowrap; gap:8px; font-size:11px;
+    padding-top:6px; padding-bottom:calc(6px + env(safe-area-inset-bottom, 0px));
+    padding-left:calc(12px + env(safe-area-inset-left, 0px));
+    padding-right:calc(8px + env(safe-area-inset-right, 0px));
+  }
+  #liteBanner > span{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #liteBanner > a, #liteBanner > button{ flex:0 0 auto; white-space:nowrap; }
+}

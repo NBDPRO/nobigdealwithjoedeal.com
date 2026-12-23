@@ -108,8 +108,9 @@
   var _suppliers = [];           // supplier records (A5)
 
   // ── data layer ──────────────────────────────────────────────────────
+  var _fetchFailed = false;       // the last expenses read failed (hd-import.js won't dedupe on it)
   async function fetchExpenses() {
-    if (!window.db || !uid() || !window.getDocs) return [];
+    if (!window.db || !uid() || !window.getDocs) { _fetchFailed = true; return []; }
     var col = window.collection(window.db, 'expenses');
     var q;
     // Rule-safe scope: staff read the whole tenant (companyId); everyone else
@@ -128,12 +129,14 @@
         if (ms && (!oldest || ms < oldest)) oldest = ms;
       });
       _expMeta = { capped: snap.docs.length >= EXPENSE_CAP, count: snap.docs.length, cap: EXPENSE_CAP, oldestMs: oldest || null };
+      _fetchFailed = false;
       // A voided row (a cash payout marked deleted) is kept in Firestore for its
       // audit note but must not count in any total.
       return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
         .filter(function (e) { return e.deleted !== true; });
     } catch (e) {
       console.warn('[expenses] fetch failed', e);
+      _fetchFailed = true;
       toast('Could not load expenses', 'error');
       return [];
     }
@@ -1802,6 +1805,7 @@
     exportCSV: exportCSV,
     // Loaded expenses (hd-import.js skips receipts already imported).
     list: function () { return _expenses.slice(); },
+    loadFailed: function () { return _fetchFailed; },
     meta: function () { return { capped: _expMeta.capped, count: _expMeta.count, cap: _expMeta.cap, oldestMs: _expMeta.oldestMs }; },
     saveAttachedReceipt: saveAttachedReceipt,
     // pure functions (exported for unit tests)

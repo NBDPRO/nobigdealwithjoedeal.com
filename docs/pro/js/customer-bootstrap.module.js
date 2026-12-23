@@ -19,6 +19,7 @@ import {
   preferredActionFor as _preferredActionFor,
   liveRoleHelpers as _liveRoleHelpers,
   requiredFieldLabel as _requiredFieldLabel,
+  trackOf as _trackOf,
   subTypeOptionsFor as _subTypeOptionsFor,
 } from "./crm-stages.js";
 import { commitStageChange as _commitStageChange, stageMoveNeedsConfirm as _stageMoveNeedsConfirm } from "./stage-write.js";
@@ -67,7 +68,8 @@ window.isTerminalStage = _liveRoles.isTerminalStage;
 // insurance ladder — a cash / finance / custom-stage lead matched nothing
 // there and showed no milestone reached at all.
 function _pipelineFor(lead) {
-  const jobType = (lead && lead.jobType) || 'insurance';
+  // Repair rides the Service track (crm-stages.js trackOf, 2026-12-20).
+  const jobType = _trackOf((lead && lead.jobType) || 'insurance');
   const resolved = _resolvePipelineConfig(window._companyProfile && window._companyProfile.pipelines);
   const view = resolved.views[jobType] || resolved.views.insurance || { stages: [] };
   let pipeline = (view.stages || []).slice();
@@ -106,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=5';
+const QQ_SRC = '/pro/js/quick-quote.js?v=7';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -687,6 +689,11 @@ async function loadCustomerData(id) {
         });
         await updateDoc(doc(db, 'leads', id), { customerId: newId });
         lead.customerId = newId;
+        // The background revalidate may have swapped in a fresh copy of the
+        // lead meanwhile (read before this write landed): give it the id too,
+        // or Quick Quote and anything else reading window._currentLead says
+        // "Not on the record" beside a badge that shows it (J-006 SWP-019).
+        [window._currentLead, window._leadDoc].forEach((o) => { if (o && o !== lead && o.id === id && !o.customerId) o.customerId = newId; });
         console.log('✓ Assigned customer ID:', newId);
       } catch (cidErr) {
         console.warn('Could not assign customer ID:', cidErr);
@@ -1060,8 +1067,11 @@ async function loadCustomerData(id) {
     // Adding warranty + service here so the detail page displays them
     // correctly (previously they fell to '—').
     const jobType = lead.jobType || '';
-    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Cash', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service' };
-    document.getElementById('infoJobType').textContent = jobTypeLabels[jobType] || jobType || '—';
+    const jobTypeLabels = { 'insurance': 'Insurance', 'cash': 'Retail', 'finance': 'Finance', 'warranty': 'Warranty', 'service': 'Service', 'repair': 'Repair' };
+    // J-041: Funding and Work Type beside the track, when set.
+    const JC = window.NBDJobClass;
+    const cls = JC ? [lead.fundingType && JC.fundingLabel(lead.fundingType), lead.workType && JC.workTypeLabel(lead.workType)].filter(Boolean) : [];
+    document.getElementById('infoJobType').textContent = (jobTypeLabels[jobType] || jobType || '—') + (cls.length ? ' · ' + cls.join(' · ') : '');
 
     // Cover photo hero (RoofLink "Set Cover") — typeof-guarded: the
     // renderer lives in customer-tasks-ui.js and defer order can race
@@ -2263,15 +2273,21 @@ async function loadEstimates(leadId) {
           <div>
             <div class="estimate-title cbx-row">${esc(est.title || est.name || 'Estimate')}${tierLabel}</div>
             <div class="cbx-date">${esc(dateStr)}${est.type === 'quick_quote' ? ' · Quick Quote · ' + esc(est.status || 'Draft') : ''}</div>
-            ${(window.NBDEstimateLog && window.NBDEstimateLog.metaLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.metaLine(est))}</div>` : ''}
+            ${(() => {
+              // The valid-through date prints once (J-006 SWP-018): the record
+              // flags line under the date shows it, with "(expired)" when past,
+              // so the meta line leaves it out.
+              const m = window.NBDEstimateLog ? window.NBDEstimateLog.metaLine(Object.assign({}, est, { validThrough: '' })) : '';
+              return m ? `<div class="est-meta">${esc(m)}</div>` : '';
+            })()}
             ${(window.NBDEstimateLog && window.NBDEstimateLog.sentLine && window.NBDEstimateLog.sentLine(est)) ? `<div class="est-meta">${esc(window.NBDEstimateLog.sentLine(est))}</div>` : ''}
           </div>
           <div class="nbd-est-actions cbx-est-actions">
             <div class="estimate-amount cbx-amount">${est.grandTotal ? '$'+parseFloat(est.grandTotal).toLocaleString() : est.amount ? '$'+parseFloat(est.amount).toLocaleString() : 'Draft'}</div>
             ${primaryControl}
-            <button class="nbd-est-export cbx-mini" data-est-id="${esc(est.id)}" title="Export PDF">📤</button>
-            <button class="nbd-est-share cbx-mini cbx-mini-teal" data-est-id="${esc(est.id)}" title="Copy customer view link">🔗</button>
-            <button class="nbd-est-cert cbx-mini cbx-mini-orange" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate">🛡️</button>
+            <button class="nbd-est-export cbx-mini cbx-mini-nw" data-est-id="${esc(est.id)}" title="Export PDF" aria-label="Export PDF">📤 PDF</button>
+            <button class="nbd-est-share cbx-mini cbx-mini-teal cbx-mini-nw" data-est-id="${esc(est.id)}" title="Copy customer view link" aria-label="Copy customer view link">🔗 Link</button>
+            <button class="nbd-est-cert cbx-mini cbx-mini-orange cbx-mini-nw" data-est-id="${esc(est.id)}" title="Generate Warranty Certificate" aria-label="Generate Warranty Certificate">🛡️ Warranty</button>
           </div>
         </div>
       `;
@@ -2340,11 +2356,34 @@ async function loadEstimates(leadId) {
 // The same token can be reused across multiple estimates that belong
 // to the lead (the function checks lead-id match) so reps don't pile
 // up tokens.
+// Already in front of the customer: shared before, sent for signature, or a
+// status past draft. Anything else is a Draft as far as the homeowner knows.
+function _estimateAlreadyOut(est) {
+  const e = est || {};
+  if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
+  return /^(sent|viewed|signed|accepted|approved|won)$/i.test(String(e.status || ''));
+}
+window._estimateAlreadyOut = _estimateAlreadyOut;
 window.shareEstimateViewLink = async function(estId) {
   const leadId = window._customerId;
   if (!leadId || !estId) {
     if (typeof showToast === 'function') showToast('Missing estimate or lead context.', 'error');
     return;
+  }
+  // A Draft goes out only on purpose (Grok QA 2026-12-20, P0): the link button
+  // shared an unsent estimate with no question, and the homeowner's portal
+  // then listed it as "Sent to you" while the CRM still read Draft. Sharing
+  // is what puts an estimate in front of the customer, so a not-yet-shared,
+  // not-yet-sent estimate asks first, and one with no price is refused.
+  const _shEst = (window._customerEstimates || []).find((e) => e && String(e.id) === String(estId)) || null;
+  if (_shEst && !_estimateAlreadyOut(_shEst)) {
+    if (!(parseFloat(_shEst.grandTotal) > 0 || parseFloat(_shEst.amount) > 0)) {
+      if (typeof showToast === 'function') showToast('This estimate has no price yet. Finish it before sharing it with the customer.', 'error');
+      return;
+    }
+    const _ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+    const _go = await _ask('This estimate has not been sent yet. The link shows it to the homeowner, and their portal will list it as sent to them. Share it now?');
+    if (_go !== true) return;
   }
   // Check localStorage for a recently-minted token for this lead.
   // Tokens last 30 days by default; we also stash the expiry so we
@@ -4413,10 +4452,7 @@ window.exportCustomerPDF = async function() {
     // Best-effort full-history gather. If any sub-query fails the section
     // just renders with whatever events did come back; the report still
     // ships rather than blocking on a partial Firestore outage.
-    const [timeline, notes] = await Promise.all([
-      _gatherTimelineForReport(window._customerId, lead).catch(() => []),
-      _gatherNotesForReport(window._customerId).catch(() => [])
-    ]);
+    const timeline = await _gatherTimelineForReport(window._customerId, lead).catch(() => []);
 
     const estimates = Array.isArray(window._customerEstimates) ? window._customerEstimates : [];
 
@@ -4430,8 +4466,7 @@ window.exportCustomerPDF = async function() {
       customer,
       project,
       timeline,
-      estimates,
-      notes
+      estimates
     });
 
   } catch (error) {
@@ -4460,6 +4495,11 @@ async function _overlayCallText(leadId, docs) {
 // Rebuild the activity timeline from source collections so the exported
 // PDF isn't capped by what the on-screen timeline happened to render.
 // Mirrors loadTimeline() above but returns a plain array instead of HTML.
+//
+// This paper is for the customer, so nothing the office wrote for itself goes
+// on it (2026-12-22): no notes, no to-dos or appointments (their titles and
+// notes are the rep's own words), and a call or text is a plain dated line
+// without what was said.
 async function _gatherTimelineForReport(leadId, lead) {
   const timeline = [];
 
@@ -4471,7 +4511,7 @@ async function _gatherTimelineForReport(leadId, lead) {
         time: r.time || new Date(0),
         timeUnknown: !r.timeKnown,
         title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from || '?'} → ${(h.to && window.stageLabel(h.to)) || h.to || '?'}`,
-        desc:  r.desc,
+        desc:  '',
         type:  'stage'
       });
     });
@@ -4495,22 +4535,6 @@ async function _gatherTimelineForReport(leadId, lead) {
   }
 
   try {
-    // Unified store: leads/{leadId}/tasks (title on customer-created
-    // docs, text on dashboard/quick-capture ones).
-    const snap = await getDocs(query(collection(window.db, 'leads', leadId, 'tasks')));
-    (await _overlayCallText(leadId, snap.docs)).forEach(d => {
-      const t = d.data();
-      const created = t.createdAt?.toDate ? t.createdAt.toDate() : (t.createdAt ? new Date(t.createdAt) : new Date());
-      timeline.push({
-        time:  t.type === 'event' && t.eventAt ? new Date(t.eventAt) : created,
-        title: (t.type === 'event' ? '📅 ' : (t.done ? '✓ ' : '')) + (t.title || t.text || 'Task'),
-        desc:  t.type === 'event' ? (t.notes || '') : (t.dueDate ? `Due ${t.dueDate}` : ''),
-        type:  t.type === 'event' ? 'event' : 'task'
-      });
-    });
-  } catch (_) { /* ignore */ }
-
-  try {
     const estDocs = await _getEstimateDocsForLead(leadId);
     estDocs.forEach(d => {
       const e = d.data();
@@ -4519,7 +4543,7 @@ async function _gatherTimelineForReport(leadId, lead) {
       timeline.push({
         time:  created,
         title: 'Estimate created',
-        desc:  e.amount ? `$${parseFloat(e.amount).toLocaleString()}` : 'Draft',
+        desc:  _reportEstimatePrice(e),
         type:  'document'
       });
     });
@@ -4550,26 +4574,8 @@ async function _gatherTimelineForReport(leadId, lead) {
       timeline.push({
         time:  when,
         title: `${COMM_LABELS[t] || 'Contacted'} ${c.direction === 'inbound' ? 'from' : ''} customer`,
-        desc:  c.content || c.note || '',
+        desc:  '',
         type:  'communication'
-      });
-    });
-  } catch (_) { /* ignore */ }
-
-  try {
-    // Read by leadId only (no author filter) so the timeline shows EVERY note on
-    // this lead — including a manager's stage-change note on a rep's lead. The
-    // /notes rule authorizes this by parent-lead ownership / same-company, so a
-    // leadId-scoped query is rule-valid for the owner and same-company members.
-    const snap = await getDocs(query(collection(window.db, 'notes'), where('leadId', '==', leadId)));
-    snap.docs.forEach(d => {
-      const n = d.data();
-      const when = n.createdAt?.toDate ? n.createdAt.toDate() : (n.createdAt ? new Date(n.createdAt) : new Date());
-      timeline.push({
-        time:  when,
-        title: 'Note added',
-        desc:  (n.text || '').substring(0, 200),
-        type:  'note'
       });
     });
   } catch (_) { /* ignore */ }
@@ -4581,8 +4587,9 @@ async function _gatherTimelineForReport(leadId, lead) {
       const snap = await CT.activityDocs(window, window.db, leadId);
       snap.docs.forEach(d => {
         const row = CT.fromActivity(d.id, d.data());
-        // the away hand-back line is an internal note to the owner: not in a report
-        if (row && row.kind !== 'away') timeline.push({ time: row.time, title: row.title, desc: row.desc, type: row.type });
+        // Calls and texts only: voice memos, visit recordings and the away
+        // hand-back line are the office's own notes.
+        if (row && (row.kind === 'call' || row.kind === 'text')) timeline.push({ time: row.time, title: row.kind === 'text' ? 'Texts' : 'Phone call', desc: '', type: row.type });
       });
     }
   } catch (_) { /* ignore */ }
@@ -4590,39 +4597,20 @@ async function _gatherTimelineForReport(leadId, lead) {
   return _sortReportTimeline(timeline);
 }
 
+// An estimate's price, whichever shape saved it (V2 grandTotal, Classic total
+// or amount); 'Draft' only when it has none.
+function _reportEstimatePrice(e) {
+  const rows = window.NBDCustomerEstimateRows || {};
+  const v = typeof rows.estimateValue === 'function' ? rows.estimateValue(e)
+    : Number(e.grandTotal != null ? e.grandTotal : e.total != null ? e.total : e.amount) || 0;
+  if (!(v > 0)) return 'Draft';
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.round(v * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
 // Newest first; a stage entry with no recorded time sorts last and goes to the
 // report with no time (it prints a dash), never 1969 or "now" (CRM-001).
 function _sortReportTimeline(timeline) {
   return timeline.sort((a, b) => b.time - a.time).map((t) => (t.timeUnknown ? Object.assign({}, t, { time: null }) : t));
-}
-
-async function _gatherNotesForReport(leadId) {
-  if (!window.db) return [];
-  const uid = window.auth?.currentUser?.uid || null;
-  if (!uid) return [];
-  const getDocs    = window.getDocs;
-  const query      = window.query;
-  const collection = window.collection;
-  const where      = window.where;
-  if ([getDocs, query, collection, where].some(fn => typeof fn !== 'function')) return [];
-  try {
-    // leadId-only (no author filter) so a report includes the whole lead's
-    // notes; the /notes rule authorizes by parent lead. Sort createdAt desc in
-    // JS instead of orderBy so no [leadId, createdAt] composite index is needed.
-    const snap = await getDocs(
-      query(collection(window.db, 'notes'), where('leadId', '==', leadId))
-    );
-    const ms = (v) => (v && v.toDate ? v.toDate().getTime() : (v ? new Date(v).getTime() : 0)) || 0;
-    return snap.docs
-      .map(d => {
-        const n = d.data();
-        const when = n.createdAt?.toDate ? n.createdAt.toDate() : (n.createdAt ? new Date(n.createdAt) : null);
-        return { text: n.text || '', createdBy: n.createdBy || '', createdAt: when };
-      })
-      .sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
-  } catch (_) {
-    return [];
-  }
 }
 
 
@@ -4677,6 +4665,25 @@ window.filterTimeline = function(filter, pill) {
       el.classList.add('tl-hidden');
     }
   });
+
+  // A filter that matches nothing said nothing (J-006 SWP-015): blank space
+  // under a highlighted pill. Say so, and clear it on the next filter.
+  var list = document.getElementById('timelineList');
+  var empty = document.getElementById('tlFilterEmpty');
+  var anyShown = Array.prototype.some.call(items, function(el) { return !el.classList.contains('tl-hidden'); });
+  if (list && items.length && !anyShown) {
+    if (!empty) {
+      empty = document.createElement('div');
+      empty.id = 'tlFilterEmpty';
+      empty.className = 'empty';
+      list.appendChild(empty);
+    }
+    var label = pill ? String(pill.textContent || '').trim() : '';
+    empty.textContent = label ? 'Nothing under ' + label + ' yet.' : 'Nothing here yet.';
+    empty.hidden = false;
+  } else if (empty) {
+    empty.hidden = true;
+  }
 
   // Re-apply collapse after filtering
   applyTimelineCollapse();

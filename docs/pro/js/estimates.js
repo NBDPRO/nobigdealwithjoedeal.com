@@ -89,7 +89,8 @@ const _toCents   = (d) => Math.round(d * 100);
 const _fromCents = (c) => c / 100;
 const _roundUpTo = (cents, step) => Math.ceil(cents / step) * step;
 const _applyJobMin = (cents) => Math.max(cents, JOB_MINIMUM_CENTS);
-const _roundNearest25 = (cents) => Math.round(cents / ROUND_TO_CENTS) * ROUND_TO_CENTS;
+// Rounds UP to the next $25 since 2026-12-20 (Joe: a total never drops below its subtotal).
+const _roundNearest25 = (cents) => _roundUpTo(cents, ROUND_TO_CENTS);
 
 // ── Deprecation telemetry (Rock 2 PR 2) ─────────────────────────
 // Every classic pricing-math function below is duplicated by
@@ -222,8 +223,7 @@ function recommendedWasteForPitch(pitchFactor) {
     return V2.wasteFactorForPitch(ratio);
   }
   _warnDeprecatedOnce('recommendedWasteForPitch', 'EstimateBuilderV2.wasteFactorForPitch');
-  if (pf <= 1.054) return 1.10;  // 4/12 and below
-  if (pf <= 1.118) return 1.12;  // 5/12 – 6/12
+  if (pf <= 1.118) return 1.15;  // 6/12 and below: 15% floor (Joe 2026-12-19)
   if (pf <= 1.202) return 1.15;  // 7/12 – 8/12
   if (pf <= 1.302) return 1.18;  // 9/12 – 10/12
   return 1.22;                   // 11/12+

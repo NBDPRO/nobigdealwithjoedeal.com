@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="nbd-original">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#12223D">
+  <title>PDF Templates</title>
+  <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/esign.css?v=4">
+  <link rel="stylesheet" href="css/pdf-templates.css?v=3">
+</head>
+<body>
+  <header class="es-bar">
+    <div class="es-brand">PDF Templates</div>
+    <div class="es-title"><a class="pt-back" href="/pro/dashboard">Back to the CRM</a></div>
+  </header>
+
+  <main class="pt-main">
+    <p class="pt-status" id="ptStatus" role="status">Loading your templates…</p>
+
+    <section class="pt-card" id="ptUpload">
+      <h2>Add a PDF template</h2>
+      <p class="es-fineprint">Upload your own contract or form. You place the fields once, then fill a copy for any customer. The built-in Roofing Contract stays as it is.</p>
+      <label class="pt-label" for="ptTitle">Template name</label>
+      <input type="text" id="ptTitle" class="es-input" maxlength="200" placeholder="Residential Roofing Agreement">
+      <label class="pt-file">
+        <input type="file" id="ptFile" accept="application/pdf,.pdf">
+        <span>Choose a PDF</span>
+      </label>
+    </section>
+
+    <section class="pt-card">
+      <h2>Your templates</h2>
+      <p class="es-fineprint" id="ptEmpty" hidden>No templates yet.</p>
+      <ul class="pt-list" id="ptList"></ul>
+    </section>
+
+    <section class="pt-card" id="ptFill" hidden>
+      <h2 id="ptFillTitle">Fill for a customer</h2>
+      <p class="es-fineprint">Makes a filled copy and saves it on the customer's Documents tab. Nothing is sent to the customer.</p>
+      <label class="pt-label" for="ptLeadSearch">Customer</label>
+      <input type="search" id="ptLeadSearch" class="es-input" placeholder="Search by name or address">
+      <select id="ptLead" class="es-input pt-select" size="6" aria-label="Customer"></select>
+      <div class="pt-entries" id="ptEntries">
+        <p class="es-fineprint">Typed for this copy only. Nothing here changes the customer record.</p>
+        <div class="pt-entry" data-fill="homeowner_name">
+          <label class="pt-label" for="ptHomeowner">Homeowner name</label>
+          <input type="text" id="ptHomeowner" class="es-input" maxlength="160" autocomplete="off">
+          <div class="pt-row"><button type="button" class="es-ghost" id="ptUseRecordName">Use the customer record's name</button></div>
+        </div>
+        <div class="pt-entry" data-fill="property_address">
+          <label class="pt-label" for="ptAddress">Property address</label>
+          <input type="text" id="ptAddress" class="es-input" maxlength="240" autocomplete="off">
+        </div>
+        <div class="pt-entry" data-fill="signer_name" data-always="1">
+          <label class="pt-label" for="ptSignerName">Name of the person who signs</label>
+          <input type="text" id="ptSignerName" class="es-input" maxlength="160" autocomplete="off">
+        </div>
+        <div class="pt-entry" data-fill="cosigner_name">
+          <label class="pt-label" for="ptCosigner">Co-owner name</label>
+          <input type="text" id="ptCosigner" class="es-input" maxlength="160" autocomplete="off">
+          <p class="es-fineprint">Leave it blank when only one person signs. Typed, the co-owner signs their own boxes after the first signer.</p>
+        </div>
+        <div class="pt-entry" data-fill="signer_role">
+          <label class="pt-label" for="ptSignerRole">Signer's role</label>
+          <input type="text" id="ptSignerRole" class="es-input" maxlength="160" autocomplete="off" placeholder="Homeowner, property manager, power of attorney">
+        </div>
+        <div class="pt-entry" data-fill="contract_price">
+          <label class="pt-label" for="ptPrice">Contract price</label>
+          <input type="text" id="ptPrice" class="es-input" inputmode="decimal" autocomplete="off" placeholder="$0.00">
+        </div>
+        <div class="pt-entry" data-fill="down_payment">
+          <label class="pt-label" for="ptDown">Down payment</label>
+          <input type="text" id="ptDown" class="es-input" inputmode="decimal" autocomplete="off" placeholder="$0.00">
+        </div>
+        <div class="pt-entry" data-fill="balance_due">
+          <label class="pt-label" for="ptBalance">Balance due</label>
+          <input type="text" id="ptBalance" class="es-input" inputmode="decimal" autocomplete="off" placeholder="Left blank, it is the price less the down payment">
+        </div>
+        <div class="pt-entry" data-fill="supplements">
+          <label class="pt-label" for="ptSupplements">Supplements paragraph</label>
+          <textarea id="ptSupplements" class="es-input pt-textarea" maxlength="3000" rows="5"></textarea>
+        </div>
+        <div id="ptCustom"></div>
+      </div>
+      <div class="pt-row">
+        <button type="button" class="es-apply" id="ptMake">Make the filled copy</button>
+        <button type="button" class="es-ghost" id="ptFillClose">Close</button>
+      </div>
+      <div class="pt-result" id="ptResult" hidden>
+        <p id="ptResultText"></p>
+        <div class="pt-row">
+          <a class="es-ghost pt-linkbtn" id="ptOpenCustomer" href="#">Open the customer's Documents</a>
+          <button type="button" class="es-apply" id="ptMakeLink">Create signing link</button>
+        </div>
+        <div class="pt-linkbox" id="ptLinkBox" hidden>
+          <input type="text" id="ptLink" class="es-input" readonly aria-label="Signing link">
+          <div class="pt-row">
+            <button type="button" class="es-ghost" id="ptCopy">Copy link</button>
+          </div>
+          <p class="es-fineprint">Nothing was sent. Copy the link and share it with the customer yourself.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
+  <script type="module" src="js/pdf-templates.js?v=4"></script>
+</body>
+</html>

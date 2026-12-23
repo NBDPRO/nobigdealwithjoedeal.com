@@ -352,7 +352,7 @@ const generated = async (docType, profileExtra) => {
   // ═══════════════════════════════════════════════════════
   section('9. round 6: the trust boundary is a spec-compliant parser (parse5), so the scanner and a browser read the same tree');
   {
-    ok('parse5 is a direct dependency with an exact version', JSON.parse(fs.readFileSync(path.join(FN, 'package.json'), 'utf8')).dependencies.parse5 === '7.3.0');
+    ok('parse5 is a direct dependency with an exact version', JSON.parse(fs.readFileSync(path.join(FN, 'package.json'), 'utf8')).dependencies.parse5 === '8.1.1');
     ok('...and the lockfile carries it', !!JSON.parse(fs.readFileSync(path.join(FN, 'package-lock.json'), 'utf8')).packages['node_modules/parse5']);
     for (const [type, form] of [['attic_acknowledgment', GEN], ['attic_not_inspected', GEN_NI]]) {
       const v = (h) => AG.verifyManifest(type, h);
@@ -369,6 +369,9 @@ const generated = async (docType, profileExtra) => {
       bad('an unterminated tag at the end of the page', form + '<div class="section');
       bad('an unterminated comment at the end of the page', form + '<!-- never closed');
       bad('a hidden div created by table foster-parenting', form.replace('<div class="section">', '<table><div style="display:none"></div></table><div class="section">'));
+      // GHSA-wp8c-jm64-5g84: parse5 before 8.1.1 threw on two lone low surrogates in a row, so a good form with a broken emoji was refused
+      const broken = v(form.replace('Jane Smith', 'Jane Smith \uDC00\uDC00'));
+      ok(type + ': two lone low surrogates in a name do not stop the parser', form.indexOf('Jane Smith') !== -1 && broken.ok === true, JSON.stringify(broken.reasons));
       ok(type + ': control: the generated form and its signed copy still pass on the parsed tree', v(form).ok === true && AG.verifyManifest(type, tick(sign(form)), { signed: true }).ok === true, JSON.stringify(v(form).reasons));
     }
     // the DoS caps hold with the real parser

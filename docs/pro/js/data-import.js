@@ -86,8 +86,10 @@
         cell += ch;
         continue;
       }
-      // Outside quotes.
-      if (ch === '"') { inQuotes = true; continue; }
+      // Outside quotes. A quote opens a quoted cell only at the cell's start:
+      // a stray one mid-cell (Has 5" gutters) is the character itself, or it
+      // swallowed the rest of the file into one cell (J-052).
+      if (ch === '"' && cell.trim() === '') { inQuotes = true; cell = ''; continue; }
       if (ch === ',') { row.push(cell); cell = ''; continue; }
       if (ch === '\r') {
         // Eat the next \n if present (CRLF), then end the row.
@@ -522,38 +524,61 @@
     let failed = 0;
 
     // One duplicate check for every path that adds a customer (2026-12-15):
-    // ask the server about the whole file once, before anything is saved. It
-    // checks each row against the CRM and against the rows above it. A row it
-    // matches with confidence is skipped (already a customer); an uncertain
+    // ask the server about the rows, 300 at a time (MAX_BATCH in
+    // customer-match-client.js), each slice just before it is saved. It checks
+    // each row against the CRM and against the rows above it in the slice. The
+    // server only sees what is saved, so a slice asked after the slice before
+    // it was saved also catches a repeat of an earlier slice's row, on every
+    // signal (phone, email, name + address), at any row count. A row it
+    // matches with confidence is skipped (already a customer, including a row
+    // that strongly matches two customers already in the book); an uncertain
     // match is imported flagged for review in Find duplicates. If the server
-    // cannot be asked, the local check below still runs, as before.
+    // cannot be asked for a slice, the local check below runs for its rows.
     const builtRows = dataRows.map((row) => buildLeadFromRow(row, mapping, headers));
-    let serverChecks = null;
-    if (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function') {
-      serverChecks = await window.NBDCustomerMatch.checkMany(
-        builtRows.map((b) => (Object.keys(b).length ? b : {})), { source: 'csv-import' });
-    }
+    const SERVER_BATCH = 300;
+    let sliceChecks = null;
+    // ZIP of an address for the offline check below: only after the first
+    // comma, so a 5-digit house number ("12345 Reading Rd") is never a ZIP
+    // (the server's zipOf guards the same case). No comma, no ZIP.
+    const zipOf = (a) => { const z = String(a || '').split(',').slice(1).join(',').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/); return z ? z[1] : ''; };
 
     for (let i = 0; i < dataRows.length; i++) {
+      if (i % SERVER_BATCH === 0) {
+        sliceChecks = (window.NBDCustomerMatch && typeof window.NBDCustomerMatch.checkMany === 'function')
+          ? await window.NBDCustomerMatch.checkMany(
+              builtRows.slice(i, i + SERVER_BATCH).map((b) => (Object.keys(b).length ? b : {})), { source: 'csv-import' })
+          : null;
+      }
       const built = builtRows[i];
 
       // Skip rows where every mapped field is blank.
       if (Object.keys(built).length === 0) { skippedEmpty++; continue; }
       const lead = prepareImportedLead(built, existingLeads);
 
-      const sc = serverChecks && serverChecks[i];
+      const sc = sliceChecks && sliceChecks[i % SERVER_BATCH];
       if (sc && sc.decision === 'attach') { skippedDupe++; continue; }
+      // 'several-strong': the row matches two or more customers already in the
+      // CRM with confidence (the book holds a duplicate pair the server will
+      // not pick between). It is already a customer, so skip it; importing it
+      // would add one more copy per listing. Find duplicates handles the pair.
+      if (sc && sc.decision === 'review' && (sc.reasons || []).indexOf('several-strong') !== -1) { skippedDupe++; continue; }
       if (sc && sc.decision === 'review') {
         lead.dupReview = { status: 'pending', candidateIds: (sc.candidateIds || []).filter((id) => !/^__row/.test(id)).slice(0, 10), reasons: (sc.reasons || []).slice(0, 10), source: 'csv-import', at: new Date().toISOString() };
       }
 
       // Dedup against existing leads + already-imported leads (which
       // we accumulate locally so a CSV with internal duplicates also
-      // dedups within itself).
+      // dedups within itself). Only for a row the server did not answer:
+      // the server's 'create' / 'review' stand. The local rule keys on the
+      // text before the first comma, so "123 Main St" in two towns (or with
+      // no town) scored 'high' and dropped a real new customer.
+      // A 'Same address' match whose ZIPs differ is another house (the
+      // server rule's ZIP conflict), not a duplicate.
       let isDupe = false;
-      if (window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
+      if (!sc && window.LeadDedup && typeof window.LeadDedup.findDuplicates === 'function') {
         const matches = window.LeadDedup.findDuplicates(lead, existingLeads);
-        if (matches.some(m => m.confidence === 'high')) {
+        const otherZip = (m) => m.reason === 'Same address' && zipOf(lead.address) && zipOf(m.lead.address) && zipOf(lead.address) !== zipOf(m.lead.address);
+        if (matches.some(m => m.confidence === 'high' && !otherZip(m))) {
           isDupe = true;
         }
       }

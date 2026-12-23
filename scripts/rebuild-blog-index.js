@@ -199,7 +199,8 @@ function main() {
     const filepath = path.join(BLOG_DIR, filename);
     const html = fs.readFileSync(filepath, 'utf8');
     const meta = extractMeta(html, slug);
-    const noindex = /<meta name="robots" content="[^"]*noindex/.test(html);
+    // A queued post's date-gate tag (stamp-queued-posts.mjs) is not a noindex stub: it stays in POSTS.
+    const noindex = /<meta name="robots" content="[^"]*noindex(?![^>]*data-nbd-queued)/.test(html);
     return { slug, filename, filepath, noindex, ...meta, tag: guessTag(slug) };
   }).filter(p => {
     if (p.noindex) { console.log(`  ·  skipping noindex stub (stays out of POSTS): ${p.slug}`); return false; }

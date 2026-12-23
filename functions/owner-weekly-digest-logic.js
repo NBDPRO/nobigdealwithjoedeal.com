@@ -89,7 +89,9 @@ function jobsThisWeek(leads, jobsByLead, bounds) {
   L.activeLeads(leads).forEach((l) => {
     const rows = [l].concat(((jobsByLead && jobsByLead[l.id]) || []).filter((j) => j && j.deleted !== true && j.id !== l.activeJobId));
     rows.forEach((r) => {
-      if (inWeek(r.scheduledDate)) out.push({ leadId: l.id, name: name(l), day: r.scheduledDate });
+      // A lost job keeps its scheduledDate but is off the calendar (2026-12-16): the job's own
+      // stage decides, so a lost customer card does not hide that customer's open other job.
+      if (inWeek(r.scheduledDate) && !stageRoles.isLost(r)) out.push({ leadId: l.id, name: name(l), day: r.scheduledDate });
     });
   });
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));

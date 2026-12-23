@@ -30,8 +30,10 @@
 
 /* The stage fills the space between toolbar and footer. */
 .su-work .es-stage { flex: 1 1 auto; min-height: 0; }
-/* Drawing a box must not pan the page underneath. */
-.su-work .es-scroll { touch-action: none; }
+/* By touch a tap places a box (then drag it, or its corner) and a swipe scrolls:
+   with panning off, only the first page of a PDF could be reached on a phone. */
+.su-work .es-scroll { touch-action: pan-x pan-y; }
+.su-field { touch-action: none; }
 .su-page-hit { position: absolute; inset: 0; cursor: crosshair; }
 
 /* Placed field — rep view. Distinct from the signer's dashed affordance. */
@@ -48,6 +50,10 @@
 }
 .su-field.is-auto { border-style: dashed; border-color: #7c3aed; background: rgba(124, 58, 237, .10); color: #5b21b6; }
 .su-field.is-optional { border-width: 1px; opacity: .82; }
+/* A co-owner's box on a template (2026-12-21): its own colour so the two signers never mix. */
+.su-field.is-cosigner { border-color: var(--es-orange); background: rgba(189, 87, 40, .10); color: var(--es-orange); }
+.su-boxname { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--es-muted); }
+.su-boxname input, .su-boxname select { border: 1px solid var(--es-line); border-radius: 8px; padding: 7px 9px; font-size: 13px; min-height: 38px; color: var(--es-ink); background: #fff; }
 .su-field .su-lbl { pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
 .su-field .su-del {
   position: absolute; top: -10px; right: -10px;
@@ -64,6 +70,14 @@
 }
 .su-field .su-req.req { color: var(--es-bad); }
 .su-field .su-req.opt { color: var(--es-muted); }
+/* An amount box's "$" choice (2026-12-22): sits under the REQ/OPT tag. */
+.su-field .su-sym {
+  position: absolute; bottom: -10px; left: -8px;
+  border-radius: 9px; border: 1px solid var(--es-line); background: #fff; color: var(--es-ink);
+  font-size: 9px; font-weight: 800; padding: 2px 5px; cursor: pointer; line-height: 1.2;
+  box-shadow: 0 1px 3px rgba(16,24,40,.2);
+}
+.su-field .su-sym.off { color: var(--es-muted); }
 .su-field .su-grip {
   position: absolute; right: -7px; bottom: -7px;
   width: 16px; height: 16px; border-radius: 3px;
@@ -90,7 +104,7 @@
 .su-openlink { text-decoration: none; text-align: center; display: flex; align-items: center; justify-content: center; }
 
 @media (max-width: 560px) {
-  .su-tools { gap: 4px; }
+  .su-tools { gap: 4px; max-height: 30vh; overflow-y: auto; }
   .su-tool, .su-action { padding: 7px 9px; font-size: 12px; }
   .su-signer { flex-basis: 100%; }
 }

@@ -46,6 +46,9 @@ const CRON_GATES = [
   { name: 'CALL_WATCH_ENABLED', polarity: 'enabled', file: 'call-watch.js' },
   // Daily own-document expiry watch (2026-10-18): Agent-inbox reports to the owner at 30/14/7 days and on expiry. Dark until Jo says go.
   { name: 'COMPANY_DOC_EXPIRY_ENABLED', polarity: 'enabled', file: 'company-doc-expiry.js' },
+  // Supplier price ledger slice 6 (2026-12-20): real provider calls from the callable, and the weekly refresh.
+  { name: 'RETAIL_PRICE_CHECK_ENABLED', polarity: 'enabled', file: 'price-retail-check.js' },
+  { name: 'PRICE_REFRESH_ENABLED', polarity: 'enabled', file: 'price-retail-check.js' },
   // Daily independent-sub paperwork watch (2026-10-19): Agent-inbox reports to the owner when a sub's insurance certificate or license is near its end. Never a sub or customer. Dark until Jo says go.
   { name: 'SUB_PAPERWORK_WATCH_ENABLED', polarity: 'enabled', file: 'sub-paperwork-watch.js' },
   // Monday owner digest (2026-10-22): ONE Agent-inbox report to the owner (collected last week, estimates awaiting signature, calls to return, jobs this week). Never a customer or rep. Dark until Jo says go.

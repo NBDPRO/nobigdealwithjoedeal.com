@@ -601,7 +601,19 @@ window.saveTask = async function() {
     input.addEventListener('change', async () => {
       if (!input.value) return;
       input.disabled = true;
-      const patch = ev ? { eventAt: new Date(input.value).toISOString() } : { dueDate: input.value };
+      // A moved event clears the sent marker (null: this page has no deleteField;
+      // the reminder cron skips only a truthy one), so it reminds for the new time.
+      // The same instant picked again is not a move: the marker stays, so the
+      // next tick does not push twice for a time that never changed. endAt
+      // (lead-events.js: eventAt + durationMin) follows the start.
+      let patch;
+      if (ev) {
+        const when = new Date(input.value).toISOString();
+        patch = { eventAt: when };
+        if (Date.parse(when) !== Date.parse(t.eventAt)) patch.reminderSentAt = null;
+        const len = Number(t.durationMin);
+        if (isFinite(len) && len > 0) patch.endAt = new Date(Date.parse(when) + len * 60000).toISOString();
+      } else patch = { dueDate: input.value };
       const ok = await _write(window.updateDoc(_ref(t.id), patch), ev ? 'Event moved' : 'Task rescheduled');
       if (ok) { Object.assign(t, patch); render(_leadId, _rows); }
       else input.disabled = false;
@@ -947,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -978,6 +990,22 @@ window.NBDCustomerInvoices = {
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
       if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
+    }
+  },
+  // New invoice (2026-12-20, Grok QA P0): the panel had no way to start an
+  // invoice. Opens invoice-pipeline.js createInvoiceUI (pick one of this
+  // customer's estimates; one live invoice per job), then repaints the panel.
+  newInvoice: async function (leadId) {
+    leadId = leadId || window._customerId;
+    if (!leadId) return;
+    try {
+      const IP = await _nbdInvoicePipeline('createInvoiceUI');
+      await IP.createInvoiceUI(leadId);
+      const reload = window.loadInvoices;
+      if (typeof reload === 'function') await reload(leadId);
+    } catch (err) {
+      console.error('[invoices] newInvoice failed', err);
+      if (typeof window.showToast === 'function') window.showToast('Could not open the invoice form. Reload and try again.', 'error');
     }
   },
   // Link outside invoice (2026-12-16): an invoice made outside the CRM goes
@@ -1047,7 +1075,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1072,7 +1100,7 @@ window.NBDCustomerInvoices = {
       if (!window._db && window.db) window._db = window.db;
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-void.js?v=1');
+        await window.ScriptLoader.load('js/invoice-void.js?v=2');
       }
       if (!(window.NBDInvoiceVoid && typeof window.NBDInvoiceVoid.voidInvoiceUI === 'function')) throw new Error('NBDInvoiceVoid missing after load');
       const done = await window.NBDInvoiceVoid.voidInvoiceUI(invoiceId);
@@ -1100,7 +1128,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=49');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1276,11 +1304,13 @@ window.loadInvoices = async function(leadId) {
     const externals = ((_extLead && window.NBDCustomerStageInvoice && typeof window.NBDCustomerStageInvoice.externalInvoicesFor === 'function')
       ? window.NBDCustomerStageInvoice.externalInvoicesFor(_extLead, _extJobs) : [])
       .filter((x) => !(x.number && _linkedKeys.indexOf(_XI ? _XI.numberKey(x.number) : String(x.number).trim().toUpperCase()) >= 0));
+    const newInvBtn = '<button type="button" class="btn btn-orange" data-inv-new'
+      + ' data-action="NBDCustomerInvoices.newInvoice" data-arg="' + esc(leadId) + '">+ New invoice</button>';
     const linkBtn = '<button type="button" class="btn btn-ghost" data-xi-open'
       + ' data-action="NBDCustomerInvoices.linkExternal" data-arg="' + esc(leadId) + '">Link outside invoice</button>';
 
     if (!invoices.length && !externals.length) {
-      document.getElementById('invoiceList').innerHTML = recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
+      document.getElementById('invoiceList').innerHTML = newInvBtn + recordBtn + linkBtn + '<div class="empty"><div class="empty-icon">💰</div>No invoices yet</div>';
       return;
     }
 
@@ -1346,7 +1376,7 @@ window.loadInvoices = async function(leadId) {
     const isVoided = (inv) => ['void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || '').toLowerCase());
     const voidedN = invoices.filter(isVoided).length;
     const showVoided = window._nbdShowVoidInv === true;
-    let html = recordBtn + linkBtn;
+    let html = newInvBtn + recordBtn + linkBtn;
     let draftTotal = 0;
     // CRM-006: per-invoice owed facts for the paid-in-full close prompt
     // (job-close-prompts.js). Countable = sent / part paid / paid, not draft or void.
@@ -1430,7 +1460,7 @@ window.loadInvoices = async function(leadId) {
               <button type="button" class="doc-btn" data-void-invoice data-action="NBDCustomerInvoices.voidInvoice" data-arg="${esc(inv.id)}"
                       title="Nothing was paid on it: void it (kept with your reason)">Void</button>
             ` : ''}
-            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount) ? `
+            ${(safeStatus !== 'paid' && safeStatus !== 'draft' && safeStatus !== 'cancelled' && bal > 0 && bal < amount && !(inv.ohioHold === true && inv.milestoneReleased !== true)) ? `
               <button type="button" class="doc-btn ipx-send-balance" data-send-balance data-action="NBDCustomerInvoices.sendBalance" data-arg="${esc(inv.id)}"
                       title="Send the remaining balance — you pick email, text or portal">Send balance</button>
             ` : ''}
@@ -2640,7 +2670,7 @@ const DOC_PREREQUISITES = {
   lien_waiver:          { needs: ['address'], label: 'Lien Waiver', msg: 'Add the property address first.' },
   right_to_cancel:      { needs: ['address'], label: 'Right to Cancel', msg: 'Add the property address first.' },
   material_selection:   { needs: ['address'], label: 'Material & Color Selection', msg: 'Add the property address first.' },
-  proposal_options:     { needs: ['estimate'], label: 'Good-Better-Best Options', msg: 'Build an estimate first — its package prices fill the page.' },
+  proposal_options:     { needs: ['estimate'], label: 'Roof System Options', msg: 'Build an estimate first — its package prices fill the page.' },
   insurance_next_steps: { needs: ['address'], label: 'Insurance Next Steps', msg: 'Add the property address first.' },
   // Phase 5 (flag docClauseSetV1): only reachable while the flag is on.
   property_condition:   { needs: ['address'], label: 'Property Condition & Access', msg: 'Add the property address first.' },
@@ -2919,7 +2949,7 @@ window._DOC_TEMPLATE_CATALOG = [
   { type:'lien_waiver',               icon:'🔐', name:'Lien Waiver',              desc:'Conditional / unconditional, progress / final (OH & KY)', cats:['closeout','claim'], kw:'lien waiver release mortgage check endorse conditional unconditional progress final', draft:true },
   { type:'right_to_cancel',           icon:'⏱️', name:'Right to Cancel',          desc:'3-business-day cancellation notice + forms', cats:['sales'],          kw:'cancel cancellation rescind 3 day three day notice home solicitation ftc cooling off', draft:true },
   { type:'material_selection',        icon:'🎨', name:'Material & Color Selection', desc:'Shingle, drip edge, vents, gutters — homeowner sign-off', cats:['sales','install'], kw:'color colour shingle drip edge vent gutter selection materials sign off' },
-  { type:'proposal_options',          icon:'⚖️', name:'Good-Better-Best Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
+  { type:'proposal_options',          icon:'⚖️', name:'Roof System Options', desc:'One-page comparison of every priced package', cats:['sales'],             kw:'good better best tiers options compare comparison packages economy beyond' },
   { type:'insurance_next_steps',      icon:'📬', name:'Insurance Next Steps',     desc:'Homeowner letter: who does what on an insurance job', cats:['claim','inspection'], kw:'insurance claim letter next steps scope adjuster homeowner kentucky' },
   { type:'before_after_report',       icon:'📷', name:'Before & After Report',    desc:'Visual transformation with photos',         cats:['closeout','sales'],  kw:'before after photos comparison transformation review' },
   { type:'financing_options',         icon:'💳', name:'Financing Options',        desc:'Payment plan options for customer',         cats:['sales'],             kw:'finance financing loan payment plan monthly' },
@@ -3555,4 +3585,23 @@ console.log('✓ Customer page enhancements loaded');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSpy);
   else initSpy();
+})();
+
+// ── #attic (2026-12-20, Grok QA) ─────────────────────────────────
+// The re-roof contract gate's "Open Attic check" button on the dashboard opens
+// this page with #attic. Once the customer has loaded, open the Attic check
+// panel (attic-panel.js, in the lazy docgen bundle; it shows itself only when
+// flag docAtticAckV1 is on). Gives up quietly after 20 s.
+(function () {
+  if (typeof location === 'undefined' || location.hash !== '#attic') return;
+  var t0 = Date.now();
+  (function wait() {
+    if (window._customerId && window._leadDoc && window.ScriptLoader && typeof window.ScriptLoader.loadBundle === 'function') {
+      Promise.resolve(window.ScriptLoader.loadBundle('docgen')).then(function () {
+        if (window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function') window.NBDAtticPanel.open();
+      }).catch(function (e) { console.warn('[attic] panel did not open:', e && e.message); });
+      return;
+    }
+    if (Date.now() - t0 < 20000) setTimeout(wait, 400);
+  })();
 })();

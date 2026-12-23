@@ -49,12 +49,23 @@ async function handleCheckCustomerMatch(request, deps) {
   const db = d.db || getFirestore();
   const leads = await (d.loadTenantLeads || loadTenantLeads)(db, companyId);
   // A batch (CSV import) also checks each row against the rows before it, so
-  // a file that lists one customer twice is caught too.
+  // a file that lists one customer twice is caught too. A row answered
+  // 'attach' is not saved (the caller skips it) but it stays a candidate for
+  // the rows below: it may carry a phone or email its target lacks, and a
+  // later row can match only that. It is an alias of the customer it repeats
+  // ('__rowN' -> that customer), so a third listing that matches the first
+  // row and its repeat (two strong rows, one customer) is 'attach', not
+  // 'review' (which the caller imports).
   const pending = [];
+  const alias = Object.create(null);
+  const root = (id) => { while (alias[id]) id = alias[id]; return id; };
   const results = list.map((raw, i) => {
     const probe = cleanProbe(raw);
-    const r = M.decide(probe, leads.concat(pending), { excludeIds: excludeId ? [excludeId] : [] });
+    let r = M.decide(probe, leads.concat(pending), { excludeIds: excludeId ? [excludeId] : [] });
+    const ids = r.strong.map((s) => root(s.id)).filter((id, k, a) => a.indexOf(id) === k);
+    if (ids.length === 1) r = Object.assign({}, r, { decision: 'attach', leadId: ids[0], candidateIds: ids, reasons: r.strong[0].reasons });
     pending.push(Object.assign({ id: '__row' + i }, probe));
+    if (r.decision === 'attach') alias['__row' + i] = r.leadId;
     return publicResult(r);
   });
   if (!data.dryRun) {

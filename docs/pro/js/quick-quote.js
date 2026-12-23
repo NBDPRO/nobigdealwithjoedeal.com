@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=2';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=3';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -107,7 +107,7 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: !!qq.termsText,
+      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos
     };
   }
@@ -171,7 +171,8 @@
     [['Name', c.name], ['Address', c.address], ['Email', c.email], ['Phone', c.phone], ['CRM ID', c.crmId]].forEach(function (kv) {
       var row = el('div', 'qq-kv');
       row.appendChild(el('span', 'qq-k', kv[0]));
-      row.appendChild(el('span', kv[1] ? 'qq-v' : 'qq-v qq-missing', kv[1] || 'Not on the record'));
+      // An empty CRM ID is a record not given one yet (Joe, 2026-12-21, J-006 SWP-019).
+      row.appendChild(el('span', kv[1] ? 'qq-v' : 'qq-v qq-missing', kv[1] || (kv[0] === 'CRM ID' ? 'Not assigned yet' : 'Not on the record')));
       cust.appendChild(row);
     });
     if (!c.email) cust.appendChild(el('div', 'ui-hint qq-warn', 'No email on the record, so the quote can be saved and printed but not emailed. Add it with Edit Info.'));
@@ -256,7 +257,9 @@
 
     var actions = el('div', 'qq-actions');
     actions.appendChild(button('Preview PDF', 'btn btn-ghost', previewLocal));
-    actions.appendChild(button('Save quote', 'btn btn-ghost', function () { save(false); }));
+    var saveBtn = button('Save quote', 'btn btn-ghost', function () { save(false); });
+    saveBtn.id = 'qqSave';
+    actions.appendChild(saveBtn);
     var sendBtn = button('Save and open send screen', 'btn btn-orange', function () { save(true); });
     sendBtn.id = 'qqSaveSend';
     actions.appendChild(sendBtn);
@@ -319,7 +322,10 @@
     if (hits.length) { toast('Change "' + hits[0].word + '" before saving: ' + hits[0].hint + '.', 'error'); refresh(); return; }
     var u = window.auth && window.auth.currentUser;
     if (!u || !window.db) { toast('Sign in again, then try once more.', 'error'); return; }
-    var btn = $('qqSaveSend'); if (btn) btn.disabled = true;
+    // Both save buttons wait for the write: a second press before s.estId was
+    // set made a second quote document.
+    var btns = [$('qqSaveSend'), $('qqSave')].filter(Boolean);
+    btns.forEach(function (b) { b.disabled = true; });
     try {
       var ref = s.estId ? window.doc(window.db, 'estimates', s.estId) : window.doc(window.collection(window.db, 'estimates'));
       if (!s.number) s.number = QQ.quoteNumber(model.customer.crmId, model.quoteDate, ref.id);
@@ -342,12 +348,14 @@
       }
       toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents), 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
-      if (thenSend) openSend();
+      // "Save quote" closes the sheet so the toast and the refreshed list are
+      // what the rep sees (J-006 SWP-020: it stayed open, looking unsaved).
+      if (thenSend) openSend(); else close();
     } catch (e) {
       console.error('Quick Quote save failed', e);
       toast('Could not save the quote: ' + ((e && e.message) || 'unknown error'), 'error');
     } finally {
-      if (btn) btn.disabled = false;
+      btns.forEach(function (b) { b.disabled = false; });
     }
   }
 

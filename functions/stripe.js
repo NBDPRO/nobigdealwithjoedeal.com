@@ -323,6 +323,16 @@ exports.createCheckoutSession = onRequest(
       // instead of stranding it under the admin's own uid.
       const billingKey = decoded.companyId || decoded.uid;
 
+      // Owner / company_admin / platform admin only (Jo 2026-12-16), the same
+      // people billingPortalRefusal admits to the billing portal: a rep or
+      // manager must not buy the company's plan on their own card (the
+      // subscription is filed under the company, and they could not then manage
+      // or cancel it). The company doc is always read, as the portal does, so a
+      // company handed off to someone else is not a solo owner's any more.
+      const companySnap = await getFirestore().doc('companies/' + billingKey).get();
+      const planRefusal = billingPortalRefusal(decoded, companySnap.exists ? (companySnap.data() || {}).ownerId || null : null);
+      if (planRefusal) { res.status(planRefusal.status).json(planRefusal.body); return; }
+
       // DOUBLE-BILL GUARD (server chokepoint). #977 gates the billing-tab
       // client-side, but the pricing-page plan-intent auto-resume
       // (#975/#976/#978) reaches this endpoint without that guard: a tenant
@@ -1312,6 +1322,14 @@ exports.createStripePaymentLink = onRequest(
         return;
       }
 
+      // A void, cancelled or deleted invoice owes nothing: no link (J-052).
+      // It kept its balanceDue, so the link charged the full amount and the
+      // webhook then wrote 'paid' over 'void'.
+      if (invoiceIsClosed(invoice)) {
+        res.status(409).json({ error: 'This invoice is void or cancelled, so it cannot take a payment. Nothing was charged.', code: 'INVOICE_CLOSED' });
+        return;
+      }
+
       // ── Kentucky insurance jobs: no payment link inside the window ──────
       // KRS 367.626 (2026 Ky. Acts ch. 54) bars requiring any payment on a
       // Kentucky insurance job until the cancellation period ends. Jo's rule
@@ -1405,6 +1423,12 @@ exports.createStripePaymentLink = onRequest(
       // product-line floor — so it is not a product line: a positive one is
       // charged as its own line, a negative one nets off like a credit.
       let roundDownCents = 0;
+      // A negative line that is neither a credit nor an adjustment is a
+      // discount: the Roof Care Plan member line (care-plan-discount.js) is
+      // saved as an ordinary row at a negative total. It nets off like a
+      // credit; as a product line it fell under the $1 floor and refused
+      // every pay link and Stripe invoice for a member's repair (J-052).
+      let discountCents = 0;
       for (const item of (invoice.items || [])) {
         if (item && item.credit === true) {
           const c = Math.round(Number(item.total || 0) * 100);
@@ -1434,6 +1458,10 @@ exports.createStripePaymentLink = onRequest(
             quantity: 1,
           });
           continue;
+        }
+        if (item && !item.productId) {
+          const d = Math.round(Number(item.total || 0) * 100);
+          if (Number.isFinite(d) && d < 0 && -d <= MAX_CENTS) { creditCents += -d; discountCents += -d; continue; }
         }
         let cents;
         if (item.productId) {
@@ -1591,7 +1619,8 @@ exports.createStripePaymentLink = onRequest(
         }];
       } else if (amountPaidCents > 0 || creditCents > 0) {
         const _after = [];
-        if (creditCents - roundDownCents > 0) _after.push(`$${((creditCents - roundDownCents) / 100).toFixed(2)} deposit credited`);
+        if (creditCents - roundDownCents - discountCents > 0) _after.push(`$${((creditCents - roundDownCents - discountCents) / 100).toFixed(2)} deposit credited`);
+        if (discountCents > 0) _after.push(`$${(discountCents / 100).toFixed(2)} discount`);
         if (roundDownCents > 0) _after.push(`$${(roundDownCents / 100).toFixed(2)} rounding`);
         if (amountPaidCents > 0) _after.push(`$${(amountPaidCents / 100).toFixed(2)} already paid`);
         chargeLineItems = [{
@@ -1971,6 +2000,12 @@ async function creditedOnOtherInvoice(tx, paymentIntent, invoiceId, inv) {
   return null;
 }
 
+// Void, cancelled or deleted: the invoice takes no payment (J-052).
+function invoiceIsClosed(inv) {
+  const st = String((inv && inv.status) || '').toLowerCase();
+  return !!inv && (inv.deleted === true || st === 'void' || st === 'cancelled');
+}
+
 function invoiceWebhookMarkerId(eventId) { return 'invoiceWebhook__' + eventId; }
 
 exports.invoiceWebhook = onRequest(
@@ -2128,6 +2163,12 @@ exports.invoiceWebhook = onRequest(
             // Idempotency ledger: this exact payment was already credited.
             const applied = Array.isArray(inv.paidIntentIds) ? inv.paidIntentIds : [];
             if (applied.includes(paymentIntent.id)) return { skipped: 'already_applied' };
+            // Money on a void / cancelled / deleted invoice (an old link still
+            // live): never written over the void (firestore.rules
+            // invoiceVoidMoveOk forbids it too). The owner is told to refund it
+            // or put it on the right invoice.
+            // (Written out, not invoiceIsClosed: tests run this body on its own.)
+            if (inv.deleted === true || /^(void|cancelled)$/i.test(String(inv.status || ''))) return { skipped: 'closed', status: inv.status || null, createdBy: inv.createdBy || null, leadId: inv.leadId || null };
             // NBD-0181 (2026-12-15): the same payment already counted on ANOTHER
             // invoice of this company (the Stripe ledger booked it first, or a
             // second customer record holds it). The guard above only looked at
@@ -2152,6 +2193,9 @@ exports.invoiceWebhook = onRequest(
             const priorPaid = Number(inv.amountPaid) || 0;
             const newPaid = Math.round((priorPaid + received) * 100) / 100;
             const newBalanceDue = Math.max(0, Math.round((total - newPaid) * 100) / 100);
+            // More money than the invoice asks for (paid twice): credited as
+            // it arrived, and the owner is told below.
+            const overpaid = total > 0 ? Math.max(0, Math.round((newPaid - total) * 100) / 100) : 0;
             const fullyPaid = newBalanceDue === 0;
             // Append-only cash ledger (read-modify-write inside the txn so a
             // retry that already applied this paymentIntent never double-pushes).
@@ -2190,17 +2234,39 @@ exports.invoiceWebhook = onRequest(
               amountPaid: newPaid,
               updatedAt: FieldValue.serverTimestamp(),
             });
-            return { credited: true, fullyPaid, received, newPaid, newBalanceDue, leadId: inv.leadId };
+            return { credited: true, fullyPaid, received, newPaid, newBalanceDue, overpaid, createdBy: inv.createdBy || null, leadId: inv.leadId };
           });
 
           if (creditResult.skipped === 'not_found') {
             logger.warn('invoiceWebhook: invoice not found', { invoiceId });
+            const amt = (Math.round(Number(paymentIntent.amount_received) || 0) / 100).toFixed(2);
+            await alertInvoicePaymentEvent(db, {
+              uid: null, ownerUid: NBD_OWNER_UID, critical: true, invoiceId, source: 'stripe_missing_invoice',
+              emailSubject: 'Card payment with no invoice: $' + amt + ' (NBD Pro)',
+              emailBody: 'A customer paid $' + amt + ' online for invoice ' + invoiceId + ', which is no longer in NBD Pro. '
+                + 'The money was NOT recorded.\n\nRefund it in Stripe, or record it on the invoice it belongs to.\n\nPayment: ' + paymentIntent.id,
+              slackText: 'Card payment $' + amt + ' for missing invoice ' + invoiceId + ' (not credited).',
+            });
           } else if (creditResult.skipped === 'owner_mismatch') {
             // Metadata tampering — event recorded, but not marked paid.
             logger.error('invoiceWebhook: metadata userId mismatch', {
               invoiceId, claimedUserId, actualCreatedBy: creditResult.actualCreatedBy,
               claimedCompanyId: metadata.companyId || null,
               actualCompanyId: creditResult.actualCompanyId || null,
+            });
+          } else if (creditResult.skipped === 'closed') {
+            const amt = (Math.round(Number(paymentIntent.amount_received) || 0) / 100).toFixed(2);
+            logger.error('invoiceWebhook: payment on a closed invoice — not credited', {
+              invoiceId, status: creditResult.status, paymentIntentId: paymentIntent.id, amount: amt,
+            });
+            await alertInvoicePaymentEvent(db, {
+              uid: creditResult.createdBy || null, ...(creditResult.createdBy ? {} : { ownerUid: NBD_OWNER_UID }), critical: true,
+              leadId: creditResult.leadId, invoiceId, source: 'stripe_closed_invoice',
+              emailSubject: 'Card payment on a void invoice — $' + amt + ' — NBD Pro',
+              emailBody: 'A customer paid $' + amt + ' by card on invoice ' + invoiceId + ', which is marked '
+                + (creditResult.status || 'void') + '. The money was NOT recorded on that invoice.\n\n'
+                + 'Refund it in Stripe, or record it on the invoice it belongs to.\n\nPayment: ' + paymentIntent.id,
+              slackText: 'Card payment $' + amt + ' on closed invoice ' + invoiceId + ' (not credited) — refund or re-home it.',
             });
           } else if (creditResult.skipped === 'already_applied') {
             logger.info('invoiceWebhook: paymentIntent already credited — idempotent skip',
@@ -2213,6 +2279,19 @@ exports.invoiceWebhook = onRequest(
               invoiceId, received: creditResult.received, newPaid: creditResult.newPaid,
               newBalanceDue: creditResult.newBalanceDue, fullyPaid: creditResult.fullyPaid,
             });
+            if (creditResult.overpaid > 0) {
+              const over = creditResult.overpaid.toFixed(2);
+              logger.error('invoiceWebhook: invoice overpaid', { invoiceId, overpaid: creditResult.overpaid, paymentIntentId: paymentIntent.id });
+              await alertInvoicePaymentEvent(db, {
+                uid: creditResult.createdBy || null, ...(creditResult.createdBy ? {} : { ownerUid: NBD_OWNER_UID }), critical: true,
+                leadId: creditResult.leadId, invoiceId, source: 'stripe_overpaid',
+                emailSubject: 'A customer may have paid twice: $' + over + ' over (NBD Pro)',
+                emailBody: 'An online payment of $' + creditResult.received.toFixed(2) + ' came in on invoice ' + invoiceId
+                  + ', which now has $' + over + ' more than its total. The payment IS recorded on the invoice.\n\n'
+                  + 'If the customer already paid another way, refund the extra in Stripe.\n\nPayment: ' + paymentIntent.id,
+                slackText: 'Invoice ' + invoiceId + ' is overpaid by $' + over + '. Refund the extra if the customer paid twice.',
+              });
+            }
 
             // The lead's stage is NOT moved here any more (job spine,
             // 2026-10-03). The credit above writes status 'paid' onto the

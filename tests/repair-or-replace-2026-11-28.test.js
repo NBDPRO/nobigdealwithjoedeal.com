@@ -13,7 +13,7 @@
  *     native radio/checkbox inputs inside labels, an aria-live result region,
  *     the script external and deferred with no inline script, the noscript
  *     rule hiding the form, the JS-off guide with all three leans and an
- *     /inspect link, canonical, matching visible and schema dates, and no
+ *     /roof-health-report link, canonical, matching visible and schema dates, and no
  *     price or "licensed" anywhere on the page or in the script's strings.
  *  3. It is findable: /free-tools, /services/roof-repair and
  *     /services/roof-replacement link to it, the sitemap lists it, and
@@ -121,7 +121,7 @@ ok('with JS off a noscript rule hides the form and the empty result', !!ns && ['
 const guide = doc.byId('rr-guide-h') && doc.byId('rr-guide-h').parent;
 const guideText = guide ? guide.text : '';
 ok('the JS-off guide names all three leans', ['Likely a repair', 'Worth an inspection to decide', 'Likely nearing replacement'].every((l) => guide && guide.$$('h3').some((h) => h.text.trim() === l)));
-ok('the guide says an inspection confirms it and links /inspect', /an inspection confirms it/i.test(guideText) && guide.$$('a').some((a) => a.attrs.href === '/inspect'));
+ok('the guide says an inspection confirms it and links /roof-health-report', /an inspection confirms it/i.test(guideText) && guide.$$('a').some((a) => a.attrs.href === '/roof-health-report'));
 ok('canonical is /repair-or-replace', doc.$$('link').some((l) => l.attrs.rel === 'canonical' && l.attrs.href === 'https://nobigdealwithjoedeal.com/repair-or-replace'));
 const ld = doc.$$('script').filter((s) => s.attrs.type === 'application/ld+json').map((s) => { try { return JSON.parse(s.html); } catch (e) { return null; } });
 const webpage = ld.find((j) => j && j['@type'] === 'WebPage');

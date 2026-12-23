@@ -166,6 +166,10 @@ async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun, owne
     return { invoiceId: elsewhere.invoiceId, created: false, credited: false, why: 'already_credited_' + elsewhere.via };
   }
   const pick = L.pickInvoice(invs, { stripeInvoiceId: stripeInvoice && stripeInvoice.id, chargeId: mv.key, amountCents: mv.amountCents });
+  if (pick.why === 'linked_invoice_closed') {
+    return { invoiceId: null, created: false, credited: false, why: pick.why, needsReview: true,
+      message: 'This payment was made on invoice ' + pick.closedInvoiceId + ', which is marked void or cancelled. Refund it in Stripe, or assign it to the invoice it belongs to.' };
+  }
   let invoiceId = pick.invoiceId;
   let created = false;
   // Already recorded by hand (Mark Paid) → link it, never count it twice.
@@ -422,7 +426,8 @@ async function ingestCharge(ctx, chargeOrId, opts) {
     if (match.confidence === 'high' && row.status === 'succeeded' && row.amountCents > 0) {
       booked = await book(ctx, {
         leadId: match.leadId,
-        mv: { key: ch.id, amountCents: row.amountCents, atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId,
+        // The job's money: a Quick Quote card fee stays off the job (J-052).
+        mv: { key: ch.id, amountCents: row.amountCents - (row.cardSurchargeCents || 0), atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId,
           reference: row.nbdInvoiceNumber || row.stripeInvoiceNumber || null },
         stripeInvoice: sInv, sourceObject: ch, dryRun: o.dryRun,
       });
@@ -721,7 +726,7 @@ async function assign(db, ledgerId, leadId, byUid) {
   const warned = row.review && row.review.reason === 'equal_payment_entered_by_hand'
     ? (row.review.leadId || (row.match && row.match.leadId) || null) : null;
   const booked = await book(ctx, { leadId,
-    mv: { key: row.kind === 'charge' ? ledgerId : ledgerId + ':oob', amountCents: row.amountCents, atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId || null,
+    mv: { key: row.kind === 'charge' ? ledgerId : ledgerId + ':oob', amountCents: row.amountCents - (row.cardSurchargeCents || 0), atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId || null,
       reference: row.nbdInvoiceNumber || row.stripeInvoiceNumber || null },
     stripeInvoice, sourceObject, ownerAssigned: warned === leadId });
   const lead = ctx.leads.get(leadId);
