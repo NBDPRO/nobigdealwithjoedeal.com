@@ -338,6 +338,10 @@ SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
 // template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
 // as it is. The rest of the raise lands with #3628. Own line.
 SHIPPED_CEILING.localBytes += 1024;
+// +0.25 KB dashboard, +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): the Share button and
+// its rule on generated documents (customer-documents.js, dashboard-actions.js). 56 B and 533 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 256;
+CUSTOMER_CEILING.shippedLocalBytes += 768;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
