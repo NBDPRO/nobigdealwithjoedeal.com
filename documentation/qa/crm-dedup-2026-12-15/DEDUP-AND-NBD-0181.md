@@ -204,6 +204,28 @@ counting every card at the name and street meant a live fresh card, a spouse, an
 archived duplicate or a merged-away duplicate still ended in a second plan. The
 text below is what the code does now.
 
+**Second review, 2026-12-23 (read the paragraphs below with these four changes).**
+(1) Two or more member cards at the name and street no longer mean "not sure": the
+first one found is handed back and the sign-up answers 409. Before, a member who
+already had two plans (the state the original bug left: the second plan on a fresh
+card that was then archived or merged into the original) got a THIRD pending plan
+and a third Checkout session; two plans are stronger evidence of a member than one,
+and the answer is the same whichever card is picked. The 20-card cap stays. (2) Two
+equal ZIPs (one on each side) settle the city: Loveland / Symmes Township and
+Cincinnati / Blue Ash are the same house when the ZIP agrees. A ZIP on one side only,
+or two different ZIPs, leave the city veto and the ZIP conflict as they were; the
+unit, the direction / suffix and the state are still compared. (3) The hand-back
+writes the `dedup_decisions` row (decision `attach`, the card's id, reason codes
+`first-name`, `last-name`, `street`, `member-plan`, no personal data) that the shared
+check used to write when it attached such a sign-up to a live member card, so the
+audit log does not lose those entries; an archived or merged-away card, which the
+shared check never attached, now gets a row too. (4) Two recall gaps are left on
+purpose and need Joe's word, because loosening either one makes a wrong 409 possible:
+**(e)** a sign-up with the last name left blank (the form does not require it) is no
+match, although the same first name, street and ZIP would be one on a live card;
+**(f)** the first name must be equal, so Pat / Patricia is no match, although the
+shared rule accepts a 3+ letter prefix. Both stay pinned as "no match" in the suite.
+
 - *Where a returning member is matched, in order* (`findOrCreateLead` in
   `functions/care-plan.js`): (1) email, then phone, each a query on this company's
   cards; a card that holds a membership is handed back (an archived one first, then a
@@ -242,11 +264,12 @@ text below is what the code does now.
   `memberPlanFor`) are counted. Exactly ONE member card is handed back, whatever else
   sits beside it (a live fresh card, a spouse with the same last name, an archived
   duplicate with no plan, two live duplicates), and the sign-up answers 409
-  `already_member`. Zero member cards, two or more, more than 20 cards at the name and
+  `already_member`; with two or more member cards the first found is handed back
+  (second review, above). Zero member cards, more than 20 cards at the name and
   street, a name alone, another street, unit, direction, suffix or city, another
   company's card: no match, and the sign-up behaves exactly as it did. The card is only
-  handed back to be read: nothing is written, so an archived card stays archived and
-  its plan untouched. A lookup that throws (the cards, a plan, the trail) fails open
+  handed back to be read: the one write is the decision-log row, so an archived card
+  stays archived and its plan untouched. A lookup that throws (the cards, a plan, the trail) fails open
   to today's behaviour. The log line `carePlan.member_by_name_street` carries IDs only.
 - *A duplicate merged away.* A merge trashes the duplicate (`deleted`, `mergedInto`)
   and leaves its Care Plan on it (`careplans` is not in `REPOINT_COLLECTIONS`). Such a
@@ -266,11 +289,15 @@ text below is what the code does now.
   is a separate gap in the merge, not changed here.
 - Tests: `tests/care-plan-archived-name-street-2026-12-20.test.js` (the scenario for
   active and past-due, every spelling above through the real checkout, the live fresh
-  card, the spouse, the archived duplicate, two member cards, the merged-away card with
-  and without the trail, unit / direction / suffix / city, Sr / Jr, one read of the
-  company, fail-open). Written first: 43 of its checks failed on the first build.
+  card, the spouse, the archived duplicate, two and three member cards, the merged-away
+  card with and without the trail, unit / direction / suffix / city / ZIP, Sr / Jr, one
+  read of the company, the decision-log row, fail-open). Written first: 43 of its checks
+  failed on the first build, and 12 on the second review's new checks before the fix.
   Eighteen mutations of the lookup (order, each place comparison, Sr / Jr, one-letter
-  name, trail proof, member count, cap, single read, fail-open, scope) are each caught.
+  name, trail proof, member count, cap, single read, fail-open, scope) are each caught,
+  and so are six of the second review's (the ZIP settling the city on one ZIP only or
+  ahead of the unit, direction and state; the old member count; the row dropped or
+  carrying the address; the cap).
 
 ## 2. Job names on job cards
 
