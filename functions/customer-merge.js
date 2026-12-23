@@ -15,14 +15,21 @@
  * stamped pathLeadId (path-owner.js, Joe 2026-12-16) so it keeps working on
  * the kept record.
  *
+ * The rows a teammate made under his own uid with no company stamp (older photos,
+ * call and text taps, estimates, texts and emails) move last, after the merge is
+ * written, by customer-merge-leftovers.js (Joe 2026-12-20): a failure there never
+ * fails the merge, and scripts/repair-merge-leftovers.js finishes it.
+ *
  * Owner of the company only. dryRun defaults to TRUE: the caller is shown
  * what would move before anything is written.
  */
 'use strict';
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { logger } = require('firebase-functions/v2');
 const M = require('./customer-merge-logic');
 const PO = require('./path-owner');
+const LEFT = require('./customer-merge-leftovers');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const READ_CAP = 500;          // docs read per collection (a customer never has more)
@@ -87,7 +94,7 @@ async function loadPlan(db, keep, dup, companyId) {
     if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
 
-  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup) };
+  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup), jobMap };
 }
 
 function summary(plan) {
@@ -135,11 +142,14 @@ async function handleMergeCustomers(request, deps) {
 
   const plan = await loadPlan(db, keep, dup, companyId);
   const out = summary(plan);
-  if (dryRun) return Object.assign({ ok: true, dryRun: true, keepId, dupId }, out);
+  // Read-only, never throws: the rows a teammate made under his own uid, judged now so the preview can say what would move.
+  const left = await LEFT.scan(db, { keep, dupId, companyId, jobMap: plan.jobMap });
+  if (dryRun) return Object.assign({ ok: true, dryRun: true, keepId, dupId }, out, { leftovers: LEFT.summarize(left) });
 
   const now = FieldValue.serverTimestamp();
   const keepRef = db.collection('leads').doc(keepId);
   const dupRef = db.collection('leads').doc(dupId);
+  const trailRef = db.collection('customer_merges').doc();
   const writes = [];
   plan.jobs.forEach((j) => writes.push({ op: 'set', ref: keepRef.collection('jobs').doc(j.id), data: Object.assign({}, j.data, { mergedAt: now }) }));
   Object.keys(plan.subs).forEach((name) => plan.subs[name].forEach((s) => writes.push({ op: 'set', ref: keepRef.collection(name).doc(s.id), data: s.data })));
@@ -157,10 +167,22 @@ async function handleMergeCustomers(request, deps) {
     tx.update(dupRef, { deleted: true, deletedAt: now, mergedInto: keepId, mergedAt: now, mergedBy: auth.uid, updatedAt: now });
     // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
     // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.
-    tx.set(db.collection('customer_merges').doc(), Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
+    tx.set(trailRef, Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
       typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, out));
   });
-  return Object.assign({ ok: true, dryRun: false, keepId, dupId }, out);
+
+  // The merge is done and on the trail. Now the teammate's rows, which must never undo it: a failure is logged and counted, the rows
+  // stay on the duplicate, and scripts/repair-merge-leftovers.js moves them later (it finds the merge through the trail row above).
+  let leftovers;
+  try {
+    leftovers = LEFT.summarize(left, await LEFT.apply(db, left));
+    await trailRef.set({ leftovers }, { merge: true }).catch(() => {});
+    if (LEFT.needsRepair(leftovers)) logger.warn('[customerMerge] some teammate rows were not moved; the repair script will', { keepId, dupId, leftovers });
+  } catch (e) {
+    leftovers = { repointed: {}, left: {}, failed: { all: 1 } };
+    logger.warn('[customerMerge] teammate rows were not moved; the repair script will', { keepId, dupId, err: String((e && e.message) || e).slice(0, 200) });
+  }
+  return Object.assign({ ok: true, dryRun: false, keepId, dupId }, out, { leftovers });
 }
 
 exports.mergeCustomers = onCall(

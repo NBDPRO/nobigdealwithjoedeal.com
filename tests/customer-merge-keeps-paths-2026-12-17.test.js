@@ -61,6 +61,13 @@
  * bell and the cancel-by stamp go to the KEPT customer's owner (esign-io.js notifyRep, path-owner.js keptCustomerOwner), both directions, a chain, an envelope with no company, and the fail-closed cases;
  * 30 a moved portal link's gallery also shows the kept customer's own shared photos (getHomeownerPortalView), and only on a stamp the company or the merge trail vouches for.
  *
+ * Joe (2026-12-20, round 7b: "Move everything that rep created, same owner proof"): 32 the rows the OTHER rep made under his own uid with no company stamp (photos from the
+ * dashboard quick upload, communications call and note rows, retired top-level tasks, older estimates, sms_log / email_log rows whose sender field is `uid`) move with the merge when
+ * their creator is somebody in the KEPT customer's company; another company's user, a ghost uid, a user who left, a row with no creator, a row naming another company, a stamp written
+ * in the row, a job_events marker (no owner at all) and another customer's rows stay, byte for byte, and are counted. Only leadId / mergedFromLeadId / jobId are written (no companyId
+ * or userId, no Storage object); a failure moving them never fails the merge and the repair (functions/customer-merge-leftovers.js repairCompany, scripts/repair-merge-leftovers.js)
+ * finishes it from the customer_merges trail, never from a lead's own mergedInto; paging, batches of 400 and the 50-uid / 2,000-row caps.
+ *
  * Run: node tests/customer-merge-keeps-paths-2026-12-17.test.js
  */
 'use strict';
@@ -112,9 +119,9 @@ const resolveFields = (cur, d) => {
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
-  async get() { if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); if (failLeadReadWhenCompleted && this.path === 'leads/keepL' && (store.get('esign_envelopes/' + failLeadReadWhenCompleted) || {}).status === 'completed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
+  async get() { if (this.path.startsWith('users/')) userReads++; if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); if (failLeadReadWhenCompleted && this.path === 'leads/keepL' && (store.get('esign_envelopes/' + failLeadReadWhenCompleted) || {}).status === 'completed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
   set(d, o) { if (failSetPath && this.path === failSetPath) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
-  update(d) { const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
+  update(d) { if (failUpdatePaths.has(this.path)) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
@@ -122,6 +129,9 @@ let failTrailRead = false; // the merge trail cannot be read (one case below)
 let trailReadCount = 0;    // how many merge-trail queries ran (31 pins that an ordinary link costs none)
 const authClaims = {};     // uid -> custom claims, what firebase-admin/auth getUser answers (the homeowner photo's tenant key reads one)
 let failUserRead = false;  // users/{uid} cannot be read (one case below)
+const failUpdatePaths = new Set(); // a direct update() of exactly one of these paths fails, and so does a batch that holds it (section 32)
+let userReads = 0;         // how many users/{uid} documents were read (section 32 pins that a merge looks at a bounded number)
+const batchSizes = [];     // the number of writes in each batch that committed (section 32 pins Firestore's 500 cap)
 let failSetPath = null;    // a direct set() on exactly this path fails (the signed-document stamp, one case below)
 let failBatch = false;     // every batch commit fails (the flag-and-bell write, one case below)
 let failStoragePath = null; // a Storage save of exactly this object fails (the signed copy, one case below)
@@ -129,9 +139,10 @@ let failLeadReadWhenBurned = null; // a signing-link id: once that link reads si
 let failLeadReadWhenCompleted = null; // an e-sign envelope id: once it reads completed, leads/keepL cannot be read (one case below)
 let trailReadsLeft = null; // a number: that many merge-trail reads work, the next ones fail (one case below)
 class Q {
-  constructor(col, filters, lim) { this.col = col; this.filters = filters; this.lim = lim; }
-  where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim); }
-  limit(n) { return new Q(this.col, this.filters, n); }
+  constructor(col, filters, lim, after) { this.col = col; this.filters = filters; this.lim = lim; this.after = after || null; }
+  where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim, this.after); }
+  limit(n) { return new Q(this.col, this.filters, n, this.after); }
+  startAfter(snap) { return new Q(this.col, this.filters, this.lim, snap && snap.ref ? snap.ref.path : null); }   // the page after this doc, in the order the query lists (section 32)
   select() { return this; }
   async get() {
     if (this.col.path === 'customer_merges') {
@@ -139,9 +150,10 @@ class Q {
       if (failTrailRead || trailReadsLeft === 0) throw new Error('trail unreadable');
       if (trailReadsLeft !== null) trailReadsLeft--;
     }
-    const prefix = this.col.path + '/'; const docs = [];
+    const prefix = this.col.path + '/'; const docs = []; let past = !this.after;
     for (const [p, d] of store) {
       if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
+      if (!past) { if (p === this.after) past = true; continue; }
       if (this.filters.every(([f, v]) => d[f] === v)) docs.push(new Snap(new Ref(p), d));
     }
     const out = docs.slice(0, this.lim || 1e9);
@@ -174,7 +186,7 @@ class GroupQ {
 }
 const db = {
   collection: (n) => new Col(n), doc: (p) => new Ref(p), collectionGroup: (n) => new GroupQ(n, []),
-  batch() { const ops = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { if (failBatch) throw new Error('batch unavailable'); ops.forEach((f) => f()); } }; },
+  batch() { const ops = []; const paths = []; return { set: (r, d, o) => ops.push(() => r.set(d, o)), update: (r, d) => { paths.push(r.path); ops.push(() => r.update(d)); }, delete: (r) => ops.push(() => r.delete()), commit: async () => { if (failBatch || paths.some((p) => failUpdatePaths.has(p))) throw new Error('batch unavailable'); batchSizes.push(ops.length); ops.forEach((f) => f()); } }; },
   async runTransaction(fn) { return fn({ get: (r) => r.get(), update: (r, d) => r.update(d), set: (r, d, o) => r.set(d, o) }); },
 };
 const FV = {
@@ -2374,6 +2386,279 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('a kept lead with no owner: the link\'s own owner', q === REPB);
   q = await PO31.keptOwnerForRequest(spyDb, {}, Object.assign({}, moved, { mergedFromLeadId: 'a/b' }), 'keepL');
   ok('a stamp that is not a lead id: the link\'s own owner, nothing read for it', q === REPB);
+  }
+
+
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+  console.log('\n32. the rows the OTHER rep created move with the customer (Joe, round 7b: "Move everything that rep created, same owner proof")');
+  // The merge moved a top-level row only when it named this company (companyId, or a userId that IS the company id) or was an
+  // owner-only link. A row rep B wrote under his OWN uid with no company stamp (a dashboard quick-upload photo made before photos were
+  // stamped, a call or text tap in `communications`, an older estimate, a retired top-level task, an sms_log / email_log row, whose sender
+  // field is `uid`) was skipped, stayed on the trashed duplicate, and went with it when the duplicate left Trash (photos: row and object).
+  // Now such a row moves when it names the duplicate AND its creator uid is somebody in the KEPT customer's company (the proof the file
+  // paths use: path-owner.js uidProvenInTenant); any other row stays, untouched, and is counted. Only leadId / mergedFromLeadId / jobId
+  // are written, exactly as every other moved row: no companyId or userId is stamped, so who can read a row does not change.
+  const OUTSIDER = 'outsiderUid4', GHOST = 'ghostUid5', LEFTREP = 'leftUid7', REPC32 = 'repCUid8';
+  const LEAD32 = { firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' };
+  const rowsOf32 = (coll) => [...store.entries()].filter(([k]) => k.startsWith(coll + '/') && !k.slice(coll.length + 1).includes('/')).map(([k, v]) => [k.slice(coll.length + 1), v]);
+  const snap32 = (keys) => keys.map((k) => JSON.stringify(store.get(k)));
+  const PHOTO = (o) => Object.assign({ leadId: 'dupL', url: 'https://storage.example.test/photo.jpg', name: 'IMG_0001.jpg', createdAt: 'TS', uploadedAt: 'TS' }, o);
+  const COMM = (o) => Object.assign({ leadId: 'dupL', type: 'call', direction: 'outbound', content: 'Tapped call link', timestamp: 'TS', source: 'crm_link_click' }, o);
+  const SMS = (o) => Object.assign({ to: '+15135550101', body: 'On my way', leadId: 'dupL', date: 'TS', sentAt: 'TS', status: 'sent', twilioSid: null, toDigits: '5135550101' }, o);
+  const MAIL = (o) => Object.assign({ to: 'pat@example.test', subject: 'Your estimate', leadId: 'dupL', date: 'TS', sentAt: 'TS', status: 'sent' }, o);
+  const QUICK_PATH = 'photos/' + REPB + '/dupL/1700000000000_IMG_0001.jpg';
+  /** Rep B's customer (a team company) and everything rep B left on it, as the real writers shaped it. */
+  function world32() {
+    reset();
+    put('users/' + REPB, { companyId: OWNER });
+    put('users/' + REPC32, { companyId: OWNER });
+    put('users/' + OUTSIDER, { companyId: OTHER });
+    put('users/' + LEFTREP, {});                                    // a user with no company (left it)
+    put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+    put('leads/dupL/jobs/jobA', { name: 'Roof', stage: 'lead' });
+    putFile(QUICK_PATH, 'invented jpeg bytes', 'image/jpeg');
+    const rows = {
+      // photos: dashboard quick upload before companyId was stamped = userId only, no companyId
+      'photos/qPhoto1': PHOTO({ userId: REPB, storagePath: QUICK_PATH }),
+      'photos/qPhoto2': PHOTO({ userId: REPB, jobId: 'jobA' }),
+      'photos/repCPhoto': PHOTO({ userId: REPC32 }),
+      'communications/call1': COMM({ userId: REPB }),
+      'communications/note1': COMM({ userId: REPB, type: 'note', title: 'Job value updated', content: 'Primary estimate set', source: 'primary_switch' }),
+      'tasks/oldTask1': { leadId: 'dupL', userId: REPB, title: 'Call back', done: false, createdAt: 'TS' },
+      'estimates/legacyEst1': { leadId: 'dupL', userId: REPB, jobId: 'jobA', name: 'Roof replacement', status: 'draft', createdAt: 'TS' },
+      'sms_log/sms1': SMS({ uid: REPB }),
+      'email_log/mail1': MAIL({ uid: REPB }),
+    };
+    const stays = {
+      'photos/outsiderPhoto': PHOTO({ userId: OUTSIDER }),                        // another company's user
+      'photos/ghostPhoto': PHOTO({ userId: GHOST }),                              // a uid nobody knows
+      'photos/leftPhoto': PHOTO({ userId: LEFTREP }),                             // a user with no company
+      'photos/noOwnerPhoto': PHOTO({}),                                           // nobody to prove
+      'photos/otherCoPhoto': PHOTO({ userId: REPB, companyId: OTHER }),           // names ANOTHER company: the stamp decides, whoever made it
+      'photos/forgedPhoto': PHOTO({ userId: GHOST, mergedFromLeadId: 'dupL', pathLeadId: 'dupL' }), // a stamp written in the row is not a proof
+      'photos/elsewhere': PHOTO({ userId: REPB, leadId: 'thirdL' }),              // rep B's, but another customer's
+      'photos/otherTenantLead': PHOTO({ userId: OUTSIDER, leadId: 'otherL' }),   // another company's customer
+      'communications/ghostComm': COMM({ userId: GHOST }),
+      'tasks/outsiderTask': { leadId: 'dupL', userId: OUTSIDER, title: 'x', done: false, createdAt: 'TS' },
+      'estimates/ghostEst': { leadId: 'dupL', userId: GHOST, name: 'x', status: 'draft', createdAt: 'TS' },
+      'sms_log/smsGhost': SMS({ uid: GHOST }),
+      'sms_log/smsNoSender': SMS({}),
+      'email_log/mailOutsider': MAIL({ uid: OUTSIDER }),
+      // an idempotency marker: leadId, event, sourceId, companyId null for a customer with no company. No owner field, so nothing to prove.
+      // a marker that somehow carries a user: markers have no owner field, so even then there is nothing to prove
+      'job_events/dupL__estimate_sent__E2': { leadId: 'dupL', companyId: null, userId: REPB, event: 'estimate_sent', sourceId: 'E2', actor: 'system', at: '2026-12-01T00:00:00.000Z', meta: {}, result: {}, createdAt: 'TS' },
+      'job_events/dupL__contract_signed__ENV1': { leadId: 'dupL', companyId: null, event: 'contract_signed', sourceId: 'ENV1', actor: 'system', at: '2026-12-01T00:00:00.000Z', meta: {}, result: { action: 'move', reason: null, from: 'estimate_sent', to: 'contract_signed' }, createdAt: 'TS' },
+    };
+    const control = {                                                              // rows that name the company: the merge always moved these
+      'photos/stampedPhoto': PHOTO({ userId: REPB, companyId: OWNER }),
+      'sms_log/smsStamped': SMS({ uid: REPB, companyId: OWNER }),
+      'job_events/dupL__lead_created__once': { leadId: 'dupL', companyId: OWNER, event: 'lead_created', sourceId: null, actor: 'system', at: '2026-12-01T00:00:00.000Z', meta: {}, result: {}, createdAt: 'TS' },
+    };
+    [rows, stays, control].forEach((g) => Object.keys(g).forEach((k) => put(k, g[k])));
+    return { rows, stays, control };
+  }
+  const MOVED_FIELDS = ['leadId', 'mergedFromLeadId', 'jobId'];
+  const strip = (row) => { const o = JSON.parse(JSON.stringify(row)); MOVED_FIELDS.forEach((f) => delete o[f]); return o; };
+  const movedOnly = (before, keys) => keys.every((k) => { const a = store.get(k); return a && a.leadId === 'keepL' && a.mergedFromLeadId === 'dupL' && JSON.stringify(strip(a)) === JSON.stringify(strip(before[k])); });
+
+  // 32a. the preview counts them and writes nothing; the merge moves exactly the proven ones
+  let w = world32();
+  const allKeys = Object.keys(Object.assign({}, w.rows, w.stays, w.control));
+  const beforeAll = snap32(allKeys);
+  const dry32 = await merge('keepL', 'dupL', true);
+  ok('the preview lists what would move: rep B\'s and the third rep\'s rows in the six collections', JSON.stringify(dry32.leftovers && dry32.leftovers.repointed) === JSON.stringify({ photos: 3, communications: 2, tasks: 1, estimates: 1, sms_log: 1, email_log: 1 }), JSON.stringify(dry32.leftovers));
+  ok('...and what it would leave, by collection (the marker has no owner at all)', JSON.stringify(dry32.leftovers && dry32.leftovers.left) === JSON.stringify({ photos: 6, communications: 1, tasks: 1, estimates: 1, sms_log: 2, email_log: 1, job_events: 2 }), JSON.stringify(dry32.leftovers));
+  ok('the preview wrote nothing and the duplicate is still live', JSON.stringify(snap32(allKeys)) === JSON.stringify(beforeAll) && !store.get('leads/dupL').deleted);
+  const before32 = {}; allKeys.forEach((k) => { before32[k] = JSON.parse(JSON.stringify(store.get(k))); });
+  const res32 = await merge('keepL', 'dupL');
+  ok('the merge completed: the duplicate is in Trash marked mergedInto, one trail row', res32.ok === true && store.get('leads/dupL').mergedInto === 'keepL' && [...store.keys()].filter((k) => k.startsWith('customer_merges/')).length === 1);
+  ok('the rows rep B and the third rep made moved to the kept customer, stamped with where they came from', movedOnly(before32, Object.keys(w.rows)), JSON.stringify(Object.keys(w.rows).filter((k) => !movedOnly(before32, [k]))));
+  ok('...and the result says so, per collection', JSON.stringify(res32.leftovers && res32.leftovers.repointed) === JSON.stringify({ photos: 3, communications: 2, tasks: 1, estimates: 1, sms_log: 1, email_log: 1 }), JSON.stringify(res32.leftovers));
+  ok('a job id on a moved row follows the job the merge copied (jobA became m_dupL_jobA)', store.get('photos/qPhoto2').jobId === 'm_dupL_jobA' && store.get('estimates/legacyEst1').jobId === 'm_dupL_jobA' && !('jobId' in store.get('photos/qPhoto1')));
+  ok('no company or user was written onto a moved row, and its owner is still rep B (readers see what they saw)', Object.keys(w.rows).every((k) => { const a = store.get(k), b = before32[k]; return a.userId === b.userId && a.uid === b.uid && ('companyId' in a) === ('companyId' in b); }));
+  ok('every row nothing proves stays exactly as it was, on the trashed duplicate or on the other customer', Object.keys(w.stays).every((k) => JSON.stringify(store.get(k)) === JSON.stringify(before32[k])), JSON.stringify(Object.keys(w.stays).filter((k) => JSON.stringify(store.get(k)) !== JSON.stringify(before32[k]))));
+  ok('the rows that name the company moved as before (control)', movedOnly(before32, Object.keys(w.control)), JSON.stringify(Object.keys(w.control).filter((k) => !movedOnly(before32, [k]))));
+  ok('no Storage object was touched: the quick-upload photo\'s file is still there', objects.has(QUICK_PATH) && store.get('photos/qPhoto1').storagePath === QUICK_PATH);
+  const trail32 = [...store.entries()].find(([k]) => k.startsWith('customer_merges/'))[1];
+  ok('the trail row records the counts only (no row ids, no names)', !!trail32.leftovers && trail32.leftovers.repointed.photos === 3 && !JSON.stringify(trail32.leftovers).includes('qPhoto'), JSON.stringify(trail32.leftovers));
+
+  await removeFromTrash('dupL');
+  ok('the duplicate leaves Trash: rep B\'s quick-upload photos are still the kept customer\'s, and the file is still in Storage', !!store.get('photos/qPhoto1') && store.get('photos/qPhoto1').leadId === 'keepL' && !!store.get('photos/qPhoto2') && objects.has(QUICK_PATH));
+  ok('...and the ones nothing proves went with the duplicate, as any unclaimed row does (they were never the company\'s)', !store.has('photos/outsiderPhoto') && !store.has('photos/ghostPhoto') && !!store.get('photos/elsewhere') && !!store.get('photos/otherTenantLead'));
+
+  // 32b. a failure moving the rows never fails or undoes the merge: the rows stay, are counted, and the rest move
+  w = world32();
+  failUpdatePaths.add('photos/qPhoto1');
+  const res32b = await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  ok('one row that cannot be written: the merge still completes (duplicate trashed, trail row written, answer ok)', res32b.ok === true && store.get('leads/dupL').mergedInto === 'keepL' && [...store.keys()].filter((k) => k.startsWith('customer_merges/')).length === 1);
+  ok('...that row stays on the duplicate exactly as it was and is counted as failed', store.get('photos/qPhoto1').leadId === 'dupL' && !('mergedFromLeadId' in store.get('photos/qPhoto1')) && res32b.leftovers.failed && res32b.leftovers.failed.photos === 1, JSON.stringify(res32b.leftovers));
+  ok('...the other rows of the same batch moved (one bad row does not hold back the rest)', res32b.leftovers.repointed.photos === 2 && store.get('photos/qPhoto2').leadId === 'keepL' && store.get('communications/call1').leadId === 'keepL' && store.get('email_log/mail1').leadId === 'keepL', JSON.stringify(res32b.leftovers));
+  ok('...and the trail row says the repair script has something to do', [...store.entries()].find(([k]) => k.startsWith('customer_merges/'))[1].leftovers.failed.photos === 1);
+
+  // 32c. a users record that cannot be read does not stop the merge (it stopped it before this change for a signing link only):
+  //      the rows that need that proof stay and are counted as unreadable, and nothing is guessed
+  w = world32();
+  failUserRead = true;
+  const res32c = await merge('keepL', 'dupL');
+  failUserRead = false;
+  ok('users unreadable: the merge completes', res32c.ok === true && store.get('leads/dupL').mergedInto === 'keepL');
+  ok('...every row that needed a users record stays on the duplicate, counted as unreadable (nothing is moved on a guess)', Object.keys(w.rows).every((k) => store.get(k).leadId === 'dupL') && JSON.stringify(res32c.leftovers.repointed) === '{}' && res32c.leftovers.unreadable.photos === 7 && res32c.leftovers.unreadable.communications === 3 && res32c.leftovers.unreadable.sms_log === 2, JSON.stringify(res32c.leftovers));
+  ok('...while the rows that name the company moved in the same merge', movedOnly(JSON.parse(JSON.stringify({ 'photos/stampedPhoto': w.control['photos/stampedPhoto'] })), ['photos/stampedPhoto']));
+
+  // 32d. bounded: a thousand photos are read in pages and written in batches under Firestore's cap; past the cap the rest are counted
+  const manyPhotos = (n) => { for (let i = 0; i < n; i++) put('photos/bulk' + String(i).padStart(5, '0'), PHOTO({ userId: REPB })); };
+  w = world32();
+  manyPhotos(1000);
+  batchSizes.length = 0; userReads = 0;
+  const res32d = await merge('keepL', 'dupL');
+  ok('1,000 more photos of rep B: all moved (read in pages, not one 500-row read)', res32d.ok === true && res32d.leftovers.repointed.photos === 1003 && rowsOf32('photos').filter(([, v]) => v.leadId === 'dupL' && v.userId === REPB && !v.companyId).length === 0, JSON.stringify(res32d.leftovers));
+  ok('...in batches of 400 at most (Firestore allows 500)', batchSizes.length > 2 && Math.max.apply(null, batchSizes) <= 400, JSON.stringify(batchSizes));
+  ok('...with one users read per distinct uid, not per row', userReads <= 6, String(userReads));
+  w = world32();
+  manyPhotos(2100);
+  const res32e = await merge('keepL', 'dupL');
+  const stuck32 = rowsOf32('photos').filter(([, v]) => v.leadId === 'dupL' && v.userId === REPB && !v.companyId).length;
+  ok('2,100 more: at most 2,000 rows are read and the rest are counted as capped, never an unbounded scan', res32e.ok === true && res32e.leftovers.repointed.photos > 1900 && res32e.leftovers.repointed.photos <= 2000 && res32e.leftovers.capped && res32e.leftovers.capped[0] === 'photos' && stuck32 >= 100, JSON.stringify(res32e.leftovers) + ' ' + stuck32);
+  w = world32();
+  for (let i = 0; i < 80; i++) put('photos/stranger' + i, PHOTO({ userId: 'stranger' + i }));
+  userReads = 0;
+  const res32f = await merge('keepL', 'dupL');
+  ok('eighty different uids that nothing knows: at most 50 users records are read, the rest are counted as left', res32f.ok === true && userReads <= 56 && res32f.leftovers.left.photos >= 80, userReads + ' ' + JSON.stringify(res32f.leftovers));
+
+  // 32e. a chain A -> B -> C: rep B's photo moves to B, and when B is merged into C it moves on (the merge sees it as a leftover again)
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  put('photos/chain1', PHOTO({ leadId: 'aL', userId: REPB }));
+  await merge('bL', 'aL');
+  ok('A into B: the photo is B\'s', store.get('photos/chain1').leadId === 'bL' && store.get('photos/chain1').mergedFromLeadId === 'aL');
+  await merge('cL', 'bL');
+  ok('B into C: the photo ends on C, stamped with the last hop', store.get('photos/chain1').leadId === 'cL' && store.get('photos/chain1').mergedFromLeadId === 'bL');
+
+  // 32f. an older solo account (no companyId on either customer): the owner's own texts and emails move, a stranger's stay
+  reset();
+  put('leads/dupL', Object.assign({ userId: OWNER }, LEAD32));
+  put('leads/keepL', Object.assign({ userId: OWNER }, LEAD32));
+  put('sms_log/soloSms', SMS({ uid: OWNER }));
+  put('email_log/soloMail', MAIL({ uid: OWNER }));
+  put('email_log/strangerMail', MAIL({ uid: GHOST }));
+  put('photos/soloPhoto', PHOTO({ userId: OWNER }));
+  userReads = 0;
+  const res32g = await merge('keepL', 'dupL');
+  ok('solo account: the owner\'s own sms_log and email_log rows (uid only) moved, with no users read', store.get('sms_log/soloSms').leadId === 'keepL' && store.get('email_log/soloMail').leadId === 'keepL' && res32g.leftovers.repointed.sms_log === 1 && userReads === 0, JSON.stringify(res32g.leftovers) + ' ' + userReads);
+  ok('...a uid that is not the owner stays (a solo company has nobody else to prove it)', store.get('email_log/strangerMail').leadId === 'dupL' && res32g.leftovers.left.email_log === 1);
+  ok('...and the owner\'s photo moved as it always did', store.get('photos/soloPhoto').leadId === 'keepL');
+
+  // 32g. the kept customer carries no companyId (an older card) while the duplicate does: only the kept owner's own rows can be proven
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/dupL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  put('leads/keepL', Object.assign({ userId: OWNER }, LEAD32));
+  put('photos/limitB', PHOTO({ userId: REPB }));
+  const res32h = await merge('keepL', 'dupL');
+  ok('a kept customer with no companyId admits only its own owner: rep B\'s legacy photo stays (the same limit as the other cross-rep flows), counted', res32h.ok === true && store.get('photos/limitB').leadId === 'dupL' && res32h.leftovers.left.photos === 1, JSON.stringify(res32h.leftovers));
+
+  // 32h. the other direction: the owner's customer goes into rep B's. The company id itself and the third rep are proven for rep B's customer too.
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('users/' + REPC32, { companyId: OWNER });
+  put('leads/keepL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  put('leads/dupL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD32));
+  put('sms_log/byOwner', SMS({ uid: OWNER }));
+  put('email_log/byThird', MAIL({ uid: REPC32 }));
+  put('communications/byKeptOwner', COMM({ userId: REPB }));
+  const res32i = await merge('keepL', 'dupL');
+  ok('owner\'s customer into rep B\'s: the owner\'s text, the third rep\'s email and rep B\'s own tap all move', ['sms_log/byOwner', 'email_log/byThird', 'communications/byKeptOwner'].every((k) => store.get(k).leadId === 'keepL') && res32i.leftovers.repointed.sms_log === 1, JSON.stringify(res32i.leftovers));
+
+
+  // 32i. the retry: merges already made (and any a failure left half done) are finished from the merge trail, never from a claim on a lead
+  const LEFTOVERS = require(path.join(FN, 'customer-merge-leftovers.js'));
+  const ROOT32 = path.join(__dirname, '..');
+  let RML = null;
+  try { RML = require(path.join(ROOT32, 'scripts', 'repair-merge-leftovers.js')); } catch (_) { RML = null; }
+  const repair = (apply, companyId) => LEFTOVERS.repairCompany(db, { companyId: companyId || OWNER, apply });
+  w = world32();
+  failUpdatePaths.add('photos/qPhoto1');
+  await merge('keepL', 'dupL');
+  failUpdatePaths.clear();
+  const beforeRepair = JSON.stringify([...store.entries()]);
+  let rr = await repair(false);
+  ok('the repair\'s dry run finds the one row the failure left, names the pair by ids, and writes nothing', rr.pairs.length === 1 && rr.pairs[0].keepId === 'keepL' && rr.pairs[0].dupId === 'dupL' && rr.pairs[0].leftovers.repointed.photos === 1 && JSON.stringify([...store.entries()]) === beforeRepair, JSON.stringify(rr));
+  rr = await repair(true);
+  ok('applied: the row moves, stamped like any other, with the copied job id where it had a job', store.get('photos/qPhoto1').leadId === 'keepL' && store.get('photos/qPhoto1').mergedFromLeadId === 'dupL' && rr.pairs[0].leftovers.repointed.photos === 1, JSON.stringify(rr));
+  const afterRepair = JSON.stringify([...store.entries()]);
+  rr = await repair(true);
+  ok('a second run moves nothing and changes nothing (idempotent)', JSON.stringify(rr.pairs[0].leftovers.repointed) === '{}' && JSON.stringify([...store.entries()]) === afterRepair, JSON.stringify(rr));
+  ok('the rows nothing proves are still where they were after both runs', Object.keys(w.stays).filter((k) => store.get(k).leadId === 'dupL').length === Object.keys(w.stays).filter((k) => w.stays[k].leadId === 'dupL').length);
+  // the jobs the merge copied are found again from the kept customer's own jobs
+  w = world32();
+  failUserRead = true; await merge('keepL', 'dupL'); failUserRead = false;
+  ok('premise: users unreadable at merge time left rep B\'s rows behind', store.get('photos/qPhoto2').leadId === 'dupL');
+  rr = await repair(true);
+  ok('the repair moves them once the record can be read, and the job id follows the copied job', store.get('photos/qPhoto2').leadId === 'keepL' && store.get('photos/qPhoto2').jobId === 'm_dupL_jobA' && store.get('estimates/legacyEst1').jobId === 'm_dupL_jobA', JSON.stringify(rr));
+  // a chain whose first hop failed: the rows settle on the last customer in one run (oldest merge first)
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  put('photos/chain2', PHOTO({ leadId: 'aL', userId: REPB }));
+  failUserRead = true; await merge('bL', 'aL'); failUserRead = false;
+  await merge('cL', 'bL');
+  ok('premise: the photo was left on A', store.get('photos/chain2').leadId === 'aL');
+  await repair(true);
+  ok('A -> B -> C: one run moves it to B and on to C', store.get('photos/chain2').leadId === 'cL' && store.get('photos/chain2').mergedFromLeadId === 'bL', JSON.stringify(store.get('photos/chain2')));
+  // the order of the trail is the order of the merges, not the order the rows happen to be read in
+  reset();
+  put('users/' + REPB, { companyId: OWNER });
+  put('leads/aL', Object.assign({ userId: REPB, companyId: OWNER }, LEAD32));
+  put('leads/bL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD32));
+  put('leads/cL', Object.assign({ userId: OWNER, companyId: OWNER }, LEAD32));
+  put('customer_merges/laterFirst', { companyId: OWNER, keepId: 'cL', dupId: 'bL', by: OWNER, at: { seconds: 2000 } });
+  put('customer_merges/earlierSecond', { companyId: OWNER, keepId: 'bL', dupId: 'aL', by: OWNER, at: { seconds: 1000 } });
+  put('photos/chain3', PHOTO({ leadId: 'aL', userId: REPB }));
+  await repair(true);
+  ok('trail rows read in the wrong order are still settled oldest merge first (A -> B, then B -> C)', store.get('photos/chain3').leadId === 'cL' && store.get('photos/chain3').mergedFromLeadId === 'bL', JSON.stringify(store.get('photos/chain3')));
+  // what the repair must NOT believe: a lead that only CLAIMS it was merged, a trail row of another company, a keeper in another company, an unreadable trail
+  w = world32();
+  put('leads/claimedDup', { userId: REPB, companyId: OWNER, deleted: true, mergedInto: 'keepL', mergedBy: OWNER });   // client-writable fields, no trail row
+  store.get('leads/keepL').mergedLeadIds = ['claimedDup'];
+  put('photos/claimedPhoto', PHOTO({ leadId: 'claimedDup', userId: REPB }));
+  put('customer_merges/otherCompanyRow', { companyId: OTHER, keepId: 'keepL', dupId: 'dupL', by: OTHER });   // another company's row naming OUR customers
+  put('customer_merges/foreignKeeperRow', { companyId: OWNER, keepId: 'otherL', dupId: 'dupL', by: OWNER });   // our company, but the keeper is another company's lead
+  const before32i = JSON.stringify([...store.entries()]);
+  rr = await repair(true);
+  ok('a lead that only says it was merged (mergedInto, mergedLeadIds, no trail row) is not repaired', store.get('photos/claimedPhoto').leadId === 'claimedDup' && !rr.pairs.some((p) => p.dupId === 'claimedDup'), JSON.stringify(rr.pairs));
+  ok('a trail row of another company is not ours to act on, and a keeper in another company is refused', rr.pairs.length === 1 && rr.pairs[0].keepId === 'otherL' && rr.pairs[0].status === 'kept customer is in another company' && JSON.stringify([...store.entries()]) === before32i, JSON.stringify(rr.pairs));
+  rr = await repair(true, OTHER);
+  ok('the other company\'s own run sees its row, finds our keeper is not its own, and moves nothing', rr.pairs.length === 1 && rr.pairs[0].status === 'kept customer is in another company' && JSON.stringify([...store.entries()]) === before32i, JSON.stringify(rr.pairs));
+  failTrailRead = true;
+  let trailBoom = null;
+  try { await repair(true); } catch (e) { trailBoom = e; }
+  failTrailRead = false;
+  ok('a trail that cannot be read stops the run before anything is written (never read as "no merges")', !!trailBoom && JSON.stringify([...store.entries()]) === before32i);
+
+  // 32j. the script: dry run unless told, --apply needs --yes and a company, output is ids and counts
+  ok('the script exists and exports run()', !!RML && typeof RML.run === 'function');
+  if (RML) {
+    w = world32();
+    failUpdatePaths.add('photos/qPhoto1');
+    await merge('keepL', 'dupL');
+    failUpdatePaths.clear();
+    let err = null;
+    try { await RML.run([], { db }); } catch (e) { err = e; }
+    ok('no --company: refused (it never defaults to a company)', !!err && /company/i.test(err.message));
+    err = null;
+    try { await RML.run(['--company', OWNER, '--apply'], { db }); } catch (e) { err = e; }
+    ok('--apply without --yes: refused, nothing written', !!err && /--yes/.test(err.message) && store.get('photos/qPhoto1').leadId === 'dupL');
+    const dryText = await RML.run(['--company', OWNER], { db });
+    ok('the default is a dry run: it reports the row and moves nothing', /dry run/i.test(dryText) && /keepL/.test(dryText) && /dupL/.test(dryText) && /photos/.test(dryText) && store.get('photos/qPhoto1').leadId === 'dupL', dryText);
+    ok('the report holds ids and counts only (no name, email or phone)', !/pat@example|Pat|Doe|5135550101/.test(dryText), dryText);
+    const appliedText = await RML.run(['--company', OWNER, '--apply', '--yes'], { db });
+    ok('--apply --yes moves it', store.get('photos/qPhoto1').leadId === 'keepL' && /moved/i.test(appliedText), appliedText);
+    const againText = await RML.run(['--company', OWNER, '--apply', '--yes'], { db });
+    ok('...and a second run has nothing to move', /nothing to move/i.test(againText), againText);
+  }
   }
 
   srv.close();

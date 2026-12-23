@@ -1,0 +1,178 @@
+/**
+ * functions/customer-merge-leftovers.js — the rows the OTHER rep made, moved with the customer
+ * (Joe, 2026-12-20, round 7b: "Move everything that rep created (same owner proof)").
+ *
+ * customer-merge.js moves a top-level row that names the duplicate when it names this company
+ * (customer-merge-logic.js docInTenant) or is an owner-only link (ownerOnlyUid). A row rep B wrote
+ * under his OWN uid with no company stamp is neither, so it stayed on the trashed duplicate and went
+ * with it when the duplicate left Trash (a photo: the row, and then its Storage object). Those rows are
+ * in six collections (customer-merge-logic.js LEFTOVER_CREATOR): photos, communications, tasks,
+ * estimates, sms_log, email_log; job_events markers have no owner field at all and are only counted.
+ *
+ * THE RULE. A row moves only when (1) its leadId is the duplicate (the query), (2) it names no other
+ * company, and (3) its creator uid is somebody in the KEPT customer's company: the proof the file paths
+ * use for the uid in a stored path (path-owner.js uidProvenInTenant: the kept lead's owner, the company
+ * id, or a users record whose server-only companyId is the kept lead's). Anything else stays, untouched,
+ * and is counted: another company's user, a uid nobody knows, a user who left, a row with no creator,
+ * a stamp written in the row (client-writable, never read). Only leadId, mergedFromLeadId and (when the
+ * job was copied) jobId are written, like every other moved row; no companyId or userId is stamped, so
+ * who can read a row does not change. Storage is never touched.
+ *
+ * NEVER FAILS THE MERGE. scan() and apply() do not throw: an unreadable users record, a failed query or a
+ * failed write is counted and logged, the rows stay where they are, and repairCompany() (the script
+ * scripts/repair-merge-leftovers.js) finds them again through customer_merges (admin-SDK only) and moves
+ * them. Idempotent: a moved row no longer names the duplicate, so a second run finds nothing to do.
+ *
+ * BOUNDED. A page of PAGE rows per query (and per batch: Firestore's cap is 500 writes), at most MAX_PAGES
+ * pages per collection (counted as capped beyond that), at most UID_CHECKS users reads per scan.
+ */
+'use strict';
+
+const { logger } = require('firebase-functions/v2');
+const M = require('./customer-merge-logic');
+const PO = require('./path-owner');
+
+const PAGE = 400;
+const MAX_PAGES = 5;
+const UID_CHECKS = 50;
+const TRAIL_CAP = 1000;       // customer_merges rows one repair run reads for a company
+
+const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
+
+/**
+ * Is `uid` somebody in the kept customer's company? true / false / 'unreadable' (the users record could not be read) /
+ * 'capped' (UID_CHECKS distinct uids already looked up). One answer per uid per scan.
+ */
+async function prove(db, uid, keep, cache) {
+  if (cache.has(uid)) return cache.get(uid);
+  let answer;
+  if (cache.size >= UID_CHECKS) answer = 'capped';
+  else {
+    try { answer = (await PO.uidProvenInTenant(db, uid, keep)) === true; }
+    catch (_) { answer = 'unreadable'; }
+  }
+  cache.set(uid, answer);
+  return answer;
+}
+
+/**
+ * Read-only. The rows that name `dupId` in the leftover collections, judged: which move to `keep`, which stay.
+ * `keep` is the kept customer's lead ({ id, userId, companyId, ... }), `companyId` the company both leads belong to
+ * (the caller has checked that), `jobMap` the jobs the merge copied (old job id -> new). Never throws.
+ */
+async function scan(db, args) {
+  const { keep, dupId, companyId } = args;
+  const jobMap = args.jobMap || {};
+  const plan = { items: [], left: {}, unreadable: {}, capped: [], unscanned: [] };
+  const cache = new Map();
+  for (const name of M.LEFTOVER_COLLECTIONS) {
+    try {
+      let after = null;
+      for (let page = 0; ; page++) {
+        if (page >= MAX_PAGES) { plan.capped.push(name); break; }
+        let q = db.collection(name).where('leadId', '==', dupId).limit(PAGE);
+        if (after) q = q.startAfter(after);
+        const snap = await q.get();
+        for (const d of snap.docs) {
+          const row = d.data() || {};
+          const v = M.leftoverVerdict(name, row, companyId);
+          if (v.kind === 'taken') continue;
+          if (v.kind === 'prove') {
+            const ok = await prove(db, v.uid, keep, cache);
+            if (ok === true) { plan.items.push({ name, ref: d.ref, patch: M.repointPatch(row, keep.id, dupId, jobMap, name) }); continue; }
+            if (ok === 'unreadable') { bump(plan.unreadable, name); continue; }
+          }
+          bump(plan.left, name);
+        }
+        if (snap.docs.length < PAGE) break;
+        after = snap.docs[snap.docs.length - 1];
+      }
+    } catch (e) {
+      plan.unscanned.push(name);
+      logger.warn('[customerMerge] leftover rows could not be read', { dupId, collection: name, err: String((e && e.message) || e).slice(0, 200) });
+    }
+  }
+  return plan;
+}
+
+/** Write what scan() planned, in batches of PAGE; one row that cannot be written does not hold back its batch. Never throws. */
+async function apply(db, plan) {
+  const out = { repointed: {}, failed: {} };
+  const items = (plan && plan.items) || [];
+  for (let i = 0; i < items.length; i += PAGE) {
+    const chunk = items.slice(i, i + PAGE);
+    try {
+      const batch = db.batch();
+      chunk.forEach((it) => batch.update(it.ref, it.patch));
+      await batch.commit();
+      chunk.forEach((it) => bump(out.repointed, it.name));
+    } catch (_) {
+      for (const it of chunk) {
+        try { await it.ref.update(it.patch); bump(out.repointed, it.name); }
+        catch (e) { bump(out.failed, it.name); }
+      }
+    }
+  }
+  return out;
+}
+
+/** The counts the merge answers with and keeps on its trail row: collection names and numbers only. */
+function summarize(plan, applied) {
+  const repointed = {};
+  if (applied) Object.keys(applied.repointed).forEach((k) => { repointed[k] = applied.repointed[k]; });
+  else ((plan && plan.items) || []).forEach((it) => bump(repointed, it.name));
+  const out = { repointed, left: Object.assign({}, plan && plan.left) };
+  if (plan && Object.keys(plan.unreadable).length) out.unreadable = Object.assign({}, plan.unreadable);
+  if (applied && Object.keys(applied.failed).length) out.failed = Object.assign({}, applied.failed);
+  if (plan && plan.capped.length) out.capped = plan.capped.slice();
+  if (plan && plan.unscanned.length) out.unscanned = plan.unscanned.slice();
+  return out;
+}
+
+/** True when something is left for repairCompany to do (a failure, a cap, an unreadable record). */
+function needsRepair(summary) {
+  return !!(summary && (summary.unreadable || summary.failed || summary.capped || summary.unscanned));
+}
+
+/** The jobs a merge copied from `dupId` onto `keepId`: old job id -> the copied job's id (read from the kept customer's jobs). */
+async function jobMapFor(db, keepId, dupId) {
+  const map = {};
+  const snap = await db.collection('leads').doc(keepId).collection('jobs').where('mergedFromLeadId', '==', dupId).limit(500).get();
+  snap.docs.forEach((d) => { const from = (d.data() || {}).mergedFromJobId; if (typeof from === 'string' && from) map[from] = d.id; });
+  return map;
+}
+
+const millis = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : (v && typeof v.seconds === 'number' ? v.seconds * 1000 : 0));
+
+/**
+ * The repair for merges already made: every customer_merges row of `companyId` (written by the merge transaction, admin SDK only,
+ * so it is the proof that the merge happened; `mergedInto` on a lead is only a claim) names a kept customer and a duplicate; the
+ * rows still naming the duplicate are judged and moved exactly as a merge does. Oldest merge first, so a chain A -> B -> C is
+ * settled in one run. `apply: false` (the default) writes nothing. Returns { pairs: [{ keepId, dupId, status, leftovers }], notes }.
+ */
+async function repairCompany(db, opts) {
+  const companyId = opts && opts.companyId;
+  const doApply = !!(opts && opts.apply === true);
+  const out = { pairs: [], notes: [] };
+  if (!PO.ID_RE.test(String(companyId || ''))) { out.notes.push('no usable company id'); return out; }
+  const trail = await db.collection('customer_merges').where('companyId', '==', companyId).limit(TRAIL_CAP + 1).get();
+  if (trail.docs.length > TRAIL_CAP) out.notes.push('more than ' + TRAIL_CAP + ' merges: the rest were not looked at');
+  const rows = trail.docs.slice(0, TRAIL_CAP).map((d) => d.data() || {})
+    .filter((m) => String(m.companyId || '') === companyId && PO.ID_RE.test(String(m.keepId || '')) && PO.ID_RE.test(String(m.dupId || '')) && m.keepId !== m.dupId)
+    .sort((a, b) => millis(a.at) - millis(b.at));
+  for (const m of rows) {
+    const pair = { keepId: m.keepId, dupId: m.dupId, status: '', leftovers: null };
+    out.pairs.push(pair);
+    const ks = await db.doc('leads/' + m.keepId).get();
+    if (!ks.exists) { pair.status = 'kept customer is gone'; continue; }
+    const keep = Object.assign({ id: m.keepId }, ks.data() || {});
+    if (PO.tenantOf(keep) !== companyId) { pair.status = 'kept customer is in another company'; continue; }
+    const plan = await scan(db, { keep, dupId: m.dupId, companyId, jobMap: await jobMapFor(db, m.keepId, m.dupId) });
+    const applied = doApply ? await apply(db, plan) : null;
+    pair.leftovers = summarize(plan, applied);
+    pair.status = doApply ? 'checked and moved' : 'checked (dry run)';
+  }
+  return out;
+}
+
+module.exports = { PAGE, MAX_PAGES, UID_CHECKS, TRAIL_CAP, scan, apply, summarize, needsRepair, jobMapFor, repairCompany };

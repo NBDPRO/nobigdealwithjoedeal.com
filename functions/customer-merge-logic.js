@@ -39,6 +39,18 @@ const SUB_COLLECTIONS = Object.freeze([
 const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens']);
 const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
+// Top-level rows a rep writes under his OWN uid with no company stamp: a dashboard quick-upload photo (userId, companyId only since it
+// was stamped), a call or text tap in communications (userId), an older estimate (userId), a retired top-level task (userId), an
+// sms_log / email_log row (uid: the sender; companyId only when the sender had one). docInTenant cannot decide these (the uid is
+// not the company id), so before 2026-12-20 a cross-rep merge left rep B's on the trashed duplicate, where a photo went with it
+// (row and Storage object) when the duplicate left Trash. The value is the field that names the creator; '' = the row has no owner
+// at all (a job_events idempotency marker: leadId, event, sourceId, a company or null), so it can never be proven and is only counted.
+const LEFTOVER_CREATOR = Object.freeze({
+  photos: 'userId', communications: 'userId', tasks: 'userId', estimates: 'userId',
+  sms_log: 'uid', email_log: 'uid', job_events: '',
+});
+const LEFTOVER_COLLECTIONS = Object.freeze(Object.keys(LEFTOVER_CREATOR));
+
 const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 const digits10 = (v) => String(v == null ? '' : v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(-10);
 
@@ -144,8 +156,24 @@ function ownerOnlyUid(doc) {
   return typeof doc.ownerUid === 'string' ? doc.ownerUid : '';
 }
 
+/**
+ * What to do with one top-level row that names the duplicate, in one of the LEFTOVER collections.
+ *   { kind: 'taken' }        the merge's own mover decides it (the row names this company, or carries only an owner link): not a leftover
+ *   { kind: 'prove', uid }   no company stamp and a creator uid: moves only if the caller proves the uid is in the kept customer's company
+ *   { kind: 'left' }         never moves: it names ANOTHER company (the stamp decides, whoever made it), or it has no creator to prove
+ * A stamp written in the row (mergedFromLeadId, pathLeadId) is never read here: those fields are client-writable on these collections.
+ */
+function leftoverVerdict(name, row, companyId) {
+  if (!row || typeof row !== 'object' || !Object.prototype.hasOwnProperty.call(LEFTOVER_CREATOR, name)) return { kind: 'left' };
+  if (docInTenant(row, companyId) || ownerOnlyUid(row)) return { kind: 'taken' };
+  if (typeof row.companyId === 'string' && row.companyId) return { kind: 'left' };
+  const field = LEFTOVER_CREATOR[name];
+  const uid = field ? row[field] : '';
+  return typeof uid === 'string' && uid ? { kind: 'prove', uid } : { kind: 'left' };
+}
+
 module.exports = {
-  FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS,
+  FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS, LEFTOVER_CREATOR, LEFTOVER_COLLECTIONS,
   PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
-  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid,
+  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid, leftoverVerdict,
 };
