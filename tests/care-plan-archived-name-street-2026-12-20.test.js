@@ -419,6 +419,27 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     ok('an archived member card from before companyId was stamped (userId only): found, 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(db).length === 1, show(r));
   }
   {
+    // Two LIVE cards for one person (a duplicate the shared check cannot choose between: it sends two strong
+    // matches to review and makes a third card), one of them holds the plan: the sign-up lands on that plan.
+    const m = await member({ archive: false });
+    m.db.store.set('leads/live2', addLeadCard({ createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
+    const { r, stripe } = await signUp(m.db, again());
+    ok('two LIVE duplicate cards at the name and street, one holds the plan: 409 on it (no third card, no second plan)', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 2, show([r.status, planKeys(m.db), leadKeys(m.db)]));
+  }
+  {
+    // The company scope is checked on the candidates themselves, not only by the read: a card of another
+    // company that slipped into the loaded list (and a plan of OURS pointing at it, which cannot exist in production) is skipped.
+    const CMmod = require('../functions/customer-match');
+    const realLoad = CMmod.loadTenantLeads;
+    const db = makeDb();
+    db.store.set('careplans/cpQ', { companyId: OWNER, leadId: 'theirs2', status: 'active', memberName: 'Pat Doe' });
+    CMmod.loadTenantLeads = async (d, cid, o) => (await realLoad(d, cid, o)).concat([Object.assign({ id: 'theirs2' }, addLeadCard({ companyId: OTHER, userId: OTHER, archived: true }))]);
+    let out;
+    try { out = await signUp(db, again()); } finally { CMmod.loadTenantLeads = realLoad; }
+    const fresh = planKeys(db).filter((k) => k !== 'careplans/cpQ');
+    ok('a card of another company that slipped into the loaded list is never a candidate', out.r.status === 200 && out.stripe.sessions.length === 1 && fresh.length === 1 && db.store.get(fresh[0]).leadId !== 'theirs2', show(out.r));
+  }
+  {
     // The fallback now reaches a LIVE member card too, but only one the shared load returned: if that load fails
     // (it fails open to "create"), nothing is handed back, exactly as before this change.
     const m = await member({ archive: false });
