@@ -116,6 +116,22 @@ function decodePngDataUrl(s) {
 }
 
 /**
+ * A field's box as the reader sees it. A page with /Rotate is shown turned, so
+ * ink drawn along the page's own x axis reads sideways or upside down there,
+ * squeezed into the box's short side. Returns the box's upright width and
+ * height, at(dx, dy) = the PDF point that far right of and above its
+ * bottom-left corner as seen, and the `rotate` option for pdf-lib's draw calls
+ * (none on an unrotated page).
+ */
+function uprightBox(page, f) {
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+  if (rot === 90) return { w: f.h, h: f.w, at: (dx, dy) => ({ x: f.x + f.w - dy, y: f.y + dx }), turn: { rotate: pdfLib().degrees(90) } };
+  if (rot === 180) return { w: f.w, h: f.h, at: (dx, dy) => ({ x: f.x + f.w - dx, y: f.y + f.h - dy }), turn: { rotate: pdfLib().degrees(180) } };
+  if (rot === 270) return { w: f.h, h: f.w, at: (dx, dy) => ({ x: f.x + dy, y: f.y + f.h - dx }), turn: { rotate: pdfLib().degrees(270) } };
+  return { w: f.w, h: f.h, at: (dx, dy) => ({ x: f.x + dx, y: f.y + dy }), turn: {} };
+}
+
+/**
  * Draw `values` onto `pdfBytes` at the positions in `fields`.
  *
  * @param {Buffer|Uint8Array} pdfBytes  the ORIGINAL, unmodified source PDF
@@ -141,7 +157,7 @@ async function stampPdf(pdfBytes, fields, values, opts) {
   for (const f of fields) {
     const page = pages[f.page];
     const v = (values && values[f.id]) || null;
-    const box = { x: f.x, y: f.y, w: f.w, h: f.h };
+    const box = uprightBox(page, f);
 
     // A field the signer left blank. Required-ness is enforced by the
     // caller too, but recording it here keeps the pure module honest when
@@ -166,10 +182,10 @@ async function stampPdf(pdfBytes, fields, values, opts) {
       const dw = img.width * scale;
       const dh = img.height * scale;
       page.drawImage(img, {
-        x: box.x + (box.w - dw) / 2,
-        y: box.y + (box.h - dh) / 2,
+        ...box.at((box.w - dw) / 2, (box.h - dh) / 2),
         width: dw,
         height: dh,
+        ...box.turn,
       });
       continue;
     }
@@ -178,17 +194,17 @@ async function stampPdf(pdfBytes, fields, values, opts) {
       // Drawn, not a font glyph: Helvetica has no check mark, and WinAnsi
       // encoding throws on U+2713 rather than substituting.
       const s = Math.min(box.w, box.h);
-      const cx = box.x + (box.w - s) / 2;
-      const cy = box.y + (box.h - s) / 2;
+      const cx = (box.w - s) / 2;
+      const cy = (box.h - s) / 2;
       const t = Math.max(1, s * 0.12);
       page.drawLine({
-        start: { x: cx + s * 0.18, y: cy + s * 0.52 },
-        end: { x: cx + s * 0.42, y: cy + s * 0.24 },
+        start: box.at(cx + s * 0.18, cy + s * 0.52),
+        end: box.at(cx + s * 0.42, cy + s * 0.24),
         thickness: t, color: INK(),
       });
       page.drawLine({
-        start: { x: cx + s * 0.42, y: cy + s * 0.24 },
-        end: { x: cx + s * 0.84, y: cy + s * 0.78 },
+        start: box.at(cx + s * 0.42, cy + s * 0.24),
+        end: box.at(cx + s * 0.84, cy + s * 0.78),
         thickness: t, color: INK(),
       });
       continue;
@@ -200,12 +216,15 @@ async function stampPdf(pdfBytes, fields, values, opts) {
     const size = fitFontSize(font, text, box.w, box.h, f.fontSize);
     // Baseline sits a little above the box bottom so descenders stay inside.
     page.drawText(text, {
-      x: box.x + 1,
-      y: box.y + Math.max(1, (box.h - size) / 2 + size * 0.18),
+      ...box.at(1, Math.max(1, (box.h - size) / 2 + size * 0.18)),
       size,
       font,
       color: INK(),
-      maxWidth: box.w,
+      ...box.turn,
+      // Only text too long even at the smallest size wraps. pdf-lib counts the
+      // space after each word, so a line shrunk to just fit used to drop its
+      // last word 24pt lower, onto the next line of the form.
+      ...(font.widthOfTextAtSize(text, size) > box.w ? { maxWidth: box.w, lineHeight: size * 1.2 } : {}),
     });
   }
 
@@ -244,12 +263,20 @@ async function readPdfGeometry(pdfBytes) {
 
 // The standard PDF fonts are WinAnsi: anything outside it (an emoji in a
 // user agent, a curly quote in a name) would throw inside drawText and lose
-// the whole certificate. Map the common typographic characters, drop the rest.
+// the whole certificate. Map the common typographic characters, print an
+// accented letter the font lacks without its accent, show a letter with no
+// Latin form as "?", drop the rest.
 function winAnsiSafe(s) {
-  return latinize(s)
-    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
-    .replace(/[–—]/g, '-').replace(/ /g, ' ')
-    .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');
+  return String(s == null ? '' : s).normalize('NFC')
+    .replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"')
+    .replace(/[–—‐‑−]/g, '-').replace(/ /g, ' ')
+    .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ•˜™š›œžŸ]/gu,
+      (c) => latinize(c).replace(/[^\x20-\x7E¡-ÿ]/g, ''));
+}
+
+/** Whether winAnsiSafe would lose a letter or digit of `s` (a name in another alphabet). */
+function losesLetters(s) {
+  return Array.from(String(s == null ? '' : s).normalize('NFC')).some((c) => /[\p{L}\p{N}]/u.test(c) && ['', '?'].includes(winAnsiSafe(c)));
 }
 
 function wrapLine(font, text, size, width) {
@@ -319,8 +346,10 @@ module.exports = {
   validateFields,
   decodePngDataUrl,
   fitFontSize,
+  uprightBox,
   stampPdf,
   readPdfGeometry,
   appendAuditCertificate,
   winAnsiSafe,
+  losesLetters,
 };
