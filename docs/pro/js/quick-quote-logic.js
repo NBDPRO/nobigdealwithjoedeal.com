@@ -253,20 +253,26 @@
       text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
     };
   }
-  /**
-   * Are a saved quote's terms the default ones (so they follow its price and
-   * address), or the rep's own words? Quotes saved before 2026-12-22 carry no
-   * termsDefault, so their text is compared with the default of that time.
-   */
-  function termsAreDefault(qq) {
-    var q = qq || {}, text = _note(q.termsText);
-    if (!text || q.termsDefault === true || text === KY_TERMS) return true;
-    var total = Math.round(Number(q.baseTotalCents) || 0);
-    var half = Math.round(total / 2);
-    return text === (total > DEPOSIT_THRESHOLD_CENTS
-      ? _depositText(total, { depositCents: half, pct: 50, laterCents: 0 }, (q.options || []).length ? 50 : 0) : _fullText(total));
-  }
   function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
+
+  /**
+   * Did someone type their own payment terms? The default wording carries the
+   * quote's own amounts, so text that is the default apart from its dollar
+   * figures is still the default: it is rebuilt for the current total, never
+   * kept from an earlier price. An Ohio schedule or another company's own
+   * percentage is not in this list: those records say termsDefault: true.
+   */
+  function termsEdited(text) {
+    var shape = function (s) { return _note(s).replace(/\$[\d,]+\.\d{2}/g, '$'); };
+    var t = shape(text);
+    if (!t) return false;
+    return ![
+      { totalCents: 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1 },
+      { totalCents: DEPOSIT_THRESHOLD_CENTS + 1, hasOption: true },
+      { kyInsurance: true }
+    ].some(function (o) { return shape(defaultTerms(o).text) === t; });
+  }
 
   // ── Card fee on the payment link ────────────────────────────────────────
   /** 3% of the amount, to the cent. A Kentucky insurance job carries none. */
@@ -581,7 +587,7 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
-      termsText: termsAreDefault(qq) ? '' : qq.termsText,
+      termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
       number: qq.number
     };
@@ -605,7 +611,7 @@
     defaultDates: defaultDates,
     longDate: longDate,
     defaultTerms: defaultTerms,
-    termsAreDefault: termsAreDefault,
+    termsEdited: termsEdited,
     cardFeeCents: cardFeeCents,
     paymentLinkPlan: paymentLinkPlan,
     companyFor: companyFor,
