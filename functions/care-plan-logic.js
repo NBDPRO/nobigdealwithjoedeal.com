@@ -134,39 +134,65 @@ function validateCheckout(body) {
 }
 
 // ── A returning member found by name + street ────────────────────────────
-// The last-resort lookup for a member whose card was archived and who signs up
-// again with a new email AND a new phone (Joe, 2026-12-20). It reuses the shared
-// duplicate rule's own normalizers (customer-match-logic.js: nameOf, parseStreet,
-// streetMatch, zipOf) and is deliberately stricter than that rule: both names in
-// full, the street exactly (a near spelling is not enough), and no ZIP conflict.
+// The last-resort lookup for a member who signs up again with a new email AND a
+// new phone (Joe, 2026-12-20). It reuses the shared duplicate rule's own
+// normalizers (customer-match-logic.js: nameOf, parseStreet, streetMatch, zipOf,
+// placeOf) and is deliberately stricter than that rule: both names in full, the
+// street exactly (a near spelling is not enough), and the same property wherever
+// both sides say something about it. A wrong match refuses a purchase (409), so a
+// doubt is "no match".
+
+// Jr / Sr / II / III / IV, as nameOf strips them from a last name.
+const GENERATION = /^(jr|sr|ii|iii|iv)$/;
+/** The generational suffix a card or request carries ('jr', 'sr', 'ii', ...), or ''. */
+function generationOf(rec) {
+  const r = rec || {};
+  const text = String(r.lastName || '') || (r.firstName ? '' : String(r.name || r.customerName || r.fullName || ''));
+  return text.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).find((w) => GENERATION.test(w)) || '';
+}
 
 /**
- * Do this card and this sign-up name the same person at the same street?
- * First name and last name both equal (a one-letter or missing last name is
- * not enough), house number + street name equal, and the ZIPs not in conflict
- * when both give one. Never true on a name alone or a street alone.
+ * Do these two addresses name the same property after the street matched? A unit
+ * (Apt / # / Unit), a direction or suffix after the street (Main St E / Main St W,
+ * Fox Run Dr / Fox Run Ct), a state and a city must agree WHEN BOTH SIDES GIVE
+ * THEM; one side leaving a part off is the same house (the ZIP is compared by the
+ * caller). The tail, unit, city and state are read by the shared placeOf, so
+ * "#2", "Apt 2" and "Unit 2" are one unit and a card's own city/state fields count.
+ */
+function samePlace(card, probe) {
+  const a = CM.placeOf(card);
+  const b = CM.placeOf(probe);
+  if (!a || !b) return false;
+  if (a.tail && b.tail && a.tail !== b.tail) return false;
+  if (a.unit && b.unit && a.unit !== b.unit) return false;
+  if (a.state && b.state && a.state !== b.state) return false;
+  const within = (x, y) => x.every((w) => y.indexOf(w) !== -1);
+  return !(a.city.length && b.city.length && !within(a.city, b.city) && !within(b.city, a.city));
+}
+
+/**
+ * Do this card and this sign-up name the same person at the same property?
+ * First and last name both equal as nameOf reads them (case, accents, spacing,
+ * apostrophes and a Jr / Sr on ONE side do not matter), neither a single letter;
+ * a Jr on one side and a Sr (or II and III) on the other are two people at one
+ * house, so no. House number + street name equal, the ZIPs not in conflict when
+ * both give one, and the unit, direction / suffix tail, city and state in
+ * agreement when both give them (samePlace). Never true on a name alone or a
+ * street alone.
  */
 function sameNameAndStreet(card, probe) {
   const a = CM.nameOf(card);
   const b = CM.nameOf(probe);
-  if (!a.first || !b.first || a.last.length < 2 || b.last.length < 2) return false;
+  if (a.first.length < 2 || b.first.length < 2 || a.last.length < 2 || b.last.length < 2) return false;
   if (a.first !== b.first || a.last !== b.last) return false;
+  const ga = generationOf(card);
+  const gb = generationOf(probe);
+  if (ga && gb && ga !== gb) return false;
   if (CM.streetMatch(CM.parseStreet(card), CM.parseStreet(probe)) !== 'exact') return false;
   const za = CM.zipOf(card);
   const zb = CM.zipOf(probe);
-  return !(za && zb && za !== zb);
-}
-
-/**
- * The spellings of a last name worth asking Firestore for. A card keeps the name
- * as it was typed, an equality query is case-sensitive, and no normalized name
- * field exists: as typed, lower, UPPER and Title Case, each once. [] when blank.
- */
-function lastNameVariants(raw) {
-  const t = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
-  if (!t) return [];
-  const title = t.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, p, c) => p + c.toUpperCase());
-  return [t, t.toLowerCase(), t.toUpperCase(), title].filter((v, i, all) => all.indexOf(v) === i);
+  if (za && zb && za !== zb) return false;
+  return samePlace(card, probe);
 }
 
 // ── Stripe Checkout session params ───────────────────────────────────────
@@ -335,6 +361,6 @@ module.exports = {
   PRICES_CENTS, INTERVALS, CURRENCY, PRODUCT_TAG, STRIPE_PRODUCT_ID, PRODUCT_NAME,
   DISCLOSURE_VERSION, PUBLIC_PAGE, MEMBER_STATUSES,
   disclosureText, carePlanMode, metaOf, isCarePlanObject, membershipStatus, isMemberStatus,
-  validateCheckout, sameNameAndStreet, lastNameVariants, checkoutParams, stateFromSubscription, leadMirror,
+  validateCheckout, sameNameAndStreet, checkoutParams, stateFromSubscription, leadMirror,
   membershipYearIndex, inspectionTask, ownerAlertEmail, digits10,
 };

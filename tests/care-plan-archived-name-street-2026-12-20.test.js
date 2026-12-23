@@ -1,6 +1,7 @@
 /**
- * care-plan-archived-name-street-2026-12-20.test.js: a Roof Care Plan MEMBER whose
- * customer card was archived, signing up again with a NEW email AND a NEW phone.
+ * care-plan-archived-name-street-2026-12-20.test.js: a Roof Care Plan MEMBER who
+ * signs up AGAIN with a NEW email AND a NEW phone, when their customer card is
+ * archived, merged away, or has a second card beside it.
  *
  * The hole (open question 2 of the 2026-12-17 dedup note, left in the 2026-12-16
  * sweep note): the sign-up looks the customer up by email, then phone, then the
@@ -9,18 +10,24 @@
  * a new email and a new phone the first two find nothing, so the member got a
  * second pending plan and a second Stripe Checkout session.
  *
- * Joe, 2026-12-20: "Yes, also match name and street." As the LAST fallback only,
- * the sign-up is looked up by full name + street among this company's cards
- * (archived ones included). Exactly one match, and it must be an ARCHIVED card
- * that holds an active or past-due membership: the member lands on that plan
- * (409 already_member), nothing is written, the card stays archived. Two or more
- * name + street cards, a name-only match, another street, another company's card,
- * a card with no membership: no match, behaviour as before.
+ * Joe, 2026-12-20: "Yes, also match name and street", and a returning member should
+ * land on their EXISTING plan, not a second pending one. The sign-up is looked up
+ * by full name + street among the cards the shared check already loaded for this
+ * company (archived ones included, no per-name query or limit); the shared
+ * normalizers (nameOf, parseStreet, streetMatch, zipOf, placeOf) do the matching;
+ * and the candidates are settled by the cards that hold an active or past-due plan:
+ * exactly ONE such card, whatever else sits beside it (a live fresh card from the
+ * 2026-12-16 rule, a spouse, an archived duplicate, a duplicate merged away with the
+ * server's merge trail behind it), and the sign-up lands on it (409 already_member).
+ * Zero or two or more member cards, a name-only match, another street, unit,
+ * direction, suffix or city, another company's card: no match, behaviour as before.
+ * Nothing is written, the card stays as it was.
  *
  * Seeds are written the way production writes them: the original member signs up
  * through the real handleCheckout (so the card and the plan have the real shape),
- * the webhook's fields are added to the plan and the card's carePlan mirror, and a
- * manager archives the card with { archived, archivedAt, archivedBy }.
+ * the webhook's fields are added to the plan and the card's carePlan mirror, a
+ * manager archives the card with { archived, archivedAt, archivedBy }, and a merge
+ * trashes the duplicate with { deleted, mergedInto, ... } plus a customer_merges row.
  *
  * Synthetic people only (555 numbers, example.test emails): the repo is public.
  *
@@ -118,18 +125,22 @@ const keys = (db, re) => [...db.store.keys()].filter((k) => re.test(k)).sort();
 const leadKeys = (db) => keys(db, /^leads\/[^/]+$/);
 const planKeys = (db) => keys(db, /^careplans\/[^/]+$/);
 const snap = (db, k) => show(db.store.get(k));
+// The company's whole-tenant read (loadTenantLeads): a query on leads filtered by companyId and nothing else.
+const tenantScans = (db) => db.queries.filter((q) => q.col === 'leads' && q.filters.length === 1 && q.filters[0][0] === 'companyId').length;
+const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filters.some(([f]) => f === 'lastName' || f === 'firstName')).length;
 
 (async () => {
   const CP = requireStubbed('care-plan.js')._internal;
 
-  // The member's first sign-up: the real handleCheckout over the fake. → { db, cardId, planId, stripe }
+  // The member's first sign-up: the real handleCheckout over the fake. → { db, cardId, planId }
+  // opts.first overrides what the member typed the first time (name, address, ZIP).
   const FIRST = { action: 'checkout', interval: 'year', termsAccepted: true, firstName: 'Pat', lastName: 'Doe', email: 'pat.first@example.test', phone: '513 555 0101', address: '123 Russell St', zip: '45040' };
   async function member(opts) {
-    const o = Object.assign({ status: 'active', archive: true }, opts || {});
+    const o = Object.assign({ status: 'active', archive: true, first: {} }, opts || {});
     const db = makeDb();
     CURRENT_DB = db;
     const stripe = stripeFake();
-    const r = await CP.handleCheckout(db, stripe, FIRST, 'live');
+    await CP.handleCheckout(db, stripe, Object.assign({}, FIRST, o.first), 'live');
     const planKey = planKeys(db)[0];
     const planId = planKey.split('/')[1];
     const cardId = db.store.get(planKey).leadId;
@@ -144,13 +155,21 @@ const snap = (db, k) => show(db.store.get(k));
     // A manager archives the card (crm-portal-bridge.js).
     if (o.archive) Object.assign(card, { archived: true, archivedAt: 'SERVER_TS', archivedBy: OWNER });
     db.store.set('leads/' + cardId, card);
-    return { db, cardId, planId, first: r };
+    return { db, cardId, planId };
   }
   // The member signs up AGAIN: same name and street, a new email and a new phone.
   const again = (extra) => Object.assign({ action: 'checkout', interval: 'year', termsAccepted: true, firstName: 'Pat', lastName: 'Doe', email: 'pat.new@example.test', phone: '859 555 0142', address: '123 Russell Street, Mason OH', zip: '45040' }, extra || {});
   const signUp = async (db, body) => { CURRENT_DB = db; const stripe = stripeFake(); const r = await CP.handleCheckout(db, stripe, body, 'live'); return { r, stripe }; };
   // An Add Lead style card (what a rep types in), for the "other cards" seeds.
   const addLeadCard = (extra) => Object.assign({ companyId: OWNER, userId: OWNER, firstName: 'Pat', lastName: 'Doe', phone: '(513) 555-0101', phoneDigits: '5135550101', address: '123 Russell St, Mason, OH 45040', stage: 'new', notes: 'Old lead', createdAt: 1000 }, extra || {});
+  const archivedBy = { archived: true, archivedAt: 'SERVER_TS', archivedBy: OWNER };
+  // What customer-merge.js writes: the duplicate is trashed with mergedInto, and the server's trail gets a row.
+  const mergeAway = (db, dupId, keepId, trail) => {
+    const dup = db.store.get('leads/' + dupId);
+    Object.assign(dup, { deleted: true, deletedAt: 'SERVER_TS', mergedInto: keepId, mergedAt: 'SERVER_TS', mergedBy: 'rep-uid-0003', updatedAt: 'SERVER_TS' });
+    db.store.set('leads/' + dupId, dup);
+    if (trail !== false) db.store.set('customer_merges/m_' + dupId, Object.assign({ companyId: OWNER, keepId, dupId, by: 'rep-uid-0003', at: 'SERVER_TS', dupUserId: dup.userId || OWNER }, trail || {}));
+  };
 
   // ─── 1. the pure rule ────────────────────────────────────────────────────
   console.log('\n1. the rule: same full name AND same street');
@@ -161,7 +180,6 @@ const snap = (db, k) => show(db.store.get(k));
     ok('the same person at the same house (St / Street, ZIP folded into the address) matches', same(card()) === true);
     ok('…case, punctuation and spacing do not matter', same(card({ firstName: 'PAT', lastName: 'doe', address: '123  russell st., mason, oh 45040' })) === true);
     ok('…a suffix one side leaves off still reads as the same street', same(card({ address: '123 Russell, Mason, OH' })) === true);
-    ok('…a Jr / Sr after the last name is not a different name', same(card({ lastName: 'Doe Jr' })) === true);
     ok('another house number: no', same(card({ address: '125 Russell St 45040' })) === false);
     ok('another street name: no', same(card({ address: '123 Oak St 45040' })) === false);
     ok('a near spelling of the street is NOT folded in (fuzzy is not enough here)', same(card({ address: '123 Russel St 45040' })) === false);
@@ -176,11 +194,36 @@ const snap = (db, k) => show(db.store.get(k));
     ok('a last name that is only an initial on BOTH sides (D / D.): no', same(card({ lastName: 'D.' }), { lastName: 'D' }) === false && same(card({ lastName: 'D' }), { lastName: 'D' }) === false);
     ok('a street alone (no names anywhere): no', C.sameNameAndStreet({ address: '123 Russell St' }, { address: '123 Russell St' }) === false);
   }
-  console.log('\n1b. the last-name lookup keys');
+  console.log('\n1b. the same house: unit, direction, suffix after the street, city');
   {
-    ok('as typed, lower, UPPER and Title case, each once', show(C.lastNameVariants('Doe')) === show(['Doe', 'doe', 'DOE']) && show(C.lastNameVariants('doe')) === show(['doe', 'DOE', 'Doe']), show([C.lastNameVariants('Doe'), C.lastNameVariants('doe')]));
-    ok('a two-word name gets each word capitalised', C.lastNameVariants('van der berg').indexOf('Van Der Berg') !== -1);
-    ok('blank or missing gives no keys (so no query is made)', C.lastNameVariants('').length === 0 && C.lastNameVariants('   ').length === 0 && C.lastNameVariants(undefined).length === 0);
+    const house = (cardAddr, probeAddr, cardExtra, probeExtra) => C.sameNameAndStreet(
+      Object.assign({ firstName: 'Sam', lastName: 'Poe', address: cardAddr }, cardExtra || {}),
+      Object.assign({ firstName: 'Sam', lastName: 'Poe', address: probeAddr }, probeExtra || {}));
+    ok('another unit in one building (Apt 1 / Apt 2, #1 / #2, Unit B / Unit C): no',
+      house('100 Main St Apt 1, Mason OH 45040', '100 Main St Apt 2') === false && house('100 Main St #1', '100 Main St #2') === false && house('12 Oak St Unit B', '12 Oak St Unit C') === false);
+    ok('the same unit written two ways (Apt 2 / #2 / Unit 2): yes', house('100 Main St Apt 2', '100 Main St #2') === true && house('100 Main St Unit 2', '100 Main St Apt 2') === true);
+    ok('a unit on only ONE side (left off, or added): yes, it is the same house', house('100 Main St Apt 2', '100 Main St') === true && house('100 Main St', '100 Main St Apt 2') === true);
+    ok('a suffix word inside the street name: Fox Run Dr / Fox Run Ct, Deer Run Trail / Deer Run Dr, Oak Ridge Rd / Oak Ridge Ln: no',
+      house('42 Fox Run Dr', '42 Fox Run Ct') === false && house('7 Deer Run Trail', '7 Deer Run Dr') === false && house('9 Oak Ridge Rd', '9 Oak Ridge Ln') === false);
+    ok('…the same street with the suffix on one side only (Fox Run Dr / Fox Run): yes', house('42 Fox Run Dr', '42 Fox Run') === true && house('42 Fox Run', '42 Fox Run Dr') === true);
+    ok('a direction after the street: Main St E / Main St W: no; Main St NE / Main St (one side only): yes', house('100 Main St E', '100 Main St W') === false && house('100 Main St NE', '100 Main St') === true);
+    ok('a direction in front: N Main / S Main: no', house('100 N Main St', '100 S Main St') === false);
+    ok('another city, no ZIP anywhere (Mason / Covington): no', house('123 Main St, Mason, OH', '123 Main St, Covington, KY') === false && house('123 Main St, Mason, OH', '123 Main St, Lebanon, OH') === false);
+    ok('…the city kept in the card\'s own city and state fields counts the same', house('123 Main St', '123 Main St, Covington, KY', { city: 'Mason', state: 'OH' }) === false && house('123 Main St', '123 Main St, Mason, OH', { city: 'Mason', state: 'OH' }) === true);
+    ok('…the same city (or a city on one side only): yes', house('123 Main St, Mason, OH', '123 Main St, Mason OH') === true && house('123 Main St', '123 Main St, Mason, OH') === true && house('123 Main St, Mason, OH 45040', '123 Main St') === true);
+    ok('…the same city in another state: no', house('123 Main St, Mason, OH', '123 Main St, Mason, KY') === false);
+  }
+  console.log('\n1c. the name, as the shared normalizers read it');
+  {
+    const nm = (a, b, first) => C.sameNameAndStreet({ firstName: first || 'Ann', lastName: a, address: '5 Oak St' }, { firstName: first || 'Ann', lastName: b, address: '5 Oak St' });
+    const pairs = [['McDonald', 'Mcdonald'], ['MacArthur', 'Macarthur'], ['DeLuca', 'Deluca'], ['de la Cruz', 'De La Cruz'], ['Muñoz', 'Munoz'], ["O'Brien", 'OBrien'], ['Doe ', 'Doe'], ['DOE', 'doe'], ['Van  Dyke', 'Van Dyke']];
+    pairs.forEach(([a, b]) => ok('last name "' + a + '" and "' + b + '" are the same name', nm(a, b) === true && nm(b, a) === true));
+    ok('a Jr / Sr on ONE side is the normalizer\'s reading of one person (Doe / Doe Jr, Doe, Jr. / Doe)', nm('Doe', 'Doe Jr') === true && nm('Doe Jr', 'Doe') === true && nm('Doe, Jr.', 'Doe') === true && nm('Doe', 'Doe, Jr.') === true);
+    ok('the same Jr / Sr on both sides: yes', nm('Doe Sr', 'Doe Sr') === true && nm('Doe Jr', 'Doe, Jr.') === true);
+    ok('Sr at one house and Jr at the same house are two people: no (also II / III)', nm('Doe Sr', 'Doe Jr') === false && nm('Doe Jr', 'Doe Sr') === false && nm('Doe II', 'Doe III') === false);
+    ok('known limit, pinned: a hyphen on one side and a space on the other (Smith-Jones / Smith Jones) is not read as one name', nm('Smith-Jones', 'Smith Jones') === false && nm('Smith Jones', 'Smith-Jones') === false);
+    ok('a one-letter first name is not enough (J / J, J / J.)', nm('Poe', 'Poe', 'J') === false && C.sameNameAndStreet({ firstName: 'J', lastName: 'Poe', address: '5 Oak St' }, { firstName: 'J.', lastName: 'Poe', address: '5 Oak St' }) === false);
+    ok('the two-letter first name still counts (Jo / Jo)', nm('Poe', 'Poe', 'Jo') === true);
   }
 
   // ─── 2. the scenario ─────────────────────────────────────────────────────
@@ -196,8 +239,15 @@ const snap = (db, k) => show(db.store.get(k));
     ok('…and the membership is left exactly as it was', snap(db, 'careplans/' + planId) === planBefore);
   }
   {
-    // The way the name is typed on the old card does not matter (Add Lead types it any way).
-    for (const [label, last, first] of [['UPPER', 'DOE', 'PAT'], ['lower', 'doe', 'pat']]) {
+    // The way the name is typed does not matter: the shared normalizers read both sides, with no query key to miss.
+    const spelled = [['McDonald', 'Mcdonald'], ['MacArthur', 'Macarthur'], ['DeLuca', 'Deluca'], ['de la Cruz', 'De La Cruz'], ['Muñoz', 'Munoz'],
+      ['Doe', 'Doe Jr'], ['Doe Jr', 'Doe'], ['Doe', 'Doe, Jr.'], ['DOE', 'doe']];
+    for (const [cardLast, typed] of spelled) {
+      const { db } = await member({ first: { lastName: cardLast } });
+      const { r, stripe } = await signUp(db, again({ lastName: typed }));
+      ok('card "' + cardLast + '", sign-up "' + typed + '": 409, nothing created', r.status === 409 && stripe.sessions.length === 0 && planKeys(db).length === 1 && leadKeys(db).length === 1, show(r));
+    }
+    for (const [label, last, first] of [['UPPER', 'DOE', 'PAT'], ['lower', 'doe', 'pat'], ['trailing-space', 'Doe ', 'Pat ']]) {
       const { db, cardId } = await member();
       const c = db.store.get('leads/' + cardId); c.lastName = last; c.firstName = first; db.store.set('leads/' + cardId, c);
       const { r, stripe } = await signUp(db, again());
@@ -206,6 +256,13 @@ const snap = (db, k) => show(db.store.get(k));
     const { db } = await member();
     const { r, stripe } = await signUp(db, again({ firstName: 'pat', lastName: 'DOE', address: '123 russell st mason' }));
     ok('the sign-up typed in other case: still 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(db).length === 1, show(r));
+  }
+  {
+    // A common surname: the whole company is read, so nobody is crowded out by 45 other people with the name.
+    const m = await member({ first: { firstName: 'John', lastName: 'Smith', address: '5 Oak St' } });
+    for (let i = 0; i < 45; i++) m.db.store.set('leads/s' + i, addLeadCard({ firstName: 'Kim' + i, lastName: 'Smith', phone: '', phoneDigits: '', address: (900 + i) + ' Elm Ct, Lebanon, OH 45036', createdAt: 3000 + i }));
+    const { r, stripe } = await signUp(m.db, again({ firstName: 'John', lastName: 'Smith', address: '5 Oak St' }));
+    ok('an archived member "John Smith" among 45 other Smith cards: still found (409)', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(r));
   }
   {
     // The email OR phone path (the usual double sign-up) still works as before.
@@ -219,8 +276,9 @@ const snap = (db, k) => show(db.store.get(k));
   const goesAhead = async (label, build, body, extraCheck) => {
     const m = await build();
     const cardBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
+    const knownPlans = planKeys(m.db);
     const { r, stripe } = await signUp(m.db, body);
-    const fresh = planKeys(m.db).filter((k) => k !== 'careplans/' + m.planId);
+    const fresh = planKeys(m.db).filter((k) => knownPlans.indexOf(k) === -1);
     const plan = fresh.length === 1 ? m.db.store.get(fresh[0]) : {};
     ok(label + ': 200, one new pending plan, one Stripe session', r.status === 200 && !!r.body.url && stripe.sessions.length === 1 && fresh.length === 1 && plan.status === 'pending', show([r.status, stripe.sessions.length, fresh]));
     ok('…on a FRESH card made for this sign-up (the archived card gets no plan)', fresh.length === 1 && plan.leadId === 'careplans__' + fresh[0].split('/')[1] && m.db.store.has('leads/' + plan.leadId) && plan.leadId !== m.cardId, show([plan.leadId, leadKeys(m.db)]));
@@ -228,7 +286,7 @@ const snap = (db, k) => show(db.store.get(k));
     if (extraCheck) extraCheck(m, r, fresh);
     return m;
   };
-  await goesAhead('a different street', () => member(), again({ address: '9 Oak Ave, Mason OH' }), (m, r, fresh) => {
+  await goesAhead('a different street', () => member(), again({ address: '9 Oak Ave, Mason OH' }), (m) => {
     ok('…so there are exactly two cards now: the archived one and the new one', leadKeys(m.db).length === 2, show(leadKeys(m.db)));
   });
   await goesAhead('the same street, another house number', () => member(), again({ address: '125 Russell Street, Mason OH' }));
@@ -242,43 +300,99 @@ const snap = (db, k) => show(db.store.get(k));
     return m;
   }, again());
 
+  console.log('\n3a. no match: a different property or person at a look-alike address');
+  await goesAhead('another unit in the same building (Apt 1 / Apt 2)', () => member({ first: { firstName: 'John', lastName: 'Smith', address: '100 Main St Apt 1' } }), again({ firstName: 'John', lastName: 'Smith', address: '100 Main St Apt 2' }));
+  await goesAhead('Fox Run Dr / Fox Run Ct', () => member({ first: { address: '42 Fox Run Dr', zip: '' } }), again({ address: '42 Fox Run Ct', zip: '' }));
+  await goesAhead('Main St E / Main St W', () => member({ first: { address: '100 Main St E', zip: '' } }), again({ address: '100 Main St W', zip: '' }));
+  await goesAhead('the same house number and street in another city, no ZIPs', () => member({ first: { address: '123 Main St, Mason, OH', zip: '' } }), again({ address: '123 Main St, Covington, KY', zip: '' }));
+  await goesAhead('a one-letter first name (J / J.)', () => member({ first: { firstName: 'J' } }), again({ firstName: 'J.' }));
+  await goesAhead('Sr at the card, Jr signing up at the same house', () => member({ first: { firstName: 'John', lastName: 'Smith Sr' } }), again({ firstName: 'John', lastName: 'Smith Jr' }));
+
   // Not a member: the Round-6 fresh card for an archived customer stays as it is.
   for (const [label, status] of [['a canceled', 'cancelled'], ['an unpaid (pending)', 'pending'], ['an expired', 'expired']]) {
     await goesAhead('an archived card with ' + label + ' plan', () => member({ status }), again());
   }
   await goesAhead('an archived card with no plan at all', async () => {
-    const db = makeDb(); db.store.set('leads/arch1', addLeadCard({ archived: true, archivedAt: 'SERVER_TS', archivedBy: OWNER }));
+    const db = makeDb(); db.store.set('leads/arch1', addLeadCard(archivedBy));
     return { db, cardId: 'arch1', planId: 'none' };
   }, again());
-  await goesAhead('a DELETED archived card with an active plan', async () => {
+  await goesAhead('a DELETED archived card with an active plan (trashed, not merged)', async () => {
     const m = await member(); const c = m.db.store.get('leads/' + m.cardId); c.deleted = true; m.db.store.set('leads/' + m.cardId, c); return m;
   }, again());
-  await goesAhead('a merged-away archived card with an active plan', async () => {
+  await goesAhead('an archived card that only CLAIMS mergedInto (no server trail: a rep can write that field)', async () => {
     const m = await member(); const c = m.db.store.get('leads/' + m.cardId); c.mergedInto = 'keeper1'; m.db.store.set('leads/' + m.cardId, c); return m;
   }, again());
+  await goesAhead('a deleted card claiming mergedInto with a trail row from ANOTHER company', async () => {
+    const m = await member(); mergeAway(m.db, m.cardId, 'keeper1', { companyId: OTHER }); return m;
+  }, again());
+  await goesAhead('a deleted card claiming mergedInto where the trail names a DIFFERENT keeper', async () => {
+    const m = await member(); mergeAway(m.db, m.cardId, 'keeper1', { keepId: 'someone-else' }); return m;
+  }, again());
 
-  console.log('\n3b. no match: two or more cards, another company, a live card');
-  await goesAhead('two cards with the same name and street (the other one archived too)', async () => {
+  // ─── 3b. several cards: settled by the one that holds the plan ─────────────
+  console.log('\n3b. several cards at the same name and street: the one that holds a plan');
+  {
+    // G: an archived duplicate with no plan beside the archived member.
     const m = await member();
-    m.db.store.set('leads/arch2', addLeadCard({ archived: true, archivedAt: 'SERVER_TS', archivedBy: OWNER, phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }));
+    m.db.store.set('leads/arch2', addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, archivedBy)));
+    const dupBefore = snap(m.db, 'leads/arch2'), cardBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
+    const { r, stripe } = await signUp(m.db, again());
+    ok('two archived cards with the name and street, only one holds the plan: 409 on that plan', r.status === 409 && r.body.error === 'already_member', show(r));
+    ok('…no second plan, no Stripe session, no new card', stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 2, show([planKeys(m.db), leadKeys(m.db)]));
+    ok('…both archived cards and the membership are left exactly as they were', snap(m.db, 'leads/arch2') === dupBefore && snap(m.db, 'leads/' + m.cardId) === cardBefore && snap(m.db, 'careplans/' + m.planId) === planBefore);
+  }
+  {
+    // F: the state Round 6 creates: a live fresh card beside the archived member, found by the NEW email.
+    const m = await member();
+    m.db.store.set('leads/fresh1', addLeadCard({ email: 'pat.new@example.test', phone: '(859) 555-0142', phoneDigits: '8595550142', createdAt: 5000 }));
+    const freshBefore = snap(m.db, 'leads/fresh1'), cardBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
+    const { r, stripe } = await signUp(m.db, again());
+    ok('a live fresh card (the sign-up\'s own email) beside the archived member: 409 on the member\'s plan', r.status === 409 && r.body.error === 'already_member', show(r));
+    ok('…no second plan on the live card, no Stripe session', stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 2, show([planKeys(m.db), leadKeys(m.db)]));
+    ok('…the live card, the archived card and the membership are left exactly as they were', snap(m.db, 'leads/fresh1') === freshBefore && snap(m.db, 'leads/' + m.cardId) === cardBefore && snap(m.db, 'careplans/' + m.planId) === planBefore);
+    const o2 = await signUp(m.db, again({ email: 'pat.third@example.test', phone: '513 555 0166' }));
+    ok('…the same with a third email and phone (the shared check would have attached the live card): 409', o2.r.status === 409 && o2.stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(o2.r));
+  }
+  {
+    // I: a spouse's live card with the same last name and street (the shared check attaches to it).
+    const m = await member();
+    m.db.store.set('leads/spouse', addLeadCard({ firstName: 'Sam', phone: '', phoneDigits: '', createdAt: 9000 }));
+    const spouseBefore = snap(m.db, 'leads/spouse');
+    const { r, stripe } = await signUp(m.db, again());
+    ok('a spouse\'s live card (same last name and street, another first name) beside the archived member: 409, not a plan on the spouse', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(r));
+    ok('…the spouse\'s card is left alone', snap(m.db, 'leads/spouse') === spouseBefore);
+  }
+  {
+    // The live fresh card has its own PENDING plan (an earlier attempt): still not a member card.
+    const m = await member();
+    m.db.store.set('leads/fresh1', addLeadCard({ email: 'pat.new@example.test', createdAt: 5000 }));
+    m.db.store.set('careplans/cpPend', { companyId: OWNER, leadId: 'fresh1', status: 'pending', memberEmail: 'pat.new@example.test', memberName: 'Pat Doe' });
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the live fresh card already has a PENDING plan: the member plan still wins (409), the pending plan is not reused', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2 && m.db.store.get('careplans/cpPend').status === 'pending', show(r));
+  }
+  await goesAhead('two archived cards with the name and street and NO plan on either (zero member cards)', async () => {
+    const m = await member({ status: 'cancelled' });
+    m.db.store.set('leads/arch2', addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, archivedBy)));
+    return m;
+  }, again());
+  await goesAhead('two archived cards at the name and street that EACH hold an active plan (two member cards: not sure which)', async () => {
+    const m = await member();
+    m.db.store.set('leads/arch2', addLeadCard(Object.assign({ phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 2000 }, archivedBy)));
+    m.db.store.set('careplans/cpB', { companyId: OWNER, leadId: 'arch2', status: 'past_due', memberName: 'Pat Doe' });
     return m;
   }, again());
   {
-    // A live card at the same name and street beside the archived member. The shared duplicate
-    // check (which ignores the archived card) attaches the sign-up to the live card, exactly as
-    // before this change: the name + street fallback is only for a sign-up nothing else matched.
+    // A live member card and an archived member card: two member cards, so no match here; the shared check then answers as it always did.
     const m = await member();
-    m.db.store.set('leads/live1', addLeadCard({ createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
-    const cardBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
+    m.db.store.set('leads/live1', addLeadCard({ createdAt: 5000 }));
+    m.db.store.set('careplans/cpL', { companyId: OWNER, leadId: 'live1', status: 'active', memberName: 'Pat Doe' });
     const { r, stripe } = await signUp(m.db, again());
-    const fresh = planKeys(m.db).filter((k) => k !== 'careplans/' + m.planId);
-    ok('a LIVE card at the same name and street beside the archived member: no match (two cards), the sign-up goes to the live card as before', r.status === 200 && stripe.sessions.length === 1 && fresh.length === 1 && m.db.store.get(fresh[0]).leadId === 'live1' && leadKeys(m.db).length === 2, show([r.status, fresh.map((k) => m.db.store.get(k).leadId), leadKeys(m.db)]));
-    ok('…and the archived card and its membership are left alone', snap(m.db, 'leads/' + m.cardId) === cardBefore && snap(m.db, 'careplans/' + m.planId) === planBefore);
+    ok('a live member card AND an archived member card (two): no name + street match, and the shared check\'s attach to the live card still ends in 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2, show(r));
   }
   {
     // Another company's card with the identical name and street. The plan seed is adversarial (a
-    // plan of OUR company pointing at their card cannot exist in production): only the companyId
-    // filter on the query keeps their card out.
+    // plan of OUR company pointing at their card cannot exist in production): only the company scope
+    // keeps their card out.
     const db = makeDb();
     db.store.set('leads/theirs1', addLeadCard({ companyId: OTHER, userId: OTHER, archived: true, archivedAt: 'SERVER_TS', archivedBy: OTHER }));
     db.store.set('careplans/cpX', { companyId: OWNER, leadId: 'theirs1', status: 'active', memberName: 'Pat Doe' });
@@ -291,64 +405,121 @@ const snap = (db, k) => show(db.store.get(k));
     // The same company's archived member AND another company's identical card: still exactly one match.
     const m = await member();
     m.db.store.set('leads/theirs1', addLeadCard({ companyId: OTHER, userId: OTHER, archived: true }));
+    m.db.store.set('careplans/cpY', { companyId: OTHER, leadId: 'theirs1', status: 'active', memberName: 'Pat Doe' });
     const { r, stripe } = await signUp(m.db, again());
-    ok('our archived member plus another company\'s identical card: their card is not a second candidate (one match, 409)', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(r));
+    ok('our archived member plus another company\'s identical member card: theirs is not a second candidate (one match, 409)', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 2, show(r));
   }
-
   {
-    // The fallback is for an ARCHIVED member only. If the shared check fails (it fails open to
-    // "create"), a LIVE member card at the same name and street is not handed back by it: that
-    // path is exactly what it was before this change.
+    // A card saved before companyId was stamped carries only the solo owner's userId: still this company's.
+    const db = makeDb();
+    db.store.set('leads/legacy1', addLeadCard(Object.assign({ companyId: undefined }, archivedBy)));
+    const legacy = db.store.get('leads/legacy1'); delete legacy.companyId; db.store.set('leads/legacy1', legacy);
+    db.store.set('careplans/cpZ', { companyId: OWNER, leadId: 'legacy1', status: 'active', memberName: 'Pat Doe' });
+    const { r, stripe } = await signUp(db, again());
+    ok('an archived member card from before companyId was stamped (userId only): found, 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(db).length === 1, show(r));
+  }
+  {
+    // The fallback now reaches a LIVE member card too, but only one the shared load returned: if that load fails
+    // (it fails open to "create"), nothing is handed back, exactly as before this change.
     const m = await member({ archive: false });
     m.db.hooks.fail = (c, filters) => c === 'leads' && filters.some(([f]) => f === 'userId');   // loadTenantLeads
     const { r, stripe } = await signUp(m.db, again());
-    ok('the shared check failing with a LIVE member card on file: the fallback does not take over (archived members only)', r.status === 200 && stripe.sessions.length === 1, show(r));
+    ok('the company\'s cards cannot be read, with a LIVE member card on file: nothing is handed back, the sign-up goes ahead as before', r.status === 200 && stripe.sessions.length === 1, show(r));
   }
 
-  // ─── 4. bounded and scoped queries ────────────────────────────────────────
-  console.log('\n4. the lookup is scoped to the company and bounded');
+  // ─── 3c. a duplicate merged away: the server's trail is the proof ──────────
+  console.log('\n3c. the member card was merged away as the duplicate (customer_merges is the proof)');
+  {
+    // Joe merges the archived original into the live fresh card: the original is trashed with mergedInto, the plan
+    // stays on it (careplans is not repointed), the keeper has no plan.
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ email: 'pat.new@example.test', phone: '(859) 555-0142', phoneDigits: '8595550142', createdAt: 5000 }));
+    mergeAway(m.db, m.cardId, 'keeper1');
+    const keeperBefore = snap(m.db, 'leads/keeper1'), dupBefore = snap(m.db, 'leads/' + m.cardId), planBefore = snap(m.db, 'careplans/' + m.planId);
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the member card was merged into a live card (trail row on file): 409 on the plan the merged card still holds', r.status === 409 && r.body.error === 'already_member', show(r));
+    ok('…no second plan on the keeper, no Stripe session', stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(planKeys(m.db)));
+    ok('…the keeper, the merged-away card and the plan are left exactly as they were', snap(m.db, 'leads/keeper1') === keeperBefore && snap(m.db, 'leads/' + m.cardId) === dupBefore && snap(m.db, 'careplans/' + m.planId) === planBefore);
+    const o2 = await signUp(m.db, again({ email: 'pat.third@example.test', phone: '513 555 0166' }));
+    ok('…with a third email and phone too (nothing finds the keeper by contact): 409', o2.r.status === 409 && o2.stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(o2.r));
+  }
+  {
+    // The same merge with NO trail row: the field alone is a claim, so the keeper is the only live card and the sign-up attaches to it, as before.
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
+    mergeAway(m.db, m.cardId, 'keeper1', false);
+    const { r, stripe } = await signUp(m.db, again());
+    const fresh = planKeys(m.db).filter((k) => k !== 'careplans/' + m.planId);
+    ok('mergedInto with NO trail row: not believed, the sign-up attaches to the live keeper exactly as before (200, plan on the keeper)', r.status === 200 && stripe.sessions.length === 1 && fresh.length === 1 && m.db.store.get(fresh[0]).leadId === 'keeper1', show([r.status, fresh.map((k) => m.db.store.get(k).leadId)]));
+  }
+  {
+    // The trail cannot be read: fail closed (no match), the sign-up is not blocked.
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
+    mergeAway(m.db, m.cardId, 'keeper1');
+    m.db.hooks.fail = (c) => c === 'customer_merges';
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the merge trail cannot be read: the merged card is not believed, the sign-up goes ahead as before (200, never an error)', r.status === 200 && stripe.sessions.length === 1, show(r));
+  }
+
+  // ─── 4. one read of the company, scoped and fail-open ──────────────────────
+  console.log('\n4. the company\'s cards are read once, and a failed lookup never blocks a sign-up');
   {
     const m = await member();
     m.db.queries.length = 0;
     await signUp(m.db, again());
-    const byName = m.db.queries.filter((q) => q.col === 'leads' && q.filters.some(([f]) => f === 'lastName'));
-    ok('the name lookup ran (one query per spelling of the last name)', byName.length >= 1 && byName.length <= 4, show(byName.length));
-    ok('every name query carries companyId == the company, and a limit', byName.length > 0 && byName.every((q) => q.filters.some(([f, v]) => f === 'companyId' && v === OWNER) && q.max > 0 && q.max <= 100), show(byName));
-    ok('it is the LAST fallback: the email and phone lookups ran first', m.db.queries.findIndex((q) => q.filters.some(([f]) => f === 'email')) < m.db.queries.findIndex((q) => q.filters.some(([f]) => f === 'lastName')));
+    ok('the company\'s cards were read ONCE (the shared duplicate check\'s own read; no second read for the name lookup)', tenantScans(m.db) === 1, show(tenantScans(m.db)));
+    ok('there is no per-name query and no per-name limit (no query on a name field at all)', nameQueries(m.db) === 0, show(nameQueries(m.db)));
+    ok('the email and phone lookups ran FIRST, then the company\'s cards', m.db.queries.findIndex((q) => q.filters.some(([f]) => f === 'email')) < m.db.queries.findIndex((q) => q.filters.length === 1 && q.filters[0][0] === 'companyId'));
+    ok('every query on leads is scoped to the company', m.db.queries.filter((q) => q.col === 'leads').every((q) => q.filters.some(([f, v]) => (f === 'companyId' || f === 'userId') && v === OWNER)), show(m.db.queries.filter((q) => q.col === 'leads').map((q) => q.filters)));
   }
   {
-    // A sign-up the email lookup already answers never reaches the name lookup.
+    // No match at all: the shared duplicate check reuses the same read, so a brand-new customer is read once too.
+    const db = makeDb();
+    CURRENT_DB = db;
+    await signUp(db, again());
+    ok('a brand-new customer (nothing found): still ONE read of the company\'s cards, shared with the duplicate check', tenantScans(db) === 1, show(tenantScans(db)));
+  }
+  {
+    // A live member found by the sign-up's own email answers itself: no read of the company.
     const m = await member({ archive: false });
     m.db.queries.length = 0;
     const { r } = await signUp(m.db, again({ email: 'pat.first@example.test' }));
-    ok('an ordinary repeat (same email, live card): 409 and the name lookup never ran', r.status === 409 && !m.db.queries.some((q) => q.filters.some(([f]) => f === 'lastName')), show(r));
+    ok('an ordinary repeat (same email, live member card): 409 and the company\'s cards were not read', r.status === 409 && tenantScans(m.db) === 0, show([r.status, tenantScans(m.db)]));
   }
   {
-    // Too many cards share the last name for a bounded query to be sure: no match.
-    const LIM = CP.NAME_STREET_LIMIT;
-    ok('the limit is a small number', Number.isInteger(LIM) && LIM >= 10 && LIM <= 100, show(LIM));
-    const fill = async (n) => {
+    // The company's cards cannot be read: the shared check fails open (it retries the read itself), no match, no block.
+    const m = await member();
+    m.db.hooks.fail = (c, filters) => c === 'leads' && filters.some(([f]) => f === 'userId');
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the company\'s cards cannot be read: the sign-up still goes ahead on a fresh card (fail open, as the shared check does)', r.status === 200 && stripe.sessions.length === 1, show(r));
+  }
+  {
+    // The plan lookup on a candidate throws: caught, no match, the sign-up goes ahead.
+    const m = await member();
+    m.db.hooks.fail = (c, filters) => c === 'careplans' && filters.some(([f, v]) => f === 'leadId' && v === m.cardId);
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the plan lookup on the candidate card throws: no match, the sign-up goes ahead on a fresh card (fail open)', r.status === 200 && stripe.sessions.length === 1, show(r));
+  }
+  {
+    // More cards than a family could be: not sure, so no match (bounds the plan lookups).
+    const CAP = CP.NAME_STREET_MAX_CARDS;
+    ok('the candidate cap is a small number', Number.isInteger(CAP) && CAP >= 5 && CAP <= 50, show(CAP));
+    const crowd = async (n) => {
       const m = await member();
-      for (let i = 0; i < n; i++) m.db.store.set('leads/fill' + i, addLeadCard({ firstName: 'Kim' + i, phone: '', phoneDigits: '', address: (900 + i) + ' Elm Ct, Lebanon, OH 45036', createdAt: 3000 + i }));
+      for (let i = 0; i < n; i++) m.db.store.set('leads/dup' + i, addLeadCard(Object.assign({ phone: '', phoneDigits: '', createdAt: 3000 + i }, archivedBy)));
       return m;
     };
-    let m = await fill(LIM - 2);   // the member + LIM-2 others = LIM-1 cards with this last name: under the limit
+    let m = await crowd(CAP - 1);   // the member + CAP-1 more = CAP cards: at the cap, still decided
     let o = await signUp(m.db, again());
-    ok('LIM-1 cards share the last name (under the limit): the member is still found', o.r.status === 409 && o.stripe.sessions.length === 0, show(o.r));
-    m = await fill(LIM - 1);       // LIM cards: the query is cut off at the limit
+    ok('CAP cards share the name and street: the one holding the plan is still found', o.r.status === 409 && o.stripe.sessions.length === 0, show(o.r));
+    m = await crowd(CAP);           // CAP+1 cards
     o = await signUp(m.db, again());
-    ok('LIM cards share the last name (the query hits its limit): not sure, so no match, a fresh card as before', o.r.status === 200 && o.stripe.sessions.length === 1, show(o.r));
-  }
-  {
-    // A failed name lookup never blocks a sign-up (the shared check fails open the same way).
-    const m = await member();
-    m.db.hooks.fail = (c, filters) => c === 'leads' && filters.some(([f]) => f === 'lastName');
-    const { r, stripe } = await signUp(m.db, again());
-    ok('the name lookup throws: the sign-up still goes ahead on a fresh card (fail open, as the shared check does)', r.status === 200 && stripe.sessions.length === 1, show(r));
+    ok('CAP+1 cards share the name and street: not sure, no match, a fresh card as before', o.r.status === 200 && o.stripe.sessions.length === 1, show(o.r));
   }
 
   // ─── 5. the ordinary path, unchanged ──────────────────────────────────────
-  console.log('\n5. the ordinary path (no archived card) is unchanged');
+  console.log('\n5. the ordinary path (no archived member) is unchanged');
   {
     const db = makeDb();
     const { r, stripe } = await signUp(db, again());
@@ -359,12 +530,21 @@ const snap = (db, k) => show(db.store.get(k));
     db.store.set('leads/live1', addLeadCard({ email: 'pat.new@example.test' }));
     const { r, stripe } = await signUp(db, again());
     const plan = db.store.get(planKeys(db)[0]) || {};
-    ok('a live card found by email: the sign-up lands on it (no second card)', r.status === 200 && stripe.sessions.length === 1 && leadKeys(db).join() === 'leads/live1' && plan.leadId === 'live1', show([r.status, leadKeys(db), plan.leadId]));
+    ok('a live card (no plan) found by email: the sign-up lands on it (no second card)', r.status === 200 && stripe.sessions.length === 1 && leadKeys(db).join() === 'leads/live1' && plan.leadId === 'live1', show([r.status, leadKeys(db), plan.leadId]));
+  }
+  {
+    // The same person retrying their own pending sign-up reuses the pending plan, as before.
+    const db = makeDb();
+    CURRENT_DB = db;
+    const a = await signUp(db, again());
+    const planA = planKeys(db);
+    const b = await signUp(db, again());
+    ok('the same person retrying (same email): the one pending plan is reused, no second plan', a.r.status === 200 && b.r.status === 200 && planKeys(db).length === 1 && planKeys(db).join() === planA.join() && leadKeys(db).length === 1, show([planA, planKeys(db)]));
   }
   {
     const m = await member({ archive: false });
     const { r, stripe } = await signUp(m.db, again());
-    ok('a live (not archived) member card, new email and phone: the shared check attaches by name and street, 409 as before', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 1, show(r));
+    ok('a live (not archived) member card, new email and phone: 409 as before', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1 && leadKeys(m.db).length === 1, show(r));
   }
   {
     // The archived card is hit again later by the usual route: nothing about it changed.
