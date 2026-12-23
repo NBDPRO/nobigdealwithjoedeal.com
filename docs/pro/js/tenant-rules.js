@@ -374,15 +374,13 @@
     [/\bATL\b|ATLAS|PINNACLE|STORMMASTER/, 'Atlas'], [/\bMAL\b|MALARKEY|HIGHLANDER/, 'Malarkey'], [/\bIKO\b|CAMBRIDGE/, 'IKO']
   ];
   function _shingle(items) {
-    var s = null;
-    for (var i = 0; i < items.length && !s; i++) {
-      if (SHINGLE_CODE.test(items[i].code) || (!/^RFG\s*(SYN|IWS|STRT|RIDG)/.test(items[i].code) && SHINGLE_NAME.test(items[i].name))) s = items[i];
-    }
+    var s = items.find(function (i) {
+      return SHINGLE_CODE.test(i.code) || (!/^RFG\s*(SYN|IWS|STRT|RIDG)/.test(i.code) && SHINGLE_NAME.test(i.name));
+    });
     if (!s) return null;
     var key = (s.code + ' ' + s.name).toUpperCase().replace(/-/g, ' ');
-    var maker = null;
-    for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(key)) maker = MAKERS[j][1];
-    return { maker: maker, name: s.name, hail: /HAIL/.test(key) };
+    var m = MAKERS.find(function (x) { return x[0].test(key); });
+    return { maker: m ? m[1] : null, name: s.name, hail: /HAIL/.test(key) };
   }
 
   // Extended manufacturer warranties SOLD on this job: the estimate's WAR
@@ -417,7 +415,7 @@
     var label = opts.label || (tier && cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(tier) : TIER_FALLBACK_LABEL[tier]) || '';
     var base = '';
     if (tier === 'economy') {
-      base = (maker ? maker + '’s' : 'The shingle manufacturer’s') + ' standard limited warranty on the shingles; no system warranty';
+      base = (maker || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
     } else if ((tier === 'beyond' && nbd) || (sh && sh.hail && maker === 'TAMKO')) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
@@ -428,10 +426,8 @@
       base = maker + '’s standard limited warranty on the ' + (sh.name || 'shingles') + ' (manufacturer terms apply)';
     }
     var ext = _extended(items, opts.extendedWarranty).filter(function (x) { return !base || base.indexOf(x) === -1; });
-    if (!base && !ext.length) return MFG_UNKNOWN;
-    var extText = ext.length ? ext.join(', ') + ' (extended manufacturer warranty sold on this job)' : '';
-    if (!base) return extText;
-    return base + (extText ? '; plus ' + extText : '');
+    if (ext.length) base += (base ? '; plus ' : '') + ext.join(', ') + ' (extended manufacturer warranty sold on this job)';
+    return base || MFG_UNKNOWN;
   }
 
   // The lines for one document. Returns
@@ -444,18 +440,11 @@
     opts = opts || {};
     var nbd = (typeof opts.isNbd === 'boolean') ? opts.isNbd : isPlatformTenant();
     var tier = _tierKey(opts.tier);
-    var work = null, pledge = false;
-    if (nbd) {
-      work = ownWarrantyText(tier) || laborLine(tier);
-      pledge = true;
-    } else {
-      work = ownWarrantyText(tier) || null;
-    }
     var sh = _shingle(_items(opts.lineItems));
     return {
-      pledge: pledge ? pledgeLine() : null,
-      workmanship: work,
-      isPledge: pledge,
+      pledge: nbd ? pledgeLine() : null,
+      workmanship: ownWarrantyText(tier) || (nbd ? laborLine(tier) : null),
+      isPledge: nbd,
       manufacturer: 'Manufacturer warranty: ' + manufacturerWarranty(Object.assign({}, opts, { isNbd: nbd })),
       // Who makes the shingle, for "provided directly by …" disclaimers; null
       // when the job names none.
