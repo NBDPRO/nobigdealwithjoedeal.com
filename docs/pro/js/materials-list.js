@@ -40,7 +40,6 @@
     { test: (c, s, u) => s === 'valley' && c !== 'RFG VLY-CLS' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
     { test: (c, s, u) => s === 'flashing' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
     { test: (c, s, u) => s === 'ventilation' && u === 'LF' && /RIDG-VNT|HIP-VNT|SMT/.test(c), per: 4, buyUnit: '4-ft pieces', store: HOME_DEPOT },
-    { test: (c) => /^RFG VNT/.test(c), per: 1, buyUnit: null, store: 'Roofivent' },
     { test: (c, s, u) => s === 'decking' && u === 'SF', per: 32, buyUnit: '4×8 sheets', store: HOME_DEPOT, note: '32 sq ft per sheet' },
     { test: (c, s) => /^shingles|^metal|^wood|^tile|^slate|^low-slope/.test(s), per: 1, buyUnit: null, store: DISTRIBUTOR },
   ];
@@ -51,7 +50,7 @@
   function subOf(code) {
     const cat = window.NBD_XACT_CATALOG;
     const it = cat && typeof cat.find === 'function' ? cat.find(code) : null;
-    return it ? { sub: it.sub || '', name: it.name || '' } : { sub: '', name: '' };
+    return it ? { sub: it.sub || '', name: it.name || '', store: it.store } : { sub: '', name: '' };
   }
 
   /**
@@ -71,7 +70,7 @@
       const meta = find(code) || {};
       const unit = String(r.unit || '').toUpperCase();
       const rule = RULES.find((x) => x.test(code, meta.sub || '', unit)) || null;
-      const store = rule ? rule.store : HOME_DEPOT;
+      const store = meta.store || (rule ? rule.store : HOME_DEPOT);
       const buyQty = rule && rule.buyUnit ? Math.ceil((qty / rule.per) - 1e-9) : Math.ceil(qty * 100) / 100;
       const item = {
         // Economy names no line to the customer; the supplier needs the real one.

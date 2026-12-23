@@ -401,7 +401,7 @@
   // parts from three of TAMKO's four accessory groups.
   function _shieldFits(items) {
     var c = items.map(function (i) { return i.code; }).join();
-    return /240-TAMKO-[TS]/.test(c) && ['SYN', 'IWS', 'STRT', 'RIDG'].filter(function (k) { return c.indexOf(k + '-TAMKO') > 0; }).length > 2;
+    return /240-TAMKO-[TS]/.test(c) && new Set(c.match(/(SYN|IWS|STRT|RIDG)-TAMKO/g)).size > 2;
   }
 
   // The manufacturer line's terms (no "Manufacturer warranty:" prefix).
@@ -418,10 +418,8 @@
     var base = '';
     if (tier === 'economy') {
       base = (maker ? maker + '’s' : 'The shingle manufacturer’s') + ' standard limited warranty on the shingles; no system warranty';
-    } else if (tier === 'beyond' && nbd) {
+    } else if ((tier === 'beyond' && nbd) || (sh && sh.hail && maker === 'TAMKO')) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
-      base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
-    } else if (sh && sh.hail && maker === 'TAMKO') {
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
     } else if (tier && nbd && (maker === 'GAF' || (maker === 'TAMKO' && _shieldFits(items)))) {
       // GAF System Plus is included on Standard and up (Jo, 2026-10-05).

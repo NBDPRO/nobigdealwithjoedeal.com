@@ -571,12 +571,12 @@
       tier:'best', reason:'Premium polypropylene hail-resistant box vent.',
       tags:['ventilation','box-vent','hail-resistant'] });
   // Joe's vent plan by package (roof-systems.js VENTS).
-  A({ code:'RFG VNT-FLOW', name:'Roofivent Flow Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG BOX-PRE',
+  A({ code:'RFG VNT-FLOW', name:'Roofivent Flow Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG BOX-PRE', store:'Roofivent (order direct)',
       desc:'Low-profile passive attic vent.', tier:'any',
       oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Attic exhaust ventilation.',
       tags:['ventilation','flow-vent','roofivent','passive'] });
-  A({ code:'RFG VNT-ROTO', name:'Roofivent Roto Attic Turbine', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG TURB14',
+  A({ code:'RFG VNT-ROTO', name:'Roofivent Roto Attic Turbine', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG TURB14', store:'Roofivent (order direct)',
       desc:'Wind-driven attic turbine.', tier:'any',
       oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Wind-driven attic exhaust ventilation.',

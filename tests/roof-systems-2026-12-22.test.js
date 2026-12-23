@@ -224,6 +224,8 @@ const ml = W.NBDMaterials && W.NBDMaterials.buildList;
 if (ml) {
   const l = ml([{ code: 'RFG 240-TAMKO-HERITAGE', desc: 'Economy shingles, three colors to pick from', quantity: 20, unit: 'SQ', materialTotal: 100 }]);
   ok('TAMKO Heritage, not "Economy shingles"', l.groups[0].items[0].name === 'TAMKO Heritage', l.groups[0].items);
+  const v = ml([{ code: 'RFG VNT-FLOW', desc: 'Roofivent Flow Attic Vent', quantity: 2, unit: 'EA', materialTotal: 10 }]).groups[0];
+  ok('the attic vents are ordered from Roofivent', /^Roofivent/.test(v.store) && v.items[0].buyQty === 2, v);
 } else ok('materials list is exported', false);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
