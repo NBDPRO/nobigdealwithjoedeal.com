@@ -10,6 +10,10 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "template-sweep-documents-2026-12-22.test.js",
+    "template-sweep-invoices-2026-12-22.test.js",
+    "template-sweep-jt-2026-12-22.test.js",
+    "template-sweep-reports-2026-12-22.test.js",
     "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
