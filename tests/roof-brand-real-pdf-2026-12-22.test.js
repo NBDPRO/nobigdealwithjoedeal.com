@@ -98,7 +98,7 @@ window.ready = true;
   const pages = {};
   for (const k of Object.keys(pdf)) pages[k] = await page.evaluate((b) => window.readPdf(b), Buffer.from(pdf[k]).toString('base64'));
   const all = (k) => pages[k].map((p) => p.text).join(' ');
-  Object.keys(pages).forEach((k) => console.log(`  · ${k}: ${pages[k].length} pages`));
+  Object.keys(pages).forEach((k) => console.log(`  · ${k}: ${pages[k].length} pages, characters on each: ${pages[k].map((p) => p.text.length).join(' ')}`));
 
   section('Each quote names its own maker');
   ok('GAF: NS, HDZ and UHDZ with System Plus, and no TAMKO line but HailGuard', ['Timberline NS', 'Timberline HDZ', 'Timberline UHDZ', 'GAF System Plus'].every((w) => all('gaf').includes(w)) && !/Heritage|Titan XT|StormFighter/.test(all('gaf')));
@@ -106,6 +106,7 @@ window.ready = true;
   section('Both');
   for (const k of Object.keys(pages)) {
     ok(`${k}: the vent plan prints`, /Two flow attic vents/.test(all(k)) && /One Roto attic turbine/.test(all(k)) && !/ridge vent/i.test(all(k)));
+    ok(`${k}: the cover is on page one`, /Pat Sample/.test(pages[k][0].text), pages[k][0].text.slice(0, 200));
     ok(`${k}: all five packages are there, nothing past an edge`, ['Economy', 'Standard', 'Preferred', 'Elite', 'Beyond'].every((w) => all(k).toLowerCase().includes(w.toLowerCase())) && pages[k].every((p) => !p.off.length), JSON.stringify(pages[k].map((p) => p.off)));
   }
   ok('the same prices on both', JSON.stringify(payloads.gaf.tierList.map((t) => t.total)) === JSON.stringify(payloads.tamko.tierList.map((t) => t.total)));
