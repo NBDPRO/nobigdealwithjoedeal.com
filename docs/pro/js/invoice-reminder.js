@@ -45,9 +45,13 @@
   }
 
   // window.NBDDepositRule in the browser; the same file under Node (tests).
+  // chargeDueNow: the cents the pay link charges, so the reminder asks for the
+  // same (2026-12-22: an Ohio job was reminded about its whole $28,800.00
+  // while nothing was due). null = the rule file did not load.
   function depositRule() {
-    if (root && root.NBDDepositRule) return root.NBDDepositRule;
-    try { return (typeof require === 'function') ? require('./deposit-rule.js') : null; } catch (_) { return null; }
+    var D = (root && root.NBDDepositRule) || null;
+    if (!D) { try { D = (typeof require === 'function') ? require('./deposit-rule.js') : null; } catch (_) { D = null; } }
+    return (D && typeof D.chargeDueNow === 'function') ? D : null;
   }
 
   /**
@@ -59,17 +63,16 @@
     var now = opts.now || new Date();
     var hold = (typeof opts.holdFn === 'function') ? (opts.holdFn(lead || null, inv, now) || {}) : {};
     var balance = (inv.balanceDue != null && inv.balanceDue !== '') ? Number(inv.balanceDue) : Number(inv.total) || 0;
-    // What is asked for now, the amount its pay link charges (deposit-rule.js
-    // chargeDueNow): less than the balance while a deposit or Ohio's second
-    // payment is what is due, and nothing while that payment is not released.
-    var D = depositRule();
-    var ask = (D && typeof D.chargeDueNow === 'function') ? D.chargeDueNow(Object.assign({}, inv, { total: balance + (Number(inv.amountPaid) || 0) })) : null;
-    var nothingDue = !!ask && (ask.kind === 'scheduled' || ask.kind === 'awaiting');
-    var part = !!ask && !nothingDue && ask.chargeCents > 0 && ask.chargeCents < Math.round(balance * 100);
     var due = toDate(inv.dueDate);
-    // Ohio's second payment is due the day it was released (invoiceOverdue counts from there too).
-    var released = (ask && ask.kind === 'milestone') ? toDate(inv.milestoneReleasedAt) : null;
-    if (due && released && released > due) due = released;
+    // Part of the invoice due now (deposit, Ohio next payment) or none of it.
+    // No rule file and the invoice is split or held: ask for nothing.
+    var D = depositRule();
+    var ask = D ? D.chargeDueNow(inv) : null;
+    var part = ask ? (ask.kind !== 'balance' && ask.kind !== 'none')
+      : !!(inv.ohioHold === true || inv.awaitingCarrierNumbers === true || Number(inv.depositAmount) > 0);
+    if (part) balance = ask ? ask.chargeCents / 100 : 0;
+    // The Ohio next payment falls due on release, not on the invoice's date.
+    if (ask && ask.kind === 'milestone') due = null;
     // A linked outside invoice (external-invoice.js) is known by its own number.
     var num = inv.invoiceNumber || inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
     var company = opts.company || 'us';
@@ -85,10 +88,11 @@
     // A pay link that was used up or switched off is never sent again.
     var closed = !!inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId;
     var link = (hold.held || closed) ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
+    if (link && ask && !D.payLinkFits(inv, ask)) link = '';
     var dueText = due ? due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     // "was due" only once it is past due; before that the date is still ahead.
     var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': '
-      + (part ? 'a payment of ' + money(ask.chargeCents / 100) + ' on ' : '') + 'invoice' + (num ? ' ' + num : '') + (part ? '' : ' for ' + money(balance))
+      + 'invoice' + (num ? ' ' + num : '') + ' for ' + money(balance)
       + (dueText ? (daysPastDue > 0 ? ' was due ' : ' is due ') + dueText : ' is still open') + '.';
     // Bank payment (ACH) is on the same page — lower fees (2026-10-04). The
     // Zelle line (opts.zelle — the company's Zelle pair) obeys the same hold.
@@ -99,11 +103,10 @@
     var sign = opts.repName ? ' Thanks, ' + opts.repName : ' Thanks!';
     var last = toDate(inv.lastReminderAt);
     return {
-      allowed: !hold.held && !nothingDue && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
+      allowed: !hold.held && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
       held: !!hold.held,
-      nothingDue: nothingDue,
       hasDueDate: !!due,
-      dueNow: part ? ask.chargeCents / 100 : balance,
+      notDueYet: part && !(balance > 0),
       releaseDate: hold.releaseDate || '',
       balance: balance,
       daysPastDue: daysPastDue,
@@ -177,7 +180,11 @@
       holdFn: function (l, i, n) { return J.payLinkHold(l, i, n, tz); },
     });
     if (r.held) { toast('Kentucky insurance job — no payment requests until ' + (r.releaseDate || 'the cancellation window ends') + '.', 'error'); return; }
-    if (r.nothingDue) { toast('Nothing is due on this invoice yet, so there is nothing to remind about.', 'info'); return; }
+    if (r.notDueYet) {
+      toast(inv.ohioHold === true ? 'Ohio payment schedule: nothing is due until you release the next payment on this invoice — no reminder sent.'
+        : 'Nothing is due on this invoice yet — no reminder sent.', 'error');
+      return;
+    }
     if (!r.allowed) { toast('Nothing to remind about — this invoice has no balance due.', 'info'); return; }
 
     close();
@@ -192,7 +199,7 @@
       '<div style="background:var(--s,#12223D);color:var(--t,#fff);border:1px solid var(--br,rgba(255,255,255,.12));border-radius:14px 14px 0 0;width:100%;max-width:560px;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">' +
           '<div style="font-weight:800;font-size:16px;">Payment reminder</div>' +
-          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.dueNow)) + ' · ' + (r.daysPastDue > 0 ? esc(String(r.daysPastDue)) + 'd overdue' : r.hasDueDate ? 'Not overdue yet' : 'No due date') + '</div>' +
+          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.balance)) + ' · ' + (r.daysPastDue > 0 ? esc(String(r.daysPastDue)) + 'd overdue' : r.hasDueDate ? 'Not overdue yet' : 'No due date') + '</div>' +
         '</div>' +
         (r.lastReminderAt ? '<div style="font-size:12px;margin-top:6px;color:' + (r.tooSoon ? 'var(--gold,#eab308)' : 'var(--m,#9ca3af)') + ';">Last reminded ' + esc(daysAgo(r.lastReminderAt)) + (r.reminderCount > 1 ? ' (' + r.reminderCount + ' so far)' : '') + (r.tooSoon ? ' — maybe give it a few more days.' : '') + '</div>' : '') +
         '<label for="nbdInvReminderText" style="display:block;font-size:12px;color:var(--m,#9ca3af);margin:12px 0 6px;">Message (edit before sending)</label>' +

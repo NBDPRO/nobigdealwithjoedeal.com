@@ -866,6 +866,64 @@
     return { depositCents: Math.min(total, ded + plan.acvCheckCents), milestoneCents: 0, awaitingCarrierNumbers: false, note: '' };
   }
 
+  /**
+   * chargeDueNow(inv, o) — what an invoice asks for RIGHT NOW, in cents. The
+   * rule and its history are in functions/invoice-charge.js (the pay link,
+   * the Stripe invoice and the portal card use it from there); it lives here
+   * so the browser's invoice email, text, reminder and detail view ask for
+   * the same amount (2026-12-22: an Ohio job over $25,000 was emailed
+   * "Due now: $28,800.00" while the link charged nothing until release).
+   * inv: the CRM invoice doc (dollar fields). o.totalCents: the caller's
+   * reconciled total (functions/stripe.js).
+   * → { kind, chargeCents, balanceCents, depositLeftCents, nextCents? }
+   *   kind: 'deposit' | 'milestone' | 'balance' | 'none', or $0 due while
+   *   'scheduled' (Ohio: next payment not released) / 'awaiting' (carrier
+   *   numbers missing).
+   */
+  function chargeDueNow(inv, o) {
+    var c = function (v) { var n = Math.round(Number(v) * 100); return Number.isFinite(n) ? n : 0; };
+    var i = inv || {};
+    var paidC = Math.max(0, c(i.amountPaid));
+    // No total on the doc (a thin legacy / mirror row): what is owed + paid.
+    var hasTotal = i.total != null && i.total !== '' && Number.isFinite(Number(i.total));
+    var totalC = (o && o.totalCents != null) ? Math.round(Number(o.totalCents))
+      : (hasTotal ? c(i.total) : Math.max(0, c(i.balanceDue)) + paidC);
+    var balanceC = Math.max(0, totalC - paidC);
+    var depC = Math.max(0, c(i.depositAmount));
+    var split = depC > 0 && depC < totalC;
+    var depMet = i.depositPaid === true || paidC >= depC;
+    var depLeftC = split && !depMet ? Math.min(depC - paidC, balanceC) : 0;
+    var res = function (kind, chargeC, more) {
+      return Object.assign({ kind: kind, chargeCents: chargeC, balanceCents: balanceC, depositLeftCents: depLeftC }, more || {});
+    };
+    if (!(balanceC > 0)) { depLeftC = 0; return res('none', 0); }
+    // An insurance invoice made before the carrier's numbers were on the claim
+    // (invoiceDeposit above, 2026-10-07): nothing is charged — not the whole
+    // job, which is what an invoice with no deposit used to charge.
+    if (i.awaitingCarrierNumbers === true) { depLeftC = 0; return res('awaiting', 0); }
+    if (depLeftC > 0) return res('deposit', depLeftC);
+    if (i.ohioHold === true && depC > 0) {
+      var msC = Math.max(0, c(i.milestoneAmount));
+      if (i.milestoneReleased !== true) return res('scheduled', 0, { nextCents: msC > 0 ? Math.min(msC, balanceC) : null });
+      var msTarget = Math.min(totalC, depC + msC);
+      if (msC > 0 && paidC < msTarget) return res('milestone', Math.min(msTarget - paidC, balanceC));
+    }
+    return res('balance', balanceC);
+  }
+
+  /**
+   * payLinkFits(inv, due) — does the invoice's saved pay link charge exactly
+   * what is due now? A link minted for the paid deposit, or for the whole
+   * total, does not (the test invoice-charge.js portalBalanceCard makes for
+   * the portal). An unstamped link charged the whole balance.
+   */
+  function payLinkFits(inv, due) {
+    var i = inv || {}, d = due || chargeDueNow(i), c = i.stripeChargeCents, p = i.stripeChargePaidCents;
+    if (c == null || c === '') return d.kind === 'balance';
+    return Math.round(Number(c)) === d.chargeCents && (!i.stripeChargeKind || i.stripeChargeKind === d.kind)
+      && (p == null || p === '' || Math.round(Number(p)) === Math.round((Number(i.amountPaid) || 0) * 100));
+  }
+
   // Generic statement of the rule for boilerplate that knows no job (company
   // profile payment-terms defaults, contract fallback).
   function policyText(override) {
@@ -919,44 +977,6 @@
   }
   function netTermsText() { return 'Net ' + INVOICE_DUE_DAYS + '.'; }
 
-  function _dc(v) { var n = Math.round(Number(v) * 100); return Number.isFinite(n) ? n : 0; }
-  // What an online payment of this invoice charges NOW: the rest of an unmet
-  // deposit, the released Ohio milestone, else the balance. The rule and its
-  // reasons: functions/invoice-charge.js, which exports this one. The CRM's
-  // emails, texts and reminders read the same function (2026-12-22).
-  function chargeDueNow(inv, o) {
-    var i = inv || {};
-    var paidC = Math.max(0, _dc(i.amountPaid));
-    // No total on the doc (a thin legacy / mirror row): what is owed + paid.
-    var hasTotal = i.total != null && i.total !== '' && Number.isFinite(Number(i.total));
-    var totalC = (o && o.totalCents != null) ? Math.round(Number(o.totalCents))
-      : (hasTotal ? _dc(i.total) : Math.max(0, _dc(i.balanceDue)) + paidC);
-    var balanceC = Math.max(0, totalC - paidC);
-    var depC = Math.max(0, _dc(i.depositAmount));
-    var split = depC > 0 && depC < totalC;
-    var depMet = i.depositPaid === true || paidC >= depC;
-    var depLeftC = split && !depMet ? Math.min(depC - paidC, balanceC) : 0;
-    if (!(balanceC > 0)) return { kind: 'none', chargeCents: 0, balanceCents: 0, depositLeftCents: 0 };
-    // An insurance invoice made before the carrier's numbers were on the claim
-    // (deposit-rule.js invoiceDeposit, 2026-10-07): nothing is charged — not
-    // the whole job, which is what an invoice with no deposit used to charge.
-    if (i.awaitingCarrierNumbers === true) return { kind: 'awaiting', chargeCents: 0, balanceCents: balanceC, depositLeftCents: 0 };
-    if (depLeftC > 0) return { kind: 'deposit', chargeCents: depLeftC, balanceCents: balanceC, depositLeftCents: depLeftC };
-    if (i.ohioHold === true && depC > 0) {
-      var msC = Math.max(0, _dc(i.milestoneAmount));
-      if (i.milestoneReleased !== true) {
-        return { kind: 'scheduled', chargeCents: 0, balanceCents: balanceC, depositLeftCents: 0,
-          nextCents: msC > 0 ? Math.min(msC, balanceC) : null };
-      }
-      var msTarget = Math.min(totalC, depC + msC);
-      if (msC > 0 && paidC < msTarget) {
-        var left = Math.min(msTarget - paidC, balanceC);
-        return { kind: 'milestone', chargeCents: left, balanceCents: balanceC, depositLeftCents: 0 };
-      }
-    }
-    return { kind: 'balance', chargeCents: balanceC, balanceCents: balanceC, depositLeftCents: 0 };
-  }
-
   var API = {
     INVOICE_DUE_DAYS: INVOICE_DUE_DAYS,
     invoiceDueDateMs: invoiceDueDateMs,
@@ -968,6 +988,7 @@
     toStored: toStored,
     invoiceDeposit: invoiceDeposit,
     chargeDueNow: chargeDueNow,
+    payLinkFits: payLinkFits,
     policyText: policyText,
     hasLegacyPlaceholderDeductible: hasLegacyPlaceholderDeductible,
     fmtCents: fmtCents,

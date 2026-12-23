@@ -41,15 +41,10 @@ function _c(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * The rule itself lives in deposit-rule.js (the browser loads the same file),
- * so the amount a message names and the amount the link charges are one number.
- * @param {object} inv  the CRM invoice doc (dollar fields)
- * @param {object} [o]  { totalCents } — the caller's reconciled total (stripe.js)
- * @returns {{ kind: 'deposit'|'balance'|'none', chargeCents: number,
- *             balanceCents: number, depositLeftCents: number }}
- */
-const chargeDueNow = require('./deposit-rule').chargeDueNow;
+// The rule itself is deposit-rule.js chargeDueNow (2026-12-22): the browser's
+// invoice email, text, reminder and detail view ask for the same cents this
+// charges, from the byte-identical docs/pro/js/deposit-rule.js.
+const { chargeDueNow } = require('./deposit-rule');
 
 /**
  * The homeowner portal's Balance Due card for one owed invoice (portal.js

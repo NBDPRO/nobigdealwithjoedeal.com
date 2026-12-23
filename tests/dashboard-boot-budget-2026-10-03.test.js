@@ -338,6 +338,10 @@ SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
 // charges (deposit-rule.js chargeDueNow, moved here from the server), honest portal-link copy and the failed-bank-payment
 // note (invoice-pipeline.js). 2,676 B over with the pinned esbuild. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
+// +1 KB shipped local, deliberate (2026-12-22, Joe: "Raise both", up to 6 KB dashboard and 2 KB customer page for the
+// template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
+// as it is. The rest of the raise lands with #3628. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 // +4.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): the rule for
 // "no working link", the plain-words refusal and the Send Invoice choice (invoice-pipeline.js). 2,706,081 B, 4,461 B over
 // with the pinned esbuild. Own line.
