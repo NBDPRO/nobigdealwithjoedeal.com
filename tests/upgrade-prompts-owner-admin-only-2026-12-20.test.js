@@ -13,7 +13,12 @@
  * docs/pro/js/nbd-auth.js (the same claims rule the Billing tab already used,
  * and the claims half of billingPortalRefusal in functions/shared.js). A user
  * with no role, a solo owner, claims that have not loaded yet, or a page where
- * NBDAuth never loaded all still get the Upgrade control.
+ * NBDAuth never loaded all still get the Upgrade control, and so does ANY role on
+ * a company keyed by the user's own uid (an owner whose role claim an access code
+ * overwrote with member/manager: the server admits them through
+ * companies/{id}.ownerId, so wrongly hiding it from them is the worse mistake).
+ * Review round 2026-12-23 also pinned: a role claim with stray case or spaces is
+ * read the way the server reads it, and a rep on an Enterprise plan.
  *
  * Every site below runs the REAL shipped code (nbd-auth.js through
  * tests/lib/load-nbd-auth.js, the module and the classic scripts in a vm with
@@ -53,12 +58,23 @@ const REPS = [
   ['member', { role: 'member', companyId: 'co1' }, 'u-mem'],
   ['viewer', { role: 'viewer', companyId: 'co1' }, 'u-view'],
   ['a rep whose role claim has stray case and spaces', { role: ' Sales_Rep ', companyId: 'co1' }, 'u-rep'],
+  // validateAccessCode (functions/handlers/portal.js) gives a code login role member/manager and no companyId; the
+  // server's role read trims and lower-cases, so the browser's must too (a role this page cannot read would show them
+  // an Upgrade the server refuses, and the same slip on an admin would hide it).
+  ['an access-code member (no company claim, role with stray case and spaces)', { role: ' Member ' }, 'u-code'],
 ];
 const UPGRADERS = [
   ['owner (self-signup: company_admin, companyId is their own uid)', { role: 'company_admin', companyId: 'u-own' }, 'u-own'],
   ['company_admin on a company', { role: 'company_admin', companyId: 'co1' }, 'u-adm'],
   ['platform admin', { role: 'admin' }, 'u-plat'],
   ['platform admin with a company', { role: 'admin', companyId: 'co1' }, 'u-plat'],
+  ['a company_admin whose role claim has stray case and spaces', { role: ' Company_Admin ', companyId: 'co1' }, 'u-adm'],
+  ['a platform admin whose role claim is upper case', { role: 'ADMIN' }, 'u-plat'],
+  // validateAccessCode MERGES role member or manager over an existing claim set, and its own comment expects a code
+  // configured with an existing owner's email: that owner is then {companyId: their own uid, role: member}. The server
+  // admits them (companies/{uid}.ownerId is their uid), so the browser must not hide the Upgrade prompts from them.
+  ['an owner whose role claim an access code overwrote (role member, company keyed by their own uid)', { role: 'member', companyId: 'u-own' }, 'u-own'],
+  ['the same with role manager', { role: 'manager', companyId: 'u-own' }, 'u-own'],
   ['solo owner with no claims at all', {}, 'u-solo'],
   ['no role, companyId is their own uid', { companyId: 'u-solo' }, 'u-solo'],
   ['a role this page does not know', { role: 'regional_lead' }, 'u-x'],
@@ -106,21 +122,36 @@ const hasPricingLink = (html) => /href="\/pro\/pricing\.html"/.test(html);
     for (const w of REPS.map(who)) ok(w.label + ': askOwner() is "' + ASK + '" and askOwner("resubscribe") is "' + ASK_RESUB + '"', asked(w) === ASK && asked(w, 'resubscribe') === ASK_RESUB);
     for (const w of UPGRADERS.map(who)) ok(w.label + ': askOwner() is empty, so the prompt stays', asked(w) === '' && asked(w, 'resubscribe') === '');
 
-    // The rule is the claims half of what the server enforces (the server also reads companies/{id}.ownerId, which the
-    // browser has no claim for, so with ownerId unknown the two must agree on every claim set).
+    // The rule is the claims half of what the server enforces. The server also reads companies/{id}.ownerId, which the
+    // browser has no claim for; a company keyed by the user's own uid (every self-signup, solo and invited tenant)
+    // is owned by that uid, so that is the ownerId the server sees for such a claim set, and null (unknown) for any
+    // other. Under that reading the two must agree on every claim set.
     const claimSets = REPS.concat(UPGRADERS.filter((u) => u[1] !== undefined))
       .concat([
         ['a company claim with no role, not their own uid', { companyId: 'co1' }, 'u-old'],
         ['a role that is not a string (an array naming a rep) on a company', { role: ['sales_rep'], companyId: 'co1' }, 'u-x'],
         ['a role that is not a string (an array naming a rep), no company', { role: ['member'] }, 'u-x'],
         ['a role of null on a company', { role: null, companyId: 'co1' }, 'u-x'],
+        ['a viewer on a company keyed by their own uid', { role: 'viewer', companyId: 'u-v' }, 'u-v'],
       ]);
-    const disagree = claimSets.filter((w) => {
+    const serverAdmits = (w, ownerId) => SHARED.billingPortalRefusal(Object.assign({ uid: w[2] }, w[1]), ownerId) === null;
+    const ownerOf = (w) => (w[1] && w[1].companyId && w[1].companyId === w[2] ? w[2] : null);
+    const disagree = claimSets.filter((w) => { as(who(w)); return serverAdmits(w, ownerOf(w)) !== can(); }).map((w) => w[0]);
+    ok('the browser predicate agrees with billingPortalRefusal(claims, the owner a uid-keyed company has) on ' + claimSets.length + ' claim sets', disagree.length === 0, disagree.join(' | '));
+    // Wrongly hiding Upgrade from an owner is worse than showing it to a rep: for every claim set whose company is keyed
+    // by the user's own uid (only an owner or a solo tenant has one), the browser never hides what the server admits,
+    // whatever companies/{id}.ownerId turns out to say. (A claim set with NO company claim and a subordinate role is the
+    // one shape this cannot cover: it is an access-code login, or an owner whose claims an access code overwrote, and
+    // only companies/{uid}.ownerId tells them apart. See the vault note and the owner question.)
+    const hides = claimSets.filter((w) => w[1].companyId && w[1].companyId === w[2]).filter((w) => {
       as(who(w));
-      const server = SHARED.billingPortalRefusal(Object.assign({ uid: w[2] }, w[1]), null) === null;
-      return server !== can();
+      return !can() && [null, w[2], 'u-someone-else'].some((o) => serverAdmits(w, o));
     }).map((w) => w[0]);
-    ok('the browser predicate agrees with billingPortalRefusal(claims, unknown owner) on ' + claimSets.length + ' claim sets', disagree.length === 0, disagree.join(' | '));
+    ok('no uid-keyed company claim set is hidden from someone the server admits (ownerId unknown, the user, someone else), on ' + claimSets.filter((w) => w[1].companyId && w[1].companyId === w[2]).length + ' claim sets', hides.length === 0, hides.join(' | '));
+    // The other direction is allowed on purpose: a former owner demoted on their own uid-keyed company is shown the
+    // prompt and the server refuses them.
+    as(who(['a former owner demoted to member on their own uid-keyed company', { role: 'member', companyId: 'u-old' }, 'u-old']));
+    ok('a former owner demoted on their own uid-keyed company is shown the prompt; the server refuses them (it names a new owner)', can() === true && !serverAdmits(['x', { role: 'member', companyId: 'u-old' }, 'u-old'], 'u-new'));
     as(who(['a company claim with no role, not their own uid', { companyId: 'co1' }, 'u-old']));
     ok('a company claim with no role that is not their own uid is withheld, as on the Billing tab and at the server', can() === false);
     // The window's claims win over the module's own copy (dashboard-bootstrap refreshes window._userClaims with a fresher read).
@@ -381,6 +412,13 @@ const hasPricingLink = (html) => /href="\/pro\/pricing\.html"/.test(html);
       ok(w.label + ' on a live subscription: Change plan and Downgrade buttons, static controls visible, no note',
         live.upgrades === 0 && live.cardPortal >= 2 && live.shownStatics === 3 && !live.noteShown, JSON.stringify({ u: live.upgrades, p: live.cardPortal, s: live.shownStatics, n: live.noteShown }));
     }
+    // An Enterprise tenant is billed by contract: there is nothing to buy, so no plan-change note and no card actions
+    // for anyone, but the panel's own portal and pricing links still follow the predicate.
+    const entRep = paint(oneRep, 'enterprise', 'active');
+    ok('a rep on an Enterprise plan: no note, no Upgrade / Change plan / Contact sales, the three static controls hidden',
+      !entRep.noteShown && entRep.upgrades === 0 && entRep.cardPortal === 0 && !entRep.contact && entRep.shownStatics === 0, JSON.stringify({ n: entRep.noteShown, u: entRep.upgrades, p: entRep.cardPortal, c: entRep.contact, s: entRep.shownStatics }));
+    const entOwner = paint(oneOwner, 'enterprise', 'active');
+    ok('an owner on an Enterprise plan: no note, the three static controls visible', !entOwner.noteShown && entOwner.shownStatics === 3);
     const noAuth = paint(oneRep, 'free', 'none', { noAuth: true });
     ok('NBDAuth not loaded (yet): Upgrade buttons and the static controls, as before', noAuth.upgrades === 3 && noAuth.shownStatics === 3 && !noAuth.noteShown);
     const platformOwner = paint(who(['platform owner claim', { owner: true, role: 'admin' }, 'u-po']), 'free', 'none');

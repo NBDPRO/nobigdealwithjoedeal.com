@@ -280,11 +280,14 @@ export const NBDAuth = {
   // Who may start a plan checkout or open the billing portal: the company owner, a company_admin and a platform
   // admin (Jo 2026-12-16; every Upgrade prompt hidden from everyone else 2026-12-20). The claims half of
   // billingPortalRefusal (functions/shared.js): the server also reads companies/{id}.ownerId and stays the
-  // authority. No role, a solo owner and claims not loaded yet all read as allowed. The one copy of this rule.
+  // authority. No role, a solo owner and claims not loaded yet all read as allowed, and so does ANY role on a company
+  // keyed by the user's own uid: only the owner (or a solo tenant) has one, and an access code can overwrite an owner's
+  // role claim with member/manager (validateAccessCode), which the server still admits through companies/{id}.ownerId.
+  // The one copy of this rule.
   canChangePlan() {
     const c = window._userClaims || _claims, r = typeof c.role === 'string' ? c.role.trim().toLowerCase() : '';
     return r === 'admin' || r === 'company_admin'
-      || ((!c.companyId || c.companyId === (window._user || _user || {}).uid) && !['member', 'manager', 'sales_rep', 'viewer'].includes(r));
+      || (c.companyId ? c.companyId === (window._user || _user || {}).uid : !['member', 'manager', 'sales_rep', 'viewer'].includes(r));
   },
   // The line to show in place of an Upgrade / Resubscribe prompt: '' for anyone who may change the plan (show
   // the prompt), "Ask your owner to <verb>." for everyone else. Callers write
