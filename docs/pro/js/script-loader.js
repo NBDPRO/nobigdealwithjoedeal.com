@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=9',
+      'js/invoice-reminder.js?v=10',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -235,10 +235,10 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=68',
-      'js/document-generator-templates.js?v=41',
+      'js/document-generator.js?v=69',
+      'js/document-generator-templates.js?v=42',
       'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=51',
+      'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,15 +349,15 @@
       'js/estimate-finalization.js?v=32',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=128',
+      'js/estimate-v2-ui.js?v=129',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=14',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=9',
-      'js/supplement-ui.js?v=8',
+      'js/estimate-supplement.js?v=10',
+      'js/supplement-ui.js?v=9',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -367,7 +367,7 @@
       'js/job-templates-data.js?v=15',
       'js/job-templates.js?v=20',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=47',
+      'js/job-templates-ui.js?v=48',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -741,8 +741,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=8`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=8`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=9`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=9`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body
