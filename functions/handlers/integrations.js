@@ -108,7 +108,7 @@ exports.integrationStatus = onCall(
         blandWebhook:       _hasInt('BLAND_WEBHOOK_SECRET'),
         thursdayLookup:     _hasInt('THURSDAY_LOOKUP_TOKEN'),
         // Voice transcription — Groq Whisper (dictate, Voice Intelligence,
-        // call center); Deepgram backs only transcribeVoiceMemo.
+        // call center, voice memo); nothing calls Deepgram any more.
         deepgram:           _hasInt('DEEPGRAM_API_KEY'),
         groq:               _hasInt('GROQ_API_KEY'),
         // Live store prices (supplier price ledger slice 6, functions/price-retail-check.js).

@@ -762,7 +762,7 @@ function leads(list) { W._leads = list; W._leadDoc = null; }
     const made = [];
     const fakeDoc = { getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {} },
       createElement: (t) => { const e = { tag: t, innerHTML: '', textContent: '', style: {}, appendChild() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [] }; made.push(e); return e; } };
-    K.loadInVm('ensureModal', { document: fakeDoc, _tenantCountyOptions: () => '' }, { src: { ensureModal: K.sliceFn(K.read('docs/pro/js/estimate-v2-ui.js'), 'ensureModal') + '\nensureModal();' } });
+    K.loadInVm('ensureModal', { document: fakeDoc, _tenantCountyOptions: () => '', _v2TierButtonLabel: (k, name) => name }, { src: { ensureModal: K.sliceFn(K.read('docs/pro/js/estimate-v2-ui.js'), 'ensureModal') + '\nensureModal();' } });
     const v2css = K.cssRules(K.parseTags(made[0].innerHTML).$$('style').map((s) => s.text).join('\n'));
     made.length = 0;
     K.loadInVm('injectCss', { document: fakeDoc }, { src: { injectCss: K.sliceFn(K.read('docs/pro/js/estimate-v3-wizard.js'), 'injectCss') + '\ninjectCss();' } });

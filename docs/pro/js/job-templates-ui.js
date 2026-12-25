@@ -104,7 +104,20 @@
   };
 
   var TIERS = ['good', 'better', 'best'];
-  var TIER_LABELS = { economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' };
+  var TIER_LABELS = (function () {
+    // Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads
+    // (Standard / Preferred / Elite for NBD; another company's own labels). Read live, since
+    // the estimate config and company rules can load after this file. Keys stay good/better/best.
+    var NBD = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
+    var o = {};
+    ['economy','good','better','best','beyond'].forEach(function (k) {
+      Object.defineProperty(o, k, { enumerable: true, get: function () {
+        var c = window.NBD_ESTIMATE_CONFIG;
+        return (c && typeof c.tierLabel === 'function' && c.tierLabel(k)) || NBD[k];
+      } });
+    });
+    return o;
+  })();
   // The tiers the picker offers: Good/Better/Best; with a roof package
   // template selected, Economy first (Joe, 2026-12-21, J-052) and the
   // template's own tier when it sits outside them (HailGuard is Beyond).
@@ -150,9 +163,12 @@
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
+    workFor: '',             // whose job is on the screen (startWork): '' = no customer
+    workLead: null,          // the customer it was last aimed at when it closed unsaved
     taxOn: false,            // "Charge sales tax" — off by default, per estimate (2026-12-14, J-021)
     county: '',              // tax jurisdiction — neutral "Other / My county" default (estimate-v2-ui.js parity; engines fail safe at $150 permit / 7% tax)
     measurements: Object.assign({}, MEAS_DEFAULTS),
+    measTyped: {},           // the boxes the rep typed in: kept when a template is added (seedMeasurements)
     measSeedKey: '',
     measOpen: false,
     step: 'library',         // library | preconfirm | preview | success
@@ -192,6 +208,36 @@
   //           toasted here was never seen (review of #1763, 2026-09-25).
   function freshUpg() {
     return { picks: {}, qty: {}, required: {}, stars: {}, declined: {}, more: false, homeowner: false, shown: false, notice: null };
+  }
+
+  // ── One customer's job at a time (2026-12-22) ──
+  // The picks, prices, measurements, mode, county and tier used to stay on the
+  // screen after a saved quote and showed up on the next customer's. Now a
+  // finished job (saved, sent, inserted, or cleared) leaves a clean screen, and
+  // an unsaved one is set aside under its customer and comes back only when that
+  // customer opens again. In memory only: a reload starts clean, as before.
+  function freshWork() {
+    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false,
+      lastPaper: null, lastResolved: null, workLead: null };
+  }
+  var setAside = {};
+  function startWork(who) {
+    var key = String(who || '');
+    if (key === state.workFor) return;
+    // Built with no customer, then aimed at this one: it is this customer's.
+    if (key && !setAside[key] && !state.workFor && state.workLead === key) { state.workFor = key; return; }
+    var mine = {};
+    Object.keys(freshWork()).forEach(function (k) { mine[k] = state[k]; });
+    if (state.selected.length) setAside[state.workFor] = mine;
+    Object.assign(state, setAside[key] || freshWork());
+    delete setAside[key];
+    state.workFor = key;
+  }
+  function finishWork(who) {
+    if (who === undefined || who === state.workFor) Object.assign(state, freshWork());
+    else delete setAside[who];
+    state.floorNote = null; // a yes to going under the margin floor was for that one estimate
   }
 
   // costEdits: jt-cost-book key → {materialCost, laborCost}, staged while the
@@ -490,16 +536,20 @@
     state.selected.forEach(function (tid) {
       var t = getTpl(tid);
       if (!t || !t.measurements) return;
-      if (!seeded) seeded = Object.assign({}, MEAS_DEFAULTS, t.measurements);
+      var tm = Object.assign({}, t.measurements);
+      var JT = engine();
+      if (tm.deckReplacePct != null && JT && typeof JT.deckShare === 'function') tm.deckReplacePct = JT.deckShare(tm.deckReplacePct);
+      if (!seeded) seeded = Object.assign({}, MEAS_DEFAULTS, tm);
       else {
         Object.keys(MEAS_DEFAULTS).forEach(function (k) {
-          var v = t.measurements[k];
+          var v = tm[k];
           if (typeof MEAS_DEFAULTS[k] === 'boolean') seeded[k] = seeded[k] || !!v;
           else if (num(v) != null) seeded[k] = Math.max(Number(seeded[k]) || 0, Number(v));
         });
       }
     });
-    state.measurements = seeded || Object.assign({}, MEAS_DEFAULTS);
+    // A number the rep typed is this house's: it wins over every template's.
+    state.measurements = Object.assign(seeded || Object.assign({}, MEAS_DEFAULTS), state.measTyped);
     // Measurement-driven selections need real numbers → open the panel.
     state.measOpen = anyMeasurementDriven();
   }
@@ -507,7 +557,9 @@
   function anyMeasurementDriven() {
     return state.selected.some(function (tid) {
       var t = getTpl(tid);
-      return t && (t.measurements === null || t.measurements === undefined);
+      // A roof template that sets one field (redeck, two-layer, steep) still has
+      // no roof size of its own: it quoted 2,000 sq ft without asking.
+      return t && (!t.measurements || num(t.measurements.rawSqft) == null);
     });
   }
 
@@ -689,16 +741,16 @@
   }
 
   /** The cost-book key for one template item — the engine owns the definition. */
-  function costKeyFor(templateId, index) {
+  function costKeyFor(templateId, item, index) {
     var JT = engine();
-    return (JT && typeof JT.jtCostKey === 'function') ? JT.jtCostKey(templateId, index) : null;
+    return (JT && typeof JT.jtCostKey === 'function') ? JT.jtCostKey(templateId, JT.itemSlot(item, index)) : null;
   }
 
   /** This item's current company cost, or null when unset. */
-  function bookCostFor(templateId, index) {
+  function bookCostFor(templateId, item, index) {
     try {
       var cc = window.NBDCatalogCosts;
-      var key = costKeyFor(templateId, index);
+      var key = costKeyFor(templateId, item, index);
       if (!cc || !key || typeof cc.jobItem !== 'function') return null;
       return cc.jobItem(key);
     } catch (e) { return null; }
@@ -1183,7 +1235,9 @@
     state.step = 'library';
     state.creating = false;
     state.createErr = '';
+    state.workLead = state.leadId || state.workLead;
     state.leadId = null; // lead context is per-open, never sticky
+    startWork('');       // a customer's unsaved job waits for that customer
     state.pickedCustomer = null;
     state.attachMsg = '';
     state.repairWarranty = false; // a warranty is chosen per estimate — never carried into the next one
@@ -1575,6 +1629,8 @@
           '<input type="checkbox" class="jt-check jtx-wd17px-hei17px-minw17px" data-jt-meas="' + esc(k) + '"' + (v ? ' checked' : '') + '>' +
           esc(MEAS_LABELS[k] || k) + '</label>';
       }
+      // Held as a share of the deck (0.15), shown and typed as a percent (15).
+      if (k === 'deckReplacePct') v = Math.round((Number(v) || 0) * 10000) / 100;
       return '<div><span class="jt-mini-lbl">' + esc(MEAS_LABELS[k] || k) + '</span>' +
         '<input type="number" step="any" class="jt-in jtx-wd100" data-jt-meas="' + esc(k) + '" value="' + esc(v == null ? '' : v) + '"></div>';
     }).join('');
@@ -2858,6 +2914,12 @@
   function openEditor(id) {
     var t = id ? getTpl(id) : null;
     edState.tpl = t ? JSON.parse(JSON.stringify(t)) : blankTemplate();
+    // Each custom item takes its own number before any row can move, so its
+    // cost and company price stay with it (job-templates.js itemSlot).
+    var JT = engine();
+    if (JT && typeof JT.itemSlot === 'function') {
+      (edState.tpl.items || []).forEach(function (it, i) { if (it && it.custom) it.slot = JT.itemSlot(it, i); });
+    }
     edState.isFork = !!(t && !isCustom(t));
     // Reset staged cost edits. Without this, opening template B after typing a
     // cost into template A would carry A's pending COMPANY-WIDE change along
@@ -2938,9 +3000,9 @@
       var unsetBadge = '';
       var costFields = '';
       if (isCustomItem) {
-        var key = costKeyFor(t.id, i);
+        var key = costKeyFor(t.id, it, i);
         var staged = key && edState.costEdits[key];
-        var booked = bookCostFor(t.id, i);
+        var booked = bookCostFor(t.id, it, i);
         var priced = !!(staged || booked);
         // A pre-strip fork still carries its own embedded costs; that counts
         // as priced (customLineItem's legacy branch reads them).
@@ -3129,6 +3191,7 @@
     state.forScope = false;
     state.scopeCb = null;
     state.leadId = (opts && opts.leadId) ? String(opts.leadId) : null;
+    startWork(state.leadId);
     state.step = 'library';
     showModal();
     paintModal();
@@ -3149,6 +3212,12 @@
     state.host = 'modal';
     state.forScope = true;
     state.scopeCb = (typeof cb === 'function') ? cb : null;
+    // The open builder's own estimate or customer; with neither, start clean.
+    var V2 = window.EstimateV2UI;
+    var est = (V2 && typeof V2.getState === 'function' && V2.getState()) || {};
+    var who = est.leadId || (est.customer && est.customer.leadId) || '';
+    startWork('builder:' + who);
+    if (!who) finishWork();
     state.step = 'library';
     showModal();
     paintModal();
@@ -3182,6 +3251,7 @@
       if (warns.length > room) msgs.push('+' + (warns.length - room) + ' more warning' + (warns.length - room === 1 ? '' : 's'));
       toast(msgs.slice(0, 4).join('\n'), warns.length ? 'info' : 'success');
       var cb = state.scopeCb;
+      finishWork();
       closeModal();
       if (typeof cb === 'function') { try { cb(sel); } catch (e) { /* caller's problem */ } }
     } catch (e) {
@@ -3226,20 +3296,23 @@
     return 'This job is under your ' + f.floorPct + '% margin floor for ' + crew + ' for ' + span + '.'
       + (need > 0 ? ' A price of $' + need.toLocaleString() + ' before tax reaches it.' : '');
   }
-  function belowFloorRefused(f) {
+  // go: what a yes does; act: 'create' (the default) or 'send' words.
+  function belowFloorRefused(f, go, act) {
+    var refused = act === 'send' ? 'Not sent — ' : 'Not saved — ';
     var MF = window.NBDMarginFloor;
     var canOverride = !!(MF && typeof MF.canFinalizeUnder === 'function' && typeof MF.callerRole === 'function'
       && MF.canFinalizeUnder(MF.callerRole()));
     var facts = belowFloorFacts(f);
     if (!canOverride) {
-      state.createErr = 'Not saved — ' + facts + ' Raise the price, or ask an owner or admin to create it.';
+      state.createErr = refused + facts + ' Raise the price, or ask an owner or admin to ' + (act || 'create') + ' it.';
       toast(state.createErr, 'error');
       paintModal();
       return;
     }
     var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-    Promise.resolve(ask(facts + ' Create it at this price anyway?')).then(function (yes) {
-      if (!yes) { state.createErr = 'Not saved — ' + facts; paintModal(); return; }
+    Promise.resolve(ask(facts + (act === 'send' ? ' Send' : ' Create') + ' it at this price anyway?')).then(function (yes) {
+      if (!yes) { state.createErr = refused + facts; paintModal(); return; }
+      if (go) { go(); return; }
       _floorOkOnce = true;
       paintModal();
       // The customer card was already answered for this tap; do not ask again.
@@ -3293,6 +3366,7 @@
     }
 
     state.creating = true;
+    var work = state.workFor;
     var btn = document.querySelector('[data-jt-action="create-estimate"]');
     if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
 
@@ -3342,6 +3416,7 @@
         // mint a portal token whose leadId matches the estimate's leadId.
         state.createdLeadId = leadId || null;
         state.createdName = name;
+        finishWork(work); // saved: the next quote starts clean
         state.attachMsg = '';
         state.step = 'success';
         paintModal();
@@ -3518,7 +3593,7 @@
     };
   }
 
-  function sendViaQuickQuote() {
+  function sendViaQuickQuote(floorOk) {
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
@@ -3527,10 +3602,18 @@
     var paper = state.lastPaper;
     var nUnset = paper ? paper.rows.filter(function (r) { return r.unset; }).length : 0;
     if (nUnset) { showCreateErr('Not sent — ' + nUnset + ' item' + (nUnset === 1 ? ' has' : 's have') + ' no price. Type a $/unit on the line or set it in your cost book.'); return; }
+    // The crew day-rate floor Create estimate keeps (job-templates.js dayRateFloor).
+    var JT = engine();
+    var floor = JT && typeof JT.dayRateFloor === 'function' ? JT.dayRateFloor(state.lastResolved) : null;
+    if (floorOk !== true && floor && floor.on && floor.below) {
+      belowFloorRefused(floor, function () { sendViaQuickQuote(true); }, 'send');
+      return;
+    }
     var rec = quickQuoteRecord();
     if (!rec) { showCreateErr('Nothing to send yet — this quote has no priced lines.'); return; }
     showCreateErr('');
     if (typeof window.openQuickQuote === 'function' && String(window._customerId || '') === leadId) {
+      finishWork();
       closeModal();
       window.openQuickQuote(rec);
       return;
@@ -3541,6 +3624,7 @@
       showCreateErr('Could not open Quick Quote from here. Save this estimate instead.');
       return;
     }
+    finishWork();
     window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId);
   }
 
@@ -3604,7 +3688,7 @@
     if (!SL || typeof SL.load !== 'function') return;
     // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
     Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
-      .then(function () { return SL.load('/pro/js/company-prices.js?v=1'); })
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=2'); })
       .then(open).catch(function (e) {
       console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
     });
@@ -3628,8 +3712,7 @@
         case 'set-category': state.category = id || 'all'; reRender(); break;
         case 'set-jobtype': state.jobType = id || 'all'; reRender(); break;
         case 'clear-selection':
-          state.selected = [];
-          state.choices = {};
+          Object.assign(state, freshWork());
           state.upg = freshUpg();
           reRender();
           break;
@@ -3732,8 +3815,12 @@
         if (el.type === 'checkbox') state.measurements[mk] = !!el.checked;
         else {
           var mv = num(el.value);
+          // A percent: 1 is 1% of the deck, 100 all of it. Under 1 is a share
+          // (.15 = 15%), the way this box had to be typed until 2026-12-22.
+          if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
           state.measurements[mk] = mv == null ? 0 : mv;
         }
+        state.measTyped[mk] = state.measurements[mk];
         scheduleResolve();
         return;
       }
@@ -3777,7 +3864,7 @@
           // item.custom either — that would re-embed cost data into the
           // uid-scoped template document, which is the leak this migration
           // removed.
-          var ckey = costKeyFor(edState.tpl.id, ii);
+          var ckey = costKeyFor(edState.tpl.id, item, ii);
           if (!ckey || !item.custom) return;
           // Built field-by-field rather than from a `{materialCost: 0,
           // laborCost: 0}` literal — that shape is a published cost pair as far
@@ -3785,7 +3872,7 @@
           // this line on the first run. The guard is right to be shape-based:
           // it cannot tell a placeholder from a real figure, and it should not
           // have to learn exceptions for one file's convenience.
-          var base = edState.costEdits[ckey] || bookCostFor(edState.tpl.id, ii) || null;
+          var base = edState.costEdits[ckey] || bookCostFor(edState.tpl.id, item, ii) || null;
           var next = {
             materialCost: Number(base && base.materialCost) || 0,
             laborCost: Number(base && base.laborCost) || 0
