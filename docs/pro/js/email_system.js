@@ -142,7 +142,7 @@ See you then!
 
   // NBD-only sentences → what another company's homeowners get instead.
   _NBD_ONLY: [
-    ['This includes all materials and labor, a written labor warranty of up to 20 years depending on the package, and the NBD Pledge: for as long as you own the home, we\'ll come back and make it right. We offer Standard, Preferred, and Elite options to fit your budget.',
+    ['This includes all materials and labor. NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. We offer Standard, Preferred, and Elite options to fit your budget.',
      'This includes all materials and labor. Your estimate lists the warranty and package options.'],
     ['Multiple lenders compete for your approval through the Acorn Finance marketplace, so you\'ll see the rates and terms you qualify for. Rates and terms vary by credit.',
      'You\'ll see the rates and terms you qualify for. Rates and terms vary by credit.'],
@@ -676,7 +676,7 @@ Thank you for requesting an estimate for your project at {address}.
 
 Your estimate total: {estimateAmount}
 
-This includes all materials and labor, a written labor warranty of up to 20 years depending on the package, and the NBD Pledge: for as long as you own the home, we'll come back and make it right. We offer Standard, Preferred, and Elite options to fit your budget.
+This includes all materials and labor. NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. We offer Standard, Preferred, and Elite options to fit your budget.
 
 I'd love to walk you through the options. When's a good time to chat?
 

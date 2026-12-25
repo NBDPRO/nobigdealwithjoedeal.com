@@ -244,6 +244,10 @@
     // manufacturerWarranty: per package + any extended warranty sold).
     // Beyond (the fifth package) carries Elite's term, 20 years (Jo, 2026-10-06).
     PLEDGE_PROMISE: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.',
+    // Joe, 2026-12-25: the "NBD Pledge:" sentence on ESTIMATE papers (estimate PDF,
+    // proposal, options sheet, company page, estimate emails). PLEDGE_PROMISE stays on
+    // contracts (attorney question open) and warranty certificates (wording open).
+    ESTIMATE_WARRANTY: 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.',
     TIER_LABOR_YEARS: Object.freeze({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 }),
 
     // ── Customer-facing tier display (2026-09-09, Jo-confirmed) ──────

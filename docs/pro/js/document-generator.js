@@ -3090,7 +3090,9 @@ window.NBDDocGen = {
           ? '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
           : (yrs ? yrs + '-year written workmanship (labor) warranty.' : 'Written workmanship (labor) warranty per your package — see your estimate.'));
       const work = yrs ? (yrs + '-Year Workmanship') : 'Workmanship';
-      const pledge = lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
+      // A proposal prints Joe's Dec 25 2026 estimate sentence; a contract keeps the Pledge promise.
+      const pledge = (opts && opts.estimate) ? 'NBD Pledge: ' + ((cfg && cfg.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
+        : lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
       if (opts && opts.v1) {
         // Clause set v1 (flag docClauseSetV1): WAR-6 is the one definition of the NBD Pledge, so the old broad sentence
         // does not print in this box. The tier, labor and manufacturer lines stay.
@@ -3321,7 +3323,7 @@ window.NBDDocGen = {
             ${this._jobWarrantyText(merged) === '' ? '' : `<!-- WARRANTY -->
             <div class="section">
               <div class="section-title">Warranty Coverage</div>
-              ${this.renderWarrantyFor(merged)}
+              ${this.renderWarrantyFor(merged, { estimate: true })}
             </div>`}
 
             <!-- PHOTOS -->
