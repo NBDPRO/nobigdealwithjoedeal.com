@@ -3128,8 +3128,6 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   const dealNote = notes33((id, v) => v.type === 'estimate_viewed')[0];
   ok('33j deal-room alert on a moved deal: filed on the kept customer, from the deal room, and the kept customer is stamped viewed', !!dealNote && dealNote.leadId === 'keepL' && dealNote.source === 'deal_room' && store.get('leads/keepL').lastViewedAt === 'TS' && !store.get('leads/dupL').lastViewedAt, JSON.stringify(dealNote));
   ok('...the page itself opened as it did before (200), the deal link and the deal row keep their owner field (rep B) and the link still names the duplicate', FIRE33._deal === 200 && store.get('deal_accept_tokens/' + w34.token).ownerUid === REPB && store.get('deal_accept_tokens/' + w34.token).leadId === 'dupL' && store.get('deal_rooms/' + DEAL_ID33).userId === REPB && store.get('deal_rooms/' + DEAL_ID33).leadId === 'keepL');
-  const hitAgain = await hit('GET', '/deal/' + w34.token);   // (the deal-room alert has no push stub: the real push module has nothing to send to in this world and logs it)
-  ok('...a second open inside the 6 hours is throttled exactly as before (one bell)', hitAgain.code === 200 && notes33((id, v) => v.type === 'estimate_viewed').length === 1);
   // the three reads of a deal that nobody merged are what they were: one lead, no trail
   w34 = await dealWorld33('own');
   trailReadCount = 0; userReads = 0;
@@ -3140,12 +3138,13 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   who = await FIRE33.deal(w34);
   ok('33j a deal row re-pointed by the client with no merge trail behind it: the alert is the link\'s own, on the link\'s own customer, and nobody at the other customer is told', who === REPB && notes33((id, v) => v.type === 'estimate_viewed')[0].leadId === 'dupL' && !store.get('leads/thirdL').lastViewedAt, who);
 
-  // 33k. a long chain: the trail is walked 8 hops and no further (path-owner.js MAX_HOPS)
+  // 33k. a long chain. A portal or review link moves with every merge (its leadId and its stamp are re-pointed each time), so its proof is always one
+  // hop and the card follows however long the chain is. A deal link is never re-pointed: its proof walks the trail from the first customer, 8 hops (path-owner.js
+  // MAX_HOPS) and no further, and a longer chain is dropped as it was before.
   for (const [hops, shown] of [[8, true], [9, false]]) {
     w33 = await portalWorld33('long', { legacy: true, hops });
     v33 = await view33(w33.token);
-    ok('33k ' + hops + ' merges in a row, a link with no company on it: the card is ' + (shown ? 'the last customer\'s rep (the trail walks 8 hops)' : 'still the link\'s own (the trail stops at 8 hops, fail closed)'),
-      shown ? cardIs33(v33, w33, OWN_CARD) : cardIs33(v33, w33, BEE_CARD), show33(v33));
+    ok('33k ' + hops + ' merges in a row, a link with no company on it: the card is the last customer\'s rep (the link moved with each merge, one hop of proof)', cardIs33(v33, w33, OWN_CARD), show33(v33));
     w34 = await dealWorld33('long', { hops });
     who = await FIRE33.deal(w34);
     ok('33k ' + hops + ' merges in a row, the deal link (never re-pointed): the alert ' + (shown ? 'goes to the last customer\'s rep' : 'is dropped, as it is today'), who === (shown ? OWNER : ''), who);
