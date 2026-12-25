@@ -235,7 +235,7 @@ section('23. Quick Quote: the chosen valid-through date reaches the estimate lin
 
 // ── The estimate builder, loaded the way the dashboard loads it (harness from estimate-two-copies-2026-12-10) ──
 const APP_FILES = ['estimate-config.js', 'ky-insurance-law.js', 'deposit-rule.js', 'company-profile.js', 'tenant-rules.js', 'product-data.js',
-  'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js',
+  'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js', 'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js',
   'job-templates-data.js', 'job-templates.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'form-numbers.js', 'claim-wording-filter.js',
   'estimate-supplement.js', 'estimate-finalization.js', 'estimate-v2-ui.js'];
 async function bootBuilder(profile) {
