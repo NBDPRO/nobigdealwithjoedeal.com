@@ -154,7 +154,7 @@ const DRY_TEMPLATES = {
           <strong>Location:</strong> {address}</p>
        <p>I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.</p>
        <p>See you then!</p>
-       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
+       <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
     )
   },
   claimFiled: {

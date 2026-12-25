@@ -2995,7 +2995,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=15"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=77"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=78"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -3015,7 +3015,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-numbers.js?v=6"></script>
 <!-- Where it stands (2026-12-17): outcome, objection, next step on every lead. -->
 <script defer src="js/lead-disposition.js?v=1"></script>
-<script defer src="js/customer-tasks-ui.js?v=78"></script>
+<script defer src="js/customer-tasks-ui.js?v=79"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=3"></script>
 <script defer src="js/promise-ui.js?v=7"></script>
@@ -3025,7 +3025,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/paperwork-write.js?v=1"></script>
 <script defer src="js/warranty-claim.js?v=3"></script>
 <script defer src="js/nbd-input-guards.js?v=1"></script>
-<script defer src="js/email_system.js?v=15"></script>
+<script defer src="js/email_system.js?v=16"></script>
 <script defer src="js/customer-gallery-share.js?v=6"></script>
 <!-- Documents store — the SINGLE source of truth for every documents
      surface on this page (Overview list, Generated, Uploaded, nav count).
@@ -3037,7 +3037,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-documents.js?v=24"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=10"></script>
-<script defer src="js/estimate-followups.js?v=4"></script>
+<script defer src="js/estimate-followups.js?v=5"></script>
 <script defer src="js/customer-signed-doc-upload.js?v=9"></script>
 <script defer src="js/customer-portal.js?v=8"></script>
 <script defer src="js/clipboard-fix.js?v=2"></script>
@@ -3080,7 +3080,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      owed rule and invoice cache, and fails closed without it — which blocked
      every customer here until 2026-10-05. -->
 <script defer src="js/collected-revenue.js?v=5"></script>
-<script defer src="js/review-engine.js?v=15"></script>
+<script defer src="js/review-engine.js?v=16"></script>
 <script defer src="js/lead-brief.js?v=2"></script>
 <!-- 2026-10-16: the "Job done" hand-off (QR drawn in the page by qr-code.js). Since 2026-11-08
      review-handoff-lazy.js loads qr-code.js + review-handoff.js only for a lead at Install Done or later. -->
@@ -3145,11 +3145,11 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/tenant-rules.js?v=7"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
-<script defer src="js/care-plan-crm.js?v=2"></script>
+<script defer src="js/care-plan-crm.js?v=3"></script>
 <!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
      above, which it needs) loads on the first photo tap (2026-12-12, boot
      weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
-<script defer src="js/company-profile.js?v=18"></script>
+<script defer src="js/company-profile.js?v=19"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it

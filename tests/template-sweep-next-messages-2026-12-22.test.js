@@ -108,7 +108,7 @@ test('no name set: review ask and referral text', async () => {
   const none = await send(UNNAMED);
   ok('unnamed with no review link: nothing goes out, the rep is told', none.sms.length === 1 && none.email.length === 0 && none.toasts.includes('Add your Google review link in Settings first'), none);
   const n = await send(NBD_CO);
-  ok('NBD text: who it is from, and the /r review link', /it's Joe from No Big Deal Roofing\. Thank you/.test(n.sms[0]) && /nobigdealwithjoedeal\.com\/r /.test(n.sms[0]), n.sms[0]);
+  ok('NBD text: who it is from, and the /r review link', /it's Joe with No Big Deal Home Solutions\. Thank you/.test(n.sms[0]) && /nobigdealwithjoedeal\.com\/r /.test(n.sms[0]), n.sms[0]);
   eq('NBD subject unchanged', n.email[0].subject, 'How did we do? — No Big Deal Home Solutions');
 });
 
@@ -143,7 +143,7 @@ test('no name set: booking and follow-up texts', async () => {
   const f = u.body(); ok('unnamed follow-up text', /^Hi Margaret\. Just following up/.test(f) && !FROM_NBD.test(f), f);
   const n = await page(NBD_CO, F);
   await n.W.sendBookingSMS('L1', '5135550142', 'Margaret');
-  eq('NBD booking text unchanged', n.body(), "Hey Margaret, this is Joe from No Big Deal Roofing! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/roof-inspection");
+  eq('NBD booking text unchanged', n.body(), "Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/roof-inspection");
   ok('NBD keeps its whole calendar', n.W.NBDBooking.options().length === 7);
 });
 
@@ -190,7 +190,7 @@ test('no name set: the customer page booking text', async () => {
   eq('unnamed: text', u.text, "Hey Margaret! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: https://cal.com/sampleroofer/roof");
   eq('unnamed: the copied message is the same', u.copied, u.text);
   const n = await customerBooking(NBD_CO, LEAD, 'inspection');
-  ok('NBD unchanged, both ways', /^Hey Margaret, this is Joe from No Big Deal Roofing! I'd love to set up a free roof inspection/.test(n.text) && n.copied === n.text, n);
+  ok('NBD unchanged, both ways', /^Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to set up a free roof inspection/.test(n.text) && n.copied === n.text, n);
 });
 
 test('no name set: the secure link notice (server)', async () => {
@@ -240,7 +240,7 @@ test('door knock with no address', async () => {
 test('interior estimate link', async () => {
   const lead = Object.assign({}, LEAD, { damageType: 'Drywall ceiling' });
   const r = await customerBooking(NBD_CO, lead, '');
-  eq('interior lead: the text asks for an interior estimate', r.text, "Hey Margaret, this is Joe from No Big Deal Roofing! I'd love to get you an interior repair estimate at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/interior-repair-estimate");
+  eq('interior lead: the text asks for an interior estimate', r.text, "Hey Margaret, this is Joe with No Big Deal Home Solutions! I'd love to get you an interior repair estimate at your convenience. Pick a time that works for you here: https://cal.com/nobigdeal/interior-repair-estimate");
   const p = await page(NBD_CO, ['booking-events.js']);
   for (const k of p.W.NBDBooking.KINDS.filter((x) => !/inspection|lexington/.test(x.kind))) {
     const t = (await customerBooking(NBD_CO, LEAD, k.kind)).text;

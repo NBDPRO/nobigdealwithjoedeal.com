@@ -39,7 +39,7 @@
   // `|| NBD-literal` is the bug pattern here. _resolveBrand() blanks an unset
   // tenant field to '', so a `||` fallback re-injects the platform owner's
   // identity exactly where a contractor left something empty — his customer got
-  // a review request signed "Joe & the NBD team" with Joe's cell number. And
+  // a review request signed as Joe, with Joe's cell number. And
   // smsSignOff has no Settings field at all, so the contractor could not fix it.
   //
   // Gate on isNbd instead: NBD keeps its literals byte-identical, a tenant gets
@@ -50,7 +50,7 @@
   function brandSignOff() {
     const b = _b();
     if (b.smsSignOff) return b.smsSignOff;
-    if (_isNbdBrand()) return 'Joe & the NBD team';
+    if (_isNbdBrand()) return 'Joe with No Big Deal Home Solutions';
     return b.legalName || b.displayName || '';
   }
 
@@ -243,7 +243,7 @@
 
     const subject = `How did we do?${brandName() ? ' — ' + brandName() : ''}`;
     const text =
-      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${brandSignOff()}\n${brandPhone()}`;
+      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal, Owner\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
 
     if (!lead.email) {
       if (typeof showToast === 'function') showToast('No email address for this lead', 'error');

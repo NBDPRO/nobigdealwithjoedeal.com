@@ -26,7 +26,7 @@ function parts(t) {
   return n <= 160 ? 1 : Math.ceil(n / 153);
 }
 const LINK = 'https://g.page/r/CabcdefghijklmnEBM/review';
-const NBD = { legalName: 'No Big Deal Home Solutions', smsSignOff: 'Joe from No Big Deal Roofing', contact: { phone: '(859) 420-7382' }, integrations: { reviewUrl: LINK } };
+const NBD = { legalName: 'No Big Deal Home Solutions', smsSignOff: 'Joe with No Big Deal Home Solutions', contact: { phone: '(859) 420-7382' }, integrations: { reviewUrl: LINK } };
 const OAKS = { legalName: 'Oaks Roofing LLC', smsSignOff: '', notPlatform: true, contact: { phone: '(513) 555-0100' }, integrations: { reviewUrl: LINK } };
 const BLANK = { legalName: '', smsSignOff: '', notPlatform: true, contact: {}, integrations: { reviewUrl: LINK } };
 

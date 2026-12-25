@@ -977,10 +977,10 @@ async function loadCustomerData(id) {
       const copyBtn = document.getElementById('copyBookingBtn');
       const kindSel = document.getElementById('bookingKindSelect');
 
-      // M1: NBD keeps 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its
+      // M1: NBD keeps 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its
       // own smsSignOff, or its legalName if unset — never NBD's sign-off.
       const _bSms = (window._brand && (window._msgBrand || window._brand)()) || {};
-      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
+      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _bSms.legalName);
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
