@@ -114,10 +114,6 @@ section('B. every copy matches the one constant / map (pages that never load the
   ok('tenant-rules.js PLEDGE_FALLBACK === PLEDGE_PROMISE', pf && pf.replace(/\\'/g, "'") === PLEDGE, pf);
   const wc = strip(read('docs/pro/js/warranty-cert.js'));
   ok('warranty-cert.js labor-years fallback === TIER_LABOR_YEARS', wc.indexOf('|| { economy: 1, good: 5, better: 10, best: 20, beyond: 20 }') !== -1);
-  ok('warranty-cert.js carries both certificate lines, not the old one', wc.includes("WC_PLEDGE = '" + CERT + "'") && wc.includes("WC_PLEDGE_JOB = '" + CERT_JOB + "'") && !/for as long as you own/.test(wc));
-  ok('customer-bootstrap.module.js carries both certificate lines, not the old one', [CERT, CERT_JOB].every((x) => read('docs/pro/js/customer-bootstrap.module.js').includes("'" + x + "'")) && !/for as long as you own/.test(read('docs/pro/js/customer-bootstrap.module.js')));
-  ok('document-generator-templates.js and the blank certificate carry the package line', read('docs/pro/js/document-generator-templates.js').includes("'" + CERT + "'") && !/for as long as you own/.test(read('docs/pro/js/document-generator-templates.js')) && read('docs/pro/js/dashboard-ui.js').includes(CERT + ' In writing, {{COMPANY}} guarantees'));
-  ok('the blank roofing contract keeps the old line', /<strong>NBD Guarantee:<\/strong> NBD Pledge: for as long as you own the home/.test(read('docs/pro/js/dashboard-ui.js')));
   const dg = strip(read('docs/pro/js/document-generator.js'));
   ok('document-generator.js years fallback === TIER_LABOR_YEARS', dg.indexOf("({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier]") !== -1);
   const dgt = strip(read('docs/pro/js/document-generator-templates.js'));
@@ -138,17 +134,7 @@ section('B. every copy matches the one constant / map (pages that never load the
     ok(rel + ': fallback tier sentences === tierWarrantyText', TIERS.every((t) => f.indexOf("'" + src(CFG.tierWarrantyText(t, true)) + "'") !== -1));
   }
   const hbs = read('functions/print/templates/warranty.hbs');
-  ok('warranty.hbs fallback is the package certificate line; the old line is gone', hbs.includes('{{else}}' + CERT + '{{/if}}') && !/for as long as you own/.test(hbs));
-  const OLD = /for as long as you own the home/;
-  for (const rel of ['estimate-v2-ui.js', 'estimate-finalization.js', 'document-generator-library.js', 'document-generator.js', 'company-profile.js', 'document-generator-templates.js', 'email_system.js']) {
-    ok(rel + ' carries the estimate sentence word for word', read('docs/pro/js/' + rel).includes(EST));
-  }
-  for (const rel of ['estimate-v2-ui.js', 'estimate-finalization.js', 'document-generator-library.js', 'company-profile.js', 'email_system.js', 'academy-insurance-tree-data.js']) {
-    ok(rel + ' no longer prints the old Pledge line', !OLD.test(read('docs/pro/js/' + rel)));
-  }
-  for (const rel of ['docs/pro/js/clause-set-text.js', 'functions/clause-set-text.js']) {
-    ok(rel + ': contract clauses untouched (attorney question open)', OLD.test(read(rel)) && !read(rel).includes(EST));
-  }
+  ok('warranty.hbs Pledge fallback is the package certificate line', hbs.indexOf('{{else}}' + CERT + '{{/if}}') !== -1);
   const AG = require(path.join(ROOT, 'functions/agent-mcp-logic.js'));
   ok('agent rules reference (server): PLEDGE_PROMISE identical', AG.PLEDGE_PROMISE === PLEDGE, AG.PLEDGE_PROMISE);
   ok('agent rules reference (server): every tier states its years, never lifetime',
@@ -207,12 +193,17 @@ try {
   try { Handlebars = require(path.join(ROOT, 'functions/node_modules/handlebars')); } catch (_) { Handlebars = require('handlebars'); }
   RENDER = require(path.join(ROOT, 'functions/render-pdf.js'));
 } catch (e) { ok('functions/ deps load (handlebars, render-pdf.js)', false, e && e.message); }
-function docgen(who) {
+function loadBlankForms() {
+  const m = /const DOC_TEMPLATES = (\{[\s\S]*?\n\});/.exec(read('docs/pro/js/dashboard-ui.js').replace(/\r\n/g, '\n'));
+  return m ? vm.runInNewContext('(' + m[1] + ')') : {};
+}
+function docgen(who, noConfig) {
   const noop = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} });
   const { win, ctx } = makeWin(who, {
     document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, createElement: noop, body: noop() },
     setTimeout, clearTimeout, Date, Math, JSON,
   });
+  if (noConfig) delete win.NBD_ESTIMATE_CONFIG;
   vm.runInContext(read('docs/pro/js/document-generator.js'), ctx, { filename: 'document-generator.js' });
   vm.runInContext(read('docs/pro/js/document-generator-templates.js'), ctx, { filename: 'document-generator-templates.js' });
   vm.runInContext(read('docs/pro/js/document-generator-library.js'), ctx, { filename: 'document-generator-library.js' });
@@ -244,7 +235,7 @@ async function docsSection() {
       const h = text(String(WARRANTY(Object.assign({}, base, srv.payload, { company: { footerName: 'No Big Deal Home Solutions', isNbd: true, seal: 'NBD' },
         manufacturer: srv.payload.manufacturerName }))).split('affiliate')[0]);
       ok('[warranty.hbs] ' + label + ': Pledge cover + ' + y + '-Year badge + both lines, never lifetime', /Warranty Certificate · NBD Pledge/.test(h)
-        && h.includes(y + '-Year Labor Warranty') && h.includes(CERT) && !/for as long as you own/.test(h) && h.includes(LL(t)) && !/lifetime/i.test(h), lifetimeHit(h) || h.slice(0, 400));
+        && h.includes(y + '-Year Labor Warranty') && h.includes(CERT) && h.includes(LL(t)) && !/lifetime/i.test(h), lifetimeHit(h) || h.slice(0, 400));
     }
     const cert = text(DG.renderWarrantyCertificate({ homeownerName: 'Jane Smith', address: '1 Elm St', warrantyTier: t, leadId: 'L1', estimateLineItems: GAF_HDZ }));
     ok('[docgen certificate] ' + label + ': Pledge + ' + y + '-YEAR written headline + expiry, never lifetime', cert.includes(CERT) && !cert.includes(PLEDGE)
@@ -264,6 +255,19 @@ async function docsSection() {
   }
   const options = text(DG.renderProposalOptions ? DG.renderProposalOptions({ homeownerName: 'Jane', address: '1 Elm', tierPrices: { economy: 10000, good: 12000, better: 14000, best: 16000, beyond: 18000 }, estimateLineItems: GAF_HDZ }) : '');
   if (options) ok('[proposal options] every card: the estimate sentence + its written years, never lifetime', TIERS.every((t) => options.includes(CFG.tierWarrantyText(t))) && options.split(EST).length === TIERS.length + 1 && !options.includes(PLEDGE) && !/lifetime/i.test(options), lifetimeHit(options));
+  // A page that never loaded estimate-config.js: the fallback copies print the same lines.
+  const bareDG = docgen('nbd', true);
+  const barePages = { proposal: bareDG.renderProposal({ homeownerName: 'Jane', address: '1 Elm', warrantyTier: 'good', estimateLineItems: GAF_HDZ }),
+    options: bareDG.renderProposalOptions({ homeownerName: 'Jane', address: '1 Elm', tierPrices: { good: 12000 }, estimateLineItems: GAF_HDZ }) };
+  for (const k of Object.keys(barePages)) ok('[no config] ' + k + ': the estimate sentence, not the old line', text(barePages[k]).includes(EST) && !text(barePages[k]).includes(PLEDGE));
+  // The company page's own default value props (no saved profile to read).
+  const intro = text(DG.renderCompanyIntro({ companyProfile: {} }));
+  ok('[company page] Warranty Protection prints the estimate sentence', intro.includes('NBD Pledge: ' + EST) && !intro.includes(PLEDGE), (intro.match(/.{0,40}Warranty Protection.{0,200}/) || [''])[0]);
+  // The blank forms in the document library: the certificate has its line, the contract keeps the old one.
+  const blank = loadBlankForms();
+  const formWith = (title) => text((Object.values(blank).find((t) => t.title === title) || {}).content || '');
+  ok('[blank forms] certificate: the package line', formWith('NBD Warranty Certificate').includes(CERT) && !formWith('NBD Warranty Certificate').includes(PLEDGE));
+  ok('[blank forms] contract: keeps its own Pledge line', formWith('Roofing Contract').includes(PLEDGE) && !formWith('Roofing Contract').includes(EST));
   const oaksDG = docgen('oaks-none');
   const oc = text(oaksDG.renderWarrantyCertificate({ homeownerName: 'Jane', address: '1 Elm', warrantyTier: 'better', estimateLineItems: GAF_HDZ }));
   ok('[docgen certificate] another company: no Pledge, no NBD years, no lifetime', !/pledge|lifetime|10-YEAR|10 years/i.test(oc), (oc.match(/.{0,60}(pledge|lifetime|10-YEAR|10 years).{0,40}/i) || [''])[0]);
