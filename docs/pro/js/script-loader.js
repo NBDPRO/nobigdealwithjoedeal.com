@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=69',
+      'js/document-generator.js?v=70',
       'js/document-generator-templates.js?v=41',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=51',
@@ -352,7 +352,7 @@
       'js/estimate-finalization.js?v=33',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=130',
+      'js/estimate-v2-ui.js?v=131',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=15',
