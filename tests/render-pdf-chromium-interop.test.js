@@ -118,8 +118,8 @@ function makeV148Cjs() {
 
 // ── Build a sandbox holding the REAL resolveChromium + getBrowser, with
 // require() and puppeteer injected so we can read the launch options. ──
-function runGetBrowser(chromiumModule) {
-  const captured = {};
+function runGetBrowser(chromiumModule, session) {
+  const captured = { launches: 0 };
   const sandbox = {
     _browser: null,
     console,
@@ -133,7 +133,9 @@ function runGetBrowser(chromiumModule) {
         return {
           launch: async (opts) => {
             captured.opts = opts;
-            return { isConnected: () => true, _fake: true };
+            captured.launches++;
+            // The real Browser has a `connected` getter and no isConnected().
+            return { connected: true, _fake: true };
           },
         };
       }
@@ -146,6 +148,7 @@ function runGetBrowser(chromiumModule) {
     `globalThis.__run = () => getBrowser();`,
     sandbox
   );
+  if (session) return session(sandbox.__run, captured);
   return sandbox.__run().then(() => captured.opts);
 }
 
@@ -184,6 +187,18 @@ function runGetBrowser(chromiumModule) {
     !!optsB && typeof optsB.executablePath === 'string' && optsB.executablePath.length > 0);
   ok('B3 args resolved from the module itself',
     !!optsB && Array.isArray(optsB.args) && optsB.args.length === V149_ARGS.length);
+
+  // ── R. One browser per server, not one per PDF. ──
+  // puppeteer dropped Browser.isConnected() for a `connected` getter. getBrowser() still
+  // asked for the method, so every PDF started a browser and left the last one running.
+  console.log('\nR. The browser is kept between prints');
+  await runGetBrowser(makeV149Namespace(), async (run, seen) => {
+    const first = await run(), second = await run();
+    ok('R1 a second print reuses the open browser', first === second && seen.launches === 1, `launches=${seen.launches}`);
+    first.connected = false;
+    const third = await run();
+    ok('R2 a browser that went away is replaced', third !== first && seen.launches === 2, `launches=${seen.launches}`);
+  });
 
   // ── C. An unrecognised shape must name itself. ──
   console.log('\nC. Unknown packaging shape fails legibly');

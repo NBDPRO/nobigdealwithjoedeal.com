@@ -212,7 +212,7 @@ const POSTS = [
     tag: "Hail Country",
     title: "HailGuard: The First Asphalt Shingle With a Hail Warranty",
     meta: "By Joe Deal · July 2026 · 8 min read",
-    excerpt: "A hail rating and a hail warranty are not the same thing. TAMKO HailGuard is the first asphalt shingle to back its Class 4 rating with a written hail warranty — a 10-year non-prorated Full Start plus 7-year hail coverage, available now. What that means for your Ohio or Kentucky roof.",
+    excerpt: "A hail rating and a hail warranty are not the same thing. TAMKO HailGuard is the first asphalt shingle to back its Class 4 rating with a written hail warranty — a non-prorated Full Start period plus written hail coverage, available now. What that means for your Ohio or Kentucky roof.",
     published: "2026-07-21",
   },
   {
@@ -415,7 +415,7 @@ function buildCard(post) {
     </article>`;
   } else {
     // Scheduled countdown card
-    return `<article class="post-card coming-soon" style="opacity:.8;">
+    return `<article class="post-card coming-soon">
       <div class="post-card-body">
         <span class="post-tag">${post.tag}</span>
         <h2>${post.title}</h2>
