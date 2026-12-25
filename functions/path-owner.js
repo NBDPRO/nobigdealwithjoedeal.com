@@ -105,7 +105,8 @@ function ownerForServerRow(row, leadId, path, check) {
  * Has `fromId` been merged into `toId` (directly or through a chain) in this
  * company? Reads the server-written merge trail; fails closed on any error.
  * `strict` (a caller that must not drop work on a failed read: the Care Plan webhook, which Stripe
- * retries) rethrows the read error instead of answering false.
+ * retries) rethrows the read error instead of answering false. `strict` 'chain' (the "already signed" refusal) also throws when the
+ * chain goes on past MAX_HOPS: "too long to follow" is not "not merged".
  */
 async function mergedInto(db, fromId, toId, tenant, strict) {
   if (!validId(fromId) || !validId(toId) || !tenant) return false;
@@ -125,7 +126,8 @@ async function mergedInto(db, fromId, toId, tenant, strict) {
       seen.push(next);
       cur = next;
     }
-  } catch (e) { if (strict === true) throw e; return false; }
+  } catch (e) { if (strict) throw e; return false; }
+  if (strict === 'chain') throw new Error('merge chain longer than ' + MAX_HOPS + ' hops');
   return false;
 }
 
@@ -361,7 +363,8 @@ async function dealLinkInCompany(db, tok, cid) {
  * it (the collection is `allow write: if false`). A link an EARLIER merge left behind still names the duplicate, while its deal room was
  * moved: `room.leadId` is client-written, so that customer is believed only when the server's merge trail says the link's customer went
  * into it (mergedInto, directly or through a chain, up to MAX_HOPS). In both the kept customer has to be live and in the link's company
- * (dealLinkInCompany) and its owner somebody in that company (repInCompany). Any other answer, or an error, is null.
+ * (dealLinkInCompany) and its owner somebody in that company (repInCompany, asked of the company the link has just matched: an owner's
+ * older card names no company and is in it by his uid, which IS the company id). Any other answer, or an error, is null.
  *
  * No read at all for a link with no stamp whose room names the same customer. It never answers for the estimate or the packet photos:
  * those stay the link's own rep's (tok.ownerUid), which the merge does not change.
@@ -378,7 +381,7 @@ async function keptDealTarget(db, tok, room) {
     const cid = tenantOf(lead);
     if (!(await dealLinkInCompany(db, t, cid))) return null;
     if (needTrail && !(await mergedInto(db, t.leadId, leadId, cid))) return null;
-    if (!(await repInCompany(db, lead.userId, lead))) return null;
+    if (!(await repInCompany(db, lead.userId, { companyId: cid }))) return null;
     return { leadId, ownerUid: lead.userId, companyId: cid };
   };
   try {
@@ -387,17 +390,40 @@ async function keptDealTarget(db, tok, room) {
   } catch (_) { return null; }
 }
 
-/** The customer a deal link was made for: its own, or for a link a merge moved the first one it named (pathLeadId, server-written). */
+/**
+ * The customer a deal link was made for: its own, or for a link a merge moved the first one it named (pathLeadId, server-written).
+ * null when the link was made after a chain of merges nobody can trace back (dealLinkStamp originUnproven).
+ */
 function dealLinkFirstLead(tok) {
   const t = tok || {};
+  if (t.originUnproven === true) return null;
   return validId(t.mergedFromLeadId) ? stampFor(t, t.mergedFromLeadId) : t.leadId;
+}
+
+/**
+ * The primary estimate a merged duplicate had, as the merge noted it on the trail (customer_merges dupPrimaryEstimateId): the duplicate's
+ * own document is gone once it leaves Trash. null when there is none, when the merge is older than the note, or when it cannot be read.
+ */
+async function mergedPrimaryEstimate(db, dupId, companyId) {
+  if (!validId(dupId) || !companyId) return null;
+  try {
+    const snap = await db.collection('customer_merges').where('dupId', '==', dupId).limit(5).get();
+    for (let i = 0; i < snap.docs.length; i++) {
+      const m = snap.docs[i].data() || {};
+      if (String(m.companyId || '') === companyId && validId(m.dupPrimaryEstimateId)) return m.dupPrimaryEstimateId;
+    }
+  } catch (_) { /* nobody can say: null */ }
+  return null;
 }
 
 /**
  * Are the customer a deal link names and the customer its estimate names one customer, by a merge? For the "already signed" refusal
  * (deal-acceptance.js alreadySignedRefusal): a merge that moved one and not the other must not open the way to a second signature. The
  * link's own server stamps answer first, else the merge trail, either way round, in the link's company (and in the estimate's, when
- * dealLinkInCompany says the link is that company's). Throws when a record cannot be read: the caller must not sign on a guess.
+ * dealLinkInCompany says the link is that company's), then in the company of either customer: a link can name only its rep's own uid and
+ * an older estimate names no company at all, and a rep who left has no record to vouch for either. The trail row for this exact pair is
+ * the server's own and the only thing it can cause here is a refusal, so no proof about the rep is asked for that last step. Throws when
+ * a record cannot be read or the chain is too long to follow: the caller must not sign on a guess.
  */
 async function dealLinkSameCustomer(db, tok, otherLeadId, otherCompanyId) {
   const t = tok || {};
@@ -405,22 +431,40 @@ async function dealLinkSameCustomer(db, tok, otherLeadId, otherCompanyId) {
   if (t.leadId === otherLeadId || claimsOf(t, t.leadId).indexOf(otherLeadId) !== -1) return true;
   const companies = typeof t.companyId === 'string' && t.companyId ? [t.companyId] : [];
   if (otherCompanyId && companies.indexOf(otherCompanyId) === -1 && await dealLinkInCompany(db, t, otherCompanyId)) companies.push(otherCompanyId);
-  for (let i = 0; i < companies.length; i++) {
-    if (await mergedInto(db, t.leadId, otherLeadId, companies[i], true)) return true;
-    if (await mergedInto(db, otherLeadId, t.leadId, companies[i], true)) return true;
+  const joined = async (cid) => (await mergedInto(db, t.leadId, otherLeadId, cid, 'chain')) || mergedInto(db, otherLeadId, t.leadId, cid, 'chain');
+  for (let i = 0; i < companies.length; i++) if (await joined(companies[i])) return true;
+  for (const id of [otherLeadId, t.leadId]) {
+    const s = await db.doc('leads/' + id).get();
+    const cid = s.exists ? tenantOf(s.data() || {}) : '';
+    if (!cid || companies.indexOf(cid) !== -1) continue;
+    companies.push(cid);
+    if (await joined(cid)) return true;
   }
   return false;
 }
 
 /**
  * The merge stamp for a deal link made AFTER a merge, on a deal the merge moved (it still belongs to the first rep, so without the stamp
- * the new link would send everything to him again): { mergedFromLeadId }, or {} with no read for a deal with no stamp. The deal's own
- * stamp is client-writable, so the merge trail has to say it. A trail that cannot be read is {}: a link is never refused for this.
+ * the new link would send everything to him again): { mergedFromLeadId, pathLeadId }, or {} with no read for a deal with no stamp. The
+ * deal's own stamps are client-writable, so the merge trail has to say them. A trail that cannot be read is {}: a link is never refused
+ * for this. `pathLeadId` is the customer the deal was MADE for, whose estimate it is (dealLinkFirstLead). A deal moved before the merge
+ * wrote it there names only the last step: right for one merge, but when that customer had himself been merged into, the deal can be
+ * either's. Then, or when the trail does not agree with what the deal says, { originUnproven: true }: no estimate is guessed.
  */
 async function dealLinkStamp(db, room, leadId, companyId) {
   const from = room && room.mergedFromLeadId;
   if (!validId(from) || !validId(leadId) || from === leadId) return {};
-  return (await mergedInto(db, from, leadId, companyId)) ? { mergedFromLeadId: from } : {};
+  if (!(await mergedInto(db, from, leadId, companyId))) return {};
+  const first = room.pathLeadId;
+  if (validId(first)) {
+    if (first === from || (first !== leadId && await mergedInto(db, first, from, companyId))) return { mergedFromLeadId: from, pathLeadId: first };
+    return { mergedFromLeadId: from, originUnproven: true };
+  }
+  try {
+    const snap = await db.collection('customer_merges').where('keepId', '==', from).limit(MAX_DUPS + 1).get();
+    if (snap.docs.length <= MAX_DUPS && !snap.docs.some((d) => String((d.data() || {}).companyId || '') === companyId)) return { mergedFromLeadId: from, pathLeadId: from };
+  } catch (_) { /* cannot say */ }
+  return { mergedFromLeadId: from, originUnproven: true };
 }
 
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
@@ -543,5 +587,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, dealLinkFirstLead, dealLinkSameCustomer, dealLinkStamp, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, dealLinkFirstLead, mergedPrimaryEstimate, dealLinkSameCustomer, dealLinkStamp, mergedAwayState, keeperHeldState, removedMergedDups,
 };

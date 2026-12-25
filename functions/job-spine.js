@@ -474,7 +474,9 @@ async function spineAfterEsign(db, env, envelopeId, signerName, deps) {
 /**
  * Deal room accepted (deal-acceptance.js submitDealAcceptance) — the
  * homeowner picked a package and signed. info = { dealId, leadId,
- * customerName, price }; tier = the accepted package.
+ * customerName, price }; tier = the accepted package. After a customer merge
+ * info also has { merged, estimateOwnerUid, packageNotPlaced }: whose estimate
+ * the price lock and the deposit draft may use (signed-price.js, deposit-draft.js).
  */
 async function spineAfterDealAccept(db, info, tier, deps) {
   if (!info || !info.leadId) return { skipped: 'no_lead' };
@@ -483,7 +485,8 @@ async function spineAfterDealAccept(db, info, tier, deps) {
   return recordJobEvent(db, {
     leadId: String(info.leadId), companyId: info.companyId || null, ownerUid: info.ownerUid || null, event: 'deal_accepted', sourceId: 'deal_' + info.dealId,
     actor: 'deal room acceptance',
-    meta: { dealId: String(info.dealId || ''), tier: String(tier || ''), detail: String(tier || '').toUpperCase() + ' package accepted online' },
+    meta: Object.assign({ dealId: String(info.dealId || ''), tier: String(tier || ''), detail: String(tier || '').toUpperCase() + ' package accepted online' },
+      info.merged !== true ? {} : (info.packageNotPlaced ? { merged: true, packageNotPlaced: true } : { merged: true, estimateOwnerUid: String(info.estimateOwnerUid || '') })),
   }, deps);
 }
 

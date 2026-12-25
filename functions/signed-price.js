@@ -62,9 +62,12 @@ const cents = (n) => Math.round(Number(n) * 100);
 
 function _isDeleted(o) { return !!o && (o.deleted === true || !!o.deletedAt); }
 
-function _sameTenant(est, lead, leadId) {
+// estimateOwnerUid: after a customer merge, the other rep whose older estimate (no company on it) came with the customer, already proven by
+// the caller (deal-acceptance.js by the link, deal-accepted-tier.js by his users record). Only for an estimate that names this lead.
+function _sameTenant(est, lead, leadId, estimateOwnerUid) {
   if (!est || !lead) return false;
   if (est.leadId && leadId && est.leadId !== leadId) return false;
+  if (estimateOwnerUid && !est.companyId && est.userId === estimateOwnerUid && est.leadId === leadId) return true;
   const owners = [lead.userId, lead.companyId].filter(Boolean).map(String);
   const estOwners = [est.userId, est.companyId, est.createdBy].filter(Boolean).map(String);
   if (!estOwners.length) return true; // legacy doc with no owner stamp — its leadId tied it above
@@ -106,7 +109,7 @@ function planSignedStamp(ctx) {
   if (!lead) return { action: 'skip', reason: 'no_lead' };
   const est = ctx.est || null;
   if (!est || _isDeleted(est) || !ctx.estimateId) return { action: 'skip', reason: 'no_estimate' };
-  if (!_sameTenant(est, lead, ctx.leadId)) return { action: 'skip', reason: 'estimate_other_tenant' };
+  if (!_sameTenant(est, lead, ctx.leadId, ctx.estimateOwnerUid)) return { action: 'skip', reason: 'estimate_other_tenant' };
   const sourceId = String(ctx.sourceId || '').slice(0, 140);
   const prev = est.signedPrice && typeof est.signedPrice === 'object' ? est.signedPrice : null;
   if (prev && sourceId && prev.sourceId === sourceId) return { action: 'skip', reason: 'already_stamped' };
@@ -204,7 +207,8 @@ async function _tellRep(db, a, deps) {
     let lead = a.lead;
     if (!lead) { const ls = await db.collection('leads').doc(a.leadId).get(); lead = ls.exists ? (ls.data() || {}) : null; }
     if (!lead || !lead.userId) return;
-    const estimateId = a.estimateId || (typeof lead.primaryEstimateId === 'string' && ID_RE.test(lead.primaryEstimateId) ? lead.primaryEstimateId : null);
+    // On a merged customer the primary can be another job's: only the estimate this signature is about is named or flagged.
+    const estimateId = a.estimateId || (!a.merged && typeof lead.primaryEstimateId === 'string' && ID_RE.test(lead.primaryEstimateId) ? lead.primaryEstimateId : null);
     let title, label, type;
     if (a.kind === 'moved') {
       type = 'signed_price_moved';
@@ -238,7 +242,7 @@ async function _tellRep(db, a, deps) {
           const ref = db.collection('estimates').doc(estimateId);
           const es = await ref.get();
           const est = es.exists ? (es.data() || {}) : null;
-          if (!est || _isDeleted(est) || !_sameTenant(est, lead, a.leadId)) return;
+          if (!est || _isDeleted(est) || !_sameTenant(est, lead, a.leadId, a.estimateOwnerUid)) return;
           await ref.update({ priceLockIssue: { reason: a.reason, event: a.event || null, sourceId: a.sourceId || null, at: Number(a.nowMs) || Date.now() } });
         })());
       }
@@ -267,6 +271,9 @@ async function stampSignedPrice(db, args, deps) {
   const event = String(args.event || '');
   const sourceId = args.sourceId != null ? String(args.sourceId) : '';
   const meta = (args.meta && typeof args.meta === 'object') ? args.meta : {};
+  // A deal accepted after a customer merge (job-spine.js spineAfterDealAccept).
+  const merged = meta.merged === true;
+  const estimateOwnerUid = typeof meta.estimateOwnerUid === 'string' ? meta.estimateOwnerUid : '';
   if (SIGN_EVENTS.indexOf(event) === -1) return { stamped: false, reason: 'not_a_signing_event' };
   if (!db || !ID_RE.test(leadId)) return { stamped: false, reason: 'bad_lead_id' };
   const dealId = event === 'deal_accepted'
@@ -286,8 +293,10 @@ async function stampSignedPrice(db, args, deps) {
       if (dealId && ID_RE.test(dealId)) {
         const ds = await tx.get(db.collection('deal_rooms').doc(dealId));
         deal = ds.exists ? (ds.data() || {}) : null;
-        if (deal && deal.leadId && deal.leadId !== leadId) deal = null;
+        // After a merge the room may be on somebody else (the rep moved it); it is still this acceptance's, and names its estimate.
+        if (!merged && deal && deal.leadId && deal.leadId !== leadId) deal = null;
       }
+      if (meta.packageNotPlaced === true) return { stamped: false, reason: 'acceptance_not_applied', estimateId: (deal && deal.estimateId) || undefined, lead };
       let envelope = null;
       if (envelopeId && /^[A-Za-z0-9_-]{1,64}$/.test(envelopeId)) {
         const es = await tx.get(db.collection('esign_envelopes').doc(envelopeId));
@@ -299,7 +308,7 @@ async function stampSignedPrice(db, args, deps) {
       const estRef = db.collection('estimates').doc(estimateId);
       const es = await tx.get(estRef);
       const est = es.exists ? (es.data() || {}) : null;
-      const plan = planSignedStamp({ leadId, lead, est, estimateId, event, sourceId, envelope, signRequest, duplicate: !!args.duplicate, nowMs: now() });
+      const plan = planSignedStamp({ leadId, lead, est, estimateId, event, sourceId, envelope, signRequest, duplicate: !!args.duplicate, nowMs: now(), estimateOwnerUid });
       if (plan.action !== 'stamp') return { stamped: false, reason: plan.reason, estimateId, lead };
       // A lock that lands clears an earlier "not locked" flag.
       tx.update(estRef, Object.assign({ signedPrice: plan.signedPrice },
@@ -314,12 +323,12 @@ async function stampSignedPrice(db, args, deps) {
       logger.warn('[signedPrice] estimate re-priced while the sign link was out — billing the signed snapshot', { leadId, estimateId: out.estimateId, signedCents: out.totalCents, currentCents: out.currentTotalCents });
       await _tellRep(db, { kind: 'moved', leadId, lead, estimateId: out.estimateId, sourceId, event, totalCents: out.totalCents, currentTotalCents: out.currentTotalCents, nowMs: now() }, Object.assign({}, deps, { logger }));
     } else if (!out.stamped && QUIET_SKIPS.indexOf(out.reason) === -1) {
-      await _tellRep(db, { kind: 'not_locked', leadId, lead, estimateId: out.estimateId, sourceId, event, reason: out.reason, nowMs: now() }, Object.assign({}, deps, { logger }));
+      await _tellRep(db, { kind: 'not_locked', leadId, lead, estimateId: out.estimateId, sourceId, event, reason: out.reason, nowMs: now(), merged, estimateOwnerUid }, Object.assign({}, deps, { logger }));
     }
     return out;
   } catch (e) {
     logger.warn('[signedPrice] stamp failed', { leadId, event, sourceId, err: e && e.message });
-    await _tellRep(db, { kind: 'not_locked', leadId, sourceId, event, reason: 'error', nowMs: now() }, Object.assign({}, deps, { logger }));
+    await _tellRep(db, { kind: 'not_locked', leadId, sourceId, event, reason: 'error', nowMs: now(), merged, estimateOwnerUid }, Object.assign({}, deps, { logger }));
     return { stamped: false, reason: 'error', error: String((e && e.message) || e) };
   }
 }

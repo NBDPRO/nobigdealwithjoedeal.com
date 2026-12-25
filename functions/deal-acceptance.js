@@ -280,12 +280,19 @@ exports.createDealAcceptToken = onCall(
     // rows for (deal-accepted-tier.js offerableTierPrices); any other package
     // is snapshotted at 0, which submitDealAcceptance refuses as unpriced.
     // The estimate is the one the acceptance will land on — the deal's, else
-    // the lead's primary (deal-accepted-tier.js applyAcceptedTier) — and only
-    // the deal owner's. A read failure leaves the prices as they are: the
+    // the lead's primary (deal-accepted-tier.js applyAcceptedTier; after a
+    // merge, the first customer's: dealFirstEstimateId) — and only the deal
+    // owner's. A read failure leaves the prices as they are: the
     // acceptance re-checks inside its transaction (tierOffered).
+    const leadCompany = String((leadDocData && (leadDocData.companyId || leadDocData.userId)) || '');
+    const mergeStamp = await PO.dealLinkStamp(db, deal, leadId, leadCompany);
     {
       const okEst = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
-      const offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+      let offerEstId = okEst(deal.estimateId) ? deal.estimateId : (okEst(leadPrimaryEstimateId) ? leadPrimaryEstimateId : null);
+      if (!okEst(deal.estimateId) && mergeStamp.mergedFromLeadId) {
+        try { offerEstId = await dealFirstEstimateId(db, (ref) => ref.get(), Object.assign({ leadId }, mergeStamp), leadCompany); }
+        catch (e) { offerEstId = null; logger.warn('[createDealAcceptToken] first customer read failed', { msg: e && e.message }); }
+      }
       if (offerEstId) {
         try {
           const os = await db.doc(`estimates/${offerEstId}`).get();
@@ -403,7 +410,6 @@ exports.createDealAcceptToken = onCall(
     } catch (e) { logger.warn('[createDealAcceptToken] link-days read failed', { msg: e && e.message }); }
     const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
     const token = mintToken();
-    const mergeStamp = await PO.dealLinkStamp(db, deal, leadId, String((leadDocData && (leadDocData.companyId || leadDocData.userId)) || ''));
 
     await db.doc(`deal_accept_tokens/${token}`).set({
       dealId,
@@ -741,7 +747,7 @@ exports.submitDealAcceptance = onRequest(
         // R6-2-3, Jo 2026-10-07): a line-item estimate takes only its own tier
         // and the tiers it stored rows for — whatever the page offered (a link
         // minted before this rule, or a hand-made deal's typed prices).
-        const offerEst = await acceptanceEstimate(db, tx, t, dealRoomSnap.data() || {});
+        const offerEst = await acceptanceEstimate(db, tx, t, dealRoomSnap.data() || {}, after.company);
         if (offerEst && !require('./deal-accepted-tier').tierOffered(offerEst, tier)) {
           const e = new Error('not_offered'); e._http = 400;
           e._msg = 'That package isn’t available on this estimate. Choose the package your estimate shows, or ask your rep for an updated page.';
@@ -842,7 +848,9 @@ exports.submitDealAcceptance = onRequest(
     const leadFill = await fillLeadInstallDate(db, info, scheduledDate, { logger });
     // The accepted package → the estimate + job value when the rep had not
     // chosen a tier, else recorded beside it (deal-accepted-tier.js). Best-effort.
-    await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    const placed = await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    // After a merge whose customer or rep could not be proven, the package reached no estimate: its old price must not be locked as signed.
+    if (info.merged === true && ['not-owner', 'lead-deleted', 'no-lead', 'error'].includes(placed)) info.packageNotPlaced = true;
 
     // Job spine (2026-10-03): the homeowner accepted and signed → the job
     // moves to Contract Signed (Service Approved on a repair), forward only.
@@ -937,20 +945,30 @@ async function portalUrlForLead(db, tok, room) {
  * On a link a merge moved, "the lead" is the customer the link was made for:
  * the kept customer's own primary estimate is another job.
  */
-async function acceptanceEstimate(db, tx, t, room) {
-  const hit = await acceptanceEstimateRow(db, tx, t, room);
+async function acceptanceEstimate(db, tx, t, room, mergedCompany) {
+  const hit = await acceptanceEstimateRow(db, tx, t, room, mergedCompany);
   return hit ? hit.est : null;
 }
 
-async function acceptanceEstimateRow(db, tx, t, room) {
+/**
+ * The primary estimate of the customer a link was made for, by `get` (plain or transactional), or null. `mergedCompany` (after a merge
+ * only) is the company whose trail is asked when that customer has none to give: a duplicate that has left Trash. Used by the mint, to
+ * decide what is offered, and by the acceptance, to decide what it lands on: one answer for both.
+ */
+async function dealFirstEstimateId(db, get, t, mergedCompany) {
   const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
-  let estId = okId(t.estimateId) ? t.estimateId : (okId(room.estimateId) ? room.estimateId : null);
   const leadId = PO.dealLinkFirstLead(t);
-  if (!estId && okId(leadId)) {
-    const ls = await tx.get(db.doc(`leads/${leadId}`));
-    const pid = ls.exists ? (ls.data() || {}).primaryEstimateId : null;
-    if (okId(pid)) estId = pid;
-  }
+  if (!okId(leadId)) return null;
+  const ls = await get(db.doc(`leads/${leadId}`));
+  const pid = ls.exists ? (ls.data() || {}).primaryEstimateId : null;
+  if (okId(pid)) return pid;
+  return !ls.exists && mergedCompany ? PO.mergedPrimaryEstimate(db, leadId, mergedCompany) : null;
+}
+
+async function acceptanceEstimateRow(db, tx, t, room, mergedCompany) {
+  const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+  const estId = okId(t.estimateId) ? t.estimateId : (okId(room.estimateId) ? room.estimateId
+    : await dealFirstEstimateId(db, (ref) => tx.get(ref), t, mergedCompany));
   if (!estId) return null;
   const es = await tx.get(db.doc(`estimates/${estId}`));
   const est = es.exists ? (es.data() || {}) : null;
@@ -963,23 +981,25 @@ async function acceptanceEstimateRow(db, tx, t, room) {
  *   info    laid over the acceptance's info: the kept customer, his rep and company when proven, so the bell, the dates, the package and
  *           the stage are his. estimateOwnerUid stays the link's own rep: the estimate is still that rep's row
  *   room    also written on the deal room, so everything that reads it afterwards (the package, the signed price, the deposit draft) finds
- *           the right customer and estimate: the kept customer when the merge left the room on the duplicate (a room with no company),
+ *           the right customer and estimate: the kept customer when the merge left the room on the duplicate (a room with no company; a
+ *           room the rep has since put on somebody else is his to place and stays there),
  *           and the estimate this acceptance was checked against when the room names none (or that there is none: the kept customer's
  *           own primary estimate is another job, and must not be locked as signed or billed a deposit for this one)
  */
 async function afterMerge(db, tx, t, room) {
   const kept = await PO.keptDealTarget(db, t, room);
   if (!kept && !t.mergedFromLeadId) return { leadId: t.leadId, info: {}, room: {} };
+  const company = (kept || t).companyId || null;
   const out = {};
-  if (kept && room.leadId !== kept.leadId) {
+  if (kept && room.leadId !== kept.leadId && (!room.leadId || [t.leadId].concat(PO.claimsOf(t, t.leadId)).includes(room.leadId))) {
     out.leadId = kept.leadId;
     if (room.leadId) out.mergedFromLeadId = room.leadId;
   }
   if (!room.estimateId) {
-    const hit = await acceptanceEstimateRow(db, tx, t, room);
+    const hit = await acceptanceEstimateRow(db, tx, t, room, company);
     if (hit) out.estimateId = hit.id; else out.noEstimateAfterMerge = true;
   }
-  return { leadId: (kept || t).leadId, info: Object.assign({ merged: true, estimateOwnerUid: t.ownerUid }, kept || {}), room: out };
+  return { leadId: (kept || t).leadId, company, info: Object.assign({ merged: true, estimateOwnerUid: t.ownerUid }, kept || {}), room: out };
 }
 
 async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice, leadId) {

@@ -22,6 +22,12 @@
  *   9  links minted after the merge on a deal room the merge moved
  *  10  lead clean-up in both orders
  *  11  the control: a customer nobody merged has exactly the reads and writes it had
+ *  12  another rep's estimate saved with no company: priced, locked, billed, and never signed twice
+ *  13  the second signature again: every company the link and the estimate can name, and a chain too long to follow
+ *  14  a kept customer whose card names no company
+ *  15  a deal with no estimate: the link in hand, sent again, a chain, the duplicate gone from Trash
+ *  16  a deal room on a third customer
+ *  17  known limits, pinned
  *
  * Run: node tests/customer-merge-deal-link-2026-12-25.test.js
  */
@@ -461,6 +467,161 @@ async function section(title, fn) {
     reads = []; await tap(v);
     ok('and of a "Check my rate" tap', J(reads.map((p) => p.replace(v.token, '<token>'))) === J(CONTROL.tapReads), J(reads.map((p) => p.replace(v.token, '<token>'))));
     ok('an ordinary link carries no merge stamp', !('mergedFromLeadId' in tok(v)) && !('pathLeadId' in tok(v)));
+  });
+
+  // ── second review (2026-12-25) ───────────────────────────────────────────
+  const E1 = () => get('estimates/E1'), E9 = () => get('estimates/E9'), invoices = () => under('invoices/').map(get);
+  const locked = (e, dollars) => !!e.signedPrice && e.signedPrice.totalCents === dollars * 100;
+  const go = async (w, older) => (older ? olderMerge(w) : merge('keepL', 'dupL'));
+  const dealAgain = async (id, leadId) => {   // a second deal room rep B made on the same estimate, and its link
+    put('deal_rooms/' + id, Object.assign(get('deal_rooms/' + ROOM), { leadId, status: 'sent' })); objects.set('deal_rooms/' + REPB + '/' + id + '.html', Buffer.from('<html></html>'));
+    return { token: (await DEAL.createDealAcceptToken.run({ auth: auth(REPB), data: { dealId: id }, rawRequest: { headers: {} } })).token };
+  };
+
+  await section('12. another rep\'s older estimate, saved with no company', async () => {
+    for (const older of [false, true]) for (const [what, after] of [['', () => {}], [', rep B has left since', () => store.delete('users/' + REPB)]]) {
+      const n = (older ? 'older link' : 'moved link') + what;
+      const w = await world({ est: { companyId: undefined } }), second = await dealAgain('DEALROOM02', 'dupL');
+      await go(w, older); after();
+      const r = await accept(w), inv = invoices();
+      ok(n + ': the package is on the estimate, its price is locked at $16,000 and the $4,800 deposit is drafted on the kept customer', r.code === 200 && E1().grandTotal === 16000 && locked(E1(), 16000) && inv.length === 1 && inv[0].total === 16000 && inv[0].depositAmount === 4800 && inv[0].leadId === 'keepL', J(E1()) + J(inv));
+      ok('...nobody is told the price was not locked', !bells('price_not_locked').length && !E1().priceLockIssue, J(bells('price_not_locked')));
+      const x = await accept(second, { confirmPrice: 16000 });
+      ok('...and another link on the same estimate cannot take a second signature', x.code === 410 && x.body.code === 'already_signed' && bells('deal_accepted').length === 1, x.code + J(x.body));
+    }
+    let w = await world({ est: { companyId: undefined } }); await merge('keepL', 'dupL'); await accept(w);
+    ok('a link made after the acceptance is refused too', (await accept(await dealAgain('DEALROOM02', 'keepL'))).code === 410);
+    // The deal room's estimate is client-written: a stranger's estimate on it is neither locked nor billed.
+    w = await world({ room: { estimateId: 'EX' }, est: { companyId: undefined } });
+    for (const [what, row] of [['a stranger\'s', { userId: OTHER, leadId: 'keepL' }], ['another rep\'s own', { userId: REPC, leadId: 'keepL' }], ['rep B\'s, for somebody else,', { userId: REPB, leadId: 'lastL' }], ['rep B\'s, for nobody,', { userId: REPB }]]) {
+      w = await world({ room: { estimateId: 'EX' } }); await merge('keepL', 'dupL');
+      put('estimates/EX', estimate(row.userId, row.leadId, { companyId: undefined })); const was = J(get('estimates/EX'));
+      ok('...' + what + ' estimate with no company: not written, not locked, not billed', (await accept(w)).code === 200 && J(get('estimates/EX')) === was && !invoices().length, J(get('estimates/EX')));
+    }
+    w = await world({ room: { estimateId: 'EX' } }); await merge('keepL', 'dupL'); put('estimates/EX', estimate(REPB, 'keepL', { companyId: OTHER })); await accept(w);
+    ok('...rep B\'s estimate in another company\'s name: not locked, not billed', !get('estimates/EX').signedPrice && !invoices().length, J(get('estimates/EX')));
+    // A line-item estimate waits for the rep's "Use it": that second step must lock and bill the same way.
+    const rows = (n) => [{ code: 'A', retailTotal: n }];
+    const line = { companyId: undefined, priceMode: 'line-item', prices: undefined, rows: rows(12000), tierRows: { v: 1, basis: { tier: 'better', totalCents: 1200000, rowsKey: 'A:1200000' }, tiers: { best: { rows: rows(16000), grandTotal: 16000, subtotal: 16000, tax: 0 } } } };
+    const DAT = require(path.join(FN, 'deal-accepted-tier.js'));
+    for (const gone of [false, true]) {
+      w = await world({ est: line }); await merge('keepL', 'dupL');
+      const r = await accept(w); ok('a line-item estimate: the pick is recorded and waits for the rep', r.code === 200 && E1().acceptedTier === 'best' && E1().grandTotal === 12000 && !E1().signedPrice, r.code + J(E1()));
+      if (gone) put('users/' + REPB, { companyId: OTHER });
+      const u = await DAT.applyHomeownerPick(db, { uid: OWNER, token: { companyId: CO, role: 'company_admin' }, estimateId: 'E1' }, { spineDeps: { FieldValue: FV, logger } });
+      if (!gone) ok('...tapping "Use it" locks $16,000 and drafts the deposit', u.ok && locked(E1(), 16000) && invoices().length === 1 && invoices()[0].depositAmount === 4800, J(u) + J(E1().signedPrice));
+      else ok('...an estimate whose maker is another company\'s today: applied, but not locked on his word', u.ok && !E1().signedPrice && !invoices().length, J(E1().signedPrice));
+    }
+    w = await world({ est: Object.assign({}, line, { userId: REPB }), keeper: OWNER }); store.get('estimates/E1').leadId = 'keepL'; Object.assign(store.get('estimates/E1'), { acceptedTier: 'best', acceptedPrice: 16000, acceptedDealId: ROOM }); store.get('deal_rooms/' + ROOM).leadId = 'keepL';
+    await DAT.applyHomeownerPick(db, { uid: OWNER, token: { companyId: CO, role: 'company_admin' }, estimateId: 'E1' }, { spineDeps: { FieldValue: FV, logger } });
+    ok('...a customer nobody merged keeps the answer he had', !E1().signedPrice);
+  });
+
+  await section('13. a second signature, whatever company the link and the estimate name', async () => {
+    const S = { signatureStatus: 'signed' };
+    for (const older of [false, true]) for (const co of [undefined, CO]) for (const roomCo of [undefined, REPB]) for (const gone of [false, true]) {
+      const w = await world({ est: Object.assign({ companyId: co }, S), room: { companyId: roomCo }, mint: 'fresh' });
+      await go(w, older); if (gone) store.delete('users/' + REPB);
+      const g = await open(w), r = await accept(w);
+      ok((older ? 'older' : 'new') + ' merge, link in the rep\'s own uid, estimate ' + (co ? 'with' : 'without') + ' a company, deal room ' + (roomCo ? 'in his uid' : 'without one') + (gone ? ', rep gone' : '') + ': refused', tok(w).companyId === REPB && E1().leadId === 'keepL' && r.code === 410 && g.code === 410 && tok(w).status === 'pending', r.code + ' ' + g.code);
+    }
+    let w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); failReads.add('leads/keepL');
+    let r = await accept(w); ok('the customer the estimate names cannot be read: not signed on a guess', r.code === 500 && tok(w).status === 'pending', r.code);
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); store.delete('leads/keepL');
+    ok('the customer the estimate names is gone for good, the duplicate still in Trash: refused', (await accept(w)).code === 410);
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); store.get('estimates/E1').leadId = 'lastL';
+    ok('no merge between the two customers: accepted, as before', (await accept(w)).code === 200);
+    w = await world({ est: Object.assign({ companyId: undefined }, S), room: { companyId: undefined }, mint: 'fresh' }); await merge('keepL', 'dupL'); under('customer_merges/').forEach((k) => { store.get(k).companyId = OTHER; });
+    ok('a trail row of a company neither customer is in proves nothing', (await accept(w)).code === 200);
+    for (const n of [8, 9, 11]) {
+      w = await world({ est: S }); const before = tok(w); let from = 'dupL';
+      for (let i = 1; i <= n; i++) { put('leads/k' + i, lead(OWNER)); await merge('k' + i, from); from = 'k' + i; }
+      store.set('deal_accept_tokens/' + w.token, clone(before)); r = await accept(w);
+      ok('an older link ' + n + ' merges behind its estimate: never signed again', (n <= 8 ? r.code === 410 : r.code === 500) && tok(w).status === 'pending', r.code);
+    }
+  });
+
+  await section('14. a kept customer with no company on his card (the owner\'s older card: his uid is the company id)', async () => {
+    const oldCard = { userId: CO, companyId: undefined };
+    for (const older of [false, true]) for (const co of [CO, undefined]) {
+      const n = (older ? 'older link' : 'moved link') + (co ? '' : ', the estimate has no company either');
+      const w = await world({ keepLead: oldCard, est: { companyId: co } }); await go(w, older);
+      const g = await open(w), v = bells('estimate_viewed'), r = await accept(w);
+      ok(n + ': the date, cancel-by, package, value and stage are on him, the bell and "they opened it" go to the owner', g.code === 200 && r.code === 200 && J(landed()) === ALL && bellIs(CO, 'keepL') && v.length === 1 && v[0].userId === CO && v[0].leadId === 'keepL', J(landed()) + J(bells('deal_accepted')) + J(v));
+      ok('...the price is locked and the deposit drafted', locked(E1(), 16000) && invoices().length === 1 && invoices()[0].leadId === 'keepL');
+      const x = await world({ keepLead: Object.assign({}, oldCard, { stage: 'inspected' }) }); await go(x, older);
+      ok('...and the "Check my rate" tap', (await tap(x)).moved === true && kept().stage === 'prequal_sent');
+    }
+    const w = await world({ keepLead: oldCard }); await merge('keepL', 'dupL'); put('leads/keepL', { userId: OTHER, stage: 'inspected' }); await accept(w);
+    ok('the id created again by another account, no company on it either: untouched', J(kept()) === J({ userId: OTHER, stage: 'inspected' }) && bells('deal_accepted')[0].userId === REPB);
+  });
+
+  await section('15. a deal that names no estimate: one answer, however the link was made and whatever left Trash', async () => {
+    const other = (id, leadId, extra) => put('estimates/' + id, estimate(REPB, leadId, Object.assign({ prices: { best: 2300 }, grandTotal: 2300, tier: 'best', selectedTier: 'best' }, extra || {})));
+    const base = (extra) => world(Object.assign({ noEstimate: true, keeper: REPB, dupLead: { primaryEstimateId: 'E1' }, keepLead: { primaryEstimateId: 'E9', jobValue: 2300 } }, extra || {}));
+    const onE1 = (r, e9) => r.code === 200 && E1().grandTotal === 16000 && locked(E1(), 16000) && J(E9()) === e9 && room().estimateId === 'E1' && invoices().length === 1 && invoices()[0].estimateId === 'E1';
+    const MINTS = [['the link in his hands', null], ['sent again from the Close Board', () => repLink()], ['a fresh link', (id) => freshLink(REPB, id || 'keepL')]];
+    for (const [what, mint] of MINTS) {
+      let w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); let e9 = J(E9()); if (mint) w.token = await mint();
+      let r = await accept(w); ok(what + ': on the estimate the deal was made for, the kept customer\'s own untouched', onE1(r, e9), r.code + J(r.body) + J(E9()));
+      w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); store.delete('leads/dupL'); e9 = J(E9()); if (mint) w.token = await mint();
+      r = await accept(w); ok('...the same once the duplicate left Trash', onE1(r, e9), r.code + J(room()) + J(E1()));
+      w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); await merge('lastL', 'keepL'); e9 = J(E9()); if (mint) w.token = await mint('lastL');
+      r = await accept(w); ok('...and through two merges (never the middle customer\'s)', onE1(r, e9) && kept('lastL').acceptedTier === 'best', r.code + J(tok(w)) + J(E9()));
+      w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); await merge('lastL', 'keepL'); store.delete('leads/dupL'); store.delete('leads/keepL'); e9 = J(E9()); if (mint) w.token = await mint('lastL');
+      r = await accept(w); ok('...with both of them gone from Trash', onE1(r, e9), r.code + J(room()));
+    }
+    let w = await base(); other('E9', 'keepL'); await olderMerge(w); store.delete('leads/dupL');
+    ok('a link an older merge left, the duplicate gone from Trash', onE1(await accept(w), J(E9())), J(room()));
+
+    // What the page offers is what the acceptance takes: both read the same estimate.
+    w = await base(); other('E9', 'keepL', { priceMode: 'line-item', prices: undefined, rows: [{ code: 'A', retailTotal: 2300 }], tier: 'good', selectedTier: 'good' }); await merge('keepL', 'dupL'); w.token = await repLink();
+    ok('sent again: the packages are not filtered by the kept customer\'s own estimate', J(tok(w).tierPrices) === J({ economy: 0, good: 11500, better: 12000, best: 16000, beyond: 0 }) && (await accept(w)).code === 200, J(tok(w).tierPrices));
+    w = await base({ est: { priceMode: 'line-item', prices: undefined, rows: [{ code: 'A', retailTotal: 12000 }] } }); other('E9', 'keepL'); await merge('keepL', 'dupL'); w.token = await repLink();
+    ok('...they are by the estimate the acceptance lands on: a package it cannot be rebuilt at is not offered', J(tok(w).tierPrices) === J({ economy: 0, good: 0, better: 12000, best: 0, beyond: 0 }) && (await accept(w, { tier: 'better' })).code === 200, J(tok(w).tierPrices));
+
+    w = await base({ mint: 'fresh', est: { priceMode: 'line-item', prices: undefined, rows: [{ code: 'A', retailTotal: 12000 }] } }); other('E9', 'keepL'); await merge('keepL', 'dupL'); store.delete('leads/dupL');
+    ok('...and it is refused on a link that still shows it, the duplicate gone from Trash or not', (await accept(w)).code === 400 && tok(w).status === 'pending');
+
+    // Merges made before the deal room carried the stamp: one merge is certain, a chain is not.
+    w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); delete store.get('deal_rooms/' + ROOM).pathLeadId; put('customer_merges/theirs', { companyId: OTHER, keepId: 'dupL', dupId: 'zedL' }); w.token = await repLink();
+    ok('an older single merge, sent again: still the duplicate\'s estimate', onE1(await accept(w), J(E9())), J(tok(w)));
+    for (const [what, brk] of [['an older chain', (r) => { delete r.pathLeadId; }], ['a first customer the client made up', (r) => { r.pathLeadId = 'zedL'; put('leads/zedL', lead(REPB, { primaryEstimateId: 'E9' })); }]]) for (const mint of [() => repLink(), () => freshLink(REPB, 'lastL')]) {
+      w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); await merge('lastL', 'keepL'); brk(store.get('deal_rooms/' + ROOM)); w.token = await mint(); const e9 = J(E9()), e1 = J(E1());
+      const r = await accept(w);
+      ok(what + ', sent again: nobody can say which estimate, so none is priced, locked or billed; the package is on the customer', r.code === 200 && J(E9()) === e9 && J(E1()) === e1 && !invoices().length && room().noEstimateAfterMerge === true && kept('lastL').acceptedTier === 'best', r.code + J(room()));
+    }
+    w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); store.delete('leads/dupL'); under('customer_merges/').forEach((k) => { delete store.get(k).dupPrimaryEstimateId; }); const e9 = J(E9());
+    ok('an older merge\'s trail that never noted the estimate, the duplicate gone: accepted, no estimate guessed', (await accept(w)).code === 200 && room().noEstimateAfterMerge === true && J(E9()) === e9);
+    w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); store.delete('leads/dupL'); failReads.add('customer_merges');
+    ok('...nor when the trail cannot be read: the acceptance stands', (await accept(w)).code === 200 && room().noEstimateAfterMerge === true && J(E9()) === e9);
+    w = await base(); other('E9', 'keepL'); await merge('keepL', 'dupL'); store.delete('leads/dupL'); under('customer_merges/').forEach((k) => { store.get(k).companyId = OTHER; });
+    ok('...another company\'s trail row names no estimate', (await accept(w)).code === 200 && room().noEstimateAfterMerge === true);
+    w = await world(); await merge('keepL', 'dupL');
+    ok('a duplicate with no primary estimate notes none on the trail', !('dupPrimaryEstimateId' in get(under('customer_merges/')[0])));
+  });
+
+  await section('16. a deal room the rep has put on a third customer', async () => {
+    for (const keeper of [REPB, OWNER]) {
+      const w = await world({ keeper, keepLead: { primaryEstimateId: 'E9', jobValue: 2300 } }); put('estimates/E9', estimate(keeper, 'keepL', { prices: { best: 2300 }, grandTotal: 2300, tier: 'best', selectedTier: 'best' }));
+      put('leads/zedL', lead(REPB)); await merge('keepL', 'dupL'); store.get('deal_rooms/' + ROOM).leadId = 'zedL'; const stamp = room().mergedFromLeadId, e9 = J(E9()), z = J(kept('zedL'));
+      const r = await accept(w);
+      ok('the acceptance leaves it there and invents no merge', r.code === 200 && room().leadId === 'zedL' && room().mergedFromLeadId === stamp && J(kept('zedL')) === z, J(room()));
+      ok('...the link\'s own estimate is locked and billed, never the kept customer\'s own job', locked(E1(), 16000) && J(E9()) === e9 && invoices().length === 1 && invoices()[0].estimateId === 'E1', J(E9()) + J(invoices()));
+    }
+  });
+
+  await section('17. known limits, pinned', async () => {
+    const w = await world({ est: { companyId: undefined } }); await olderMerge(w); Object.assign(store.get('estimates/E1'), { leadId: 'dupL' }); delete store.get('estimates/E1').mergedFromLeadId;
+    const r = await accept(w), b = bells('price_not_locked');
+    ok('an estimate a merge before 2026-12-20 left on the duplicate: the package is on the customer, the estimate is not priced, locked or billed, and the kept rep is told', r.code === 200 && kept().acceptedPrice === 16000 && E1().grandTotal === 12000 && !E1().signedPrice && !invoices().length && b.length === 1 && b[0].userId === OWNER, J(E1()) + J(b));
+    const LINE = { priceMode: 'line-item', prices: undefined, rows: [{ code: 'A', retailTotal: 12000 }] };
+    for (const [what, o, brk] of [['rep is unproven', { keeper: REPC }, () => store.delete('users/' + REPC)], ['card is in Trash', {}, () => { store.get('leads/keepL').deleted = true; }]]) for (const est of [{}, LINE]) {
+      const u = await world(Object.assign({ est }, o)); await merge('keepL', 'dupL'); brk(); const x = await accept(u, est === LINE ? { tier: 'better' } : {}), pb = bells('price_not_locked');
+      ok('the kept customer\'s ' + what + ', so the package reached no estimate: its old price is not locked as signed and no deposit is drafted at it, and the bell says so', x.code === 200 && !E1().signedPrice && !invoices().length && pb.length === 1 && /has not been applied/.test(pb[0].message), J(E1().signedPrice) + J(invoices()) + J(pb));
+    }
+    const g = await world({ keeper: REPB, est: { companyId: undefined } }); await merge('keepL', 'dupL'); store.delete('users/' + REPB); await accept(g);
+    ok('...one rep, both customers, and he has left: his package reached the estimate, so it is locked and billed at $16,000', locked(E1(), 16000) && invoices().length === 1 && invoices()[0].total === 16000, J(E1().signedPrice));
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

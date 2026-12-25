@@ -163,9 +163,11 @@ function applyTierTask(estimateId, pick, todayYmd) {
   };
 }
 
-function _sameTenant(est, lead) {
+// estimateOwnerUid: the proven maker of an older estimate that came with a merged customer (signed-price.js _sameTenant).
+function _sameTenant(est, lead, estimateOwnerUid) {
   if (!est || !lead) return false;
   if (est.leadId && est.leadId !== lead.id) return false;
+  if (estimateOwnerUid && !est.companyId && est.userId === estimateOwnerUid && est.leadId === lead.id) return true;
   const owners = [lead.userId, lead.companyId].filter(Boolean).map(String);
   const estOwners = [est.userId, est.companyId, est.createdBy].filter(Boolean).map(String);
   if (!estOwners.length) return true; // legacy doc with no owner stamp — its leadId tied it above
@@ -204,7 +206,7 @@ function decideDepositDraft(ctx) {
 
   const est0 = ctx.est;
   if (!est0 || _isDeleted(est0)) return { action: 'skip', reason: 'no_estimate' };
-  if (!_sameTenant(est0, lead)) return { action: 'skip', reason: 'estimate_other_tenant' };
+  if (!_sameTenant(est0, lead, ctx.estimateOwnerUid)) return { action: 'skip', reason: 'estimate_other_tenant' };
   // A homeowner's other-tier pick on a line-item estimate waits for the rep
   // (R6-2-3): neither price is billable until "Use it" rebuilds the rows.
   const pick = acceptancePending(est0, ctx.deal || null);

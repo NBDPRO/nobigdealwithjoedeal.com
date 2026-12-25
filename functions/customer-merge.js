@@ -243,8 +243,10 @@ async function handleMergeCustomers(request, deps) {
     tx.update(dupRef, { deleted: true, deletedAt: now, mergedInto: keepId, mergedAt: now, mergedBy: auth.uid, updatedAt: now });
     // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
     // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.
+    // dupPrimaryEstimateId: the estimate a deal of his that names none is about, for after his own card is gone (path-owner.js mergedPrimaryEstimate).
     tx.set(trailRef, Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
-      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, final));
+      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {},
+      ID_RE.test(String(dup.primaryEstimateId || '')) ? { dupPrimaryEstimateId: String(dup.primaryEstimateId) } : {}, final));
   });
 
   // The merge is done and on the trail. Now the teammate's rows, which must never undo it: a failure is logged and counted, the rows

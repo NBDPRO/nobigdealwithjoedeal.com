@@ -42,8 +42,8 @@ const SUB_COLLECTIONS = Object.freeze([
 // esign/<uid>/<id>/…, audio/<uid>/<id>/…): the merge stamps the original path owner on them
 // (pathLeadId, see path-owner.js) so the document, link or envelope keeps working on the kept
 // record, and the retention cron can still expire a recording's audio through the copy. A deal link's page is not under a lead's folder:
-// it carries the stamp for the customer it was made for (path-owner.js dealLinkFirstLead).
-const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens', 'deal_accept_tokens']);
+// it carries the stamp for the customer it was made for (path-owner.js dealLinkFirstLead), and so does its deal room, for the next link made on it.
+const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens', 'deal_accept_tokens', 'deal_rooms']);
 const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
 // Top-level rows a rep writes under his OWN uid with no company stamp: a dashboard quick-upload photo (userId, companyId only since it

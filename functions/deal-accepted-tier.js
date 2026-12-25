@@ -469,6 +469,8 @@ async function applyHomeownerPick(db, args, deps) {
         ok: true, reason: 'applied', price: plan.price, leadId,
         dealId: ID_RE.test(String(est.acceptedDealId || '')) ? String(est.acceptedDealId) : null,
         tier: plan.estimate.tier, ownerUid: (lead && lead.userId) || est.userId || null, companyId: (lead && lead.companyId) || null,
+        // Another rep's older estimate (no company on it) that a customer merge brought here: whose it is, for the proof below.
+        mergedMaker: (lead && !est.companyId && est.mergedFromLeadId && est.userId !== lead.userId && est.userId) || null, keptCompany: (lead && (lead.companyId || lead.userId)) || null,
       };
     });
   } catch (e) {
@@ -483,11 +485,13 @@ async function applyHomeownerPick(db, args, deps) {
   let spine = null;
   if (out.leadId && out.dealId) {
     try {
+      const proven = out.mergedMaker ? await require('./path-owner').repInCompany(db, out.mergedMaker, { companyId: String(out.keptCompany) }).catch(() => false) : false;
       const rec = d.recordJobEvent || require('./job-spine').recordJobEvent;
       spine = await rec(db, {
         leadId: out.leadId, companyId: out.companyId, ownerUid: out.ownerUid, event: 'deal_accepted', sourceId: 'deal_' + out.dealId,
         actor: 'accepted tier applied',
-        meta: { dealId: out.dealId, tier: out.tier, detail: String(out.tier || '').toUpperCase() + ' package applied to the estimate' },
+        meta: Object.assign({ dealId: out.dealId, tier: out.tier, detail: String(out.tier || '').toUpperCase() + ' package applied to the estimate' },
+          proven === true ? { estimateOwnerUid: out.mergedMaker } : {}),
       }, d.spineDeps);
     } catch (e) {
       spine = { error: String((e && e.message) || e) };
