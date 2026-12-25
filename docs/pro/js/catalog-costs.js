@@ -710,6 +710,19 @@
     },
 
     /**
+     * The same for one estimate code (2026-12-25): new quotes on this device use the
+     * approved cost at once. `entry` { materialCost, laborCost }, or null when an undo
+     * removed the entry. A reopened estimate keeps the costs saved on its lines.
+     */
+    noteQuoteCost: function (code, entry) {
+      if (!code || !book) return false;
+      book.xactCosts = Object.assign({}, book.xactCosts || {});
+      if (entry) book.xactCosts[code] = Object.assign({}, book.xactCosts[code] || {}, entry); else delete book.xactCosts[code];
+      if (tenantKey) writeCache(tenantKey, book);
+      return true;
+    },
+
+    /**
      * One job-template custom item's cost, keyed 'jt-<slug(templateId)>-<index>'
      * (functions/job-template-cost-logic.js:jtKey — job-templates.js computes
      * the identical string for the V2 catalog bridge).

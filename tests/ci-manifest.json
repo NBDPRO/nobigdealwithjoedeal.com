@@ -796,6 +796,7 @@
     "thursday-kill-switch-2026-11-25.test.js",
     "office-planner-2026-11-25.test.js",
     "price-change-devices-2026-11.test.js",
+    "price-change-quotes-2026-12.test.js",
     "agent-personal-keys-2026-10-02.test.js",
     "call-watch-2026-10-02.test.js",
     "agent-mcp-roles-v2-2026-10-02.test.js",
