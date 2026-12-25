@@ -69,7 +69,7 @@
     // Academy / training — never loaded unless the user enters an
     // academy or training tab. Biggest single lazy win (~150KB).
     academy: [
-      'js/academy-insurance-tree-data.js?v=3',
+      'js/academy-insurance-tree-data.js?v=4',
       'js/academy-insurance-tree.js?v=2',
       'js/academy-retail-tree.js?v=1',
       'js/academy-courses.js?v=1',
@@ -80,7 +80,7 @@
     training: [
       // Step 4f (2026-05-17): sales-training.js split into engine +
       // ui modules + thin shim. Load order: engine → ui → shim.
-      'js/sales-training-engine.js?v=2',
+      'js/sales-training-engine.js?v=3',
       'js/sales-training-ui.js?v=4',
       'js/sales-training.js?v=2'
     ],
@@ -325,7 +325,7 @@
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
       'js/estimate-catalog-xactimate.js?v=7',
-      'js/estimate-logic-engine.js?v=13',
+      'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -367,8 +367,8 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=16',
-      'js/job-templates.js?v=21',
+      'js/job-templates-data.js?v=17',
+      'js/job-templates.js?v=22',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=48',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
