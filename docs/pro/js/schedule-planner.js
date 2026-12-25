@@ -440,7 +440,7 @@
   // It renders itself once loaded; ScriptLoader de-dupes repeat calls.
   function loadCalendarPanel() {
     if (window.NBDScheduleCalendar || !window.ScriptLoader || typeof window.ScriptLoader.load !== 'function') return;
-    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=4');
+    window.ScriptLoader.load('/pro/js/schedule-calendar-panel.js?v=5');
   }
   // Sub job board (flag subJobBoard, 2026-11-19, js/sub-job-board.js): fetched ONLY when the flag is on, so
   // with it off nothing loads. It needs the payments rules first, then its own rules, then the panel.

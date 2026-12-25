@@ -376,8 +376,36 @@
     html +=   backLinkHtml();
     html += '</div>';
 
+    // CRM-046 follow-up (2026-12-14): the estimate's saved valid-through date
+    // (YYYY-MM-DD, getEstimateForView). Lincoln's third look: without one, 30
+    // days from the estimate's own created day (its createdAt read as a local
+    // calendar day, the day doc-preflight.js gives the proposal), so the two
+    // print the same date; with neither, a line with no date in it.
+    // Lincoln's gate (2026-12-14): a saved date must be a real calendar day,
+    // as the proposal checks (2027-02-30 is not one); a bare YYYY-MM-DD
+    // createdAt is taken as written, never shifted a day by a UTC parse.
+    var vt = String(est.validThrough || '');
+    var ymdUtc = function (s, plusDays) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (!m) return null;
+      var y = +m[1], mo = +m[2] - 1, d = +m[3], t = Date.UTC(y, mo, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === mo && x.getUTCDate() === d) ? t + plusDays * 86400000 : null;
+    };
+    var vtUtc = ymdUtc(vt, 0);
+    if (vtUtc == null && est.createdAt) {
+      var made = String(est.createdAt);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(made)) vtUtc = ymdUtc(made, 30);
+      else {
+        made = new Date(est.createdAt);
+        if (!isNaN(made.getTime())) vtUtc = Date.UTC(made.getFullYear(), made.getMonth(), made.getDate() + 30);
+      }
+    }
+    var vtLabel = (vtUtc == null || isNaN(vtUtc)) ? '' : new Date(vtUtc)
+      .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     html += '<div class="ev-foot">';
-    html +=   'This estimate is good for 30 days from the date issued. ';
+    html +=   (vtLabel && vtLabel !== 'Invalid Date')
+      ? 'This estimate is valid through ' + escHtml(vtLabel) + '. '
+      : 'This estimate is valid for 30 days from the date issued. ';
     html +=   'Questions? Reply to your rep&#39;s message or call them directly.';
     // How to reach the company (Grok QA 2026-12-20, 4D): the server sends the
     // tenant's own phone / email, NBD's only on NBD's estimates.

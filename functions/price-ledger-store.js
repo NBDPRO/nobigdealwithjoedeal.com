@@ -106,6 +106,33 @@ function rowOf(snap) {
  * a manager's typed row is stored as `manual` with the kind they asked for kept in
  * `claimedKind`, unattested, so it never ranks above paperwork.
  */
+/**
+ * One shelf-price row from a retail adapter (slice 6), in the shape the
+ * sanitizer gives every row: { ok, value } or { ok: false, reason }.
+ * kind live_shelf, priceType shelf or promo, a whole-cent price, no unit unless
+ * the provider named one (kept in uomRaw), taxIncluded false, doc type api.
+ */
+function sanitizeShelfRow(row, nowMs) {
+  row = row || {};
+  const no = (reason) => ({ ok: false, reason });
+  if (typeof row.offerId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(row.offerId)) return no('bad_offer');
+  if (row.kind !== 'live_shelf') return no('bad_kind');
+  if (!Number.isSafeInteger(row.priceMicros) || row.priceMicros <= 0 || row.priceMicros % 10000 !== 0 || row.priceMicros > 1e12) return no('bad_price');
+  if (row.priceType !== 'shelf' && row.priceType !== 'promo') return no('bad_price_type');
+  if (typeof row.observedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.observedOn)) return no('bad_date');
+  const on = Date.parse(row.observedOn + 'T00:00:00Z');
+  if (!Number.isFinite(on) || on > nowMs + 24 * HOUR_MS) return no('bad_date');
+  const clip = (v, n) => (v == null ? '' : String(v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, n));
+  const ref = clip(row.doc && row.doc.ref, 80);
+  if (!ref) return no('needs_doc_ref');
+  return { ok: true, value: {
+    offerId: row.offerId, kind: 'live_shelf', priceMicros: row.priceMicros, per: 1, statedUnit: null,
+    uomRaw: clip(row.uomRaw, 20), qty: null, extCents: null, priceType: row.priceType, taxIncluded: false, delivered: false,
+    locationId: null, observedOn: row.observedOn, validThroughOn: null,
+    doc: { type: 'api', ref, importId: null }, note: clip(row.note, 200), storeNumber: null, offer: null,
+  } };
+}
+
 function deriveObservation(clean, offer, account, ctx) {
   const role = ctx.actor && ctx.actor.role;
   // The one-time copy of the legacy price book: what it holds was read from the
@@ -113,11 +140,16 @@ function deriveObservation(clean, offer, account, ctx) {
   // here, so it is unattested. Keeping the kind is also what gives a copied row and
   // the same receipt line imported later one id (the id is hashed after the kind).
   const migration = ctx.origin === 'migration';
-  const trusted = !migration && (role === 'owner' || role === 'company_admin' || role === 'admin');
-  const kind = (trusted || migration) ? clean.kind : 'manual';
-  const claimedKind = (!trusted && !migration && clean.kind !== 'manual') ? clean.kind : null;
+  // A shelf price a retail adapter read (slice 6): kind live_shelf, written as read.
+  // It is never paperwork, so the ladder ranks it last and it never proposes a cost.
+  const adapter = ctx.origin === 'adapter';
+  const trusted = !migration && !adapter && (role === 'owner' || role === 'company_admin' || role === 'admin');
+  const kind = (trusted || migration || adapter) ? clean.kind : 'manual';
+  const claimedKind = (!trusted && !migration && !adapter && clean.kind !== 'manual') ? clean.kind : null;
   const known = L.validPack(offer.pack);
   const channel = ctx.channel || 'manual';
+  // A lookup by the offer's exact SKU prices the offer's purchase unit, once a person has confirmed the pack.
+  if (adapter && clean.statedUnit === null && known && offer.pack.verified === true) clean.statedUnit = offer.pack.purchaseUnit;
   const conv = L.catalogMicrosFor({ priceMicros: clean.priceMicros, per: clean.per, statedUnit: clean.statedUnit, channel }, offer);
   const observedAtMs = dateMs(clean.observedOn) + 12 * HOUR_MS;
   const validThroughMs = clean.validThroughOn ? dateMs(clean.validThroughOn) + 36 * HOUR_MS : null;
@@ -138,8 +170,8 @@ function deriveObservation(clean, offer, account, ctx) {
     validThroughOn: clean.validThroughOn, validThroughMs,
     levelAtWrite: L.evidenceLevel({ kind, observedAtMs, validThroughMs }, ctx.nowMs, quoteDays),
     doc: { type: clean.doc.type, ref: clean.doc.ref, importId: clean.doc.importId || null, expenseId: null, storagePath: null, leadId: null },
-    source: { channel, adapter: null, actor: { type: migration ? 'script' : 'user', uid: ctx.actor.uid, role, fn: ctx.actor.fn || null } },
-    attested: trusted, compare: true, flags, supersedes: null,
+    source: { channel, adapter: adapter ? (ctx.adapter || null) : null, actor: { type: adapter ? 'adapter' : (migration ? 'script' : 'user'), uid: ctx.actor.uid, role, fn: ctx.actor.fn || null } },
+    attested: trusted || adapter, compare: true, flags, supersedes: null,
     voided: false, voidedBy: null, voidedAtMs: null, voidReason: null,
     note: clean.note,
   };
@@ -228,7 +260,9 @@ async function appendObservations(db, companyId, rows, ctx) {
   const results = new Array(n);
   const clean = new Array(n);
   for (let i = 0; i < n; i++) {
-    const s = L.sanitizeObservation(rows[i], { origin: ctx.origin, channel: ctx.channel, nowMs });
+    // A retail price check (slice 6) is the only server adapter so far: its rows come
+    // from price-retail-check.js, never from a caller, and are checked by their own sanitizer.
+    const s = ctx.origin === 'adapter' ? sanitizeShelfRow(rows[i], nowMs) : L.sanitizeObservation(rows[i], { origin: ctx.origin, channel: ctx.channel, nowMs });
     if (s.ok) clean[i] = s.value; else results[i] = { i, status: 'rejected', reason: s.reason };
   }
 
@@ -812,5 +846,5 @@ const saveOps = {
 module.exports = {
   appendObservations, recomputeLatest, writeAudit, saveOps,
   DAILY_ROW_CAP, MAX_ROWS_PER_CALL,
-  _internal: { deriveObservation, createObservation, rowOf, productOf },
+  _internal: { deriveObservation, createObservation, rowOf, productOf, sanitizeShelfRow },
 };

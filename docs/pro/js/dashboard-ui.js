@@ -1146,7 +1146,9 @@ function initAddressAutocomplete(inputId, onSelect) {
   // picked. Enter commits through selectAcItem; the rows listen for mousedown
   // only, so the old active.click() never committed anything.
   input.addEventListener('keydown', e => {
-    if(drop.style.display==='none') return;
+    // Open means shown (display:block): before it first opens the list is
+    // hidden by its dn class with no inline display at all.
+    if(drop.style.display!=='block') return;
     const items = drop.querySelectorAll('.ac-item');
     let active = drop.querySelector('.ac-active');
     if(e.key==='ArrowDown') {
@@ -1160,6 +1162,10 @@ function initAddressAutocomplete(inputId, onSelect) {
     } else if(e.key==='Enter') {
       if(active) { e.preventDefault(); selectAcItem(inputId, Number(active.dataset.idx)); }
     } else if(e.key==='Escape') {
+      // Esc closes the suggestion list only (J-006 SWP-009): it used to reach
+      // the modal's Esc too and close Add Lead with the typed draft.
+      e.preventDefault();
+      e.stopPropagation();
       drop.style.display='none';
     }
   });

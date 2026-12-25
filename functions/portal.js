@@ -2882,6 +2882,9 @@ exports.getEstimateForView = onRequest(
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
       number:      est.number || null,
+      // CRM-046 follow-up (2026-12-14): the saved valid-through date
+      // ('YYYY-MM-DD' only), so estimate-view.js states it.
+      validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
       meas:        est.meas || est.measurements || null,
       tiers:       safeTiers,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see

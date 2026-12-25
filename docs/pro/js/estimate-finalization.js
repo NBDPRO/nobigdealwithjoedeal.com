@@ -145,7 +145,11 @@
   // claim was entered on the lead. Then the fresh, held plan wins.
   function _quoteDepositPlan(rule, estimate, meta, total, stamped) {
     const lead = _quoteLead(meta);
-    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead }) : null;
+    // The address typed on the quote decides the state even with no lead linked
+    // (Ohio's 10% limit, the Kentucky hold), as in the builder's own plan.
+    const address = (meta.customer && meta.customer.address) || undefined;
+    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead, address: address,
+      specialOrder: meta.specialOrder, constructionLoan: meta.constructionLoan }) : null;
     if (stamped && !(lead && _isKyPlan(fresh) && !_isKyPlan(stamped))) return stamped;
     return fresh;
   }
@@ -166,11 +170,25 @@
     return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
+  // A bare 'YYYY-MM-DD' (what the V2 builder hands over) is a calendar day:
+  // new Date('2026-12-22') is midnight UTC, still Dec 21 in the US, so build
+  // it from its parts (close-board.js fmtDate does the same).
   function fmtDate(d) {
-    const date = d ? new Date(d) : new Date();
+    const ymd = typeof d === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    const date = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : (d ? new Date(d) : new Date());
     return date.toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric'
     });
+  }
+
+  // CRM-046 follow-up (2026-12-14): the terms state the valid-through date
+  // the V2 builder computed (meta.estimate.validThrough, from
+  // estimate-v2-ui.js _v2ValidThrough) instead of a fixed "30 days". A caller
+  // that passes none keeps the old wording (fallback).
+  function validityText(est, fallback) {
+    const vt = est && est.validThrough;
+    return (vt && typeof vt === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(vt.ymd || '')) && vt.label)
+      ? 'valid through ' + escapeHtml(vt.label) : fallback;
   }
 
   // Photo Documentation block — shared by the customer-facing formats.
@@ -1055,9 +1073,9 @@
 `;
     const footer = `${signatures}
       <div class="terms">
-        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is valid for 30 days.
+        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is ${validityText(est, 'valid for 30 days')}.
         Items required by building code cite the code that applies.` : `<strong>Scope Terms:</strong> This scope of work is prepared based on damage
-        observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
+        observed on ${fmtDate(est.inspectionDate || est.date)} and is ${validityText(est, 'valid for 30 days')}.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
@@ -1348,7 +1366,7 @@ ${footer}
       </div>
 
       <div class="terms">
-        <strong>Terms:</strong> This estimate is valid for 30 days from the date above.
+        <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
         Scope is based on visible conditions; hidden damage (rot, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.

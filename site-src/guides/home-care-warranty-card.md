@@ -107,7 +107,7 @@ Your contract and your warranty certificate are the final word on your job. Keep
 
 # Send a neighbor, get $100
 
-Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/inspect. When their job closes, you get a **$100 referral credit**. They get the same free inspection everyone gets, and a contractor you've already vetted.
+Know someone who needs a roof, siding or gutters? Give them your referral code to enter when they book at nobigdealwithjoedeal.com/roof-health-report. When their job closes, you get a **$100 referral credit**. They get the same free inspection everyone gets, and a contractor you've already vetted.
 
 > [!KY] Kentucky insurance jobs
 > State law limits what a contractor may give an insured homeowner on an insurance job to $100 in value, so the referral credit is never more than that and never tied to a claim.
@@ -118,6 +118,6 @@ If you were happy with the job, an honest review helps a small company like mine
 
 # Need us?
 
-Book a free inspection at nobigdealwithjoedeal.com/inspect or call or text me at (859) 420-7382. I reply within 24 hours, usually the same day.
+Book a free inspection at nobigdealwithjoedeal.com/roof-health-report or call or text me at (859) 420-7382. I reply within 24 hours, usually the same day.
 
 Joe Deal, No Big Deal Home Solutions
