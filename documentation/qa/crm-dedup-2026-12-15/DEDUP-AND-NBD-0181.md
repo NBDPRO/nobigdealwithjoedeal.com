@@ -226,6 +226,15 @@ match, although the same first name, street and ZIP would be one on a live card;
 **(f)** the first name must be equal, so Pat / Patricia is no match, although the
 shared rule accepts a 3+ letter prefix. Both stay pinned as "no match" in the suite.
 
+**Joe, 2026-12-25 ("Go with all your recommended answers"): keep it as built.** (e) a blank last
+name and (f) a first name that only starts the same (Pat / Patricia) stay "no match"; a Jr or Sr on
+ONE side only still reads as the same member (a Jr against a Sr is refused); the lookup still hands
+back a LIVE card when it is the only member at that name and street. The Care Plan gap the
+review found in the merge itself (a merge left the plan on the trashed duplicate, so the kept
+customer's page showed no membership) is being closed in the merge work, not here: see the
+"Round 7c: the Care Plan follows a merge" section of
+[the merge-keeps-paths note](../../audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md).
+
 - *Where a returning member is matched, in order* (`findOrCreateLead` in
   `functions/care-plan.js`): (1) email, then phone, each a query on this company's
   cards; a card that holds a membership is handed back (an archived one first, then a
