@@ -74,7 +74,7 @@
     // The Ohio next payment falls due on release, not on the invoice's date.
     if (ask && ask.kind === 'milestone') due = null;
     // A linked outside invoice (external-invoice.js) is known by its own number.
-    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
+    var num = inv.invoiceNumber || inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
     var company = opts.company || 'us';
     var who = firstName(inv, lead);
     // ky-insurance-law.js payUrlOf: stripePaymentLink OR stripeHostedUrl (a
@@ -85,11 +85,15 @@
     // tenant calendar days after the due date, 0 under the Kentucky hold) —
     // the same count Money's Collections list shows.
     var daysPastDue = (J && typeof J.invoiceOverdue === 'function') ? J.invoiceOverdue(inv, lead || null, now, opts.timeZone).days : 0;
-    var link = hold.held ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
+    // A pay link that was used up or switched off is never sent again.
+    var closed = !!inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId;
+    var link = (hold.held || closed) ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
     if (link && ask && !D.payLinkFits(inv, ask)) link = '';
     var dueText = due ? due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': invoice'
-      + (num ? ' ' + num : '') + ' for ' + money(balance) + (dueText ? ' was due ' + dueText : ' is still open') + '.';
+    // "was due" only once it is past due; before that the date is still ahead.
+    var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': '
+      + 'invoice' + (num ? ' ' + num : '') + ' for ' + money(balance)
+      + (dueText ? (daysPastDue > 0 ? ' was due ' : ' is due ') + dueText : ' is still open') + '.';
     // Bank payment (ACH) is on the same page — lower fees (2026-10-04). The
     // Zelle line (opts.zelle — the company's Zelle pair) obeys the same hold.
     var zelle = (!hold.held && opts.zelle) ? ' Zelle: ' + String(opts.zelle) + '.' : '';
@@ -101,6 +105,7 @@
     return {
       allowed: !hold.held && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
       held: !!hold.held,
+      hasDueDate: !!due,
       notDueYet: part && !(balance > 0),
       releaseDate: hold.releaseDate || '',
       balance: balance,
@@ -194,7 +199,7 @@
       '<div style="background:var(--s,#12223D);color:var(--t,#fff);border:1px solid var(--br,rgba(255,255,255,.12));border-radius:14px 14px 0 0;width:100%;max-width:560px;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">' +
           '<div style="font-weight:800;font-size:16px;">Payment reminder</div>' +
-          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.balance)) + ' · ' + esc(String(r.daysPastDue)) + 'd overdue</div>' +
+          '<div style="font-size:12px;color:var(--m,#9ca3af);">' + esc(money(r.balance)) + ' · ' + (r.daysPastDue > 0 ? esc(String(r.daysPastDue)) + 'd overdue' : r.hasDueDate ? 'Not overdue yet' : 'No due date') + '</div>' +
         '</div>' +
         (r.lastReminderAt ? '<div style="font-size:12px;margin-top:6px;color:' + (r.tooSoon ? 'var(--gold,#eab308)' : 'var(--m,#9ca3af)') + ';">Last reminded ' + esc(daysAgo(r.lastReminderAt)) + (r.reminderCount > 1 ? ' (' + r.reminderCount + ' so far)' : '') + (r.tooSoon ? ' — maybe give it a few more days.' : '') + '</div>' : '') +
         '<label for="nbdInvReminderText" style="display:block;font-size:12px;color:var(--m,#9ca3af);margin:12px 0 6px;">Message (edit before sending)</label>' +

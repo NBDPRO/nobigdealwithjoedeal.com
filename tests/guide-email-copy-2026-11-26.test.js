@@ -116,7 +116,7 @@ function loadEmail(opts) {
     ok('nothing typed is echoed (no utm, no address text)', !/evil|home@owner/.test(m.html));
     ok('claimed (guideEmailedAt) and the send id stored', !!doc.guideEmailedAt && doc.guideEmailId === 'em_1');
     ok('per-inbox cap is spent under its own key', t.capped.join() === 'guideCopy');
-    ok('reply-to is Joe', m.reply_to === 'jd@nobigdealwithjoedeal.com');
+    ok("reply-to is info@, the address its footer prints (Joe, 2026-12-14)", m.reply_to === 'info@nobigdealwithjoedeal.com');
   }
   {
     const t = loadEmail();
