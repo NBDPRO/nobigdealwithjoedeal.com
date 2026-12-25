@@ -70,7 +70,10 @@
     return L ? L.stripPhoneLayout(html) : html;
   }
 
+  // A notice takes the whole panel: the contract is never left showing (or
+  // reachable by a screen reader) underneath it (2026-12-22).
   function msg(icon, title, body) {
+    frame.style.display = 'none';
     document.getElementById('spMsg').style.display = 'flex';
     document.getElementById('spMsgIcon').innerHTML = icon;
     document.getElementById('spMsgTitle').textContent = title;

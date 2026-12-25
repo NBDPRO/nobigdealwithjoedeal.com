@@ -33,14 +33,17 @@
     return nameOf(hit) || 'the homeowner';
   }
 
+  // A customer can write from a quote page without holding a project page link.
+  const NO_PAGE = 'They had no project page link when they sent this. Send them one, or call or text: a reply here shows only on that page.';
+
   // The confirm step before replyToPortalMessage. In-tab nbdConfirm (both
   // pages load it; standalone-compat.js's copy takes a plain string, so a
   // string is passed) with a native confirm() fallback. Resolves true only
   // on an explicit yes.
-  export function confirmPortalReply(leadId, text) {
+  export function confirmPortalReply(leadId, text, note) {
     const who = portalReplyName(leadId);
     const possessive = who === 'the homeowner' ? "the homeowner's" : who + "'s";
-    const message = 'Send this to ' + possessive + ' portal? They\'ll see it.\n\n"' + text + '"';
+    const message = 'Send this to ' + possessive + ' portal? They\'ll see it.\n\n"' + text + '"' + (note ? '\n\n' + note : '');
     if (typeof window.nbdConfirm === 'function') return Promise.resolve(window.nbdConfirm(message)).then((v) => v === true);
     return Promise.resolve(typeof window.confirm === 'function' && window.confirm(message) === true);
   }
@@ -106,8 +109,14 @@
           'color:' + (isRep ? 'var(--accent-fg)' : 'inherit') + ';' +
           'border-bottom-' + (isRep ? 'right' : 'left') + '-radius:4px;';
         const senderLabel = isRep ? 'You' : 'Homeowner';
-        bubble.innerHTML =
-          '<div>' + escMsg(m.text) + '</div>' +
+        // Sent from a quote page (functions/quote-question.js): which quote, and
+        // whether a reply typed here can reach them yet.
+        const about = !isRep && m.label
+          ? '<div style="font-size:12px;font-weight:700;margin-bottom:4px;">' + (m.kind === 'change_request' ? '✏️ ' : '❓ ') + escMsg(m.label) + '</div>' : '';
+        const noPage = !isRep && m.projectPage === false
+          ? '<div style="font-size:12px;margin-top:6px;">' + escMsg(NO_PAGE) + '</div>' : '';
+        bubble.innerHTML = about +
+          '<div' + (about ? ' style="white-space:pre-wrap;"' : '') + '>' + escMsg(m.text) + '</div>' + noPage +
           '<div style="font-size:10px;opacity:0.75;margin-top:4px;text-align:' +
             (isRep ? 'right' : 'left') + ';">' +
             escMsg(senderLabel) + ' · ' + escMsg(fmtTime(m.createdAt)) +
@@ -181,7 +190,8 @@
       asking = true;
       let yes = false;
       try {
-        yes = await confirmPortalReply(leadId, text);
+        const last = allMessages.filter((m) => m.source === 'homeowner').pop();   // oldest first
+        yes = await confirmPortalReply(leadId, text, last && last.projectPage === false ? NO_PAGE : '');
       } catch (_) { yes = false; }
       asking = false;
       if (!yes) {
