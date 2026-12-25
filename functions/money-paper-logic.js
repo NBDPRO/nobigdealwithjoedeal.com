@@ -179,7 +179,7 @@ function preparedFor(inv, lead) {
 }
 
 // NBD's own chrome, as document-generator.js sends it for the platform tenant.
-const PREPARED_BY = { name: 'Joe Deal', role: 'Project Owner · No Big Deal Home Solutions', phone: '(859) 420-7382', email: 'jd@nobigdealwithjoedeal.com' };
+const PREPARED_BY = { name: 'Joe Deal', role: 'Project Owner · No Big Deal Home Solutions', phone: '(859) 420-7382', email: 'info@nobigdealwithjoedeal.com' };
 
 function linesOf(inv) {
   const src = Array.isArray(inv.lineItems) ? inv.lineItems : (Array.isArray(inv.items) ? inv.items : []);

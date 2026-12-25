@@ -248,7 +248,42 @@ function signablePathUid(htmlPath, leadId) {
  * the price guard in signed-price.js (older_than_current) still holds if
  * this misses one.
  */
+const LINK_INVALID_MSG = 'This signing link is no longer valid. Contact your rep for a new one.';
 const SUPERSEDED_MSG = 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+/** Mark one link superseded unless it was signed meanwhile (a signature is never overwritten). → true when it was still open. */
+async function supersedeIfPending(db, tokenId, keepToken, why) {
+  const ref = db.doc(`doc_sign_tokens/${tokenId}`);
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists || (s.data() || {}).status !== 'pending') return false;
+    tx.update(ref, { status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
+    return true;
+  });
+}
+/** The same contract sent through the other route (an e-sign envelope of the same estimate), esign-io.js. Never throws. */
+async function retireEnvelopesFor(db, o) {
+  try { return await require('./esign-io').retireOtherOffers(db, o); }
+  catch (e) { logger.warn('[remoteSigning] retire older e-sign contracts failed', { leadId: o.leadId, err: e && e.message }); return { envelopes: 0, links: 0 }; }
+}
+/**
+ * Why this link can no longer be signed, or null while it can: { http, reason, error }. `reason` is what sign-page.js
+ * titles the page by. Only a signed link says "signed": revoked, superseded and expired each say so. The status is read
+ * before the date, so a signed link opened after its last day still says signed.
+ */
+function closedLink(t) {
+  const late = !!(t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now());
+  if (t.status !== 'pending') {
+    if (t.status === 'signed') {
+      return t.signedSaveFailed === true
+        ? { http: 409, reason: 'signed_unsaved', error: 'We received your signature, but the signed copy could not be saved. Your contractor will contact you to confirm.' }
+        : { http: 409, reason: 'signed', error: 'This document has already been signed.' };
+    }
+    if (t.status === 'superseded') return { http: 410, reason: 'superseded', error: ESL.replacedLinkMessage(t.supersededWhy) || SUPERSEDED_MSG };
+    if (t.status === 'revoked') return { http: 410, reason: 'revoked', error: 'This link was cancelled by your rep. Please ask them for a new one.' };
+    return { http: 410, reason: 'inactive', error: LINK_INVALID_MSG };
+  }
+  return late ? { http: 410, reason: 'expired', error: 'This signing link has expired. Contact your rep for a new one.' } : null;
+}
 /**
  * A pending link that is this customer's to retire: the owner's own, or one a customer merge moved onto this
  * customer from another rep's duplicate (the merge left its ownerUid where it was and stamped mergedFromLeadId;
@@ -272,8 +307,7 @@ async function supersedeContractTokens(db, leadId, ownerUid, keepToken, why, lin
       if (!CW.isContractDocType(type)) continue;
       // Flag docSignPanelV1 only (linkSeq given): never retire a link with a higher sequence number than this mint (review item 5).
       if (Number.isFinite(linkSeq) && Number.isFinite(t.linkSeq) && (t.linkSeq > linkSeq || (t.linkSeq === linkSeq && String(d.id) > String(keepToken)))) continue;
-      await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
-      n++;
+      if (await supersedeIfPending(db, d.id, keepToken, why)) n++;
     }
   } catch (e) {
     logger.warn('[remoteSigning] supersede older contract links failed', { leadId, err: e && e.message });
@@ -300,8 +334,7 @@ async function supersedeDocTokens(db, leadId, ownerUid, docId, keepToken, why, l
       if (!linkIsThisCustomers(t, ownerUid) || t.docId !== docId) continue;
       const theirs = Number.isFinite(t.linkSeq) ? t.linkSeq : -Infinity;
       if (theirs > linkSeq || (theirs === linkSeq && String(d.id) > String(keepToken))) continue; // newer than this mint: leave it live
-      await db.doc(`doc_sign_tokens/${d.id}`).update({ status: 'superseded', supersededBy: keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
-      n++;
+      if (await supersedeIfPending(db, d.id, keepToken, why)) n++;
     }
   } catch (e) {
     logger.warn('[remoteSigning] supersede older document links failed', { leadId, err: e && e.message });
@@ -355,6 +388,7 @@ async function signablePathOwner(db, htmlPath, leadId, lead, row, clientRow) {
 // is written here.
 // ═══════════════════════════════════════════════════════════════
 const MAX_SIG_PNG_CHARS = 2 * 1024 * 1024;
+const NO_SIGNATURE_MSG = 'No signature was captured. Please draw your signature and submit again.';
 
 /** Top-level <div data-nbd-sig="role"> blocks: [{ start, end, open, role, body }]. */
 function signatureBlocks(html) {
@@ -371,6 +405,48 @@ function signatureBlocks(html) {
   return out;
 }
 
+/**
+ * WHO SIGNS A SENT LINK (2026-12-22). The link goes to the homeowner, so only the homeowner's side of a document can be
+ * signed through it: homeowner, homeowner2 / cohomeowner, and a witness or other person the rep added. A block that is the
+ * company's to sign (role 'rep' from the signer lists; 'contractor', 'inspector' and the like from older documents; an
+ * "other" signer whose label says so) is shown as text, never as a pad, and stays in the record exactly as it was sent.
+ * A document that only the company signs is left as it is.
+ */
+const COMPANY_SIGNER_RE = /(^|[^a-z])(rep|representative|contractor|inspector|assessor|estimator|project[-_ ]manager)([^a-z]|$)/i;
+const COMPANY_LINE = '<div class="nbd-sig-date">For your contractor to sign.</div>';
+const blockAttr = (block, name) => { const a = new RegExp('\\b' + name + '\\s*=\\s*(["\'])([^"\']*)\\1', 'i').exec(block.open); return a ? a[2] : ''; };
+const blockIsFinal = (open) => /\bdata-nbd-sig-finalized\s*=\s*["']1["']/i.test(open);
+function isCompanyBlock(block) {
+  const who = block.role === 'other' ? blockAttr(block, 'data-label') : block.role;
+  return !/owner|customer|buyer/i.test(who) && COMPANY_SIGNER_RE.test(who);
+}
+/** The company's blocks in a document the homeowner signs too; empty when only the company signs. */
+function companyBlocks(blocks) {
+  const co = blocks.filter(isCompanyBlock);
+  return co.length < blocks.length ? co : [];
+}
+
+/**
+ * The document as the signing page shows it: each unsigned company block without its pad or buttons, not required, with one
+ * line saying whose it is. Done when the page is served, so links already out show it too, and an older cached widget finds
+ * no canvas there and does not ask for it. The stored document (and every digest) is untouched.
+ */
+function showCompanyBlocksAsText(html) {
+  const src = String(html);
+  let out = '', at = 0;
+  for (const b of companyBlocks(signatureBlocks(src) || [])) {
+    if (blockIsFinal(b.open)) continue;
+    let body = b.body.replace(/<canvas\b[^>]*>(\s*<\/canvas>)?/i, () => COMPANY_LINE);
+    const ctrl = /<div\b[^>]*\bclass\s*=\s*(["'])[^"']*\bnbd-sig-controls\b[^"']*\1[^>]*>/i.exec(body);
+    const ctrlEnd = ctrl ? endOfDivAt(body, ctrl.index) : -1;
+    if (ctrlEnd > 0) body = body.slice(0, ctrl.index) + body.slice(ctrlEnd);
+    const open = b.open.replace(/\sdata-required\s*=\s*(["'])[^"']*\1/i, '').replace(/>$/, ' data-required="false">');
+    out += src.slice(at, b.start) + open + body + '</div>';
+    at = b.end;
+  }
+  return out + src.slice(at);
+}
+
 /** The block's PNG data URL when it is a real PNG, else null. */
 function signaturePngIn(blockBody) {
   const m = /<img\b[^>]*?\bsrc\s*=\s*(["'])(data:image\/png;base64,([A-Za-z0-9+/]+={0,2}))\1/i.exec(String(blockBody));
@@ -383,9 +459,8 @@ function signaturePngIn(blockBody) {
 
 /** The original block, finalized by the server with `png`. */
 function finalizeBlock(block, png, when) {
-  const attr = (name) => { const a = new RegExp('\\b' + name + '\\s*=\\s*(["\'])([^"\']*)\\1', 'i').exec(block.open); return a ? a[2] : ''; };
   const role = block.role.replace(/[^A-Za-z0-9_-]/g, '');
-  const alt = escHtml(attr('data-label') || (role + ' signature'));
+  const alt = escHtml(blockAttr(block, 'data-label') || (role + ' signature'));
   const img = `<img src="${png}" alt="${alt}" class="nbd-sig-img" style="max-width:100%;height:auto;display:block;background:#fff;">`;
   const day = when.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
   const stamp = `<div class="nbd-sig-date">Signed ${escHtml(day)}</div>`;
@@ -405,6 +480,9 @@ function finalizeBlock(block, png, when) {
  * no document content). Blocks must line up one-for-one by role; a block the
  * submission finalized must carry a real PNG; a block it left alone (an
  * optional signer, or one already signed in person) stays as served.
+ * A company block stays as sent whatever the submission holds there (companyBlocks), and the homeowner's side must have
+ * signed: at least one homeowner block when the document has any, and every block on that side marked required.
+ * homeowner2 is left to submitSignature's co-owner check, which answers with its own message.
  */
 function rebuildSignedRecord(originalHtml, signedHtml, when) {
   const orig = String(originalHtml);
@@ -415,12 +493,19 @@ function rebuildSignedRecord(originalHtml, signedHtml, when) {
   if (ob.length !== sb.length || ob.some((b, i) => b.role !== sb[i].role)) {
     return { ok: false, reason: `blocks differ (original ${ob.length}, submitted ${sb.length})` };
   }
-  const isFinal = (open) => /\bdata-nbd-sig-finalized\s*=\s*["']1["']/i.test(open);
+  const company = companyBlocks(ob);
+  const theirs = ob.filter((b) => company.indexOf(b) === -1);
+  const done = (b) => blockIsFinal(b.open) || blockIsFinal(sb[ob.indexOf(b)].open);
+  const owners = theirs.filter((b) => /homeowner/i.test(b.role));
+  if ((owners.length && !owners.some(done))
+      || theirs.some((b) => b.role !== 'homeowner2' && blockAttr(b, 'data-required') !== 'false' && !done(b))) {
+    return { ok: false, reason: 'unsigned' };
+  }
   let out = '', at = 0, signed = 0;
   for (let i = 0; i < ob.length; i++) {
     const o = ob[i], s = sb[i];
     out += orig.slice(at, o.start);
-    if (!isFinal(o.open) && isFinal(s.open)) {
+    if (company.indexOf(o) === -1 && !blockIsFinal(o.open) && blockIsFinal(s.open)) {
       const png = signaturePngIn(s.body);
       if (!png) return { ok: false, reason: `block ${i} has no valid PNG signature` };
       out += finalizeBlock(o, png, when);
@@ -730,6 +815,11 @@ exports.createSignRequest = onCall(
       const cr = await supersedeContractTokens(db, leadId, lead.userId, token, 'new_link', signPanelOn ? linkSeq : undefined);
       supersededOld = cr.n > 0;
       if (cr.error && signPanelOn) supersedeError = true; // flag off: best-effort and silent, as on main
+      // ... and the older e-sign envelope of the same estimate, so only the newest contract can be signed.
+      if (priceSnapshot) {
+        const er = await retireEnvelopesFor(db, { leadId, estimateId: priceSnapshot.estimateId, before: priceSnapshot.mintedAtMs, why: 'new_link', by: uid, reason: 'superseded by contract link for document ' + docId, keepToken: token });
+        if (er.envelopes) supersededOld = true;
+      }
     }
     if (signPanelOn) {
       const sr = await supersedeDocTokens(db, leadId, lead.userId, docId, token, 'new_link', linkSeq);
@@ -827,17 +917,8 @@ exports.getSignDocument = onRequest(
     const tokSnap = await db.doc(`doc_sign_tokens/${token}`).get();
     if (!tokSnap.exists) { res.status(404).json({ error: 'Invalid link' }); return; }
     const tok = tokSnap.data();
-    if (tok.expiresAt && tok.expiresAt.toMillis && tok.expiresAt.toMillis() < Date.now()) {
-      res.status(410).json({ error: 'This signing link has expired. Contact your rep for a new one.' }); return;
-    }
-    if (tok.status !== 'pending') {
-      // A superseded link says so (#3055); a signature whose signed copy could not be stored (#3053) says so on a
-      // reload too, not "nothing more to do".
-      res.status(410).json({ error: tok.status === 'superseded' ? SUPERSEDED_MSG
-        : tok.signedSaveFailed === true
-          ? 'We received your signature, but the signed copy could not be saved. Your contractor will contact you to confirm.'
-          : 'This document has already been signed.' }); return;
-    }
+    const closed = closedLink(tok);
+    if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
@@ -846,7 +927,7 @@ exports.getSignDocument = onRequest(
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
       if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
-        res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' }); return;
+        res.status(410).json({ error: LINK_INVALID_MSG, reason: 'inactive' }); return;
       }
     }
 
@@ -863,6 +944,7 @@ exports.getSignDocument = onRequest(
     // The cancellation notice the homeowner reads is dated today (the day
     // they sign), not the day the rep generated the contract.
     try { html = KyLaw.restampCancelPacket(html, new Date()); } catch (_) { /* serve as stored */ }
+    html = showCompanyBlocksAsText(html);
 
     // Viewed stamp. R4-10 (2026-10-06): awaited briefly before the response
     // (awaitBriefly) so Cloud Run's post-response CPU throttle can't drop it.
@@ -983,7 +1065,7 @@ exports.submitSignature = onRequest(
         try { const ls = await db.doc(`leads/${p.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
         if (!(await signablePathOwner(db, p.htmlPath, p.leadId, lead, p, false))) {
           logger.error('[submitSignature] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: p.leadId || null });
-          res.status(410).json({ error: 'This signing link is no longer valid. Contact your rep for a new one.' });
+          res.status(410).json({ error: LINK_INVALID_MSG, reason: 'inactive' });
           return;
         }
         verifiedPath = p.htmlPath;
@@ -1031,7 +1113,7 @@ exports.submitSignature = onRequest(
               noFields: true,
             });
           } else {
-            res.status(422).json({ error: 'No signature was captured. Please draw your signature and submit again.' });
+            res.status(422).json({ error: NO_SIGNATURE_MSG });
           }
           return;
         }
@@ -1043,7 +1125,7 @@ exports.submitSignature = onRequest(
           logger.error('[submitSignature] REFUSING — signature blocks could not be verified', {
             token: token.slice(0, 6), leadId: p.leadId || null, docId: p.docId || null, reason: rebuilt.reason,
           });
-          res.status(422).json({ error: 'Your signature could not be verified. Please reload the page and sign again.' });
+          res.status(422).json({ error: rebuilt.reason === 'unsigned' ? NO_SIGNATURE_MSG : 'Your signature could not be verified. Please reload the page and sign again.' });
           return;
         }
         record = rebuilt.html;
@@ -1140,15 +1222,10 @@ exports.submitSignature = onRequest(
         const snap = await tx.get(tokRef);
         if (!snap.exists) { const e = new Error('nf'); e._http = 404; e._msg = 'Invalid link'; throw e; }
         const t = snap.data();
-        if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
-          const e = new Error('exp'); e._http = 410; e._msg = 'This signing link has expired.'; throw e;
-        }
-        if (t.status === 'superseded') { const e = new Error('superseded'); e._http = 410; e._msg = SUPERSEDED_MSG; throw e; }
-        if (t.status !== 'pending') {
-          const e = new Error('done'); e._http = 409; e._msg = 'This document has already been signed.'; throw e;
-        }
+        const closed = closedLink(t);
+        if (closed) { const e = new Error(closed.reason); e._http = closed.http; e._msg = closed.error; e._reason = closed.reason; throw e; }
         if (!verifiedPath || t.htmlPath !== verifiedPath || record == null) {
-          const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; throw e;
+          const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),
           evidenceFacts: Object.assign({}, evidenceFacts, {
@@ -1158,6 +1235,7 @@ exports.submitSignature = onRequest(
           }),
         });
         return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, htmlPath: t.htmlPath, signerName: t.signerName || '',
+          signerEmail: t.signerEmail || '', docTypeName: t.docTypeName || '',
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
           clauseRefsMismatch: t.clauseRefsMismatch === true,
@@ -1166,7 +1244,7 @@ exports.submitSignature = onRequest(
           priceSnapshotMissing: t.priceSnapshotMissing === true, priceLockReason: t.priceLockReason || null };
       });
     } catch (err) {
-      if (err && err._http) { res.status(err._http).json({ error: err._msg }); return; }
+      if (err && err._http) { res.status(err._http).json({ error: err._msg, ...(err._reason ? { reason: err._reason } : {}) }); return; }
       logger.error('[submitSignature] burn txn failed', { msg: err.message });
       res.status(500).json({ error: 'Could not record your signature. Try again.' }); return;
     }
@@ -1402,10 +1480,15 @@ exports.submitSignature = onRequest(
     // is recorded; a failure here only leaves the card where it was.
     // Only a STORED signed copy moves the job (Joe 2026-11-14, #3053) and retires the customer's other pending
     // contract links (#3055 review H1); an unsaved one leaves both as they were, so the re-sent link can finish it.
+    let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
         await supersedeContractTokens(db, info.leadId, info.ownerUid, token, 'contract_signed');
+        // ... and the open e-sign envelope of the estimate this contract was priced from.
+        if (info.priceSnapshot) {
+          await retireEnvelopesFor(db, { leadId: info.leadId, estimateId: info.priceSnapshot.estimateId, before: signedAtNow.getTime(), why: 'contract_signed', by: 'remote signing', reason: 'signed on document ' + info.docId, keepToken: token });
+        }
       }
       // The estimate was re-priced while the link was out: the bills use the price the homeowner signed. Say so on
       // the rep's bell (finding 8); signed-price.js also writes it to the lead's activity feed.
@@ -1420,6 +1503,22 @@ exports.submitSignature = onRequest(
           + '), so bills follow the estimate as it stood at signing — check it.';
       }
       note.message += moved;
+      // What the page may say comes next, and (switch signedCopyEmail, default off) the signed copy as a draft for the rep.
+      try {
+        await awaitBriefly([require('./after-signing').afterSigning(db, {
+          leadId: info.leadId, spine: spineOut, emailedTo: info.signerEmail,
+          isContract: CW.isContractDocType(info.docType) || !!(spineOut && spineOut.spine),
+          contractorSigns: companyBlocks(signatureBlocks(recordHtml) || []).some((b) => !blockIsFinal(b.open)),
+        }).then((a) => { after = a; })]);
+      } catch (e) { logger.warn('[submitSignature] next steps left out', { msg: e.message }); }
+      try {
+        const SC = require('./signed-copy-draft');
+        // The person the link went to (the customer, when it was handed over another way), then a co-owner who signed on the same page.
+        const signers = [{ name: info.signerName, email: info.signerEmail, isCustomer: !info.signerEmail }]
+          .concat(DE.signedRoles(recordHtml).filter((r) => r.role === 'homeowner2').map(() => ({ name: '', email: '' })));
+        const sc = await SC.draftSignedCopy(db, { leadId: info.leadId, sourceId: 'doc-' + info.docId, docId: info.docId, title: info.docTypeName, signers });
+        note.message += SC.bellText(sc);
+      } catch (e) { logger.warn('[submitSignature] signed copy draft left out', { msg: e.message }); }
     }
     if (!notified) {
       try { await db.collection('notifications').add(note); } catch (e) {
@@ -1427,7 +1526,8 @@ exports.submitSignature = onRequest(
         else logger.error('[submitSignature] save-failure rep alert failed', Object.assign({ msg: e.message }, ids));
       }
     }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: info.ownerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
 
-    res.status(200).json(recordSaved ? { ok: true } : { ok: true, saved: false });
+    res.status(200).json(recordSaved ? { ok: true, ...after } : { ok: true, saved: false });
   }
 );

@@ -88,9 +88,10 @@
     font-size: var(--nbd-text-xs);
     letter-spacing: var(--nbd-tracking-widest);
     text-transform: uppercase;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (portal.js) */
     font-weight: 700;
     margin: 0;
+    min-width: 0; overflow-wrap: anywhere;
   }
   .hero-title {
     margin: 0; /* an h1 since 2026-10-25 (the page had no heading); the rule below keeps its bottom gap */
@@ -118,6 +119,7 @@
     padding: var(--nbd-space-5);
     margin-bottom: var(--nbd-space-4);
     box-shadow: var(--nbd-shadow-sm);
+    overflow-wrap: break-word;   /* large text: a long address wraps, the page never scrolls sideways */
   }
   .card-label {
     font-family: var(--nbd-font-display);
@@ -158,7 +160,7 @@
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-3xl);
     font-weight: 800;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange));
     line-height: 1;
   }
   .pill {
@@ -249,7 +251,7 @@
   .doc-info { min-width: 0; }
   .doc-name {
     font-weight: 700; color: var(--nbd-ink); font-size: var(--nbd-text-sm);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    overflow-wrap: anywhere;   /* the whole name, on as many lines as it takes */
   }
   .doc-meta { font-size: var(--nbd-text-xs); color: var(--nbd-ink-subtle); margin-top: 2px; }
   .doc-row .btn { flex-shrink: 0; }
@@ -337,7 +339,7 @@
     font-size: var(--nbd-text-sm);
     font-weight: 700;
     letter-spacing: var(--nbd-tracking-wide);
-    padding: 7px 14px;
+    padding: 7px 14px; min-height: 44px;
     border-radius: var(--nbd-radius-pill);
     cursor: pointer;
     white-space: nowrap;
@@ -401,6 +403,7 @@
     color: var(--nbd-danger);
     margin: var(--nbd-space-2) 0 var(--nbd-space-3);
   }
+  .error-state .btn { margin-top: var(--nbd-space-5); }
   footer {
     max-width: 820px;
     width: 100%;
@@ -409,6 +412,7 @@
     color: var(--nbd-ink-muted);
     font-size: var(--nbd-text-xs);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   footer a { color: var(--nbd-orange-deep); text-decoration: none; }
 
@@ -505,7 +509,7 @@
   .progress-all{ margin-top: var(--nbd-space-3); }
   .progress-all > summary{
     min-height:44px; display:flex; align-items:center; cursor:pointer;
-    font-size: var(--nbd-text-sm); font-weight:700; color: var(--nbd-orange);
+    font-size: var(--nbd-text-sm); font-weight:700; color: var(--nbd-orange-text, var(--nbd-orange));
     list-style:none;
   }
   .progress-all > summary::-webkit-details-marker{ display:none; }
@@ -533,7 +537,7 @@
     background: var(--nbd-success); border-color: var(--nbd-success); color:#fff;
   }
   .progress-item[data-state="current"] .progress-dot{
-    background: var(--nbd-orange); border-color: var(--nbd-orange); color:#fff;
+    background: var(--nbd-orange); border-color: var(--nbd-orange); color: var(--nbd-ink-on-orange);
     box-shadow:0 0 0 4px var(--nbd-orange-glow);
   }
   .progress-item[data-state="skipped"] .progress-dot{ border-style:dashed; }
@@ -588,7 +592,7 @@
   }
   .paid-row:first-child{ border-top: 0; }
   .paid-info{ min-width: 0; }
-  .paid-amount{ font-weight: 700; font-variant-numeric: tabular-nums; }
+  .paid-amount{ font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
   .paid-meta, .paid-ref{ color: var(--muted); font-size: var(--nbd-text-sm, 14px); line-height: 1.4; }
   .paid-ref{ text-align: right; flex-shrink: 0; }
 
@@ -671,6 +675,6 @@
 <!-- "A video from Thursday" card (NBD only; ships dark until a video is
      configured). Before portal.js, which reads window.NBDThursdayVideo. -->
 <script defer src="js/thursday-video.js?v=1"></script>
-<script src="js/portal.js?v=32" defer></script>
+<script src="js/portal.js?v=34" defer></script>
 </body>
 </html>
