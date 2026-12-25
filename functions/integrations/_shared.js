@@ -43,8 +43,8 @@ const SECRETS = {
   // Removed 2026-10-04 (never configured; each was the deploy's __unset__
   // stub): the Upstash rate-limit pair, HOVER, EagleView and Nearmap
   // measurement keys + webhook secrets, HailTrace, Swath (key + webhook
-  // secret) and kie.ai. The Deepgram fallback left dictate, but the key
-  // stays (below) because transcribeVoiceMemo still calls Deepgram.
+  // secret) and kie.ai. The Deepgram fallback left dictate; the key below
+  // is only a leftover stub (nothing calls Deepgram, see its entry).
   // documentation/audit/VENDOR-COST-LOCKIN-2026-10-04.md, Lane C. Re-adding
   // a name here recreates its stub secret on the next deploy.
 
@@ -72,10 +72,10 @@ const SECRETS = {
   BLAND_WEBHOOK_SECRET:  defineSecret('BLAND_WEBHOOK_SECRET'),
   THURSDAY_LOOKUP_TOKEN: defineSecret('THURSDAY_LOOKUP_TOKEN'),
 
-  // Deepgram — ONLY transcribeVoiceMemo (integrations/voice-memo.js, the
-  // card-detail "Voice Memo" button) uses it now; dictate's Deepgram fallback
-  // was removed 2026-10-04. Still the deploy stub in prod, so that button
-  // answers "not configured" until it is moved to Groq or retired.
+  // Deepgram — NOTHING calls it. dictate's fallback and transcribeVoiceMemo
+  // both moved to Groq on 2026-10-04, and this key only ever held the deploy
+  // stub. Kept so integrationStatus can still report it. Any new Deepgram call
+  // must send mip_opt_out=true (tests/deepgram-mip-opt-out-2026-12-22.test.js).
   DEEPGRAM_API_KEY:      defineSecret('DEEPGRAM_API_KEY'),
 
   // Voice transcription — dictate, Voice Intelligence, call center.
