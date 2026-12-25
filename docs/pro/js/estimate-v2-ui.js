@@ -6774,6 +6774,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // For each option card's own deposit (Ohio's 10% limit), as _depositPlanFor reads them.
+      specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
       // Measured roof area (rawSqft) for the scope standard's quantity line.
       measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
@@ -6869,7 +6871,10 @@
     // (cover, brand band, social rail, tier comparison, etc.). The
     // legacy html2canvas path stays as a fallback for any case the
     // server rejects (transient error, missing template, etc.).
-    if (format === 'retail-quote' || format === 'internal-view' || format === 'single-quote') {
+    // Not the Internal View (2026-12-22): the server template is the
+    // homeowner's proposal, so its download carried an acceptance signature and
+    // an Overhead & Profit row and no INTERNAL banner. It opens on-screen only.
+    if (format === 'retail-quote' || format === 'single-quote') {
       try {
         // Pass the client HTML so the viewer previews it same-origin (renders,
         // never blocked); the server PDF becomes the Download. See nbd-doc-viewer.

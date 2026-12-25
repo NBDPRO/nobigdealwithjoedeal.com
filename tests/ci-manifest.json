@@ -10,6 +10,11 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "template-sweep-pdfpage-2026-12-22.test.js",
+    "template-sweep-documents-2026-12-22.test.js",
+    "template-sweep-invoices-2026-12-22.test.js",
+    "template-sweep-jt-2026-12-22.test.js",
+    "template-sweep-reports-2026-12-22.test.js",
     "margin-check-quote-2026-12-16.test.js",
     "seo-ga4-fixes-2026-12-20.test.js",
     "warranty-cert-gate-2026-12-20.test.js",
@@ -1305,6 +1310,7 @@
     "upgrade-price-settings.test.js",
     "upgrades-builder-card.test.js",
     "deposit-rule.test.js",
+    "quick-quote-reopen-terms-2026-12-22.test.js",
     "deposit-rule-properties-2026-11-07.test.js",
     "deposit-over-2000-2026-12-17.test.js",
     "lien-clock-2026-11-04.test.js",

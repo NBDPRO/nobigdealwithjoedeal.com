@@ -28,7 +28,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { stampPdf, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
+const { stampPdf, uprightBox, fitFontSize, readPdfGeometry, validateFields, winAnsiSafe, losesLetters } = require('./esign-stamp');
 const ESL = require('./esign-logic');
 const { sha256 } = require('./esign-io');
 const PT = require('./pdf-template-logic');
@@ -86,6 +86,49 @@ function loadCardFeeTerms() {
   }
 }
 
+/** What to call a filled box in a message to the rep. */
+function fillName(f) {
+  return (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'text').toLowerCase();
+}
+
+/**
+ * A fillable PDF's own fields are drawn over the page, so one with a background
+ * hid the text (and later the signature) written there, and stayed editable on
+ * the signed copy. They become part of the page first. A form pdf-lib cannot
+ * flatten is left as it was.
+ */
+async function flattenOwnFields(bytes) {
+  const { PDFDocument } = require('pdf-lib');
+  try {
+    const pdf = await PDFDocument.load(bytes);
+    if (!pdf.catalog.getAcroForm() || !pdf.getForm().getFields().length) return bytes;
+    pdf.getForm().flatten();
+    // pdf-lib leaves the removed fields listed on their pages; viewers call that damage.
+    for (const page of pdf.getPages()) {
+      const annots = page.node.Annots();
+      for (let i = annots ? annots.size() - 1 : -1; i >= 0; i--) if (!annots.lookup(i)) annots.remove(i);
+    }
+    return Buffer.from(await pdf.save());
+  } catch (e) {
+    logger.warn('[fillPdfTemplate] own form fields not flattened', { err: e.message });
+    return bytes;
+  }
+}
+
+/** The first one-line text that overruns its box even at the smallest size, or null. */
+async function tooLongLine(bytes, fields, values) {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = pdf.getPages();
+  return fields.find((f) => {
+    const text = ((values[f.id] && values[f.id].text) || '').trim();
+    if (!text || !pages[f.page]) return false;
+    const box = uprightBox(pages[f.page], f);
+    return font.widthOfTextAtSize(text, fitFontSize(font, text, box.w, box.h)) > box.w;
+  }) || null;
+}
+
 async function drawParagraphs(bytes, fields, values) {
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
   const pdf = await PDFDocument.load(bytes);
@@ -95,12 +138,12 @@ async function drawParagraphs(bytes, fields, values) {
     const page = pages[f.page];
     const text = (values[f.id] && values[f.id].text) || '';
     if (!page || !text) continue;
-    const lay = PT.layoutParagraph(text, f.w - 2, f.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
-    const name = (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'paragraph').toLowerCase();
-    if (!lay) throw new HttpsError('invalid-argument', 'The ' + name + ' is too long for its box on the template.');
-    let y = f.y + f.h - lay.size;
+    const box = uprightBox(page, f);
+    const lay = PT.layoutParagraph(text, box.w - 2, box.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
+    if (!lay) throw new HttpsError('invalid-argument', 'The ' + fillName(f) + ' is too long for its box on the template.');
+    let y = box.h - lay.size;
     for (const line of lay.lines) {
-      if (line) page.drawText(line, { x: f.x + 1, y, size: lay.size, font, color: rgb(0.10, 0.10, 0.18) });
+      if (line) page.drawText(line, { ...box.at(1, y), size: lay.size, font, color: rgb(0.10, 0.10, 0.18), ...box.turn });
       y -= lay.size * 1.2;
     }
   }
@@ -303,18 +346,26 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
   }
 
-  const src = await download(t.sourcePath);
+  // A name with letters missing (or gone) is not that person's name.
+  const lost = plan.filled.find((f) => losesLetters(plan.values[f.id].text));
+  if (lost) throw new HttpsError('invalid-argument', 'The ' + fillName(lost) + ' has letters this PDF can\'t print. Type it in English letters.');
+
+  const src = await flattenOwnFields(await download(t.sourcePath));
   const values = {};
   Object.keys(plan.values).forEach((k) => {
     values[k] = plan.values[k].checked === true ? { checked: true } : { text: winAnsiSafe(plan.values[k].text) };
   });
   const isPara = (f) => PT.PARAGRAPH_FILLS.includes(f.fill);
-  let out;
-  try { out = await stampPdf(src, plan.filled.filter((f) => !isPara(f)), values); }
-  catch (e) {
+  const lines = plan.filled.filter((f) => !isPara(f));
+  let out, over;
+  try {
+    over = await tooLongLine(src, lines, values);
+    if (!over) out = await stampPdf(src, lines, values);
+  } catch (e) {
     logger.error('[fillPdfTemplate] stamp failed', { templateId, err: e.message });
     throw new HttpsError('internal', 'Could not fill the template');
   }
+  if (over) throw new HttpsError('invalid-argument', 'The ' + fillName(over) + ' is too long for its box on the template.');
   let bytes = Buffer.from(out.bytes);
   const paras = plan.filled.filter(isPara);
   if (paras.length) bytes = await drawParagraphs(bytes, paras, values);
