@@ -546,6 +546,15 @@
     });
   }
 
+  // Tier buttons show the name the homeowner reads (Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads:
+  // Economy / Standard / Preferred / Elite / Beyond for NBD; another company's own
+  // customer label for theirs, HTML-escaped). name is the fallback when no label loads.
+  function _v2TierButtonLabel(key, name) {
+    const cust = String(_v2TierLabel(key) || '');
+    if (!cust) return name;
+    return cust.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   function ensureModal() {
     if (document.getElementById('estV2Modal')) return;
 
@@ -1094,6 +1103,12 @@
         line-height:1.6;
       }
       .v2-rollup strong { color:var(--t,#e8eaf0); }
+      /* Cost build-up (2026-12-16, margin-floor.js quotePanelHtml). Internal. */
+      .v2-mbu { margin-top:8px; padding-top:8px; border-top:1px solid var(--br,#2a2f35); text-align:left; }
+      .v2-mbu-head { font-size:10px; text-transform:uppercase; letter-spacing:.1em; color:var(--m,#888); margin-bottom:4px; }
+      .v2-mbu-row { display:flex; justify-content:space-between; gap:8px; color:var(--t,#e8eaf0); }
+      .v2-mbu-total { font-weight:700; border-top:1px solid var(--br,#2a2f35); margin-top:2px; padding-top:2px; }
+      .v2-mbu-note { color:var(--m,#888); }
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
@@ -1258,11 +1273,11 @@
                tiers from inside the modal at all. -->
           <div class="v2-section">Tier</div>
           <div class="v2-tabs" id="v2tierTabs">
-            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">Economy</button>
-            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">Good</button>
-            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">Better</button>
-            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">Best</button>
-            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">Beyond</button>
+            <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">${_v2TierButtonLabel('economy', 'Economy')}</button>
+            <button id="v2tierGood"   type="button" data-action="set-tier" data-arg="good">${_v2TierButtonLabel('good', 'Good')}</button>
+            <button id="v2tierBetter" type="button" class="active" data-action="set-tier" data-arg="better">${_v2TierButtonLabel('better', 'Better')}</button>
+            <button id="v2tierBest"   type="button" data-action="set-tier" data-arg="best">${_v2TierButtonLabel('best', 'Best')}</button>
+            <button id="v2tierBeyond" type="button" data-action="set-tier" data-arg="beyond" title="TAMKO HailGuard only">${_v2TierButtonLabel('beyond', 'Beyond')}</button>
           </div>
 
           <!-- Wave 142: County / jurisdiction selector. Drives permit
@@ -4314,7 +4329,21 @@
       OH+Profit: <strong>$${Math.round(estimate.overhead + estimate.profit).toLocaleString()}</strong>
       ${taxDisplay}
       <br>${_marginLineHtml(estimate)}
+      ${_marginBuildupHtml(estimate)}
     `;
+  }
+
+  // The cost build-up (2026-12-16, js/margin-floor.js quoteView): every cost
+  // the job carries by kind, the margin, the price that reaches the company's
+  // target and what a discount takes out of gross profit. The owner and a
+  // company admin only (this function is reached from their branch of the
+  // rollup), only once the company has set a floor, never on an insurance
+  // scope. A warning: it reads the estimate and changes no price. Internal:
+  // this is the builder screen; no customer document calls it.
+  function _marginBuildupHtml(estimate) {
+    const MF = window.NBDMarginFloor;
+    if (!MF || typeof MF.quoteView !== 'function' || !estimate) return '';
+    try { return MF.quotePanelHtml(MF.quoteView(estimate)); } catch (_) { return ''; }
   }
 
   // The rollup's margin line (2026-11-17). Margin is measured BEFORE sales tax
@@ -6721,6 +6750,8 @@
     const meta = {
       customer: state.customer,
       claim: state.claim,
+      // For each option card's own deposit (Ohio's 10% limit), as _depositPlanFor reads them.
+      specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
       // Measured roof area (rawSqft) for the scope standard's quantity line.
       measurements: state.measurements,
       // Photo embeds: the selected photos render as a Photo Documentation
@@ -6816,7 +6847,10 @@
     // (cover, brand band, social rail, tier comparison, etc.). The
     // legacy html2canvas path stays as a fallback for any case the
     // server rejects (transient error, missing template, etc.).
-    if (format === 'retail-quote' || format === 'internal-view' || format === 'single-quote') {
+    // Not the Internal View (2026-12-22): the server template is the
+    // homeowner's proposal, so its download carried an acceptance signature and
+    // an Overhead & Profit row and no INTERNAL banner. It opens on-screen only.
+    if (format === 'retail-quote' || format === 'single-quote') {
       try {
         // Pass the client HTML so the viewer previews it same-origin (renders,
         // never blocked); the server PDF becomes the Download. See nbd-doc-viewer.
@@ -8755,6 +8789,7 @@
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,
       floorGate: _floorGate,             // tests/margin-floor-gate-2026-11-17.test.js
