@@ -697,7 +697,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
-      .v2-qm { min-height:44px; flex:1 1 100%; justify-content:center; }
+      .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
          portrait, small laptops, and phones. */
@@ -1390,9 +1390,6 @@
                     style="min-height:44px;white-space:nowrap;justify-content:center;">
               📐 Auto-measure
             </button>
-            <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
-              📎 Import a QuickMeasure PDF
-            </button>
           </div>
           <div id="v2measureStatus" style="font-size:11px;color:var(--m,#8b8e96);min-height:14px;margin-top:-6px;"></div>
 
@@ -1400,6 +1397,10 @@
             <label>Raw Roof Area (SF)</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
           </div>
+          <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
+          <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
+            📎 Import a QuickMeasure PDF
+          </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
             <select id="v2pitch" data-field="pitch">
