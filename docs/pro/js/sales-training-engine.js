@@ -145,7 +145,7 @@
           prompt: 'She shakes her head. "Look, I\'ve had three guys from different companies knock this week. My neighbor said they\'re all scammers. How do I know you\'re any different?"',
           options: [
             {
-              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — [company name]. I\'d rather earn your trust than pressure you."',
+              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in [your area]. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — [company name]. I\'d rather earn your trust than pressure you."',
               nextNode: 'trust_earned',
               score: 22,
               tags: { authority: 30, rapport: 25, empathy: 20, objection: 20 },
@@ -199,7 +199,7 @@
           prompt: 'She steps back. "Whoa, slow down. I didn\'t say you could get on my roof. I don\'t even know your name. And \'zero out of pocket\' sounds too good to be true. I think I need to talk to my husband first."',
           options: [
             {
-              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in Cincinnati. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. When you have storm damage, your homeowner\'s insurance covers the repair minus your deductible. So there IS a cost — your deductible. But the insurance pays the rest directly. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
+              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in [your area]. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. When you have storm damage, your homeowner\'s insurance covers the repair minus your deductible. So there IS a cost — your deductible. But the insurance pays the rest directly. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
               nextNode: 'demo',
               score: 22,
               tags: { empathy: 25, rapport: 20, technical: 20, objection: 20, authority: 15 },
@@ -790,7 +790,7 @@
           prompt: 'She hesitates. "Uh... I can try." She calls him. He answers. She puts it on speaker: "Hey babe, there\'s a roofing guy here about the storm damage..." You hear him sigh. "ANOTHER one? Tell him we\'re fine. I\'ll look at it this weekend."',
           options: [
             {
-              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with [company name], local company here in Cincinnati. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
+              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with [company name], local company here in [your area]. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
               nextNode: 'phone_save',
               score: 24,
               tags: { empathy: 25, rapport: 20, authority: 20, objection: 20, technical: 15 },
