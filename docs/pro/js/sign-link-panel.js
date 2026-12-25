@@ -305,7 +305,7 @@
   /** The viewer's entry point: load the QR encoder and the text check on first use, then open for this document's context. */
   function openFor(ctx, host) {
     return loadFile('js/qr-code.js?v=1', function () { return !!root.NBDQr; })
-      .then(function () { return loadFile('js/phone-share.js?v=9', function () { return !!root.NBDPhoneShare; }); })
+      .then(function () { return loadFile('js/phone-share.js?v=10', function () { return !!root.NBDPhoneShare; }); })
       .then(function () {
         var p = ctx.signPanelOpts || {}, brand = '';
         try { var b = (typeof root._brand === 'function') ? root._brand() : null; brand = (b && (b.legalName || b.name)) || ''; } catch (_) { brand = ''; }
