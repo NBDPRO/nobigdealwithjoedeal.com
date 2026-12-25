@@ -185,6 +185,15 @@ async function memberCardByNameStreet(db, tenant, data) {
     for (const x of cards) {
       if ((x.deleted === true || x.mergedInto) && !(x.mergedInto && await PO.mergedInto(db, x.id, x.mergedInto, OWNER))) continue;
       if ((await memberPlanFor(db, x.id)).member) return x;
+      // A customer merge moves the plan onto the card it kept (customer-merge.js, 2026-12-25): follow this card's trail, one proven hop at a time
+      // (a plan merged twice sits on the last card), and hand back the card that holds the plan.
+      let at = x;
+      for (let hops = 0; hops < 8 && at && at.mergedInto; hops++) {
+        const next = String(at.mergedInto);
+        if (!(await PO.mergedInto(db, at.id, next, OWNER))) break;
+        at = tenant.find((c) => c.id === next) || null;
+        if (at && (await memberPlanFor(db, at.id)).member) return at;
+      }
     }
     return null;
   } catch (e) {

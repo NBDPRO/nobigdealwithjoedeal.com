@@ -544,6 +544,51 @@ const nameQueries = (db) => db.queries.filter((q) => q.col === 'leads' && q.filt
     ok('the merge trail cannot be read: the merged card is not believed, the sign-up goes ahead as before (200, never an error)', r.status === 200 && stripe.sessions.length === 1, show(r));
   }
 
+  // ─── 3d. the plan FOLLOWED the merge onto the card that was kept ───────────
+  console.log('\n3d. the merge moved the plan onto the kept card (customer-merge.js, 2026-12-25), whose name and street are not the member\'s own');
+  // What customer-merge.js does to the plan row of a merged-away card: it names the kept card now.
+  const moveTo = (db, planId, fromId, toId) => { const p = db.store.get('careplans/' + planId); p.leadId = toId; p.mergedFromLeadId = fromId; db.store.set('careplans/' + planId, p); };
+  {
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ firstName: 'Robert', lastName: 'Smith', address: '3 Pine Rd, Mason, OH 45040', email: 'bob@example.test', phone: '(859) 555-0199', phoneDigits: '8595550199', createdAt: 5000 }));
+    mergeAway(m.db, m.cardId, 'keeper1');
+    moveTo(m.db, m.planId, m.cardId, 'keeper1');
+    const planBefore = snap(m.db, 'careplans/' + m.planId);
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the plan sits on the kept card (other name, other street) and the member signs up as the merged-away card: 409, found through the trail', r.status === 409 && r.body.error === 'already_member', show(r));
+    ok('…no second plan, no Stripe session, the plan untouched', stripe.sessions.length === 0 && planKeys(m.db).length === 1 && snap(m.db, 'careplans/' + m.planId) === planBefore, show(planKeys(m.db)));
+  }
+  {
+    // A plan merged twice: card A into B, then B into C. The plan sits on C, and B is trashed too.
+    const m = await member();
+    m.db.store.set('leads/keeperB', addLeadCard({ firstName: 'Bob', lastName: 'Best', address: '6 Birch Ln, Mason, OH 45040', email: 'b@example.test', phone: '(859) 555-0188', phoneDigits: '8595550188', createdAt: 4000 }));
+    m.db.store.set('leads/keeperC', addLeadCard({ firstName: 'Cora', lastName: 'Cole', address: '5 Birch Ln, Mason, OH 45040', email: 'c@example.test', phone: '(859) 555-0177', phoneDigits: '8595550177', createdAt: 5000 }));
+    mergeAway(m.db, m.cardId, 'keeperB');
+    mergeAway(m.db, 'keeperB', 'keeperC');
+    moveTo(m.db, m.planId, 'keeperB', 'keeperC');
+    const { r, stripe } = await signUp(m.db, again());
+    ok('a plan merged twice (A into B into C) is found from A through two trail rows: 409', r.status === 409 && stripe.sessions.length === 0 && planKeys(m.db).length === 1, show(r));
+  }
+  {
+    // The field alone is a claim: no trail row, no belief.
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ firstName: 'Robert', lastName: 'Smith', address: '3 Pine Rd, Mason, OH 45040', createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
+    mergeAway(m.db, m.cardId, 'keeper1', false);
+    moveTo(m.db, m.planId, m.cardId, 'keeper1');
+    const { r, stripe } = await signUp(m.db, again());
+    ok('mergedInto with NO trail row: the plan on the card it names is not believed, the sign-up goes ahead as before (200)', r.status === 200 && stripe.sessions.length === 1, show(r));
+  }
+  {
+    // A trail row that names ANOTHER card: it does not lead to the plan.
+    const m = await member();
+    m.db.store.set('leads/keeper1', addLeadCard({ firstName: 'Robert', lastName: 'Smith', address: '3 Pine Rd, Mason, OH 45040', createdAt: 5000, phone: '(859) 555-0199', phoneDigits: '8595550199' }));
+    m.db.store.set('leads/elsewhere', addLeadCard({ firstName: 'Ed', lastName: 'Else', address: '9 Oak Ct, Mason, OH 45040', createdAt: 6000, phone: '(859) 555-0155', phoneDigits: '8595550155' }));
+    mergeAway(m.db, m.cardId, 'elsewhere');
+    moveTo(m.db, m.planId, m.cardId, 'keeper1');
+    const { r, stripe } = await signUp(m.db, again());
+    ok('the trail sends the merged card to a card that holds no plan: no member found, the sign-up goes ahead as before (200)', r.status === 200 && stripe.sessions.length === 1, show(r));
+  }
+
   // ─── 4. one read of the company, scoped and fail-open ──────────────────────
   console.log('\n4. the company\'s cards are read once, and a failed lookup never blocks a sign-up');
   {
