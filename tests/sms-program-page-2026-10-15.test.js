@@ -80,8 +80,9 @@ console.log('\nWiring');
 ok('W1 /sms-program in docs/sitemap.xml and build-sitemap CORE_PAGES',
   /<loc>https:\/\/nobigdealwithjoedeal\.com\/sms-program<\/loc>/.test(read('docs/sitemap.xml')) && /\['sms-program',\s*'sms-program\.html'/.test(read('scripts/build-sitemap.js')));
 const partials = ['footer-standard', 'footer-extended', 'footer-blog', 'footer-area', 'footer-slim'];
-const bad = partials.filter((n) => { const s = read('site-src/partials/' + n + '.html'); return !/<a href="\/sms-program"(?: data-nbd-sms="1")?>Text Messages<\/a>/.test(s) ||!s.includes('No Big Deal Home Solutions is a d/b/a of No Big Deal Solutions LLC.'); });
-ok('W2 every footer partial links /sms-program and states the d/b/a', bad.length === 0, bad.join(','));
+const bad = partials.filter((n) => { const s = read('site-src/partials/' + n + '.html'); return !/<a href="\/sms-program"(?: data-nbd-sms="1")?>Text Messages<\/a>/.test(s) || /d\/b\/a/i.test(s) || !/(&copy;|©) 2026 No Big Deal Home Solutions\./.test(s); });
+// Joe, 2026-12-21: no d/b/a in print until the attorney confirms it; the footer keeps the copyright line.
+ok('W2 every footer partial links /sms-program, keeps the copyright line and prints no d/b/a', bad.length === 0, bad.join(','));
 // Beside an inline-styled Terms link, Text Messages must carry data-nbd-sms so
 // nbd-nav.css gives it the same colour and no underline (2026-10-15 fix).
 const styledTerms = '<a href="/terms" data-nbd-terms="1" style="color:inherit;text-decoration:none">Terms</a> &middot; <a href="/sms-program">';

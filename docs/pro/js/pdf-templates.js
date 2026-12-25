@@ -75,12 +75,14 @@ const ENTRY_INPUTS = {
   supplements: $('ptSupplements'),
 };
 let addressFromRecord = '';   // what the address box was last set to from a record
+let nameFromRecord = '';      // …and the homeowner box, by its button
 
 let uid = '';
 let templates = [];
 let leads = null;      // loaded on first "Fill for a customer"
 let fillTemplateId = '';
 let made = null;       // { envelopeId, leadId, signerName, secondSignerName }
+let copied = false;    // a copy was made from what the form holds now
 let customInputs = []; // [{ id, fill, input }] for the template's named boxes
 
 function setStatus(text, bad) {
@@ -99,8 +101,25 @@ function newId() {
 function leadName(l) {
   return ((((l.firstName || '') + ' ' + (l.lastName || '')).trim()) || l.name || l.customerName || 'Customer');
 }
-function leadAddress(l) {
-  return [l.address, l.city].filter((x) => typeof x === 'string' && x.trim()).join(', ');
+// The address the server prints for this record: same code as propertyAddress in
+// functions/pdf-template-logic.js (tests/template-sweep-pdfpage-2026-12-22).
+function propertyAddress(lead) {
+  const l = lead || {};
+  const [street, city, state, zip] = [l.address, l.city, l.state, l.zip].map((v) => String(v == null ? '' : v).trim());
+  const stateZip = [state, zip].filter(Boolean).join(' ');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (street && !city && stateZip && new RegExp('\\b' + esc(state || zip) + '\\b[\\s\\d-]*$', 'i').test(street)) return street;
+  if (street && city) {
+    // An address already typed with its city (one-line entry) is not repeated.
+    // A street named after the city ("12 Newport Ave", Newport) is not that.
+    const c = esc(city);
+    const after = '[\\s,]+(?:' + (state ? esc(state) + '\\b|' : '') + '(?:[a-z]+\\.?[\\s,]+)?\\d{5}\\b)';
+    if (new RegExp('(?:^|[\\s,])' + c + after, 'i').test(street)) return street;
+    // Its city, but nothing after it: only the state and zip are added.
+    if (new RegExp('(?:,\\s*|^\\S+\\s+\\S+\\s+\\S.*\\s)' + c + '\\s*$', 'i').test(street)) return stateZip ? street + ', ' + stateZip : street;
+    if (new RegExp(',\\s*' + c + '\\s*,', 'i').test(street)) return street;
+  }
+  return [street, city, stateZip].filter(Boolean).join(', ');
 }
 
 function node(tag, cls, text) {
@@ -113,15 +132,19 @@ function node(tag, cls, text) {
 async function save(t, patch, okText) {
   try {
     await call('savePdfTemplate', Object.assign({ templateId: t.id }, patch));
+    Object.assign(t, patch);
     setStatus(okText);
-    await loadTemplates();
   } catch (e) {
     setStatus(errText(e, 'Could not save that change.'), true);
-    await loadTemplates();
   }
+  // The list as saved; offline, what is known here (so a tick that did not save goes back).
+  try { await loadTemplates(); } catch (_) { renderTemplates(); }
 }
 
 function renderTemplates() {
+  // A signature line typed but not saved yet survives the redraw.
+  const typed = {};
+  el.list.querySelectorAll('.es-input').forEach((i) => { if (i.value !== i.dataset.saved) typed[i.id] = i.value; });
   el.list.textContent = '';
   el.empty.hidden = templates.length > 0;
   templates.forEach((t) => {
@@ -139,7 +162,8 @@ function renderTemplates() {
     const sig = node('input', 'es-input');
     sig.type = 'text'; sig.id = sigId; sig.maxLength = 120;
     sig.placeholder = 'by Full Name, Title';
-    sig.value = t.signatory || '';
+    sig.value = sigId in typed ? typed[sigId] : (t.signatory || '');
+    sig.dataset.saved = t.signatory || '';
     const sigRow = node('div', 'pt-row');
     const sigSave = node('button', 'es-ghost', 'Save signature line');
     sigSave.type = 'button';
@@ -193,7 +217,7 @@ async function upload(file) {
     await uploadBytes(storageRef(storage, sourcePath), file, { contentType: 'application/pdf' });
     const r = await call('createPdfTemplate', { templateId, sourcePath, title });
     el.title.value = '';
-    setStatus(`Template added (${r.pageCount} pages). Next, place its fields.`);
+    setStatus(`Template added (${r.pageCount} page${r.pageCount === 1 ? '' : 's'}). Next, place its fields.`);
     await loadTemplates();
   } catch (e) {
     setStatus(errText(e, 'Could not add that PDF.'), true);
@@ -204,15 +228,17 @@ async function upload(file) {
 
 function renderLeads() {
   const q = el.search.value.trim().toLowerCase();
+  const picked = el.lead.value;
   el.lead.textContent = '';
   (leads || [])
-    .filter((l) => !q || (leadName(l) + ' ' + leadAddress(l)).toLowerCase().includes(q))
+    .filter((l) => !q || (leadName(l) + ' ' + propertyAddress(l)).toLowerCase().includes(q))
     .slice(0, 200)
     .forEach((l) => {
-      const o = node('option', null, leadAddress(l) ? `${leadName(l)} · ${leadAddress(l)}` : leadName(l));
+      const o = node('option', null, propertyAddress(l) ? `${leadName(l)} · ${propertyAddress(l)}` : leadName(l));
       o.value = l.id;
       el.lead.appendChild(o);
     });
+  el.lead.value = picked;
 }
 
 function selectedLead() {
@@ -229,6 +255,8 @@ function resetEntries(t) {
   });
   Object.values(ENTRY_INPUTS).forEach((i) => { i.value = ''; });
   addressFromRecord = '';
+  nameFromRecord = '';
+  copied = false;
   renderCustom(Array.isArray(t.customs) ? t.customs : []);
 }
 
@@ -266,12 +294,19 @@ function renderCustom(customs) {
 }
 
 // A new customer fills the address box from their record, unless the rep
-// typed their own address. The homeowner box is never filled by itself.
+// typed their own address. The homeowner box is never filled by itself. Once a
+// copy is made, another customer is a new copy: nothing of the last one stays.
 function onLeadChange() {
   const l = selectedLead();
+  const t = templates.find((x) => x.id === fillTemplateId);
+  if (copied && t) resetEntries(t);
+  clearResult();
+  const name = ENTRY_INPUTS.homeownerName;
+  if (nameFromRecord && name.value === nameFromRecord) name.value = '';
+  nameFromRecord = '';
   const box = ENTRY_INPUTS.propertyAddress;
   if (box.value.trim() === '' || box.value === addressFromRecord) {
-    addressFromRecord = l ? leadAddress(l) : '';
+    addressFromRecord = l ? propertyAddress(l) : '';
     box.value = addressFromRecord;
   }
 }
@@ -280,6 +315,7 @@ function useRecordName() {
   const l = selectedLead();
   if (!l) { setStatus('Pick a customer first.', true); return; }
   ENTRY_INPUTS.homeownerName.value = leadName(l) === 'Customer' ? '' : leadName(l);
+  nameFromRecord = ENTRY_INPUTS.homeownerName.value;
   ENTRY_INPUTS.homeownerName.focus();
 }
 
@@ -297,13 +333,17 @@ function readEntryInputs() {
   return out;
 }
 
+function clearResult() {
+  made = null;
+  el.result.hidden = true; el.linkBox.hidden = true; el.link.value = '';
+}
+
 async function openFill(templateId) {
   const t = templates.find((x) => x.id === templateId);
   if (!t) { setStatus('That template was not found.', true); return; }
   fillTemplateId = templateId;
-  made = null;
+  clearResult();
   el.fillTitle.textContent = 'Fill for a customer: ' + t.title;
-  el.result.hidden = true; el.linkBox.hidden = true; el.link.value = '';
   resetEntries(t);
   el.fill.hidden = false;
   el.fill.scrollIntoView({ block: 'start' });
@@ -333,9 +373,11 @@ async function makeCopy() {
     return;
   }
   el.make.disabled = true;
+  clearResult();
   setStatus('Making the filled copy…');
   try {
     made = await call('fillPdfTemplate', { templateId: fillTemplateId, leadId, entries });
+    copied = true;
     el.resultText.textContent = made.secondSignerName
       ? `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} and then ${made.secondSignerName} to sign. Nothing was sent. The link is for whoever signs next: after the first signer signs, create the link again for the co-owner.`
       : `Saved on the customer's Documents tab as a draft for ${made.signerName || 'the signer'} to sign. Nothing was sent.`;

@@ -334,6 +334,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
 // 2,690,229 B (+9,614 B), 9,512 B over. Own line.
 SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
+// +1 KB shipped local, deliberate (2026-12-22, Joe: "Raise both", up to 6 KB dashboard and 2 KB customer page for the
+// template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
+// as it is. The rest of the raise lands with #3628. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
