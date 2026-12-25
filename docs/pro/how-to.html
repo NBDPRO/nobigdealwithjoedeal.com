@@ -128,13 +128,13 @@ summary:hover{background:var(--s2)}
 .detail-body a:hover{filter:brightness(1.15)}
 
 /* Tip / Note callouts */
-.tip,.note,.warn{padding:12px 16px;border-radius:8px;font-size:13px;line-height:1.6;margin:14px 0;border-left:3px solid;display:flex;gap:10px;align-items:flex-start}
+.tip,.note,.warn{padding:12px 16px;border-radius:8px;font-size:13px;line-height:1.6;margin:14px 0;border-left:3px solid;position:relative;padding-left:42px}
 .tip{background:var(--or-dim);border-left-color:var(--or);color:var(--tx)}
-.tip::before{content:'💡';flex-shrink:0}
+.tip::before{content:'💡';position:absolute;left:14px;top:12px}
 .note{background:var(--blue-dim);border-left-color:var(--blue);color:var(--tx)}
-.note::before{content:'ℹ️';flex-shrink:0}
+.note::before{content:'ℹ️';position:absolute;left:14px;top:12px}
 .warn{background:var(--red-dim);border-left-color:var(--red);color:var(--tx)}
-.warn::before{content:'⚠️';flex-shrink:0}
+.warn::before{content:'⚠️';position:absolute;left:14px;top:12px}
 
 /* Inline mini-UI mockups */
 .mock-bar{display:inline-flex;align-items:center;gap:6px;background:var(--s2);border:1px solid var(--bdr);border-radius:6px;padding:6px 10px;font-size:12px;margin:2px;font-family:'Barlow',sans-serif}
@@ -1031,20 +1031,6 @@ mark.hl{background:var(--gold);color:#000;border-radius:3px;padding:0 2px}
         </div>
       </details>
 
-      <details>
-        <summary>Deep dive — coming next (Phase 3)</summary>
-        <div class="detail-body">
-          <p>The following docs are planned but not yet shipped:</p>
-          <ul>
-            <li>Structured Invoice (line-item, tax-aware) — in design</li>
-            <li>Scope of Work (SOW) document — separate from contract</li>
-            <li>Material Order — what to buy from the supplier</li>
-            <li>Project Close-Out Checklist — final inspection sign-off</li>
-            <li>Editable template engine — move templates out of code into editable data so you can customize wording without a dev</li>
-          </ul>
-          <p>If one of these is blocking you, tap <span class="mock-bar">Ask Joe</span> and tell him — priorities get re-ordered based on what reps actually need.</p>
-        </div>
-      </details>
     </section>
 
     <!-- ══════════════════ MAP & PINS ══════════════════ -->

@@ -48,8 +48,6 @@ img{max-width:100%;height:auto;display:block}
 .topbar{position:sticky;top:0;z-index:1000;background:var(--navy-dark);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--orange)}
 .topbar .logo{display:flex;align-items:center;gap:10px;color:#fff}
 .topbar .logo img{height:38px;width:auto;border-radius:6px}
-.topbar .logo .brand{font-family:'Bebas Neue',sans-serif;font-size:1.15rem;letter-spacing:.04em;line-height:1}
-.topbar .logo .sub{font-size:.66rem;color:rgba(255,255,255,.65);letter-spacing:.05em;margin-top:2px}
 .topbar .call-btn{color:#fff;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid rgba(255,255,255,.25);border-radius:6px;transition:background .2s,border-color .2s}
 .topbar .call-btn:hover{background:#BD5728;border-color:var(--orange)}
 
@@ -236,7 +234,6 @@ h1 span{color:#BD5728}
   .form-panel{order:1;margin-bottom:28px}
   .form-panel{padding:22px}
   .topbar{padding:12px 16px}
-  .topbar .logo .brand{font-size:1rem}
   .topbar .call-btn{font-size:.74rem;padding:6px 10px;min-height:44px;display:inline-flex;align-items:center}
 }
 </style>
@@ -432,11 +429,7 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
 
 <header class="topbar">
   <a href="/" class="logo">
-    <picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt=""></picture>
-    <div>
-      <div class="brand">NO BIG DEAL</div>
-      <div class="sub">Home Solutions</div>
-    </div>
+    <picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt="No Big Deal Home Solutions"></picture>
   </a>
   <a href="tel:+18594207382" class="call-btn">
     <span aria-hidden="true">&#9742;</span> (859) 420-7382
@@ -608,10 +601,6 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
   </div>
 </section>
 
-<section class="tagline-bar">
-  &hellip;seriously, it&rsquo;s in the <span>name</span>.
-  <span class="sub">No Big Deal Home Solutions &middot; Greater Cincinnati</span>
-</section>
 <!-- nbd:partial reviews-strip -->
 <!-- Recent Google reviews with their dates, on every homeowner page (2026-10-24).
      Cards come from google-reviews-widget.js; no rating or count is written here. -->
@@ -631,6 +620,10 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
 </section>
 <script src="/assets/js/google-reviews-widget.js" defer></script>
 <!-- /nbd:partial reviews-strip -->
+<section class="tagline-bar">
+  &hellip;seriously, it&rsquo;s in the <span>name</span>.
+  <span class="sub">No Big Deal Home Solutions &middot; Greater Cincinnati</span>
+</section>
 </main>
 
 <footer class="mini-footer">
