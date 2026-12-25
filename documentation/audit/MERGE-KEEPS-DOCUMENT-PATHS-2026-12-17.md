@@ -246,7 +246,7 @@ mutation-checked):
    alert is still delivered to the kept customer's owner, never to the old rep. Not changed: the
    Secure Document Link's "viewing right now" bell and 24-hour reminder still go to the token's
    `ownerUid` (rep B); the deal room's view alert (its `deal_accept_tokens` row is not re-pointed
-   by the merge at all).
+   by the merge at all). *Update 2026-12-25: both changed (rounds 7c and 7d); the merge now moves that row.*
 
 **Review of the fix (2026-12-20): one unpinned guard, one more pin, no code change.** A reviewer
 found that the path-shape guard of the certify second pass (`id !== leadId && uploadPathOk(path,
@@ -516,7 +516,7 @@ merge does not move). Both still go to the token's `ownerUid`, as listed above.
 
 > **Update 2026-12-25 (round 7c):** no longer true. The lock bell, the 24-hour reminder's bell and the "viewing right now" bell
 > follow the kept customer's rep, and so does the deal room's view alert (which used to be dropped after a merge). See "Round 7c: kept
-> rep on moved links" below.
+> rep on moved links" below. Since round 7d the merge moves `deal_accept_tokens` too: "Round 7d: the deal link follows a merge".
 
 **What was built.** `path-owner.js` `keptOwnerForRequest(db, req, row, leadId, knownLead)`, one helper, wraps `keptCustomerOwner`
 (the same proof the signing link and the e-sign envelope use: the link's company is the lead's, or, for a link with no company, the
@@ -756,6 +756,9 @@ or cannot be read (a company owner is in the company by being its id, so only th
 | `doc-link-serve.js` viewer page: the tracking sentence's first name (`noticeRep`, frozen on another company's links at mint) | the kept rep's first name (`noticeRepFor`; added by the review, below). NBD's links carry none and say Joe: never asked |
 | `deal-acceptance.js` `notifyDealView` | the kept customer and its owner, **only** with the proof below |
 
+> **Update 2026-12-25 (round 7d):** the merge moves `deal_accept_tokens` now. The proof below is still the one for a link an older merge
+> left on the duplicate; a moved link is proven by its own server-written stamp and its company. See "Round 7d" below.
+
 **The deal room needs its own proof (`keptDealTarget`).** `deal_accept_tokens` is not re-pointed (`leadId` = the trashed duplicate,
 `ownerUid` = rep B, `companyId` = the minting claim's company), but `deal_rooms/<id>` is (`leadId` = the keeper). A client can write
 both `deal_rooms.leadId` and a lead's `mergedInto`, so neither is believed. The alert is redirected to `room.leadId` only when **all**
@@ -777,8 +780,8 @@ of 8 merges is followed and 9 are not. A portal or review link is re-pointed on 
 | `portal.js` 1445, `doc-link-ping.js` 178 | the "opened" alert: `recordEstimateView` / `r.lead.userId \|\| r.tok.ownerUid` | **Leave.** Already the kept owner (Round 7 / 7b). Not asked for the in-company proof; see the questions. |
 | `doc-link-serve.js` 54, 83, 149, `doc-link-ping.js` 54, 63 | the view row's own `ownerUid`, and the beacon's view/token agreement check that reads it | **Leave.** It is the token's identity, not a recipient. |
 | `remote-signing.js` 258, 274, 911 | link reuse, signed-link owner (7b), the minter's consent flag | **Leave.** Not display, not these alerts. |
-| `deal-acceptance.js` 782, 821, 867, 897, 935, 944, 982, 1028, 1097 | acceptance, estimate ownership checks, packet photos, install date, cancel-by stamp, `info.ownerUid` for the acceptance bell | **Leave.** The deal link is not moved by the merge; each is a check against the deal's own rep or a write on the deal's own estimate. Whether acceptance should follow the kept rep is a separate owner decision (Open for Joe 1). |
-| `deal-prequal.js` `recordPrequalStarted` 50-76 (`leadId = tok.leadId \|\| room.leadId`, the "Check my rate" tap) | the timeline row `prequal_started` (`userId`: the lead's owner) and the Pre-Qual stage move, on the link's customer | **Leave, recorded by the review.** Same reason and same question as acceptance: the deal link still names the trashed duplicate, so after a merge the tap's row lands on the duplicate (the stage move is refused there because it is deleted) and the kept customer gets nothing. Not an alert and not in Joe's three decisions. `keptDealTarget` is the proof a re-point would use. |
+| `deal-acceptance.js` 782, 821, 867, 897, 935, 944, 982, 1028, 1097 | acceptance, estimate ownership checks, packet photos, install date, cancel-by stamp, `info.ownerUid` for the acceptance bell | **Leave.** The deal link is not moved by the merge; each is a check against the deal's own rep or a write on the deal's own estimate. Whether acceptance should follow the kept rep is a separate owner decision (Open for Joe 1). *Update 2026-12-25 (round 7d): decided and built. The estimate and photo checks still use the link's own rep; the bell, install date, cancel-by, package, stage and current-price deposit follow the kept customer.* |
+| `deal-prequal.js` `recordPrequalStarted` 50-76 (`leadId = tok.leadId \|\| room.leadId`, the "Check my rate" tap) | the timeline row `prequal_started` (`userId`: the lead's owner) and the Pre-Qual stage move, on the link's customer | **Leave, recorded by the review.** Same reason and same question as acceptance: the deal link still names the trashed duplicate, so after a merge the tap's row lands on the duplicate (the stage move is refused there because it is deleted) and the kept customer gets nothing. Not an alert and not in Joe's three decisions. `keptDealTarget` is the proof a re-point would use. *Update 2026-12-25 (round 7d): built, the tap lands on the kept customer.* |
 | `alert-recipients-fns.js` 379, `handlers/admin.js` 156 | not homeowner links | out of scope |
 
 **Tests** (`tests/customer-merge-keeps-paths-2026-12-17.test.js`, section 33, 137 new checks, 648 to 785 (814 after the review below); real handlers over the
@@ -809,6 +812,7 @@ markers with no company stay on the duplicate; the Care Plan's name+street match
    not the kept rep), the install-date and cancel-by writes and `applyAcceptedTier` (on the trashed duplicate's `leadId`), and the
    "Check my rate" tap (`deal-prequal.js`, a timeline row on the duplicate). One re-point of `deal_accept_tokens` in the merge would fix
    all of them together; none of them is an alert Joe named.*
+   **Resolved 2026-12-25 (Joe: "Go with all your recommended answers"): yes, built in round 7d, below.**
 2. **Should 7b's homeowner-action bells (callback, message, photo, rating, warranty) and the "opened" alert also require the kept owner
    to be in the company?** The card and the three secure-link alerts do now; 7b's bells believe the lead's owner on the stamp's proof
    alone, as before.
@@ -818,6 +822,7 @@ markers with no company stay on the duplicate; the Care Plan's name+street match
    homeowner is shown and the secure-link alerts follow the kept rep, and a page that says one rep is watching while another is told
    is untrue. Only the first name changes, never the wording; the safer reading is to leave the stored name, which is the one line
    in `doc-link-serve.js` (`rep: await noticeRepFor(...)` back to `rep: tok.noticeRep`).
+   **Resolved 2026-12-25 (Joe: "Go with all your recommended answers"): the page keeps naming the kept rep. No code change.**
 
 ### Review of the round 7c alerts, 2026-12-25: what was found, what changed
 
@@ -827,7 +832,7 @@ Six findings from an adversarial read of this branch, each reproduced against th
 | --- | --- | --- |
 | The Secure Document Link's viewer page still told the homeowner the minting rep (`noticeRep`, frozen at mint, another company's links only) "can see when it's opened", while the three bells now go to the kept rep. Missing from the `ownerUid` table above (it is a homeowner-facing name, not a uid). | **Right, fixed.** | `doc-link-serve.js` `noticeRepFor`: on a moved link whose kept rep is proven (`keptRepForRequest`) the sentence names that rep's first name ("your contractor", the mint's own wording, when the record has no name; cut at 40 like the mint). Link nobody merged, rep unproven, record missing or unreadable: the stored name. NBD's links carry no stored name and say Joe: never asked. The token is not rewritten. Test 33m. |
 | The same sentence, found a second time by another reviewer, with the suggestion to list it as a conscious leave instead. | Same as above. | Not left: Joe's decision covers it (see "Open for Joe" 4 for the one-line revert). |
-| The deal room is half moved: the "Proposal opened" alert follows the kept rep, the "Deal accepted" bell and the install-date, cancel-by and `applyAcceptedTier` writes on the same link do not. | **Right, not changed.** | Already the "Open for Joe" 1 question, and not one of Joe's three decisions. Re-pointing the bell alone would leave the writes on the trashed duplicate, a worse half state: they move together with `deal_accept_tokens` or not at all. Listed in the remaining-`ownerUid` table. |
+| The deal room is half moved: the "Proposal opened" alert follows the kept rep, the "Deal accepted" bell and the install-date, cancel-by and `applyAcceptedTier` writes on the same link do not. | **Right, not changed.** | Already the "Open for Joe" 1 question, and not one of Joe's three decisions. Re-pointing the bell alone would leave the writes on the trashed duplicate, a worse half state: they move together with `deal_accept_tokens` or not at all. Listed in the remaining-`ownerUid` table. *Update 2026-12-25: moved together in round 7d.* |
 | `keptDealTarget`'s `isDeleted` half had no test: removing it left all 785 checks green. | **Right, fixed, and the suggested test would not have caught it.** | `estimate-view-alert.js` `recordEstimateView` refuses a deleted lead on its own, so a page-level test ("nobody told, keeper not stamped") stays green with the helper's check gone. 33j asks the helper directly: a keeper soft-deleted by either marker answers null, the same pair answers the kept customer and its owner once live. Both halves of the check now fail a test when removed; the page-level case is kept as the end-to-end pin. |
 | The "Check my rate" tap on a moved deal link (`deal-prequal.js`) writes its timeline row onto the trashed duplicate, and the note listed that file only as a tenant key. | **Right, recorded.** | Added to the remaining-`ownerUid` table with the same reason and question as acceptance. No code change (not an alert, not in Joe's decisions). |
 | Integration cost: the sibling lane's branch (`claude/merge-round7c-careplan-…`) inserts its own "Round 7c" section at the same place in this note, so merging both gives one content conflict here; the code files merge cleanly. | **Right, nothing to change on this branch.** | Resolve by keeping both sections (this lane's first). |
@@ -953,7 +958,9 @@ duplicate's own copy of the reminder goes with its subtree, as every copied row 
 
   Its suite gets four cases beside `3c`: the plan on a kept card with another name and street (409, no second plan, plan untouched), a plan merged twice (409), `mergedInto` with no trail row (not believed, 200), and a trail that sends the card to a card that holds no plan (200). The sign-up's `NAME_STREET_MAX_CARDS` export is what switches this suite's section 14 to expect them.
 - Should Find duplicates say "two live Care Plans" or "a Care Plan stayed on the removed record" in its confirm and result (a `dup-review.js` change, with the `?v=` bump and boot measure), or is the `customer_merges` trail row enough?
+  **Answered 2026-12-25 (Joe: "Go with all your recommended answers"): no extra note for now. No code change.**
 - Should the plans on duplicates merged before this change be moved by a dry-run-first repair script (it would read `customer_merges`, as `repair-merge-leftovers.js` does), or left?
+  **Answered 2026-12-25 (Joe, the same answer): no repair script yet. Left. No code change.**
 
 **Tests.** `tests/customer-merge-careplan-2026-12-25.test.js` (node bucket), the real `handleCheckout` (the `careplans__<id>` card a
 new member's sign-up creates), `handleEvent` (the webhook), `handleAdmin` (invite, billing link), `handleMergeCustomers`, the portal
@@ -974,6 +981,65 @@ every one fails it. The ordinary path was compared against the base commit: an o
 same answers and the same stored documents; the one difference is a merge-trail read when a plan's Stripe metadata names a card the plan was
 never on (an error path that used to be skipped without a read).
 
+## Round 7d: the deal link follows a merge (2026-12-25, Joe: "Go with all your recommended answers")
+
+A merge now also moves the Close Board accept link's row (`deal_accept_tokens`), so the "Deal accepted" bell, the install date, the
+cancel-by date, the accepted package, the stage move and the "Check my rate" tap land on the **kept customer** and reach **his rep**.
+
+**A live bug this closes: a second signature on a signed estimate.** Suspected from reading, then proven with the real merge, mint and
+submit: `alreadySignedRefusal` answered "not signed" when `estimate.leadId !== link.leadId`. The merge moved the estimate and not the
+link, so after ANY merge the homeowner of an already signed estimate could open the old link and sign again (200, a new acceptance over
+the signed job). The same answer came for both kinds of link (the rep's own and the "fresh link"), and links left by merges made before
+this change are still in that state, so the refusal itself had to change, not only the merge.
+
+**What the merge moves.** `deal_accept_tokens` is in `REPOINT_COLLECTIONS`: same tenant rule as the rest (`docInTenant` on the link's
+`companyId`), counted in the preview, the answer and the trail row. It writes `leadId`, `mergedFromLeadId` and `pathLeadId` (here: the
+customer the link was made for; the page itself is at `deal_rooms/<uid>/<dealId>.html`, keyed by no lead). **Every status moves**: live,
+accepted, expired and revoked, like portal, review and signing links. Nothing about status, expiry, prices or signing evidence is touched,
+so a used or lapsed link is not revived, and the kept customer's history stays whole. `ownerUid` stays.
+
+**One proof, one helper** (`path-owner.js` `keptDealTarget`, now `{ leadId, ownerUid, companyId }` or null):
+
+- a link the merge moved: the server-written stamp, the kept customer live and in the link's company, his owner somebody in that company;
+- a link an older merge left on the duplicate: `room.leadId` is client-written, so the `customer_merges` trail must also say it (8 hops);
+- a link with no stamp whose deal room names the same customer: null **with no read**, so a customer nobody merged has the same reads,
+  writes and answers in the same order (pinned against the base commit). Unproven or unreadable is null too, never an error: the link's
+  own customer and rep, as before.
+
+| Use on the acceptance path | Whose |
+| --- | --- |
+| `alreadySignedRefusal` (page and submit) | the estimate check stays the link's own rep's. When the two lead ids differ and the estimate IS signed, `dealLinkSameCustomer` asks whether a merge explains it (the link's stamps, else the trail, either way round). Asked only then. **A trail that cannot be read stops the signature** (500, "try again", link still live) instead of allowing it |
+| `acceptanceEstimate`, `tierOffered` | the link's own rep's estimate. With no estimate named: the primary of the customer the link was **made for**, never the kept customer's (another job) |
+| `staleDealPrice` | refused as before; the money due at signing is quoted by the kept customer |
+| packet photos | the link's own rep (unchanged) |
+| `portalUrlForLead` | the kept customer's links: the link's own rep's first, then the kept rep's |
+| "Deal accepted" bell, `fillLeadInstallDate` (still only when no date is set), cancel-by, clause refs, `spineAfterDealAccept` | kept customer, kept rep |
+| `applyAcceptedTier` / `planAcceptedTier` | the lead check is the kept rep's, the estimate check the link's own rep's (`estimateOwnerUid`) |
+| `recordPrequalStarted`, `notifyDealView` | kept customer, kept rep |
+
+On a merged deal the acceptance also writes, in the same transaction, what the deal room is missing: the kept customer (a room with no
+company stays on the duplicate) and the estimate used. If nobody can name the estimate (none on the deal, the first customer has none or
+is gone), `noEstimateAfterMerge` stops the price lock and the deposit draft from falling back to the kept customer's own primary estimate:
+the package is recorded on the customer only and the rep is told the price was not locked.
+
+A link made **after** a merge on a deal the merge moved (`createDealAcceptToken`, `estimate-send.js` fresh link) carries
+`mergedFromLeadId` when the trail confirms it; without that every new link would send everything to the old rep again.
+
+**Lead clean-up.** `onLeadDeleted` never touched deal links. Removing the duplicate from Trash leaves the moved link working on the kept
+customer; deleting the kept customer gives a moved link the same fate as a customer's own link. Pinned through the real trigger.
+
+**Tests.** `tests/customer-merge-deal-link-2026-12-25.test.js` (node bucket), 137 checks, real handlers, no source-text assertions; 74 of
+them fail on the code before this change. 41 mutants, 40 killed; the survivor is equivalent (the first of two strict trail reads made
+lenient: the second reads the same collection and still throws). In `customer-merge-keeps-paths-2026-12-17.test.js` section 33 the
+deal-room cases now run twice, on a link an older merge left (every old answer kept) and on a moved link (three unreadable-trail cases go
+to the kept rep, by the company stamp, like the other links; a chain of 9 is followed).
+
+**Limits.**
+- A deal saved before the rep's claims had loaded carries his own uid as its company (`close-board.js`), or none. The row names no company
+  of ours, so the merge leaves that deal room (and a fresh link copied from it) on the duplicate, as before. The second signature IS refused
+  there; the bell and dates stay on the duplicate unless the rep links the deal to the kept customer.
+- A merge that commits between the homeowner's read and his submit is settled by the trail, like an older link.
+
 ## Checks left on purpose
 
 - `createEsignEnvelope`: a fresh envelope for the lead it is created on.
@@ -990,7 +1056,7 @@ never on (an error path that used to be skipped without a read).
   moved to a customer another rep of the company owns (Resolved 2026-12-20, above); the review
   link, signing link and portal pass their token's `mergedFromLeadId` and `companyId`. The deal
   room is not one of them. *Update 2026-12-25: still true of that owner check; the deal room's view alert now asks the merge trail
-  itself (`path-owner.js` `keptDealTarget`, round 7c) and hands this module the kept customer and its owner.*
+  itself (`path-owner.js` `keptDealTarget`, round 7c) and hands this module the kept customer and its owner. Since round 7d a deal link the merge moved is proven by its stamp and company.*
 - The e-sign owner view (`Not your envelope`) still admits the envelope's sender or a
   company admin / manager of its company, as before: a merge that hands an envelope to
   a customer another rep owns does not change who may open it.
