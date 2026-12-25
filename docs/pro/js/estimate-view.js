@@ -305,7 +305,7 @@
       ? est.tierOrder.filter(function (k) { return tierOrder().indexOf(k) !== -1 && tiers && tiers[k]; }) : [];
     const shownOrder = sentOrder.length ? sentOrder : tierOrder();
     if (tiers && shownOrder.some(function (k) { return tiers[k]; })) {
-      html += '<h2 class="ev-section-title">Choose your tier</h2>';
+      html += '<h2 class="ev-section-title">Your packages</h2>';
       shownOrder.forEach(function (k) {
         const t = tiers[k];
         if (!t) return;
