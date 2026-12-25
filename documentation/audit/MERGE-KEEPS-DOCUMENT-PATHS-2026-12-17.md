@@ -594,7 +594,7 @@ collections above except `job_events` (`notes` was missing until the review of 2
 `startAfter` cursor), and move a row only when **all three** hold:
 1. its `leadId` is the duplicate (the query) and the duplicate and the kept customer are in the caller's company (the merge's own check);
 2. it names **no other company** (a `companyId` that is not this company means the stamp decides, whoever made it; the existing mover
-   already took rows that name this company);
+   already took rows that name this company). *Update 2026-12-25: the maker's own uid there is not another company, see "Third review" in round 7d;*
 3. its creator uid (`userId`, or `uid` for the two logs) is proven in the **kept** customer's company by
    `path-owner.js uidProvenInTenant`: the kept lead's own owner, the company id, or a `users` record whose server-only `companyId`
    is the kept lead's. (Review, 2026-12-23: a kept customer with no `companyId` of its own, the older card of an owner whose uid is
