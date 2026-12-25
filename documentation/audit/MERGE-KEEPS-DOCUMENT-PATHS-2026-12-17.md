@@ -1000,7 +1000,8 @@ so a used or lapsed link is not revived, and the kept customer's history stays w
 
 **One proof, one helper** (`path-owner.js` `keptDealTarget`, now `{ leadId, ownerUid, companyId }` or null):
 
-- a link the merge moved: the server-written stamp, the kept customer live and in the link's company, his owner somebody in that company;
+- a link the merge moved: the server-written stamp, the kept customer live and in the link's company, his owner somebody in that company
+  (a card with no `companyId` is in the company by its owner's uid, which is the company id);
 - a link an older merge left on the duplicate: `room.leadId` is client-written, so the `customer_merges` trail must also say it (8 hops);
 - a link with no stamp whose deal room names the same customer: null **with no read**, so a customer nobody merged has the same reads,
   writes and answers in the same order (pinned against the base commit). Unproven or unreadable is null too, never an error: the link's
@@ -1008,7 +1009,7 @@ so a used or lapsed link is not revived, and the kept customer's history stays w
 
 | Use on the acceptance path | Whose |
 | --- | --- |
-| `alreadySignedRefusal` (page and submit) | the estimate check stays the link's own rep's. When the two lead ids differ and the estimate IS signed, `dealLinkSameCustomer` asks whether a merge explains it (the link's stamps, else the trail, either way round). Asked only then. **A trail that cannot be read stops the signature** (500, "try again", link still live) instead of allowing it |
+| `alreadySignedRefusal` (page and submit) | the estimate check stays the link's own rep's. When the two lead ids differ and the estimate IS signed, `dealLinkSameCustomer` asks whether a merge explains it (the link's stamps, else the trail, either way round, in the company of the link, of the estimate or of either customer). Asked only then. **A trail that cannot be read, or a chain longer than 8 hops, stops the signature** (500, "try again", link still live) instead of allowing it |
 | `acceptanceEstimate`, `tierOffered` | the link's own rep's estimate. With no estimate named: the primary of the customer the link was **made for**, never the kept customer's (another job) |
 | `staleDealPrice` | refused as before; the money due at signing is quoted by the kept customer |
 | packet photos | the link's own rep (unchanged) |
@@ -1018,12 +1019,14 @@ so a used or lapsed link is not revived, and the kept customer's history stays w
 | `recordPrequalStarted`, `notifyDealView` | kept customer, kept rep |
 
 On a merged deal the acceptance also writes, in the same transaction, what the deal room is missing: the kept customer (a room with no
-company stays on the duplicate) and the estimate used. If nobody can name the estimate (none on the deal, the first customer has none or
-is gone), `noEstimateAfterMerge` stops the price lock and the deposit draft from falling back to the kept customer's own primary estimate:
+company stays on the duplicate; a room the rep has since put on a third customer stays there) and the estimate used. If nobody can name the estimate (none on the deal, the first customer has none or
+is gone from a merge that never noted it), `noEstimateAfterMerge` stops the price lock and the deposit draft from falling back to the kept customer's own primary estimate:
 the package is recorded on the customer only and the rep is told the price was not locked.
 
 A link made **after** a merge on a deal the merge moved (`createDealAcceptToken`, `estimate-send.js` fresh link) carries
-`mergedFromLeadId` when the trail confirms it; without that every new link would send everything to the old rep again.
+`mergedFromLeadId` when the trail confirms it; without that every new link would send everything to the old rep again. It also carries
+`pathLeadId`, the customer the deal was made for (the merge stamps it on `deal_rooms` too; the trail has to agree), or `originUnproven`
+when nobody can say, and then no estimate is guessed. The packages offered are filtered by that same estimate.
 
 **Lead clean-up.** `onLeadDeleted` never touched deal links. Removing the duplicate from Trash leaves the moved link working on the kept
 customer; deleting the kept customer gives a moved link the same fate as a customer's own link. Pinned through the real trigger.
@@ -1034,10 +1037,38 @@ lenient: the second reads the same collection and still throws). In `customer-me
 deal-room cases now run twice, on a link an older merge left (every old answer kept) and on a moved link (three unreadable-trail cases go
 to the kept rep, by the company stamp, like the other links; a chain of 9 is followed).
 
+**Second review (same day).** Each reproduced with a failing test first, then fixed:
+
+- *An older estimate with no `companyId`, kept customer owned by another rep:* the package reached it but the price lock and the deposit
+  draft still answered `estimate_other_tenant`, so the price was not locked, no deposit was drafted and a second link could sign it again.
+  The link's proven `estimateOwnerUid` now travels in the spine's meta to `signed-price.js` and `deposit-draft.js`. The later "Use it" tap
+  on a line-item estimate has no link, so there the maker is proven by his `users` record.
+- *The second signature, still open* when the link names the rep's own uid and the estimate names no company (or the rep has left), and past
+  8 hops. The company of either customer is asked too, and a chain too long to follow is "could not check", not "not merged".
+- *A kept card with no `companyId`* got nothing at all: no date, cancel-by, package or stage, and the bell went to the old rep.
+- *A deal with no estimate:* the mint filtered packages by the kept customer's estimate while the acceptance used the first customer's
+  (offered, then refused); a link sent again after two merges landed on the MIDDLE customer's estimate, re-priced and locked it; and once the
+  duplicate left Trash the estimate was lost. The mint and the acceptance now share `dealFirstEstimateId`, and the merge notes the
+  duplicate's primary on the trail (`customer_merges.dupPrimaryEstimateId`).
+- *A deal room on a third customer* was pulled back and stamped with a merge that never happened. It now stays, and the acceptance still
+  bills the deal's own estimate.
+- *Found while fixing:* when the kept rep cannot be proven, or the kept customer is in Trash, the package is not applied, yet the estimate's
+  OLD price was locked as signed and billed ($12,000 for an accepted $16,000). Now nothing is locked or drafted and the bell says so. And
+  the "price not locked" flag was put on the kept customer's own primary estimate; it goes only on the estimate the signature is about.
+
+The suite is now 231 checks (sections 12 to 17 are new); 37 mutants of the new guards, all killed.
+
 **Limits.**
+- **Cross-rep merges from before 2026-12-20** left the other rep's unstamped estimate on the duplicate. The deal lands on the kept customer,
+  but that estimate is not priced, locked or billed, and the kept rep gets the "price was not locked" bell (pinned). It is not reached across
+  on purpose: the row would then be the kept customer's bill while it still sits on a trashed card. `scripts/repair-merge-leftovers.js`
+  is what moves such rows; it is **not** to be run without Joe's word.
+- A deal with no estimate, moved twice before this shipped and sent again: nobody can say whose estimate it was, so the package is recorded
+  on the customer only. If it is moved a third time first, the stamp names the second customer, the earliest one known. The same holds for
+  a duplicate merged before the trail noted its estimate and since removed from Trash.
 - A deal saved before the rep's claims had loaded carries his own uid as its company (`close-board.js`), or none. The row names no company
   of ours, so the merge leaves that deal room (and a fresh link copied from it) on the duplicate, as before. The second signature IS refused
-  there; the bell and dates stay on the duplicate unless the rep links the deal to the kept customer.
+  there, with or without a company on the estimate and whether or not the rep is still in the company; the bell and dates stay on the duplicate unless the rep links the deal to the kept customer.
 - A merge that commits between the homeowner's read and his submit is settled by the trail, like an older link.
 
 ## Checks left on purpose
