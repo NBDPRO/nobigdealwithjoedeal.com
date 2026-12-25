@@ -324,7 +324,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=9',
+      'js/estimate-catalog-xactimate.js?v=10',
       'js/estimate-logic-engine.js?v=15',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.

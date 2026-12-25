@@ -64,7 +64,7 @@ console.log('\n1. Each line gives its own reason');
 console.log('\n2. Code sections');
 {
   ok('a code line in Ohio cites Ohio only', (() => { const t = letter(sup([['CUP IWS-E', 'code']]), OH); return /The building code section cited here calls for it\./.test(t) && /OBC R905\.1\.2/.test(t) && !/KRC|IRC/.test(t); })());
-  ok('and in Kentucky, Kentucky only', (() => { const t = letter(sup([['CUP IWS-E', 'code']]), KY); return /KRC R905\.1\.2/.test(t) && !/IRC R905/.test(t); })());
+  ok('and in Kentucky, Kentucky only', (() => { const t = letter(sup([['CUP DRPE', 'code']]), KY); return /KRC R905\.2\.8\.5/.test(t) && !/IRC R905/.test(t); })());
   ok('an "Ohio Ave" in Kentucky is Kentucky', S.reasonProblems(sup([['RFG DRPE-AL', 'code']]), '9 Ohio Ave, Newport, KY').length === 0);
   ok('a line picked for another reason cites no code', !/K?RC R|OBC R/.test(letter(sup([['RFG DRPE-AL', 'missed']]), KY)));
 }
@@ -77,6 +77,7 @@ console.log('\n4. What stops the letter');
   const p = S.reasonProblems(sup([['RFG STRT'], ['RFG DRPE-AL', 'code']], [['RFG RIDG-ARC', 52]]), OH);
   ok('a line with no reason, a quantity change with none, and drip edge "by code" in Ohio', p.length === 3 && /Starter Strip Shingles: pick why/.test(p[0]) && /Drip Edge.*no code section on file/.test(p[1]) && /pick why/.test(p[2]), JSON.stringify(p));
   ok('drip edge by code is fine in Kentucky', S.reasonProblems(sup([['RFG DRPE-AL', 'code']]), KY).length === 0);
+  ok('ice & water at the eaves by code is not', S.reasonProblems(sup([['CUP IWS-E', 'code']]), KY).length === 1 && S.reasonProblems(sup([['CUP IWS-E', 'code']]), OH).length === 0);
   ok('nothing to stop once each line has one', S.reasonProblems(sup([['RFG STRT', 'missed']], [['RFG RIDG-ARC', 52, 'found']]), OH).length === 0);
   ok('a made-up reason is not one', S.reasonProblems(sup([['RFG STRT', 'constructor']]), OH).length === 1);
   const ui = read('docs/pro/js/supplement-ui.js');

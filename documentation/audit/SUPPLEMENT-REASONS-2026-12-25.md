@@ -36,3 +36,12 @@ lines. The Kentucky and model code cites stay, in line with the public drip edge
 - Kept as it was: "priced at industry-standard rates for the Cincinnati/Northern Kentucky market".
 
 Guard: `tests/supplement-reasons-2026-12-25.test.js`, plus `supplement-letter-claim-wording-2026-10-18`.
+
+## Update 2026-12-25 (later): Kentucky, read at the source
+
+- **Drip edge is required in Kentucky.** 2018 Kentucky Residential Code, third edition (August 2024, dhbc.ky.gov), R905.2.8.5: "A drip edge shall be
+  provided at eaves and gables of shingle roofs." The Kentucky half of the drip edge line stands.
+- **Ice & water at the eaves is not** (the state's Formal Interpretation 2021-1; see
+  [WHOLE-ROOF-COUNTS-2026-12-25](WHOLE-ROOF-COUNTS-2026-12-25.md)). The items no longer cite a Kentucky section, so
+  "Building code" is refused for them at a Kentucky address.
+- The other Kentucky cites in the catalog are still unchecked.
