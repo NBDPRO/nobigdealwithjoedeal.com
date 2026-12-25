@@ -777,7 +777,9 @@ exports.submitDealAcceptance = onRequest(
           acceptedVia: 'remote',
           acceptedEvidence: evidence,
         });
+        const okEst = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null);
         return {
+          estimateId: okEst(t.estimateId) || okEst((dealRoomSnap.data() || {}).estimateId),
           dealId: t.dealId, ownerUid: t.ownerUid, companyId: t.companyId || null, leadId: t.leadId || null,
           customerName: t.customerName || '', price: acceptedPrice, htmlPath: t.htmlPath || null,
           clauseRefs: t.clauseSetV1 && Array.isArray(t.clauseSetV1.refs) ? t.clauseSetV1.refs : null,
@@ -843,6 +845,12 @@ exports.submitDealAcceptance = onRequest(
     // moves to Contract Signed (Service Approved on a repair), forward only.
     // Once per deal; never throws — the acceptance is already committed.
     const spine = await spineAfterDealAccept(db, info, tier);
+
+    // Accepting here is signing the contract: retire the same estimate's open contract links and e-sign envelopes
+    // (esign-io.js). Best-effort like the rest: the acceptance is already committed.
+    try {
+      await require('./esign-io').retireOtherOffers(db, { leadId: info.leadId, estimateId: info.estimateId, before: baseEvidence.at, why: 'contract_signed', by: 'deal room acceptance', reason: 'accepted on deal ' + info.dealId });
+    } catch (e) { logger.warn('[submitDealAcceptance] retire older contract links failed', { msg: e && e.message }); }
 
     logger.info('[submitDealAcceptance] accepted', { dealId: info.dealId, tier, leadFill, stageMoved: !!(spine && spine.moved), cancelBy });
     res.status(200).json({ ok: true });
