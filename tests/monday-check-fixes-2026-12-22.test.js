@@ -4,6 +4,8 @@
  *
  * - Sales training told reps to say "licensed and bonded" and to hand over an
  *   "Ohio license number". Ohio has no state roofing license.
+ *   It also claimed a roof count nobody could prove, and named NBD in lines
+ *   every company on NBD Pro reads (Lincoln, 2026-12-25).
  * - The Academy's sample completion packet promised a "lifetime" installation
  *   warranty and work by "licensed contractors".
  * - The Understand tool's prompt asked the AI to "maximize claim payouts".
@@ -34,6 +36,8 @@ ok('control: a licensed adjuster is still fine to mention', !LICENSE_CLAIM.test(
 // A wording scan: one rule per file, nothing pinned to a line.
 for (const [file, what, re] of [
   ['docs/pro/js/sales-training-engine.js', 'a license claim', LICENSE_CLAIM],
+  ['docs/pro/js/sales-training-engine.js', 'an unproven roof count', /over \d+ roofs/i],
+  ['docs/pro/js/sales-training-engine.js', "one company's name", /No Big Deal/i],
   ['docs/pro/js/academy-insurance-tree-data.js', 'a license claim', LICENSE_CLAIM],
   ['docs/pro/js/academy-insurance-tree-data.js', 'a lifetime installation warranty', LIFETIME_WARRANTY],
   ['docs/pro/js/pages/understand.js', 'a promise to maximize payouts', /maximi[sz]e (claim )?payouts?/i],

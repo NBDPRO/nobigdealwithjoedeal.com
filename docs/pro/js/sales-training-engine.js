@@ -64,7 +64,7 @@
           prompt: 'The door opens. A woman in her 40s stands behind the screen door, not opening it. She looks at your clipboard and company shirt. "Whatever you\'re selling, I\'m not interested." She starts to close the door.',
           options: [
             {
-              text: '"I totally understand, ma\'am. I\'m not here to sell anything today. My name is [Name] with No Big Deal Home Solutions. We\'re just in the neighborhood because of the storm that came through Tuesday — letting folks know what to look for on their roof before it becomes a bigger problem. Have you noticed any shingle pieces in your yard?"',
+              text: '"I totally understand, ma\'am. I\'m not here to sell anything today. My name is [Name] with [company name]. We\'re just in the neighborhood because of the storm that came through Tuesday — letting folks know what to look for on their roof before it becomes a bigger problem. Have you noticed any shingle pieces in your yard?"',
               nextNode: 'engaged',
               score: 25,
               tags: { empathy: 30, rapport: 25, authority: 20, technical: 10 },
@@ -78,7 +78,7 @@
               feedback: 'Too transactional. "Free inspection" sounds like a pitch because it IS a pitch. You didn\'t acknowledge her resistance, jumped straight to asking for something, and "only 10 minutes" is a time commitment she didn\'t ask for. She\'s more guarded now.'
             },
             {
-              text: '"Ma\'am, I\'m with No Big Deal Home Solutions. Your neighbors at [address] just filed a claim and got a full roof replacement covered by insurance. You\'ve probably got the same damage. If you don\'t get it checked, you could void your insurance coverage."',
+              text: '"Ma\'am, I\'m with [company name]. Your neighbors at [address] just filed a claim and got a full roof replacement covered by insurance. You\'ve probably got the same damage. If you don\'t get it checked, you could void your insurance coverage."',
               nextNode: 'fear_fail',
               score: 8,
               tags: { empathy: 0, rapport: 0, authority: 15, technical: 10, closing: 5 },
@@ -145,14 +145,14 @@
           prompt: 'She shakes her head. "Look, I\'ve had three guys from different companies knock this week. My neighbor said they\'re all scammers. How do I know you\'re any different?"',
           options: [
             {
-              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — No Big Deal Home Solutions. I\'d rather earn your trust than pressure you."',
+              text: '"Your neighbor isn\'t wrong to be cautious — after every storm, out-of-state companies flood the area, do bad work, and disappear. We\'re based right here in Cincinnati. We\'ve been here before the storm and we\'ll be here after. I can show you our insurance certificate, or you can look us up on Google right now — [company name]. I\'d rather earn your trust than pressure you."',
               nextNode: 'trust_earned',
               score: 22,
               tags: { authority: 30, rapport: 25, empathy: 20, objection: 20 },
               feedback: 'Outstanding. You validated the concern, differentiated yourself with facts (local, insured, searchable), and gave her the tools to verify your credibility on the spot. "Earn your trust" is the key phrase — it reframes the whole dynamic.'
             },
             {
-              text: '"I understand the concern. Here\'s my card — we\'re fully insured. We\'ve done over 200 roofs in the Greater Cincinnati area. I can provide references from your actual neighborhood if you want."',
+              text: '"I understand the concern. Here\'s my card — we\'re fully insured. I can provide references from your actual neighborhood if you want."',
               nextNode: 'card_drop',
               score: 14,
               tags: { authority: 20, rapport: 10, empathy: 10, objection: 10 },
@@ -199,7 +199,7 @@
           prompt: 'She steps back. "Whoa, slow down. I didn\'t say you could get on my roof. I don\'t even know your name. And \'zero out of pocket\' sounds too good to be true. I think I need to talk to my husband first."',
           options: [
             {
-              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with No Big Deal Home Solutions — we\'re a local company based right here in Cincinnati. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. When you have storm damage, your homeowner\'s insurance covers the repair minus your deductible. So there IS a cost — your deductible. But the insurance pays the rest directly. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
+              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in Cincinnati. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. When you have storm damage, your homeowner\'s insurance covers the repair minus your deductible. So there IS a cost — your deductible. But the insurance pays the rest directly. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
               nextNode: 'demo',
               score: 22,
               tags: { empathy: 25, rapport: 20, technical: 20, objection: 20, authority: 15 },
@@ -493,7 +493,7 @@
               feedback: 'Specific observation from the ground is powerful — it shows you actually looked at HIS roof, not just delivering a generic pitch. The urgency feels earned because it\'s based on something visible. Slightly clinical but effective.'
             },
             {
-              text: '"Alright man, have a good one. If you ever need anything, we\'re No Big Deal Home Solutions."',
+              text: '"Alright man, have a good one. If you ever need anything, we\'re [company name]."',
               nextNode: 'dead_end',
               score: 6,
               tags: { rapport: 5, empathy: 5 },
@@ -763,7 +763,7 @@
           prompt: '"He\'s usually home by 5:30. Yeah, that would actually be great — he\'d probably have a ton of questions." She looks relieved. Then she adds: "But honestly? He\'s really skeptical about contractors. He got burned by a plumber last year and now he doesn\'t trust anyone."',
           options: [
             {
-              text: '"Got it — and I don\'t blame him. Getting burned by a contractor is one of the worst feelings because it\'s your home. Here\'s what I\'d suggest: before I come back, look us up together — No Big Deal Home Solutions on Google. Read the reviews, see the photos. That way when I show up, he\'s already done his homework and we can skip the trust-building and get straight to the facts about your roof. Sound good?"',
+              text: '"Got it — and I don\'t blame him. Getting burned by a contractor is one of the worst feelings because it\'s your home. Here\'s what I\'d suggest: before I come back, look us up together — [company name] on Google. Read the reviews, see the photos. That way when I show up, he\'s already done his homework and we can skip the trust-building and get straight to the facts about your roof. Sound good?"',
               nextNode: 'scenario_win_sp',
               score: 26,
               tags: { empathy: 25, rapport: 25, objection: 25, authority: 20, closing: 15 },
@@ -790,7 +790,7 @@
           prompt: 'She hesitates. "Uh... I can try." She calls him. He answers. She puts it on speaker: "Hey babe, there\'s a roofing guy here about the storm damage..." You hear him sigh. "ANOTHER one? Tell him we\'re fine. I\'ll look at it this weekend."',
           options: [
             {
-              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with No Big Deal Home Solutions, local company here in Cincinnati. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
+              text: 'You speak up calmly: "Hey sir, totally understand the frustration — I know you\'re at work and this isn\'t ideal timing. I\'m [Name] with [company name], local company here in Cincinnati. Your wife showed me some granule loss in the gutters that\'s consistent with what I\'m seeing on 7 out of 10 houses on your street. I don\'t need an answer right now — but if you can look at your south-facing slope this weekend, check for any dark spots or missing pieces, you\'ll know pretty quick if it\'s worth a call. We\'re around all week."',
               nextNode: 'phone_save',
               score: 24,
               tags: { empathy: 25, rapport: 20, authority: 20, objection: 20, technical: 15 },
@@ -1157,11 +1157,11 @@
           prompt: '"HEY! Are you one of those roofing guys going door to door? My last roofer took my deposit and disappeared. You guys are all the same!" He\'s standing in the Johnsons\' driveway, arms crossed, voice raised. Mrs. Johnson looks nervous.',
           options: [
             {
-              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with No Big Deal Home Solutions. We\'re local and insured — here\'s my card. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
+              text: '"I hear you, sir, and I\'m sorry that happened to you — that\'s exactly the kind of thing that gives our industry a bad name. I\'m [Name] with [company name]. We\'re local and insured — here\'s my card. If you want to verify us right now, Google our name. I\'d actually love to hear what happened with your situation."',
               nextNode: 'calming_down',
               score: 25,
               tags: { empathy: 30, authority: 25, rapport: 20 },
-              feedback: 'Masterclass in de-escalation. You: validated his anger, acknowledged the industry problem, provided verifiable credentials, and expressed genuine interest in his story. The neighbor is now a potential customer, not a threat.'
+              feedback: 'Masterclass in de-escalation. You: validated his anger, acknowledged the industry problem, provided verifiable credentials, and expressed genuine interest in his story. The neighbor is now a potential customer, not a threat. Say "local" and "insured" only if both are true for your company.'
             },
             {
               text: '"Sir, I\'m working with the Johnsons right now. This is their property. If you have concerns, I\'d be happy to talk to you at your house."',
