@@ -37,6 +37,9 @@ window._nbdAuth = NBDAuth.init({
       if (b) b.remove();
     };
     window._nbdDismissTrial = _dismissTrial;
+    // A rep or manager cannot buy the plan (Jo 2026-12-20): no link to pricing for them, just who to ask.
+    // One copy of the link (the two banners used to carry the same long style string each).
+    const _up = (t) => NBDAuth.askOwner?.() || '<a href="/pro/pricing.html" style="color:var(--t);background:var(--orange);padding:5px 14px;border-radius:5px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">' + t + '</a>';
     if (NBDAuth.isTrialUser && !NBDAuth.isTrialExpired) {
       const days = NBDAuth.trialDaysLeft;
       // Always show when ≤ 2 days, regardless of dismissal — too critical
@@ -51,14 +54,14 @@ window._nbdAuth = NBDAuth.init({
         const banner = document.createElement('div');
         banner.id = 'trial-banner';
         banner.className = urgency;
-        banner.innerHTML = `<span>${msg}</span><a href="/pro/pricing.html" style="color:var(--t);background:var(--orange);padding:5px 14px;border-radius:5px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">Upgrade Now →</a><button data-action="call" data-fn="_nbdDismissTrial" data-pass-el style="background:none;border:none;color:var(--m);cursor:pointer;font-size:14px;padding:0 4px;">✕</button>`;
+        banner.innerHTML = `<span>${msg}</span>${_up('Upgrade Now →')}<button data-action="call" data-fn="_nbdDismissTrial" data-pass-el style="background:none;border:none;color:var(--m);cursor:pointer;font-size:14px;padding:0 4px;">✕</button>`;
         document.body.prepend(banner);
       }
     } else if (NBDAuth.isTrialExpired) {
       const banner = document.createElement('div');
       banner.id = 'trial-banner';
       banner.className = 'trial-expired';
-      banner.innerHTML = `<span>⚡ Your Pro trial has ended. You're on the Free plan (10 leads/month). Upgrade to unlock everything.</span><a href="/pro/pricing.html" style="color:var(--t);background:var(--orange);padding:5px 14px;border-radius:5px;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap;">Upgrade — Starter $99/mo →</a>`;
+      banner.innerHTML = `<span>⚡ Your Pro trial has ended. You're on the Free plan (10 leads/month). Upgrade to unlock everything.</span>${_up('Upgrade — Starter $99/mo →')}`;
       document.body.prepend(banner);
     }
   }

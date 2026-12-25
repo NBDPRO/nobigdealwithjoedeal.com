@@ -277,6 +277,23 @@ export const NBDAuth = {
   get trialDaysLeft(){ return _trialDaysLeft; },
   get isTrialUser()  { return _isTrialUser; },
   get isTrialExpired(){ return _isTrialUser && _trialEndKnown && _trialDaysLeft <= 0; },
+  // Who may start a plan checkout or open the billing portal: the company owner, a company_admin and a platform
+  // admin (Jo 2026-12-16; every Upgrade prompt hidden from everyone else 2026-12-20). The claims half of
+  // billingPortalRefusal (functions/shared.js): the server also reads companies/{id}.ownerId and stays the
+  // authority. No role, a solo owner and claims not loaded yet all read as allowed, and so does ANY role on a company
+  // keyed by the user's own uid: only the owner (or a solo tenant) has one, and an access code can overwrite an owner's
+  // role claim with member/manager (validateAccessCode), which the server still admits through companies/{id}.ownerId.
+  // The one copy of this rule.
+  canChangePlan() {
+    const c = window._userClaims || _claims, r = typeof c.role === 'string' ? c.role.trim().toLowerCase() : '';
+    return r === 'admin' || r === 'company_admin'
+      || (c.companyId ? c.companyId === (window._user || _user || {}).uid : !['member', 'manager', 'sales_rep', 'viewer'].includes(r));
+  },
+  // The line to show in place of an Upgrade / Resubscribe prompt: '' for anyone who may change the plan (show
+  // the prompt), "Ask your owner to <verb>." for everyone else. Callers write
+  //   window.NBDAuth?.askOwner?.() || '<the prompt>'
+  // so a page where NBDAuth is not loaded (yet) still shows the prompt.
+  askOwner(verb) { return NBDAuth.canChangePlan() ? '' : 'Ask your owner to ' + (verb || 'upgrade') + '.'; },
   PLAN_LEVELS,
   PAGE_PLANS,
   PLAN_NAMES,
@@ -1008,6 +1025,7 @@ export const NBDAuth = {
     const planName = PLAN_NAMES[requiredPlan] || requiredPlan;
     const features = PLAN_FEATURES[requiredPlan] || [];
     const currentName = PLAN_NAMES[_userPlan] || 'Free';
+    const ask = NBDAuth.askOwner();
 
     const wall = document.createElement('div');
     wall.id = 'nbd-upgrade-wall';
@@ -1090,13 +1108,13 @@ export const NBDAuth = {
         <div class="nbd-wall-title">UPGRADE TO<br>UNLOCK THIS TOOL</div>
         <div class="nbd-wall-sub">
           This tool requires the <strong style="color:var(--orange,#BD5728)">${planName}</strong> plan.
-          Upgrade to get full access to everything NBD Pro has to offer.
+          ${ask || 'Upgrade to get full access to everything NBD Pro has to offer.'}
         </div>
         <ul class="nbd-wall-features">
           ${features.map(f => `<li>${f}</li>`).join('')}
         </ul>
         <div class="nbd-wall-btns">
-          <button data-na-action="upgradeCheckout" data-na-id="${requiredPlan}" class="nbd-wall-btn primary">Upgrade to ${planName} →</button>
+          ${ask ? '' : `<button data-na-action="upgradeCheckout" data-na-id="${requiredPlan}" class="nbd-wall-btn primary">Upgrade to ${planName} →</button>`}
           <a href="/pro/" class="nbd-wall-btn secondary">← Back to Home</a>
         </div>
         <div class="nbd-wall-current">
