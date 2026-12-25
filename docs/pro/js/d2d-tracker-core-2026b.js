@@ -5100,6 +5100,7 @@
       rep: repName,
       address: knock.address || '',
     });
+    if (window.NBDComms?.unfinished?.(body)) return;
     // Subject was hardcoded "NBD Home Solutions — <label>" unconditionally.
     window.open(`mailto:${knock.email}?subject=${encodeURIComponent(_co + ' — ' + tmpl.label)}&body=${encodeURIComponent(body)}`, '_blank');
   }
