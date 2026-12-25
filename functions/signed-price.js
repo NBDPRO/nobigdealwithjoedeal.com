@@ -62,12 +62,12 @@ const cents = (n) => Math.round(Number(n) * 100);
 
 function _isDeleted(o) { return !!o && (o.deleted === true || !!o.deletedAt); }
 
-// estimateOwnerUid: after a customer merge, the other rep whose older estimate (no company on it) came with the customer, already proven by
+// estimateOwnerUid: after a customer merge, the other rep whose estimate (no company on it, or his own uid as the company) came with the customer, already proven by
 // the caller (deal-acceptance.js by the link, deal-accepted-tier.js by his users record). Only for an estimate that names this lead.
 function _sameTenant(est, lead, leadId, estimateOwnerUid) {
   if (!est || !lead) return false;
   if (est.leadId && leadId && est.leadId !== leadId) return false;
-  if (estimateOwnerUid && !est.companyId && est.userId === estimateOwnerUid && est.leadId === leadId) return true;
+  if (estimateOwnerUid && (!est.companyId || est.companyId === estimateOwnerUid) && est.userId === estimateOwnerUid && est.leadId === leadId) return true;
   const owners = [lead.userId, lead.companyId].filter(Boolean).map(String);
   const estOwners = [est.userId, est.companyId, est.createdBy].filter(Boolean).map(String);
   if (!estOwners.length) return true; // legacy doc with no owner stamp — its leadId tied it above

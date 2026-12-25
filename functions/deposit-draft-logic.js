@@ -163,11 +163,11 @@ function applyTierTask(estimateId, pick, todayYmd) {
   };
 }
 
-// estimateOwnerUid: the proven maker of an older estimate that came with a merged customer (signed-price.js _sameTenant).
+// estimateOwnerUid: the proven maker of an estimate (no company, or his own uid) that came with a merged customer (signed-price.js _sameTenant).
 function _sameTenant(est, lead, estimateOwnerUid) {
   if (!est || !lead) return false;
   if (est.leadId && est.leadId !== lead.id) return false;
-  if (estimateOwnerUid && !est.companyId && est.userId === estimateOwnerUid && est.leadId === lead.id) return true;
+  if (estimateOwnerUid && (!est.companyId || est.companyId === estimateOwnerUid) && est.userId === estimateOwnerUid && est.leadId === lead.id) return true;
   const owners = [lead.userId, lead.companyId].filter(Boolean).map(String);
   const estOwners = [est.userId, est.companyId, est.createdBy].filter(Boolean).map(String);
   if (!estOwners.length) return true; // legacy doc with no owner stamp — its leadId tied it above

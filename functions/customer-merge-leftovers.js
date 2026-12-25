@@ -10,7 +10,7 @@
  * estimates, sms_log, email_log; job_events markers have no owner field at all and are only counted.
  *
  * THE RULE. A row moves only when (1) its leadId is the duplicate (the query), (2) it names no other
- * company, and (3) its creator uid is somebody in the KEPT customer's company: the proof the file paths
+ * company (its creator's own uid there is not one: the CRM writes it when a rep's claims have not loaded, 2026-12-25), and (3) its creator uid is somebody in the KEPT customer's company: the proof the file paths
  * use for the uid in a stored path (path-owner.js uidProvenInTenant: the kept lead's owner, the company
  * id, or a users record whose server-only companyId is the kept lead's). Anything else stays, untouched,
  * and is counted: another company's user, a uid nobody knows, a user who left, a row with no creator,

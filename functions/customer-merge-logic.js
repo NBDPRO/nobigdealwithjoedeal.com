@@ -231,16 +231,17 @@ function ownerOnlyUid(doc) {
 /**
  * What to do with one top-level row that names the duplicate, in one of the LEFTOVER collections.
  *   { kind: 'taken' }        the merge's own mover decides it (the row names this company, or carries only an owner link): not a leftover
- *   { kind: 'prove', uid }   no company stamp and a creator uid: moves only if the caller proves the uid is in the kept customer's company
+ *   { kind: 'prove', uid }   a creator uid, and no company stamp or the creator's OWN uid as the company (what the CRM writes for
+ *                            `companyId` when a rep's claims have not loaded yet: it names him, not another company): moves only if the caller proves the uid is in the kept customer's company
  *   { kind: 'left' }         never moves: it names ANOTHER company (the stamp decides, whoever made it), or it has no creator to prove
  * A stamp written in the row (mergedFromLeadId, pathLeadId) is never read here: those fields are client-writable on these collections.
  */
 function leftoverVerdict(name, row, companyId) {
   if (!row || typeof row !== 'object' || !Object.prototype.hasOwnProperty.call(LEFTOVER_CREATOR, name)) return { kind: 'left' };
   if (docInTenant(row, companyId) || ownerOnlyUid(row)) return { kind: 'taken' };
-  if (typeof row.companyId === 'string' && row.companyId) return { kind: 'left' };
   const field = LEFTOVER_CREATOR[name];
   const uid = field ? row[field] : '';
+  if (typeof row.companyId === 'string' && row.companyId && row.companyId !== uid) return { kind: 'left' };
   return typeof uid === 'string' && uid ? { kind: 'prove', uid } : { kind: 'left' };
 }
 

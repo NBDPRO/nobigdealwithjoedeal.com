@@ -469,8 +469,8 @@ async function applyHomeownerPick(db, args, deps) {
         ok: true, reason: 'applied', price: plan.price, leadId,
         dealId: ID_RE.test(String(est.acceptedDealId || '')) ? String(est.acceptedDealId) : null,
         tier: plan.estimate.tier, ownerUid: (lead && lead.userId) || est.userId || null, companyId: (lead && lead.companyId) || null,
-        // Another rep's older estimate (no company on it) that a customer merge brought here: whose it is, for the proof below.
-        mergedMaker: (lead && !est.companyId && est.mergedFromLeadId && est.userId !== lead.userId && est.userId) || null, keptCompany: (lead && (lead.companyId || lead.userId)) || null,
+        // Another rep's estimate (no company on it, or his own uid as the company) that a customer merge brought here: whose it is, for the proof below.
+        mergedMaker: (lead && (!est.companyId || est.companyId === est.userId) && est.mergedFromLeadId && est.userId !== lead.userId && est.userId) || null, keptCompany: (lead && (lead.companyId || lead.userId)) || null,
       };
     });
   } catch (e) {
