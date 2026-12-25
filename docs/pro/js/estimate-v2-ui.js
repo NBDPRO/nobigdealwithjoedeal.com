@@ -3068,6 +3068,22 @@
   // pins a reopened line to what it was quoted at. Non-destructive: always a
   // fresh object, never a mutation of the shared catalog entry. Used by every
   // path that feeds resolveEstimate — keep them in sync.
+  // A job template's own line, reopened from a saved estimate, is the line that
+  // was saved (2026-12-25): its name, unit and price. The template may have been
+  // edited, shared, undone or deleted since, and none of that moves a quote.
+  function _itemFor(cat, s) {
+    return s.savedItem || cat.find(s.code);
+  }
+  function _savedJtItem(r) {
+    const pkg = /^JT PKG-/.test(r.code), mat = parseFloat(r.materialCostPerUnit), lab = parseFloat(r.laborCostPerUnit);
+    // A row from before the per-unit costs were saved still reads the template.
+    if (!pkg && (!/^JT /.test(r.code) || !Number.isFinite(mat) || !Number.isFinite(lab))) return null;
+    const cat = window.NBD_XACT_CATALOG, live = (!pkg && cat && cat.find(r.code)) || {};
+    return Object.assign({}, live, { code: r.code, name: r.desc || r.name || r.code, category: r.category || live.category || (pkg ? 'roofing' : 'custom'),
+      unit: r.unit || live.unit || (pkg ? 'JOB' : 'EA'), materialCost: mat || 0, laborCost: lab || 0, tier: 'any' },
+      pkg ? { qtyOverride: 1, source: 'job-template-package', tags: ['roof-package'] } : { fixedRetail: null, source: 'job-template' });
+  }
+
   function withSavedCost(base, s) {
     return (s && (s.savedCost || s.auto)) ? Object.assign({}, base, s.savedCost, s.auto ? { autoCharge: true } : {}) : base;
   }
@@ -3396,7 +3412,7 @@
     // we spread a fresh object so the catalog's original item stays
     // untouched and other consumers see clean data.
     const items = state.scope.map(s => {
-      const found = cat.find(s.code) || s.savedItem;
+      const found = _itemFor(cat, s);
       if (!found) return null;
       const base = _v2QuoteNamed(withSavedCost(found, s));
       const ov = s.overrides && s.overrides.qty;
@@ -6759,8 +6775,7 @@
         // catalog: getCurrentEstimate rebuilds it from the saved row at its
         // saved package price, or the first edit after reopening dropped it
         // and the estimate fell to $0 (its scope rows are included at $0).
-        savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
-          unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
+        savedItem: _savedJtItem(r)
       }));
     (Array.isArray(doc.autoCodes) ? doc.autoCodes : []).forEach((c) => {
       const on = state.scope.find((s) => s.code === c);
@@ -6976,7 +6991,7 @@
         // resolveEstimate, so without it the non-selected tier cards would price
         // a reopened estimate off today's catalog.
         const items = state.scope
-          .map(s => { const f = cat.find(s.code) || s.savedItem; return f ? withSavedCost(f, s) : null; })
+          .map(s => { const f = _itemFor(cat, s); return f ? withSavedCost(f, s) : null; })
           .filter(Boolean);
         meta.tiers = {};
         _v2Tiers().forEach(t => { meta.tiers[t] = window.EstimateLogic.resolveEstimate(items, state.measurements, tierSettings(t)); });
