@@ -67,11 +67,33 @@ ok('decking: 96 SF → 3 sheets', items['RFG OSB716'].buyQty === 3 && items['RFG
 ok('pipe boots stay each', items['RFG PIPE-LD'].buyQty === 3 && items['RFG PIPE-LD'].buyUnit === 'EA');
 ok('an exact multiple is not bumped (30 SQ synthetic → 3 rolls)', M.buildList([row('RFG SYN', 30, 'SQ', 1)]).groups[0].items[0].buyQty === 3);
 
+console.log('B2. each brand is bought in its own bundles and rolls (2026-12-25)');
+const buys = (code, qty, unit) => { const g = M.buildList([row(code, qty, unit, 1)]).groups[0]; return g.items[0].buyQty + ' ' + g.items[0].buyUnit; };
+[
+  // code, estimate quantity, unit, what to buy
+  ['RFG 240-GAF-HDZ', 25, 'SQ', '75 bundles'], ['RFG 240-GAF-NS', 25, 'SQ', '75 bundles'], ['RFG 240-GAF-UHDZ', 25, 'SQ', '75 bundles'],
+  ['RFG 240-TAMKO-HERITAGE', 25, 'SQ', '75 bundles'], ['RFG 240-TAMKO-TITAN', 25, 'SQ', '75 bundles'], ['RFG 240-TAMKO-SFFLEX', 25, 'SQ', '75 bundles'],
+  ['RFG 240-TAMKO-HAIL', 25, 'SQ', '100 bundles'],
+  ['RFG SYN-GAF-FB', 28, 'SQ', '3 rolls'], ['RFG SYN-GAF-TP', 28, 'SQ', '3 rolls'], ['RFG SYN-GAF-DA', 28, 'SQ', '3 rolls'],
+  ['RFG SYN-TAMKO', 28, 'SQ', '4 rolls'], ['RFG SYN-TAMKO-PLUS', 28, 'SQ', '4 rolls'],
+  ['RFG IWS-GAF-WW', 28, 'SQ', '14 rolls'], ['RFG IWS-GAF-SG', 28, 'SQ', '14 rolls'],
+  ['RFG IWS-TAMKO', 28, 'SQ', '17 rolls'], ['RFG IWS-TAMKO-FC', 28, 'SQ', '17 rolls'],
+  ['RFG STRT-GAF', 240, 'LF', '2 bundles'], ['RFG STRT-TAMKO', 240, 'LF', '3 bundles'],
+  ['RFG RIDG-GAF', 100, 'LF', '4 bundles'], ['RFG RIDG-GAF-TT', 100, 'LF', '5 bundles'], ['RFG RIDG-TAMKO', 99, 'LF', '3 bundles'], ['RFG RIDG-TAMKO-PL', 99, 'LF', '3 bundles'],
+  ['CUP IWS-E', 130, 'LF', '3 rolls'], ['CUP DRPE', 95, 'LF', '10 10-ft pieces'], ['RFG STPF-AL', 101, 'EA', '2 boxes'], ['RFG CAP-P', 2500, 'EA', '2 boxes'],
+].forEach(([code, qty, unit, want]) => ok(code + ': ' + qty + ' ' + unit + ' → ' + want, buys(code, qty, unit) === want, buys(code, qty, unit)));
+ok('a line saved in another unit than the catalog keeps its own quantity', buys('RFG 240-GAF-HDZ', 2500, 'SF') === '2500 SF', buys('RFG 240-GAF-HDZ', 2500, 'SF'));
+ok('the product library agrees with the list on HailGuard, TAMKO synthetic and ice & water', (() => {
+  const p = read('docs/pro/js/product-data.js'); const rec = (id) => p.slice(p.indexOf('{"id":"' + id + '"')).split('\n')[0];
+  return /"bundlesPerSq":4/.test(rec('shingle_014')) && /"sqPerRoll":9\.06/.test(rec('under_007')) && /"sqPerRoll":1\.74/.test(rec('under_008'));
+})());
+
 console.log('C. stores, totals, text');
 ok('roof system → the distributor; metal and sundries → Home Depot',
   items['RFG 240-GAF-HDZ'].store === M.DISTRIBUTOR && items['RFG SYN'].store === M.DISTRIBUTOR && items['RFG DRPE-AL'].store === M.HOME_DEPOT && items['RFG PIPE-LD'].store === M.HOME_DEPOT);
 ok('distributor group comes first', L.groups[0].store === M.DISTRIBUTOR);
 ok('total = sum of the lines’ assumed material cost', L.total === 4696.55, String(L.total));
+ok('no supplier is named for the company', M.DISTRIBUTOR === 'Your roofing distributor' && !/gulf/i.test(JSON.stringify(L)));
 const text = M.toText(L, 'Materials — Test');
 ok('the copied list has quantities and stores but NO prices', /77 bundles — GAF Timberline HDZ/.test(text) && /Home Depot:/.test(text) && !/\$/.test(text));
 const src = read('docs/pro/js/materials-list.js');
@@ -81,5 +103,26 @@ ok('the hub shows 🧾 Materials only for an estimate with rows', /Array\.isArra
 const dash = read('docs/pro/dashboard.html');
 ok('dashboard loads materials-list.js before the hub, plus its CSS', dash.indexOf('js/materials-list.js?v=') > 0 && dash.indexOf('js/materials-list.js?v=') < dash.indexOf('js/customer-estimate-hub.js?v=') && /css\/materials-list\.css\?v=\d+/.test(dash));
 
+console.log('D. the catalog loads first, so a list opened early is not all "SQ, Home Depot"');
+const PL = require('../docs/pro/js/production-logic.js');
+ok('the order screen lists no Gulfeagle, and Joe’s suppliers', !PL.STORES.some((x) => /gulf/i.test(x)) && ['ABC Supply', 'SRS Distribution', 'QXO (Beacon)', 'Modern Builders Supply'].every((x) => PL.STORES.includes(x)));
+ok('an order saved with a store no longer listed keeps it in the picker', /STORES\.concat\(!x\.store \|\| P\(\)\.STORES\.includes\(x\.store\) \? \[\] : x\.store\)/.test(read('docs/pro/js/production.js')));
+ok('an order waits for the catalog before it saves the list', /await window\.NBDMaterials\.ready\(\)\)\) return; input\.items = materialsFromEstimate/.test(read('docs/pro/js/production.js')));
+(async () => {
+  const mk = (loads) => {
+    const added = [], toasts = [];
+    const w = { addEventListener() {}, showToast: (m) => toasts.push(m) }; w.window = w;
+    const el = () => ({ set innerHTML(v) { this.html = v; } });
+    const c = vm.createContext({ window: w, document: { addEventListener() {}, getElementById: () => null, createElement: el, body: { appendChild: (n) => added.push(n) } }, console: { log() {} }, Math, JSON, Number, String, Array, Object, Promise });
+    w.ScriptLoader = { loadBundle: async (n) => { if (loads && n === 'estimates') vm.runInContext(read('docs/pro/js/estimate-catalog-xactimate.js'), c); } };
+    vm.runInContext(read('docs/pro/js/materials-list.js'), c);
+    return { w, added, toasts };
+  };
+  const good = mk(true); await good.w.NBDMaterials.open({ rows: ROWS }, null);
+  ok('opened before the estimate tools: it loads them, then shows 77 bundles', good.added.length === 1 && /77 <span>bundles/.test(good.added[0].html), good.added[0] && good.added[0].html.slice(0, 200));
+  const bad = mk(false); await bad.w.NBDMaterials.open({ rows: ROWS }, null);
+  ok('when they cannot load it says so and shows no wrong list', bad.added.length === 0 && /could not load/.test(bad.toasts[0] || ''));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
+})();

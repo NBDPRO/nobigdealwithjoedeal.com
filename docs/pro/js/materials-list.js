@@ -7,7 +7,8 @@
  * Built from a SAVED estimate's rows (code, quantity, unit, materialTotal):
  *   - only material lines (materialTotal > 0) — labor, dumpsters, permits out;
  *   - the estimate quantity converted to what you BUY (bundles, rolls,
- *     10-ft pieces, sheets), always rounded UP — estimate quantities already
+ *     10-ft pieces, sheets) by the catalog line's own `buy` (brand by brand,
+ *     estimate-catalog-xactimate.js), always rounded UP — estimate quantities already
  *     carry waste, so none is added on top;
  *   - assumed cost = the estimate's own material cost for that line
  *     (a cost figure: internal only, never on a customer document);
@@ -20,29 +21,10 @@
   'use strict';
   if (typeof window === 'undefined') return;
 
-  const DISTRIBUTOR = 'Gulf Eagle Supply';
+  // No supplier by name (2026-12-25): each company buys roofing where it buys
+  // it. Same label as price-materials.js, which puts the real supplier in.
+  const DISTRIBUTOR = 'Your roofing distributor';
   const HOME_DEPOT = 'Home Depot';
-
-  // Purchase rules: [test(code, sub, unit) → { per, buyUnit, store }].
-  // per = estimate units per purchase unit (e.g. 1/3 SQ per bundle).
-  const RULES = [
-    { test: (c, s) => /^shingles-/.test(s) && !/designer/.test(s), per: 1 / 3, buyUnit: 'bundles', store: DISTRIBUTOR, note: '3 bundles per square' },
-    { test: (c, s) => s === 'shingles-designer', per: 1 / 3, buyUnit: 'bundles', store: DISTRIBUTOR, note: '3 per square — check the maker (some designer lines are 4–5)' },
-    { test: (c) => /^RFG (SYN|VB-SYN)/.test(c), per: 10, buyUnit: 'rolls', store: DISTRIBUTOR, note: '10 squares per roll' },
-    { test: (c) => /^RFG (IWS|RNB-MEM)/.test(c), per: 2, buyUnit: 'rolls', store: DISTRIBUTOR, note: '2 squares per roll' },
-    { test: (c) => c === 'RFG 15F', per: 4, buyUnit: 'rolls', store: DISTRIBUTOR, note: '4 squares per roll' },
-    { test: (c) => c === 'RFG 30F', per: 2, buyUnit: 'rolls', store: DISTRIBUTOR, note: '2 squares per roll' },
-    { test: (c) => c === 'RFG STRT-TAMKO', per: 105, buyUnit: 'bundles', store: DISTRIBUTOR, note: '105 ft per bundle' },
-    { test: (c, s) => s === 'starter', per: 100, buyUnit: 'bundles', store: DISTRIBUTOR, note: 'about 100 ft per bundle' },
-    { test: (c) => c === 'RFG RIDG-TAMKO', per: 33.3, buyUnit: 'bundles', store: DISTRIBUTOR, note: '33 ft per bundle' },
-    { test: (c, s) => s === 'ridge' || s === 'hip', per: 25, buyUnit: 'bundles', store: DISTRIBUTOR, note: 'about 25 ft per bundle' },
-    { test: (c, s, u) => ['drip-edge', 'rake', 'gutter-apron', 'transition'].indexOf(s) !== -1 && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
-    { test: (c, s, u) => s === 'valley' && c !== 'RFG VLY-CLS' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
-    { test: (c, s, u) => s === 'flashing' && u === 'LF', per: 10, buyUnit: '10-ft pieces', store: HOME_DEPOT },
-    { test: (c, s, u) => s === 'ventilation' && u === 'LF' && /RIDG-VNT|HIP-VNT|SMT/.test(c), per: 4, buyUnit: '4-ft pieces', store: HOME_DEPOT },
-    { test: (c, s, u) => s === 'decking' && u === 'SF', per: 32, buyUnit: '4×8 sheets', store: HOME_DEPOT, note: '32 sq ft per sheet' },
-    { test: (c, s) => /^shingles|^metal|^wood|^tile|^slate|^low-slope/.test(s), per: 1, buyUnit: null, store: DISTRIBUTOR },
-  ];
   const SKIP_CODE = /^(LAB|DSP|PRM|EQP|INS|ADM|OH)\b/;
 
   function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
@@ -68,15 +50,16 @@
       if (!code || SKIP_CODE.test(code) || !(cost > 0) || !(qty > 0)) { if (code && cost > 0) skipped++; return; }
       const meta = find(code) || {};
       const unit = String(r.unit || '').toUpperCase();
-      const rule = RULES.find((x) => x.test(code, meta.sub || '', unit)) || { store: HOME_DEPOT };
-      const store = meta.store || rule.store;
-      const buyQty = rule.buyUnit ? Math.ceil((qty / rule.per) - 1e-9) : Math.ceil(qty * 100) / 100;
+      const buy = meta.buy || {};
+      const store = meta.store || (buy.roofing ? DISTRIBUTOR : HOME_DEPOT);
+      const pack = unit === meta.unit && buy.per;
+      const buyQty = pack ? Math.ceil(qty / pack - 1e-9) : Math.ceil(qty * 100) / 100;
       const item = {
         // Economy names no line to the customer; the supplier needs the real one.
         name: (!/^Economy sh/.test(r.desc) && r.desc) || meta.name || code, code,
         estQty: Math.round(qty * 100) / 100, estUnit: unit,
-        buyQty, buyUnit: rule.buyUnit || unit,
-        note: rule.note || '',
+        buyQty, buyUnit: pack ? buy.unit : unit,
+        note: (pack && buy.note) || '',
         cost: Math.round(cost * 100) / 100,
       };
       (byStore[store] = byStore[store] || []).push(item);
@@ -104,7 +87,17 @@
   const money = (n) => '$' + num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let _last = null;
 
+  // The catalog loads with the estimate tools, on first use. Without it every
+  // line would read "SQ, Home Depot", so the list waits for it.
+  async function ready() {
+    if (!window.NBD_XACT_CATALOG && window.ScriptLoader) await window.ScriptLoader.loadBundle('estimates');
+    if (window.NBD_XACT_CATALOG) return true;
+    if (window.showToast) window.showToast('The materials list could not load. Try again in a moment.', 'error');
+    return false;
+  }
+
   function open(est, lead) {
+    if (!window.NBD_XACT_CATALOG) return ready().then((ok) => { if (ok) open(est, lead); });
     close();
     const rows = (est && Array.isArray(est.rows)) ? est.rows : [];
     const list = buildList(rows);
@@ -151,5 +144,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.getElementById('mlOverlay')) close(); });
   }
 
-  window.NBDMaterials = { open, close, buildList, toText, DISTRIBUTOR, HOME_DEPOT };
+  window.NBDMaterials = { open, close, ready, buildList, toText, DISTRIBUTOR, HOME_DEPOT };
 })();
