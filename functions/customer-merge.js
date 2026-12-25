@@ -228,11 +228,12 @@ async function handleMergeCustomers(request, deps) {
     if (!again.exists || (again.data() || {}).mergedInto) throw new HttpsError('failed-precondition', 'That customer was already merged.');
     const care = await carePlanAtCommit(tx, db, keepRef, keep, dup, plan, companyId);
     final = out;
-    if (care.summary) {
+    if (plan.carePlans.moved.length || plan.carePlans.left) {
       // What the transaction really moved, which can differ from the preview only if a plan changed hands in between.
       const repointed = Object.assign({}, out.repointed);
       if (care.moves.length) repointed.careplans = care.moves.length; else delete repointed.careplans;
-      final = Object.assign({}, out, { repointed, carePlan: care.summary });
+      final = Object.assign({}, out, { repointed });
+      if (care.summary) final.carePlan = care.summary; else delete final.carePlan;
     }
     tx.update(keepRef, Object.assign({}, plan.fill, care.patch, {
       mergedLeadIds: FieldValue.arrayUnion(dupId),
