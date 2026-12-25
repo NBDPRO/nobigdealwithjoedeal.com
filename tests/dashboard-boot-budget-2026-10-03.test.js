@@ -558,9 +558,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
-// +1.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
-// "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 1,035 B over with the pinned esbuild. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+// +0.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
+// "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 419 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B shipped, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): Open invoice on an
 // unpaid row (customer-tasks-ui.js). 365 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
