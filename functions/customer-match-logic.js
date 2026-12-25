@@ -559,6 +559,7 @@ module.exports = {
   nameOf,
   zipOf,
   parseStreet,
+  placeOf,
   levenshtein,
   streetMatch,
   profileOf,
