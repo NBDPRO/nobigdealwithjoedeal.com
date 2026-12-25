@@ -696,7 +696,8 @@ window.NBDDocGen = {
     let b = null;
     try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
-    const looksNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    // notPlatform: the marker #3576 (J-006) puts on another company's resolved brand; absent until it lands.
+    const looksNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     // Lincoln 2026-12-22 (J-053, same root cause as SWP-007): a signed-in company that never set its Legal / Company
     // Name looks like NBD by brand, so it printed NBD's signer ("Jonathan Deal, Managing Member, No Big Deal Solutions
     // LLC"). Once the account is known, only the NBD platform account counts as NBD; before sign-in nothing changes.

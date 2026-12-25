@@ -93,10 +93,9 @@ section('C. company-profile.js defaults and tenant blanking');
   const merged = CS.identityFor(D, true);
   ok('NBD\'s merged brand reads as the LLC, LLC, Kentucky, Jonathan Deal, Managing Member, no d/b/a printing', merged.entity === NBD_LLC && merged.entityType === 'llc'
     && merged.formationState === 'KY' && merged.signer === 'Jonathan Deal' && merged.signerTitle === 'Managing Member' && merged.dbaPrint === false, JSON.stringify(merged));
-  const src = read('docs/pro/js/company-profile.js');
-  const top = (src.match(/const _IDENTITY_TOP\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
-  // 2026-12-25: dbas / dbaPrint / dbaOn left the list (customer page byte budget); they are never defaulted (check above), so nothing to blank.
-  ok('every new name field is blanked for another company', ['entityType', 'formationState', 'signerName'].every((k) => top.indexOf("'" + k + "'") !== -1), top);
+  // 2026-12-25: the six identity fields left _IDENTITY_TOP (boot byte budget). Blanking only matters for a key NBD
+  // defaults, and none of the six is defaulted, so another company never inherits NBD's values.
+  ok('NBD defaults set none of the new identity fields, so another company cannot inherit them', ['entityType', 'formationState', 'signerName', 'dbas', 'dbaPrint', 'dbaOn'].every((k) => !(k in D)));
 }
 
 section('D. signed paper through the real generator');
@@ -146,6 +145,9 @@ section('D2. a signed-in company with no legal name never prints NBD\'s signer (
     && H.render(owner, 'renderChangeOrder', v, {}).indexOf('Contractor — Jonathan Deal, Managing Member, No Big Deal Solutions LLC') !== -1);
   const pre = libEnv(null);
   ok('before sign-in nothing changes (NBD paper)', pre.win.NBDDocGen._nbdGate().isNbd === true);
+  // 2026-12-25: #3576 marks another company's resolved brand with notPlatform; the gate honours it even before sign-in.
+  const marked = H.docs({ brand: Object.defineProperty({ colors: {} }, 'notPlatform', { value: true }) });
+  ok('a brand marked notPlatform with no legal name is not NBD', marked.win.NBDDocGen._nbdGate().isNbd === false);
 }
 
 section('E. the Settings panel (pure half)');
