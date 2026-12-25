@@ -23,7 +23,7 @@
     .sp-bar .doc { color:var(--muted); font-size:13px; }
     .sp-stage { flex:1 1 auto; position:relative; overflow:hidden; }
     #spFrame { width:100%; height:100%; border:0; background:#fff; display:none; }
-    .sp-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:28px; }
+    .sp-msg { position:absolute; inset:0; background:var(--paper); display:flex; align-items:center; justify-content:center; text-align:center; padding:28px; }
     .sp-msg .card { max-width:420px; }
     .sp-msg h2 { margin:0 0 8px; font-size:19px; }
     .sp-msg p { color:var(--muted); font-size:14px; line-height:1.5; }
@@ -34,6 +34,8 @@
     .sp-foot { flex-wrap:wrap; }
     .sp-btn { margin-left:auto; background:var(--orange); color:#fff; border:0; border-radius:9px; padding:13px 24px; font-size:15px; font-weight:800; cursor:pointer; -webkit-tap-highlight-color:transparent; }
     .sp-btn:disabled { opacity:.55; cursor:default; }
+    /* js/toast.js puts its notices bottom right: here that is the Submit button. */
+    #toastContainer { top:60px !important; bottom:auto !important; }
     .spin { width:18px;height:18px;border:2px solid rgba(0,0,0,.15);border-top-color:var(--orange);border-radius:50%;display:inline-block;animation:sp 0.7s linear infinite;vertical-align:middle; }
     @keyframes sp { to { transform:rotate(360deg); } }
   </style>
@@ -67,6 +69,6 @@
        rep's doc viewer, 2026-09-25). Before sign-page.js, which reads it. -->
   <script defer src="js/doc-phone-layout.js?v=1"></script>
   <script defer src="js/doc-phone-layout-letterhead.js?v=1"></script>
-  <script defer src="js/sign-page.js?v=7"></script>
+  <script defer src="js/sign-page.js?v=9"></script>
 </body>
 </html>
