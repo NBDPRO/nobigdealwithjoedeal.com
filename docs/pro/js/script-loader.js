@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=41'
+      'js/close-board.js?v=42'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -141,7 +141,7 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=9',
+      'js/price-logic.js?v=10',
       'js/price-ledger.js?v=9',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=9',
+      'js/invoice-reminder.js?v=10',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -235,15 +235,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=69',
-      'js/document-generator-templates.js?v=41',
-      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=51',
+      'js/document-generator.js?v=71',
+      'js/document-generator-templates.js?v=43',
+      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=23',
+      'js/customer-documents.js?v=24',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -312,7 +312,7 @@
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=9',
+      'js/price-logic.js?v=10',
       'css/price-ledger.css?v=5',
       'js/price-ledger.js?v=9',
       'js/price-offers-ui.js?v=9',
@@ -321,8 +321,11 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
       'js/estimate-builder-v2.js?v=19',
-      'js/estimate-catalog-xactimate.js?v=6',
-      'js/estimate-logic-engine.js?v=12',
+      // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
+      // the job templates, the builder and its PDFs.
+      'js/roof-systems.js?v=1',
+      'js/estimate-catalog-xactimate.js?v=8',
+      'js/estimate-logic-engine.js?v=13',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -334,7 +337,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=18',
+      'js/estimates.js?v=19',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -346,28 +349,28 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=32',
+      'js/estimate-finalization.js?v=34',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=129',
+      'js/estimate-v2-ui.js?v=130',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=14',
+      'js/estimate-v3-wizard.js?v=15',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=9',
-      'js/supplement-ui.js?v=8',
+      'js/estimate-supplement.js?v=10',
+      'js/supplement-ui.js?v=9',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=15',
-      'js/job-templates.js?v=20',
+      'js/job-templates-data.js?v=16',
+      'js/job-templates.js?v=21',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=47',
+      'js/job-templates-ui.js?v=50',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -408,8 +411,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=13',
-      'js/photo-report.js?v=8'
+      'js/inspection-report-engine.js?v=14',
+      'js/photo-report.js?v=9'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -447,7 +450,7 @@
     // (standalone-compat.js) and the export file asks for it again if that
     // tag failed, so no other platform downloads it for a Download PDF.
     docexport: [
-      'js/nbd-doc-viewer-export.js?v=1'
+      'js/nbd-doc-viewer-export.js?v=2'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
@@ -535,7 +538,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=21',
+      'js/maps-routing.js?v=22',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -599,7 +602,7 @@
     closesweek: [
       'css/closes-week.css?v=2',
       'js/closes-week-logic.js?v=1',
-      'js/closes-week.js?v=2'
+      'js/closes-week.js?v=3'
     ],
     // Next stop (2026-10-15): the next appointment, drive time, Navigate and a
     // checked "On my way", in every layout. Kicked by today-home.js at Home boot
@@ -741,8 +744,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=8`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=8`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=9`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=9`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body

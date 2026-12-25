@@ -214,10 +214,14 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
   // (review round 4 R4-6-5: the PDF printed render time + 7).
   const due = storedDueText(inv.dueDate) || fmtDate(DR.invoiceDueDateMs(nowMs));
   const held = KyLaw.payLinkHold(lead || null, inv, nowMs).held;
-  // Nothing may be asked for yet (the Ohio next payment is not released, or the
-  // carrier's numbers are missing): the paper carries no pay link (2026-12-22).
-  const ask = chargeDueNow(inv).kind;
-  const noAsk = ask === 'scheduled' || ask === 'awaiting';
+  // Only part of the balance is due now (the deposit, the Ohio next payment),
+  // or none of it yet: the big figure is what the pay button charges, and the
+  // whole balance is a row above it (2026-12-22: "Balance Due $12,375" over a
+  // button that charged the $6,187.50 deposit). Kentucky hold: as before.
+  const ask = chargeDueNow(inv);
+  const dueNow = (!held && ask.kind !== 'balance' && ask.kind !== 'none') ? { amount: ask.chargeCents / 100 } : null;
+  const noAsk = !!dueNow && !(dueNow.amount > 0);
+  const noDate = noAsk || ask.kind === 'milestone';   // due on release, not on the invoice's date
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
@@ -227,11 +231,10 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     projectMeta: [
       { label: 'Document', value: CODES.invoice },
       { label: 'Invoice No.', value: id },
-      { label: 'Due', value: due },
-    ],
+    ].concat(noDate ? [] : [{ label: 'Due', value: due }]),
     summary: { headline: 'Invoice for your project.', body: inv.notes || null },
-    invoice: { number: id, date: fmtDate(nowMs), dueDate: due, status: paid > 0 ? 'partial' : 'due' },
-    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue,
+    invoice: { number: id, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
+    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue, dueNow,
     // Rounding row + deposit credits (invoice.hbs prints them between Tax
     // and Total, so the PDF's rows add up to its Total).
     rounding: footed ? footed.rounding : 0,
@@ -258,7 +261,7 @@ const METHOD_LABEL = { zelle: 'Zelle', check: 'Check', cash: 'Cash', stripe: 'Ca
  * Payload for print/templates/receipt.hbs — the payment that closed it out.
  * opts.settles === false: this invoice is paid but the JOB is not (a deposit
  * invoice, another invoice still owing — money-paper.js settlesJob). The
- * receipt then shows the payment only, never "paid in full" or a
+ * receipt then speaks of the invoice only, never "paid in full" or a
  * "contract total" (2026-12-22). Unset = the job is paid off.
  */
 function receiptPayload(inv, lead, id, nowMs, plate, opts) {
@@ -276,6 +279,7 @@ function receiptPayload(inv, lead, id, nowMs, plate, opts) {
   // The stored line names the earlier invoice by its database id: not on paper.
   const credits = (footed ? footed.credits : []).map((c) => ({ label: String(c.label).replace(/ \(invoice [^)]*\)$/, ''), amountAbs: c.amountAbs }));
   const contractC = totalC + credits.reduce((s, c) => s + toCents(c.amountAbs), 0);
+  const overC = Math.max(0, priorC + amountC - totalC);
   const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis() : (t instanceof Date ? t.getTime() : (Number(t) || nowMs));
   return {
     docNumber: id,
@@ -295,10 +299,12 @@ function receiptPayload(inv, lead, id, nowMs, plate, opts) {
       reference: last.reference || last.paymentIntentId || '—',
     },
     amount,
-    // A paid deposit is not the contract: no balance table for it.
-    contractTotal: jobPaid ? contractC / 100 || null : null,
+    contractTotal: contractC / 100 || null,
+    totalLabel: jobPaid ? 'Contract total' : 'Invoice total',
     credits,
     priorPayments: priorC / 100,
+    overpaid: overC / 100,
+    balanceLabel: jobPaid ? 'Balance remaining' : 'Balance remaining on this invoice',
     balanceRemaining: 0,
     appliedTo: (inv.invoiceNumber ? 'Invoice ' + inv.invoiceNumber : null) || inv.projectLine || null,
     photoPlate: plate || null,

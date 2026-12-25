@@ -411,7 +411,9 @@ exports.runAbandonRecovery = onSchedule(
       if (data.recoveryEmailStatus === 'suppressed') { skipped++; continue; }
       if (!isValidEmail(data.email)) { skipped++; continue; }
 
-      const firstName = sanitizeString(data.firstName, 80);
+      // One plain word or nothing: the public form's name field once mailed a
+      // stranger's whole sentence, address and all, from this domain (2026-12-22).
+      const firstName = require('./public-lead-guard').safeGreetingName(data.firstName);
 
       // Outside the send window: no claim, no stamp, no suppression read.
       if (!SendWindow.check(now, { address: data.address }, nbdProfile).ok) { deferred++; continue; }
