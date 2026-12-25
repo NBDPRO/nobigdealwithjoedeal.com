@@ -1365,6 +1365,7 @@
     "pipeline-rich-cards-2026-10-11.test.js",
     "r4-silent-jobs-2026-10-06.test.js",
     "invoice-due-7-days-2026-10-05.test.js",
+    "grok-qa-pro-public-2026-12-20.test.js",
     "estimate-share-draft-2026-12-20.test.js",
     "grok-qa-doc-templates-2026-12-20.test.js",
     "estimate-view-details-2026-12-21.test.js",

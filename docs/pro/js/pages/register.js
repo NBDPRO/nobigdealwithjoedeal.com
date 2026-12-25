@@ -87,9 +87,10 @@ try {
 // paid CTA sees "you selected Team — $149/mo · continue to checkout" instead of
 // a form that looks like a plain free signup (funnel: buying intent made visible).
 const PLAN_DISPLAY = {
-  starter: { label: 'Starter', price: '$99/mo' },
-  team:    { label: 'Team',    price: '$149/mo' },
-  growth:  { label: 'Growth',  price: '$299/mo' },
+  // trial: the same words as pricing.html FAQ "Is there a free trial?".
+  starter: { label: 'Starter', price: '$99/mo', trial: 'Starter has no free trial.' },
+  team:    { label: 'Team',    price: '$149/mo', trial: 'Includes a 14-day free trial. Stripe asks for a card up front; cancel before day 14 and you are not charged.' },
+  growth:  { label: 'Growth',  price: '$299/mo', trial: 'Includes a 14-day free trial. Stripe asks for a card up front; cancel before day 14 and you are not charged.' },
 };
 
 // The freshly-provisioned owner's next stop. Paid intent → pricing FIRST so
@@ -121,7 +122,7 @@ function renderPlanBanner() {
   const meta = plan && PLAN_DISPLAY[plan];
   if (!meta) { host.style.display = 'none'; return; }
   host.textContent = 'You selected the ' + meta.label + ' plan (' + meta.price
-    + ') — create your account and we’ll take you straight to checkout.';
+    + ') — create your account and we’ll take you straight to checkout. ' + meta.trial;
   host.style.display = 'block';
 }
 
