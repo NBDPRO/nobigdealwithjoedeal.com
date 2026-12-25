@@ -535,10 +535,10 @@ const WHY = [
     ['The owner shows up', 'I’m the one on your roof for the inspection, the one who writes the number, and the one who supervises the crew when the work happens.'],
   ],
   [
-    ['Insurance jobs, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage and write the line-item estimate. After you file, if you ask me to, I can be at the home to point out the damage I documented. The claim stays yours.'],
-    ['Storm work done by the book', 'I photograph every hit and write a line-item estimate. Once you’ve filed, if you ask me to, I can be at the home to point out the damage I documented. You own the claim and make the calls.'],
-    ['Your claim, my documentation', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You file the claim and decide what happens with it. If you ask me to, I can be at the home to point out the damage I documented.'],
-    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are what I walk your adjuster through after you file.'],
+    ['Insurance jobs, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage and write the line-item estimate. The claim stays yours.'],
+    ['Storm work done by the book', 'I photograph every hit and write a line-item estimate. You own the claim and make the calls.'],
+    ['Your claim, my documentation', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You file the claim and decide what happens with it.'],
+    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are yours to use when you file.'],
   ],
   [
     ['Straight pricing', 'No inflated first number, no “today only” discount, no pressure to sign at the kitchen table. Take the quote, sleep on it, call when you’re ready.'],
@@ -947,7 +947,7 @@ function svcFaqStorm(t, service) {
   return answer(t, [
     seg(`NOAA logged ${s.nearbyCount} damaging-wind, hail or tornado reports within about ${r} miles of ${T} from 2019 through June 2026.`),
     topSeg, ...hailSegs,
-    seg('For storm damage, I document it; you file. If you ask me to, I can be at the home to point out the damage I documented.', { opt: true }),
+    seg('For storm damage, I document it; you file.', { opt: true }),
     seg('Wind usually shows as unlocked panels and loose corners.', { pad: true }),
   ], q);
 }
