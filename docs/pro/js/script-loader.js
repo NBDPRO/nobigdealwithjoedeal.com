@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=68',
+      'js/document-generator.js?v=69',
       'js/document-generator-templates.js?v=41',
       'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=51',
@@ -411,7 +411,7 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=11',
+      'js/inspection-report-engine.js?v=13',
       'js/photo-report.js?v=8'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
@@ -454,7 +454,7 @@
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
-      'js/warranty-cert.js?v=11'
+      'js/warranty-cert.js?v=12'
     ],
     // Theme engine cluster (2026-08-07). The 189-theme engine (162 KB) + its
     // four cosmetic companions were eager on every boot; they are a Settings/
