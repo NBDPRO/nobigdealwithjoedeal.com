@@ -14,6 +14,7 @@
  */
 const crypto = require('crypto');
 const DV = require('./deal-view-logic');
+const PO = require('./path-owner');
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
@@ -262,7 +263,7 @@ function followUpDecision(tok, lead, nowMs) {
   if (exp && exp < nowMs) return { action: 'skip', clear: true, reason: 'expired' };
   const l = lead || null;
   if (!l || l.deleted === true || l.isDeleted === true) return { action: 'skip', clear: true, reason: 'no_lead' };
-  if (!t.ownerUid || l.userId !== t.ownerUid) return { action: 'skip', clear: true, reason: 'owner_mismatch' };
+  if (!PO.tokenOwnerMatchesLead(t, l)) return { action: 'skip', clear: true, reason: 'owner_mismatch' };
   const stage = String(l.stage || l.status || '').trim().toLowerCase();
   if (stage && MOVED_ON.includes(stage)) return { action: 'skip', clear: true, reason: 'moved_on' };
   const first = ms(t.firstOpenedAt) || (due - FOLLOWUP_AFTER_MS);

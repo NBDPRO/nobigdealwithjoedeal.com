@@ -313,7 +313,15 @@
       try { applySaved(await readSaved(st.monthKey)); } catch (e) { st.saved = null; st.dirty = false; st.stale = true; toast('Saved, but could not read it back. Reopen the month before saving again.', 'warn'); }
       if (!st.stale) toast('Month close saved', 'success');
     } catch (e) {
-      toast('Could not save: ' + ((e && e.code) || (e && e.message) || 'unknown error'), 'error');
+      if (e && e.code === 'permission-denied') {
+        // The rules refused the close. For a month whose returns / credits are bigger than its costs the likely
+        // cause is that the rules allowing a negative direct cost are not live yet (they deploy just after this screen).
+        toast('Could not save: the CRM refused this close (permission-denied).' +
+          (s.totals.directCents < 0 ? ' Direct costs read below zero this month, and the CRM update that allows that may still be rolling out.' : '') +
+          ' Wait a few minutes and try again.', 'error');
+      } else {
+        toast('Could not save: ' + ((e && e.code) || (e && e.message) || 'unknown error'), 'error');
+      }
     }
     st.saving = false; paint();
   }

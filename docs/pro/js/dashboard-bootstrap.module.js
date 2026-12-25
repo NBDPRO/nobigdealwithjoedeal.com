@@ -25,7 +25,7 @@
     VIEW_SIMPLE, VIEW_INSURANCE, VIEW_CASH, VIEW_FINANCE, VIEW_WARRANTY, VIEW_SERVICE, VIEW_JOBS, VIEW_JOBS_BOARD,
     normalizeStage, stageLabel, stageColor, resolveColumn, partitionLeadsByColumn,
     stageRole, isWonStage, isLostStage, isJobStage, isTerminalStage, ROLE, resolvePipelineConfig,
-    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel,
+    stageOptionsForType, inferJobType, suggestJobType, JOB_TYPES, JOB_TYPE_META, jobTypeLabel, trackOf,
     SUB_TYPES, subTypeOptionsFor, subTypeLabel,
     TRADES, tradeLabel, tradesLabel,
     STAGE_ACTIONS, actionsForStage, preferredActionFor,
@@ -207,6 +207,8 @@
     // custom stages absent, renamed stages showing their old label, the ✓
     // current-stage marker never matching, and hidden stages still offered.
     window.stageOptionsForType = function (jobType) {
+      // Repair rides the Service track (crm-stages.js trackOf, 2026-12-20).
+      jobType = trackOf(jobType);
       const view = resolved.views[jobType] || resolved.views.insurance || { stages: [] };
       let keys = (view.stages || []).slice();
       // Warranty + Service terminate on their own; every other track converges
@@ -382,8 +384,11 @@
   function refreshSubTypeAndTrades(jobType) {
     const row = document.getElementById('lSubTypeRow');
     if (!row) return;
-    if (!jobType) { row.style.display = 'none'; return; }
+    // J-041: Trades stand on their own now, so the row always shows; only
+    // the Sub-Type field waits for a job type.
     row.style.display = '';
+    const subField = document.getElementById('lSubType')?.closest('.mfield');
+    if (subField) subField.style.display = jobType ? '' : 'none';
 
     // Sub-type select — preserve current value if still valid for the new type
     const subSel = document.getElementById('lSubType');
@@ -525,7 +530,20 @@
   function setSelectedTrades(trades) {
     const group = document.getElementById('lTradesGroup');
     if (!group) return;
-    const set = new Set(Array.isArray(trades) ? trades : []);
+    // J-041: old values read as the new ones (roof → roofing …); a legacy
+    // trade with no chip (paint, skylights) gets one, so saving keeps it.
+    const JC = window.NBDJobClass;
+    const list = JC ? JC.normalizeTrades(trades) : (Array.isArray(trades) ? trades : []);
+    group.querySelectorAll('.trade-chip[data-legacy="1"]').forEach(b => b.remove());
+    list.forEach(v => {
+      if (group.querySelector('.trade-chip[data-value="' + CSS.escape(v) + '"]')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'trade-chip dbx-fs11px-p4px10px-r14px';
+      b.dataset.value = v; b.dataset.legacy = '1'; b.dataset.action = 'tradeChip';
+      b.textContent = JC ? JC.tradeLabel(v) : v;
+      group.appendChild(b);
+    });
+    const set = new Set(list);
     group.querySelectorAll('.trade-chip').forEach(b => {
       const on = set.has(b.dataset.value);
       b.dataset.selected = on ? '1' : '0';
@@ -693,6 +711,24 @@
     const on = (e) => { if (e.isTrusted) acted = true; };
     ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, on, { capture: true, once: true }));
     return () => acted;
+  }
+
+  // The customer page's ?lead= hand-offs (Build Estimate, Job Templates) ran
+  // before loadLeads() had filled window._leads, so the builder's
+  // prefillFromLead found no lead: a blank customer and an estimate saved
+  // with no customer (J-021, NBD-9417 live test, 2026-12-14). Resolves true
+  // once the lead is in the cache, false once the load finished without it
+  // or after maxMs — never hangs the link.
+  function _whenLeadReady(id, maxMs) {
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      (function poll() {
+        const has = (window._leads || []).some(l => l && l.id === id);
+        if (has) return resolve(true);
+        if (window._leadsLoaded === true || Date.now() - t0 >= maxMs) return resolve(false);
+        setTimeout(poll, 150);
+      })();
+    });
   }
 
   function _logLeadActivity(leadId, actionId, label) {
@@ -1289,6 +1325,7 @@
   // Registered in __NBD_CALL_REGISTRY at the end of this file (Globals
   // Tranche 3 T3-C, 2026-09-18), no longer a bare window global.
   function filterStageDropdownByJobType(jobType) {
+    jobType = trackOf(jobType); // Repair shows the Service track's stages
     const sel = document.getElementById('lStage');
     if (!sel) return;
     const currentVal = sel.value;
@@ -1968,7 +2005,7 @@
     // Same for the per-device estimate settings the sign-out purge removed
     // (ST-F01). Fire-and-forget.
     if (typeof _hydrateEstimateSettingsFromFirestore === 'function') {
-      _hydrateEstimateSettingsFromFirestore();
+      _runEstimateSettingsRestore();
     }
     // Load custom claims for role-based access (Enterprise)
     // Claims include: companyId, role, plan, subscriptionStatus
@@ -2422,7 +2459,9 @@
       //    (loads the 'estimates' bundle if JobTemplatesUI isn't ready) —
       //    the SAME entry point the dashboard's own card-detail "Template
       //    Quote" button calls, not a second picker.
-      setTimeout(() => {
+      setTimeout(async () => {
+        // The picker pre-selects the customer from window._leads (J-021).
+        await _whenLeadReady(leadParam, 10000);
         goTo('crm');
         if (typeof window.openJobTemplatesForLead === 'function') {
           window.openJobTemplatesForLead(leadParam);
@@ -2542,6 +2581,8 @@
           // the old classic-DOM pre-fill (estAddr/estOwner + updateEstCalc)
           // is gone with it. startNewEstimate() remains the fallback and
           // itself routes to V2 (or the picker if V2 failed to load).
+          // prefillFromLead reads window._leads: wait for it (J-021).
+          if (leadParam) await _whenLeadReady(leadParam, 10000);
           if (typeof window.openEstimateV2Builder === 'function') {
             window.openEstimateV2Builder(leadParam ? { leadId: leadParam } : {});
           } else if (typeof startNewEstimate === 'function') {
@@ -3184,12 +3225,8 @@
       // Archive (2026-11-14): archived leads leave the board, kanban, map,
       // search and every other reader of window._leads; the Archived drawer
       // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
-      // LEGACY (2026-12-12, Yelp dropped): a lead stored with source 'Yelp' reads
-      // as 'Other' on every board, report and picker, and the next save of the
-      // lead writes 'Other' (numbers-logic.js SOURCE_ALIASES has the same fold).
-      const _legacySrc = (l) => { if (/^\s*yelp\s*$/i.test(l.source)) l.source = 'Other'; return l; };
       const _split = _splitArchived(snap.docs
-        .map(d => _legacySrc({id:d.id,...d.data()}))
+        .map(d => ({id:d.id,...d.data()}))
         .filter(l => !l.deleted)
         .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
         .filter(l => {
@@ -4280,9 +4317,18 @@
   // (crm-portal-bridge.js permanentDeleteLead) toasts "Permanently deleted"
   // only on === true, so a denied or failed deleteDoc must say so here rather
   // than resolve like a success.
+  // A signed contract is kept (J-052, Joe 2026-12-21): the rules refuse to
+  // delete a signed document row, but deleting the lead sweeps every row and
+  // file under it (functions/lead-artifact-cleanup.js). So a lead with a
+  // signed document stays in the bin and this resolves the message the bin
+  // shows. A failed check resolves false like any failed delete.
   window._permanentDeleteLead = async (id) => {
     if (!id) return false;
     if (String(id).startsWith('d-')) return true; // local-only: nothing server-side
+    // Every signing path stamps signedAt (in-app, remote, paper certification).
+    try {
+      if (!(await getDocs(query(collection(db,'leads',id,'documents'), where('signedAt','!=',null), limit(1)))).empty) return 'Kept: it has a signed document.';
+    } catch(e) { return false; }
     try { await deleteDoc(doc(db,'leads',id)); return true; }
     catch(e) { console.error('permanentDelete error:', e && e.code, e); return false; }
   };
@@ -5281,6 +5327,43 @@
   // painted before hydration is a full-replace of company money with factory
   // values. Reset on every (re)paint so it always describes what is on screen.
   let _countyInputsResolved = false;
+  // Save All / Reset gate (J-006 SWP-006). The panel's HTML ships factory
+  // numbers (880 Beyond, 10% profit) that sit on screen until the lazy
+  // 'estimates' bundle paints this device's saved settings, and on a fresh
+  // device until the per-user restore below lands. A Save in that window
+  // wrote the factory numbers over the account's saved ones (the restore
+  // then bailed, seeing a local copy). Save stays off until both are done.
+  //   _estDevicePainted:   the device half shows this device's settings
+  //   _estDeviceHydration: 'pending' | 'done' | 'failed' (userSettings read)
+  let _estDevicePainted = false;
+  let _estDeviceHydration = 'pending';
+  function _estSaveReady() { return _estDevicePainted === true && _estDeviceHydration === 'done'; }
+  function _syncEstSaveGate() {
+    const ready = _estSaveReady();
+    ['v2saveAll', 'v2resetAll'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = !ready; });
+    const m = document.getElementById('v2load-msg');
+    if (!m) return;
+    m.hidden = ready;
+    m.textContent = _estDeviceHydration === 'failed'
+      ? 'Your saved estimate settings did not load, so Save is off (the numbers shown are defaults). Check your connection, then open this tab again.'
+      : 'Loading your saved rates… Save turns on when they are in.';
+  }
+  // Runs the per-user restore and records how it ended. The function itself
+  // only logs a failure; it returns 'failed' from its catch, and 'unpainted'
+  // when it restored values while the rep was typing in the panel (the
+  // screen still shows the old numbers, so Save waits for a repaint).
+  function _runEstimateSettingsRestore() {
+    _estDeviceHydration = 'pending';
+    _syncEstSaveGate();
+    return Promise.resolve()
+      .then(() => { return _hydrateEstimateSettingsFromFirestore(); })
+      .then((r) => r, () => 'failed')
+      .then((r) => {
+        _estDeviceHydration = r === 'failed' ? 'failed' : 'done';
+        if (r === 'unpainted') _estDevicePainted = false;
+        _syncEstSaveGate();
+      });
+  }
   // …and FOR WHICH TENANT (2026-09-25, second review of PR #1774). The flag
   // says the inputs came from a loaded profile, not whose: when the same
   // account's company changed under this tab (claims), a re-read loaded the
@@ -5306,6 +5389,9 @@
     const s = _v2ReadResolvedSettings();
     if (s) _paintDeviceEstimateInputs(s);
     _paintCompanyEstimateInputs(s);
+    // A restore that failed at boot is asked again each time the tab opens.
+    if (_estDeviceHydration === 'failed') _runEstimateSettingsRestore();
+    _syncEstSaveGate();
   }
 
   // Per-device inputs: this device's saved engine settings (localStorage),
@@ -5329,6 +5415,8 @@
 
     if (byId('defDumpFee'))    byId('defDumpFee').value    = s.dumpFee ?? 550;
     if (byId('defExtraLayer')) byId('defExtraLayer').value = s.tearOffExtraPerSq ?? 50;
+    _estDevicePainted = true;
+    _syncEstSaveGate();
   }
 
   // The company-wide inputs this panel paints and Save All publishes to
@@ -5361,6 +5449,9 @@
       ids.push('v2rate' + id);
       const _cpR = _cpRates[t];
       if (byId('v2rate' + id)) byId('v2rate' + id).value = (_cpR != null && _cpR !== '' && Number.isFinite(Number(_cpR))) ? _cpR : (s.tierRates?.[t] ?? _cfgRates[t] ?? '');
+      // Labels use the tier's customer name (Joe, 2026-12-22, J-006 SWP-016; another company's own label).
+      const _tl = window.NBD_ESTIMATE_CONFIG && typeof window.NBD_ESTIMATE_CONFIG.tierLabel === 'function' && window.NBD_ESTIMATE_CONFIG.tierLabel(t);
+      if (_tl) for (const [p, sfx] of [['v2rate', ' Tier ($/SQ)'], ['v2cost', ' Cost ($/SQ)']]) { const lab = byId(p + id)?.parentNode?.querySelector('label'); if (lab) lab.textContent = _tl + sfx; }
     }
 
     // Permit costs
@@ -5778,6 +5869,12 @@
 
   // Save every v2 engine setting from the Estimates tab form
   window._saveEstimateDefaultsV2 = async function() {
+    // The button is off until the saved settings are on screen (SWP-006);
+    // this holds for a call that skips the button too.
+    if (typeof _estSaveReady === 'function' && !_estSaveReady()) {
+      if (typeof showToast === 'function') showToast('Your saved rates are still loading — Save turns on when they are in', 'info');
+      return;
+    }
     // Honest-save flags: the success message below must not claim a sync
     // that was skipped (profile not hydrated) or that threw (caught below).
     let jurSaveSkipped = false;
@@ -6404,9 +6501,18 @@
     const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
-    // Estimate margin floor (2026-11-17): off unless set, no default. Written
+    // Referral thank-you (2026-12-16): blank by default, no amount built in.
+    // Written only when the box holds a whole-dollar 1-100, or to clear one
+    // that is set now, so a company that never touches it stores nothing.
+    const rrNow = (window._companyProfile && window._companyProfile.referrals && window._companyProfile.referrals.rewardUsd) || null;
+    const rrRaw = String(document.getElementById('cp_referrals_rewardUsd')?.value || '').trim();
+    const rrN = Number(rrRaw);
+    const rrUsd = (rrRaw !== '' && Number.isInteger(rrN) && rrN >= 1 && rrN <= 100) ? rrN : null;
+    if (rrUsd !== null || rrNow != null) out.referrals = { rewardUsd: rrUsd };
+    // Estimate margin floor (2026-11-17): off unless a floor is set. Written
     // only when a box is filled in, or to clear a floor that is set now, so a
-    // company that never touches it stores nothing.
+    // company that never touches it stores nothing. A blank target or danger
+    // line is stored blank; margin-floor.js fills it from DEFAULT_BANDS.
     const mfNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.marginFloor) || null;
     const mfPct = (id) => {
       const n = parseFloat(document.getElementById(id)?.value);
@@ -6414,8 +6520,14 @@
     };
     const mfFloor = mfPct('cp_pricing_marginFloor_floorPct');
     const mfTarget = mfFloor === null ? null : mfPct('cp_pricing_marginFloor_targetPct');
+    const mfDanger = mfFloor === null ? null : mfPct('cp_pricing_marginFloor_dangerPct');
     if (mfFloor !== null || (mfNow && mfNow.floorPct != null)) {
-      out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget } });
+      out.pricing = Object.assign({}, out.pricing, { marginFloor: { floorPct: mfFloor, targetPct: mfTarget, dangerPct: mfDanger } });
+    }
+    // Template job pricing (2026-12-19): the lazy template-pricing-settings.js reads its own boxes.
+    if (typeof window._templatePricingRead === 'function') {
+      const tp = window._templatePricingRead();
+      if (Object.keys(tp).length) out.pricing = Object.assign({}, out.pricing, tp);
     }
     // Supplier price compare (2026-11-17): same rule, off unless set, no default.
     const scNow = (window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.supplierCompare) || null;
@@ -6530,6 +6642,7 @@
     });
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
+    if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
     const tiers = (Array.isArray(p.financingTiers) && p.financingTiers.length === 3) ? p.financingTiers : (defaults.financingTiers || []);
     [0, 1, 2].forEach(i => {
       const t = tiers[i] || {};
@@ -6560,11 +6673,16 @@
     const sl = p.salesLinks || defaults.salesLinks || {};
     const slEl = document.getElementById('cp_salesLinks_dealLinkDays');
     if (slEl) slEl.value = sl.dealLinkDays != null ? sl.dealLinkDays : '';
+    const rr = p.referrals || {};
+    const rrEl = document.getElementById('cp_referrals_rewardUsd');
+    if (rrEl) rrEl.value = rr.rewardUsd != null ? rr.rewardUsd : '';
     const mf = (p.pricing && p.pricing.marginFloor) || {};
     const mfFloorEl = document.getElementById('cp_pricing_marginFloor_floorPct');
     if (mfFloorEl) mfFloorEl.value = mf.floorPct != null ? mf.floorPct : '';
     const mfTargetEl = document.getElementById('cp_pricing_marginFloor_targetPct');
     if (mfTargetEl) mfTargetEl.value = mf.targetPct != null ? mf.targetPct : '';
+    const mfDangerEl = document.getElementById('cp_pricing_marginFloor_dangerPct');
+    if (mfDangerEl) mfDangerEl.value = mf.dangerPct != null ? mf.dangerPct : '';
     const sc = (p.pricing && p.pricing.supplierCompare) || {};
     const scTaxEl = document.getElementById('cp_pricing_supplierCompare_taxPct');
     if (scTaxEl) scTaxEl.value = sc.purchaseTaxPct != null ? sc.purchaseTaxPct : '';
@@ -6852,11 +6970,15 @@
     }
     const overrides = _cpReadFormToProfile();
     if (scopeRes.write) overrides.estimateScope = scopeRes.write;
+    if (typeof scopeRes.monthlyLine === 'boolean') overrides.showMonthlyPaymentLine = scopeRes.monthlyLine; // "as low as" switch, same lazy file
     try {
       if (typeof window._saveCompanyProfile !== 'function') {
         throw new Error('company-profile.js not loaded');
       }
       await window._saveCompanyProfile(overrides);
+      if (typeof window._templatePricingSaveCrew === 'function' && (await window._templatePricingSaveCrew()) === false && typeof showToast === 'function') {
+        showToast('Crew day rates not saved: only an owner or admin can change them.', 'warning');
+      }
       const msg = document.getElementById('cp-save-msg');
       if (msg) {
         msg.style.display = 'block';
@@ -7099,9 +7221,12 @@
       const panel = document.getElementById('stab-panel-estimates');
       if (panel && !panel.contains(document.activeElement) && EB2 && typeof EB2.loadSettings === 'function') {
         try { _paintDeviceEstimateInputs(EB2.loadSettings()); } catch (_) { /* paint is cosmetic here */ }
+      } else if (panel && panel.contains(document.activeElement)) {
+        return 'unpainted';
       }
     } catch (e) {
       console.warn('Estimate settings server sync failed:', e && e.message);
+      return 'failed';
     }
   }
 

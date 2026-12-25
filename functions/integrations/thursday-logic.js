@@ -48,12 +48,12 @@ const INBOX_URL = 'https://nobigdealwithjoedeal.com/pro/dashboard.html#thursday'
 const EXTRACTION_MODEL = 'claude-opus-5-5';
 const MODEL_PRICE_PER_MTOK = { input: 4, output: 20 };
 
-// The eleven canonical lead sources (scripts/normalize-lead-source.js:19).
+// The twelve canonical lead sources (scripts/normalize-lead-source.js:19).
 // Never invent a new one — the funnel is recorded separately as `intake`.
-// (2026-12-12: Yelp dropped. A caller who says they found us there maps to
-// Other, like any source not on this list.)
+// (2026-12-16: Yelp is a source again (Joe: Yelp is active). From 2026-12-11
+// to 2026-12-16 a caller who found us on Yelp mapped to Other.)
 const CANONICAL_SOURCES = [
-  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack',
+  'Door Knock', 'Storm Canvass', 'Storm Alert', 'Referral', 'Thumbtack', 'Yelp',
   'Angi', 'Website', 'Google', 'Online', 'Direct', 'Other',
 ];
 
@@ -511,6 +511,7 @@ function applyCallOverrides(extraction, call, opts) {
 // first strong platform word wins, then referral words, then generic web.
 const SOURCE_RULES = [
   [/thumb\s*tack/i, 'Thumbtack'],
+  [/\byelp\b/i, 'Yelp'],
   [/\bangi\b|angie'?s?\s*list|home\s*advisor/i, 'Angi'],
   [/storm\s*alert/i, 'Storm Alert'],
   [/\bgoogle\b|\bgbp\b|google\s*maps/i, 'Google'],

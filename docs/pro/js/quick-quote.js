@@ -1,0 +1,548 @@
+/* quick-quote.js — Quick Quote on the customer page (2026-12-14, J-021).
+ *
+ * A flat-price quote built in front of the customer: free-text lines with one
+ * price each, optional add-ons kept out of the base total, opt-in tax, no
+ * overhead or profit line, payment terms from the house rule, a PDF in the
+ * proposal style, and a send screen that shows the From address before it
+ * sends. The math, wording check and PDF HTML live in quick-quote-logic.js
+ * (window.NBDQuickQuote), shared byte-for-byte with functions/, so the
+ * screen, the PDF and the email always agree.
+ *
+ * Flow: openQuickQuote() → edit → Save (estimates/{id}, type 'quick_quote')
+ *       → Send screen (quickQuote function: preview → optional test card
+ *       link → send). The server re-reads the saved quote and the customer,
+ *       re-checks the wording, picks the From address and the recipient, and
+ *       decides Kentucky insurance from the lead. Nothing here is trusted for
+ *       those.
+ *
+ * CSP: external file, fetched on first open by the stand-in in
+ * customer-bootstrap.module.js (window.openQuickQuote._lazy); no inline handlers; every user value
+ * reaches the page through textContent or .value, never innerHTML.
+ */
+(function () {
+  'use strict';
+  if (window.openQuickQuote && !window.openQuickQuote._lazy) return;
+
+  // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
+  // the customer page boots without it (dashboard-boot-budget tag ceiling).
+  var QQ = window.NBDQuickQuote || null;
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=3';
+  var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
+    ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
+    : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
+
+  var state = null; // { estId, lead, ky, lines:[], options:[], photos:{id:caption}, ... }
+
+  // ── tiny DOM helpers (textContent only) ────────────────────────────────
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function input(type, cls, attrs) {
+    var e = document.createElement('input');
+    e.type = type;
+    if (cls) e.className = cls;
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    return e;
+  }
+  function button(label, cls, onClick) {
+    var b = el('button', cls, label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function toast(msg, type) { if (window.showToast) window.showToast(msg, type || 'info'); }
+  function $(id) { return document.getElementById(id); }
+
+  // ── tenant + customer ──────────────────────────────────────────────────
+  function tenantKey() {
+    var c = window._userClaims || {};
+    var u = window.auth && window.auth.currentUser;
+    return c.companyId || (u && u.uid) || '';
+  }
+  function kyFor(lead) {
+    try {
+      return !!(window.NBDJurisdiction && window.NBDJurisdiction.classifyLead(lead || {}, {}).kyInsurance);
+    } catch (_) { return false; }
+  }
+
+  // ── modal shell (built once) ───────────────────────────────────────────
+  function shell() {
+    var bg = $('qqModal');
+    if (bg) return bg;
+    bg = el('div', 'modal-bg qq-bg');
+    bg.id = 'qqModal';
+    bg.setAttribute('role', 'dialog');
+    bg.setAttribute('aria-modal', 'true');
+    bg.setAttribute('aria-labelledby', 'qqTitle');
+    var card = el('div', 'modal qq-modal');
+    var head = el('div', 'modal-header');
+    var title = el('div', 'modal-title', 'Quick Quote');
+    title.id = 'qqTitle';
+    var x = button('×', 'modal-close', close);
+    x.setAttribute('aria-label', 'Close Quick Quote');
+    head.appendChild(title); head.appendChild(x);
+    var body = el('div', 'qq-body'); body.id = 'qqBody';
+    card.appendChild(head); card.appendChild(body);
+    bg.appendChild(card);
+    document.body.appendChild(bg);
+    return bg;
+  }
+  function close() { if (window.nbdModal) window.nbdModal.close('qqModal'); }
+
+  // ── editor ─────────────────────────────────────────────────────────────
+  function blankRows(n) { var a = []; for (var i = 0; i < n; i++) a.push({ text: '', price: '' }); return a; }
+
+  function fromRecord(rec) {
+    var qq = (rec && rec.quickQuote) || {};
+    var rows = function (arr) { return (arr || []).map(function (l) { return { text: l.text || '', price: l.cents != null ? (l.cents / 100).toFixed(2) : '' }; }); };
+    var ids = Array.isArray(qq.photoIds) ? qq.photoIds : [];
+    var caps = Array.isArray(qq.photoCaptions) ? qq.photoCaptions : [];
+    var photos = {};
+    ids.forEach(function (id, i) { photos[id] = caps[i] || ''; });
+    return {
+      lines: rows(qq.lines).concat(blankRows(1)),
+      options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
+      taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
+      quoteDate: qq.quoteDate, validThrough: qq.validThrough,
+      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: QQ.termsEdited(qq.termsText),
+      number: qq.number || '', photos: photos
+    };
+  }
+
+  function inputForModel() {
+    var s = state;
+    return {
+      lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
+      quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro,
+      termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky,
+      lead: s.lead, number: s.number,
+      company: QQ.companyFor(tenantKey(), window._companyProfile || null),
+      photos: selectedPhotos().map(function (p) { return { src: p.url || '', caption: state.photos[p.id] || '' }; })
+    };
+  }
+
+  function customerPhotos() {
+    return (window._customerPhotos || []).filter(function (p) { return p && p.id && p.url && !p.deleted; });
+  }
+  function selectedPhotos() {
+    var all = customerPhotos();
+    return Object.keys(state.photos).map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
+  }
+
+  function rowEditor(list, kind) {
+    var wrap = el('div', 'qq-rows');
+    list.forEach(function (row, i) {
+      var r = el('div', 'qq-row');
+      var t = input('text', 'ui-input qq-desc', { 'aria-label': (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1) + ' description', placeholder: kind === 'opt' ? 'Optional add-on' : 'Work description', maxlength: '300' });
+      t.value = row.text;
+      t.addEventListener('input', function () { row.text = t.value; refresh(); });
+      var p = input('text', 'ui-input qq-price', { 'aria-label': (kind === 'opt' ? 'Option ' : 'Line ') + (i + 1) + ' price', placeholder: '$0.00', inputmode: 'decimal' });
+      p.value = row.price;
+      p.addEventListener('input', function () { row.price = p.value; refresh(); });
+      var rm = button('Remove', 'ui-btn-quiet ui-btn-sm qq-rm', function () { list.splice(i, 1); renderEditor(); });
+      rm.setAttribute('aria-label', 'Remove ' + (kind === 'opt' ? 'option ' : 'line ') + (i + 1));
+      r.appendChild(t); r.appendChild(p); r.appendChild(rm);
+      wrap.appendChild(r);
+    });
+    var add = button(kind === 'opt' ? '+ Add option' : '+ Add line', 'btn btn-ghost btn-sm', function () { list.push({ text: '', price: '' }); renderEditor(); });
+    wrap.appendChild(add);
+    return wrap;
+  }
+
+  function field(label, control) {
+    var f = el('label', 'qq-field');
+    f.appendChild(el('span', 'ui-label-plain', label));
+    f.appendChild(control);
+    return f;
+  }
+
+  function renderEditor() {
+    var body = $('qqBody');
+    body.textContent = '';
+    var s = state;
+    var c = QQ.customerFromLead(s.lead);
+
+    // Customer (read from the record, never typed here)
+    var cust = el('div', 'qq-cust ui-panel');
+    cust.appendChild(el('div', 'ui-eyebrow', 'Customer'));
+    [['Name', c.name], ['Address', c.address], ['Email', c.email], ['Phone', c.phone], ['CRM ID', c.crmId]].forEach(function (kv) {
+      var row = el('div', 'qq-kv');
+      row.appendChild(el('span', 'qq-k', kv[0]));
+      // An empty CRM ID is a record not given one yet (Joe, 2026-12-21, J-006 SWP-019).
+      row.appendChild(el('span', kv[1] ? 'qq-v' : 'qq-v qq-missing', kv[1] || (kv[0] === 'CRM ID' ? 'Not assigned yet' : 'Not on the record')));
+      cust.appendChild(row);
+    });
+    if (!c.email) cust.appendChild(el('div', 'ui-hint qq-warn', 'No email on the record, so the quote can be saved and printed but not emailed. Add it with Edit Info.'));
+    if (s.ky) cust.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: nothing is due at signing, and the payment terms stay on the required wording.'));
+    body.appendChild(cust);
+
+    body.appendChild(el('div', 'ui-sec-title qq-h', 'Work'));
+    body.appendChild(rowEditor(s.lines, 'line'));
+    body.appendChild(el('div', 'ui-sec-title qq-h', 'Optional add-ons'));
+    body.appendChild(el('div', 'ui-hint', 'Shown on their own and not counted in the total.'));
+    body.appendChild(rowEditor(s.options, 'opt'));
+
+    // Tax: off unless ticked
+    var taxRow = el('div', 'qq-tax');
+    var taxBox = input('checkbox', '', { id: 'qqTaxOn' });
+    taxBox.checked = s.taxOn;
+    var taxLbl = el('label', 'qq-check', 'Add sales tax');
+    taxLbl.setAttribute('for', 'qqTaxOn');
+    var taxPct = input('text', 'ui-input qq-pct', { 'aria-label': 'Sales tax percent', placeholder: '%', inputmode: 'decimal' });
+    taxPct.value = s.taxPct;
+    taxPct.hidden = !s.taxOn;
+    taxBox.addEventListener('change', function () { s.taxOn = taxBox.checked; taxPct.hidden = !s.taxOn; refresh(); });
+    taxPct.addEventListener('input', function () { s.taxPct = taxPct.value; refresh(); });
+    taxRow.appendChild(taxBox); taxRow.appendChild(taxLbl); taxRow.appendChild(taxPct);
+    body.appendChild(taxRow);
+
+    // Dates
+    var dates = el('div', 'qq-grid2');
+    var qd = input('date', 'ui-input', { 'aria-label': 'Quote date' }); qd.value = s.quoteDate;
+    var vt = input('date', 'ui-input', { 'aria-label': 'Valid through' }); vt.value = s.validThrough;
+    qd.addEventListener('change', function () { s.quoteDate = qd.value; refresh(); });
+    vt.addEventListener('change', function () { s.validThrough = vt.value; refresh(); });
+    dates.appendChild(field('Quote date', qd)); dates.appendChild(field('Valid through', vt));
+    body.appendChild(dates);
+
+    var intro = el('textarea', 'ui-input qq-text');
+    intro.rows = 3; intro.maxLength = 2000; intro.value = s.intro;
+    intro.placeholder = 'A short note at the top of the proposal (optional)';
+    intro.addEventListener('input', function () { s.intro = intro.value; refresh(); });
+    body.appendChild(field('Intro note', intro));
+
+    var terms = el('textarea', 'ui-input qq-text');
+    terms.id = 'qqTerms'; terms.rows = 3; terms.maxLength = 2000;
+    terms.readOnly = s.ky;
+    terms.addEventListener('input', function () { s.termsText = terms.value; s.termsEdited = true; refresh(); });
+    var termsWrap = field('Payment terms', terms);
+    if (!s.ky) termsWrap.appendChild(button('Use the default terms', 'ui-btn-quiet ui-btn-sm', function () { s.termsEdited = false; refresh(); }));
+    body.appendChild(termsWrap);
+
+    // Photos (optional page)
+    var photos = customerPhotos();
+    if (photos.length) {
+      body.appendChild(el('div', 'ui-sec-title qq-h', 'Photo page (optional)'));
+      body.appendChild(el('div', 'ui-hint', 'Pick up to ' + QQ.MAX_PHOTOS + '. Each gets a caption on the photo page.'));
+      var grid = el('div', 'qq-photos');
+      photos.slice(0, 60).forEach(function (p) {
+        var cell = el('div', 'qq-photo' + (p.id in s.photos ? ' is-on' : ''));
+        var img = el('img'); img.src = p.thumbUrl || p.url; img.alt = p.phase ? p.phase + ' photo' : 'Customer photo'; img.loading = 'lazy';
+        var pick = button(p.id in s.photos ? 'Remove' : 'Add', 'ui-btn-quiet ui-btn-sm', function () {
+          if (p.id in s.photos) delete s.photos[p.id];
+          else if (Object.keys(s.photos).length >= QQ.MAX_PHOTOS) { toast('Up to ' + QQ.MAX_PHOTOS + ' photos fit on the photo page.', 'warn'); return; }
+          else s.photos[p.id] = '';
+          renderEditor();
+        });
+        cell.appendChild(img); cell.appendChild(pick);
+        if (p.id in s.photos) {
+          var cap = input('text', 'ui-input ui-input-sm', { 'aria-label': 'Photo caption', placeholder: 'Caption', maxlength: '160' });
+          cap.value = s.photos[p.id];
+          cap.addEventListener('input', function () { s.photos[p.id] = cap.value; refresh(); });
+          cell.appendChild(cap);
+        }
+        grid.appendChild(cell);
+      });
+      body.appendChild(grid);
+    }
+
+    // Totals, wording check, errors
+    var tot = el('div', 'qq-totals ui-panel'); tot.id = 'qqTotals';
+    body.appendChild(tot);
+    var warn = el('div', 'qq-alert'); warn.id = 'qqWarn'; warn.setAttribute('role', 'status');
+    body.appendChild(warn);
+
+    var actions = el('div', 'qq-actions');
+    actions.appendChild(button('Preview PDF', 'btn btn-ghost', previewLocal));
+    var saveBtn = button('Save quote', 'btn btn-ghost', function () { save(false); });
+    saveBtn.id = 'qqSave';
+    actions.appendChild(saveBtn);
+    var sendBtn = button('Save and open send screen', 'btn btn-orange', function () { save(true); });
+    sendBtn.id = 'qqSaveSend';
+    actions.appendChild(sendBtn);
+    body.appendChild(actions);
+    var prev = el('iframe', 'qq-preview'); prev.id = 'qqPreview'; prev.hidden = true;
+    prev.setAttribute('sandbox', ''); prev.setAttribute('title', 'Proposal preview');
+    body.appendChild(prev);
+    refresh();
+  }
+
+  function refresh() {
+    var s = state;
+    var model = QQ.buildModel(inputForModel());
+    var t = model.totals;
+    var terms = $('qqTerms');
+    if (terms && (!s.termsEdited || s.ky) && document.activeElement !== terms) { terms.value = model.terms.text; s.termsText = model.terms.text; }
+    var tot = $('qqTotals');
+    if (tot) {
+      tot.textContent = '';
+      var rows = [];
+      if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
+      rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
+      if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
+      if (model.terms.kind === 'deposit50') rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
+      rows.forEach(function (r) {
+        var row = el('div', 'qq-kv');
+        row.appendChild(el('span', 'qq-k', r[0]));
+        row.appendChild(el('span', 'qq-v ui-money', r[1]));
+        tot.appendChild(row);
+      });
+    }
+    var warn = $('qqWarn');
+    if (warn) {
+      warn.textContent = '';
+      var errs = QQ.validate(s).filter(function (e) { return !/^Add at least one line/.test(e) || !hasAnyRow(); });
+      var hits = QQ.scanForbidden(QQ.customerText(model));
+      hits.forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
+      errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
+      s.blocked = errs.length > 0;
+    }
+  }
+  function hasAnyRow() { return state.lines.some(function (l) { return String(l.text || '').trim() || String(l.price || '').trim(); }); }
+
+  function previewLocal() {
+    var model = QQ.buildModel(inputForModel());
+    var f = $('qqPreview');
+    f.srcdoc = QQ.renderHtml(model);
+    f.hidden = false;
+    f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ── save ───────────────────────────────────────────────────────────────
+  async function save(thenSend) {
+    if (window.NBDRole && !window.NBDRole.guard()) return;
+    var s = state;
+    var errs = QQ.validate(s);
+    if (errs.length) { toast(errs[0], 'error'); refresh(); return; }
+    var model = QQ.buildModel(inputForModel());
+    var hits = QQ.scanForbidden(QQ.customerText(model));
+    if (hits.length) { toast('Change "' + hits[0].word + '" before saving: ' + hits[0].hint + '.', 'error'); refresh(); return; }
+    var u = window.auth && window.auth.currentUser;
+    if (!u || !window.db) { toast('Sign in again, then try once more.', 'error'); return; }
+    // Both save buttons wait for the write: a second press before s.estId was
+    // set made a second quote document.
+    var btns = [$('qqSaveSend'), $('qqSave')].filter(Boolean);
+    btns.forEach(function (b) { b.disabled = true; });
+    try {
+      var ref = s.estId ? window.doc(window.db, 'estimates', s.estId) : window.doc(window.collection(window.db, 'estimates'));
+      if (!s.number) s.number = QQ.quoteNumber(model.customer.crmId, model.quoteDate, ref.id);
+      model = QQ.buildModel(inputForModel());
+      var ids = Object.keys(s.photos);
+      var rec = QQ.toEstimateRecord(model, { photoIds: ids, photoCaptions: ids.map(function (id) { return s.photos[id]; }) });
+      rec.leadId = window._customerId || null;
+      rec.updatedAt = window.serverTimestamp();
+      if (s.estId) {
+        // Replacing the quickQuote map also drops a payment link made for the
+        // old numbers; the server refuses a stale link anyway.
+        await window.updateDoc(ref, rec);
+      } else {
+        rec.userId = u.uid;
+        var cid = (window._userClaims || {}).companyId;
+        if (cid) rec.companyId = cid;
+        rec.createdAt = window.serverTimestamp();
+        await window.setDoc(ref, rec);
+        s.estId = ref.id;
+      }
+      toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents), 'success');
+      if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
+      // "Save quote" closes the sheet so the toast and the refreshed list are
+      // what the rep sees (J-006 SWP-020: it stayed open, looking unsaved).
+      if (thenSend) openSend(); else close();
+    } catch (e) {
+      console.error('Quick Quote save failed', e);
+      toast('Could not save the quote: ' + ((e && e.message) || 'unknown error'), 'error');
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; });
+    }
+  }
+
+  // ── server calls ───────────────────────────────────────────────────────
+  async function call(body) {
+    var u = window.auth && window.auth.currentUser;
+    if (!u) return { ok: false, status: 401, error: 'Sign in again.' };
+    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await u.getIdToken()) };
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 100000) : null;
+    try {
+      var res = await fetch(FUNCTIONS_BASE + '/quickQuote', { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+      var data = (await res.json().catch(function () { return null; })) || {};
+      if (!res.ok) return { ok: false, status: res.status, code: data.code || null, error: data.error || ('HTTP ' + res.status) };
+      return { ok: true, data: data };
+    } catch (e) {
+      return { ok: false, status: 0, error: 'No connection. Nothing was sent.' };
+    } finally { if (timer) clearTimeout(timer); }
+  }
+
+  // ── send screen ────────────────────────────────────────────────────────
+  async function openSend() {
+    var body = $('qqBody');
+    body.textContent = '';
+    body.appendChild(el('div', 'ui-hint', 'Making the PDF…'));
+    var r = await call({ action: 'preview', quoteId: state.estId });
+    body.textContent = '';
+    if (!r.ok) {
+      body.appendChild(el('div', 'ui-hint qq-warn', r.error));
+      body.appendChild(button('Back to the quote', 'btn btn-ghost', renderEditor));
+      return;
+    }
+    renderSend(r.data);
+  }
+
+  function renderSend(p) {
+    var body = $('qqBody');
+    body.textContent = '';
+    var hdr = el('div', 'qq-send ui-panel');
+    [['From', p.from || 'No sending address is set up'], ['Reply-to', p.replyTo || ''], ['To', p.to || 'No email on the record']].forEach(function (kv) {
+      if (!kv[1]) return;
+      var row = el('div', 'qq-kv' + (kv[0] === 'From' ? ' qq-from' : ''));
+      row.appendChild(el('span', 'qq-k', kv[0]));
+      row.appendChild(el('span', 'qq-v', kv[1]));
+      hdr.appendChild(row);
+    });
+    if (p.from) {
+      hdr.appendChild(el('div', 'ui-hint', 'The CRM sends this through its own mail service using the From address above, not through the iCloud Mail app, so it will not show in iCloud\u2019s Sent folder.'
+        + (p.replyTo ? ' Replies come back to ' + p.replyTo + '.' : '')));
+    }
+    body.appendChild(hdr);
+
+    var subj = input('text', 'ui-input', { 'aria-label': 'Subject', maxlength: '200' }); subj.value = p.subject || '';
+    body.appendChild(field('Subject', subj));
+    var msg = el('textarea', 'ui-input qq-text'); msg.rows = 9; msg.maxLength = 5000; msg.value = p.text || '';
+    body.appendChild(field('Message', msg));
+
+    var att = el('div', 'qq-kv');
+    att.appendChild(el('span', 'qq-k', 'Attached'));
+    var a = el('a', 'qq-v', (p.pdfName || 'Proposal.pdf') + (p.pdfBytes ? ' (' + Math.max(1, Math.round(p.pdfBytes / 1024)) + ' KB)' : ''));
+    if (p.pdfUrl) { a.href = p.pdfUrl; a.target = '_blank'; a.rel = 'noopener'; }
+    att.appendChild(a);
+    body.appendChild(att);
+
+    // Card payment link
+    var link = p.paymentLink;
+    var payBox = el('div', 'qq-pay ui-panel');
+    payBox.appendChild(el('div', 'ui-eyebrow', 'Card payment link'));
+    var include = input('checkbox', '', { id: 'qqIncludeLink' });
+    include.checked = !!link;
+    include.disabled = !link;
+    if (link) {
+      payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' + ' + QQ.fmtCents(link.feeCents) + ' card fee = ' + QQ.fmtCents(link.totalCents) + (link.livemode ? '' : ' (Stripe test mode)')));
+    } else if (p.linkStale) {
+      payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
+    }
+    if (p.kyInsurance) payBox.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: no card fee is added.'));
+    if (!p.linkMode || !p.linkMode.allowed) {
+      payBox.appendChild(el('div', 'ui-hint', p.linkMode && p.linkMode.reason === 'live_links_off'
+        ? 'Stripe is on a live key and live Quick Quote links are off, so no link can be made here yet.'
+        : 'Stripe is not set up, so no link can be made.'));
+    } else if ((p.linkChoices || []).length) {
+      var sel = el('select', 'ui-input'); sel.setAttribute('aria-label', 'Payment link amount');
+      p.linkChoices.forEach(function (c) {
+        var o = el('option', '', c.label + ': ' + QQ.fmtCents(c.amountCents) + (c.feeCents ? ' + ' + QQ.fmtCents(c.feeCents) + ' card fee' : ''));
+        o.value = c.choice; sel.appendChild(o);
+      });
+      payBox.appendChild(sel);
+      payBox.appendChild(button(p.linkMode.livemode ? 'Make card link' : 'Make test card link', 'btn btn-ghost btn-sm', async function () {
+        var r = await call({ action: 'link', quoteId: state.estId, choice: sel.value });
+        if (!r.ok) { toast(r.error, 'error'); return; }
+        toast('Card link made' + (r.data.paymentLink.livemode ? '' : ' in Stripe test mode') + '.', 'success');
+        openSend();
+      }));
+    }
+    var incLbl = el('label', 'qq-check', 'Put the card link in the email');
+    incLbl.setAttribute('for', 'qqIncludeLink');
+    var incRow = el('div', 'qq-tax'); incRow.appendChild(include); incRow.appendChild(incLbl);
+    payBox.appendChild(incRow);
+    body.appendChild(payBox);
+
+    var err = el('div', 'qq-alert'); err.setAttribute('role', 'status');
+    body.appendChild(err);
+    var actions = el('div', 'qq-actions');
+    actions.appendChild(button('Back to the quote', 'btn btn-ghost', renderEditor));
+    if (p.to && p.from) {
+      var send = button('Send to ' + p.to, 'btn btn-orange', async function () {
+        if (window.NBDRole && !window.NBDRole.guard()) return;
+        send.disabled = true;
+        err.textContent = '';
+        var r = await call({ action: 'send', quoteId: state.estId, from: p.from, to: p.to, subject: subj.value, message: msg.value, includeLink: include.checked && !!link });
+        send.disabled = false;
+        if (!r.ok) { err.appendChild(el('div', 'ui-hint qq-warn', r.error)); return; }
+        toast('Sent from ' + r.data.from + ' to ' + r.data.to + '.', 'success');
+        if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* best-effort */ } }
+        close();
+      });
+      actions.appendChild(send);
+    }
+    body.appendChild(actions);
+  }
+
+  // ── entry points ───────────────────────────────────────────────────────
+  /** Open a new quote, or an existing quick quote by its estimate record. */
+  window.openQuickQuote = function (rec) {
+    if (window.NBDRole && !window.NBDRole.guard()) return;
+    if (!QQ) QQ = window.NBDQuickQuote || null;
+    if (!QQ && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      window.ScriptLoader.load(LOGIC_SRC).then(function () {
+        QQ = window.NBDQuickQuote || null;
+        if (QQ) openNow(rec);
+        else toast('Quick Quote did not load. Refresh the page.', 'error');
+      }, function () { toast('Quick Quote did not load. Refresh the page.', 'error'); });
+      return;
+    }
+    if (!QQ) { toast('Quick Quote did not load. Refresh the page.', 'error'); return; }
+    openNow(rec);
+  };
+  function openNow(rec) {
+    var lead = window._currentLead || window._leadDoc || null;
+    if (!lead || !window._customerId) { toast('The customer is still loading. Try again in a moment.', 'warn'); return; }
+    var d = QQ.defaultDates();
+    var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', termsText: '', termsEdited: false, number: '', photos: {} };
+    var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
+    state = Object.assign(base, from, { estId: (rec && rec.id) || null, lead: lead, ky: kyFor(lead) });
+    if (!state.quoteDate) state.quoteDate = d.quoteDate;
+    if (!state.validThrough) state.validThrough = d.validThrough;
+    shell();
+    renderEditor();
+    window.nbdModal.open('qqModal', { static: true });
+  }
+
+  // Buttons use data-action="openQuickQuote": the customer page's own
+  // delegate (customer-tasks-ui.js _nbdCustomerActionDispatch) calls it, so
+  // no listener of our own (that would open it twice).
+
+  // Job Templates "Send" hand-off (2026-12-14, J-021; job-templates-ui.js
+  // sendViaQuickQuote). The dashboard leaves the template quote's customer
+  // lines in sessionStorage and opens this customer's page; once the
+  // customer has loaded, they open here as a NEW quick quote (no id), so
+  // saving makes a quick quote and never writes over the template estimate.
+  // One use: read and removed at once. Only for this customer, and only for
+  // ten minutes.
+  var PREFILL_SLOT = 'nbd_qq_prefill_v1';
+  function takePrefill() {
+    var raw = null;
+    try {
+      raw = window.sessionStorage && window.sessionStorage.getItem(PREFILL_SLOT);
+      if (raw) window.sessionStorage.removeItem(PREFILL_SLOT);
+    } catch (_) { return null; }
+    if (!raw) return null;
+    var p = null;
+    try { p = JSON.parse(raw); } catch (_) { return null; }
+    if (!p || !p.rec || p.rec.type !== 'quick_quote' || !p.leadId) return null;
+    if (!(Date.now() - Number(p.at) < 10 * 60 * 1000)) return null;
+    return { leadId: String(p.leadId), rec: { type: 'quick_quote', quickQuote: p.rec.quickQuote || {} } };
+  }
+  var prefill = takePrefill();
+  if (prefill) {
+    var tries = 0;
+    (function waitForCustomer() {
+      var ready = window._customerId && (window._currentLead || window._leadDoc) && window.nbdModal;
+      if (ready) {
+        if (String(window._customerId) === prefill.leadId) window.openQuickQuote(prefill.rec);
+        return;
+      }
+      if (++tries < 100) setTimeout(waitForCustomer, 300);
+    })();
+  }
+})();

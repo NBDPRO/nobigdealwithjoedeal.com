@@ -85,3 +85,32 @@ service account for `submitPublicLead` and `leadGatewayProbe` would narrow it.
 3. If it fails because the token is refused (`probe refused` /
    `wrong-account`), the gateway and the cron are running as different service
    accounts. Check the logs. The probe stores nothing either way.
+
+## Update 2026-12-17: cold-start false alarm
+
+The 09:00 ET run on 2026-12-17 texted "Website lead forms would FAIL right
+now" with one failure only: `guide: network: The operation was aborted due to
+timeout`. The other six kinds passed in the same run, and the gateway answered
+normally afterwards (a GET returned its usual `405 POST only`). Turnstile was
+already off (`TURNSTILE_REQUIRED=false`), so the Turnstile runbook's Emergency
+steps did not apply. Reading: `guide` is the first kind probed, and it met an
+idle `submitPublicLead` whose cold start took longer than the 15 s probe
+timeout.
+
+The fix:
+
+- The run first sends a wake-up GET (30 s allowance). A GET is refused with
+  405 before the rate limiter, Turnstile or Firestore, so it stores and counts
+  nothing.
+- A kind that gets no answer at all (timeout, reset) is tried once more before
+  it counts as failed. A pass on the retry is logged as a warning and kept in
+  `lastRetried` on the probe's state doc, with no text.
+- An answer that says no (403, 400, not a probe answer, bad CORS) is never
+  retried, because that is the real outage the probe exists to catch.
+
+What stays true: a homeowner who is the first visitor after a long idle
+stretch can still meet the same cold start. The site waits 20 s before it
+shows "This is taking too long", so a cold start over that would show the
+fallback. Keeping one warm instance (`minInstances: 1` on
+`submitPublicLead`) would close that, at a small monthly cost; it is Joe's
+call and is not part of this change.

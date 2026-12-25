@@ -144,9 +144,12 @@ function uiStack(extraWin) {
   env.foot = () => (env.byId.jtRunTotal ? env.byId.jtRunTotal.innerHTML : '');
   env.start = (ids) => {
     env.click('clear-selection'); env.click('close-modal');
-    if (ids.length === 1) { env.click('quick-use', ids[0]); return; }
+    // 2026-12-14 (J-021): sales tax is off by default on Job Templates; this suite pins the taxed math, so tick it.
+    const taxOn = () => { env.input({ jtAction: 'set-tax-on' }, { checked: true, type: 'checkbox' }); env.click('back-to-preconfirm'); };
+    if (ids.length === 1) { env.click('quick-use', ids[0]); taxOn(); return; }
     ids.forEach((id) => env.input({ jtAction: 'toggle-select', id: id }, { checked: true, type: 'checkbox' }));
     env.click('open-preconfirm');
+    taxOn();
   };
   return env;
 }

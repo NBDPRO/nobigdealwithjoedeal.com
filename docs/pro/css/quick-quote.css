@@ -1,0 +1,49 @@
+/* quick-quote.css — the Quick Quote sheet on the customer page (2026-12-14,
+ * J-021, quick-quote.js). Theme tokens only (DESIGN.md "Rep dashboard"); the
+ * card itself is the shared .modal-bg > .modal (a bottom sheet on phones).
+ */
+.qq-modal { max-width: 760px; }
+.qq-body { display: flex; flex-direction: column; gap: 12px; }
+.qq-h { margin-top: 8px; }
+
+.qq-kv { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 2px 0; }
+.qq-k { color: var(--m); font-size: 13px; flex: 0 0 auto; }
+.qq-v { color: var(--t); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.qq-missing { color: var(--m); font-style: italic; }
+.qq-from .qq-v { font-weight: 700; }
+.qq-send { border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--br)); }
+
+.qq-rows { display: flex; flex-direction: column; gap: 8px; }
+.qq-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto; gap: 8px; align-items: center; }
+.qq-price { text-align: right; font-variant-numeric: tabular-nums; }
+.qq-rows > .btn { align-self: flex-start; }
+
+.qq-tax { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.qq-tax input[type="checkbox"] { width: 20px; height: 20px; }
+.qq-pct { width: 88px; }
+.qq-check { cursor: pointer; }
+
+.qq-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.qq-field { display: flex; flex-direction: column; gap: 4px; }
+.qq-field > .ui-btn-quiet { align-self: flex-start; }
+.qq-text { width: 100%; box-sizing: border-box; resize: vertical; }
+
+.qq-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.qq-photo { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--br); border-radius: var(--r-card, 8px); padding: 4px; }
+.qq-photo.is-on { border-color: var(--orange); }
+.qq-photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-input, 6px); }
+
+.qq-totals .qq-kv:last-child .qq-v { font-weight: 700; }
+.qq-alert:empty { display: none; }
+.qq-warn { color: var(--red); }
+
+.qq-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.qq-preview { width: 100%; height: 70vh; border: 1px solid var(--br); border-radius: var(--r-card, 8px); background: #fff; }
+.qq-pay { display: flex; flex-direction: column; gap: 8px; }
+
+@media (max-width: 600px) {
+  .qq-row { grid-template-columns: minmax(0, 1fr) 96px; }
+  .qq-row .qq-rm { grid-column: 1 / -1; justify-self: end; }
+  .qq-grid2 { grid-template-columns: 1fr; }
+  .qq-actions .btn { flex: 1 1 100%; }
+}

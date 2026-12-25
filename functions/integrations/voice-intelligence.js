@@ -38,6 +38,8 @@ const { aiGate, MESSAGES: AI_GATE_MESSAGES, PLATFORM_UID } = require('../ai-gate
 const prompts = require('../voice-prompts');
 const { matchDocPath } = require('../collection-group-paths');
 const { isReservedLeadId } = require('../lead-artifact-paths');
+const PO = require('../path-owner');
+const { copiedDocId } = require('../customer-merge-logic');
 
 // Claude analysis + consent check reuse the existing Anthropic key.
 const ANTHROPIC_API_KEY_FOR_VOICE = defineSecret('ANTHROPIC_API_KEY');
@@ -127,6 +129,30 @@ function retentionAudioPathFor(docPath, audioPath) {
   if (!at || !audio) return null;
   if (audio.leadId !== at.leadId || audio.recordingId !== at.recordingId) return null;
   return audioPath;
+}
+
+// The same decision for a recordings row a customer merge copied onto the kept customer
+// (customer-merge.js, path-owner.js). The audio stays in the duplicate's folder, so the row
+// names audio/<uid>/<dup>/<recording>.ext while it sits under the kept customer's lead and
+// retentionAudioPathFor says no. Without this the audio is never expired once the duplicate
+// is removed from Trash (its own row went with it) while the kept customer lives.
+// The row (server-written only) must name that folder as its own pathLeadId, or as the
+// mergedFromLeadId of a copy made before the stamp existed; the server's merge trail must say
+// that lead was merged into this one, in this lead's company; the audio's uid must be in that
+// company; and the row's id must be the recording's own or the merge's renamed copy of it.
+async function mergedRetentionAudioPathFor(db, docPath, rec) {
+  const at = matchDocPath('leads/{leadId}/recordings/{recordingId}', docPath);
+  const audio = parseAudioPath(rec && rec.audioPath);
+  if (!at || !audio || audio.leadId === at.leadId) return null;
+  if (at.recordingId !== audio.recordingId
+      && at.recordingId !== copiedDocId(audio.leadId, audio.recordingId, { [audio.recordingId]: true })) return null;
+  if (PO.claimsOf(rec, at.leadId).indexOf(audio.leadId) === -1) return null;
+  let lead = null;
+  try { const s = await db.doc('leads/' + at.leadId).get(); lead = s.exists ? (s.data() || {}) : null; } catch (_) { lead = null; }
+  if (!lead) return null;
+  if (!(await PO.mergedInto(db, audio.leadId, at.leadId, PO.tenantOf(lead)))) return null;
+  if (!(await PO.pathUidInTenant(db, audio.uid, lead))) return null;
+  return rec.audioPath;
 }
 
 // May the uploader attach a recording to this lead? Their own lead, or one in
@@ -1113,7 +1139,7 @@ exports.recordingRetentionCron = onSchedule(
           // R4-7-7 (2026-10-06): if the audio delete fails, KEEP the doc (the
           // only pointer to the audio) so the next run retries; deleting it
           // anyway orphaned the recording in Storage forever.
-          const audioPath = retentionAudioPathFor(d.ref.path, rec.audioPath);
+          const audioPath = retentionAudioPathFor(d.ref.path, rec.audioPath) || await mergedRetentionAudioPathFor(db, d.ref.path, rec);
           if (audioPath) {
             try { await bucket.file(audioPath).delete({ ignoreNotFound: true }); }
             catch (e) { audioFailed++; logger.error('retention: audio delete failed, doc kept', { path: audioPath, err: e.message }); continue; }
@@ -1150,6 +1176,7 @@ module.exports = Object.assign(module.exports, {
   // Helpers exported for unit testing:
   _parseAudioPath: parseAudioPath,
   _retentionAudioPathFor: retentionAudioPathFor,
+  _mergedRetentionAudioPathFor: mergedRetentionAudioPathFor,
   _getCompanyContext: getCompanyContext,
   _uploaderMayRecordOn: uploaderMayRecordOn,
   _checkBudget: checkBudget,

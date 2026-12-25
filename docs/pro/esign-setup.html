@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/esign.css?v=4">
-  <link rel="stylesheet" href="css/esign-setup.css?v=4">
+  <link rel="stylesheet" href="css/esign-setup.css?v=7">
 </head>
 <body>
   <header class="es-bar">
@@ -52,6 +52,35 @@
       <button type="button" class="su-tool" data-type="date">Date</button>
       <button type="button" class="su-tool" data-type="text">Text</button>
       <button type="button" class="su-tool" data-type="checkbox">Checkbox</button>
+      <span id="suFillTools" class="su-fill-tools" hidden>
+        <span class="su-tools-label">Filled in when you make a copy:</span>
+        <button type="button" class="su-tool" data-type="text" data-fill="homeowner_name">Homeowner name</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="property_address">Property address</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="signer_name">Signer name</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="signer_role">Signer role</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="contract_price">Contract price</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="down_payment">Down payment</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="balance_due">Balance due</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="supplements">Supplements paragraph</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="today">Today's date</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="company_name">Company name</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="contractor_signatory">Contractor signature line</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="cosigner_name">Co-owner name</button>
+        <span class="su-tools-label">Typed or ticked for each copy:</span>
+        <label class="su-boxname"><span>Box name</span>
+          <input type="text" id="suBoxName" maxlength="80" placeholder="Scope of work" autocomplete="off">
+        </label>
+        <button type="button" class="su-tool" data-type="text" data-fill="custom_text">Typed line</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="custom_paragraph">Typed paragraph</button>
+        <button type="button" class="su-tool" data-type="text" data-fill="custom_money">Typed amount</button>
+        <button type="button" class="su-tool" data-type="checkbox" data-fill="rep_check">Ticked box</button>
+        <label class="su-boxname"><span>Customer boxes are for</span>
+          <select id="suRole">
+            <option value="signer">The homeowner</option>
+            <option value="signer2">The co-owner</option>
+          </select>
+        </label>
+      </span>
       <span class="su-sep"></span>
       <button type="button" class="su-action" id="suAuto">✨ Auto-detect fields</button>
       <button type="button" class="su-action" id="suClear">Clear all</button>
@@ -109,6 +138,6 @@
 <script src="/pro/js/nbd-dialog.js?v=1" defer></script>
   <script src="js/esign-autodetect.js?v=2" defer></script>
   <script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
-  <script type="module" src="js/esign-setup.js?v=4"></script>
+  <script type="module" src="js/esign-setup.js?v=9"></script>
 </body>
 </html>

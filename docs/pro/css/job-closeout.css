@@ -16,3 +16,15 @@
 .jco-lbl { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 4px; }
 .jco-ta { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; }
 .jco-note { margin: 6px 0 0; font-size: 11px; color: var(--m, #9ca3af); }
+/* Costs logged (2026-12-17, flag closeoutCostsCheck): owner-only job costs + margin band. */
+.jco-costs { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--br, rgba(255,255,255,.06)); border-radius: 8px; font-size: 12px; color: var(--t); }
+.jco-costs-head { font-weight: 700; margin-bottom: 4px; }
+.jco-cost-opt-head { margin-top: 8px; font-weight: 700; color: var(--m, #9ca3af); }
+.jco-cost-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; }
+.jco-cost-missing { color: var(--ui-warn-text, var(--gold, #d97706)); }
+.jco-cost-opt { color: var(--m, #9ca3af); }
+.jco-margin { margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--m, #9ca3af); }
+.jco-band-target { border-left-color: var(--green, #16a34a); color: var(--ui-success-text, var(--green, #16a34a)); }
+.jco-band-under { border-left-color: var(--gold, #d97706); color: var(--ui-warn-text, var(--gold, #d97706)); }
+.jco-band-red, .jco-band-danger { border-left-color: var(--red, #dc2626); color: var(--ui-danger-text, var(--red, #dc2626)); }
+.jco-band-danger strong { text-decoration: underline; }

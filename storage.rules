@@ -222,6 +222,23 @@ service firebase.storage {
         && !(resource != null && resource.name.matches('.*/signed[.]pdf'));
     }
 
+    // ── UPLOADED PDF TEMPLATES (2026-12-18) ────────────
+    // doc-templates/{uid}/{templateId}/template.pdf — a company's own
+    // contract PDF, registered by createPdfTemplate (functions/pdf-templates.js).
+    // Same shape as esign/: PDF only, create-only (the template's digest is
+    // taken at registration), owner read, no public read. Filled copies are
+    // written by the function under esign/, never here.
+    match /doc-templates/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if ownerWrites(uid)
+        && resource == null
+        && request.resource != null
+        && request.resource.name.matches('doc-templates/[^/]+/[A-Za-z0-9_-]+/template[.]pdf')
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('application/pdf');
+    }
+
     // ── DEAL ROOMS ─────────────────────────────────────
     // close-board.js uploadDealPage() uploads the shareable deal page as
     // text/html — isDocType() does NOT match text/html, so every

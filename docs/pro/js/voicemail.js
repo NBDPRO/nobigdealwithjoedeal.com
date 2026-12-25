@@ -261,7 +261,7 @@ let _NBD_VM_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       resetUI(); showError('Could not read audio.'); return;
     }
 
-    showProgress('🎧', 'Transcribing & summarizing…', 'Deepgram + Claude');
+    showProgress('🎧', 'Transcribing & summarizing…', 'Groq + Claude');
 
     let res;
     try {
@@ -371,6 +371,14 @@ let _NBD_VM_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     const uid = window._user?.uid || null;
     const companyId = window._userClaims?.companyId || uid || null;
     const created = [];
+    // One open copy per reminder (CRM-007): lead-events.js holds the rule (an
+    // open task with the same text is the same task). It loads on demand; if
+    // it can't, every item is added as before.
+    let _le = window.NBDLeadEvents || null;
+    if (!_le) {
+      try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') await window.ScriptLoader.load('/pro/js/lead-events.js?v=3'); } catch (_) { _le = null; }
+      _le = window.NBDLeadEvents || null;
+    }
     // Due TODAY (local date): a customer left a voicemail asking for
     // something. With no dueDate a task never reaches Today's Tasks or the
     // bell — both return early on a falsy t.dueDate.
@@ -384,6 +392,8 @@ let _NBD_VM_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       // saveTask). These rows used to carry only title/body/status, so the
       // dashboard task list rendered them with a blank label (2026-09-26).
       const label = text.trim().slice(0, 200);
+      // A second voicemail asking the same thing: the open task already covers it (CRM-007).
+      if (_le && typeof _le.findOpenDuplicate === 'function' && await _le.findOpenDuplicate(leadId, { text: label })) continue;
       try {
         const ref = await window.addDoc(
           window.collection(window._db, 'leads', leadId, 'tasks'),

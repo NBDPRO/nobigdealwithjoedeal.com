@@ -42,7 +42,7 @@ const { normJobType } = require('./ky-insurance-law');
 
 // ── Built-in stage keys → label (crm-stages.js STAGE_META[k].label) ───────
 const STAGE_LABELS = {
-  new: 'New Lead', contacted: 'Contacted', inspected: 'Inspected',
+  new: 'New Lead', contacted: 'Contacted', qualified: 'Qualified', inspected: 'Inspected',
   claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Mtg', adjuster_inspection_done: 'Adjuster Done',
   scope_received: 'Scope Received', estimate_submitted: 'Estimate Sent', supplement_requested: 'Supplement',
   supplement_approved: 'Supp. Approved',
@@ -94,7 +94,7 @@ function normalizeStageKey(raw) {
 // Payment, so a payoff landing on a job in Collections moves it to Final
 // Payment — the Stripe webhook has always done that (payoffAdvanceAllowed).
 const STAGE_RANK = {
-  new: 0, contacted: 10, inspected: 20,
+  new: 0, contacted: 10, qualified: 15, inspected: 20,
   claim_filed: 30, adjuster_meeting_scheduled: 31, adjuster_inspection_done: 32, scope_received: 33,
   estimate_submitted: 34, supplement_requested: 35, supplement_approved: 36,
   estimate_sent_cash: 34, negotiating: 35,
@@ -165,10 +165,12 @@ const CASH_STAGES = ['estimate_sent_cash', 'negotiating'];
 function jobTypeOf(lead) {
   if (!lead) return '';
   const jt = normJobType(lead.jobType);
+  // Repair (2026-12-20) works the Service track (crm-stages.js trackOf).
+  if (jt === 'repair') return 'service';
   if (jt) return jt;
   if (String(lead.jobType || '').trim()) return '';
   if (lead.insCarrier || lead.insuranceCarrier || lead.claimNumber
-      || lead.claimStatus === 'Filed' || lead.claimStatus === 'Approved') return 'insurance';
+      || lead.claimStatus === 'Filed' || lead.claimStatus === 'Claim Filed' || lead.claimStatus === 'Approved') return 'insurance';
   if (lead.loanAmount || lead.softPullStatus || lead.preQualLink) return 'finance';
   const st = normalizeStageKey(lead.stage);
   if (INSURANCE_STAGES.includes(st)) return 'insurance';
@@ -251,7 +253,32 @@ function movePayload(lead, plan, ctx, fv) {
   // The first move onto Install Done records when, once (2026-11-09; the
   // client's commitStageChange does the same). A stored date is never replaced.
   if (plan.to === 'install_complete' && !(lead && lead.installCompletedAt)) p.installCompletedAt = fv.serverTimestamp();
+  // Roof check set / held (2026-12-17, Reports -> Seven basics; the client's
+  // commitStageChange does the same): a Cal.com booking records appointmentSetAt,
+  // the first move onto a stage that only comes after the visit records
+  // appointmentHeldAt (and appointmentSetAt if nothing set it). Once each; a
+  // stored date is never replaced.
+  if (ctx && ctx.event === 'booked' && !(lead && lead.appointmentSetAt)) p.appointmentSetAt = fv.serverTimestamp();
+  if (apptHeldStage(plan.to)) {
+    if (!(lead && lead.appointmentHeldAt)) p.appointmentHeldAt = fv.serverTimestamp();
+    if (!(lead && lead.appointmentSetAt) && !p.appointmentSetAt) p.appointmentSetAt = fv.serverTimestamp();
+  }
   return { payload: p, historyEvent };
+}
+
+// The stages that only come after the roof check: the same list as
+// docs/pro/js/stage-write.js _APPT_HELD_KEYS (tests/seven-basics-2026-12-17.test.js
+// pins them equal), plus any sold stage (job / won, warranty_claim aside).
+const APPT_HELD_KEYS = [
+  'inspected',
+  'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done', 'scope_received',
+  'estimate_submitted', 'supplement_requested', 'supplement_approved',
+  'estimate_sent_cash', 'negotiating', 'prequal_sent', 'loan_approved',
+  'service_quoted', 'service_approved', 'contract_signed',
+];
+function apptHeldStage(key) {
+  const role = stageRoles.roleFromKey(key);
+  return APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
 }
 
 function stageLabel(key) { return STAGE_LABELS[key] || key; }
@@ -262,6 +289,7 @@ const A = (id, label, icon, kind, jobTypes) => (jobTypes ? { id, label, icon, ki
 const STAGE_ACTIONS = {
   new: [A('log_contact', 'Log Contact', '📞', 'action'), A('sched_inspect', 'Schedule Inspection', '📅', 'action')],
   contacted: [A('sched_inspect', 'Schedule Inspection', '📅', 'action'), A('photo_intake', 'Capture Photos', '📸', 'action')],
+  qualified: [A('sched_inspect', 'Schedule Inspection', '📅', 'action')],
   inspected: [
     A('photo_report', 'Photo Report', '📸', 'doc'), A('inspect_report', 'Inspection Report', '📄', 'doc'),
     A('file_claim', 'File Claim', '📋', 'action', ['insurance']), A('send_estimate', 'Send Estimate', '💰', 'doc', ['cash']),
@@ -573,6 +601,7 @@ module.exports = {
   EVENTS, EVENT_TABLE, EVENT_LABELS, JOB_TYPE_KEYS, STAGE_RANK, STAGE_LABELS, LEGACY_MAP, STAGE_ACTIONS,
   FILED_FIELD_BY_DOC_TYPE, SOLD_TIERS,
   normalizeStageKey, jobTypeOf, isDeleted, planJobEvent, needsClosedAt, movePayload, stageLabel,
+  APPT_HELD_KEYS, apptHeldStage,
   actionsForStage, preferredActionFor, stageGetsTask, stageEntryTask, todayYmdEt, markerId, moveNoteText,
   cleanMeta, envelopeIsContract, invoiceEvents, reversedInvoiceEvents, planJobEventUndo, undoPayload, undoNoteText, soldTierPatch, soldTierNeedsEstimate, reviewTaskId, reviewRequestTask,
 };

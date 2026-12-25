@@ -305,6 +305,16 @@ jobs:
           node scripts/build-projects.mjs \
             || echo "::warning::static projects regeneration failed — deploying the committed static block as-is"
 
+      # Queued blog posts (2026-12-21, J-037): a post dated after today carries a marked robots noindex tag
+      # and a live post carries none (scripts/stamp-queued-posts.mjs). --write here is what drops the tag on
+      # the deploy that publishes a post, the weekly Tuesday schedule included. Before the sitemap step,
+      # which leaves noindex pages out. Same soft-fail shape as the generators around it.
+      - name: Stamp queued blog posts noindex
+        if: ${{ github.event_name == 'push' || github.event_name == 'schedule' || github.event.inputs.scope == 'all' || github.event.inputs.scope == 'hosting' }}
+        run: |
+          node scripts/stamp-queued-posts.mjs --write \
+            || echo "::warning::queued-post noindex stamp failed — deploying the committed robots tags as-is"
+
       # Same soft-fail rationale. --write only syncs the URL SET (new/removed
       # pages); existing lastmods are preserved by design and the git-date
       # mode is local-only (CI checkout is shallow, git dates would be wrong).

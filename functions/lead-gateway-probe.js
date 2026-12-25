@@ -12,6 +12,8 @@
  * traffic. documentation/projects/LEAD-GATEWAY-PROBE-2026-11-26.md.
  *
  * WHAT IT DOES (daily 09:00 ET, daytime so a failure text goes out at once):
+ *  0. Wakes the gateway with one GET (405, stores nothing) so an idle
+ *     instance's cold start is not read as an outage (2026-12-17).
  *  1. For every public lead kind, POSTs a probe body to the LIVE
  *     submitPublicLead with the site's Origin, the probe header and a Google
  *     ID token for this function's own service account (lead-probe-auth.js).
@@ -19,6 +21,8 @@
  *     posture, kind / field / phone validation) and answers 200 { probe: true }
  *     WITHOUT storing anything: no lead, no CRM bridge, no text or email.
  *     Pass = 200, probe:true, and the CORS allow-origin for the site.
+ *     A kind that gets NO answer (timeout, reset) is tried once more; a
+ *     refusal (403/400/not-a-probe/CORS) never is.
  *  2. Any failure → notifyOwner severity 'alert' (text + bell + push), and the
  *     run throws so the heartbeat reports /fail. A failed probe also returns
  *     4xx/5xx, so the 2026-11-25 Cloud Monitoring email policy fires too.
@@ -46,6 +50,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const STATE_DOC = 'system/leadGatewayProbe';
 const PROBE_SENTINEL = LeadProbe.PROBE_SENTINEL;
 const PROBE_PHONE = '5135550100';
+const PROBE_TIMEOUT_MS = 15000; // the gateway's own timeoutSeconds
+const WARM_TIMEOUT_MS = 30000; // room for a slow cold start
 
 // Valid sample values by field name; anything else gets a short plain string.
 const SAMPLE = {
@@ -77,43 +83,81 @@ function buildProbeBody(kind, spec) {
   return body;
 }
 
-/** One verdict per kind: { kind, ok, status, reason }. */
+/**
+ * Wake the gateway before the probes (2026-12-17). The 12-17 09:00 run
+ * texted "forms would FAIL" because the FIRST probe (guide) hit an idle
+ * submitPublicLead whose cold start took longer than the 15 s probe timeout;
+ * the other six kinds passed seconds later on the warm instance. A GET is
+ * refused with 405 before the rate limiter, Turnstile or Firestore, so this
+ * stores, reads and counts nothing. Never throws: a failed wake-up just means
+ * the probes below meet the cold start themselves.
+ */
+async function warmGateway({ url, fetchImpl, timeoutMs }) {
+  const doFetch = fetchImpl || fetch;
+  const t0 = Date.now();
+  try {
+    const res = await doFetch(url, { method: 'GET', signal: AbortSignal.timeout(timeoutMs || WARM_TIMEOUT_MS) });
+    return { ok: true, status: res.status, ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, status: 0, ms: Date.now() - t0, reason: String((e && e.message) || e).slice(0, 120) };
+  }
+}
+
+/** One probe POST for one kind: { kind, ok, status, reason, network }. */
+async function probeOnce({ kind, spec, url, token, site, doFetch }) {
+  const body = Object.assign({ kind }, buildProbeBody(kind, spec));
+  let status = 0;
+  try {
+    const res = await doFetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: site,
+        [LeadProbe.PROBE_HEADER]: '1',
+        [LeadProbe.TOKEN_HEADER]: token,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    status = res.status;
+    let json = null;
+    try { json = await res.json(); } catch (_) { json = null; }
+    const acao = res.headers && typeof res.headers.get === 'function' ? res.headers.get('access-control-allow-origin') : null;
+    if (status !== 200) {
+      const why = json && (json.reason || json.error) ? ' ' + String(json.reason || json.error).slice(0, 80) : '';
+      return { kind, ok: false, status, reason: 'HTTP ' + status + why };
+    }
+    if (!json || json.success !== true || json.probe !== true) {
+      return { kind, ok: false, status, reason: 'not a probe answer (gateway without probe mode, or honeypot)' };
+    }
+    if (acao !== site) {
+      return { kind, ok: false, status, reason: 'CORS allow-origin is ' + (acao || 'missing') + ', not ' + site + ': browsers would be blocked' };
+    }
+    return { kind, ok: true, status, turnstile: json.turnstile || '' };
+  } catch (e) {
+    return { kind, ok: false, status, network: true, reason: 'network: ' + String((e && e.message) || e).slice(0, 120) };
+  }
+}
+
+/**
+ * One verdict per kind: { kind, ok, status, reason }. A kind whose first try
+ * fails at the NETWORK level (timeout, reset: no answer at all) is tried once
+ * more before it counts as failed (2026-12-17 cold-start false alarm). An
+ * answer that says no (403, 400, not a probe answer, bad CORS) is never
+ * retried: that is the outage this probe exists to catch. A pass on the retry
+ * carries { retried: true, firstReason } so the run can log it.
+ */
 async function runProbes({ spec, url, token, origin, fetchImpl }) {
   const site = origin || SITE_ORIGIN;
   const doFetch = fetchImpl || fetch;
   const out = [];
   for (const kind of probeKinds(spec)) {
-    const body = Object.assign({ kind }, buildProbeBody(kind, spec));
-    let status = 0;
-    try {
-      const res = await doFetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Origin: site,
-          [LeadProbe.PROBE_HEADER]: '1',
-          [LeadProbe.TOKEN_HEADER]: token,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15000),
-      });
-      status = res.status;
-      let json = null;
-      try { json = await res.json(); } catch (_) { json = null; }
-      const acao = res.headers && typeof res.headers.get === 'function' ? res.headers.get('access-control-allow-origin') : null;
-      if (status !== 200) {
-        const why = json && (json.reason || json.error) ? ' ' + String(json.reason || json.error).slice(0, 80) : '';
-        out.push({ kind, ok: false, status, reason: 'HTTP ' + status + why });
-      } else if (!json || json.success !== true || json.probe !== true) {
-        out.push({ kind, ok: false, status, reason: 'not a probe answer (gateway without probe mode, or honeypot)' });
-      } else if (acao !== site) {
-        out.push({ kind, ok: false, status, reason: 'CORS allow-origin is ' + (acao || 'missing') + ', not ' + site + ': browsers would be blocked' });
-      } else {
-        out.push({ kind, ok: true, status, turnstile: json.turnstile || '' });
-      }
-    } catch (e) {
-      out.push({ kind, ok: false, status, reason: 'network: ' + String((e && e.message) || e).slice(0, 120) });
-    }
+    const first = await probeOnce({ kind, spec, url, token, site, doFetch });
+    if (first.ok || !first.network) { delete first.network; out.push(first); continue; }
+    const second = await probeOnce({ kind, spec, url, token, site, doFetch });
+    delete second.network;
+    if (second.ok) out.push(Object.assign(second, { retried: true, firstReason: first.reason }));
+    else out.push(Object.assign(second, { reason: second.reason + ' (also on a second try; first: ' + first.reason.slice(0, 60) + ')' }));
   }
   return out;
 }
@@ -184,6 +228,8 @@ exports.leadGatewayProbe = onSchedule(
     let results;
     try {
       const token = await LeadProbe.mintProbeToken(url);
+      const warm = await warmGateway({ url });
+      logger.info('leadGatewayProbe: wake-up', warm);
       results = await runProbes({ spec, url, token });
     } catch (e) {
       results = [{ kind: '*', ok: false, status: 0, reason: 'could not sign the probe: ' + String((e && e.message) || e).slice(0, 120) }];
@@ -194,6 +240,11 @@ exports.leadGatewayProbe = onSchedule(
     let state = {};
     try { const s = await db.doc(STATE_DOC).get(); state = (s.exists && s.data()) || {}; } catch (_) { state = {}; }
     const patch = { lastRunAtMs: nowMs, lastOk: failedKinds.length === 0, lastFailures: failedKinds.map((r) => r.kind + ': ' + r.reason).slice(0, 10) };
+    // Passed only on the second try: logged and kept on the state doc, no
+    // text or push (the form works; the first answer was slow).
+    const retried = results.filter((r) => r.ok && r.retried);
+    patch.lastRetried = retried.map((r) => r.kind + ': ' + r.firstReason).slice(0, 10);
+    if (retried.length) logger.warn('leadGatewayProbe: passed on a second try', { retried: patch.lastRetried });
 
     if (failedKinds.length) {
       const body = 'Website lead forms would FAIL right now. ' +
@@ -232,4 +283,4 @@ exports.leadGatewayProbe = onSchedule(
   }
 );
 
-exports._internal = { probeKinds, buildProbeBody, runProbes, quietDecision, newestLeadMs, QUIET_DAYS, SITE_ORIGIN, PROBE_SENTINEL, PROBE_PHONE, STATE_DOC };
+exports._internal = { probeKinds, buildProbeBody, runProbes, warmGateway, probeOnce, PROBE_TIMEOUT_MS, quietDecision, newestLeadMs, QUIET_DAYS, SITE_ORIGIN, PROBE_SENTINEL, PROBE_PHONE, STATE_DOC };

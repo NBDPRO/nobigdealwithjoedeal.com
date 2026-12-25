@@ -345,7 +345,8 @@ function fakeFirestore(data) {
     ok('positive control: a failed read is never marked duplicate (its warning must stay on screen)', !/data-ha-dup/.test(warn) && /NOT an all-clear|so far/.test(warn), warn.slice(0, 300));
   }
   {
-    const env = sandbox({ _user: { uid: 'u1' }, _userClaims: {}, db: {} });
+    // The owner (SWP-027: the Stripe chip is the owner's / an admin's).
+    const env = sandbox({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {} });
     env.els.homeAttention = fakeEl('homeAttention');
     const fb = fakeFirestore({ stripeLedger: [{ id: 's1', companyId: 'u1', needsReview: true, kind: 'charge' }], yardSigns: [], phone_calls: [], phone_text_days: [] });
     Object.assign(env.win, fb);
@@ -353,7 +354,7 @@ function fakeFirestore(data) {
     await env.win.NBDHomeAttention.render(true);
     ok('a strip holding only Today-listed items is flagged all-duplicate (phone hides the whole strip)', env.els.homeAttention.getAttribute('data-ha-alldup') === '1', env.els.homeAttention.innerHTML.slice(0, 200));
     const fb2 = fakeFirestore({ stripeLedger: [{ id: 's1', companyId: 'u1', needsReview: true, kind: 'charge' }], yardSigns: [{ id: 'y1', userId: 'u1', status: 'out', dueAt: REAL_NOW - DAY }], phone_calls: [], phone_text_days: [] });
-    const env2 = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: {}, db: {} }, fb2));
+    const env2 = sandbox(Object.assign({ _user: { uid: 'u1' }, _userClaims: { role: 'admin' }, db: {} }, fb2));
     env2.els.homeAttention = fakeEl('homeAttention');
     load(env2, 'docs/pro/js/home-attention.js');
     await env2.win.NBDHomeAttention.render(true);

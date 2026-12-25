@@ -50,6 +50,15 @@
 .rep-in { min-height: 44px; }
 .rep-ta { width: 100%; padding: 8px 10px; resize: vertical; }
 
+/* "Where reviews come from" (2026-12-17): three small count tables, side by side when there is room. */
+.rep-ats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.rep-at { min-width: 0; overflow-x: auto; }
+.rep-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rep-tbl caption { text-align: left; font-weight: 800; padding: 0 0 4px; }
+.rep-tbl th, .rep-tbl td { padding: 6px 4px; border-bottom: 1px solid var(--br, #2a2d35); text-align: right; }
+.rep-tbl th[scope="row"], .rep-tbl thead th:first-child { text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.rep-tbl thead th { color: var(--m); font-size: 12px; font-weight: 700; }
+
 @media (max-width: 480px) {
   .rep-overlay { padding: 6px; }
   .rep-box { padding: 10px; }

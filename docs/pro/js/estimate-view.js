@@ -161,13 +161,27 @@
     return;
   }
 
+  // A load that never answers (Grok QA 2026-12-20: "Loading your estimate…"
+  // sat 4-8 s, with no way out if it hung) gives up after 10 s with Try again.
+  // While it loads, grey placeholder bars in the estimate's shape (header,
+  // customer, three lines, the total) instead of one line of text.
+  var LOAD_TIMEOUT_MS = 10000;
   function load() {
-    root.innerHTML = '<div class="ev-loading">Loading your estimate…</div>';
+    root.innerHTML = '<div class="ev-loading" aria-busy="true" role="status">'
+      + '<span class="ev-sr">Loading your estimate…</span>'
+      + '<div class="ev-skel ev-skel-title"></div><div class="ev-skel ev-skel-meta"></div>'
+      + '<div class="ev-skel ev-skel-line"></div><div class="ev-skel ev-skel-line"></div><div class="ev-skel ev-skel-line"></div>'
+      + '<div class="ev-skel ev-skel-total"></div></div>';
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, LOAD_TIMEOUT_MS) : null;
+    var done = function () { if (timer) clearTimeout(timer); };
     fetch(FUNCTIONS_BASE + '/getEstimateForView', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: token, estimateId: estimateId }),
+      signal: ctl ? ctl.signal : undefined,
     })
+      .then(function (res) { done(); return res; }, function (e) { done(); throw e; })
       .then(function (res) {
         if (!res.ok) {
           // Best-effort read of the machine-readable code (as portal.js does);
@@ -248,7 +262,24 @@
     html +=   '</div>';
     html +=   '<div>';
     html +=     '<h1 class="ev-doc-title">Estimate</h1>';
-    html +=     '<div class="ev-doc-meta">' + escHtml(est.number || '') + '</div>';
+    // The day it was issued (the server already sends createdAt), so the
+    // homeowner can tell which estimate this is.
+    var _issued = '';
+    // And the day it stops being good, in the same words and from the same date
+    // as the footer and the proposal (Lincoln, J-049 X2): the estimate's saved
+    // validThrough (YYYY-MM-DD, a real calendar day) first, else 30 days from the
+    // estimate's created day read as a local calendar day.
+    var _validTo = '';
+    var _dOpts = { month: 'long', day: 'numeric', year: 'numeric' };
+    try { if (est.createdAt) { var _d = new Date(est.createdAt); if (!isNaN(_d.getTime())) _issued = 'Issued ' + _d.toLocaleDateString('en-US', _dOpts); } } catch (_) { _issued = ''; }
+    try {
+      var _vm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(est.validThrough || ''));
+      var _vt = null;
+      if (_vm) { var _vy = +_vm[1], _vmo = +_vm[2] - 1, _vd = +_vm[3], _vx = new Date(Date.UTC(_vy, _vmo, _vd)); if (_vx.getUTCFullYear() === _vy && _vx.getUTCMonth() === _vmo && _vx.getUTCDate() === _vd) _vt = _vx.getTime(); }
+      if (_vt == null && est.createdAt) { var _c = new Date(est.createdAt); if (!isNaN(_c.getTime())) _vt = Date.UTC(_c.getFullYear(), _c.getMonth(), _c.getDate() + 30); }
+      if (_vt != null) _validTo = 'Valid through ' + new Date(_vt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    } catch (_) { _validTo = ''; }
+    html +=     '<div class="ev-doc-meta">' + escHtml([est.number || '', _issued, _validTo].filter(Boolean).join(' · ')) + '</div>';
     html +=   '</div>';
     html += '</div>';
 
@@ -261,9 +292,15 @@
 
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
-    if (tiers && tierOrder().some(function (k) { return tiers[k]; })) {
+    // 2026-12-16 (Joe): in the company's proposal order — the server sends
+    // est.tierOrder (getEstimateForView, the packages to show, in order);
+    // without it the cards print cheapest first as before.
+    const sentOrder = Array.isArray(est.tierOrder)
+      ? est.tierOrder.filter(function (k) { return tierOrder().indexOf(k) !== -1 && tiers && tiers[k]; }) : [];
+    const shownOrder = sentOrder.length ? sentOrder : tierOrder();
+    if (tiers && shownOrder.some(function (k) { return tiers[k]; })) {
       html += '<div class="ev-section-title">Choose your tier</div>';
-      tierOrder().forEach(function (k) {
+      shownOrder.forEach(function (k) {
         const t = tiers[k];
         if (!t) return;
         const featured = (k === est.tier);
@@ -339,9 +376,47 @@
     html +=   backLinkHtml();
     html += '</div>';
 
+    // CRM-046 follow-up (2026-12-14): the estimate's saved valid-through date
+    // (YYYY-MM-DD, getEstimateForView). Lincoln's third look: without one, 30
+    // days from the estimate's own created day (its createdAt read as a local
+    // calendar day, the day doc-preflight.js gives the proposal), so the two
+    // print the same date; with neither, a line with no date in it.
+    // Lincoln's gate (2026-12-14): a saved date must be a real calendar day,
+    // as the proposal checks (2027-02-30 is not one); a bare YYYY-MM-DD
+    // createdAt is taken as written, never shifted a day by a UTC parse.
+    var vt = String(est.validThrough || '');
+    var ymdUtc = function (s, plusDays) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (!m) return null;
+      var y = +m[1], mo = +m[2] - 1, d = +m[3], t = Date.UTC(y, mo, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === mo && x.getUTCDate() === d) ? t + plusDays * 86400000 : null;
+    };
+    var vtUtc = ymdUtc(vt, 0);
+    if (vtUtc == null && est.createdAt) {
+      var made = String(est.createdAt);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(made)) vtUtc = ymdUtc(made, 30);
+      else {
+        made = new Date(est.createdAt);
+        if (!isNaN(made.getTime())) vtUtc = Date.UTC(made.getFullYear(), made.getMonth(), made.getDate() + 30);
+      }
+    }
+    var vtLabel = (vtUtc == null || isNaN(vtUtc)) ? '' : new Date(vtUtc)
+      .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     html += '<div class="ev-foot">';
-    html +=   'This estimate is good for 30 days from the date issued. ';
+    html +=   (vtLabel && vtLabel !== 'Invalid Date')
+      ? 'This estimate is valid through ' + escHtml(vtLabel) + '. '
+      : 'This estimate is valid for 30 days from the date issued. ';
     html +=   'Questions? Reply to your rep&#39;s message or call them directly.';
+    // How to reach the company (Grok QA 2026-12-20, 4D): the server sends the
+    // tenant's own phone / email, NBD's only on NBD's estimates.
+    var _ph = company && company.phone ? String(company.phone) : '';
+    var _em = company && company.email ? String(company.email) : '';
+    if (_ph || _em) {
+      html += '<span class="ev-foot-contact">' + (coName ? escHtml(coName) : '')
+        + (_ph ? (coName ? ' · ' : '') + '<a href="tel:' + escHtml(_ph.replace(/[^\d+]/g, '')) + '">' + escHtml(_ph) + '</a>' : '')
+        + (_em ? (coName || _ph ? ' · ' : '') + '<a href="mailto:' + escHtml(_em) + '">' + escHtml(_em) + '</a>' : '')
+        + '</span>';
+    }
     html += '</div>';
 
     root.innerHTML = html;

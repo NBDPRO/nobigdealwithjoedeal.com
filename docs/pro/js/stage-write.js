@@ -90,6 +90,29 @@ function _saleWithoutRules(raw) {
   return k === 'contract_signed';
 }
 
+// Appointment stamps (2026-12-17, Reports -> Seven basics): the FIRST move onto
+// a stage that only comes after the visit records appointmentHeldAt (and
+// appointmentSetAt if unset), once, server time; never replaced, no backfill.
+// Same list as functions/job-spine-logic.js (tests/seven-basics-2026-12-17.test.js).
+const _APPT_HELD_KEYS = [
+  'inspected',
+  'claim_filed', 'adjuster_meeting_scheduled', 'adjuster_inspection_done', 'scope_received',
+  'estimate_submitted', 'supplement_requested', 'supplement_approved',
+  'estimate_sent_cash', 'negotiating', 'prequal_sent', 'loan_approved',
+  'service_quoted', 'service_approved', 'contract_signed',
+];
+function _apptHeldStage(key, role) {
+  return _APPT_HELD_KEYS.indexOf(key) !== -1 || role === 'job' || (role === 'won' && key !== 'warranty_claim');
+}
+function _apptStamps(newStage, role, cur, ts) {
+  const out = {};
+  const k = String(newStage == null ? '' : newStage).trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!_apptHeldStage(k, role)) return out;
+  if (!(cur && cur.appointmentHeldAt)) out.appointmentHeldAt = ts;
+  if (!(cur && cur.appointmentSetAt)) out.appointmentSetAt = ts;
+  return out;
+}
+
 /**
  * Commit a stage change transactionally, with the same race guards
  * moveCard() has always used.
@@ -298,6 +321,8 @@ export async function commitStageChange(id, newStage, oldStage, opts) {
       if (newStage === 'install_complete' && !backfill && !cur.installCompletedAt) {
         payload.installCompletedAt = window.serverTimestamp();
       }
+      // Roof check set / held, once; not on a lost move or the quiet backfill.
+      if (!isLostMove && !backfill) Object.assign(payload, _apptStamps(newStage, _roleOf(newStage), cur, window.serverTimestamp()));
       const _tier = _soldTierPatch(cur);
       if (_tier) Object.assign(payload, _tier);
       if (backfill) backfillResult = _backfillPatch(payload, cur);

@@ -107,7 +107,11 @@ ok('customer.html loads job-closeout.js with defer, before the checklist', /<scr
 ok('checklist render calls JobCloseout', /JobCloseout\.render\(lead\)/.test(read('docs/pro/js/customer-checklist.js')));
 ok('photo load re-renders it (both branches)', (read('docs/pro/js/customer-bootstrap.module.js').match(/JobCloseout\.render\(window\._currentLead, \{ photosLoaded: true \}\)/g) || []).length === 2);
 ok('no inline style attributes in the module', !/\bstyle\s*=/.test(read('docs/pro/js/job-closeout.js').replace(/\/\*[\s\S]*?\*\//g, '')));
-ok('no inline handlers or writes in the module', !/\bon\w+=|updateDoc|setDoc|addDoc/.test(read('docs/pro/js/job-closeout.js').replace(/\/\*[\s\S]*?\*\//g, '')));
+// 2026-12-16: the rep's "Mark review received" tick is one of the module's two writes;
+// tests/review-qr-closeout-2026-12-16.test.js runs it and pins what it writes.
+// 2026-12-17: the owner's "none on this job" cost tick is its other write;
+// tests/closeout-costs-2026-12-17.test.js runs that one and pins what it writes.
+ok('no inline handlers or writes in the module (outside the review-received and cost "none" ticks)', !/\bon\w+=|updateDoc|setDoc|addDoc/.test(read('docs/pro/js/job-closeout.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/async function markReviewReceived[\s\S]*?\n  \}\n/, '').replace(/async function markCostNone[\s\S]*?\n  \}\n/, '')));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

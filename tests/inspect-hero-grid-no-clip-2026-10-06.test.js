@@ -2,7 +2,7 @@
  * tests/inspect-hero-grid-no-clip-2026-10-06.test.js — /inspect's one-column
  * phone grid must be able to shrink below its content's min-content width.
  *
- * At ≤880px docs/inspect.html collapses .hero-grid to one column. With a bare
+ * At ≤880px docs/roof-health-report.html collapses .hero-grid to one column. With a bare
  * `1fr` track (= minmax(auto, 1fr)) the photo <input type=file> injected by
  * js/intake-extras.js pushed the track to 411px on 375/390px phones; body's
  * overflow-x:clip then cut off the hero copy, inputs and Submit button
@@ -21,7 +21,7 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail ? '\n      ' + detail : '')); }
 }
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'inspect.html'), 'utf8')
+const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'roof-health-report.html'), 'utf8')
   .replace(/\r\n/g, '\n')
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/<!--[\s\S]*?-->/g, '');
@@ -35,7 +35,7 @@ if (at >= 0) {
   for (; i < html.length && depth; i++) { if (html[i] === '{') depth++; else if (html[i] === '}') depth--; }
   block = html.slice(start, i - 1);
 }
-ok('docs/inspect.html has its @media(max-width:880px) block', block.length > 0);
+ok('docs/roof-health-report.html has its @media(max-width:880px) block', block.length > 0);
 
 const rules = [...block.matchAll(/(?:^|[}\s])\.hero-grid\s*\{([^}]*)\}/g)].map((m) => m[1]);
 const cols = rules.map((r) => (/grid-template-columns\s*:\s*([^;]+)/.exec(r) || [])[1]).filter(Boolean).map((s) => s.trim());

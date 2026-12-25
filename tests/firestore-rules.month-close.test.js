@@ -88,7 +88,30 @@ async function run() {
   await check('totals with an extra key are refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), { ssn: '1' }) })));
   await check('dollars as a float (not integer cents) are refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), { collectedCents: 18400.5 }) })));
   await check('a string amount is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), { directCents: '910000' }) })));
-  await check('a negative direct cost is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), { directCents: -1 }) })));
+  // 2026-12-17 (DELIBERATE FLIP of "a negative direct cost is refused"): since the 2026-11-03 cost-credit work a
+  // month whose vendor returns / credits exceed its purchases has a NEGATIVE net direct cost, and the owner has
+  // to be able to close it. Direct cost now takes the same symmetric range as collected / profit; gross,
+  // refunds, overhead, deposits and set-aside stay non-negative.
+  const neg = (over) => mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), over) });
+  await check('a negative direct cost (returns bigger than purchases) is accepted', 'allow',
+    setDoc(ref(solo, 'co-a_2026-11'), mk('co-a', 'co-a', '2026-11', { totals: Object.assign(totals(), { directCents: -30000, profitCents: 1840000 + 30000 - 120000, setAsideCents: 437500 }) })));
+  await check('a credit-only month (no collected, direct -30000, profit 30000, set-aside 7500) is accepted', 'allow',
+    setDoc(ref(solo, 'co-a_2026-12'), mk('co-a', 'co-a', '2026-12', { totals: { collectedCents: 0, grossCents: 0, refundsCents: 0, directCents: -30000, overheadCents: 0, profitCents: 30000, depositsCents: null, rateBp: 2500, setAsideCents: 7500 } })));
+  await check('direct cost exactly at the lower bound (-99999999999) is accepted', 'allow', setDoc(ref(solo, 'co-a_2027-01'), mk('co-a', 'co-a', '2027-01', { totals: Object.assign(totals(), { directCents: -99999999999 }) })));
+  await check('direct cost exactly at the upper bound (99999999999) is accepted', 'allow', setDoc(ref(carol, 'co-a_2027-02'), mk('carol', 'co-a', '2027-02', { totals: Object.assign(totals(), { directCents: 99999999999 }) })));
+  await check('direct cost below the lower bound is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: -100000000000 })));
+  await check('direct cost above the upper bound is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: 100000000000 })));
+  await check('a negative direct cost in dollars-with-cents (float) is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: -300.5 })));
+  await check('a negative direct cost sent as a string is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: '-30000' })));
+  await check('a null direct cost is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: null })));
+  await check('a missing direct cost is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: (() => { const t = totals(); delete t.directCents; return t; })() })));
+  await check('a NaN direct cost is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ directCents: NaN })));
+  await check('a negative gross payments figure is still refused (only direct cost was widened)', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ grossCents: -1 })));
+  await check('a negative refunds figure is still refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ refundsCents: -1 })));
+  await check('a negative overhead figure is still refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ overheadCents: -1 })));
+  await check('negative bank deposits are still refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ depositsCents: -1 })));
+  await check('a negative set-aside is still refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), neg({ setAsideCents: -1 })));
+  await check('a manager still cannot save a negative-direct close', 'deny', setDoc(ref(mike, 'co-a_2025-07'), mk('mike', 'co-a', '2025-07', { totals: Object.assign(totals(), { directCents: -30000 }) })));
   await check('a rate over 100 percent is refused', 'deny', setDoc(ref(solo, 'co-a_2026-03'), mk('co-a', 'co-a', '2026-03', { totals: Object.assign(totals(), { rateBp: 10001 }) })));
   await check('a loss month (negative profit, no set-aside, no deposits, no rate) is allowed', 'allow',
     setDoc(ref(solo, 'co-a_2026-02'), mk('co-a', 'co-a', '2026-02', { totals: Object.assign(totals(), { profitCents: -50000, setAsideCents: 0, depositsCents: null, rateBp: null }) })));

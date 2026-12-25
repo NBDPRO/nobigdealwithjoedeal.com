@@ -77,6 +77,14 @@
     if (cfg && typeof cfg.tierOrder === 'function') return cfg.tierOrder();
     return (cfg && Array.isArray(cfg.TIER_ORDER)) ? cfg.TIER_ORDER.slice() : ['economy', 'good', 'better', 'best', 'beyond'];
   }
+  // The packages the homeowner's page shows, in the order it shows them
+  // (2026-12-16, Joe): the company's proposal order and package choice from
+  // tenant-rules.js presentTiers. Prices are untouched. Without that file the
+  // page prints exactly as before.
+  function presentDealTiers(keys) {
+    const TR = window.NBDTenantRules;
+    return (TR && typeof TR.presentTiers === 'function') ? TR.presentTiers(keys) : keys;
+  }
 
   // Each tier's OWN warranty sentence (2026-10-03). The page used to put a
   // flat "Lifetime Workmanship Warranty" badge above every tier, but Economy
@@ -901,7 +909,8 @@
     // could pick (deal-acceptance.js now refuses that too). A three-tier deal
     // saved before 2026-10-02 renders exactly as before.
     const _dt = deal.tiers || {};
-    const pricedTiers = dealTiers().filter(t => _dt[t] && Number(_dt[t].price) > 0);
+    // Then the company's proposal order / package choice (presentDealTiers).
+    const pricedTiers = presentDealTiers(dealTiers().filter(t => _dt[t] && Number(_dt[t].price) > 0));
     const _band = financingBand();
     const _recommended = pricedTiers.indexOf('better') !== -1 ? 'better' : null;
     const _stars = { economy: '○', good: '☆', better: '★★', best: '★★★', beyond: '★★★★' };
@@ -1802,7 +1811,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
         <div class="cbr-wrap8">
           ${dealTiers().map(t => `
           <div class="cbr-third">
-            <label class="cbr-m10">${({ economy: 'Economy', good: 'Good', better: 'Better', best: 'Best', beyond: 'Beyond' })[t] || t} ($)</label>
+            <label class="cbr-m10">${esc(tierDisplayLabel(t))} ($)</label>
             <input class="ui-field-xs" id="cb-${t}" type="number" inputmode="decimal" placeholder="${({ economy: '6500', good: '8000', better: '11000', best: '15000', beyond: '17500' })[t] || ''}">
           </div>`).join('')}
         </div>

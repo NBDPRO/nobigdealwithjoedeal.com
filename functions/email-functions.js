@@ -116,7 +116,7 @@ const BRANDED_EMAIL_TEMPLATE = (subject, content) => `
       ${content}
     </div>
     <div class="footer">
-      <p>No Big Deal Home Solutions | (859) 420-7382 | jd@nobigdealwithjoedeal.com</p>
+      <p>No Big Deal Home Solutions | (859) 420-7382 | info@nobigdealwithjoedeal.com</p>
       <p><a href="https://nobigdealwithjoedeal.com">Visit our website</a></p>
     </div>
   </div>
@@ -405,6 +405,16 @@ exports.sendEmail = onRequest(
       return;
     }
 
+    // Sender peek (J-021 bug 14, 2026-12-14): the CRM's review sheet shows
+    // which address a homeowner email goes out from. Read-only, after every
+    // check above: it reads the same tenant sender a send would use, sends
+    // nothing, writes nothing, and returns.
+    if (req.body && req.body.peek === 'sender') {
+      const sender = await tenantSenderFor(getFirestore(), decoded.companyId || decoded.uid, secretOr(EMAIL_FROM, 'noreply@nobigdealwithjoedeal.com'));
+      res.status(200).json({ ok: true, from: sender.from || null, replyTo: sender.replyTo || null });
+      return;
+    }
+
     // `attachments` is no longer read from the caller (security batch
     // 2026-10-03): no CRM call site sends any, and a Resend attachment `path`
     // is a URL Resend fetches on our behalf.
@@ -485,6 +495,11 @@ exports.sendEmail = onRequest(
     // leadId — legacy — is bound by the recipient check alone.)
     if (lead && invoice && typeof invoice.leadId === 'string' && invoice.leadId && invoice.leadId !== leadId) {
       res.status(422).json({ error: 'That invoice belongs to a different customer.', code: 'record_mismatch' });
+      return;
+    }
+    // A void / cancelled invoice is never sent or chased (J-052): it owes nothing.
+    if (invoice && req.body.kind === 'invoice' && /^(void|cancelled)$/i.test(String(invoice.status || ''))) {
+      res.status(409).json({ error: 'This invoice is void, so it was not sent.', code: 'invoice_closed' });
       return;
     }
     if (!SendGuard.recipientOnRecord(to, lead, invoice)) {

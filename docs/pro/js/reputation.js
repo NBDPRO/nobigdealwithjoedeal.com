@@ -30,6 +30,21 @@
  * Reply templates are drafts for Joe to paste into Google / Thumbtack
  * himself: no claim, coverage or insurance wording, no promises, no job details.
  *
+ * WHERE REVIEWS COME FROM (2026-12-17, J-024 row 36): for each ask, how it was
+ * made (QR at job end, text, email, thank-you card, other) and who made it, and
+ * a small internal report of asks and reviews by channel, by rep and by the
+ * customer's lead source.
+ *   how / who   READ from lead.reviewAskChannel + reviewAskedBy (written by
+ *               ReviewEngine when a rep sends the ask, or by the owner's "How
+ *               was it asked?" log here, through ReviewEngine.recordAsk), else
+ *               from the older stamps (reviewAutoAsk.channel, reviewRequestSource).
+ *               Nothing recorded = "Not recorded"; never guessed.
+ *   received    only a person's tap or a verified record: "Got a review" here,
+ *               the close-out "Review received" tick and catch-up's "Review
+ *               received?" (lead.reviewReceived / reviewRating / reviewReceivedAt).
+ *               Never inferred from time, a private portal rating or an ask.
+ *   The report counts; it never decides who is asked. Same ask for everyone.
+ *
  * Ships DARK behind the `reputationLoop` feature flag (feature_flags/_default).
  * Absent / false = no button, nothing renders, nothing reads, nothing writes.
  * No boot-time reads: invoices and the Google summary load when the screen opens.
@@ -53,6 +68,16 @@
   var LEGACY_PLATFORM = { yelp: 'other' };
   function platformOf(v) { return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_PLATFORM, v) ? LEGACY_PLATFORM[v] : v; }
   var DAY_MS = 24 * 60 * 60 * 1000;
+  // How an ask was made. Keys match ReviewEngine.ASK_CHANNELS.
+  var ASK_CHANNELS = [
+    { key: 'qr', label: 'QR at job end' },
+    { key: 'text', label: 'Text' },
+    { key: 'email', label: 'Email' },
+    { key: 'card', label: 'Thank-you card' },
+    { key: 'other', label: 'Other' },
+  ];
+  var ASK_CHANNEL_KEYS = ASK_CHANNELS.map(function (c) { return c.key; });
+  var AUTO = 'auto';                     // the server's automatic ask (no person)
 
   // Three drafts in Joe's voice. {first} is the reviewer's first name as it
   // appears on the review. Any edit must keep the claim-wording check green
@@ -151,6 +176,42 @@
     return { status: 'not_yet', askedAtMs: 0, channel: '', source: '' };
   }
 
+  function isAskChannel(v) { return typeof v === 'string' && ASK_CHANNEL_KEYS.indexOf(v) >= 0; }
+  function askChannelLabel(k) {
+    for (var i = 0; i < ASK_CHANNELS.length; i++) if (ASK_CHANNELS[i].key === k) return ASK_CHANNELS[i].label;
+    return 'Not recorded';
+  }
+  /** How the ask was made, from what is on file; '' = not recorded. */
+  function askChannel(lead) {
+    var l = lead || {};
+    if (isAskChannel(l.reviewAskChannel)) return l.reviewAskChannel;
+    var a = (l.reviewAutoAsk && typeof l.reviewAutoAsk === 'object') ? l.reviewAutoAsk : null;
+    if (a && (a.channel === 'text' || a.channel === 'email')) return a.channel;
+    var src = String(l.reviewRequestSource || '');
+    if (/text|sms/i.test(src)) return 'text';
+    if (/email/i.test(src)) return 'email';
+    if (/\bqr\b/i.test(src)) return 'qr';
+    return '';
+  }
+  /** Who asked: a uid, AUTO for the server's automatic ask, '' = not recorded. */
+  function askedBy(lead) {
+    var l = lead || {};
+    if (typeof l.reviewAskedBy === 'string' && l.reviewAskedBy) return l.reviewAskedBy.slice(0, 128);
+    var a = (l.reviewAutoAsk && typeof l.reviewAutoAsk === 'object') ? l.reviewAutoAsk : null;
+    if ((a && a.status === 'sent') || /^auto-/i.test(String(l.reviewRequestSource || ''))) return AUTO;
+    return '';
+  }
+  /**
+   * A review is on file: the owner's "Got a review" here, or a person's tick
+   * elsewhere (close-out "Review received", catch-up "Review received?"). A
+   * private portal rating (customerRating) is not a public review and does not count.
+   */
+  function isReceived(lead, seen) {
+    var l = lead || {};
+    if (seen && seen.seen) return true;
+    return l.reviewReceived === true || isRating(Number(l.reviewRating)) || !!l.reviewReceivedAt;
+  }
+
   /** The owner's own log for this lead (never inferred). */
   function seenInfo(entry) {
     var r = (entry && typeof entry === 'object') ? entry : {};
@@ -173,6 +234,7 @@
       var priv = Number(l.customerRating);
       rows.push({
         id: l.id, name: nameOf(l), first: firstNameOf(l), ask: a, seen: s,
+        channel: askChannel(l), askedBy: askedBy(l), received: isReceived(l, s), source: String(l.source == null ? '' : l.source),
         privateRating: isRating(priv) ? priv : 0,
         lastPaidMs: paid[l.id].lastPaidMs || 0, collectedCents: paid[l.id].collectedCents,
       });
@@ -217,6 +279,47 @@
   function silentAsks(rows, nowMs, days) {
     var cut = (nowMs == null ? Date.now() : nowMs) - (days || 14) * DAY_MS;
     return (rows || []).filter(function (r) { return r.ask.status === 'asked' && r.ask.askedAtMs && r.ask.askedAtMs <= cut && !r.seen.seen; });
+  }
+
+  /**
+   * Asks and reviews by how the ask was made, by who asked and by lead source.
+   * A row counts as asked when the ask status is 'asked', as received when a
+   * review is on file (isReceived). Rows with neither are left out. It only
+   * counts: nothing here picks, skips or orders who gets asked.
+   * @param {Array} rows  buildRows()
+   * @param {Function} [normSource]  lead source -> report bucket (NBDNumbers.normalizeSource)
+   * @returns {{ channel: Array, rep: Array, source: Array }} each [{ key, asked, received }]
+   */
+  function attribution(rows, normSource) {
+    var norm = typeof normSource === 'function' ? normSource : function (v) { return String(v || '').trim() || 'Unknown'; };
+    var maps = { channel: {}, rep: {}, source: {} };
+    function bump(m, key, asked, got) {
+      var e = m[key] || (m[key] = { key: key, asked: 0, received: 0 });
+      if (asked) e.asked++;
+      if (got) e.received++;
+    }
+    (rows || []).forEach(function (r) {
+      var asked = !!(r && r.ask && r.ask.status === 'asked'), got = !!(r && r.received);
+      if (!asked && !got) return;
+      bump(maps.channel, r.channel || '', asked, got);
+      bump(maps.rep, r.askedBy || '', asked, got);
+      bump(maps.source, String(norm(r.source) || 'Unknown'), asked, got);
+    });
+    function list(m) {
+      return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) {
+        if (!a.key !== !b.key) return a.key ? -1 : 1;            // "Not recorded" last
+        return b.asked - a.asked || b.received - a.received || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+      });
+    }
+    return { channel: list(maps.channel), rep: list(maps.rep), source: list(maps.source) };
+  }
+  /** The name shown for an askedBy value: you, a teammate the dashboard loaded, Automatic or Not recorded. */
+  function repLabel(key, me, names) {
+    if (!key) return 'Not recorded';
+    if (key === AUTO) return 'Automatic';
+    if (me && key === me) return 'You';
+    var n = names && Object.prototype.hasOwnProperty.call(names, key) ? String(names[key] || '').trim() : '';
+    return n ? n.slice(0, 40) : 'Teammate';
   }
 
   /**
@@ -269,6 +372,8 @@
     askInfo: askInfo, seenInfo: seenInfo, buildRows: buildRows, counts: counts, lowAlerts: lowAlerts, alertText: alertText,
     silentAsks: silentAsks, seenPatch: seenPatch, respondedPatch: respondedPatch, fillTemplate: fillTemplate,
     templateFor: templateFor, googleSummary: googleSummary, fmtDate: fmtDate,
+    isAskChannel: isAskChannel, askChannelLabel: askChannelLabel, askChannel: askChannel, askedBy: askedBy,
+    isReceived: isReceived, attribution: attribution, repLabel: repLabel, ASK_CHANNELS: ASK_CHANNELS, AUTO: AUTO,
     PLATFORMS: PLATFORMS, LEGACY_PLATFORM: LEGACY_PLATFORM, TEMPLATES: TEMPLATES, RULES_COPY: RULES_COPY, FLAG: FLAG, LOW_MAX: LOW_MAX,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; }
@@ -279,7 +384,7 @@
   if (w.NBDReputation) return;
 
   var overlay = null;
-  var st = { loading: false, error: '', invoices: null, log: null, logLoading: false, google: undefined, saving: false, filter: 'all', logId: '', pick: '', stars: 0, tplKey: 'five', tplFirst: '', last: null };
+  var st = { loading: false, error: '', invoices: null, log: null, logLoading: false, google: undefined, saving: false, filter: 'all', logId: '', pick: '', stars: 0, tplKey: 'five', tplFirst: '', last: null, askId: '', askCh: '', askWho: '' };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -297,6 +402,21 @@
   function rows() {
     if (!st.invoices || !w.NBDRevenue) return [];
     return buildRows(leads(), paidLeads(st.invoices, w.NBDRevenue.paymentsOf, w.NBDRevenue.isOwedInvoice), st.log);
+  }
+  function normSource() { return w.NBDNumbers && typeof w.NBDNumbers.normalizeSource === 'function' ? w.NBDNumbers.normalizeSource : null; }
+  function teamNames() {
+    var out = {};
+    [w._repNames, w._teamNames].forEach(function (m) {
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach(function (k) { if (m[k] && !out[k]) out[k] = String(m[k]).slice(0, 40); });
+    });
+    return out;
+  }
+  /** Who can be picked as the asker: you first, then teammates the dashboard already loaded. */
+  function whoChoices() {
+    var me = uid(), names = teamNames(), out = me ? [{ uid: me, name: 'You' }] : [];
+    Object.keys(names).forEach(function (k) { if (k !== me) out.push({ uid: k, name: names[k] }); });
+    return out;
   }
 
   /** The owner's review log: one tenant-scoped query, only for an owner with the flag on. */
@@ -354,6 +474,7 @@
     if (r.seen.seen) {
       return '<span class="rep-chip rep-seen">' + esc(platformLabel(r.seen.platform)) + ' ' + r.seen.rating + '★' + (r.seen.responded ? ' · replied' : '') + '</span>';
     }
+    if (r.received) return '<span class="rep-chip rep-seen">Review received</span>';
     if (a.status === 'asked') return '<span class="rep-chip rep-asked">Asked' + (a.askedAtMs ? ' ' + esc(fmtDate(a.askedAtMs)) : '') + (a.channel ? ' · ' + esc(a.channel) : '') + '</span>';
     if (a.status === 'sending') return '<span class="rep-chip rep-asked">Sending</span>';
     if (a.status === 'failed') return '<span class="rep-chip rep-warn">Ask did not send (' + esc(a.reason) + ')</span>';
@@ -374,11 +495,49 @@
     return h;
   }
 
+  function askHtml(r) {
+    var dis = st.saving ? ' disabled' : '';
+    var h = '<div class="rep-log" role="group" aria-label="How the review was asked for ' + esc(r.name) + '"><div class="rep-q">How was it asked?</div><div class="rep-pills">';
+    ASK_CHANNELS.forEach(function (c) {
+      h += '<button type="button" class="rep-pill' + (st.askCh === c.key ? ' on' : '') + '" data-rep-ch="' + esc(c.key) + '"' + dis + '>' + esc(c.label) + '</button>';
+    });
+    h += '</div><div class="rep-q">Who asked?</div><div class="rep-pills">';
+    whoChoices().forEach(function (p) {
+      h += '<button type="button" class="rep-pill' + (st.askWho === p.uid ? ' on' : '') + '" data-rep-who="' + esc(p.uid) + '"' + dis + '>' + esc(p.name) + '</button>';
+    });
+    h += '</div><p class="rep-sub">This only records an ask that already happened. Nothing is sent.</p>' +
+      '<div class="rep-foot"><button type="button" class="rep-btn" data-rep-act="cancel-ask"' + dis + '>Cancel</button>' +
+      '<button type="button" class="rep-btn rep-go" data-rep-act="save-ask"' + ((st.askCh && st.askWho && !st.saving) ? '' : ' disabled') + '>Save</button></div></div>';
+    return h;
+  }
+
+  function attribTable(title, list, label) {
+    var h = '<div class="rep-at"><table class="rep-tbl"><caption>' + esc(title) + '</caption><thead><tr><th scope="col"></th><th scope="col">Asked</th><th scope="col">Reviews</th></tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="3" class="rep-sub">Nothing yet.</td></tr>';
+    list.forEach(function (e) { h += '<tr><th scope="row">' + esc(label(e.key)) + '</th><td>' + e.asked + '</td><td>' + e.received + '</td></tr>'; });
+    return h + '</tbody></table></div>';
+  }
+  function attributionHtml(all) {
+    var at = attribution(all, normSource()), me = uid(), names = teamNames();
+    return '<section class="rep-sec"><h3 class="rep-h">Where reviews come from</h3>' +
+      '<p class="rep-sub">Paid jobs only. A review counts once someone marks it received. Same ask for every customer.</p>' +
+      '<div class="rep-ats">' +
+      attribTable('By how asked', at.channel, askChannelLabel) +
+      attribTable('By who asked', at.rep, function (k) { return repLabel(k, me, names); }) +
+      attribTable('By lead source', at.source, function (k) { return k; }) +
+      '</div></section>';
+  }
+
   function rowHtml(r) {
     var h = '<li class="rep-row"><div class="rep-top"><span class="rep-name">' + esc(r.name) + '</span>' + statusChip(r) + '</div>';
     if (r.privateRating) h += '<div class="rep-sub">Private rating in the customer portal: ' + r.privateRating + '★</div>';
+    if (r.ask.status === 'asked' || r.channel || r.askedBy) {
+      h += '<div class="rep-sub">How asked: ' + esc(askChannelLabel(r.channel)) + ' · Who: ' + esc(repLabel(r.askedBy, uid(), teamNames())) + '</div>';
+    }
     if (st.logId === r.id) return h + logHtml(r) + '</li>';
+    if (st.askId === r.id) return h + askHtml(r) + '</li>';
     h += '<div class="rep-acts">';
+    h += '<button type="button" class="rep-btn" data-rep-ask="' + esc(r.id) + '">How was it asked?</button>';
     if (!r.seen.seen) h += '<button type="button" class="rep-btn" data-rep-log="' + esc(r.id) + '">Got a review</button>';
     else {
       h += '<button type="button" class="rep-btn" data-rep-reply="' + esc(r.id) + '">Reply draft</button>';
@@ -426,8 +585,9 @@
     h += summaryHtml();
     h += '<ul class="rep-rules">' + RULES_COPY.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
     if (silent.length) h += '<p class="rep-sub">' + silent.length + ' asked more than 14 days ago with no review logged. Check Google and Thumbtack by hand; do not re-send.</p>';
+    if (all.length) h += attributionHtml(all);
     var shown = all.filter(function (r) {
-      return st.filter === 'asked' ? r.ask.status === 'asked' : st.filter === 'notyet' ? (r.ask.status === 'not_yet' || r.ask.status === 'skipped' || r.ask.status === 'failed') : st.filter === 'seen' ? r.seen.seen : true;
+      return st.filter === 'asked' ? r.ask.status === 'asked' : st.filter === 'notyet' ? (r.ask.status === 'not_yet' || r.ask.status === 'skipped' || r.ask.status === 'failed') : st.filter === 'seen' ? r.received : true;
     });
     h += '<div class="rep-pills rep-filters">' + [['all', 'All'], ['asked', 'Asked'], ['notyet', 'Not asked'], ['seen', 'Reviewed']].map(function (f) {
       return '<button type="button" class="rep-pill' + (st.filter === f[0] ? ' on' : '') + '" data-rep-filter="' + f[0] + '">' + f[1] + '</button>';
@@ -447,7 +607,7 @@
   function open() {
     if (!available()) return false;
     if (overlay) { paint(); return true; }
-    st.error = ''; st.saving = false; st.logId = ''; st.pick = ''; st.stars = 0; st.filter = 'all';
+    st.error = ''; st.saving = false; st.logId = ''; st.pick = ''; st.stars = 0; st.filter = 'all'; st.askId = ''; st.askCh = ''; st.askWho = '';
     overlay = doc.createElement('div');
     overlay.className = 'rep-overlay';
     overlay.setAttribute('data-rep-overlay', '1');
@@ -493,6 +653,20 @@
     syncButton(); paint();
   }
 
+  /** The owner's "How was it asked?" log. The lead write is ReviewEngine.recordAsk's (nothing is sent). */
+  async function saveAsk() {
+    if (st.saving || !st.askId || !isAskChannel(st.askCh) || !st.askWho || !available()) return;
+    if (!leadById(st.askId)) return;
+    var RE = w.ReviewEngine;
+    if (!RE || typeof RE.recordAsk !== 'function') { toast('Could not save: the CRM is not ready, reload and try again', 'error'); return; }
+    st.saving = true; paint();
+    var ok = false;
+    try { ok = await RE.recordAsk(st.askId, st.askCh, st.askWho); } catch (e) { ok = false; }
+    st.saving = false;
+    if (ok) { st.askId = ''; st.askCh = ''; st.askWho = ''; toast('Saved. Nothing was sent.', 'success'); }
+    paint();
+  }
+
   function pickReply(id) {
     var l = leadById(id); if (!l) return;
     var s = seenInfo(st.log && st.log[id]);
@@ -513,12 +687,21 @@
 
   // ── events ───────────────────────────────────────────────────────────
   doc.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest && ev.target.closest('[data-rep-act],[data-rep-log],[data-rep-plat],[data-rep-star],[data-rep-reply],[data-rep-tpl],[data-rep-filter],#reputationBtn');
+    var t = ev.target && ev.target.closest && ev.target.closest('[data-rep-act],[data-rep-log],[data-rep-ask],[data-rep-ch],[data-rep-who],[data-rep-plat],[data-rep-star],[data-rep-reply],[data-rep-tpl],[data-rep-filter],#reputationBtn');
     if (!t) return;
     if (t.id === 'reputationBtn') { ev.preventDefault(); open(); return; }
     if (!overlay || !available()) return;
     var a = t.getAttribute('data-rep-act'), id = t.getAttribute('data-rep-id');
-    if (t.getAttribute('data-rep-log')) { st.logId = t.getAttribute('data-rep-log'); st.pick = ''; st.stars = 0; paint(); return; }
+    if (t.getAttribute('data-rep-log')) { st.logId = t.getAttribute('data-rep-log'); st.askId = ''; st.pick = ''; st.stars = 0; paint(); return; }
+    if (t.getAttribute('data-rep-ask')) {
+      var al = leadById(t.getAttribute('data-rep-ask'));
+      st.askId = t.getAttribute('data-rep-ask'); st.logId = '';
+      st.askCh = al ? askChannel(al) : ''; st.askWho = al ? askedBy(al) : '';
+      if (st.askWho === AUTO) st.askWho = '';
+      paint(); return;
+    }
+    if (t.getAttribute('data-rep-ch')) { st.askCh = t.getAttribute('data-rep-ch'); paint(); return; }
+    if (t.getAttribute('data-rep-who')) { st.askWho = t.getAttribute('data-rep-who'); paint(); return; }
     if (t.getAttribute('data-rep-plat')) { st.pick = t.getAttribute('data-rep-plat'); paint(); return; }
     if (t.getAttribute('data-rep-star')) { st.stars = Number(t.getAttribute('data-rep-star')); paint(); return; }
     if (t.getAttribute('data-rep-reply')) { pickReply(t.getAttribute('data-rep-reply')); return; }
@@ -527,6 +710,8 @@
     if (a === 'close') close();
     else if (a === 'retry') loadData();
     else if (a === 'cancel-log') { st.logId = ''; paint(); }
+    else if (a === 'cancel-ask') { st.askId = ''; st.askCh = ''; st.askWho = ''; paint(); }
+    else if (a === 'save-ask') saveAsk();
     else if (a === 'copy') copyReply();
     else if (a === 'save-log') saveLog().catch(function (e) { st.saving = false; toast('Could not save: ' + (e && e.message || 'unknown error'), 'error'); paint(); });
     else if (a === 'toggle-replied' || a === 'unlog') {

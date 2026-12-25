@@ -98,6 +98,8 @@
 
     // Tags
     damageType: '', severity: '', location: '', phase: 'Before', notes: '', tags: [],
+    // Scale reference for the reports ("chalk circle = 1 test square"), 2026-12-17.
+    scaleNote: '',
 
     // View
     zoom: 1, panX: 0, panY: 0,
@@ -956,6 +958,7 @@
     return {
       damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location,
       phase: S.phase, phaseSource: 'tag', notes: S.notes, tags: S.tags,
+      scaleNote: S.scaleNote,
       brightness: flattened ? 0 : S.brightness, contrast: flattened ? 0 : S.contrast,
       annotations: JSON.parse(JSON.stringify(annotations))
     };
@@ -1063,7 +1066,7 @@
       // annotations: also persist the vector shapes here (not just the
       // baked-in pixels) so a flattened photo can still be reopened with
       // its shapes editable, instead of only the flattened image.
-      const meta = { damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location, phase: S.phase, notes: S.notes, tags: S.tags, isAnnotated: true, annotatedAt: window.serverTimestamp(), brightness: 0, contrast: 0, annotations: JSON.parse(JSON.stringify(annotations)) };
+      const meta = { damageType: _dmgNorm(S.damageType), severity: S.severity, location: S.location, phase: S.phase, notes: S.notes, tags: S.tags, scaleNote: S.scaleNote, isAnnotated: true, annotatedAt: window.serverTimestamp(), brightness: 0, contrast: 0, annotations: JSON.parse(JSON.stringify(annotations)) };
       if (overwrite && S.photoId) {
         // storagePath moves with the save-over: url and storagePath must
         // point at the SAME object (deletion + pipeline stamping both key
@@ -1272,6 +1275,10 @@
       <div class="nbd-panel-section">
         <div class="nbd-panel-label">Notes</div>
         <textarea class="nbd-textarea" id="nbd-notes" placeholder="Inspection notes...">${esc(S.notes)}</textarea>
+      </div>
+      <div class="nbd-panel-section">
+        <div class="nbd-panel-label">Scale reference</div>
+        <input class="nbd-input" id="nbd-scale-note" maxlength="120" placeholder="e.g. chalk circle = 1 test square" aria-label="Scale reference, printed under the photo on reports" value="${esc(S.scaleNote)}">
       </div>
       <div class="nbd-panel-section">
         <div class="nbd-panel-label">Annotations (${annotations.length})</div>
@@ -1507,6 +1514,8 @@
     // Notes
     const notesTA = root.querySelector('#nbd-notes');
     if (notesTA) notesTA.addEventListener('input', () => { S.notes = notesTA.value; S.hasUnsaved = true; });
+    const scaleIn = root.querySelector('#nbd-scale-note');
+    if (scaleIn) scaleIn.addEventListener('input', () => { S.scaleNote = scaleIn.value; S.hasUnsaved = true; });
 
     // Image adjustments
     root.querySelectorAll('[data-adjust]').forEach(slider => {
@@ -1942,6 +1951,7 @@
       S.location = photoData.location || '';
       S.phase = photoData.phase || 'Before';
       S.notes = photoData.notes || '';
+      S.scaleNote = photoData.scaleNote || '';
       S.tags = photoData.tags || [];
       // Re-apply persisted non-destructive adjustments. Set before
       // buildEditor()/renderImage() so the sliders + first paint reflect them.
@@ -1958,6 +1968,7 @@
       S.hasOriginalBackup = !!(photoData.originalUrl || photoData.originalStoragePath);
     } else {
       S.damageType = ''; S.severity = ''; S.location = ''; S.phase = 'Before'; S.notes = ''; S.tags = [];
+      S.scaleNote = '';
     }
 
     try {
@@ -1998,6 +2009,7 @@
             S.damageType = _dmgNorm(d.damageType); S.severity = d.severity || '';
             S.location = d.location || ''; S.phase = d.phase || 'Before';
             S.notes = d.notes || ''; S.tags = d.tags || [];
+            S.scaleNote = d.scaleNote || '';
             S.brightness = Number(d.brightness) || 0;
             S.contrast = Number(d.contrast) || 0;
             // Restore previously-saved vector shapes instead of leaving the
@@ -2033,6 +2045,8 @@
     root.querySelectorAll('.nbd-phase-tab').forEach(t => t.classList.toggle('active', t.dataset.phase === S.phase));
     const notesTA = root.querySelector('#nbd-notes');
     if (notesTA) notesTA.value = S.notes;
+    const scaleIn = root.querySelector('#nbd-scale-note');
+    if (scaleIn) scaleIn.value = S.scaleNote;
     syncAdjustUI();
     refreshTags();
   }

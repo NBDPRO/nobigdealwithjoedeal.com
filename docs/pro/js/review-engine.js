@@ -259,28 +259,84 @@
     return true;
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // HOW A REVIEW WAS ASKED, AND WHO ASKED (2026-12-17, J-024 row 36)
+  // ═══════════════════════════════════════════════════════════════
+  // Attribution only: it records an ask that already happened, so the
+  // Reputation screen (reputation.js) can count asks and reviews by channel
+  // and by rep. It never picks WHO is asked: every paid customer gets the
+  // same ask (16 CFR 465), whatever their rating or mood.
+  //   lead.reviewAskChannel  'qr' | 'text' | 'email' | 'card' | 'other'
+  //   lead.reviewAskedBy     the uid of the person who asked
+  const ASK_CHANNELS = ['qr', 'text', 'email', 'card', 'other'];
+  // logReviewRequest's method -> channel. 'manual' (the deck's "Already
+  // asked") says nothing about how, so it records no channel.
+  const METHOD_CHANNEL = { sms: 'text', email: 'email' };
+  function askStamp(method, uid) {
+    const out = {};
+    if (Object.prototype.hasOwnProperty.call(METHOD_CHANNEL, method)) out.reviewAskChannel = METHOD_CHANNEL[method];
+    if (typeof uid === 'string' && uid) out.reviewAskedBy = uid;
+    return out;
+  }
+  /**
+   * The lead patch for an ask a person logs afterwards (a QR shown at job end,
+   * a printed card, a text from their own phone). null when invalid. `lead` is
+   * the lead as loaded: an ask time already on file is kept.
+   */
+  function recordAskPatch(lead, channel, askedBy, ts) {
+    if (ASK_CHANNELS.indexOf(channel) === -1) return null;
+    if (typeof askedBy !== 'string' || !askedBy || askedBy.length > 128) return null;
+    const p = { reviewRequested: true, reviewAskChannel: channel, reviewAskedBy: askedBy };
+    if (!(lead && lead.reviewRequestedAt)) p.reviewRequestedAt = ts;
+    return p;
+  }
+
   /**
    * Log review request to Firestore for tracking
    */
   async function logReviewRequest(leadId, method) {
     if (!window.db || !window._user) return;
+    const stamp = askStamp(method, window._user.uid);
     try {
-      await window.addDoc(window.collection(window.db, 'review_requests'), {
+      await window.addDoc(window.collection(window.db, 'review_requests'), Object.assign({
         leadId,
         userId: window._user.uid,
         method,
         sentAt: window.serverTimestamp(),
         status: 'sent'
-      });
+      }, stamp.reviewAskChannel ? { channel: stamp.reviewAskChannel } : {}));
       // Update lead record
-      await window.updateDoc(window.doc(window.db, 'leads', leadId), {
+      await window.updateDoc(window.doc(window.db, 'leads', leadId), Object.assign({
         reviewRequested: true,
         reviewRequestedAt: window.serverTimestamp()
-      });
+      }, stamp));
       // Keep the in-memory lead in step, so "asked" counts drop now, not on reload.
       const local = (window._leads || []).find(l => l.id === leadId);
-      if (local) local.reviewRequested = true;
+      if (local) Object.assign(local, { reviewRequested: true }, stamp);
     } catch(e) { console.warn('Review request log failed:', e.message); }
+  }
+
+  /**
+   * The owner logs how an ask went and who made it (Reputation screen).
+   * Writes the lead only: no review_requests row (that ledger counts real
+   * sends by when they went out) and nothing is sent to anyone.
+   * @returns {Promise<boolean>} true when saved
+   */
+  async function recordAsk(leadId, channel, askedBy) {
+    if (!window.db || !window._user || typeof window.updateDoc !== 'function' || typeof window.doc !== 'function') return false;
+    const local = (window._leads || []).find(l => l && l.id === leadId);
+    if (!local) return false;
+    const ts = typeof window.serverTimestamp === 'function' ? window.serverTimestamp() : new Date();
+    const patch = recordAskPatch(local, channel, askedBy, ts);
+    if (!patch) return false;
+    try {
+      await window.updateDoc(window.doc(window.db, 'leads', leadId), Object.assign({ updatedAt: ts }, patch));
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('Could not save: ' + ((e && (e.code || e.message)) || 'error'), 'error');
+      return false;
+    }
+    Object.assign(local, patch, patch.reviewRequestedAt ? { reviewRequestedAt: Date.now() } : {});
+    return true;
   }
 
   /**
@@ -525,6 +581,11 @@
     sendReviewEmail: sendReviewRequestEmail,
     // 'manual' = asked in person / by phone; the deck's "Already asked".
     markAsked: logReviewRequest,
+    // How an ask was made and who made it, logged by a person (Reputation screen).
+    recordAsk: recordAsk,
+    ASK_CHANNELS: ASK_CHANNELS.slice(),
+    _askStamp: askStamp,
+    _recordAskPatch: recordAskPatch,
     checkAutoReviews: checkAutoReviewRequests,
     // The paid-in-full gate (review deck, Home count) and the referral link.
     isPaidInFull: isPaidInFull,

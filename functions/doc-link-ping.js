@@ -24,6 +24,7 @@ const { enforceRateLimit, httpRateLimit } = require('./integrations/upstash-rate
 const L = require('./doc-link-logic');
 const EVA = require('./estimate-view-alert');
 const FV = require('./fresh-view-logic');
+const PO = require('./path-owner');
 
 const TOKEN_RE = /^[A-Za-z0-9]{10,64}$/;
 const VIEW_RE = /^[a-z0-9]{16}$/;
@@ -62,7 +63,7 @@ async function applyBeacon(db, { token, viewId, kind, seconds, ua, nowMs }) {
     if (view.tokenRef !== token.slice(0, 10) || view.companyId !== tok.companyId || view.ownerUid !== tok.ownerUid) {
       return { ok: false, reason: 'view_mismatch' };
     }
-    if (lead.deleted === true || lead.isDeleted === true || lead.userId !== tok.ownerUid) return { ok: false, reason: 'owner_mismatch' };
+    if (lead.deleted === true || lead.isDeleted === true || !PO.tokenOwnerMatchesLead(tok, lead)) return { ok: false, reason: 'owner_mismatch' };
     if (view.botSuspect === true) return { ok: false, reason: 'bot_view' };
 
     const dev = L.parseDevice(ua);
@@ -172,7 +173,7 @@ async function handle(req, res, deps) {
     try {
       if (r.opened) {
         await EVA.recordEstimateView(db, {
-          leadId: String(r.tok.leadId), ownerUid: r.tok.ownerUid, source: 'secure_link',
+          leadId: String(r.tok.leadId), ownerUid: r.lead.userId || r.tok.ownerUid, source: 'secure_link',
           what: r.tok.docLabel || r.tok.filename || '',
         }, d.evaDeps);
       } else if (r.reading) {

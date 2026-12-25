@@ -1067,31 +1067,55 @@ async function runTranscribe({ db, bucket, live, nowMs, only, feed }) {
       }
       out.noted++;
 
-      // An urgent call tells Jo now, not at the next 2-hourly callWatch.
-      if (notes.urgent === true && !call.urgentPushedAtMs) {
-        if (await pushUrgent({ db, d, call, notes, leadName, nowMs, feed: fd })) out.urgentPushed = (out.urgentPushed || 0) + 1;
-      }
+      // After 'noted', nothing may fall into the catch below (J-052): it put a
+      // transcribe error on a call that had succeeded, could stop the run, and
+      // a noted call is never retried, so the customer's timeline entry and
+      // follow-up task were lost for good.
+      try {
+        // An urgent call tells Jo now, not at the next 2-hourly callWatch.
+        if (notes.urgent === true && !call.urgentPushedAtMs) {
+          if (await pushUrgent({ db, d, call, notes, leadName, nowMs, feed: fd })) out.urgentPushed = (out.urgentPushed || 0) + 1;
+        }
 
-      // "Looks like X" (2026-10-03): a call on no customer gets its one
-      // likely customer stored with it, so every call screen can offer
-      // "File on X" in one tap. A suggestion only — never filed by itself.
-      if (!call.leadId) {
-        if (!leadsForSuggest) leadsForSuggest = await ownerLeads(db, fd);
-        await callRef.set(suggestionPatch(Object.assign({}, call, { summary: notes.summary, transcript: t.text, callerFacts: notes.callerFacts }), leadsForSuggest, nowMs), { merge: true });
+        // "Looks like X" (2026-10-03): a call on no customer gets its one
+        // likely customer stored with it, so every call screen can offer
+        // "File on X" in one tap. A suggestion only — never filed by itself.
+        if (!call.leadId) {
+          if (!leadsForSuggest) leadsForSuggest = await ownerLeads(db, fd);
+          await callRef.set(suggestionPatch(Object.assign({}, call, { summary: notes.summary, transcript: t.text, callerFacts: notes.callerFacts }), leadsForSuggest, nowMs), { merge: true });
+        }
+      } catch (e) {
+        logger.warn('call_center_after_noted_failed', { id: call.id, err: String((e && e.message) || e).slice(0, 200) });
       }
 
       if (call.leadId) {
-        const full = Object.assign({}, call, { durationSec: Number(t.durationSec) || 0 });
-        await db.doc('leads/' + call.leadId + '/activity/cube-' + call.id)
-          .set(Object.assign(L.buildCallActivity({ call: full, notes, ownerUid: fd.owner, companyId: fd.nbd ? undefined : fd.companyId }), { createdAt: FieldValue.serverTimestamp() }));
-        const task = L.buildFollowUpTask({ call: full, notes, leadId: call.leadId, ownerUid: fd.owner, todayYmd: today, nowMs });
-        // A tenant's task carries its company, so its teammates' task list
-        // (scoped by companyId) sees it; NBD's stays as it was.
-        if (task && !fd.nbd) task.companyId = fd.companyId;
-        // create(): a re-run must never un-tick a task Jo already completed.
-        if (task && await TCT.createTaskIfAbsent(db, createIfAbsent, 'leads/' + call.leadId + '/tasks/cube-' + call.id, Object.assign(task, { createdAt: FieldValue.serverTimestamp() }))) out.tasks++;
-        // The lead itself knows Jo talked to them (lastContactedAt, followUp).
-        if (leadDoc && leadDoc.deleted !== true && await applyLeadContact({ db, leadId: call.leadId, lead: leadDoc, call, notes, todayYmd: today, nowMs })) out.leadsUpdated = (out.leadsUpdated || 0) + 1;
+        try {
+          const full = Object.assign({}, call, { durationSec: Number(t.durationSec) || 0 });
+          await db.doc('leads/' + call.leadId + '/activity/cube-' + call.id)
+            .set(Object.assign(L.buildCallActivity({ call: full, notes, ownerUid: fd.owner, companyId: fd.nbd ? undefined : fd.companyId }), { createdAt: FieldValue.serverTimestamp() }));
+          const task = L.buildFollowUpTask({ call: full, notes, leadId: call.leadId, ownerUid: fd.owner, todayYmd: today, nowMs });
+          // A tenant's task carries its company, so its teammates' task list
+          // (scoped by companyId) sees it; NBD's stays as it was.
+          if (task && !fd.nbd) task.companyId = fd.companyId;
+          // create(): a re-run must never un-tick a task Jo already completed.
+          if (task && await TCT.createTaskIfAbsent(db, createIfAbsent, 'leads/' + call.leadId + '/tasks/cube-' + call.id, Object.assign(task, { createdAt: FieldValue.serverTimestamp() }))) out.tasks++;
+          // The lead itself knows Jo talked to them (lastContactedAt, followUp).
+          if (leadDoc && leadDoc.deleted !== true && await applyLeadContact({ db, leadId: call.leadId, lead: leadDoc, call, notes, todayYmd: today, nowMs })) out.leadsUpdated = (out.leadsUpdated || 0) + 1;
+        } catch (e) {
+          // Filing on the customer failed (a brief Firestore error): put the call
+          // back to 'stored' with its transcript, so the next run files it again.
+          // The timeline entry has a fixed id and the task is create-if-absent.
+          // At most 3 tries, so a filing that can never work does not re-run the
+          // notes every half hour; after that the call stays noted and is logged.
+          const tries = (Number(call.refileCount) || 0) + 1;
+          logger[tries > 3 ? 'error' : 'warn']('call_center_lead_filing_failed', { id: call.id, tries, err: String((e && e.message) || e).slice(0, 200) });
+          if (tries <= 3) try {
+            out.noted--;
+            await callRef.set({ status: 'stored', transcriptSaved: true, transcript: String(t.text || '').slice(0, 100000), transcriptSavedAtMs: nowMs, refileReason: 'lead_filing_failed', refileCount: tries }, { merge: true });
+          } catch (e2) {
+            logger.error('call_center_lead_filing_rollback_failed', { id: call.id, err: String((e2 && e2.message) || e2).slice(0, 200) });
+          }
+        }
       }
     } catch (e) {
       // Groq's hourly/daily rate limit is about the account, not this call:
@@ -1702,7 +1726,16 @@ async function callAction({ db, auth, data, nowMs }) {
   // reads recording fields it does not have, so those stay on the customer page.
   if (isTwilio && !TWILIO_ROW_ACTIONS.includes(action)) throw new HttpsError('failed-precondition', 'A missed call from the NBD line can be marked handled or snoozed here.');
   if (action === 'handled' || action === 'unhandled') {
-    await ref.set({ handledAtMs: action === 'handled' ? nowMs : null, handledBy: auth.uid }, { merge: true });
+    const hp = { handledAtMs: action === 'handled' ? nowMs : null, handledBy: auth.uid };
+    // J-043: "Nothing owed" is recorded (it used to look like any Handled), and
+    // "Kept it" on a promise riding on the call closes that promise; Undo
+    // (unhandled + reopenPromise) opens it again.
+    const cp = call.promise && call.promise.kind === 'promise' ? call.promise : null;
+    if (action === 'handled' && data && data.nothingOwed === true) hp.nothingOwedAtMs = nowMs;
+    if (action === 'unhandled') hp.nothingOwedAtMs = null;
+    if (cp && action === 'handled' && data && data.kept === true) hp.promise = Object.assign({}, cp, { done: true, outcome: 'kept', keptAtMs: nowMs });
+    if (cp && action === 'unhandled' && data && data.reopenPromise === true) hp.promise = Object.assign({}, cp, { done: false, outcome: null, keptAtMs: null });
+    await ref.set(hp, { merge: true });
     if (isThursday) await syncThursdayReviewed(db, call, auth, action === 'handled', nowMs);
     else if (!isText && TPL.isProjectionId(call.thursdayProjectionId)) {
       // A kept Cube card linked to a Thursday call: its Handled is that call's reviewed too.
@@ -1806,6 +1839,7 @@ async function callAction({ db, auth, data, nowMs }) {
     if (!(Number.isInteger(slot) && slot >= 0 && slot <= 5)) throw new HttpsError('invalid-argument', 'Bad promise slot.');
     const built = PR.buildTask({
       kind, dueYmd: data && data.dueYmd ? String(data.dueYmd) : '', why: data && data.why, todayYmd: today,
+      dueBy: data && data.dueBy, endOfDay: data && data.endOfDay,
       uid: auth.uid, source: isText ? 'text' : 'call', sourceCallId: id,
       waitingOn: data && data.waitingOn, waitingDays: data && data.waitingDays,
     });
@@ -1875,7 +1909,10 @@ async function callAction({ db, auth, data, nowMs }) {
       await settleAway(db, call, auth, nowMs);
       return { ok: true, on: 'task', taskId, dueDate: built.dueDate };
     }
-    if (kind === 'waiting') throw new HttpsError('failed-precondition', 'File this call on a customer first - waiting needs a customer.');
+    // J-043 (Joe, 2026-12-20): Waiting on them works on a call with no customer
+    // too. It rides on the call like any other promise there: the call hides
+    // until its nudge date (snoozeUntilYmd) and comes back then, or sooner when
+    // they call again (a new call is its own row).
     if (slot) throw new HttpsError('failed-precondition', 'File this call on a customer first - more than one promise needs a customer.');
     const prevPromise = call.promise && call.promise.kind === 'promise' ? call.promise : null;
     const promise = Object.assign({}, built);
@@ -1892,9 +1929,12 @@ async function callAction({ db, auth, data, nowMs }) {
     if (!p) throw new HttpsError('failed-precondition', 'This call has no promise to move.');
     const today = etToday(nowMs);
     const to = String((data && data.dueYmd) || '');
-    const bad = PR.moveProblem(p, to, today);
+    // J-043: a new time on the same day is a move too (the client sends dueBy).
+    const by = data && PR.isHm(data.dueBy) ? data.dueBy : '';
+    const sameDayNewTime = !!by && by !== p.dueBy && PR.dueYmdOf(p) === to;
+    const bad = sameDayNewTime ? PR.dueProblem(to, today) : PR.moveProblem(p, to, today);
     if (bad) throw new HttpsError('invalid-argument', bad);
-    const next = Object.assign({}, p, PR.movePatch(p, to, today));
+    const next = Object.assign({}, p, PR.movePatch(p, to, today), by ? { dueBy: by } : {});
     const patch = { promise: next, followUpDate: to, snoozeUntilYmd: to > today ? to : null };
     if (to > today) patch.snoozedBy = auth.uid;
     await ref.set(patch, { merge: true });
@@ -1911,6 +1951,13 @@ async function callAction({ db, auth, data, nowMs }) {
     if (!leadInCallTenant(lead, call)) throw new HttpsError('permission-denied', 'That customer is not in your company.');
     // Re-filing a filed call elsewhere: its Call Brief leaves the old customer too.
     if (call.leadId && String(call.leadId) !== leadId) await moveBriefOff({ db, id, fromId: String(call.leadId), toId: leadId });
+    // J-043: an adjuster's call filed on one claim ("Which claim?" on the label
+    // sheet) files THIS call only. The adjuster's number is not the customer's
+    // phone and their other calls are about other claims, so nothing else moves.
+    if (data && data.only === true) {
+      await fileCallOnLead({ db, call, leadId, uid: auth.uid, nowMs });
+      return { ok: true, leadId, phoneAdded: false, refiled: 0, only: true };
+    }
     const r = await attachCallToLead({ db, call, lead, leadId, uid: auth.uid, nowMs });
     return { ok: true, leadId, phoneAdded: r.phoneAdded, refiled: r.refiled };
   }

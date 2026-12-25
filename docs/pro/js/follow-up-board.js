@@ -16,6 +16,12 @@
  * The Thumbtack Opportunities approval cards (flag thumbtackOpportunities, opp-approval.js) render as
  * one more section at the top of this overlay when that second flag is on; this file only asks for
  * the section and repaints. Approving there only marks a draft approved: nothing sends.
+ * The Reminders due section (flag apptReminders, appt-reminders.js, 2026-12-17) joins below it the
+ * same way: the day-before, 2-hour and on-my-way reminder due for each upcoming appointment.
+ * The Rehash and visit recap sections (flag rehashRecap, unsold-rehash.js, 2026-12-17) join at the
+ * bottom the same way. Draft recap files one pending draft; nothing sends.
+ * The Touch cadence section (flag leadCadence, lead-cadence.js, 2026-12-17) joins at the bottom the
+ * same way: each open lead's bucket, touches logged vs due, next touch due. A reminder only.
  *
  * Ships DARK behind the `followUpBoard` feature flag (feature_flags/_default).
  * Absent / false = the toolbar button stays hidden and nothing is read or
@@ -48,7 +54,8 @@
     var all = Array.isArray(w._leads) ? w._leads : [], uid = w._user && w._user.uid;
     return role() === 'sales_rep' ? all.filter(function (l) { return l && l.userId === uid; }) : all;
   }
-  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds }); }
+  function cadenceMode() { var b = w.NBDEstimateFollowBoard; return b && typeof b.cadenceMode === 'function' ? b.cadenceMode() : ''; }
+  function data() { return L().buildFollowUps(myLeads(), Date.now(), { waitingDraftIds: st.waitingIds, cadence: cadenceMode() }); }
   function fmt(c) { return EB().fmtMoney(c); }
 
   function syncButton() {
@@ -177,6 +184,8 @@
     if (st.msg) h += '<div class="fub-result" role="status">' + esc(st.msg) + '</div>';
     var opp = w.NBDOppApproval;
     if (opp && typeof opp.html === 'function') h += opp.html();   // '' unless thumbtackOpportunities is on
+    var ar = w.NBDApptReminders;
+    if (ar && typeof ar.html === 'function') h += ar.html();   // '' unless apptReminders is on
     if (!d.total) h += '<p class="fub-empty">Nobody needs a follow-up right now.</p>';
     else h += '<div class="fub-total">' + d.total + ' to follow up · ' + esc(fmt(d.valueCents)) + ' <span class="fub-proj">projected, not revenue</span></div>';
     d.sections.forEach(function (s) {
@@ -188,6 +197,10 @@
     if (d.held.dnc) held.push(d.held.dnc + ' marked do-not-contact');
     if (d.held.snoozed) held.push(d.held.snoozed + ' snoozed');
     if (held.length) h += '<p class="fub-foot">Not shown: ' + esc(held.join(' · ')) + '.</p>';
+    var rh = w.NBDUnsoldRehash;
+    if (rh && typeof rh.html === 'function') h += rh.html();   // '' unless rehashRecap is on
+    var cad = w.NBDLeadCadence;
+    if (cad && typeof cad.html === 'function') h += cad.html();   // '' unless leadCadence is on
     return h;
   }
   function paint() {
@@ -210,12 +223,18 @@
     doc.body.appendChild(overlay);
     paint();
     if (w.NBDOppApproval && typeof w.NBDOppApproval.open === 'function') w.NBDOppApproval.open(paint);   // loads its own cards, repaints when they land
+    if (w.NBDApptReminders && typeof w.NBDApptReminders.open === 'function') w.NBDApptReminders.open(paint);   // reads the bookings, repaints when they land
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.open === 'function') w.NBDUnsoldRehash.open(paint);   // reads its waiting drafts, repaints
+    if (w.NBDLeadCadence && typeof w.NBDLeadCadence.open === 'function') w.NBDLeadCadence.open(paint);   // reads the logged touches, repaints when they land
     await loadWaiting();
     paint();
     return true;
   }
   function close() {
     if (w.NBDOppApproval && typeof w.NBDOppApproval.close === 'function') w.NBDOppApproval.close();
+    if (w.NBDApptReminders && typeof w.NBDApptReminders.close === 'function') w.NBDApptReminders.close();
+    if (w.NBDUnsoldRehash && typeof w.NBDUnsoldRehash.close === 'function') w.NBDUnsoldRehash.close();
+    if (w.NBDLeadCadence && typeof w.NBDLeadCadence.close === 'function') w.NBDLeadCadence.close();
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
     overlay = null;
   }

@@ -4,7 +4,7 @@
  * Exposes window.NBDMarginFloor.
  *
  * The rule a company may switch on:
- *   margin = (pre-tax price - material - labor) / pre-tax price
+ *   margin = (pre-tax price - every job cost) / pre-tax price
  *   - on the JOB total, after a minimum charge and after a discount
  *   - on cash jobs. An insurance scope is exempt
  *   - a job with an uncosted line has no margin to judge: it is "unknown" and
@@ -12,9 +12,19 @@
  *   - under the floor is a WARNING with the price that reaches the floor. It is
  *     never a block and never changes a price by itself
  *
- * The floor and the target belong to the company. There is no built-in value:
- * with nothing set the check is off and every band is plain. No company's
- * numbers live in this file.
+ * The floor and the target belong to the company. With no floor set the check
+ * is off and every band is plain: the floor is the on-switch. Once a company
+ * sets a floor, a target or danger line it left blank takes DEFAULT_BANDS
+ * (Master Pricing v7, 2026-12-16: 50%+ target, 40 to 50 under target, 30 to 40
+ * red, under 30 danger). Every value stays editable in Settings, and nothing
+ * here writes a company's settings.
+ *
+ * The cost on the quote screen (2026-12-16) is every real cost the estimate
+ * carries: materials, crew or sub labor, dumpster, permit, delivery, all
+ * flashings, chimney flashing, ice and water courses, steep / story / layer
+ * charges and fees passed through at face. costBuildup() splits the same cost
+ * the margin uses into those kinds; a kind the price charges for with no cost
+ * row behind it says "not costed", never $0.
  *
  * Nothing here reads or writes anything. Money is integer cents; the floor is
  * compared in whole numbers (tenths of a percent), never as a float ratio.
@@ -34,13 +44,32 @@
     return Math.round(n * 10) / 10;
   }
 
-  /** { on, floorPct, targetPct } from whatever the company stored. Off unless a floor is set. */
+  /**
+   * The default bands (Master Pricing v7): at or over targetPct is on target,
+   * floorPct up to the target is under target, dangerPct up to the floor is
+   * red (under the floor), under dangerPct is danger. A company's own values
+   * win; these fill only boxes it left blank once it has set a floor.
+   */
+  const DEFAULT_BANDS = Object.freeze({ targetPct: 50, floorPct: 40, dangerPct: 30 });
+
+  /**
+   * { on, floorPct, targetPct, dangerPct } from whatever the company stored.
+   * Off unless a floor is set. A blank target is the default target (or the
+   * floor, when the floor is at or over it); a target under the floor is lifted
+   * to the floor. A blank danger line is the default one; a danger line at or
+   * over the floor is none (no danger band).
+   */
   function sanitizeSettings(raw) {
     const r = (raw && typeof raw === 'object') ? raw : {};
     const floorPct = pctOrNull(r.floorPct);
-    if (floorPct === null) return { on: false, floorPct: null, targetPct: null };
-    const t = pctOrNull(r.targetPct);
-    return { on: true, floorPct, targetPct: (t === null || t < floorPct) ? floorPct : t };
+    if (floorPct === null) return { on: false, floorPct: null, targetPct: null, dangerPct: null };
+    let t = pctOrNull(r.targetPct);
+    if (t === null) t = Math.max(floorPct, DEFAULT_BANDS.targetPct);
+    if (t < floorPct) t = floorPct;
+    let d = pctOrNull(r.dangerPct);
+    if (d === null) d = DEFAULT_BANDS.dangerPct;
+    if (d >= floorPct) d = null;
+    return { on: true, floorPct, targetPct: t, dangerPct: d };
   }
 
   /** { known, pct, marginCents }. pct is null when there is no price or no known cost. */
@@ -76,7 +105,7 @@
   function check(j) {
     j = j || {};
     const s = (j.settings && j.settings.on === true) ? j.settings : sanitizeSettings(j.settings);
-    const out = { state: 'off', applies: false, marginPct: null, neededPreTaxCents: null, shortCents: null, floorPct: s.floorPct, targetPct: s.targetPct };
+    const out = { state: 'off', applies: false, marginPct: null, neededPreTaxCents: null, shortCents: null, floorPct: s.floorPct, targetPct: s.targetPct, dangerPct: s.dangerPct == null ? null : s.dangerPct };
     if (!s.on) return out;
     if (j.mode === 'insurance') { out.state = 'exempt'; return out; }
     const m = marginOf(j);
@@ -92,7 +121,11 @@
     return out;
   }
 
-  /** The colour band for a margin: target, between, under, unknown, or plain when no floor is set. */
+  /**
+   * The colour band for a margin: target, between (under target), under (red,
+   * under the floor), danger (under the danger line), unknown, or plain when no
+   * floor is set.
+   */
   function band(pct, settings) {
     const s = (settings && settings.on === true) ? settings : sanitizeSettings(settings);
     if (!s.on) return 'plain';
@@ -100,17 +133,19 @@
     const t = Math.round(pct * 1000);
     if (t >= Math.round(s.targetPct * 1000)) return 'target';
     if (t >= Math.round(s.floorPct * 1000)) return 'between';
+    if (typeof s.dangerPct === 'number' && t < Math.round(s.dangerPct * 1000)) return 'danger';
     return 'under';
   }
   const BAND_TEXT = {
     target: 'At or above your target',
     between: 'Above your floor, under your target',
     under: 'Under your floor',
+    danger: 'Danger: under your danger line',
     unknown: 'Margin unknown: a line has no cost',
     plain: '',
   };
   // The shared badge classes (docs/pro/css: ui-badge). Plain has none.
-  const BAND_CLASS = { target: 'is-success', between: 'is-warn', under: 'is-danger', unknown: 'is-info', plain: '' };
+  const BAND_CLASS = { target: 'is-success', between: 'is-warn', under: 'is-danger', danger: 'is-danger', unknown: 'is-info', plain: '' };
 
   /** May this role finalize or send an estimate that is under the floor? */
   function canFinalizeUnder(role) {
@@ -253,8 +288,321 @@
     return { ok: !!note, note };
   }
 
+  // ── The quote screen's cost build-up (2026-12-16) ─────────────────────
+  // Internal only: the builder's own panel for the owner and a company admin.
+  // No customer document reads any of this.
+
+  /** The cost kinds, in the order the panel lists them. */
+  const COST_KINDS = [
+    ['materials', 'Materials'],
+    ['labor', 'Crew / sub labor'],
+    ['dumpster', 'Dumpster'],
+    ['permit', 'Permit'],
+    ['delivery', 'Delivery'],
+    ['flashings', 'Flashings'],
+    ['chimney', 'Chimney flashing'],
+    ['iceWater', 'Ice and water courses'],
+    ['steepStoryLayer', 'Steep / story / layer charges'],
+    ['passThrough', 'Fees passed through'],
+  ];
+  const KIND_LABEL = COST_KINDS.reduce((o, k) => { o[k[0]] = k[1]; return o; }, {});
+
+  /**
+   * The kind one resolved line's cost belongs to, from what the catalog row
+   * carries (code, category, subcategory, name). null = the line's material
+   * goes to materials and its labor to crew / sub labor.
+   */
+  function costKindOf(line) {
+    const l = line || {};
+    const code = String(l.code || '').toUpperCase();
+    const cat = String(l.category || '').toLowerCase();
+    const sub = String(l.subcategory || l.sub || '').toLowerCase();
+    const name = String(l.name || '').toLowerCase();
+    if (/^RFG CHIM-|^LAB CHM-D\b/.test(code) || (/chimney/.test(name) && /flash|saddle|cricket/.test(name))) return 'chimney';
+    if (/^LAB (ADR-(2S|3S|SS|VS|XS)|TO[2-9])\b/.test(code) || /\b(steep|two-story|three-story|\d-story|additional layer|[2-9] layer)/.test(name)) return 'steepStoryLayer';
+    if (/IWS/.test(code) || /ice\s*(&|and)\s*water|ice barrier/.test(name)) return 'iceWater';
+    if (/^DSP\b/.test(code) || cat === 'disposal' || sub === 'disposal' || /dumpster|dump fee/.test(name)) return 'dumpster';
+    if (/^PRM\b|^PERMIT\b/.test(code) || cat === 'permits' || cat === 'permit' || sub === 'permits') return 'permit';
+    if (code === 'MAT DEL' || sub === 'delivery' || /\bdelivery\b/.test(name)) return 'delivery';
+    if (sub === 'flashing' || sub === 'valley' || sub === 'drip-edge' || /^LAB (INST-FL|INST-DE|SKY-D|VLY-D)\b/.test(code) || /flashing|drip edge|valley metal/.test(name)) return 'flashings';
+    return null;
+  }
+
+  // The per-square price's add-ons, by kind: a kind charged here with no cost
+  // row behind it is "not costed" (estimate-builder-v2.js calculatePerSq).
+  const ADDON_KIND = {
+    permit: 'permit', dumpFee: 'dumpster', matDelivery: 'delivery',
+    tearOffExtra: 'steepStoryLayer', steep: 'steepStoryLayer', verySteep: 'steepStoryLayer', extremeSteep: 'steepStoryLayer', story: 'steepStoryLayer',
+    chimneyFlash: 'chimney', skylightFlash: 'flashings', valleyMetal: 'flashings', extraPipeBoots: 'flashings',
+  };
+
+  /**
+   * One estimate's cost, split by kind: { rows: [{ kind, label, state, cents }],
+   * costCents, known, notCosted: [kinds] }.
+   *   costed      cents is the kind's cost
+   *   none        nothing of this kind on the job (cents null)
+   *   not_costed  the job has it (an uncosted line, or the per-square price
+   *               charges it) with no cost behind it. cents is what IS costed
+   *               of that kind beside an uncosted line, else null
+   * The costed rows add up to the cost the margin uses (jobFromEstimate): the
+   * cent or two of rounding between per-kind sums lands on materials.
+   * Materials and crew / sub labor are always listed; fees passed through only
+   * when there are some. Reads only; it never changes the estimate.
+   */
+  function costBuildup(est) {
+    const e = (est && typeof est === 'object') ? est : {};
+    const dollars = {}, seen = {}, unset = {};
+    COST_KINDS.forEach((k) => { dollars[k[0]] = 0; });
+    (Array.isArray(e.lines) ? e.lines : []).forEach((l) => {
+      if (!l || typeof l !== 'object') return;
+      const mat = Number(l.materialTotal), lab = Number(l.laborTotal);
+      const hasCost = Number.isFinite(mat) || Number.isFinite(lab);
+      if (!hasCost && !l.costUnset) return;          // a fee, an upgrade or a discount row: no cost basis
+      const k = costKindOf(l);
+      if (k) {
+        seen[k] = true;
+        if (l.costUnset) unset[k] = true;
+        dollars[k] += (Number.isFinite(mat) ? mat : 0) + (Number.isFinite(lab) ? lab : 0);
+      } else {
+        if (l.costUnset) unset[(Number.isFinite(lab) && lab > 0 && !(mat > 0)) ? 'labor' : 'materials'] = true;
+        dollars.materials += Number.isFinite(mat) ? mat : 0;
+        dollars.labor += Number.isFinite(lab) ? lab : 0;
+      }
+    });
+    const charged = {};
+    if (e.priceMode === 'per-sq' && e.perSqTiers && typeof e.perSqTiers === 'object') {
+      const t = e.perSqTiers[e.tier] || null;
+      const add = (t && t.addOns && typeof t.addOns === 'object') ? t.addOns : {};
+      Object.keys(add).forEach((a) => { if (ADDON_KIND[a] && Number(add[a]) > 0) charged[ADDON_KIND[a]] = true; });
+    }
+    const fees = toCents(e.passThroughCost);
+    const job = jobFromEstimate(e);
+    const rows = [];
+    let sum = 0;
+    COST_KINDS.forEach((k) => {
+      const kind = k[0];
+      if (kind === 'passThrough') {
+        if (fees !== null && fees > 0) { rows.push({ kind, label: k[1], state: 'costed', cents: fees }); sum += fees; }
+        return;
+      }
+      const always = kind === 'materials' || kind === 'labor';
+      let state;
+      if (unset[kind]) state = 'not_costed';
+      else if (seen[kind] || always) state = 'costed';
+      else if (charged[kind]) state = 'not_costed';
+      else state = 'none';
+      // An uncosted line keeps what IS costed of its kind beside the mark.
+      const cents = (state === 'costed' || (state === 'not_costed' && unset[kind] && (seen[kind] || always))) ? Math.round(dollars[kind] * 100) : null;
+      if (cents !== null) sum += cents;
+      rows.push({ kind, label: k[1], state, cents });
+    });
+    // Foot to the margin's own cost: per-kind rounding can leave a cent or two.
+    if (job.costCents !== null && job.costCents !== sum && Math.abs(job.costCents - sum) <= rows.length + (Array.isArray(e.lines) ? e.lines.length : 0)) {
+      rows[0].cents += job.costCents - sum;
+      sum = job.costCents;
+    }
+    return {
+      rows,
+      costCents: job.costCents !== null ? job.costCents : sum,
+      known: job.costKnown,
+      notCosted: rows.filter((r) => r.state === 'not_costed').map((r) => r.kind),
+    };
+  }
+
+  /**
+   * The pre-tax price, in cents, whose margin over `costCents` reaches
+   * `targetPct`, rounded up to the cent (cost / 0.5 for 50%). No rounding step:
+   * this is the figure to aim at, not a price the builder sets.
+   */
+  function priceForTargetCents(costCents, targetPct) { return priceForFloorCents(costCents, targetPct); }
+
+  /**
+   * What a discount takes out of the job's gross profit:
+   * { cents, pctOfGross } where cents is the discount before tax and pctOfGross
+   * is cents / (the gross profit before the discount) * 100, or null when the
+   * cost is unknown or there was no profit to take from. null with no discount.
+   * j = { discountCents, preTaxCents (after the discount), costCents, costKnown }
+   */
+  function discountImpact(j) {
+    const d = j && j.discountCents, p = j && j.preTaxCents, c = j && j.costCents;
+    if (!isCents(d) || d <= 0) return null;
+    let pct = null;
+    if (j.costKnown === true && isCents(p) && isCents(c)) {
+      const grossBefore = p + d - c;
+      if (grossBefore > 0) pct = (d / grossBefore) * 100;
+    }
+    return { cents: d, pctOfGross: pct };
+  }
+
+  /**
+   * Everything the quote screen's cost panel shows for one estimate. show is
+   * false when the company has no floor set (the check is off), on an insurance
+   * scope (exempt, as the check is) and with nothing to price. Reads only.
+   */
+  function quoteView(est, settings) {
+    const s = settings === undefined ? settingsNow() : ((settings && settings.on === true) ? settings : sanitizeSettings(settings));
+    const v = view(est, s);
+    const out = { show: false, view: v, buildup: null, targetPct: s.targetPct, priceForTargetCents: null, shortOfTargetCents: null, discount: null };
+    if (!s.on || v.state === 'exempt' || v.state === 'off' || !est) return out;
+    const b = costBuildup(est);
+    out.show = true;
+    out.buildup = b;
+    if (v.known) {
+      out.priceForTargetCents = priceForTargetCents(b.costCents, s.targetPct);
+      if (out.priceForTargetCents !== null) out.shortOfTargetCents = Math.max(0, out.priceForTargetCents - v.preTaxCents);
+    }
+    const md = est.memberDiscount;
+    const dc = (md && typeof md === 'object') ? Number(md.preTaxCents != null ? md.preTaxCents : md.cents) : NaN;
+    if (Number.isSafeInteger(dc) && dc > 0) {
+      out.discount = discountImpact({ discountCents: dc, preTaxCents: v.preTaxCents, costCents: b.costCents, costKnown: v.known });
+    }
+    return out;
+  }
+
+  const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /**
+   * The panel as HTML. Every word is fixed here and every figure is a number
+   * this file formats, so nothing needs escaping. '' when there is nothing to
+   * show. No inline style: the builder's stylesheet owns .v2-mbu.
+   */
+  function quotePanelHtml(q) {
+    if (!q || !q.show || !q.buildup) return '';
+    const b = q.buildup;
+    const row = (label, val) => '<div class="v2-mbu-row"><span>' + label + '</span><span class="ui-money">' + val + '</span></div>';
+    let h = '<div class="v2-mbu" data-margin-buildup><div class="v2-mbu-head">Cost build-up (internal)</div>';
+    b.rows.forEach((r) => {
+      const val = r.state === 'costed' ? money(r.cents)
+        : r.state === 'not_costed' ? (r.cents ? money(r.cents) + ' + ' : '') + '<span class="ui-badge is-info">Not costed</span>'
+          : 'None';
+      h += row(r.label, val);
+    });
+    h += '<div class="v2-mbu-row v2-mbu-total"><span>Total cost</span><span class="ui-money">' + (b.known ? money(b.costCents) : 'unknown') + '</span></div>';
+    if (b.notCosted.length) h += '<div class="v2-mbu-note">Not costed: ' + b.notCosted.map((k) => KIND_LABEL[k]).join(', ') + '. The margin may read high until a cost is set.</div>';
+    const v = q.view;
+    h += row('Margin before tax', v.known ? v.marginPct.toFixed(1) + '%' : 'unknown');
+    if (q.priceForTargetCents !== null) {
+      h += row('Price for ' + q.targetPct + '% margin (before tax)', money(q.priceForTargetCents));
+      h += q.shortOfTargetCents > 0
+        ? row('Short of that price by', money(q.shortOfTargetCents))
+        : '<div class="v2-mbu-note">This price is at or above it.</div>';
+    }
+    if (q.discount) {
+      h += row('Discount takes out of gross profit', money(q.discount.cents)
+        + (q.discount.pctOfGross !== null ? ' (' + q.discount.pctOfGross.toFixed(1) + '%)' : ' (share unknown)'));
+    }
+    h += '<div class="v2-mbu-note">A warning only. Nothing here changes the price.</div></div>';
+    return h;
+  }
+
+  // ── What a discount costs in gross profit (2026-12-17) ──────────────────
+  // Internal only: the V2 builder's line beside its discount box. A discount
+  // comes straight off gross profit dollar for dollar (the cost does not move),
+  // so its gross-profit cost is the discount before tax. The margin before and
+  // after is shown only when every line has a cost; otherwise it is "unknown",
+  // never a guess. It reads; it never changes a price and never blocks.
+  //
+  // The bands (Master Pricing v7, 2026-12-16): on target at 50%+, under target
+  // 40 to 50, red 30 to 40, danger under 30. A company's own floor, target and
+  // danger line (Settings, pricing.marginFloor) win; these fill only what it
+  // left blank. No customer document reads any of this.
+  const DISCOUNT_BAND_DEFAULTS = Object.freeze({ targetPct: 50, floorPct: 40, dangerPct: 30 });
+  const DISCOUNT_BAND_WORD = { target: 'on target', under_target: 'under target', red: 'red', danger: 'danger' };
+  const DISCOUNT_HINT = 'Instead of a discount, consider adding a costed upgrade.';
+
+  /** { targetPct, floorPct, dangerPct } from the company's stored values, blanks filled from the defaults. */
+  function discountBands(raw) {
+    const r = (raw && typeof raw === 'object') ? raw : {};
+    const D = DISCOUNT_BAND_DEFAULTS;
+    const f = pctOrNull(r.floorPct);
+    const floorPct = f === null ? D.floorPct : f;
+    let targetPct = pctOrNull(r.targetPct);
+    if (targetPct === null) targetPct = Math.max(floorPct, D.targetPct);
+    if (targetPct < floorPct) targetPct = floorPct;
+    let dangerPct = pctOrNull(r.dangerPct);
+    if (dangerPct === null) dangerPct = D.dangerPct;
+    if (dangerPct >= floorPct) dangerPct = null;
+    return { targetPct, floorPct, dangerPct };
+  }
+
+  /** target, under_target, red or danger for a margin percent; null for no number. Compared in thousandths. */
+  function discountBandOf(pct, bands) {
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
+    const b = bands || discountBands(null);
+    const t = Math.round(pct * 1000);
+    if (t >= Math.round(b.targetPct * 1000)) return 'target';
+    if (t >= Math.round(b.floorPct * 1000)) return 'under_target';
+    if (typeof b.dangerPct === 'number' && t < Math.round(b.dangerPct * 1000)) return 'danger';
+    return 'red';
+  }
+
+  /**
+   * One discount's cost. j = { discountCents, preTaxCents, costCents, costKnown,
+   * applied, bands }:
+   *   preTaxCents  the price before tax as it stands now
+   *   applied      true when preTaxCents already has the discount taken off (the
+   *                member discount); false for one the rep is thinking about
+   * null with no discount above 0. Otherwise { discountCents, grossProfitCents
+   * (= the discount), known, beforePct, afterPct, beforeBand, afterBand,
+   * priceAfterCents, wipesPrice }. afterPct is null when the discount takes the
+   * whole price; both are null when a cost is unknown.
+   */
+  function discountCost(j) {
+    const x = j || {};
+    const d = x.discountCents;
+    if (!isCents(d) || d <= 0) return null;
+    const p = x.preTaxCents, c = x.costCents;
+    const before = isCents(p) ? (x.applied === true ? p + d : p) : null;
+    const after = before === null ? null : before - d;
+    const out = { discountCents: d, grossProfitCents: d, known: false, beforePct: null, afterPct: null, beforeBand: null, afterBand: null, priceAfterCents: after, wipesPrice: after !== null && after <= 0 };
+    if (x.costKnown !== true || !isCents(c) || c <= 0 || before === null || before <= 0) return out;
+    const bands = x.bands || discountBands(null);
+    out.known = true;
+    out.beforePct = ((before - c) / before) * 100;
+    out.beforeBand = discountBandOf(out.beforePct, bands);
+    if (after > 0) {
+      out.afterPct = ((after - c) / after) * 100;
+      out.afterBand = discountBandOf(out.afterPct, bands);
+    }
+    return out;
+  }
+
+  /** Whole dollars when there are no cents, else two places: $500, $1,250.50. */
+  function fmtCents(cents) {
+    const neg = cents < 0, a = Math.abs(cents);
+    const whole = Math.floor(a / 100), rest = a % 100;
+    return (neg ? '−' : '') + '$' + whole.toLocaleString('en-US') + (rest ? '.' + String(rest).padStart(2, '0') : '');
+  }
+  const pctBand = (pct, band) => pct.toFixed(1) + '%' + (band ? ' (' + DISCOUNT_BAND_WORD[band] + ')' : '');
+
+  /** The sentence for one discountCost() result. `what` names it ("discount", "member discount"). Plain text. */
+  function discountText(r, what) {
+    if (!r) return '';
+    const name = String(what || 'discount');
+    const head = 'This ' + fmtCents(r.discountCents) + ' ' + name + ' costs ' + fmtCents(r.grossProfitCents) + ' of gross profit';
+    if (!r.known) return head + '. Margin unknown: a line has no cost.';
+    if (r.afterPct === null) return head + '. It takes the whole price: margin before it was ' + pctBand(r.beforePct, r.beforeBand) + '.';
+    return head + ' — margin drops from ' + pctBand(r.beforePct, r.beforeBand) + ' to ' + pctBand(r.afterPct, r.afterBand) + '.';
+  }
+
+  /**
+   * What a discount costs on one estimate, as the builder hands it over.
+   * opts = { applied, settings (the company's pricing.marginFloor; omitted =
+   * read now) }. Uses the same price and cost the margin line uses
+   * (jobFromEstimate), so the two never disagree.
+   */
+  function discountView(est, discountCents, opts) {
+    const o = opts || {};
+    let raw = o.settings;
+    if (raw === undefined) { const p = window._companyProfile; raw = p && p.pricing && p.pricing.marginFloor; }
+    const job = jobFromEstimate(est);
+    return discountCost({ discountCents, preTaxCents: job.preTaxCents, costCents: job.costCents, costKnown: job.costKnown, applied: o.applied === true, bands: discountBands(raw) });
+  }
+
   window.NBDMarginFloor = {
     sanitizeSettings, marginOf, priceForFloorCents, check, band, BAND_TEXT, BAND_CLASS, canFinalizeUnder, confirmNote,
     jobFromEstimate, settingsNow, view, badgeHtml, callerRole, canSeeCosts, confirmUnder,
+    DEFAULT_BANDS, COST_KINDS, costKindOf, costBuildup, priceForTargetCents, discountImpact, quoteView, quotePanelHtml,
+    DISCOUNT_BAND_DEFAULTS, DISCOUNT_HINT, discountBands, discountBandOf, discountCost, discountText, discountView,
   };
 })();

@@ -15,6 +15,8 @@
  *   businessRules.tiers.notes        { good: 'Architectural shingle', … } rep-facing card notes
  *   businessRules.tiers.warranty     { good: '<sentence>', … } the warranty sentence
  *   businessRules.tiers.shingleLocks { beyond: { onlyCodes:[…], onlyName }, economy: { no3Tab:true } }
+ *   businessRules.tiers.proposalOrder 'standard' | 'topDown' — package order the homeowner sees
+ *   businessRules.tiers.proposalTiers ['good','better','best'] — packages a proposal shows (absent = all)
  *   businessRules.deposit            { noDepositUnderCents, depositPct, roundToCents }
  *   pricing.tierRates / pricing.fallbackTaxRate / pricing.permits   (existing
  *                                    company pricing, edited in Settings → Estimates)
@@ -130,6 +132,53 @@
       return (cfg && Array.isArray(cfg.TIER_ORDER)) ? cfg.TIER_ORDER.slice() : TIER_KEYS.slice();
     }
     return NEUTRAL.enabled.slice();
+  }
+
+  // ── Proposal presentation (2026-12-16, Joe) ───────────────────────────
+  // What the HOMEOWNER sees, never what is priced: the order the package
+  // cards print in, and which of the priced packages print at all.
+  //   businessRules.tiers.proposalOrder  'standard' (cheapest first, today's
+  //                                      order) | 'topDown' (highest first)
+  //   businessRules.tiers.proposalTiers  ['good','better','best'] — the
+  //                                      packages a proposal shows; absent or
+  //                                      empty = every priced package (today)
+  // TIER_ORDER (engine order) and every price stay exactly as they are; this
+  // only reorders and filters the keys a customer-facing card list loops over.
+  // Server twin: functions/tenant-ops-logic.js proposalTierKeysFor (the test
+  // pins the two to the same answers).
+  var PROPOSAL_ORDERS = ['standard', 'topDown'];
+  function _proposalSettingsOf(tiersRaw) {
+    var raw = (tiersRaw && typeof tiersRaw === 'object') ? tiersRaw : {};
+    var show = Array.isArray(raw.proposalTiers)
+      ? TIER_KEYS.filter(function (t) { return raw.proposalTiers.indexOf(t) !== -1; }) : [];
+    return { order: raw.proposalOrder === 'topDown' ? 'topDown' : 'standard', show: show.length ? show : null };
+  }
+  function proposalSettings() { return _proposalSettingsOf(_rawRules().tiers); }
+  /**
+   * presentTierKeys(keys, settings, keep) → the keys a proposal shows, in the
+   * order it shows them. Pure. keys: the priced tier keys, engine order.
+   * settings: { order, show } (proposalSettings()). keep: the quoted /
+   * selected package — always shown, so a proposal never hides the package
+   * its own payment terms are for. A filter that would leave nothing shows
+   * every key (a proposal is never empty). 'standard' keeps the input order
+   * exactly (byte-identical to before); 'topDown' is highest tier first.
+   */
+  function presentTierKeys(keys, settings, keep) {
+    var seen = {};
+    var list = (Array.isArray(keys) ? keys : []).filter(function (k) {
+      if (TIER_KEYS.indexOf(k) === -1 || seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+    var s = _proposalSettingsOf({ proposalOrder: settings && settings.order, proposalTiers: settings && settings.show });
+    var out = s.show ? list.filter(function (k) { return s.show.indexOf(k) !== -1 || k === keep; }) : list.slice();
+    if (!out.length) out = list.slice();
+    if (s.order === 'topDown') out.sort(function (a, b) { return TIER_KEYS.indexOf(b) - TIER_KEYS.indexOf(a); });
+    return out;
+  }
+  // The signed-in company's own settings applied (opts.keep as above).
+  function presentTiers(keys, opts) {
+    return presentTierKeys(keys, proposalSettings(), opts && opts.keep);
   }
 
   // Override-or-null helpers: null means "use estimate-config's own answer".
@@ -413,7 +462,7 @@
   function resolved() {
     var cfg = _cfg() || {};
     var platform = isPlatformTenant();
-    var out = { platform: platform, enabled: tierOrder(), tiers: {}, deposit: null };
+    var out = { platform: platform, enabled: tierOrder(), tiers: {}, deposit: null, proposal: proposalSettings() };
     TIER_KEYS.forEach(function (t) {
       var lab = labelOverride(t);
       var war = warrantyTextOverride(t);
@@ -441,6 +490,10 @@
     companyKey: companyKey,
     isPlatformTenant: isPlatformTenant,
     tierOrder: tierOrder,
+    PROPOSAL_ORDERS: PROPOSAL_ORDERS.slice(),
+    proposalSettings: proposalSettings,
+    presentTierKeys: presentTierKeys,
+    presentTiers: presentTiers,
     labelOverride: labelOverride,
     noteFor: noteFor,
     warrantyTextOverride: warrantyTextOverride,

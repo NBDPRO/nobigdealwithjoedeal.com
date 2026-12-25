@@ -95,7 +95,8 @@ const SKIP_DIRS = new Set(['pro', 'sites', 'admin', 'tools', 'dev']);
 // means the exemption is visible in the page itself, and a page that wants
 // out of this audit has to actually tell Google the same thing.
 function isNoIndex(html) {
-  const tag = (html.match(/<meta\b[^>]*name\s*=\s*["']robots["'][^>]*>/i) || [])[0];
+  // A queued post's date-gate tag (scripts/stamp-queued-posts.mjs) is temporary: keep auditing the page.
+  const tag = (html.replace(/<meta [^>]*data-nbd-queued>/g, '').match(/<meta\b[^>]*name\s*=\s*["']robots["'][^>]*>/i) || [])[0];
   return !!tag && /noindex/i.test(tag);
 }
 

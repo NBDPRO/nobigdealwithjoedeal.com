@@ -29,3 +29,22 @@
 .ccx-dflex-gap10px-mt16px.ccx-dflex-gap10px-mt16px.ccx-dflex-gap10px-mt16px { display: flex; gap: 10px; margin-top: 16px; }
 .ccx-fx1-bgnone-bd1pxsolid.ccx-fx1-bgnone-bd1pxsolid.ccx-fx1-bgnone-bd1pxsolid { flex: 1; background: none; border: 1px solid var(--br,rgba(255,255,255,.15)); border-radius: 10px; color: var(--m,#9ca3af); font-size: 14px; font-weight: 700; cursor: pointer; padding: 12px; }
 .ccx-fx2-bgorange-bdnone.ccx-fx2-bgorange-bdnone.ccx-fx2-bgorange-bdnone { flex: 2; background: var(--orange,#BD5728); border: none; border-radius: 10px; color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; padding: 12px; }
+/* Claim evidence checklist + carrier-response log (2026-12-17). */
+.ccx-evi.ccx-evi.ccx-evi { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--br,rgba(255,255,255,.08)); }
+.ccx-evi-head.ccx-evi-head.ccx-evi-head { margin: 0; }
+.ccx-evi-row.ccx-evi-row.ccx-evi-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.ccx-evi-ok.ccx-evi-ok.ccx-evi-ok { color: var(--green,#10b981); font-weight: 800; flex: 0 0 18px; }
+.ccx-evi-todo.ccx-evi-todo.ccx-evi-todo { color: var(--m,#9ca3af); flex: 0 0 18px; }
+.ccx-evi-ref.ccx-evi-ref.ccx-evi-ref { color: var(--blue,#3b82f6); overflow-wrap: anywhere; }
+span.ccx-evi-ref.ccx-evi-ref.ccx-evi-ref { color: var(--m,#9ca3af); }
+.ccx-evi-tag.ccx-evi-tag.ccx-evi-tag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--orange,#BD5728); border: 1px solid var(--orange,#BD5728); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.ccx-evi-warn.ccx-evi-warn.ccx-evi-warn { color: var(--orange,#BD5728); font-size: 12px; margin: 0 0 6px 28px; }
+.ccx-evi-sr.ccx-evi-sr.ccx-evi-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.ccx-evi-edit.ccx-evi-edit.ccx-evi-edit { padding: 8px 0; border-top: 1px solid var(--br,rgba(255,255,255,.08)); }
+.ccx-evi-chklabel.ccx-evi-chklabel.ccx-evi-chklabel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; min-height: 36px; }
+.ccx-evi-chk.ccx-evi-chk.ccx-evi-chk { width: 20px; height: 20px; accent-color: var(--orange,#BD5728); flex: 0 0 auto; }
+.ccx-out.ccx-out.ccx-out { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-left: 6px; border: 1px solid currentColor; text-transform: none; letter-spacing: 0; }
+.ccx-out-approved.ccx-out-approved.ccx-out-approved { color: var(--green,#10b981); }
+.ccx-out-partial.ccx-out-partial.ccx-out-partial { color: var(--orange,#BD5728); }
+.ccx-out-denied.ccx-out-denied.ccx-out-denied { color: var(--red,#ef4444); }
+.ccx-out-pending.ccx-out-pending.ccx-out-pending { color: var(--m,#9ca3af); }

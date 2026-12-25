@@ -44,6 +44,16 @@
     try { return (typeof require === 'function') ? require('./ky-insurance-law.js') : null; } catch (_) { return null; }
   }
 
+  // window.NBDDepositRule in the browser; the same file under Node (tests).
+  // chargeDueNow: the cents the pay link charges, so the reminder asks for the
+  // same (2026-12-22: an Ohio job was reminded about its whole $28,800.00
+  // while nothing was due). null = the rule file did not load.
+  function depositRule() {
+    var D = (root && root.NBDDepositRule) || null;
+    if (!D) { try { D = (typeof require === 'function') ? require('./deposit-rule.js') : null; } catch (_) { D = null; } }
+    return (D && typeof D.chargeDueNow === 'function') ? D : null;
+  }
+
   /**
    * PURE. What a reminder for this invoice would say, and whether it may go.
    * opts: { company, repName, now, holdFn(lead, inv, now) -> {held, releaseDate} }
@@ -54,7 +64,17 @@
     var hold = (typeof opts.holdFn === 'function') ? (opts.holdFn(lead || null, inv, now) || {}) : {};
     var balance = (inv.balanceDue != null && inv.balanceDue !== '') ? Number(inv.balanceDue) : Number(inv.total) || 0;
     var due = toDate(inv.dueDate);
-    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || '';
+    // Part of the invoice due now (deposit, Ohio next payment) or none of it.
+    // No rule file and the invoice is split or held: ask for nothing.
+    var D = depositRule();
+    var ask = D ? D.chargeDueNow(inv) : null;
+    var part = ask ? (ask.kind !== 'balance' && ask.kind !== 'none')
+      : !!(inv.ohioHold === true || inv.awaitingCarrierNumbers === true || Number(inv.depositAmount) > 0);
+    if (part) balance = ask ? ask.chargeCents / 100 : 0;
+    // The Ohio next payment falls due on release, not on the invoice's date.
+    if (ask && ask.kind === 'milestone') due = null;
+    // A linked outside invoice (external-invoice.js) is known by its own number.
+    var num = inv.nbdInvoiceNumber || inv.stripeInvoiceNumber || inv.externalNumber || '';
     var company = opts.company || 'us';
     var who = firstName(inv, lead);
     // ky-insurance-law.js payUrlOf: stripePaymentLink OR stripeHostedUrl (a
@@ -66,6 +86,7 @@
     // the same count Money's Collections list shows.
     var daysPastDue = (J && typeof J.invoiceOverdue === 'function') ? J.invoiceOverdue(inv, lead || null, now, opts.timeZone).days : 0;
     var link = hold.held ? '' : ((J && typeof J.payUrlOf === 'function') ? J.payUrlOf(inv) : '');
+    if (link && ask && !D.payLinkFits(inv, ask)) link = '';
     var dueText = due ? due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': invoice'
       + (num ? ' ' + num : '') + ' for ' + money(balance) + (dueText ? ' was due ' + dueText : ' is still open') + '.';
@@ -80,6 +101,7 @@
     return {
       allowed: !hold.held && balance > 0 && inv.status !== 'paid' && inv.status !== 'void',
       held: !!hold.held,
+      notDueYet: part && !(balance > 0),
       releaseDate: hold.releaseDate || '',
       balance: balance,
       daysPastDue: daysPastDue,
@@ -153,6 +175,11 @@
       holdFn: function (l, i, n) { return J.payLinkHold(l, i, n, tz); },
     });
     if (r.held) { toast('Kentucky insurance job — no payment requests until ' + (r.releaseDate || 'the cancellation window ends') + '.', 'error'); return; }
+    if (r.notDueYet) {
+      toast(inv.ohioHold === true ? 'Ohio payment schedule: nothing is due until you release the next payment on this invoice — no reminder sent.'
+        : 'Nothing is due on this invoice yet — no reminder sent.', 'error');
+      return;
+    }
     if (!r.allowed) { toast('Nothing to remind about — this invoice has no balance due.', 'info'); return; }
 
     close();

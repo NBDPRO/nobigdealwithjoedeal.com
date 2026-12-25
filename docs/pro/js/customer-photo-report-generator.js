@@ -578,11 +578,98 @@ function getTimeAgo(date) {
 // ESTIMATE SYSTEM
 // ============================================
 
+// Log Estimate line items (2026-12-14, J-021 Bug 13): free text + one flat
+// price per line; the estimate total is their sum in cents
+// (log-estimate-lines.js). With no lines the single Amount field works as
+// before. Rows are built as DOM nodes, values set through .value only.
+let _logEstRows = [];
+function _logEstHasLines() {
+  return _logEstRows.some(r => String(r.text || '').trim() || String(r.price || '').trim());
+}
+function _syncLogEstTotal() {
+  const P = window.NBDLogEstimateLines;
+  const amt = document.getElementById('estimateAmount');
+  const hint = document.getElementById('estimateLinesTotal');
+  if (!P || !amt) return;
+  if (!_logEstHasLines()) {
+    amt.disabled = false;
+    if (hint) hint.textContent = '';
+    return;
+  }
+  let cents = 0;
+  _logEstRows.forEach(r => { const c = P.toCents(r.price); if (c !== null && String(r.text || '').trim()) cents += c; });
+  amt.value = (cents / 100).toFixed(2);
+  amt.disabled = true;
+  const parsed = P.parse(_logEstRows);
+  if (hint) hint.textContent = parsed.error || ('Estimate total: ' + P.fmtCents(parsed.totalCents) + ' (the sum of the lines)');
+}
+function _renderLogEstLines() {
+  const notes = document.getElementById('estimateNotes');
+  let wrap = document.getElementById('estimateLinesWrap');
+  if (!wrap) {
+    const block = notes && notes.parentNode;
+    if (!block || !block.parentNode) return;
+    wrap = document.createElement('div');
+    wrap.id = 'estimateLinesWrap';
+    wrap.className = 'qq-field';
+    wrap.style.marginBottom = '16px';
+    block.parentNode.insertBefore(wrap, block);
+  }
+  wrap.textContent = '';
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  wrap.appendChild(mk('span', 'ui-label-plain', 'LINE ITEMS (OPTIONAL)'));
+  const list = mk('div', 'qq-rows');
+  _logEstRows.forEach((row, i) => {
+    const r = mk('div', 'qq-row');
+    const t = mk('input', 'ui-input'); t.type = 'text'; t.maxLength = 300; t.placeholder = 'Work description';
+    t.setAttribute('aria-label', 'Line ' + (i + 1) + ' description'); t.value = row.text;
+    t.addEventListener('input', () => { row.text = t.value; _syncLogEstTotal(); });
+    const p = mk('input', 'ui-input qq-price'); p.type = 'text'; p.placeholder = '$0.00'; p.setAttribute('inputmode', 'decimal');
+    p.setAttribute('aria-label', 'Line ' + (i + 1) + ' price'); p.value = row.price;
+    p.addEventListener('input', () => { row.price = p.value; _syncLogEstTotal(); });
+    const rm = mk('button', 'ui-btn-quiet ui-btn-sm qq-rm', 'Remove'); rm.type = 'button';
+    rm.setAttribute('aria-label', 'Remove line ' + (i + 1));
+    rm.addEventListener('click', () => { _logEstRows.splice(i, 1); _renderLogEstLines(); });
+    r.appendChild(t); r.appendChild(p); r.appendChild(rm);
+    list.appendChild(r);
+  });
+  const add = mk('button', 'btn btn-ghost btn-sm', '+ Add line'); add.type = 'button';
+  add.setAttribute('data-log-est-add', '1');
+  add.addEventListener('click', () => {
+    _logEstRows.push({ text: '', price: '' });
+    _renderLogEstLines();
+    const rows = wrap.querySelectorAll('.qq-row input');
+    if (rows.length >= 2 && rows[rows.length - 2].focus) rows[rows.length - 2].focus();
+  });
+  list.appendChild(add);
+  wrap.appendChild(list);
+  const hint = mk('div', 'ui-hint'); hint.id = 'estimateLinesTotal'; hint.setAttribute('role', 'status');
+  wrap.appendChild(hint);
+  _syncLogEstTotal();
+}
+
 window.openEstimateModal = function() {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
   document.getElementById('estimateAmount').value = '';
   document.getElementById('estimateNotes').value = '';
+  // Package names: the stored value stays Good/Better/Best; another company sees its
+  // own tier labels (Joe, 2026-12-22, J-006 SWP-016). NBD's are in the page.
+  const _TR = window.NBDTenantRules;
+  if (_TR && typeof _TR.labelOverride === 'function') {
+    Array.prototype.forEach.call(document.querySelectorAll('#estimateType option'), function (o) {
+      const lab = _TR.labelOverride(String(o.value).toLowerCase());
+      if (lab) o.textContent = lab;
+    });
+  }
+  // Line items (J-021 Bug 13): start with none; "+ Add line" adds a row.
+  _logEstRows = [];
+  _renderLogEstLines();
+  // The line math loads on first use (no boot tag; customer.html is at its
+  // script-tag ceiling).
+  if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+    window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1').then(_syncLogEstTotal, function () {});
+  }
   // Number, date, status, valid-through, source PDF (CRM-004, customer-estimate-log.js).
   if (window.NBDEstimateLog) window.NBDEstimateLog.resetForm();
   // onClose clears the working estimate id on any dismiss (mirrors the
@@ -600,9 +687,23 @@ window.saveEstimate = async function() {
   // 2026-09-25: a viewer is read-only (Jo's decision B; role-gate.js).
   if (window.NBDRole && !window.NBDRole.guard()) return;
   const type = document.getElementById('estimateType').value;
-  const amount = parseFloat(document.getElementById('estimateAmount').value);
+  let amount = parseFloat(document.getElementById('estimateAmount').value);
   const notes = document.getElementById('estimateNotes').value.trim();
-  
+  // Line items: the total is their sum (in cents), never the Amount box.
+  let lineItems = null;
+  if (typeof _logEstHasLines === 'function' && _logEstHasLines()) {
+    if (!window.NBDLogEstimateLines && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('/pro/js/log-estimate-lines.js?v=1'); } catch (_) { /* refused below */ }
+    }
+    const P = window.NBDLogEstimateLines;
+    if (!P) { _nbdNotify('Line items did not load. Refresh the page and try again.', 'error'); return; }
+    const parsed = P.parse(_logEstRows);
+    if (parsed.error) { _nbdNotify(parsed.error, 'warning'); return; }
+    const f = P.recordFields(parsed);
+    lineItems = f.lineItems;
+    amount = f.amount;
+  }
+
   if (!amount || amount <= 0) {
     _nbdNotify('Enter a valid estimate amount', 'warning');
     return;
@@ -644,6 +745,9 @@ window.saveEstimate = async function() {
       // .estimateName prefer grandTotal/title, so mirror both here rather than
       // making every reader special-case the Log Estimate flow.
       grandTotal: amount,
+      // Classic-shape lines (dollars, plus amountCents) — the estimate readers
+      // and the document line items already read lineItems.
+      ...(lineItems ? { lineItems: lineItems } : {}),
       title: type ? `${type} Estimate` : 'Estimate',
       notes: notes,
       status: 'Draft',

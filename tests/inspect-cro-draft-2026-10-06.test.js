@@ -26,7 +26,7 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      ' + JSON.stringify(detail) : '')); }
 }
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
-const HTML = read('docs/inspect.html').replace(/<!--[\s\S]*?-->/g, '');
+const HTML = read('docs/roof-health-report.html').replace(/<!--[\s\S]*?-->/g, '');
 const JS = read('docs/assets/js/inspect-form.js');
 
 console.log('#6 what happens next + FAQ');

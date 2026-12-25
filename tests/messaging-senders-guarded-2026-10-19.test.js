@@ -109,6 +109,8 @@ const CUSTOMER_EMAIL_RULES = {
   'functions/estimate-email.js': ['MessagingControls.guardEmail('],
   'functions/storm-report-email.js': ['MessagingControls.guardEmail('],
   'functions/guide-copy-email.js': ['MessagingControls.guardEmail('],
+  // Quick Quote (2026-12-14): deps-injected, so the token is deps.MessagingControls.
+  'functions/quick-quote.js': ['MessagingControls.guardEmail('],
   // Storm-tips email (2026-11-26, dark): deps-injected MessagingControls, so the token is MC.
   'functions/storm-tips-email.js': ['MC.guardResend(', 'MC.automationStatus('],
   'functions/esign-io.js': ['MessagingControls.guardResend('],
@@ -237,9 +239,10 @@ for (const rel of ['functions/esign-io.js', 'functions/remote-signing.js', 'func
 //    or the owner. The set of files that can QUEUE a row is pinned, so a new writer (for example one that
 //    queues a homeowner email) must be reviewed and added here on purpose.
 {
+  // money-paper.js (2026-12-22): whoever made the invoice is told when its pay link could not be switched off.
   // ai-gate.js (2026-11-25): the AI spend breaker's one-a-day alert to the platform owner (sendBreakerAlert).
   const QUEUE_WRITERS = ['ai-gate.js', 'backup-freshness.js', 'care-plan.js', 'health-digest.js', 'integrations/compliance.js',
-    'messaging-controls-fns.js', 'monthly-overhead-alert.js', 'pro-prospects.js', 'stripe.js', 'tenant-ops.js'];
+    'messaging-controls-fns.js', 'money-paper.js', 'monthly-overhead-alert.js', 'pro-prospects.js', 'stripe.js', 'tenant-ops.js'];
   const QUEUE_READERS = ['integrations/email-queue-worker.js', 'messaging-center.js'];
   const found = files.filter((f) => /email_queue['"\/`]/.test(stripJsComments(fs.readFileSync(path.join(ROOT, f.rel), 'utf8'))))
     .map((f) => f.rel.replace(/^functions\//, '')).filter((r) => QUEUE_READERS.indexOf(r) === -1).sort();

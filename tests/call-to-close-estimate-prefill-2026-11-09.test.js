@@ -762,7 +762,7 @@ function leads(list) { W._leads = list; W._leadDoc = null; }
     const made = [];
     const fakeDoc = { getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {} },
       createElement: (t) => { const e = { tag: t, innerHTML: '', textContent: '', style: {}, appendChild() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [] }; made.push(e); return e; } };
-    K.loadInVm('ensureModal', { document: fakeDoc, _tenantCountyOptions: () => '' }, { src: { ensureModal: K.sliceFn(K.read('docs/pro/js/estimate-v2-ui.js'), 'ensureModal') + '\nensureModal();' } });
+    K.loadInVm('ensureModal', { document: fakeDoc, _tenantCountyOptions: () => '', _v2TierButtonLabel: (k, name) => name }, { src: { ensureModal: K.sliceFn(K.read('docs/pro/js/estimate-v2-ui.js'), 'ensureModal') + '\nensureModal();' } });
     const v2css = K.cssRules(K.parseTags(made[0].innerHTML).$$('style').map((s) => s.text).join('\n'));
     made.length = 0;
     K.loadInVm('injectCss', { document: fakeDoc }, { src: { injectCss: K.sliceFn(K.read('docs/pro/js/estimate-v3-wizard.js'), 'injectCss') + '\ninjectCss();' } });
@@ -792,7 +792,8 @@ function leads(list) { W._leads = list; W._leadDoc = null; }
       const opened = [], started = [];
       const w = {};
       if (hasV2) w.openEstimateV2Builder = (o) => opened.push(o);
-      const c = K.loadInVm('branch', { window: w, estParam: '', editId: '', leadParam, startNewEstimate: () => started.push(w._estLinkedLeadId), console: { error() {} } },
+      // _whenLeadReady: the branch waits for the lead to load first (J-021, 2026-12-14).
+      const c = K.loadInVm('branch', { window: w, estParam: '', editId: '', leadParam, _whenLeadReady: () => Promise.resolve(true), startNewEstimate: () => started.push(w._estLinkedLeadId), console: { error() {} } },
         { src: { branch: 'this.__p = (async function () {\n' + boot.slice(at, end2 + 1) + '\n})();' } });
       await c.__p;
       return { opened, started };

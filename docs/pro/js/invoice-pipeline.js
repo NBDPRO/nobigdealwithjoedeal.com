@@ -274,6 +274,34 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   }
 
   /**
+   * What this invoice asks for RIGHT NOW: deposit-rule.js chargeDueNow, the
+   * same cents the pay link charges (functions/invoice-charge.js). Every
+   * amount a customer is asked for here reads this one figure.
+   */
+  function dueNowOf(inv) {
+    let R = (typeof window !== 'undefined' && window.NBDDepositRule) || null;
+    if (!R && typeof require === 'function') { try { R = require('./deposit-rule'); } catch (_) { R = null; } }
+    if (R && typeof R.chargeDueNow === 'function') return R.chargeDueNow(inv);
+    const i = inv || {};   // no rule file: hold what may be held, else the balance
+    const held = i.ohioHold === true && i.milestoneReleased !== true ? 'scheduled' : (i.awaitingCarrierNumbers === true ? 'awaiting' : '');
+    const c = toCents(Math.max(0, Number(i.balanceDue != null ? i.balanceDue : i.total) || 0)) || 0;
+    return { kind: held || (c ? 'balance' : 'none'), chargeCents: held ? 0 : c };
+  }
+  /** Money is owed but none of it may be asked for yet (Ohio schedule, carrier numbers missing). */
+  function nothingDueYet(inv) {
+    const k = dueNowOf(inv).kind;
+    return k === 'scheduled' || k === 'awaiting';
+  }
+  /** Why an invoice cannot be sent: the Ohio next payment is not released. '' = it can. Rep-facing. */
+  function sendHeldReason(inv) {
+    const d = dueNowOf(inv);
+    if (d.kind !== 'scheduled') return '';
+    return 'Ohio payment schedule: nothing is due until you release the next payment'
+      + (d.nextCents > 0 ? ' (' + formatCurrency(d.nextCents / 100) + ')' : '')
+      + '. Release it when materials are delivered or work begins, then send.';
+  }
+
+  /**
    * Overlay lifecycle for this pipeline's dynamically-built modals.
    * Canonical .modal-bg/.modal markup (dashboard-app.css ~:2187); open and
    * close are ONLY classList 'open' toggles — the .modal-bg is always flex
@@ -353,7 +381,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   async function _homeownerPayUrl(invoice, deps) {
     const J = (deps && deps.J) || (typeof window !== 'undefined' ? window.NBDJurisdiction : null);
     if (!J || typeof J.payUrlUnlessHeld !== 'function' || typeof J.payUrlOf !== 'function') return '';
-    if (!invoice || !J.payUrlOf(invoice)) return '';
+    if (!invoice || !J.payUrlOf(invoice) || nothingDueYet(invoice)) return '';
     let lead = null;
     if (invoice.leadId) {
       try {
@@ -369,7 +397,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // pay too. Fails closed ('') without the jurisdiction module or the lead.
   async function _homeownerZelle(invoice, deps) {
     const z = (deps && typeof deps.zelle === 'string') ? deps.zelle : _zelleText();
-    if (!z) return '';
+    if (!z || nothingDueYet(invoice)) return '';
     const J = (deps && deps.J) || (typeof window !== 'undefined' ? window.NBDJurisdiction : null);
     if (!J || typeof J.payLinkHold !== 'function') return '';
     let lead = null;
@@ -1032,6 +1060,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       if (a && Number(a.amount) > 0 && !pairs.has(j)) paidC += toCents(Number(a.amount)) || 0;
     }
     const balC = Math.max(0, totalC - paidC);
+    const depC = toCents(Number(inv.depositAmount)) || 0;
+    const depositOnly = String(inv.kind || '').toLowerCase() !== 'final'
+      && (String(inv.kind || '').toLowerCase() === 'deposit' || (depC > 0 && totalC > 0 && totalC <= depC));
     const atMs = _tsMs(p.at != null ? p.at : p.date);
     const pp = (inv.paper && typeof inv.paper === 'object') ? inv.paper : {};
     // The filed NBD-510 (money-paper.js) is the paid-in-full receipt: it
@@ -1047,7 +1078,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         ? new Date(atMs).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '',
       balanceRemaining: centsToDollars(balC),
       invoiceNumber: nbdInvoiceNumberOf(inv),
-      paidInFull: balC === 0 && totalC > 0,
+      // A deposit invoice paid off is not the job paid in full (functions/paid-in-full.js isDepositInvoice).
+      paidInFull: balC === 0 && totalC > 0 && !depositOnly,
       pdfPath: (filed && isLast && balC === 0) ? String(filed.pdfPath) : '',
       pdfName: (filed && filed.instanceId) ? 'Receipt ' + filed.instanceId + '.pdf' : 'Receipt.pdf',
       reference: p.reference ? String(p.reference).slice(0, 40) : '',
@@ -1378,9 +1410,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * (pass-through fees) stay at face value. Classic rows (no markup persisted)
    * are already all-in customer prices and map exactly as before.
    *
-   * When the estimate carries an O&P ladder (V2 line-item / insurance),
-   * Overhead & Profit is appended as its own line — the same presentation as
-   * the signed scope ("Line Item Total → +O&P") — so Σ items == subtotal.
+   * When the estimate carries an O&P ladder (V2 line-item / insurance), the
+   * Overhead & Profit amount is spread into the line prices (Joe 2026-12-14:
+   * O&P is internal, never its own line on a customer invoice), so Σ items
+   * == subtotal to the cent. A line saved in hours bills as quantity 1 at
+   * its total (flat rate, never hourly).
    * The invoice's charged total is NOT computed here; the locked saved
    * grandTotal/subtotal stay authoritative in createInvoiceFromEstimate.
    */
@@ -1428,11 +1462,20 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             ? lineTotal / quantity : 0;
         }
       }
+      const _api = _footingApi();
+      const _unit = row.unit != null && row.unit !== '' ? row.unit
+        : String(row.qty == null ? '' : row.qty).replace(/^[\s\d.,-]+/, '').trim();
+      const hourly = !!(_api && typeof _api.isHourlyUnit === 'function'
+        ? _api.isHourlyUnit(_unit) : /^(hr|hrs|hour|hours)$/i.test(String(_unit).trim()));
+      const total = Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0;
       return {
         description: row.desc || row.description || '',
-        quantity: Number.isFinite(quantity) ? quantity : 1,
-        unitPrice: Math.round((unitPrice || 0) * 100) / 100,
-        total: Number.isFinite(lineTotal) ? Math.round(lineTotal * 100) / 100 : 0
+        quantity: hourly ? 1 : (Number.isFinite(quantity) ? quantity : 1),
+        unitPrice: hourly ? total : Math.round((unitPrice || 0) * 100) / 100,
+        total: total,
+        // A picked upgrade or a pass-through is at face value (no O&P on it).
+        _face: !!(_api && typeof _api.isFaceValueRow === 'function'
+          ? _api.isFaceValueRow(row) : row.upgrade === true)
       };
     }).filter(function (item) {
       // A $0 line is not a charge (2026-10-07, ho-money audit M8): a catalog
@@ -1443,15 +1486,25 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     });
     const ohp = (Number(est && est.overhead) || 0) + (Number(est && est.profit) || 0);
     if (hasV2Pricing && ohp > 0 && items.length) {
-      const pct = Math.round(((Number(est.overheadPct) || 0) + (Number(est.profitPct) || 0)) * 100);
-      const amt = Math.round(ohp * 100) / 100;
-      items.push({
-        description: 'Overhead & Profit' + (pct ? ' (' + pct + '%)' : ''),
-        quantity: 1,
-        unitPrice: amt,
-        total: amt
+      // O&P is internal (Joe 2026-12-14): spread it into the line prices.
+      const api = _footingApi();
+      let take = items.filter(function (i) { return !i._face; });
+      if (!take.length) take = items;
+      const base = take.map(function (i) { return Math.round(i.total * 100); });
+      const addC = Math.round(ohp * 100);
+      let spread;
+      if (api && typeof api.spreadCents === 'function') spread = api.spreadCents(base, addC);
+      else { // an older cached customer-estimate-rows.js: fold it into the largest line
+        spread = base.slice();
+        let big = 0; spread.forEach(function (c, i) { if (c > spread[big]) big = i; });
+        spread[big] += addC;
+      }
+      take.forEach(function (item, i) {
+        item.total = spread[i] / 100;
+        item.unitPrice = item.quantity ? Math.round((item.total / item.quantity) * 100) / 100 : item.total;
       });
     }
+    items.forEach(function (item) { delete item._face; });
     return items;
   }
 
@@ -2686,6 +2739,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         }
       }
 
+      // Every Send button lands here: email, text and portal alike wait until
+      // the Ohio next payment is released (ORC 4722.04). canSendBalance only
+      // hid one button; the others asked for the whole balance (2026-12-22).
+      const heldWhy = sendHeldReason(invoice);
+      if (heldWhy) throw new Error(heldWhy);
+
       // Take the lock before any side-effect. If two tabs race here,
       // Firestore serializes the writes — both will succeed but the
       // second one's status check above will catch it on the next
@@ -3279,7 +3338,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
 
           <div class="ipx-toolbar">
             <button type="button" class="btn btn-ghost" data-ip-action="print">Print Invoice</button>
-            ${canSendBalance(inv)
+            ${sendHeldReason(inv) ? '' : canSendBalance(inv)
               ? `<button type="button" class="btn btn-orange" data-ip-action="sendInvoice" data-ip-id="${_esc(invoiceId)}" data-ip-send-balance>Send balance (${_esc(formatCurrency(inv.balanceDue))})</button>`
               : `<button type="button" class="btn btn-orange" data-ip-action="sendInvoice" data-ip-id="${_escJs(invoiceId)}">Send to Customer</button>`}
             ${inv.status !== 'paid' ? `<button type="button" class="btn btn-green" data-ip-action="markPaid" data-ip-id="${_escJs(invoiceId)}">Record Payment (Check/Zelle/Cash)</button>` : ''}
@@ -3413,7 +3472,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // Kentucky hold). Absent → no button: this builder never reads the
   // invoice's link fields itself, so no caller can skip the hold by accident.
   function buildInvoiceHtml(invoice, opts) {
-    const _payUrl = (opts && opts.payUrl) || '';
+    // Nothing due (paid, or held until the next payment is released): no way
+    // to pay is offered next to it.
+    const _due = dueNowOf(invoice);
+    const _payUrl = (_due.chargeCents > 0 && opts && opts.payUrl) || '';
+    const _zelle = (_due.chargeCents > 0 && opts && opts.zelle) || '';
     // Escape every interpolated user-controlled field — this builder
     // composes the EMAIL BODY sent to homeowners. PR #28 fixed
     // renderInvoiceDetail (the in-app preview) but missed this
@@ -3461,11 +3524,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     // ask while the link charged the deposit. Only beside a way to pay: no
     // link and no Zelle — e.g. the Kentucky insurance hold, which blanks
     // both — prints no "Due now" (nothing may be demanded inside the hold).
+    // The amount is dueNowOf (2026-12-22): the rest of the deposit, the released
+    // Ohio payment, else the balance; $0.00 while the next one is not released.
     const _pay = paymentSummaryRows(invoice);
-    const _depDue = _pay.filter((r) => /^Deposit due/.test(r.label))[0];
-    const _balRow = _pay.filter((r) => r.label === 'Balance Due')[0];
-    const _dueNow = _depDue ? _depDue.amount : (_balRow ? _balRow.amount : (Number(invoice.total) || 0));
-    const _showDueNow = !!(_safeUrl(_payUrl) || (opts && opts.zelle)) && _dueNow > 0;
+    const _dueNow = _due.chargeCents / 100;
+    const _showDueNow = _due.kind === 'scheduled' || (!!(_safeUrl(_payUrl) || _zelle) && _dueNow > 0);
     const _num = nbdInvoiceNumberOf(invoice) || String((opts && opts.invoiceId) || '');
     const _issuedMs = _tsMs(invoice.createdAt);
     const _issued = new Date(Number.isFinite(_issuedMs) ? _issuedMs : Date.now())
@@ -3542,7 +3605,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             <p><strong>Payment Terms:</strong> ${_esc(invoice.terms)}</p>
             ${_safeUrl(_payUrl) ? `<a href="${_esc(_safeUrl(_payUrl))}" class="cta">Pay Online</a>
             ${(opts && opts.payByBank === true) ? `<p class="paynote">${_esc(PAY_BY_BANK_LINE)}</p>` : ''}` : ''}
-            ${(opts && opts.zelle) ? `<p class="paynote">Zelle: ${_esc(opts.zelle)}</p>` : ''}
+            ${_zelle ? `<p class="paynote">Zelle: ${_esc(_zelle)}</p>` : ''}
             <p style="margin-top: 30px; font-size: 12px; color: #999;">Thank you for choosing ${_esc(_invoiceCompany())}!</p>
           </div>
         </body>
@@ -4850,6 +4913,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     PAYERS,
     isPartPaid,
     canSendBalance,
+    dueNowOf,
+    sendHeldReason,
     jobInvoicesOf,
     soleJobOf,
     isLiveInvoice,

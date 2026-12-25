@@ -61,7 +61,7 @@ function classicWaste(pitchFactor) {
 console.log('\nENGINE PARITY — D-2 waste-from-pitch (classic delegates to V2)');
 // [classic slope factor, rise/run label, expected V2 waste]
 const PITCHES = [
-  [1.000, 'flat', 1.12],
+  [1.000, 'flat', 1.15],   // 15% floor (Joe 2026-12-19)
   [1.054, '4/12', 1.15],
   [1.118, '6/12', 1.15],
   [1.202, '8/12', 1.17],

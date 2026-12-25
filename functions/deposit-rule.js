@@ -3,8 +3,12 @@
  * deposit, down payment or "due at signing" amount asks this file.
  *
  * Jo's rule (2026-09-25, authoritative):
- *   • CASH jobs under $2,000 total: no deposit — payment due on completion.
- *   • CASH jobs $2,000 and up: 50% deposit at signing, balance on completion.
+ *   • CASH jobs of $2,000 total or less: no deposit — payment due on completion.
+ *   • CASH jobs over $2,000: 50% deposit at signing, balance on completion.
+ *   (Threshold edge, Joe 2026-12-14 / confirmed 12-17: a job of EXACTLY
+ *   $2,000 is paid in full at completion; until then $2,000 itself took 50%.
+ *   The tenant field keeps its name CASH_NO_DEPOSIT_UNDER_CENTS /
+ *   noDepositUnderCents, but the amount it holds is now "at or under".)
  *   • INSURANCE-claim jobs: the homeowner's DEDUCTIBLE plus the insurance ACV
  *     payment (the carrier's first check), both up front when possible; the
  *     MINIMUM is the deductible. The deductible is always collected — never
@@ -85,8 +89,8 @@
   'use strict';
 
   var DEFAULTS = Object.freeze({
-    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash under $2,000.00 → no deposit
-    CASH_DEPOSIT_PCT: 50,                // cash $2,000.00 and up → 50% at signing
+    CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash $2,000.00 or less → no deposit (at or under, 2026-12-17)
+    CASH_DEPOSIT_PCT: 50,                // cash over $2,000.00 → 50% at signing
     CASH_DEPOSIT_ROUND_TO_CENTS: 2500,   // the percentage deposit rounds to the nearest $25 (the grand-total step)
     // Ohio ORC 4722.04 (in force since 2012; built here 2026-10-11) — see the header. All overridable.
     OH_CAP_ENABLED: 1,                   // 0 switches the Ohio cap off (counsel says otherwise)
@@ -152,7 +156,8 @@
     if (!J || typeof J.isInsurance !== 'function') return false;
     return J.isInsurance({
       jobType: lead.jobType, claimNumber: lead.claimNumber,
-      insuranceCarrier: lead.insuranceCarrier, insCarrier: lead.insCarrier
+      insuranceCarrier: lead.insuranceCarrier, insCarrier: lead.insCarrier,
+      fundingType: lead.fundingType
     }) === true;
   }
 
@@ -332,7 +337,7 @@
 
     if (!insurance) {
       var pct = c.CASH_DEPOSIT_PCT;
-      if (totalCents < c.CASH_NO_DEPOSIT_UNDER_CENTS || pct <= 0) {
+      if (totalCents <= c.CASH_NO_DEPOSIT_UNDER_CENTS || pct <= 0) {
         return _plan({ rule: 'cash-none', mode: mode, totalCents: totalCents, depositCents: 0,
           label: 'Due at signing', valueText: 'No deposit',
           summary: 'No deposit. The full ' + fmtCents(totalCents) + ' is due on completion.',
@@ -861,6 +866,64 @@
     return { depositCents: Math.min(total, ded + plan.acvCheckCents), milestoneCents: 0, awaitingCarrierNumbers: false, note: '' };
   }
 
+  /**
+   * chargeDueNow(inv, o) — what an invoice asks for RIGHT NOW, in cents. The
+   * rule and its history are in functions/invoice-charge.js (the pay link,
+   * the Stripe invoice and the portal card use it from there); it lives here
+   * so the browser's invoice email, text, reminder and detail view ask for
+   * the same amount (2026-12-22: an Ohio job over $25,000 was emailed
+   * "Due now: $28,800.00" while the link charged nothing until release).
+   * inv: the CRM invoice doc (dollar fields). o.totalCents: the caller's
+   * reconciled total (functions/stripe.js).
+   * → { kind, chargeCents, balanceCents, depositLeftCents, nextCents? }
+   *   kind: 'deposit' | 'milestone' | 'balance' | 'none', or $0 due while
+   *   'scheduled' (Ohio: next payment not released) / 'awaiting' (carrier
+   *   numbers missing).
+   */
+  function chargeDueNow(inv, o) {
+    var c = function (v) { var n = Math.round(Number(v) * 100); return Number.isFinite(n) ? n : 0; };
+    var i = inv || {};
+    var paidC = Math.max(0, c(i.amountPaid));
+    // No total on the doc (a thin legacy / mirror row): what is owed + paid.
+    var hasTotal = i.total != null && i.total !== '' && Number.isFinite(Number(i.total));
+    var totalC = (o && o.totalCents != null) ? Math.round(Number(o.totalCents))
+      : (hasTotal ? c(i.total) : Math.max(0, c(i.balanceDue)) + paidC);
+    var balanceC = Math.max(0, totalC - paidC);
+    var depC = Math.max(0, c(i.depositAmount));
+    var split = depC > 0 && depC < totalC;
+    var depMet = i.depositPaid === true || paidC >= depC;
+    var depLeftC = split && !depMet ? Math.min(depC - paidC, balanceC) : 0;
+    var res = function (kind, chargeC, more) {
+      return Object.assign({ kind: kind, chargeCents: chargeC, balanceCents: balanceC, depositLeftCents: depLeftC }, more || {});
+    };
+    if (!(balanceC > 0)) { depLeftC = 0; return res('none', 0); }
+    // An insurance invoice made before the carrier's numbers were on the claim
+    // (invoiceDeposit above, 2026-10-07): nothing is charged — not the whole
+    // job, which is what an invoice with no deposit used to charge.
+    if (i.awaitingCarrierNumbers === true) { depLeftC = 0; return res('awaiting', 0); }
+    if (depLeftC > 0) return res('deposit', depLeftC);
+    if (i.ohioHold === true && depC > 0) {
+      var msC = Math.max(0, c(i.milestoneAmount));
+      if (i.milestoneReleased !== true) return res('scheduled', 0, { nextCents: msC > 0 ? Math.min(msC, balanceC) : null });
+      var msTarget = Math.min(totalC, depC + msC);
+      if (msC > 0 && paidC < msTarget) return res('milestone', Math.min(msTarget - paidC, balanceC));
+    }
+    return res('balance', balanceC);
+  }
+
+  /**
+   * payLinkFits(inv, due) — does the invoice's saved pay link charge exactly
+   * what is due now? A link minted for the paid deposit, or for the whole
+   * total, does not (the test invoice-charge.js portalBalanceCard makes for
+   * the portal). An unstamped link charged the whole balance.
+   */
+  function payLinkFits(inv, due) {
+    var i = inv || {}, d = due || chargeDueNow(i), c = i.stripeChargeCents, p = i.stripeChargePaidCents;
+    if (c == null || c === '') return d.kind === 'balance';
+    return Math.round(Number(c)) === d.chargeCents && (!i.stripeChargeKind || i.stripeChargeKind === d.kind)
+      && (p == null || p === '' || Math.round(Number(p)) === Math.round((Number(i.amountPaid) || 0) * 100));
+  }
+
   // Generic statement of the rule for boilerplate that knows no job (company
   // profile payment-terms defaults, contract fallback).
   function policyText(override) {
@@ -871,8 +934,8 @@
     var cash = (c.CASH_DEPOSIT_PCT <= 0)
       ? 'Cash jobs: no deposit — payment in full on completion. '
       : (c.CASH_NO_DEPOSIT_UNDER_CENTS > 0
-        ? 'Cash jobs under ' + under + ': no deposit — payment in full on completion. ' +
-          'Cash jobs of ' + under + ' or more: ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. '
+        ? 'Cash jobs of ' + under + ' or less: no deposit — payment in full on completion. ' +
+          'Cash jobs over ' + under + ': ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. '
         : 'Cash jobs: ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. ');
     var ohio = (c.OH_CAP_ENABLED && c.CASH_DEPOSIT_PCT > c.OH_CAP_PCT)
       ? 'Ohio jobs over ' + fmtCents(c.OH_CAP_MIN_CENTS) + ': the deposit at signing is limited to ' + c.OH_CAP_PCT +
@@ -924,6 +987,8 @@
     fromEstimate: fromEstimate,
     toStored: toStored,
     invoiceDeposit: invoiceDeposit,
+    chargeDueNow: chargeDueNow,
+    payLinkFits: payLinkFits,
     policyText: policyText,
     hasLegacyPlaceholderDeductible: hasLegacyPlaceholderDeductible,
     fmtCents: fmtCents,

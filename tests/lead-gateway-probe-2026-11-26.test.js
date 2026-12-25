@@ -22,7 +22,9 @@
  *      secret is checked against Cloudflare with a dummy token.
  *   E  verifyProbeCaller: only this service account's verified ID token.
  *   F  the cron: a non-probe answer, a 403, a missing CORS header each fail;
- *      the quiet-leads notice fires once per 14-day silence.
+ *      no answer at all is tried once more (2026-12-17 cold-start false
+ *      alarm), a refusal never is; the wake-up GET stores nothing and never
+ *      throws; the quiet-leads notice fires once per 14-day silence.
  *   G  wiring: exported, documented, owner alert at 'alert' severity.
  *
  * Synthetic data only; nothing is sent anywhere.
@@ -244,6 +246,33 @@ function mkRes() {
     ok('a missing CORS allow-origin for the site is a failure (browsers would be blocked)', noCors.every((r) => !r.ok && /origin/i.test(r.reason)));
     const net = await P.runProbes({ spec, url: 'u', token: 'T', fetchImpl: async () => { throw new Error('ECONNRESET'); } });
     ok('a network error is a failure', net.every((r) => !r.ok && /ECONNRESET/.test(r.reason)));
+
+    // 2026-12-17: the 09:00 run texted "forms would FAIL" because the first
+    // kind (guide) timed out on an idle gateway's cold start; six kinds passed
+    // seconds later. No answer at all is tried once more; a refusal never is.
+    ok('a kind that never answers is tried twice, then fails', net.every((r) => /second try/.test(r.reason)));
+    const tries = {};
+    const coldOnce = await P.runProbes({ spec, url: 'u', token: 'T', fetchImpl: async (url, init) => {
+      const k = JSON.parse(init.body).kind;
+      tries[k] = (tries[k] || 0) + 1;
+      if (k === 'guide' && tries[k] === 1) throw new Error('The operation was aborted due to timeout');
+      return fakeFetch(() => ({ status: 200, body: { success: true, probe: true } }))(url, init);
+    } });
+    const g = coldOnce.find((r) => r.kind === 'guide');
+    ok('cold start: a first-try timeout that passes on the retry is a pass, marked retried', coldOnce.every((r) => r.ok) && g.retried === true && /timeout/.test(g.firstReason) && tries.guide === 2, coldOnce);
+    ok('…and the other kinds are asked once', Object.keys(tries).filter((k) => k !== 'guide').every((k) => tries[k] === 1), tries);
+    const refusals = {};
+    await P.runProbes({ spec, url: 'u', token: 'T', fetchImpl: async (url, init) => {
+      const k = JSON.parse(init.body).kind;
+      refusals[k] = (refusals[k] || 0) + 1;
+      return fakeFetch(() => ({ status: 403, body: { error: 'Verification failed', reason: 'turnstile-required' } }))(url, init);
+    } });
+    ok('a refusal (403) is never retried: that is the outage the probe exists to catch', Object.values(refusals).every((n) => n === 1), refusals);
+    let warmInit = null;
+    const warm = await P.warmGateway({ url: 'u', fetchImpl: async (url, init) => { warmInit = init; return { status: 405 }; } });
+    ok('the wake-up is a GET (refused with 405 before any gate: stores nothing)', warmInit.method === 'GET' && !warmInit.body && warm.ok === true && warm.status === 405, warm);
+    const warmDown = await P.warmGateway({ url: 'u', fetchImpl: async () => { throw new Error('timeout'); } });
+    ok('a failed wake-up never throws', warmDown.ok === false && /timeout/.test(warmDown.reason), warmDown);
 
     const DAY = 86400000, now = Date.parse('2026-11-26T14:00:00Z');
     ok('quiet window is 14 days (Joe 2026-11-26)', P.QUIET_DAYS === 14);

@@ -161,7 +161,7 @@
     'LAB DEMOB':  L({ id:'LAB DEMOB',  name:'Demobilization / Cleanup',           category:'overhead', unit:'JOB', rate:185, tags:['demobilization','cleanup'] }),
     'LAB JSP':    L({ id:'LAB JSP',    name:'Jobsite Protection Setup',           category:'overhead', unit:'JOB', rate:125, tags:['protection','tarps','overhead'] }),
     'LAB CLN-M':  L({ id:'LAB CLN-M',  name:'Magnetic Nail Sweep',                category:'cleanup',  unit:'JOB', rate:125, tags:['cleanup','magnetic-sweep'] }),
-    'LAB PHOTO':  L({ id:'LAB PHOTO',  name:'Photo Documentation (Insurance)',    category:'overhead', unit:'JOB', rate:125, tags:['documentation','photos','insurance'] }),
+    'LAB PHOTO':  L({ id:'LAB PHOTO',  name:'Damage Photo Documentation',    category:'overhead', unit:'JOB', rate:125, tags:['documentation','photos','insurance'] }),
     'LAB WALK':   L({ id:'LAB WALK',   name:'Final Walk-Through & QC',            category:'overhead', unit:'JOB', rate:125, tags:['walk-through','qc'] }),
     'LAB SUP':    L({ id:'LAB SUP',    name:'Site Supervision (Per Day)',         category:'overhead', unit:'DAY', rate:285, tags:['supervision','foreman'] }),
 

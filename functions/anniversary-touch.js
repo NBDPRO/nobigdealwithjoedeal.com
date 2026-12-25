@@ -210,7 +210,7 @@ function buildEmailHtml({ firstName, anniversaries }) {
       </p>
     </div>
     <div class="footer">
-      <p>No Big Deal Home Solutions · (859) 420-7382 · jd@nobigdealwithjoedeal.com</p>
+      <p>No Big Deal Home Solutions · (859) 420-7382 · info@nobigdealwithjoedeal.com</p>
     </div>
   </div>
 </body>

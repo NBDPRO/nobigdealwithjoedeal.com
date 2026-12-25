@@ -87,7 +87,7 @@
   var FUNCTIONS_SDK = '/assets/vendor/firebase/10.12.2/firebase-functions.js';
   var CSS_HREF = '/pro/css/call-brief.css?v=5';
   var FOLLOWUP_JS = '/pro/js/followup-deck.js?v=2';
-  var CTC_JS = '/pro/js/call-to-close-logic.js?v=2';
+  var CTC_JS = '/pro/js/call-to-close-logic.js?v=3';
   var INSURANCE_WARN = 'This makes the job an insurance job. Kentucky notices and the cancellation form will apply.';
   // The meeting date feeds the calendar feed and the Google Calendar sync
   // (google-calendar-logic WATCHED), so it is labelled and always confirmed.
