@@ -3871,8 +3871,9 @@
     // cents-rounded here so both renderers print the same figure. While the
     // lines and the rate are still the estimate's own, the invoice carries
     // the quote's rounding / job-minimum row so it totals the estimate's
-    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). A gap wider
-    // than a rounding step is not rounding, so it is never labelled as one.
+    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). The quote rounds
+    // UP to the next step (#3568), so any gap under one whole step is rounding;
+    // a wider one is not, so it is never labelled as one.
     if (data.taxRatePct !== undefined) {
       var _pct = parseFloat(data.taxRatePct);
       if (!isFinite(_pct) || _pct < 0) _pct = 0;
@@ -3887,7 +3888,7 @@
         var _grandC = estimateGrandCents(_invEst);
         var _adjC = _grandC - _subC - _taxC;
         var _isFloor = !!_invEst.minJobApplied && _adjC > 0;
-        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) * 2 <= quoteRoundStepCents())) {
+        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) < quoteRoundStepCents())) {
           data.roundingAdjustment = _adjC / 100;
           data.roundingLabel = _isFloor ? 'Minimum job charge adjustment' : 'Rounding';
         }
