@@ -104,8 +104,10 @@ function ownerForServerRow(row, leadId, path, check) {
 /**
  * Has `fromId` been merged into `toId` (directly or through a chain) in this
  * company? Reads the server-written merge trail; fails closed on any error.
+ * `strict` (a caller that must not drop work on a failed read: the Care Plan webhook, which Stripe
+ * retries) rethrows the read error instead of answering false.
  */
-async function mergedInto(db, fromId, toId, tenant) {
+async function mergedInto(db, fromId, toId, tenant, strict) {
   if (!validId(fromId) || !validId(toId) || !tenant) return false;
   try {
     let cur = fromId;
@@ -123,7 +125,7 @@ async function mergedInto(db, fromId, toId, tenant) {
       seen.push(next);
       cur = next;
     }
-  } catch (_) { return false; }
+  } catch (e) { if (strict === true) throw e; return false; }
   return false;
 }
 

@@ -839,6 +839,141 @@ owner, leading blanks, the 40-character cap, NBD's untouched wording and the no-
 of `noticeRepFor` removed alone, and `keptDealTarget`'s `deleted` and `isDeleted` halves removed alone and together) each fail a check;
 the isDeleted half only fails the direct helper check, as the table says.
 
+## Round 7c: the Care Plan follows a merge (2026-12-25, Joe: "go with all your recommended answers")
+
+**What was wrong.** `careplans` was not on the merge's re-point list. A duplicate's Roof Care Plan membership
+(`careplans/{id}.leadId`), its `leads/{id}.carePlan` mirror (the badge, the 10% member discount on repair estimates and
+their pay links, storm priority, the portal "your plan" card) and its inspection reminders stayed on the card that went to
+Trash. The kept customer's page showed no plan, an invite link Jo had sent for the duplicate answered "no longer valid"
+(`handleCheckout` refuses a deleted lead), and the Care Plan members list linked the plan to a trashed card. Nothing in
+the lead-delete sweep touches `careplans` (it sweeps by `leadId` only the collections it lists), so removing the duplicate
+from Trash did not delete the plan either: it left a row that names a lead that no longer exists.
+
+**What changed** (`functions/customer-merge-logic.js`, `customer-merge.js`, `care-plan.js`, `path-owner.js`):
+
+1. **`careplans` is re-pointed with the other linked rows** (`leadId` to the kept customer, `mergedFromLeadId` the stamp, like the
+   rest). It is the one collection that does NOT use `docInTenant`'s fallbacks: `carePlanMoves(row, keep, companyId)` moves a plan
+   only when **the row names the company the merge runs in** (a plan is the platform company's own product, `care-plan.js`
+   stamps `companyId = NBD_OWNER_UID`; read from the row, never hard-coded) **and the kept card names that company itself**.
+   Another company's row that happens to carry the same lead id, a row with no company stamp, and a kept card that is in the tenant
+   only by its `userId` never move. The last one is counted: the merge answer says `carePlan.left`, because the webhook refuses a
+   customer with no `companyId` (`lead.companyId !== OWNER`), so a plan moved there would show a stale badge for good.
+   **The plan rows move inside the closing transaction** (`carePlanAtCommit` returns the moves, the re-point batch skips `careplans`),
+   together with the mirror, the trash mark and the trail row: one transaction, so a merge that fails part-way leaves the plan where it
+   was and the re-run settles everything (an earlier cut re-pointed the plan in the batch, so a failed closing transaction left the plan on
+   the kept customer with no mirror, and the re-run found nothing to settle). The commit re-reads each plan row and skips one another merge
+   moved, one that is gone, or one whose kept card lost its company stamp meanwhile; the answer then counts what really moved.
+2. **The mirror.** `carePlanFill(keep, moved, own)` (beside `fillPatch`) rebuilds the mirror from the moved plan's own row with
+   `leadMirror` (what the webhook would write), never from the duplicate's lead document, and settles it in the merge
+   **transaction** from the plan rows and the kept customer read again at commit, so a webhook that landed after the merge read
+   them is seen. Whether the kept customer already holds a live plan is judged on its own plan **rows** (`own`, read in the transaction
+   and in the preview), not on the mirror alone: a mirror that names an ended plan (a lost mirror write) is not believed, and a live
+   row with no mirror counts (mirror `'rebuilt'` from its newest live row). A live plan (active or past_due) gives the kept customer the badge (`mirror: 'filled'`, the newest activation when
+   several moved); the kept customer's own live mirror always wins (`'kept'`); a moved plan that is ended or pending writes nothing
+   (`'none'`: it gives no badge, so there is nothing to carry). **Two live plans** (the kept customer already holds one and a live
+   one moved): both rows stay on the kept customer, nothing is deleted or merged, the kept mirror is left as it was, and
+   `carePlan.twoLive: true` is in the dry-run answer, the real answer and the `customer_merges` trail row, where a person can find
+   it (`careplans` where `leadId` is the kept customer lists both). A merge with no Care Plan anywhere answers byte for byte as before
+   (no `carePlan` key, no `careplans` count).
+3. **The Stripe webhook** (`care-plan.js` `handleEvent`). Stripe's subscription metadata is written at checkout and keeps naming the card
+   the plan was sold on, while the row now names the kept customer, so the old "row and metadata name the same lead" check would
+   have skipped every later event of a merged plan as `plan_mismatch`, and the event marker stays, so the event is lost for good (a
+   cancellation lost that way would keep the discount on). The check now also passes when a merge moved the plan
+   (`planFollowedMerge`): the **plan row's own `mergedFromLeadId` stamp** for one hop (`careplans` is `allow write: if false`, so only
+   the merge writes it; no read, and it is written in the same transaction as the trail row, so there is no gap between them), the **merge trail** for a
+   chain A to B to C (the second merge overwrites the stamp; `mergedInto`, platform company only). An unreadable trail **throws**
+   (`mergedInto(..., strict)`), so the webhook answers 500 and Stripe retries; it never drops the event as a mismatch. An ordinary
+   plan costs no extra read, and a plan whose metadata names a card it was never on is still skipped. The mirror, the first-visit and
+   renewal reminders and the "member joined" alert all go to `prior.leadId`, which is now the kept customer (a customer who pays
+   AFTER the merge, on a checkout session opened before it, becomes a member on the kept card).
+4. **Two live plans keep a live mirror** (`care-plan.js` `settledMirror`, added in the review below). The merge keeps both rows and reports
+   `twoLive`, but the webhook wrote whichever plan's event arrived into the one mirror: a cancellation of one plan took the badge, the
+   discount and storm priority from a member still paying for the other, and a renewal flipped the billing-link target. Now, for a customer a
+   merge was made into (`lead.mergedLeadIds`, written by the merge), a mirror that already names another plan whose row is live stays on it
+   (refreshed from that row), and a plan that is no longer a member hands the mirror to another live plan if one exists. Any other customer's
+   event writes its own mirror with no extra read (pinned by a query count).
+5. **A webhook that read the plan just before the merge moved it** wrote its mirror to the trashed duplicate (a cancellation then left the
+   kept customer a member badge for good: the event marker is spent). After its writes the webhook now looks at the plan row again when
+   the card it read is a trashed, merged-away one, and writes the mirror to the customer the plan is on now. No extra read otherwise.
+6. **An invite never opens a second subscription** (`handleCheckout`, invite branch). It only refused when the INVITED row itself was live;
+   a card that holds another live plan (a plan a merge moved there, or a public sign-up under another email, which needs no merge at all)
+   could still redeem the old invite. It now answers 409 `already_member` when the card holds a live plan (one extra read on invite
+   redemption only; every other answer is unchanged).
+
+**What keeps working** (each has a test, section numbers below): the yearly reminders `leads/{id}/tasks/careplan_{planId}_y{n}` are
+copied by the merge's existing `tasks` copy under the SAME id (no `m_<dup>_` rename, no duplicate; a merge run again after a failure does not
+copy it a second time either: a Care Plan reminder the kept customer already holds is skipped by its id), a renewal later adds only the next
+year's, on the kept customer and for the kept customer's rep; the "billing link" button (`carePlanAdmin` `portal`, keyed by the plan
+id in the kept mirror); the member discount (`care-plan-discount.js` reads the kept mirror), the customer-page badge, storm priority,
+the portal plan card on a moved portal link; the one-membership guard (a second sign-up with the kept card's email, or at its
+address, answers 409 `already_member`); an invite Jo sent for the duplicate now opens checkout for the kept customer (and is refused 409 when the kept customer already holds a live plan); and removing
+the trashed duplicate from Trash (`onLeadDeleted`) leaves the plan row, the kept mirror and the kept reminders alone (the
+duplicate's own copy of the reminder goes with its subtree, as every copied row does).
+
+**Left exactly as it was, on purpose:**
+
+- The moved plan row keeps its own `userId` and `companyId` (no new owner, no new company: who can read it is unchanged). Visibility
+  of `careplans` is the rule's `isOwner(userId)`, or a company reader of the same `companyId`.
+- The duplicate's own `carePlan` mirror is not touched. It is on a trashed card (`hail-cron` skips deleted leads, the portal and the
+  customer page read the kept card), and the plan's later events write the kept card only.
+- A copied reminder keeps the `leadId` field it was created with (the duplicate's), as every copied task does; the copy stamps
+  `mergedFromLeadId`. The next year's reminder the webhook creates carries the kept customer's id.
+- The Stripe ledger row of a plan's payment names the card Stripe's metadata names (`stripe-ledger.js`, audit text only: the payment
+  is keyed by the plan id and is never matched to a customer or booked).
+- Plans on duplicates merged BEFORE this change stay on those duplicates. No repair script was written or run.
+- The Care Plan name + street matching rules (PR #3650) and the Upgrade prompts (PR #3651) are not touched.
+
+**Review of this round (2026-12-25).** An adversarial review found the following; each was reproduced with a failing test first.
+
+| Finding | What was done |
+|---|---|
+| High: with PR #3650 the returning member is no longer refused (its lookup asks about the merged-away card, the plan now sits on the card it was merged into) | **Not fixable inside this lane**: `memberCardByNameStreet` exists only on `claude/care-plan-archived-match-179777742216594`, which this lane must not touch. Reproduced in a throwaway merge of both branches (plan moved, same sign-up: 200 and a second pending plan, where the plan left on the duplicate answers 409). Pinned for whichever PR lands second: section 14 of this round's suite runs the merge-then-re-sign-up case, and when `NAME_STREET_MAX_CARDS` (that PR's export) is in the tree it expects 409 for a one-hop and a two-hop merge, so the second PR's CI goes red until the lookup follows the trail. The fix (about ten lines: after the plan on `x.id`, follow `x.mergedInto` one trail-proven hop at a time, through trashed intermediate cards, and hand back the card that holds the plan, given under Open for Joe) and five new assertions for that PR's own suite were proven in the throwaway tree (its suite 191 to 196 passed, this suite 150 passed and 2 failed without the fix, 152 passed and 0 failed with it). |
+| Medium (x2): a merge that failed after the re-point batch left the plan on the kept customer with no mirror; the re-run found nothing to settle, and copied the reminder a second time | The plan rows now move in the closing transaction (what changed, 1). A Care Plan reminder the kept customer already holds is not copied again (suite section 9). The generic re-run behaviour for every other copied subcollection doc (a prefixed `m_<dup>_` copy) is unchanged. |
+| Medium (x2): a second live plan's event overwrote the single mirror (a cancellation took the badge away; a renewal flipped the billing link) | `settledMirror` (what changed, 4; suite section 10). |
+| Medium (x2): an invite redeemed on a card that already holds a live plan opened a second subscription | The invite branch refuses (what changed, 6; section 11, which also covers the no-merge variant and flips the old "still redeemable" pin in section 7). |
+| Low: a webhook that read the plan just before the merge moved it wrote the stale card's mirror | Followed to where the plan is now (what changed, 5; section 12, both orderings). |
+| Low: "two live plans" judged on the kept mirror alone (a stale mirror hid a live plan, a live row with no mirror was one plan) | Judged on the kept customer's plan rows (what changed, 2; section 13). |
+| Low (x2): the two flags a person must see (`twoLive`, `left`) reach only the callable's answer and the `customer_merges` trail row, not Find duplicates | **Left as it is** (a `docs/pro/js/dup-review.js` change needs the `?v=` bump and the boot-budget measure, and this round touches no `docs/` file). The trail row is the one place until Joe decides (Open for Joe). |
+
+**Open for Joe** (one sentence each, nothing is blocked on them):
+
+- Which PR carries the ten-line change in PR #3650's `memberCardByNameStreet` (so a returning member who signs up again as a merged-away card still answers 409 once both land)? The safer default: #3650, before it lands (this suite's section 14 turns red on whichever PR lands second without it). The change, which goes right after `if ((await memberPlanFor(db, x.id)).member) return x;` inside the `for (const x of cards)` loop:
+
+  ```js
+  // A customer merge moves the plan onto the card it kept (customer-merge.js, 2026-12-25): follow this card's trail, one proven hop at a time
+  // (a plan merged twice sits on the last card), and hand back the card that holds the plan.
+  let at = x;
+  for (let hops = 0; hops < 8 && at && at.mergedInto; hops++) {
+    const next = String(at.mergedInto);
+    if (!(await PO.mergedInto(db, at.id, next, OWNER))) break;
+    at = tenant.find((c) => c.id === next) || null;
+    if (at && (await memberPlanFor(db, at.id)).member) return at;
+  }
+  ```
+
+  Its suite gets four cases beside `3c`: the plan on a kept card with another name and street (409, no second plan, plan untouched), a plan merged twice (409), `mergedInto` with no trail row (not believed, 200), and a trail that sends the card to a card that holds no plan (200). The sign-up's `NAME_STREET_MAX_CARDS` export is what switches this suite's section 14 to expect them.
+- Should Find duplicates say "two live Care Plans" or "a Care Plan stayed on the removed record" in its confirm and result (a `dup-review.js` change, with the `?v=` bump and boot measure), or is the `customer_merges` trail row enough?
+- Should the plans on duplicates merged before this change be moved by a dry-run-first repair script (it would read `customer_merges`, as `repair-merge-leftovers.js` does), or left?
+
+**Tests.** `tests/customer-merge-careplan-2026-12-25.test.js` (node bucket), the real `handleCheckout` (the `careplans__<id>` card a
+new member's sign-up creates), `handleEvent` (the webhook), `handleAdmin` (invite, billing link), `handleMergeCustomers`, the portal
+view and `onLeadDeleted` over an in-memory Firestore, invented people only, no source-text assertions; 151 assertions (152 in the throwaway merge with #3650's lookup). Section 1 is the
+pure rules (`carePlanMoves`, `carePlanFill`); 2 the move, the preview count, the trail row and the byte-for-byte mirror; 3 who holds a
+live plan (the kept mirror wins, two live plans, an ended kept plan, an ended or pending moved plan, and two commit-time races: a
+cancellation and a kept plan going live between the merge's read and its commit); 4 what never moves (another company's row, a row
+with no company stamp, a kept card with no `companyId`, another company's merge, a merge with no plan); 5 the webhook after a merge
+(one hop with no trail read, a plan paid after the merge, a chain, an unreadable trail, no trail, another company's trail, a forged
+metadata lead); 6 the reminders; 7 the billing link, discount, badge, portal card, second sign-up and an invite; 8 removing the
+duplicate from Trash; 9 a merge whose closing transaction fails and is run again (plan unmoved, then settled once, no second reminder), a plan
+that is gone or changed hands or whose kept card lost its company at commit; 10 two live plans (renewal, cancellation of either plan, a stale
+mirror, another customer's or company's plan in the mirror, the ordinary plan's read count); 11 the invite on a card that holds a live plan (three
+ways, and the control); 12 a webhook racing the merge (both orderings); 13 the fill judged on the plan rows (pure and through the merge);
+14 the contract with PR #3650's lookup. Twenty mutants of the original guards, and 25 more of the review's (the transaction move, the commit's
+re-checks, the own-rows read, the reminder skip, the settle rules, the read gates, the race re-read, the invite refusal), were run against it and
+every one fails it. The ordinary path was compared against the base commit: an ordinary plan's webhook events and an ordinary merge give the
+same answers and the same stored documents; the one difference is a merge-trail read when a plan's Stripe metadata names a card the plan was
+never on (an error path that used to be skipped without a read).
+
 ## Checks left on purpose
 
 - `createEsignEnvelope`: a fresh envelope for the lead it is created on.

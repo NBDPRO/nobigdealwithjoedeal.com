@@ -11,6 +11,7 @@
 
 const J = require('./jobs-logic');
 const PO = require('./path-owner');
+const CPL = require('./care-plan-logic');
 
 // Contact fields the kept record takes from the other one only when its own
 // is blank. A different second phone goes to altPhone.
@@ -22,6 +23,8 @@ const REPOINT_COLLECTIONS = Object.freeze([
   'phone_texts', 'phone_calls', 'sms_log', 'email_log', 'doc_sign_tokens', 'esign_envelopes',
   'portal_tokens', 'deal_rooms', 'report_share_tokens', 'job_events', 'attic_overrides',
   'yardSigns', 'tasks', 'customerAuditEvents', 'agent_inbox', 'notifications',
+  // The Roof Care Plan membership (Joe, 2026-12-25). Not moved by docInTenant like the rest: carePlanMoves decides it.
+  'careplans',
 ]);
 
 // Subcollections under leads/{id} copied onto the record kept (jobs are
@@ -87,10 +90,74 @@ function fillPatch(keep, dup) {
   return patch;
 }
 
+/**
+ * Whether a Roof Care Plan row (careplans/{id}.leadId names the duplicate) follows the merge onto the kept customer.
+ * A plan is the PLATFORM tenant's product (care-plan.js: companyId = the platform owner), and everything that serves it (the Stripe
+ * webhook's mirror, checkout, the billing link) refuses a customer that does not carry that same companyId. So the row moves only when
+ * it names the company the merge runs in AND the kept customer names that company itself: not docInTenant's userId fallback (a plan with
+ * no company stamp is nobody's to move) and not a kept card that is in the tenant only by its userId (the webhook would never mirror
+ * onto it, so a moved plan would show a stale badge for good). Another company's row with the same lead id never moves.
+ */
+function carePlanMoves(row, keep, companyId) {
+  return !!row && !!keep && typeof companyId === 'string' && companyId !== ''
+    && row.companyId === companyId && keep.companyId === companyId;
+}
+
+// A mirror that gives the badge, the 10% repair discount and storm priority (the rule care-plan-logic.js leadMirror writes and the CRM reads).
+const liveMirror = (m) => !!m && typeof m === 'object' && m.member === true && CPL.isMemberStatus(m.status);
+const liveRow = (p) => !!p && !!p.data && CPL.isMemberStatus(p.data.status);
+const newestFirst = (a, b) => ((Number(b.data.activatedAtMs) || 0) - (Number(a.data.activatedAtMs) || 0)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
+
+/**
+ * The leads/{id}.carePlan mirror the kept customer carries after the plans moved onto it. `moved` = [{ id, data }], the plan rows
+ * that move; `own` = [{ id, data }], the plan rows the kept customer already holds (omit it to judge by the mirror alone). The mirror is
+ * rebuilt from a plan's own row (the server-written truth, what the webhook would write), never copied from the duplicate's lead document.
+ * Whether the kept customer holds a live plan is read off its plan ROWS when they are given: a mirror that names a plan which has ended
+ * (a lost mirror write) is not a live plan, and a live row with no mirror is one.
+ *   'filled'   a moved plan is live (active / past_due) and the kept customer holds no live plan: it gets that plan's mirror
+ *              (the newest activation when several moved)
+ *   'kept'     the kept customer holds a live plan and its mirror names it: the mirror stays exactly as it is. If a live plan moved
+ *              too that is TWO LIVE PLANS (twoLive): both rows stay on the kept customer, none is deleted or merged, and the merge
+ *              reports it for a person to look
+ *   'rebuilt'  two live plans, but the kept mirror does not name a live plan of its own (missing, or stale): rebuilt from its newest live row
+ *   'none'     no live plan moved: nothing is written (an ended or pending plan gives no badge, so its mirror is not carried)
+ * → { patch, mirror, twoLive }; patch is {} or { carePlan }.
+ */
+function carePlanFill(keep, moved, own) {
+  const out = { patch: {}, mirror: 'none', twoLive: false };
+  const live = (moved || []).filter(liveRow).sort(newestFirst);
+  if (!live.length) return out;
+  const cur = keep && keep.carePlan;
+  const ownLive = Array.isArray(own) ? own.filter(liveRow).sort(newestFirst) : null;
+  if (ownLive ? ownLive.length : liveMirror(cur)) {
+    out.mirror = 'kept'; out.twoLive = true;
+    if (ownLive && !(liveMirror(cur) && ownLive.some((p) => p.id === cur.carePlanId))) {
+      out.patch.carePlan = CPL.leadMirror(ownLive[0].id, ownLive[0].data);
+      out.mirror = 'rebuilt';
+    }
+    return out;
+  }
+  out.patch.carePlan = CPL.leadMirror(live[0].id, live[0].data);
+  out.mirror = 'filled';
+  return out;
+}
+
+/** What the merge result and trail row say about the plans: counts and the two flags a person looks for, never a name. */
+function carePlanSummary(moved, left, fill) {
+  return { moved, left, mirror: fill.mirror, twoLive: fill.twoLive };
+}
+
 /** New id for a job copied from the other record (never collides with the kept record's own). */
 function copiedJobId(dupId, jobId) {
   return 'm_' + String(dupId).slice(0, 60) + '_' + String(jobId).slice(0, 60);
 }
+
+/**
+ * A Care Plan's yearly inspection reminder (care-plan-logic.js inspectionTask: leads/{id}/tasks/careplan_{planId}_y{n}). Its id names the
+ * plan and the year, so the same id on both customers is the same reminder: a merge run again after a failure must not copy it a second
+ * time under a prefixed id.
+ */
+const isCarePlanReminderId = (id) => /^careplan_[A-Za-z0-9_-]+_y[0-9]+$/.test(String(id));
 
 /** New id for a subcollection doc copied over: its own id when free, else prefixed. */
 function copiedDocId(dupId, docId, taken) {
@@ -176,5 +243,5 @@ function leftoverVerdict(name, row, companyId) {
 module.exports = {
   FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS, LEFTOVER_CREATOR, LEFTOVER_COLLECTIONS,
   PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
-  tenantOf, mergeBlockedReason, fillPatch, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid, leftoverVerdict,
+  tenantOf, mergeBlockedReason, fillPatch, carePlanMoves, carePlanFill, carePlanSummary, isCarePlanReminderId, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid, leftoverVerdict,
 };
