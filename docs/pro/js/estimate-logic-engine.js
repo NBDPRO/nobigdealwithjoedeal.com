@@ -56,6 +56,7 @@
     'hipLf',
     'valleyLf',
     'wallLf',           // Roof-to-wall LF (headwall + sidewall combined)
+    'iceCourses',       // 3 ft ice & water courses the eaves need (buildContext)
     'guttersLf',        // Drawn / measured gutter-run LF; 0 = not measured (see GUTTER_LF)
     // Counts
     'pipes',
@@ -99,6 +100,13 @@
     const pitch = pitchGiven != null ? pitchGiven : 8;
     const ratioGiven = _explicitNum(input.pitchRatio);
     const pitchRatio = ratioGiven != null ? ratioGiven : (pitchGiven != null ? pitchGiven / 12 : 0.667);
+    // Ohio's residential code (905.1.2) runs the ice barrier from the eave edge
+    // to 24 in inside the exterior wall line. The overhang plus those 24 in,
+    // measured up the slope, in whole 3 ft rolls, with half an inch of tape
+    // tolerance. Not typed = one course.
+    const overhangIn = Number(input.eaveOverhangIn);
+    const iceCourses = overhangIn > 0 && Number.isFinite(overhangIn)
+      ? Math.ceil(((overhangIn + 24) * Math.sqrt(1 + pitchRatio * pitchRatio) - 0.5) / 36) : 1;
 
     return {
       rawSqft:         rawSqft,
@@ -115,6 +123,7 @@
       hipLf:           Number(input.hipLf) || 0,
       valleyLf:        Number(input.valleyLf) || 0,
       wallLf:          Number(input.wallLf) || 0,
+      iceCourses:      iceCourses,
       // Finite and > 0, else 0 (not measured): the same test as
       // estimate-builder-v2.js _gutterLf, so every engine agrees on whether a
       // gutter footage is present.
@@ -654,7 +663,7 @@
   // customer already has.
   const QTY_RULES = 2;
   // 3 ft of membrane up every valley, on top of the eaves and penetrations.
-  const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 / 100) + valleyLf * 3 / 100';
+  const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
   // One piece per course: 5-5/8 in of exposure.
   const STEP_PIECES = 'Math.ceil(wallLf * 12 / 5.625)';
   const RIDGE_CAP = 'ownHipCap ? ridgeLf : ridgeLf + hipLf';
@@ -751,7 +760,7 @@
     'RFG GBL-RND':     '2',
     'RFG CUP':         '1',
     // Underlayment specifics
-    'RFG IWS':         ICE_WATER, // 10% of sq OR 3ft band at eaves, plus the valleys
+    'RFG IWS':         ICE_WATER, // 10% of sq OR the eave courses, plus the valleys
     // Same eave band for the other ice & water / ice barrier variants. With no
     // entry they fell through QTY_BY_SUB.underlayment = 'sq' and billed the
     // WHOLE deck — in the Best template the IWS slot defaults to IWS-HT, so the

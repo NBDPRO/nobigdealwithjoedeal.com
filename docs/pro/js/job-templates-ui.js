@@ -136,13 +136,13 @@
   // template is measurement-driven (measurements: null in the schema).
   var MEAS_DEFAULTS = {
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 0, eaveLf: 0, rakeLf: 0,
-    hipLf: 0, valleyLf: 0, wallLf: 0, pipes: 0, chimneys: 0, skylights: 0,
+    hipLf: 0, valleyLf: 0, wallLf: 0, eaveOverhangIn: 0, pipes: 0, chimneys: 0, skylights: 0,
     stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
   };
   var MEAS_LABELS = {
     rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
     ridgeLf: 'Ridge (LF)', eaveLf: 'Eave (LF)', rakeLf: 'Rake (LF)',
-    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)',
+    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
     deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof'

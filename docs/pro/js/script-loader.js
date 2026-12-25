@@ -325,7 +325,7 @@
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
       'js/estimate-catalog-xactimate.js?v=8',
-      'js/estimate-logic-engine.js?v=14',
+      'js/estimate-logic-engine.js?v=15',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -352,10 +352,10 @@
       'js/estimate-finalization.js?v=33',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=131',
+      'js/estimate-v2-ui.js?v=132',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=16',
+      'js/estimate-v3-wizard.js?v=17',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -367,10 +367,10 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=17',
-      'js/job-templates.js?v=22',
+      'js/job-templates-data.js?v=18',
+      'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=49',
+      'js/job-templates-ui.js?v=50',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle

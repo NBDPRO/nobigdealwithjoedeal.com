@@ -1605,6 +1605,7 @@
       rakeLf:          num(m.rakeLf),
       valleyLf:        num(m.valleyLf),
       wallLf:          num(m.wallLf),
+      eaveOverhangIn:  num(m.eaveOverhangIn),
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
