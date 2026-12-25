@@ -202,6 +202,7 @@
     "layout-field-2026-10-11.test.js",
     "layout-focus-2026-10-11.test.js",
     "layout-inbox-2026-10-12.test.js",
+    "inbox-first-load-2026-12-25.test.js",
     "crm-layouts-home-record-2026-10-15.test.js",
     "visit-recorder-home-clearance-2026-10-21.test.js",
     "record-button-2026-11-07.test.js",
