@@ -753,13 +753,21 @@ exports.getHomeownerPortalView = onRequest(
     const tenant = portalTenant(tok, lead);
     const rep = repSnap.exists ? repSnap.data() : {};
 
+    // The rep the page SHOWS (Joe, 2026-12-25): the "your rep" card, the booking link, the Google review link and the {rep} first name in the copy are
+    // the KEPT customer's rep's on a link a customer merge moved onto another rep's customer, so the homeowner is shown the rep who now owns the
+    // job and the callback, message and rating they send there go to. path-owner.js keptRepForRequest: the link's own rep unless the merge's stamp is
+    // believed (the link's company, or the merge trail) AND the kept rep is somebody in that company; any doubt, or a record that cannot be read,
+    // keeps the link's own rep, exactly as before. The company block (name, logo, colors, contact), the tenant key and the review-link rule's tenant
+    // stay with the link: only WHO is shown moves.
+    const shownRep = await PO.shownRepDoc(db, await PO.keptRepForRequest(db, req, tok, tok.leadId, lead), tok.ownerUid, rep);
+
     // The gallery above is the LINK OWNER's own photos (userId == tok.ownerUid: a lead id another tenant re-creates must not lend its
     // photos). A link a customer merge moved onto ANOTHER rep's customer keeps its first rep's uid, so on its own the page showed that rep's
     // photos and dropped the kept customer's: when path-owner.js keptCustomerOwner believes the merge's stamp (the link's company, or the
-    // merge trail), the kept customer's owner's shared photos are added. The rep card, the tenant key and every storage path stay
-    // with the link's owner on purpose (the page names one rep). What the homeowner does on the page (callback, message, upload, rating)
-    // is told to the kept customer's owner instead: path-owner.js keptOwnerForRequest, at each of those handlers.
-    const keptOwnerUid = await PO.keptCustomerOwner(db, tok, tok.leadId, lead);
+    // merge trail), the kept customer's owner's shared photos are added. The tenant key and every storage path stay with the link's
+    // owner on purpose. What the homeowner does on the page (callback, message, upload, rating) is told to the kept customer's owner
+    // instead (path-owner.js keptOwnerForRequest, at each of those handlers), and the card above shows that rep (keptRepForRequest).
+    const keptOwnerUid = await PO.keptOwnerForRequest(db, req, tok, tok.leadId, lead);
     let keptPhotoDocs = [];
     if (typeof keptOwnerUid === 'string' && keptOwnerUid && keptOwnerUid !== tok.ownerUid) {
       try {
@@ -941,7 +949,7 @@ exports.getHomeownerPortalView = onRequest(
     const tenantInvoices = _tenantInvoices(invSnap.docs, tenant);
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
-      repName: rep.displayName || lead.repName || '',
+      repName: shownRep.displayName || lead.repName || '',
     });
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
@@ -1193,7 +1201,7 @@ exports.getHomeownerPortalView = onRequest(
 
     let _today = null;
     try {
-      _today = await PortalToday.loadToday(db, lead, { tenant, repName: rep.displayName || lead.repName || '' });
+      _today = await PortalToday.loadToday(db, lead, { tenant, repName: shownRep.displayName || lead.repName || '' });
     } catch (e) {
       logger.warn('portal today card failed', { err: e && e.message });
     }
@@ -1240,17 +1248,17 @@ exports.getHomeownerPortalView = onRequest(
         openWarrantyClaimId: lead.openWarrantyClaimId || null,
       } : null,
       rep: {
-        displayName:    rep.displayName || lead.repName || 'Your Rep',
-        calcomUsername: rep.calcomUsername || null,
-        calcomEventSlug: rep.calcomEventSlug || 'roof-inspection',
+        displayName:    shownRep.displayName || lead.repName || 'Your Rep',
+        calcomUsername: shownRep.calcomUsername || null,
+        calcomEventSlug: shownRep.calcomEventSlug || 'roof-inspection',
         // Optional per-visit-type slugs ({ adjuster, estimate, gutters, ... }).
         // booking-events.js on the client resolves these; absent, every kind
         // collapses to calcomEventSlug above, so a tenant that never set them
         // behaves exactly as before.
-        calcomEventSlugs: (rep.calcomEventSlugs && typeof rep.calcomEventSlugs === 'object')
-          ? rep.calcomEventSlugs
+        calcomEventSlugs: (shownRep.calcomEventSlugs && typeof shownRep.calcomEventSlugs === 'object')
+          ? shownRep.calcomEventSlugs
           : null,
-        phone: rep.phone || null
+        phone: shownRep.phone || null
       },
       company: {
         // register.js writes the company under `company` (not `companyName`),
@@ -1320,8 +1328,8 @@ exports.getHomeownerPortalView = onRequest(
         depositPlan: _pricePending ? null : safeDepositPlan(latestPriced),
         createdAt: latest.createdAt?.toDate?.()?.toISOString() || null
       } : null,
-      bookingUrl: rep.calcomUsername
-        ? ('https://cal.com/' + rep.calcomUsername + '/' + (rep.calcomEventSlug || 'roof-inspection'))
+      bookingUrl: shownRep.calcomUsername
+        ? ('https://cal.com/' + shownRep.calcomUsername + '/' + (shownRep.calcomEventSlug || 'roof-inspection'))
         : null,
       // Project photos the rep flipped to sharedWithHomeowner.
       // We only emit the responsive variant URLs (`urls`) so the
@@ -1382,7 +1390,7 @@ exports.getHomeownerPortalView = onRequest(
       //      step; was "final photos taken" until 2026-10-03)
       //   2. lead.customerRating is unset (not already rated)
       // We emit both bits so the client can render correctly without
-      // a second round-trip. If rep.googleReviewUrl is set on the
+      // a second round-trip. If shownRep.googleReviewUrl is set on the
       // user doc, we also surface it so 4-5★ raters get nudged to
       // leave a public review on Google.
       rating: {
@@ -1399,7 +1407,7 @@ exports.getHomeownerPortalView = onRequest(
         // 2026-10-15 (Joe): the card links STRAIGHT to the review page for
         // everyone, before and without a rating (no review gating). NBD's own
         // link for NBD; another company's rep link only if Google's (portalReviewUrl).
-        googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(rep.googleReviewUrl, _portalIsNbd, _approvedTenant),
+        googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(shownRep.googleReviewUrl, _portalIsNbd, _approvedTenant),
       },
     };
 
@@ -2299,7 +2307,7 @@ exports.submitCustomerRating = onRequest(
     try {
 
       // The rep whose customer this is now (path-owner.js keptOwnerForRequest; the lead the rating was stamped on is in hand). The
-      // review link below still reads the link owner's user doc, as the page does (the "your rep" card is not re-pointed).
+      // review link below is the one the page offers: the SHOWN rep's (keptRepForRequest), the kept customer's rep when the merge's stamp is believed.
       const repUid = await PO.keptOwnerForRequest(db, req, tok, tok.leadId, ratedLead);
 
       // Activity log for the customer page timeline.
@@ -2371,8 +2379,8 @@ exports.submitCustomerRating = onRequest(
       // (Google's review policy; FTC 16 CFR 465.7 review suppression).
       let googleReviewUrl = null;
       try {
-        const repSnap = await db.doc(`users/${tok.ownerUid}`).get();
-        const raw = repSnap.exists ? (repSnap.data() || {}).googleReviewUrl : null;
+        const shown = await PO.shownRepDoc(db, await PO.keptRepForRequest(db, req, tok, tok.leadId, ratedLead), tok.ownerUid, null);
+        const raw = shown.googleReviewUrl || null;
         // The view's rule exactly (reviewTenantKey). portalTenant() is an object, so String() of it
         // never matched NBD and read review_ask_tenants/[object Object] (security review, 2026-11-27).
         const t0 = reviewTenantKey(tok, ratedLead || {});

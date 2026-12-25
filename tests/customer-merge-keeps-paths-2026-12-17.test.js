@@ -119,10 +119,11 @@ const resolveFields = (cur, d) => {
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
-  async get() { if (this.path.startsWith('users/')) userReads++; if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); if (failLeadReadWhenCompleted && this.path === 'leads/keepL' && (store.get('esign_envelopes/' + failLeadReadWhenCompleted) || {}).status === 'completed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
+  async get() { if (this.path.startsWith('users/')) userReads++; if (failReadPaths.has(this.path)) throw new Error('unreadable'); if (failUserRead && this.path.startsWith('users/')) throw new Error('users unreadable'); if (failLeadReadWhenBurned && this.path === 'leads/keepL' && (store.get('doc_sign_tokens/' + failLeadReadWhenBurned) || {}).status === 'signed') throw new Error('lead unreadable'); if (failLeadReadWhenCompleted && this.path === 'leads/keepL' && (store.get('esign_envelopes/' + failLeadReadWhenCompleted) || {}).status === 'completed') throw new Error('lead unreadable'); return new Snap(this, store.get(this.path)); }
   set(d, o) { if (failSetPath && this.path === failSetPath) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path) || {}; store.set(this.path, o && (o.merge || o.mergeFields) ? Object.assign(cur, resolveFields(cur, d)) : resolveFields({}, d)); return Promise.resolve(); }
   update(d) { if (failUpdatePaths.has(this.path)) return Promise.reject(new Error('write unavailable')); const cur = store.get(this.path); if (!cur) return Promise.reject(new Error('nodoc ' + this.path)); Object.assign(cur, resolveFields(cur, d)); return Promise.resolve(); }
   delete() { store.delete(this.path); return Promise.resolve(); }
+  create(d) { if (store.has(this.path)) { const e = new Error('6 ALREADY_EXISTS'); e.code = 6; return Promise.reject(e); } store.set(this.path, resolveFields({}, d)); return Promise.resolve(); }   // section 33: the Agent inbox row is written once
   async listCollections() { return childNames(this.path).map((n) => new Col(this.path + '/' + n)); }
 }
 let failTrailRead = false; // the merge trail cannot be read (one case below)
@@ -131,6 +132,7 @@ const authClaims = {};     // uid -> custom claims, what firebase-admin/auth get
 let failUserRead = false;  // users/{uid} cannot be read (one case below)
 let failScanOf = null;      // a collection whose leftover scan (a 400-row page: customer-merge-leftovers.js PAGE) cannot be read (section 32)
 const failUpdatePaths = new Set(); // a direct update() of exactly one of these paths fails, and so does a batch that holds it (section 32)
+const failReadPaths = new Set();   // a get() of exactly one of these paths fails (section 33: one rep's users record, one lead)
 let userReads = 0;         // how many users/{uid} documents were read (section 32 pins that a merge looks at a bounded number)
 const batchSizes = [];     // the number of writes in each batch that committed (section 32 pins Firestore's 500 cap)
 let failSetPath = null;    // a direct set() on exactly this path fails (the signed-document stamp, one case below)
@@ -141,7 +143,7 @@ let failLeadReadWhenCompleted = null; // an e-sign envelope id: once it reads co
 let trailReadsLeft = null; // a number: that many merge-trail reads work, the next ones fail (one case below)
 class Q {
   constructor(col, filters, lim, after) { this.col = col; this.filters = filters; this.lim = lim; this.after = after || null; }
-  where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v]]), this.lim, this.after); }
+  where(f, op, v) { return new Q(this.col, this.filters.concat([[f, v, op]]), this.lim, this.after); }
   limit(n) { return new Q(this.col, this.filters, n, this.after); }
   startAfter(snap) { return new Q(this.col, this.filters, this.lim, snap && snap.ref ? snap.ref.path : null); }   // the page after this doc, in the order the query lists (section 32)
   select() { return this; }
@@ -156,10 +158,10 @@ class Q {
     for (const [p, d] of store) {
       if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
       if (!past) { if (p === this.after) past = true; continue; }
-      if (this.filters.every(([f, v]) => d[f] === v)) docs.push(new Snap(new Ref(p), d));
+      if (this.filters.every(([f, v, op]) => (op === '<=' ? typeof d[f] === 'number' && d[f] <= v : d[f] === v))) docs.push(new Snap(new Ref(p), d));   // '<=' is the follow-up sweep's due-time range (section 33)
     }
     const out = docs.slice(0, this.lim || 1e9);
-    return { docs: out, size: out.length, empty: !out.length };
+    return { docs: out, size: out.length, empty: !out.length, forEach: (fn) => out.forEach(fn) };   // forEach: the fresh-link mint walks the old tokens of a deal (section 33)
   }
 }
 class Col extends Q {
@@ -245,6 +247,9 @@ const PING = require(path.join(FN, 'doc-link-ping.js'));
 const DLL = require(path.join(FN, 'doc-link-logic.js'));
 const LAC = require(path.join(FN, 'lead-artifact-cleanup.js'));
 const VIM = require(path.join(FN, 'integrations/voice-intelligence.js'));
+const DEAL = require(path.join(FN, 'deal-acceptance.js'));
+const SSR = require(path.join(FN, 'share-ssr.js'));
+const FUP = require(path.join(FN, 'doc-link-followup.js'));
 const express = require(path.join(FN, 'node_modules', 'express'));
 
 // ── the world ───────────────────────────────────────────────────────────────
@@ -299,6 +304,9 @@ app.post('/esign', (req, res) => ES.getEsignEnvelope(req, res));
 app.post('/sign', (req, res) => RS.getSignDocument(req, res));
 app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
 app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
+app.post('/report/:t/unlock', (req, res) => SR.getSharedReport(req, res));
+app.get('/deal/:t', (req, res) => DEAL.getDealRoom(req, res));
+app.get('/share/:t', (req, res) => SSR.shareSSR(req, res));
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 app.post('/portalview', (req, res) => PORTAL.getHomeownerPortalView(req, res));
 app.post('/portalupload', (req, res) => PORTAL.uploadHomeownerPhoto(req, res));
@@ -2163,7 +2171,8 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   console.log('\n30. a moved portal link shows the kept customer\'s own shared photos too (third review, Joe 2026-12-20)');
   // getHomeownerPortalView read only the photos whose userId is the LINK's owner (rep B). After a cross-rep merge both reps' photos sit on the kept
   // customer, and the page built from rep B's link showed rep B's and dropped the owner's own: an incomplete gallery on a link that "keeps working".
-  // The rep card and every homeowner action (callback, message, upload, rating) still go to the link's owner, on purpose: they are one rep (see the audit note).
+  // The rep card and every homeowner action (callback, message, upload, rating) went to the link's owner then, on purpose: they were one rep. Round 7b moved the actions to the
+  // kept customer's owner (31) and round 7c the card (33), so the card below is the kept rep's.
   const galleryOf = async (token) => { const res = await hit('POST', '/portalview', { token }); return { code: res.code, urls: ((res.json && res.json.photos) || []).map((x) => x.url).sort(), rep: res.json && res.json.rep && res.json.rep.displayName }; };
   const photoRow = (leadId, uid, name, extra) => Object.assign({ leadId, userId: uid, companyId: uid === OTHER ? OTHER : OWNER, sharedWithHomeowner: true, url: 'https://example.test/' + name + '.jpg', phase: 'During' }, extra || {});
   async function photoWorld(opts) {
@@ -2190,7 +2199,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('the moved link opens', g.code === 200, JSON.stringify(g));
   ok('...and its gallery has rep B\'s photo AND the kept customer\'s own shared photo', g.urls.indexOf('https://example.test/dup.jpg') !== -1 && g.urls.indexOf('https://example.test/keep.jpg') !== -1, JSON.stringify(g.urls));
   ok('...and nothing else: not a photo that is not shared, another rep\'s, another company\'s', g.urls.join() === 'https://example.test/dup.jpg,https://example.test/keep.jpg', JSON.stringify(g.urls));
-  ok('the rep card stays the link\'s owner (the one who receives a callback or a message from this page, documented)', g.rep === 'Rep Bee', String(g.rep));
+  ok('the rep card is the kept customer\'s rep (round 7c, Joe 2026-12-25: the one who now receives a callback or a message from this page)', g.rep === 'Owner Oh', String(g.rep));
   // the homeowner's own upload through the KEPT customer's own link is one of the kept customer's shared photos: it shows too
   pw = await photoWorld();
   put('photos/pUp', photoRow('keepL', OWNER, 'up', { source: 'homeowner', path: 'homeowner-uploads/' + OWNER + '/keepL/1.jpg', url: 'https://example.test/up.jpg', urlExpiresAt: Date.now() + 10 * 86400000 }));
@@ -2224,7 +2233,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   // link's ownerUid, the rep the link was made under. A merge leaves that uid where it is (the files sit under it) and stamps mergedFromLeadId, so after
   // rep B's customer is merged into the owner's, the bell, the activity row and the row a rep reads by uid went to rep B and the customer's own owner
   // heard nothing. They now follow path-owner.js keptCustomerOwner (the link's company, or the server's merge trail), and fall back to the link's own
-  // owner on any doubt. Tenant keys, storage paths and the rep card are NOT re-pointed. Every link below is written by the real portal-token writer and
+  // owner on any doubt. Tenant keys and storage paths are NOT re-pointed (the rep card is, since round 7c: 33). Every link below is written by the real portal-token writer and
   // every merge is the real handler.
   const REPC = 'repCUid8';
   const OTHER_REP = 'otherRepUid5';
@@ -2336,7 +2345,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     ok('unproven (the merge trail cannot be read), ' + a.name + ': the answer is the link\'s own owner, and the homeowner is still served', named(r, a, REPB), show(r));
   }
 
-  // 31e. what must NOT move: the tenant keys, the storage path and the rep card
+  // 31e. what must NOT move: the tenant keys and the storage path (the rep card moved in round 7c: 33)
   const up = await runAction(ACTIONS31[0], 'team');
   const ph = homeownerPhotos()[0] || {};
   ok('the uploaded photo\'s storage path stays under the link\'s own uid and the kept lead', typeof ph.path === 'string' && ph.path.indexOf('homeowner-uploads/' + REPB + '/keepL/') === 0, ph.path);
@@ -2344,7 +2353,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   const msg = await runAction(ACTIONS31.find((x) => x.name === 'message'), 'team');
   ok('the message thread keeps the lead\'s company as its tenant key (the owner field alone moved)', rowsAt('leads/keepL/portal_messages').every((m) => m.companyId === OWNER && m.ownerUid === OWNER), JSON.stringify(rowsAt('leads/keepL/portal_messages')));
   const pageReq = await hit('POST', '/portalview', { token: msg.w.token });
-  ok('the rep card on the page stays the link\'s owner (decision pending), as in 30', pageReq.code === 200 && pageReq.json && pageReq.json.rep && pageReq.json.rep.displayName === 'Rep Bee', JSON.stringify(pageReq.json && pageReq.json.rep));
+  ok('the rep card on the page is the kept customer\'s rep, as in 30 (round 7c)', pageReq.code === 200 && pageReq.json && pageReq.json.rep && pageReq.json.rep.displayName === 'Someone', JSON.stringify(pageReq.json && pageReq.json.rep));
 
   // 31f. the real-time "strike" push of an estimate_view audit event follows the row's owner
   const strikeW = await actionWorld('team');
@@ -2776,6 +2785,511 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     const againText = await RML.run(['--company', OWNER, '--apply', '--yes'], { db });
     ok('...and a second run has nothing to move', /nothing to move/i.test(againText), againText);
   }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+  console.log('\n33. Joe (2026-12-25, round 7c, "all recommended"): a MOVED link shows the KEPT customer\'s rep, and the Secure Document Link and deal-room alerts go to that rep');
+  // Round 7b told the kept customer's owner what a homeowner DOES on a moved portal link. What the page SHOWS (the "your rep" card, the booking link, the Google
+  // review link) and four alerts still named the uid the link was made under (rep B, the one whose customer was the duplicate): the Secure Document Link's
+  // password-lock bell, its 24-hour reminder's bell, its "viewing right now" bell, and the deal room's view alert. Joe decided all of them follow the kept customer's rep.
+  // The proof is the one round 7b used (path-owner.js keptCustomerOwner: the link's company, or the server's customer_merges trail) PLUS one thing a displayed identity
+  // needs: that rep has to be somebody in the kept customer's own company. Anything unproven, unreadable or outside the company stays with the link's own uid, exactly as before.
+  // Every link below is written by the real code (the portal-token writer, createEstimateReviewLink { secure }, the fresh-deal-link mint) and every merge is the real handler.
+  const REPC33 = 'repCUid8', STRANGER33 = 'strangerUid6';
+  const NBD_UID33 = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
+  const PMT33 = require(path.join(FN, 'portal-token-mint.js'));
+  const PO33 = require(path.join(FN, 'path-owner.js'));
+  const NBD_REVIEW33 = require(path.join(FN, 'review-ask-auto-logic.js')).NBD_REVIEW_URL;
+  const LEAD33 = { firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' };
+  const REVIEW_B = 'https://g.page/r/BeeBeeBee1/review', REVIEW_O = 'https://g.page/r/OwnrOwnr1/review', REVIEW_C = 'https://g.page/r/CeeCeeCee1/review';
+  const BEE = ['Rep Bee', 'repbee', '5135550102', 'bee-visit', 'bee-estimate', 'BeeBeeBee1'];
+  const OWN = ['Owner Oh', 'ownerhq', '5135550100', 'owner-visit', 'owner-estimate', 'OwnrOwnr1'];
+  const CEE = ['Rep Cee', 'repcee', '5135550103', 'cee-visit', 'cee-estimate', 'CeeCeeCee1'];
+  const SAM = ['Stranger Sam', 'strangersam', '5135550199', 'sam-visit', 'StrngrSam1'];
+  const cards33 = (tenant) => ({
+    [REPB]: { companyId: tenant, displayName: 'Rep Bee', phone: '5135550102', calcomUsername: 'repbee', calcomEventSlug: 'bee-visit', calcomEventSlugs: { estimate: 'bee-estimate' }, googleReviewUrl: REVIEW_B },
+    [OWNER]: { companyId: tenant, displayName: 'Owner Oh', phone: '5135550100', calcomUsername: 'ownerhq', calcomEventSlug: 'owner-visit', calcomEventSlugs: { estimate: 'owner-estimate' }, googleReviewUrl: REVIEW_O },
+    [REPC33]: { companyId: tenant, displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', calcomEventSlugs: { estimate: 'cee-estimate' }, googleReviewUrl: REVIEW_C },
+    [STRANGER33]: { companyId: OTHER, displayName: 'Stranger Sam', phone: '5135550199', calcomUsername: 'strangersam', calcomEventSlug: 'sam-visit', googleReviewUrl: 'https://g.page/r/StrngrSam1/review' },
+  });
+  const docsAt33 = (prefix) => [...store.entries()].filter(([k]) => k.startsWith(prefix + '/') && !k.slice(prefix.length + 1).includes('/')).map(([k, v]) => [k.slice(prefix.length + 1), v]);
+  const mergeIn33 = (tenant, keepId, dupId) => MG.handleMergeCustomers({ auth: { uid: OWNER, token: { companyId: tenant } }, data: { keepId, dupId, dryRun: false } }, { db, FieldValue: FV });
+  /** Both reps and the customers' company, written the way users/{uid} is (companyId server-written). `o.users` overrides a record (null = no record). */
+  function people33(o) {
+    const t = (o && o.tenant) || OWNER;
+    reset();
+    put('companies/' + t, { ownerId: OWNER });
+    const c = cards33(t);
+    Object.keys(c).forEach((u) => put('users/' + u, c[u]));
+    const over = (o && o.users) || {};
+    Object.keys(over).forEach((u) => { if (over[u] === null) store.delete('users/' + u); else put('users/' + u, over[u]); });
+    return t;
+  }
+  /** Unreadable records are switched on AFTER the merge (the merge itself refuses to run on a guess) and off again by the caller. */
+  const breakReads33 = (o) => { ((o && o.unreadable) || []).forEach((p) => failReadPaths.add(p)); };
+  const leakOf33 = (text, words) => words.filter((w) => text.indexOf(w) !== -1);
+
+  /**
+   * kind 'own'     rep B's own customer, nothing merged
+   *      'team'    rep B's customer merged into the kept customer (`o.keeper` owns it, the owner by default)
+   *      'chain'   A (rep B) -> B (the owner) -> C (rep C, or `o.keeper`)
+   *      'long'    `o.hops` merges in a row: c0 (rep B) -> c1 -> ... -> c<hops> (`o.keeper`, the owner by default)
+   *      'keeper'  the kept customer's own link, after the merge
+   *      'plain'   rep B's link on the kept customer that no merge moved (no stamp)
+   * o.legacy: the link was minted before the customer had a companyId, so the trail is the only proof.
+   * o.stage: the customers' stage ('final_payment' lets the rating card show; a stage a 24-hour reminder still files for is 'estimate_sent').
+   * `mint` writes the link the way production does: ({ first, maker, mintLead, t, opt }) -> an object that is spread into the answer.
+   */
+  async function world33(kind, o, mint) {
+    const opt = o || {};
+    const t = people33(opt);
+    const keeper = opt.keeper || OWNER;
+    const lead = (uid) => Object.assign({ userId: uid, companyId: t, stage: opt.stage || 'final_payment' }, LEAD33);
+    let first = 'dupL', last = 'keepL'; let steps = [['keepL', 'dupL']];
+    if (kind === 'chain') {
+      put('leads/aL', lead(REPB)); put('leads/bL', lead(OWNER)); put('leads/cL', lead(opt.keeper || REPC33));
+      first = 'aL'; last = 'cL'; steps = [['bL', 'aL'], ['cL', 'bL']];
+    } else if (kind === 'long') {
+      const n = opt.hops; steps = [];
+      for (let i = 0; i <= n; i++) put('leads/c' + i, lead(i === 0 ? REPB : (i === n ? keeper : OWNER)));
+      for (let i = 0; i < n; i++) steps.push(['c' + (i + 1), 'c' + i]);
+      first = 'c0'; last = 'c' + n;
+    } else {
+      put('leads/dupL', lead(REPB)); put('leads/keepL', lead(keeper));
+      if (kind === 'keeper' || kind === 'plain') first = 'keepL';
+      if (kind === 'own') last = 'dupL';
+    }
+    const maker = kind === 'keeper' ? keeper : REPB;
+    const mintLead = Object.assign({}, store.get('leads/' + first), { userId: maker });
+    if (opt.legacy) delete mintLead.companyId;
+    const made = await mint({ first, maker, mintLead, t, opt });
+    if (kind !== 'own' && kind !== 'plain') for (const [k, d] of steps) await mergeIn33(t, k, d);
+    if (opt.after) opt.after();
+    breakReads33(opt);
+    return Object.assign({ tenant: t, first, last }, made);
+  }
+  const portalMint33 = async ({ first, mintLead, maker }) => {
+    const minted = await PMT33.writePortalToken(db, first, mintLead, maker, 30);
+    delete store.get('portal_tokens/' + minted.token).expiresAt;   // the in-memory store cannot hold a Timestamp (every other field is the real writer's)
+    return { token: minted.token };
+  };
+  const portalWorld33 = async (kind, o) => { const w = await world33(kind, o, portalMint33); w.row = store.get('portal_tokens/' + w.token); return w; };
+  /** One open of the portal page: the answer, the whole body as text, and what the request read. */
+  async function view33(token) {
+    userReads = 0; trailReadCount = 0;
+    const res = await hit('POST', '/portalview', { token });
+    const out = { code: res.code, json: res.json, text: JSON.stringify(res.json || {}), userReads, trailReads: trailReadCount };
+    failReadPaths.clear();
+    return out;
+  }
+  const cardIs33 = (v, w, who) => v.code === 200 && v.json.rep.displayName === who.name && v.json.rep.calcomUsername === who.cal && v.json.rep.calcomEventSlug === who.slug && v.json.rep.phone === who.phone
+    && v.json.bookingUrl === 'https://cal.com/' + who.cal + '/' + who.slug && v.json.rating.googleReviewUrl === who.review;
+  const BEE_CARD = { name: 'Rep Bee', cal: 'repbee', slug: 'bee-visit', phone: '5135550102', review: REVIEW_B };
+  const OWN_CARD = { name: 'Owner Oh', cal: 'ownerhq', slug: 'owner-visit', phone: '5135550100', review: REVIEW_O };
+  const CEE_CARD = { name: 'Rep Cee', cal: 'repcee', slug: 'cee-visit', phone: '5135550103', review: REVIEW_C };
+  const show33 = (v) => JSON.stringify({ code: v.code, name: v.json && v.json.rep && v.json.rep.displayName, booking: v.json && v.json.bookingUrl, review: v.json && v.json.rating && v.json.rating.googleReviewUrl, err: v.json && v.json.error });
+
+  // 33a. controls: nothing moved, so the page is what it always was (rep B's card), at the same reads
+  let w33 = await portalWorld33('own');
+  let v33 = await view33(w33.token);
+  ok('33a control, rep B\'s own customer: his card, booking link and review link', cardIs33(v33, w33, BEE_CARD), show33(v33));
+  ok('...read as before: one users record, no merge-trail query', v33.userReads === 1 && v33.trailReads === 0, v33.userReads + ' users reads, ' + v33.trailReads + ' trail reads');
+  const ownKeys33 = { top: Object.keys(v33.json).sort().join(), rep: Object.keys(v33.json.rep).sort().join(), rating: Object.keys(v33.json.rating).sort().join(), company: Object.keys(v33.json.company).sort().join() };
+  w33 = await portalWorld33('keeper');
+  v33 = await view33(w33.token);
+  ok('33a control, the KEPT customer\'s own link after the merge: the owner\'s card, no trail query', cardIs33(v33, w33, OWN_CARD) && v33.trailReads === 0 && v33.userReads === 1, show33(v33) + ' trail=' + v33.trailReads + ' users=' + v33.userReads);
+  w33 = await portalWorld33('plain');
+  v33 = await view33(w33.token);
+  ok('33a control, rep B\'s link on the owner\'s customer that no merge moved (no stamp): still rep B\'s card, never widened, no trail query', cardIs33(v33, w33, BEE_CARD) && v33.trailReads === 0 && v33.userReads === 1, show33(v33) + ' trail=' + v33.trailReads + ' users=' + v33.userReads);
+
+  // 33b. a moved link: the kept customer's rep, with the company's proof and with the trail's proof
+  for (const [what, kind, opt, who, others] of [
+    ['company on the link', 'team', {}, OWN_CARD, [BEE, CEE]],
+    ['no company on the link (the trail is the proof)', 'team', { legacy: true }, OWN_CARD, [BEE, CEE]],
+    ['chain A (rep B) -> B (owner) -> C (rep C)', 'chain', {}, CEE_CARD, [BEE, OWN]],
+    ['chain, link with no company (the trail walks both hops)', 'chain', { legacy: true }, CEE_CARD, [BEE, OWN]],
+  ]) {
+    w33 = await portalWorld33(kind, opt);
+    v33 = await view33(w33.token);
+    ok('33b moved link, ' + what + ': ' + who.name + '\'s card, booking link and review link', cardIs33(v33, w33, who), show33(v33));
+    ok('...and nothing of the old rep is anywhere in the page (name, phone, booking slug, review link)', others.every((words) => leakOf33(v33.text, words).length === 0), JSON.stringify(others.map((x) => leakOf33(v33.text, x))));
+    ok('...the same fields as an unmoved link, no more (top level, rep, rating, company)', Object.keys(v33.json).sort().join() === ownKeys33.top && Object.keys(v33.json.rep).sort().join() === ownKeys33.rep && Object.keys(v33.json.rating).sort().join() === ownKeys33.rating && Object.keys(v33.json.company).sort().join() === ownKeys33.company);
+    ok('...the link itself is untouched (still rep B\'s uid, still no new field)', w33.row.ownerUid === REPB && w33.row.mintedBy === REPB && store.get('portal_tokens/' + w33.token).ownerUid === REPB);
+  }
+  // The {rep} first name the progress copy and the Today card print ("Olive has looked at your roof") is the card's rep too, never a mix of two names on one page.
+  const firstNames33 = { [REPB]: Object.assign({}, cards33(OWNER)[REPB], { displayName: 'Beatrice Bee' }), [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { displayName: 'Olive Owner' }) };
+  // (a customer still waiting for the inspection: the step copy there is "{rep} will come out and look at your roof.")
+  w33 = await portalWorld33('own', { stage: 'new', users: firstNames33 });
+  v33 = await view33(w33.token);
+  ok('33b control: an unmoved link prints its own rep\'s first name in the copy (the premise: the sentence is on the page)', /Beatrice will come out and look at your roof/.test(v33.text) && v33.text.indexOf('Olive') === -1, String(v33.text.length));
+  w33 = await portalWorld33('team', { stage: 'new', users: firstNames33 });
+  v33 = await view33(w33.token);
+  ok('33b moved link: the {rep} first name in the copy is the kept rep\'s, and the old rep\'s first name is nowhere on the page', /Olive will come out and look at your roof/.test(v33.text) && v33.text.indexOf('Beatrice') === -1, v33.json.rep.displayName);
+  // ...and the "Today" card on a day the crew is working names the same rep (a first name only)
+  w33 = await portalWorld33('own', { stage: 'install_in_progress', users: firstNames33 });
+  const todayOwn33 = (await view33(w33.token)).json.today;
+  w33 = await portalWorld33('team', { stage: 'install_in_progress', users: firstNames33 });
+  const todayMoved33 = (await view33(w33.token)).json.today;
+  ok('33b the Today card names the rep the card names: Beatrice on an unmoved link, Olive on a moved one', !!todayOwn33 && !!todayMoved33 && todayOwn33.rep === 'Beatrice' && todayMoved33.rep === 'Olive', JSON.stringify([todayOwn33 && todayOwn33.rep, todayMoved33 && todayMoved33.rep]));
+  w33 = await portalWorld33('team', { legacy: true });
+  v33 = await view33(w33.token);
+  ok('33b a moved link with no company asks the merge trail twice for the whole page: once for the card and the gallery, which share the answer, and once for the "portal opened" alert (estimate-view-alert.js, as in 7b)', v33.trailReads === 2 && cardIs33(v33, w33, OWN_CARD), v33.trailReads + ' trail reads');
+
+  // Only the card, the booking link and the review link follow the kept rep (Joe's decision names those three). The company block is the link's own company: its name falls back to the
+  // LINK owner's record when the company has no profile name, exactly as before, so a company block never changes with a merge.
+  const named33 = { [REPB]: Object.assign({}, cards33(OWNER)[REPB], { companyName: 'Bee Roofing Co' }), [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { companyName: 'Owner Roofing LLC' }) };
+  w33 = await portalWorld33('own', { users: named33 });
+  const ownCompany33 = (await view33(w33.token)).json.company;
+  w33 = await portalWorld33('team', { users: named33 });
+  v33 = await view33(w33.token);
+  ok('33b the company block of a moved link is the link\'s own, byte for byte what the unmoved link shows (only the card, booking link and review link follow the kept rep)', JSON.stringify(v33.json.company) === JSON.stringify(ownCompany33) && v33.json.company.name === 'Bee Roofing Co' && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([ownCompany33.name, v33.json.company.name, v33.json.rep.displayName]));
+
+  // 33c. every doubt stays with the link's own rep: today's card, today's reads, no error
+  const STAYS33 = [
+    ['a stamp with no trail row, the leads\' own mergedInto / mergedLeadIds forged (client-writable)', 'team', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); store.get('leads/dupL').mergedInto = 'keepL'; store.get('leads/keepL').mergedLeadIds = ['dupL']; } }],
+    ['a trail row of ANOTHER company (no company on the link)', 'team', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => { store.get(k).companyId = OTHER; }); } }],
+    ['the merge trail cannot be read (no company on the link)', 'team', { legacy: true, after: () => { failTrailRead = true; } }],
+    ['the kept customer\'s rep belongs to ANOTHER company', 'team', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', googleReviewUrl: REVIEW_C } } }],
+    ['the kept customer\'s rep has no company on his record', 'team', { keeper: REPC33, users: { [REPC33]: { displayName: 'Rep Cee', phone: '5135550103', calcomUsername: 'repcee', calcomEventSlug: 'cee-visit', googleReviewUrl: REVIEW_C } } }],
+    ['the kept customer\'s rep has no users record', 'team', { keeper: REPC33, users: { [REPC33]: null } }],
+    ['the kept customer\'s rep record cannot be read', 'team', { keeper: REPC33, unreadable: ['users/' + REPC33] }],
+    // the company owner is in the company by being its id (no read proves it), so only the DISPLAY read can fail here: the card falls back to the link\'s own rep
+    ['the kept rep is the company owner and has no users record', 'team', { users: { [OWNER]: null } }],
+    ['the kept rep is the company owner and his users record cannot be read', 'team', { unreadable: ['users/' + OWNER] }],
+  ];
+  for (const [what, kind, opt] of STAYS33) {
+    w33 = await portalWorld33(kind, opt);
+    v33 = await view33(w33.token);
+    failTrailRead = false;
+    ok('33c unproven (' + what + '): the link\'s own rep, the page still opens', cardIs33(v33, w33, BEE_CARD) && leakOf33(v33.text, CEE).length === 0, show33(v33));
+  }
+  // the kept lead's id created again by ANOTHER company: the link is refused as it always was, and nothing of that company's rep reaches the page
+  w33 = await portalWorld33('team', { after: () => { put('leads/keepL', Object.assign({ userId: STRANGER33, companyId: OTHER, stage: 'final_payment' }, LEAD33)); } });
+  v33 = await view33(w33.token);
+  ok('33c the kept lead id created again by another company: the link is refused as it always was, and nothing of that company\'s rep (name, phone, booking, review link) reaches the page', v33.code === 404 && leakOf33(v33.text, SAM).length === 0, show33(v33));
+  // a link that names ANOTHER company than the lead is not rescued by the trail
+  w33 = await portalWorld33('team', { after: () => { store.get('portal_tokens/' + [...store.keys()].find((k) => k.startsWith('portal_tokens/')).split('/')[1]).companyId = OTHER; } });
+  v33 = await view33(w33.token);
+  ok('33c a link whose company is not the lead\'s company: refused as it always was, never shows the kept rep', v33.code === 404 && leakOf33(v33.text, OWN).length === 0, show33(v33));
+
+  // 33d. the public review link keeps its rule, judged on the rep actually shown, in the link's own company
+  const rate33 = async (token) => { const res = await hit('POST', '/portalrating', { token, stars: 5, comment: 'Great crew' }); return { code: res.code, url: res.json && res.json.googleReviewUrl, err: res.json && res.json.error }; };
+  w33 = await portalWorld33('own');
+  let q33 = await rate33(w33.token);
+  ok('33d control: rep B\'s own customer rated: rep B\'s review link', q33.code === 200 && q33.url === REVIEW_B, JSON.stringify(q33));
+  w33 = await portalWorld33('team');
+  v33 = await view33(w33.token);
+  q33 = await rate33(w33.token);
+  ok('33d moved link: the page and the rating answer give the SAME link, the kept rep\'s', v33.json.rating.googleReviewUrl === REVIEW_O && q33.code === 200 && q33.url === REVIEW_O, JSON.stringify([v33.json.rating.googleReviewUrl, q33]));
+  w33 = await portalWorld33('team', { legacy: true });
+  q33 = await rate33(w33.token);
+  ok('33d moved link with no company on it: the rating answer is the kept rep\'s link', q33.code === 200 && q33.url === REVIEW_O, JSON.stringify(q33));
+  w33 = await portalWorld33('chain');
+  q33 = await rate33(w33.token);
+  ok('33d chain: the last customer\'s rep\'s link', q33.code === 200 && q33.url === REVIEW_C, JSON.stringify(q33));
+  for (const [what, opt] of [
+    ['kept rep of another company', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, googleReviewUrl: REVIEW_C } } }],
+    ['kept rep with no users record', { keeper: REPC33, users: { [REPC33]: null } }],
+    ['kept rep record unreadable', { keeper: REPC33, unreadable: ['users/' + REPC33] }],
+    ['kept rep is the company owner with no users record', { users: { [OWNER]: null } }],
+    ['kept rep is the company owner and his record cannot be read', { unreadable: ['users/' + OWNER] }],
+    ['no trail row for a link with no company', { legacy: true, after: () => { [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k)); } }],
+  ]) {
+    w33 = await portalWorld33('team', opt);
+    q33 = await rate33(w33.token);
+    failReadPaths.clear();
+    ok('33d unproven (' + what + '): the rating answer is the link owner\'s review link, as today', q33.code === 200 && q33.url === REVIEW_B, JSON.stringify(q33));
+  }
+  // the rule is judged on the rep actually shown: a kept rep whose saved link is not a Google review page gets NO link (rep B's good one is never used for him)
+  w33 = await portalWorld33('team', { users: { [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { googleReviewUrl: 'https://example.test/not-a-google-page' }) } });
+  v33 = await view33(w33.token);
+  q33 = await rate33(w33.token);
+  ok('33d the kept rep\'s own saved link is the one judged: not a Google page = no link, on the page and in the rating answer', v33.json.rating.googleReviewUrl === null && q33.url === null, JSON.stringify([v33.json.rating.googleReviewUrl, q33.url]));
+  // NBD's own job: always NBD's link, whichever rep, moved or not
+  w33 = await portalWorld33('team', { tenant: NBD_UID33 });
+  v33 = await view33(w33.token);
+  q33 = await rate33(w33.token);
+  ok('33d an NBD job on a moved link: NBD\'s own review link on the page and in the rating answer (never either rep\'s), the kept rep\'s card', v33.json.rating.googleReviewUrl === NBD_REVIEW33 && q33.url === NBD_REVIEW33 && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([v33.json.rating.googleReviewUrl, q33.url, v33.json.rep.displayName]));
+  // another company with the platform-approved link on: that approved link, never a team member's
+  process.env.REVIEW_LINK_APPROVED_ENABLED = 'true';
+  w33 = await portalWorld33('team', { after: () => { put('review_ask_tenants/' + OWNER, { approved: { reviewUrl: 'https://g.page/r/ApprvdPlace1/review' } }); } });
+  v33 = await view33(w33.token);
+  q33 = await rate33(w33.token);
+  delete process.env.REVIEW_LINK_APPROVED_ENABLED;
+  ok('33d another company with approved links on and a moved link: the approved link on the page and in the rating answer, the kept rep\'s card', v33.json.rating.googleReviewUrl === 'https://g.page/r/ApprvdPlace1/review' && q33.url === 'https://g.page/r/ApprvdPlace1/review' && v33.json.rep.displayName === 'Owner Oh', JSON.stringify([v33.json.rating.googleReviewUrl, q33.url, v33.json.rep.displayName]));
+
+  // 33e. the share preview (/share/<token>, what iMessage shows) names the same rep as the page behind it
+  const share33 = async (token) => (await hit('GET', '/share/' + token)).text;
+  w33 = await portalWorld33('own');
+  ok('33e control: the preview of rep B\'s own link names rep B', /Rep Bee/.test(await share33(w33.token)));
+  w33 = await portalWorld33('team');
+  let sh33 = await share33(w33.token);
+  ok('33e moved link: the preview names the kept customer\'s rep, not rep B', /Owner Oh/.test(sh33) && !/Rep Bee/.test(sh33), sh33.slice(0, 80));
+  w33 = await portalWorld33('team', { users: { [REPB]: Object.assign({}, cards33(OWNER)[REPB], { companyName: 'Bee Roofing Co' }), [OWNER]: Object.assign({}, cards33(OWNER)[OWNER], { companyName: 'Owner Roofing LLC' }) } });
+  sh33 = await share33(w33.token);
+  ok('33e moved link: the preview names the kept rep but keeps the company name the link\'s own record gives (the company is not the rep)', /Owner Oh/.test(sh33) && /Bee Roofing Co/.test(sh33) && !/Owner Roofing LLC/.test(sh33), sh33.length + '');
+  w33 = await portalWorld33('team', { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, displayName: 'Rep Cee' } } });
+  sh33 = await share33(w33.token);
+  ok('33e unproven (the kept rep is of another company): the preview names rep B, as today', /Rep Bee/.test(sh33) && !/Rep Cee/.test(sh33));
+  w33 = await portalWorld33('plain');
+  ok('33e a link no merge moved keeps its own rep in the preview', /Rep Bee/.test(await share33(w33.token)));
+
+  // 33f-33i. the alerts. The same ten situations go through the four alert paths: the lock bell, the 24-hour reminder and its bell, the "viewing right now" bell and push, and
+  // the deal room's view alert. The Secure Document Link is minted by the real createEstimateReviewLink { secure } and the deal link by the real createDealAcceptToken, both
+  // as rep B, so every field is what production writes. `''` means nobody is told (the alert is refused or dropped, exactly as it is today).
+  process.env.SECURE_DOC_LINK_ENABLED = 'true';
+  const H33 = 3600000;
+  const asUser33 = (uid, claims) => ({ uid, token: claims || {} });
+  const notes33 = (pred) => [...store.entries()].filter(([k, v]) => k.startsWith('notifications/') && pred(k.slice('notifications/'.length), v)).map(([k, v]) => Object.assign({ _id: k.slice('notifications/'.length) }, v));
+  const whom33 = (list) => list.map((n) => n.userId).sort().join();
+  const secureMint33 = (withPassword, claimsOf) => async ({ first, maker, t }) => {
+    const pp = 'documents/' + maker + '/' + first + '/inv-S.pdf';
+    putFile(pp, PDF, 'application/pdf');
+    put('leads/' + first + '/documents/inv-S', { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
+    const m = await callable(ESEND.createEstimateReviewLink, { auth: asUser33(maker, Object.assign({ companyId: t }, claimsOf ? claimsOf(maker) : {})), data: Object.assign({ leadId: first, documentId: 'inv-S', secure: true }, withPassword ? { password: 'generate' } : {}), rawRequest: {} });
+    if (m.e) throw new Error('secure link mint: ' + m.e.message);
+    return { token: m.v.token, password: m.v.password };
+  };
+  const DEAL_ID33 = 'DEAL33ROOM1';
+  const dealMint33 = async ({ first, maker, t }) => {
+    // deal_rooms is client-written (close-board.js): the rep's uid and the company claim. The page itself is uploaded to Storage by the client.
+    put('deal_rooms/' + DEAL_ID33, { userId: maker, companyId: t, leadId: first, customerName: 'Pat Doe', status: 'sent', tiers: { good: { price: 9000 }, better: { price: 11000 }, best: { price: 13000 } }, createdAt: 'TS' });
+    putFile('deal_rooms/' + maker + '/' + DEAL_ID33 + '.html', '<!doctype html><html><head><title>Proposal</title></head><body>Your proposal</body></html>');
+    const m = await callable(DEAL.createDealAcceptToken, { auth: asUser33(maker, { companyId: t }), data: { dealId: DEAL_ID33 }, rawRequest: {} });
+    if (m.e) throw new Error('deal link mint: ' + m.e.message);
+    return { token: m.v.token };
+  };
+  const secureWorld33 = (kind, o) => world33(kind, Object.assign({ stage: 'estimate_sent' }, o), secureMint33(!!(o && o.password)));
+  const dealWorld33 = (kind, o) => world33(kind, Object.assign({ stage: 'estimate_sent' }, o), dealMint33);
+  const clearBreaks33 = () => { failReadPaths.clear(); failTrailRead = false; };
+  const viewKeyOf33 = () => [...store.keys()].find((k) => /^leads\/[^/]+\/docViews\/[^/]+$/.test(k));
+  /** The viewer page's beacons, with the clock and the push the test controls. */
+  async function beacon33(token, viewId, kind, seconds, pushes) {
+    const res = { code: 0, status(c) { this.code = c; return this; }, end() {} };
+    const push = { sendCustomNotification: async (uid, title, body, data) => { pushes.push({ uid, type: data && data.type, leadId: data && data.leadId }); } };
+    await PING.handle({ method: 'POST', body: { t: token, v: viewId, k: kind, s: seconds }, get: (h) => (String(h).toLowerCase() === 'user-agent' ? IPHONE : '') }, res, {
+      db, now: () => Date.now(), httpRateLimit: async () => true, enforceRateLimit: async () => {}, push, evaDeps: { push },
+    });
+    return res.code;
+  }
+
+  // The four ways a Secure Document Link tells a rep something, and the deal room's view alert: each returns who was told.
+  const FIRE33 = {
+    lock: async (w) => {
+      for (let i = 0; i < 5; i++) await hit('POST', '/report/' + w.token + '/unlock', { code: 'wrong-guess-' + i });
+      return whom33(notes33((id, v) => v.type === 'doc_link_lock'));
+    },
+    followUp: async (w) => {
+      const tk = store.get('report_share_tokens/' + w.token);
+      Object.assign(tk, { openCount: 1, firstOpenedAt: Date.now() - 25 * H33, followUpDueAtMs: Date.now() - H33 });   // what the "opened" beacon leaves on the link a day earlier
+      const r = await FUP.runSweep({ db, nowMs: Date.now(), live: true });
+      const bells = notes33((id) => id.startsWith('doclink_fu_'));
+      const inbox = [...store.entries()].filter(([k]) => k.startsWith('agent_inbox/'));
+      FIRE33._last = { r, inbox };
+      return whom33(bells);
+    },
+    reading: async (w) => {
+      const g = await secureGet(w.token);
+      const vk = viewKeyOf33();
+      const openPush = [], pingPush = [];
+      FIRE33._open = openPush;
+      if (g.code !== 200 || !vk) return '|';
+      const vid = vk.split('/').pop();
+      await beacon33(w.token, vid, 'open', 5, openPush);
+      await beacon33(w.token, vid, 'ping', 12, pingPush);
+      const fresh = notes33((id) => id.startsWith('fv_'));
+      return whom33(fresh) + '|' + pingPush.map((p) => p.uid).sort().join();
+    },
+    deal: async (w) => {
+      const g = await hit('GET', '/deal/' + w.token);
+      FIRE33._deal = g.code;
+      return whom33(notes33((id, v) => v.type === 'estimate_viewed'));
+    },
+  };
+  const recreate33 = () => put('leads/keepL', Object.assign({ userId: STRANGER33, companyId: OTHER, stage: 'estimate_sent' }, LEAD33));
+  const noTrail33 = () => [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => store.delete(k));
+  const otherTrail33 = () => [...store.keys()].filter((k) => k.startsWith('customer_merges/')).forEach((k) => { store.get(k).companyId = OTHER; });
+  const linkOtherCompany33 = (coll) => () => [...store.keys()].filter((k) => k.startsWith(coll + '/')).forEach((k) => { store.get(k).companyId = OTHER; });
+  const otherRep33 = { keeper: REPC33, users: { [REPC33]: { companyId: OTHER, displayName: 'Rep Cee' } } };
+  const noCompanyRep33 = { keeper: REPC33, users: { [REPC33]: { displayName: 'Rep Cee' } } };
+  const noRecordRep33 = { keeper: REPC33, users: { [REPC33]: null } };
+  const unreadableRep33 = { keeper: REPC33, unreadable: ['users/' + REPC33] };
+  // [what, kind, options for the secure link worlds (a hook may differ per collection), lock, follow-up, reading-now bell|push, deal room]
+  const CASES33 = [
+    ['control: rep B\'s own customer, nothing merged', 'own', {}, REPB, REPB, REPB + '|' + REPB, REPB],
+    ['control: the kept customer\'s own link after the merge', 'keeper', {}, OWNER, OWNER, OWNER + '|' + OWNER, OWNER],
+    ['a link moved to the owner\'s customer', 'team', {}, OWNER, OWNER, OWNER + '|' + OWNER, OWNER],
+    ['a link moved through a chain (rep C keeps the last customer)', 'chain', {}, REPC33, REPC33, REPC33 + '|' + REPC33, REPC33],
+    ['the kept customer\'s rep belongs to ANOTHER company', 'team', otherRep33, REPB, REPB, REPB + '|' + REPB, ''],
+    ['the kept customer\'s rep has no company on his record', 'team', noCompanyRep33, REPB, REPB, REPB + '|' + REPB, ''],
+    ['the kept customer\'s rep has no users record', 'team', noRecordRep33, REPB, REPB, REPB + '|' + REPB, ''],
+    ['the kept customer\'s rep record cannot be read', 'team', unreadableRep33, REPB, REPB, REPB + '|' + REPB, ''],
+    ['the kept lead id was created again by ANOTHER company', 'team', { after: recreate33 }, REPB, '', '|', ''],
+    ['the link names ANOTHER company than the lead', 'team', { afterSecure: linkOtherCompany33('report_share_tokens'), afterDeal: linkOtherCompany33('deal_accept_tokens') }, REPB, '', '|', ''],
+    ['the merge trail row is gone (a link with a company stamp is proven by the stamp; the deal link is proven by the trail only)', 'team', { after: noTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
+    ['the merge trail row is another company\'s (same)', 'team', { after: otherTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
+    ['the merge trail cannot be read (same)', 'team', { after: () => { failTrailRead = true; } }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
+  ];
+  for (const [what, kind, opt0, lockWho, followWho, readWho, dealWho] of CASES33) {
+    const pick = (hook) => Object.assign({}, opt0, hook && opt0[hook] ? { after: opt0[hook] } : {});
+    let w = await secureWorld33(kind, Object.assign({}, pick('afterSecure'), { password: true }));
+    let who = await FIRE33.lock(w); clearBreaks33();
+    ok('33f lock bell, ' + what + ': ' + (lockWho === REPB && kind !== 'own' ? 'the link\'s own rep' : lockWho), who === lockWho, 'told: ' + who);
+    w = await secureWorld33(kind, pick('afterSecure'));
+    who = await FIRE33.followUp(w); clearBreaks33();
+    ok('33g 24-hour reminder bell, ' + what + ': ' + (followWho || 'nobody (no reminder filed, as today)'), who === followWho, 'told: ' + who + ' ' + JSON.stringify(FIRE33._last && FIRE33._last.r));
+    if (followWho) ok('...and the Agent inbox row still names only the company (nothing else about the rep)', FIRE33._last.inbox.length === 1 && FIRE33._last.inbox[0][1].companyId === w.tenant && !('userId' in FIRE33._last.inbox[0][1]) && !('ownerUid' in FIRE33._last.inbox[0][1]), JSON.stringify(FIRE33._last.inbox));
+    w = await secureWorld33(kind, pick('afterSecure'));
+    who = await FIRE33.reading(w); clearBreaks33();
+    ok('33h "viewing right now" bell and push, ' + what + ': ' + (readWho === '|' ? 'nobody' : readWho), who === readWho, 'told: ' + who);
+    w = await dealWorld33(kind, pick('afterDeal'));
+    who = await FIRE33.deal(w); clearBreaks33();
+    ok('33i deal-room view alert, ' + what + ': ' + (dealWho || 'nobody (as today)'), who === dealWho, 'told: ' + who + ' page ' + FIRE33._deal);
+  }
+
+  // 33j. what each alert says and where it is filed: the kept customer, never the trashed duplicate
+  let who;
+  let w34 = await dealWorld33('team');
+  await FIRE33.deal(w34);
+  const dealNote = notes33((id, v) => v.type === 'estimate_viewed')[0];
+  ok('33j deal-room alert on a moved deal: filed on the kept customer, from the deal room, and the kept customer is stamped viewed', !!dealNote && dealNote.leadId === 'keepL' && dealNote.source === 'deal_room' && store.get('leads/keepL').lastViewedAt === 'TS' && !store.get('leads/dupL').lastViewedAt, JSON.stringify(dealNote));
+  ok('...the page itself opened as it did before (200), the deal link and the deal row keep their owner field (rep B) and the link still names the duplicate', FIRE33._deal === 200 && store.get('deal_accept_tokens/' + w34.token).ownerUid === REPB && store.get('deal_accept_tokens/' + w34.token).leadId === 'dupL' && store.get('deal_rooms/' + DEAL_ID33).userId === REPB && store.get('deal_rooms/' + DEAL_ID33).leadId === 'keepL');
+  // the three reads of a deal that nobody merged are what they were: one lead, no trail
+  w34 = await dealWorld33('own');
+  trailReadCount = 0; userReads = 0;
+  await FIRE33.deal(w34);
+  ok('33j control: an unmerged deal costs no merge-trail query and no users read', trailReadCount === 0 && userReads === 0, trailReadCount + ' trail reads, ' + userReads + ' users reads');
+  // a deal row whose lead was changed by the client, with no merge behind it, moves nothing
+  w34 = await dealWorld33('own', { after: () => { store.get('deal_rooms/' + DEAL_ID33).leadId = 'thirdL'; store.get('leads/dupL').mergedInto = 'thirdL'; } });
+  who = await FIRE33.deal(w34);
+  ok('33j a deal row re-pointed by the client with no merge trail behind it: the alert is the link\'s own, on the link\'s own customer, and nobody at the other customer is told', who === REPB && notes33((id, v) => v.type === 'estimate_viewed')[0].leadId === 'dupL' && !store.get('leads/thirdL').lastViewedAt, who);
+
+  // ...and when the customer the row names cannot even be read, the question is never fatal: the link's own alert still goes out
+  w34 = await dealWorld33('own', { unreadable: ['leads/thirdL'], after: () => { store.get('deal_rooms/' + DEAL_ID33).leadId = 'thirdL'; } });
+  who = await FIRE33.deal(w34); clearBreaks33();
+  ok('33j a deal row naming a customer that cannot be read: the link\'s own alert is still sent (the redirect never makes an alert fail)', who === REPB && notes33((id, v) => v.type === 'estimate_viewed')[0].leadId === 'dupL', who);
+
+  // ...and a kept customer that is in Trash itself (soft-deleted by EITHER marker every other site reads) is no target. The alert path refuses a deleted lead on its own
+  // (estimate-view-alert.js), so the page is no witness for keptDealTarget's own check; the helper is asked directly as well (review of 2026-12-25: with the `isDeleted` half gone
+  // every other check here stayed green).
+  for (const marker of ['isDeleted', 'deleted']) {
+    w34 = await dealWorld33('team', { after: () => { store.get('leads/keepL')[marker] = true; } });
+    who = await FIRE33.deal(w34);
+    ok('33j the kept customer is soft-deleted (' + marker + '): nobody is told and nobody is stamped viewed, as when the duplicate alone is in Trash', who === '' && !store.get('leads/keepL').lastViewedAt && !store.get('leads/dupL').lastViewedAt, who);
+    const tk34 = store.get('deal_accept_tokens/' + w34.token); const room34 = store.get('deal_rooms/' + DEAL_ID33);
+    ok('33j ...and the redirect itself answers null for it (' + marker + ')', (await PO33.keptDealTarget(db, tk34, room34)) === null);
+    delete store.get('leads/keepL')[marker];
+    ok('33j ...the same link and room once that customer is live again (' + marker + '): the kept customer and its owner', JSON.stringify(await PO33.keptDealTarget(db, tk34, room34)) === JSON.stringify({ leadId: 'keepL', ownerUid: OWNER }));
+  }
+
+  // 33k. a long chain. A portal or review link moves with every merge (its leadId and its stamp are re-pointed each time), so its proof is always one
+  // hop and the card follows however long the chain is. A deal link is never re-pointed: its proof walks the trail from the first customer, 8 hops (path-owner.js
+  // MAX_HOPS) and no further, and a longer chain is dropped as it was before.
+  for (const [hops, shown] of [[8, true], [9, false]]) {
+    w33 = await portalWorld33('long', { legacy: true, hops });
+    v33 = await view33(w33.token);
+    ok('33k ' + hops + ' merges in a row, a link with no company on it: the card is the last customer\'s rep (the link moved with each merge, one hop of proof)', cardIs33(v33, w33, OWN_CARD), show33(v33));
+    w34 = await dealWorld33('long', { hops });
+    who = await FIRE33.deal(w34);
+    ok('33k ' + hops + ' merges in a row, the deal link (never re-pointed): the alert ' + (shown ? 'goes to the last customer\'s rep' : 'is dropped, as it is today'), who === (shown ? OWNER : ''), who);
+  }
+
+  // 33l. the two helpers on their own: a link nobody merged costs nothing, one answer per request, never an error
+  let reads33 = 0; let boom33 = false;
+  const spy33 = { collection: (n) => db.collection(n), doc: (pth) => { const r = db.doc(pth); return { get: async () => { reads33++; if (boom33) throw new Error('unreadable'); return r.get(); } }; } };
+  w33 = await portalWorld33('team', { keeper: REPC33 });
+  const moved33 = Object.assign({}, store.get('portal_tokens/' + w33.token));
+  q33 = await PO33.keptRepForRequest(spy33, {}, { ownerUid: REPB }, 'keepL');
+  ok('33l a link with no merge stamp: its own owner, with no read at all', q33 === REPB && reads33 === 0, q33 + ' ' + reads33);
+  const reqA33 = {}; reads33 = 0;
+  q33 = await PO33.keptRepForRequest(spy33, reqA33, moved33, 'keepL');
+  const reads1 = reads33;
+  const q2 = await PO33.keptRepForRequest(spy33, reqA33, moved33, 'keepL');
+  ok('33l a moved link: the kept rep, asked twice in one request but read once (the lead, the kept rep\'s record, nothing again)', q33 === REPC33 && q2 === REPC33 && reads33 === reads1 && reads1 === 2, JSON.stringify([q33, q2, reads1, reads33]));
+  reads33 = 0;
+  q33 = await PO33.keptRepForRequest(spy33, {}, moved33, 'keepL', store.get('leads/keepL'));
+  ok('33l ...the lead the caller already holds is not read again', q33 === REPC33 && reads33 === 1, q33 + ' ' + reads33);
+  q33 = await PO33.keptRepForRequest(spy33, null, moved33, 'keepL');
+  ok('33l ...a caller with no request object still gets the answer', q33 === REPC33);
+  boom33 = true;
+  q33 = await PO33.keptRepForRequest(spy33, {}, moved33, 'keepL');
+  boom33 = false;
+  ok('33l a lead (or the rep\'s record) that cannot be read: the link\'s own owner, never an error', q33 === REPB);
+  store.get('leads/keepL').userId = REPB;
+  q33 = await PO33.keptRepForRequest(spy33, {}, moved33, 'keepL');
+  ok('33l the kept lead owned by the very rep the link names: that rep, and no users read for it', q33 === REPB);
+  store.get('leads/keepL').userId = '';
+  q33 = await PO33.keptRepForRequest(spy33, {}, moved33, 'keepL');
+  ok('33l a kept lead with no owner: the link\'s own owner', q33 === REPB);
+  q33 = await PO33.keptRepForRequest(spy33, {}, Object.assign({}, moved33, { mergedFromLeadId: 'a/b' }), 'keepL');
+  ok('33l a stamp that is not a lead id: the link\'s own owner', q33 === REPB);
+  store.get('leads/keepL').userId = REPC33;
+  delete store.get('leads/keepL').companyId;
+  q33 = await PO33.keptRepForRequest(spy33, {}, moved33, 'keepL');
+  ok('33l a kept lead with no company of its own: nobody can be proven in a company, so the link\'s own owner', q33 === REPB);
+  ok('33l the in-company proof: a rep of the company yes; another company, no record, a lead with no company: no', await PO33.repInCompany(db, REPC33, { companyId: OWNER }) === true
+    && await PO33.repInCompany(db, STRANGER33, { companyId: OWNER }) === false && await PO33.repInCompany(db, 'nobodyUid1', { companyId: OWNER }) === false && await PO33.repInCompany(db, REPC33, {}) === false);
+  failReadPaths.add('users/' + REPC33);
+  let threw33 = false; try { await PO33.repInCompany(db, REPC33, { companyId: OWNER }); } catch (_) { threw33 = true; }
+  failReadPaths.clear();
+  ok('33l ...an unreadable record is an error to the one that asks (the helpers above turn it into "the link\'s own owner")', threw33);
+
+  // 33m. what the homeowner READS on the Secure Document Link's viewer page. Another company's page names a rep ("Beatrice can see when it's opened, how many times and for
+  // how long"): the first name of whoever minted the link, frozen onto the token at mint (estimate-send.js noticeRep; NBD's links carry none and say Joe). After a merge the
+  // three alerts above go to the kept customer's rep, so the sentence names that rep, or it would tell the homeowner one rep is watching while another is told (review of
+  // 2026-12-25). The same ten situations: the sentence names exactly the rep the 24-hour reminder goes to, and a link that is refused still has no sentence.
+  const REP_NAMES33 = { [REPB]: 'Beatrice Bee', [OWNER]: 'Olive Oh', [REPC33]: 'Cora Cee' };
+  const FIRST33 = { [REPB]: 'Beatrice', [OWNER]: 'Olive', [REPC33]: 'Cora' };
+  const nameReps33 = () => Object.keys(REP_NAMES33).forEach((u) => { if (store.get('users/' + u)) store.get('users/' + u).displayName = REP_NAMES33[u]; });
+  /** `brand`: the company's legal name (another tenant: the mint stamps the rep's first name); none: NBD's own wording. */
+  const noticeWorld33 = (kind, o, brand) => {
+    const opt = Object.assign({ stage: 'estimate_sent' }, o); const prior = opt.after;
+    opt.after = () => { nameReps33(); if (prior) prior(); };
+    const mint = secureMint33(false, (uid) => ({ name: REP_NAMES33[uid] }));
+    return world33(kind, opt, async (a) => { if (brand) put('companyProfile/' + a.t, { brand: { legalName: brand } }); return mint(a); });
+  };
+  const noticeOf33 = (text) => { const m = /<p class="dl-notice">([\s\S]*?)<\/p>/.exec(text); return m ? m[1] : ''; };
+  const sentenceNames33 = (line, first) => line.indexOf('tracked: ' + first + ' can see when it&#039;s opened') !== -1;
+  for (const [what, kind, opt0, , followWho] of CASES33) {
+    const w = await noticeWorld33(kind, Object.assign({}, opt0, opt0.afterSecure ? { after: opt0.afterSecure } : {}), 'Acme Roofing LLC');
+    const g = await hit('GET', '/report/' + w.token); clearBreaks33();
+    const line = noticeOf33(g.text);
+    if (!followWho) ok('33m viewer page, ' + what + ': refused as it always was, and no sentence', g.code === 404 && line === '', g.code + ' ' + line);
+    else ok('33m viewer page, ' + what + ': the sentence names ' + FIRST33[followWho], g.code === 200 && sentenceNames33(line, FIRST33[followWho]), g.code + ' ' + line);
+  }
+  let nw33 = await noticeWorld33('team', {}, 'Acme Roofing LLC');
+  ok('33m premise: the real mint froze the minting rep\'s first name and the company\'s name on the link, and the link still names that rep as its owner after the merge', store.get('report_share_tokens/' + nw33.token).noticeRep === 'Beatrice' && store.get('report_share_tokens/' + nw33.token).noticeBrand === 'Acme Roofing LLC' && store.get('report_share_tokens/' + nw33.token).ownerUid === REPB && store.get('report_share_tokens/' + nw33.token).mergedFromLeadId === 'dupL', JSON.stringify([store.get('report_share_tokens/' + nw33.token).noticeRep, store.get('report_share_tokens/' + nw33.token).ownerUid]));
+  let gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link: the company\'s name stays the link\'s own and the old rep\'s first name is nowhere on the page, and the link itself is not rewritten', /from Acme Roofing LLC\. It&#039;s tracked/.test(noticeOf33(gp33.text)) && gp33.text.indexOf('Beatrice') === -1 && store.get('report_share_tokens/' + nw33.token).noticeRep === 'Beatrice', noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('own', {}, 'Acme Roofing LLC');
+  userReads = 0; trailReadCount = 0;
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m control: a link nobody merged says what it always said and costs no users read and no merge-trail query', sentenceNames33(noticeOf33(gp33.text), 'Beatrice') && userReads === 0 && trailReadCount === 0, userReads + ' users reads, ' + trailReadCount + ' trail reads');
+  nw33 = await noticeWorld33('team', { after: () => { delete store.get('users/' + OWNER).displayName; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep\'s record has no name: the neutral "your contractor" the mint itself uses, never the old rep\'s name', sentenceNames33(noticeOf33(gp33.text), 'your contractor') && gp33.text.indexOf('Beatrice') === -1, noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = '  '; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep\'s name is blank: the same neutral wording', sentenceNames33(noticeOf33(gp33.text), 'your contractor'), noticeOf33(gp33.text));
+  // the kept rep is the company's own owner (proven by being the company id, so no users read vouches for him) and his record is missing or cannot be read: the stored name stays, as the portal card falls back to the link owner's record
+  nw33 = await noticeWorld33('team', { users: { [OWNER]: null } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep (the company\'s owner) has no users record: the stored name, the page still opens', gp33.code === 200 && sentenceNames33(noticeOf33(gp33.text), 'Beatrice'), gp33.code + ' ' + noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { unreadable: ['users/' + OWNER] }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token); clearBreaks33();
+  ok('33m moved link, the kept rep\'s record cannot be read: the stored name, the page still opens (never an error)', gp33.code === 200 && sentenceNames33(noticeOf33(gp33.text), 'Beatrice'), gp33.code + ' ' + noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = '  Olive Oh'; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, a name with leading blanks: still the first word', sentenceNames33(noticeOf33(gp33.text), 'Olive'), noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = 'Bartholomew'.repeat(5) + ' Oh'; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, a first name longer than the mint allows (40): cut at 40, as the mint cuts it', sentenceNames33(noticeOf33(gp33.text), 'Bartholomew'.repeat(5).slice(0, 40)) && noticeOf33(gp33.text).indexOf('Bartholomew'.repeat(5)) === -1, noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', {}, '');
+  userReads = 0; trailReadCount = 0;
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m NBD\'s own wording (a link with no frozen name) is untouched by a merge: still "Joe", and the page asks nobody who the kept rep is', store.get('report_share_tokens/' + nw33.token).noticeRep === undefined && /tracked: Joe can see when it&#039;s opened/.test(noticeOf33(gp33.text)) && userReads === 0 && trailReadCount === 0, noticeOf33(gp33.text) + ' ' + userReads + '/' + trailReadCount);
+  delete process.env.SECURE_DOC_LINK_ENABLED;
   }
 
   srv.close();

@@ -263,8 +263,9 @@ async function keptCustomerOwner(db, row, leadId, knownLead) {
  * `row` is { ownerUid, mergedFromLeadId, companyId } (the portal_tokens document, or those three fields of it); `knownLead`, when
  * the caller already has the lead's document, spares the one lead read a moved link costs.
  *
- * Only for an ALERT or for the owner field of a row. Never a tenant key, a storage path or the "your rep" card: those keep
- * the link's own uid on purpose (documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md, Round 7b).
+ * Only for an ALERT or for the owner field of a row. Never a tenant key or a storage path: those keep the link's own uid on
+ * purpose (documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md, Round 7b). A rep whose NAME, phone or review link a
+ * homeowner is shown, or whom a Secure Document Link alert is for, also has to be somebody in the company: keptRepForRequest.
  */
 const keptOwnerAsked = new WeakMap();
 function keptOwnerForRequest(db, req, row, leadId, knownLead) {
@@ -275,6 +276,90 @@ function keptOwnerForRequest(db, req, row, leadId, knownLead) {
   const asked = keptCustomerOwner(db, row, leadId, knownLead).then((uid) => (typeof uid === 'string' && uid ? uid : own), () => own);
   if (key) keptOwnerAsked.set(key, asked);
   return asked;
+}
+
+/**
+ * Is `uid` somebody in the company of `lead` (its companyId): the company's own id (a solo owner's uid), or a user whose server-written
+ * users/{uid}.companyId is that company? Asked WITHOUT the lead's own userId on purpose: uidProvenInTenant believes the lead's owner on
+ * the lead's word alone, and that is exactly the word a merge's stamp must not be taken on when the answer is shown to a homeowner.
+ * A lead with no companyId answers false. A users record that cannot be read is an error to the caller (keptRepForRequest and
+ * keptDealTarget turn it into "the link's own rep").
+ */
+async function repInCompany(db, uid, lead) {
+  const cid = lead && typeof lead.companyId === 'string' ? lead.companyId : '';
+  if (!cid) return false;
+  return uidProvenInTenant(db, uid, { companyId: cid });
+}
+
+/**
+ * keptOwnerForRequest for what a homeowner is SHOWN or what a rep is told about a document link: the "your rep" card, the booking link,
+ * the Google review link on a moved portal link, and the bell of a Secure Document Link (password lock, 24-hour reminder, "viewing right
+ * now"). Joe, 2026-12-25: they follow the kept customer's rep. The kept owner of keptOwnerForRequest (the link's company, or the server's
+ * merge trail) is believed here only when that rep is also somebody in the kept customer's company (repInCompany); the link's own
+ * ownerUid is the answer for anything else: no stamp, an unproven stamp, a lead that cannot be read, a rep with no record, a record in
+ * another company, a record that cannot be read. Never rejects, costs no read for a link with no merge stamp, and is asked once per request
+ * (`req` keys the answer; a caller with no request passes null and is not memoized). `knownLead` spares the one lead read.
+ * Only for display and alerts: a tenant key, a storage path and a row's owner field never come from here.
+ */
+const keptRepAsked = new WeakMap();
+function keptRepForRequest(db, req, row, leadId, knownLead) {
+  const own = row && row.ownerUid;
+  if (!row || !validId(row.mergedFromLeadId) || !validId(leadId)) return Promise.resolve(own);
+  const key = req !== null && typeof req === 'object' ? req : null;
+  if (key && keptRepAsked.has(key)) return keptRepAsked.get(key);
+  const asked = (async () => {
+    let lead = knownLead || null;
+    if (!lead) { const snap = await db.doc('leads/' + leadId).get(); lead = snap.exists ? (snap.data() || {}) : null; }
+    if (!lead) return own;
+    const kept = await keptOwnerForRequest(db, key, row, leadId, lead);
+    if (typeof kept !== 'string' || !kept || kept === own) return own;
+    return (await repInCompany(db, kept, lead)) ? kept : own;
+  })().catch(() => own);
+  if (key) keptRepAsked.set(key, asked);
+  return asked;
+}
+
+/**
+ * The user record of the rep a homeowner page SHOWS (keptRepForRequest names who): the kept rep's own record, else, when that record
+ * does not exist or cannot be read, the link owner's (`ownDoc` when the caller already holds it, else it is read). The portal page's
+ * card and the rating answer's review link, and the share preview's rep name, all come through here so they never disagree.
+ */
+async function shownRepDoc(db, shownUid, ownUid, ownDoc) {
+  if (shownUid && shownUid !== ownUid) {
+    try {
+      const s = await db.doc('users/' + shownUid).get();
+      if (s.exists) return s.data() || {};
+    } catch (_) { /* the link owner's card still renders */ }
+  }
+  if (ownDoc) return ownDoc;
+  const o = await db.doc('users/' + ownUid).get();
+  return o.exists ? (o.data() || {}) : {};
+}
+
+/**
+ * Where a deal link's "they opened it" alert goes after a merge: { leadId, ownerUid } of the KEPT customer, or null (the caller then does
+ * what it always did). A deal link (deal_accept_tokens) is not moved by a merge: it still names the duplicate, which is in Trash, so
+ * the alert for it was dropped and the rep was never told. The deal room it belongs to (deal_rooms) IS moved, so `room.leadId` is the
+ * kept customer. Nothing the rows carry about the move is believed (a deal room's leadId is client-written): the alert is redirected only
+ * when the kept customer exists and is live, is in the link's own company, the server's merge trail says the link's customer was merged
+ * into it (mergedInto, directly or through a chain, up to MAX_HOPS), and its owner is somebody in that company (repInCompany). Any
+ * other answer, or an error, is null.
+ */
+async function keptDealTarget(db, tok, room) {
+  const t = tok || {};
+  const r = room || {};
+  if (!validId(t.leadId) || !validId(r.leadId) || t.leadId === r.leadId) return null;
+  if (typeof t.companyId !== 'string' || !t.companyId) return null;
+  try {
+    const snap = await db.doc('leads/' + r.leadId).get();
+    const lead = snap.exists ? (snap.data() || {}) : null;
+    if (!lead || lead.deleted === true || lead.isDeleted === true) return null;
+    if (tenantOf(lead) !== t.companyId) return null;
+    if (typeof lead.userId !== 'string' || !lead.userId) return null;
+    if (!(await mergedInto(db, t.leadId, r.leadId, t.companyId))) return null;
+    if (!(await repInCompany(db, lead.userId, lead))) return null;
+    return { leadId: r.leadId, ownerUid: lead.userId };
+  } catch (_) { return null; }
 }
 
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
@@ -397,5 +482,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, mergedAwayState, keeperHeldState, removedMergedDups,
 };

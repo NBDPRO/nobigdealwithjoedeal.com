@@ -69,6 +69,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { httpRateLimit } = require('./integrations/upstash-ratelimit');
+const PO = require('./path-owner');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const SSR_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
@@ -333,7 +334,11 @@ exports.shareSSR = onRequest(
 
       if (!leadSnap.exists) { send(notFoundPage()); return; }
       const lead = leadSnap.data();
-      const rep = repSnap.exists ? repSnap.data() : {};
+      const linkRep = repSnap.exists ? repSnap.data() : {};
+      // The rep the preview names is the one the page behind it shows: the kept customer's rep on a link a merge moved (path-owner.js
+      // keptRepForRequest; any doubt keeps the link's own rep). The company fallback below stays with the link's own record.
+      const shownRep = await PO.shownRepDoc(db, await PO.keptRepForRequest(db, req, tok, tok.leadId, lead), tok.ownerUid, linkRep);
+      const rep = shownRep === linkRep ? linkRep : Object.assign({}, shownRep, { companyName: linkRep.companyName });
 
       // Multi-tenant branding: resolve the tenant's legal name so the preview
       // card (og:site_name, footer, title, body) is branded to THEM, not NBD.
