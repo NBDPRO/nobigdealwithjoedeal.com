@@ -40,6 +40,12 @@ upgrade, not accepted.** `npm audit` reports 0 vulnerabilities after this.
   so the old override was holding it below its own range. `brace-expansion`
   stays pinned at 5.0.12.
 
+**2026-12-25 — the PDF pair moved together, after a real print.**
+`puppeteer-core` 25.11.0 -> 26.3.0 and `@sparticuz/chromium` 153.0.0 -> 158.0.1.
+26.3.0 asks for `chromium-bidi` 157.0.8090-0 itself, so the override now agrees with
+it and only guards against a later drift. Print evidence:
+`documentation/audit/RENDERPDF-CHROMIUM-INTEROP-2026-09-08.md`, last section.
+
 The count and the chain below are from the 2026-07-24 review and predate this.
 
 `npm audit` then reported **7 MODERATE** vulnerabilities in

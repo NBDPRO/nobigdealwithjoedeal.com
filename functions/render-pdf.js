@@ -289,7 +289,9 @@ function resolveChromium(mod) {
 }
 
 async function getBrowser() {
-  if (_browser && _browser.isConnected && _browser.isConnected()) {
+  // `connected` is a getter; puppeteer has no isConnected() any more. Asking for the
+  // method was always false, so every PDF started a browser and none was ever closed.
+  if (_browser && _browser.connected) {
     return _browser;
   }
   const chromium = resolveChromium(require('@sparticuz/chromium'));
@@ -366,11 +368,11 @@ const NBD_DOC_COMPANY = {
   // Was 'Insurance Restoration Specialists' — KRS 367.628(1)(a)2 bars a
   // contractor holding itself out as an insurance/claims specialist (2026-09-27).
   brandTag: 'Roofing · Siding · Gutters · Greater Cincinnati',
-  brandContact: '(859) 420-7382 · jd@nobigdealwithjoedeal.com',
-  footerContact: '(859) 420-7382 · jd@nobigdealwithjoedeal.com · Greater Cincinnati, OH',
+  brandContact: '(859) 420-7382 · info@nobigdealwithjoedeal.com',
+  footerContact: '(859) 420-7382 · info@nobigdealwithjoedeal.com · Greater Cincinnati, OH',
   // Individual contact pieces the invoice/receipt body templates reference
   // (they used to hardcode these). NBD keeps the exact literals → byte-identical.
-  email: 'jd@nobigdealwithjoedeal.com',
+  email: 'info@nobigdealwithjoedeal.com',
   phone: '(859) 420-7382',
   contactName: 'Joe',
   seal: 'NBD',

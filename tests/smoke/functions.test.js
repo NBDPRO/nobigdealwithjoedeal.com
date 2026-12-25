@@ -835,7 +835,9 @@ section('Wave A3: privacy sub-processor disclosure');
 {
   const pv = read(path.join(ROOT, 'docs/privacy.html'));
   // BoldSign left the list 2026-10-04 (retired; e-sign is in-house).
-  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','HOVER','EagleView','Nearmap','Regrid','HailTrace','Cal.com','Sentry','Cloudflare Turnstile']) {
+  // HOVER, EagleView, Nearmap and HailTrace left it 2026-12-22: their
+  // adapters and secrets were removed 2026-10-04 and nothing calls them.
+  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','Regrid','Cal.com','Sentry','Cloudflare Turnstile']) {
     assert('privacy lists ' + vendor, new RegExp(vendor.replace('.','\\.'), 'i').test(pv));
   }
 }
@@ -870,8 +872,9 @@ section('Wave C2: hail cron');
   const src = read(path.join(FUNCTIONS, 'integrations/hail-cron.js'));
   assert('onSchedule declared', /onSchedule\(/.test(src));
   assert('daily schedule', /schedule:\s*'every day/.test(src));
-  assert('slack summary posted when newHits > 0',
-    /newHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
+  // 2026-12-25: the summary lists NBD's own matches only (NBD's ops channel).
+  assert('slack summary posted when NBD has new hail matches',
+    /slackHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
   const idx = readFunctionsIndex();
   assert('index.js registers hail-cron', /require\(['"]\.\/integrations\/hail-cron['"]\)/.test(idx));
 }
