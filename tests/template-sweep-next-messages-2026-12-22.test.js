@@ -102,13 +102,13 @@ test('no name set: review ask and referral text', async () => {
   const u = await send(UNNAMED, 'https://g.page/r/sample');
   const all = JSON.stringify([u.sms, u.email]).replace(/nobigdealwithjoedeal\.com\/pro\/refer/g, '');
   ok('unnamed: nothing of NBD in any of the three', u.sms.length === 2 && u.email.length === 1 && !FROM_NBD.test(all), all);
-  ok('unnamed text reads whole', /thank you so much for trusting us with your project!/.test(u.sms[0]) && /\n\nThank you!\n\nReply STOP/.test(u.sms[0]), u.sms[0]);
+  ok('unnamed text reads whole', /^Hi Margaret, thank you for choosing us\. Would you/.test(u.sms[0]) && /Reply STOP to opt out\.$/.test(u.sms[0]), u.sms[0]);
   eq('unnamed email subject', u.email[0].subject, 'How did we do?');
-  ok('unnamed referral text', /thanks again for choosing us!/.test(u.sms[1]), u.sms[1]);
+  ok('unnamed referral text', /, thanks for choosing us\. Share your code/.test(u.sms[1]), u.sms[1]);
   const none = await send(UNNAMED);
   ok('unnamed with no review link: nothing goes out, the rep is told', none.sms.length === 1 && none.email.length === 0 && none.toasts.includes('Add your Google review link in Settings first'), none);
   const n = await send(NBD_CO);
-  ok('NBD text unchanged', /trusting No Big Deal Home Solutions with/.test(n.sms[0]) && /nobigdealwithjoedeal\.com\/r\n/.test(n.sms[0]) && /Thank you! — Joe from No Big Deal Roofing\n/.test(n.sms[0]), n.sms[0]);
+  ok('NBD text: who it is from, and the /r review link', /it's Joe from No Big Deal Roofing\. Thank you/.test(n.sms[0]) && /nobigdealwithjoedeal\.com\/r /.test(n.sms[0]), n.sms[0]);
   eq('NBD subject unchanged', n.email[0].subject, 'How did we do? — No Big Deal Home Solutions');
 });
 

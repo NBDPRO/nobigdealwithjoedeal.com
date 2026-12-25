@@ -186,7 +186,7 @@
       + (code ? '&code=' + encodeURIComponent(code) : '')
       + (co ? '&co=' + encodeURIComponent(co) : '');
   }
-  // The referral paragraph both review messages carry (tenant-neutral wording).
+  // The referral paragraph in the review email (tenant-neutral wording).
   function referralLine(link) {
     return link ? `\n\nAnd if a friend or neighbor ever needs work done, here's your own link to send them our way: ${link}` : '';
   }
@@ -208,8 +208,10 @@
     const firstName = lead.firstName || lead.fname || '';
     const phone = lead.phone.replace(/\D/g, '');
 
+    // The automatic review text's words (functions/review-ask-auto-logic.js) plus
+    // the referral link: 2 texts, not 9 (2026-12-25). The town tip stays in the email.
     const message =
-      `Hi${firstName ? ' ' + firstName : ''}, thank you so much for trusting ${brandName() || 'us'} with your project! We'd love to hear how we did. If you have 30 seconds, a Google review means the world to us: ${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nThank you!${brandSignOff() ? ' — ' + brandSignOff() : ''}\n\nReply STOP to opt out.`;
+      `Hi${firstName ? ' ' + firstName : ''}, ${brandSignOff() ? "it's " + brandSignOff() + '. T' : 't'}hank you for choosing us. Would you leave us a Google review? ${reviewLink}${referLink ? ' Your link to share with neighbors: ' + referLink : ''} Reply STOP to opt out.`;
 
     // Through the platform sender, not a raw sms: link (2026-10-01). The raw
     // link opened the phone's Messages app and skipped the server's STOP
@@ -543,7 +545,7 @@
     const firstName = lead.firstName || lead.fname || '';
     const phone = lead.phone.replace(/\D/g, '');
     const message =
-      `Hey${firstName ? ' ' + firstName : ''}, thanks again for choosing ${brandName() || 'us'}! Here's your personal referral code: ${code}\n\nShare it with friends & neighbors — they get a free Roof Check.\n\nReply STOP to opt out.`;
+      `Hi${firstName ? ' ' + firstName : ''}, thanks for choosing ${brandName() || 'us'}. Share your code ${code} with friends and neighbors for a free Roof Check. Reply STOP to opt out.`;
     // Platform sender, same as the review ask above (2026-10-01): the raw sms:
     // link skipped the server's STOP register.
     if (!window.NBDComms || typeof window.NBDComms.sendSMS !== 'function') {

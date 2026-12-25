@@ -775,7 +775,7 @@ async function ackHomeownerSms(collection, d, leadId, target) {
   try {
     // The instant ack of the homeowner's own request (seconds after they asked;
     // it keeps its own 8am-9pm check above): exempt from the automations' window.
-    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional' });
+    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
     const firstName = String(d.firstName || '').trim();
     const msg = await client.messages.create({
       to,
