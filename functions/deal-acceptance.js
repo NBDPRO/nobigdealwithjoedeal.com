@@ -48,6 +48,7 @@ const DV = require('./deal-view-logic');
 const ESL = require('./estimate-send-logic');
 const ThursdayGate = require('./thursday-video-gate');
 const EVA = require('./estimate-view-alert');
+const PO = require('./path-owner');
 const DP = require('./deal-packet-logic');
 const { reencodePhoto } = require('./photo-reencode');
 const KyLaw = require('./ky-insurance-law');
@@ -1105,8 +1106,14 @@ async function recordDealCancelWindow(db, info, when) {
 // ═══════════════════════════════════════════════════════════════
 async function notifyDealView(db, tok, room) {
   const now = Date.now();
-  const ownerUid = tok.ownerUid || room.userId;
-  const leadId = tok.leadId || room.leadId || null;
+  let ownerUid = tok.ownerUid || room.userId;
+  let leadId = tok.leadId || room.leadId || null;
+  // A customer merge moves the deal ROOM onto the kept customer but not this link, which still names the duplicate (in Trash): the
+  // alert for it was dropped as a deleted lead and the rep never heard the homeowner opened the proposal. When the merge trail proves the
+  // duplicate went into room.leadId, in this link's company, and that customer's owner is somebody in that company, the alert is the kept
+  // customer's, for that owner (Joe, 2026-12-25; path-owner.js keptDealTarget). Anything unproven keeps what it always did.
+  const kept = await PO.keptDealTarget(db, tok, room);
+  if (kept) { leadId = kept.leadId; ownerUid = kept.ownerUid; }
   // Claim the heads-up first so two near-simultaneous opens send one.
   const ref = db.doc(`deal_rooms/${tok.dealId}`);
   const claimed = (ownerUid && DV.shouldNotifyView(room, now)) ? await db.runTransaction(async (tx) => {

@@ -47,11 +47,13 @@ async function reserve(db, token) {
   });
 }
 
-async function bellLocked(db, tok) {
+// The bell goes to the rep whose customer this is now (Joe, 2026-12-25; path-owner.js keptRepForRequest): the kept customer's rep on a link a
+// merge moved, the link's own owner on any doubt or for a link nobody merged (no read at all then).
+async function bellLocked(db, tok, req) {
   try {
     if (!tok.ownerUid) return;
     await db.collection('notifications').add({
-      userId: tok.ownerUid, type: 'doc_link_lock', leadId: tok.leadId || null, priority: 'high', read: false,
+      userId: await PO.keptRepForRequest(db, req, tok, tok.leadId, null), type: 'doc_link_lock', leadId: tok.leadId || null, priority: 'high', read: false,
       title: 'Password guesses on a document link',
       message: 'Someone is guessing the password on ' + (String(tok.customerName || '').trim() || 'a customer') + '\'s document link. It is locked for 15 minutes.',
       createdAt: FieldValue.serverTimestamp(),
@@ -80,7 +82,7 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
     if (b && typeof b === 'object' && typeof b.code === 'string') code = b.code;
     const good = code.length <= 200 && await L.verifyPassword(code, tok);
     if (!good) {
-      if (r.willLock) await bellLocked(db, tok);
+      if (r.willLock) await bellLocked(db, tok, req);
       html(res, 401, L.passwordHtml({ token, wrong: true }), L.PASSWORD_CSP); return;
     }
     await db.doc('report_share_tokens/' + token).update(L.clearAttempts()).catch(() => {});
