@@ -346,14 +346,28 @@
   @media (prefers-reduced-motion: reduce) { .ev-skel { animation: none; } }
   .ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ev-foot-contact { display: block; margin-top: 6px; }
-  .ev-foot-contact a { color: inherit; }
-  @media print { body { background: #fff; } .ev-cta-row { display: none; } }
+  .ev-foot-contact a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+  /* Long names and big totals on a 320px phone (2026-12-22): wrap, never push
+     the page wider than the screen. */
+  .ev-header > div { min-width: 0; }
+  .ev-brand, .ev-customer dd, .ev-line-name, .ev-pay-terms, .ev-foot-contact { overflow-wrap: anywhere; }
+  .ev-customer dt { font-size: var(--nbd-text-xs); color: var(--nbd-ink-muted); }
+  .ev-foot { color: var(--nbd-ink-muted); }
+  @media (max-width: 480px) {
+    .ev-header { flex-wrap: wrap; }
+    .ev-grand { flex-wrap: wrap; gap: var(--nbd-space-2); }
+    .ev-grand-val, .ev-tier-total { font-size: var(--nbd-text-3xl); }
+  }
+  /* "Ask a question" (js/quote-question.js): its button rows are .ev-cta-row. */
+  .ev-ask .ev-cta-row { margin-bottom: 0; }
+  @media print { body { background: #fff; } .ev-cta-row, .ev-ask { display: none; } }
 </style>
 </head>
 <body class="nbd-brand">
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
-<script src="js/estimate-view.js?v=13" defer></script>
+<script src="js/quote-question.js?v=1" defer></script>
+<script src="js/estimate-view.js?v=15" defer></script>
 </body>
 </html>

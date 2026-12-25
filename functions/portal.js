@@ -1851,6 +1851,7 @@ exports.uploadHomeownerPhoto = onRequest(
       } catch (notifErr) {
         logger.warn('[uploadHomeownerPhoto] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'photo', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({
         ok: true,
@@ -2078,6 +2079,7 @@ exports.requestCallback = onRequest(
       } catch (notifErr) {
         logger.warn('[requestCallback] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'callback', leadId: tok.leadId, ownerUid: tok.ownerUid, when: label });
 
       res.status(200).json({
         ok: true,
@@ -2220,6 +2222,7 @@ exports.reportWarrantyClaim = onRequest(
       } catch (notifErr) {
         logger.warn('[reportWarrantyClaim] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'warranty', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({ ok: true });
     } catch (err) {
@@ -2413,6 +2416,7 @@ exports.submitCustomerRating = onRequest(
       } catch (notifErr) {
         logger.warn('[submitCustomerRating] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'rating', leadId: tok.leadId, ownerUid: tok.ownerUid, stars: starsNum });
 
       // Return the Google review URL so the portal can offer the public
       // review. Resolve from the rep's user doc — same field surfaced in
@@ -2483,6 +2487,14 @@ exports.sendPortalMessage = onRequest(
   async (req, res) => {
     if (req.method !== 'POST') { res.status(405).end(); return; }
     if (!(await httpRateLimit(req, res, 'portal-msg:ip', 60, 60_000))) return;
+
+    // "Ask a question" / "Request a change" on a quote page (2026-12-22): the
+    // same thread, with its own link checks. quote-question.js has the rules.
+    if (req.body && req.body.kind != null) {
+      const out = await require('./quote-question').submitQuoteQuestion(getFirestore(), req.body, { isSharedEstimate, logger });
+      res.status(out.status).json(out.body);
+      return;
+    }
 
     const { token, text } = req.body || {};
     if (typeof token !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(token)) {
@@ -2606,6 +2618,7 @@ exports.sendPortalMessage = onRequest(
           createdAt: FieldValue.serverTimestamp(),
         });
       } catch (_) { /* non-critical */ }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'message', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({
         ok: true,
@@ -2909,6 +2922,10 @@ exports.getEstimateForView = onRequest(
     } catch (e) {
       logger.warn('[getEstimateForView] activity log failed', { msg: e.message });
     }
+    // The same "they opened it" alert every other page sends (one per lead per 6h).
+    if (!isPreviewTok) {
+      await awaitBriefly([EVA.recordEstimateView(db, { leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link' })]);
+    }
 
     // Return a redacted view of the estimate. We strip internal
     // fields (margin, costBasis, internalNotes) that the homeowner
@@ -3020,6 +3037,40 @@ exports.getEstimateForView = onRequest(
         ? est.photos.filter(p => p && typeof p.url === 'string').map(p => ({ url: p.url }))
         : [],
     };
+    // "See what's included" on an estimate priced per square (2026-12-22): its
+    // rows are internal cost lines, so no line is listed and the page showed
+    // package prices and nothing else. The line NAMES are what the homeowner
+    // is asking for: no quantity, no figure, as on the deal page
+    // (close-board.js scopeSummary).
+    if (safeEstimate.tiers && !safeEstimate.lines.length) {
+      safeEstimate.included = [...new Set((Array.isArray(priced.rows) ? priced.rows : [])
+        .map(r => String((r && (r.desc || r.description)) || '').replace(/\s+/g, ' ').trim().slice(0, 80))
+        .filter(n => n && !n.includes('$')))].slice(0, 15);
+    }
+    // A Quick Quote (2026-12-22): the page prints what its PDF prints, from the
+    // same shared logic: the quote's own dates, note, tax, add-ons and payment
+    // terms. Signed, it stays on the signed copy (portalPriced above).
+    if (est.type === 'quick_quote' && est.quickQuote && !hasSignedPrice(est)) {
+      const QQ = require('./quick-quote-logic');
+      const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), { kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true }));
+      const t = m.totals;
+      const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
+      const taxName = 'Sales tax (' + t.taxPct + '%)';
+      safeEstimate.lines = t.lines.map(l => line(l.text, l.cents))
+        .concat(t.baseTaxCents > 0 ? [line('Subtotal', t.baseSubtotalCents), line(taxName, t.baseTaxCents)] : []);
+      safeEstimate.grandTotal = safeEstimate.total = t.baseTotalCents / 100;
+      safeEstimate.number = m.number || safeEstimate.number;
+      safeEstimate.createdAt = m.quoteDate + 'T12:00:00';   // no zone: the reader's own calendar shows the quote's day
+      safeEstimate.validThrough = m.validThrough;
+      safeEstimate.quote = {
+        intro: m.intro,
+        options: t.options.map(l => line(l.text, l.cents)).concat(t.optionTaxCents > 0 ? [line(taxName, t.optionTaxCents)] : []),
+        optionCount: t.options.length,
+        totalWithOption: t.totalWithOptionCents / 100,
+        terms: m.terms.text,
+        cardFeeNote: m.cardFeeNote,
+      };
+    }
 
     // Full white-label (2026-07-19): the renderer hardcoded "NBD · No Big
     // Deal" for every tenant. Resolve the tenant brand (companyProfile keyed

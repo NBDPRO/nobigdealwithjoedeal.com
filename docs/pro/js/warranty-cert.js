@@ -448,7 +448,7 @@ async function generateWarrantyCertPDF() {
       ${isNbd
         ? '<div class="brand-sub">Roofing · Siding · Gutters · Greater Cincinnati</div>'
         : (_b.tagline ? '<div class="brand-sub">' + escCert(_b.tagline) + '</div>' : '')}
-      <div style="font-size:11px;color:#666;margin-top:8px;">${isNbd ? '(859) 420-7382 · jd@nobigdealwithjoedeal.com' : escCert([_bc.phone, _bc.email].filter(Boolean).join(' · '))}</div>
+      <div style="font-size:11px;color:#666;margin-top:8px;">${isNbd ? '(859) 420-7382 · info@nobigdealwithjoedeal.com' : escCert([_bc.phone, _bc.email].filter(Boolean).join(' · '))}</div>
     </div>
     <div class="cert-header">
       <div class="cert-type">Official Document</div>
@@ -640,7 +640,7 @@ async function _tryServerRender(payload) {
     name:  repName,
     role:  'Project Owner · ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
     phone: isNbd ? '(859) 420-7382' : (_bc.phone || ''),
-    email: isNbd ? 'jd@nobigdealwithjoedeal.com' : (_bc.email || ''),
+    email: isNbd ? 'info@nobigdealwithjoedeal.com' : (_bc.email || ''),
   };
 
   const r = await fn({

@@ -342,6 +342,12 @@
       paintPackage();
       return;
     }
+    if (act === 'maker') {
+      const a = v2();
+      if (a && typeof a.setRoofBrand === 'function') a.setRoofBrand(t.dataset.v3Val);
+      paintPackage();
+      return;
+    }
     if (act === 'tier') {
       // The real V2 tier button — setTierChoice + the HailGuard / no-3-tab
       // shingle lock run exactly as they do in the full editor.
@@ -550,10 +556,18 @@
     rates = rates || cfg.TIER_RATES || {};
     const rate = (t) => (rates[t]) ? ('$' + rates[t] + '/SQ') : '';
     const TR = window.NBDTenantRules;
+    // GAF or TAMKO (2026-12-22): the V2 builder owns the pick; this only shows it.
+    const RS = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
+    const maker = (RS && a && typeof a.roofBrand === 'function') ? a.roofBrand() : null;
     const note = (t) => {
       const own = (TR && typeof TR.noteFor === 'function') ? TR.noteFor(t) : null;
-      return own != null ? own : (TIER_NOTES[t] || '');
+      if (own != null) return own;
+      // NBD's cards name the picked maker's line for the package.
+      const line = (RS && maker && t !== 'economy' && t !== 'beyond' && RS.isPlatform() && cat && cat.find) ? cat.find(RS.codeFor('shingle', t, maker)) : null;
+      return line ? line.name : (TIER_NOTES[t] || '');
     };
+    const makers = RS ? '<div class="v3-label">Shingle maker</div><div class="v3-kind-row v3-makers">' + RS.brandList().map((b) =>
+      '<button type="button" class="v3-chip' + (maker === b.key ? ' active' : '') + '" data-v3-act="maker" data-v3-val="' + esc(b.key) + '" aria-pressed="' + (maker === b.key) + '">' + esc(b.label) + '</button>').join('') + '</div>' : '';
     const starter = !!(TR && typeof TR.isPlatformTenant === 'function' && !TR.isPlatformTenant() && typeof TR.ratesSet === 'function' && !TR.ratesSet());
     // Line-item pricing (every insurance job, and cash jobs off Per-SQ) has
     // no side-by-side: tierTotals() collapses to the selected package when
@@ -577,7 +591,7 @@
         : '') +
       (starter
         ? '<div class="v3-review-hint v3-pkg-starter" data-v3-starter-rates>These are starter prices. Set your own package prices in Settings → Estimates and every estimate uses them.</div>'
-        : '') + tiers.map((t) =>
+        : '') + makers + tiers.map((t) =>
       '<button type="button" class="v3-tier' + (st.tier === t ? ' active' : '') + (t === 'beyond' ? ' beyond' : '') + '" data-v3-act="tier" data-v3-val="' + esc(t) + '" aria-pressed="' + (st.tier === t) + '">' +
         '<span class="v3-tier-top"><span class="v3-tier-name">' + esc(label(t)) + '</span>' +
           price(t) + '</span>' +
