@@ -20,7 +20,7 @@
 const SITE = 'https://nobigdealwithjoedeal.com';
 const PHONE_DISPLAY = '(859) 420-7382';
 const PHONE_TEL = 'tel:+18594207382';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 
 // The wording the checkbox shows, versioned so a stored yes says what it agreed to.
 const STORM_TIPS_CONSENT_VERSION = 'guide-storm-tips-2026-11-26';

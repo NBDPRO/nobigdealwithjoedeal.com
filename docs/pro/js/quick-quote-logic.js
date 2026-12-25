@@ -537,6 +537,27 @@
     };
   }
 
+  /** What a card link was made for: the figures it could charge. */
+  function moneyKey(rec) {
+    var qq = (rec && rec.quickQuote) || {};
+    return [qq.baseTotalCents, qq.optionTotalCents, qq.termsKind, qq.kyInsurance === true].join('|');
+  }
+
+  /**
+   * The update for a quote saved before. Only what the editor owns is
+   * written, field by field: the status, the payment and the send record
+   * belong to the server (functions/quick-quote.js, quick-quote-paid.js), and
+   * a payment can arrive while the quote is open here. The card link goes
+   * only when the figures it was made for changed.
+   */
+  function updatePatch(rec, savedMoney) {
+    var out = {};
+    Object.keys(rec).forEach(function (k) { if (k !== 'status' && k !== 'quickQuote') out[k] = rec[k]; });
+    Object.keys(rec.quickQuote || {}).forEach(function (k) { out['quickQuote.' + k] = rec.quickQuote[k]; });
+    if (moneyKey(rec) !== savedMoney) out['quickQuote.paymentLink'] = null;
+    return out;
+  }
+
   /** The saved record back into buildModel input (server send path). */
   function inputFromRecord(rec) {
     var qq = (rec && rec.quickQuote) || {};
@@ -584,6 +605,8 @@
     buildEmail: buildEmail,
     toEstimateRecord: toEstimateRecord,
     inputFromRecord: inputFromRecord,
+    moneyKey: moneyKey,
+    updatePatch: updatePatch,
     esc: esc
   };
 });

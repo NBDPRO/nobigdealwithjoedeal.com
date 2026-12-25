@@ -346,7 +346,18 @@
   @media (prefers-reduced-motion: reduce) { .ev-skel { animation: none; } }
   .ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ev-foot-contact { display: block; margin-top: 6px; }
-  .ev-foot-contact a { color: inherit; }
+  .ev-foot-contact a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+  /* Long names and big totals on a 320px phone (2026-12-22): wrap, never push
+     the page wider than the screen. */
+  .ev-header > div { min-width: 0; }
+  .ev-brand, .ev-customer dd, .ev-line-name, .ev-pay-terms, .ev-foot-contact { overflow-wrap: anywhere; }
+  .ev-customer dt { font-size: var(--nbd-text-xs); color: var(--nbd-ink-muted); }
+  .ev-foot { color: var(--nbd-ink-muted); }
+  @media (max-width: 480px) {
+    .ev-header { flex-wrap: wrap; }
+    .ev-grand { flex-wrap: wrap; gap: var(--nbd-space-2); }
+    .ev-grand-val, .ev-tier-total { font-size: var(--nbd-text-3xl); }
+  }
   @media print { body { background: #fff; } .ev-cta-row { display: none; } }
 </style>
 </head>

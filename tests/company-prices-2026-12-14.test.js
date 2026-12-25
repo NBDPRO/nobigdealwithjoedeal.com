@@ -383,7 +383,7 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
     const doc3 = K.parseTags(s.els.cpSetup.innerHTML);
     const radios = doc3.$$('input').filter((i) => i.attr('name') === 'cpMode');
     ok('reaching the review step shows the choice, loading the template list only then',
-      radios.length === 2 && s.loaded.join() === 'js/job-templates-data.js?v=15,js/company-prices.js?v=2', j(s.loaded));
+      radios.length === 2 && s.loaded.join() === 'js/job-templates-data.js?v=16,js/company-prices.js?v=2', j(s.loaded));
     ok('"Use the preset prices" is picked by default; the price list starts hidden',
       radios[0].attr('value') === 'preset' && radios[0].has('checked') && radios[1].attr('value') === 'own' && !radios[1].has('checked') &&
       !!doc3.byId('cpSetupList') && doc3.byId('cpSetupList').has('hidden'));

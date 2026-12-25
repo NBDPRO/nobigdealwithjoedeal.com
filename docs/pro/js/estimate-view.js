@@ -311,6 +311,12 @@
       if (est.addr)  html += '<dt>Property</dt><dd>' + escHtml(est.addr) + '</dd>';
       html += '</dl>';
     }
+    // A Quick Quote prints its PDF's own note, add-ons and terms (est.quote).
+    const quote = est.quote || null;
+    const paras = function (t) {
+      return String(t || '').split(/\n{2,}/).filter(Boolean).map(function (p) { return '<p class="ev-pay-terms">' + escHtml(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+    };
+    if (quote && quote.intro) html += paras(quote.intro);
 
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
@@ -321,7 +327,7 @@
       ? est.tierOrder.filter(function (k) { return tierOrder().indexOf(k) !== -1 && tiers && tiers[k]; }) : [];
     const shownOrder = sentOrder.length ? sentOrder : tierOrder();
     if (tiers && shownOrder.some(function (k) { return tiers[k]; })) {
-      html += '<div class="ev-section-title">Choose your tier</div>';
+      html += '<h2 class="ev-section-title">Your packages</h2>';
       shownOrder.forEach(function (k) {
         const t = tiers[k];
         if (!t) return;
@@ -332,9 +338,19 @@
         html +=   '<div class="ev-tier-total">' + money(t.grandTotal || t.total || 0) + '</div>';
         html += '</div>';
       });
+      // What the packages cover (2026-12-22): names only. The page opened from
+      // "See what's included" and listed nothing but prices.
+      const names = Array.isArray(est.included) && est.included.length ? est.included
+        : lines.map(function (l) { return l && (l.name || l.description); });
+      const inc = names.filter(Boolean);
+      if (inc.length) {
+        html += '<h2 class="ev-section-title">What&#39;s included</h2><ul class="ev-line-list">';
+        inc.forEach(function (n) { html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(n) + '</span></li>'; });
+        html += '</ul>';
+      }
     } else {
       // Single-tier line-item view
-      html += '<div class="ev-section-title">Scope of work</div>';
+      html += '<h2 class="ev-section-title">Scope of work</h2>';
       if (lines.length) {
         html += '<ul class="ev-line-list">';
         lines.forEach(function (l) {
@@ -356,7 +372,7 @@
     // view — "here's YOUR roof" right above the number. URL-only entries
     // from the server whitelist; print-safe grid.
     if (Array.isArray(est.photos) && est.photos.length) {
-      html += '<div class="ev-section-title">Your Property</div>';
+      html += '<h2 class="ev-section-title">Your Property</h2>';
       html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:10px 0 4px;">';
       est.photos.forEach(function (p) {
         if (!p || !p.url) return;
@@ -372,13 +388,26 @@
     html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
 
+    if (quote) {
+      const many = quote.optionCount > 1 ? 's' : '';
+      if (quote.optionCount > 0) {
+        html += '<h2 class="ev-section-title">Optional add-on' + many + '</h2>';
+        html += '<p class="ev-pay-terms">Not included in the total above.</p><ul class="ev-line-list">';
+        (quote.options || []).concat([{ name: 'Total with option' + many, lineTotal: quote.totalWithOption }]).forEach(function (o) {
+          html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(o.name) + '</span><span class="ev-line-amt">' + money(o.lineTotal) + '</span></li>';
+        });
+        html += '</ul>';
+      }
+      if (quote.terms) html += '<h2 class="ev-section-title">Payment terms</h2>' + paras(quote.terms) + paras(quote.cardFeeNote);
+    }
+
     // Payment terms (2026-09-25): the deposit rule's plan as the rep's builder
     // stamped it (docs/pro/js/deposit-rule.js), validated server-side by
     // functions/deposit-plan-view.js — the same stages and sentence the quote,
     // contract and invoice print. Older estimates carry none: nothing prints.
     var dp = est.depositPlan;
     if (dp && dp.summary) {
-      html += '<div class="ev-section-title">Payment terms</div>';
+      html += '<h2 class="ev-section-title">Payment terms</h2>';
       if (Array.isArray(dp.rows) && dp.rows.length) {
         html += '<ul class="ev-line-list ev-pay-list">';
         dp.rows.forEach(function (r) {
