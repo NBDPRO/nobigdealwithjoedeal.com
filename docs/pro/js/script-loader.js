@@ -324,7 +324,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=8',
+      'js/estimate-catalog-xactimate.js?v=9',
       'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -359,8 +359,8 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=9',
-      'js/supplement-ui.js?v=8',
+      'js/estimate-supplement.js?v=10',
+      'js/supplement-ui.js?v=9',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI

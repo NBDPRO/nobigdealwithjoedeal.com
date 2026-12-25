@@ -441,24 +441,28 @@
   // 4. ROOFING — DRIP EDGE & RAKE METAL (6)
   // ═════════════════════════════════════════════════════════
 
+  const DRIP_REASON = 'Keeps water off the deck edge and fascia at the eaves and rakes. Kentucky’s residential code requires it. Ohio’s refers to the shingle maker’s instructions.';
   A({ code:'RFG DRPE-AL', name:'Drip Edge Aluminum (F-Style)', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
       desc:'F-style aluminum drip edge, mill finish or painted.', tier:'any',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required at eaves and rakes per OBC R905.2.8.5 (adopted 2019).',
-      tags:['drip-edge','aluminum','code-required'], insuranceDefault:true, requiresPhoto:true });
+      // No Ohio cite: Ohio's 905.2.8.5 says only "Refer to Sections 903.1 and
+      // 905.1", the shingle maker's instructions (rule 4101:8-9-01, checked
+      // 2026-12-25). Kentucky and the model code do ask for drip edge.
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['drip-edge','aluminum'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG DRPE-ST', name:'Drip Edge Galvanized Steel', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.75, lab:0.65,
-      tier:'good', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required per OBC R905.2.8.5.',
+      tier:'good', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
       tags:['drip-edge','steel'] });
   A({ code:'RFG DRPE-CU', name:'Drip Edge Copper', sub:'drip-edge', cat:'roofing', unit:'LF', mat:8.85, lab:1.25,
       tier:'best', reason:'Copper drip edge for historic district restoration.',
       tags:['drip-edge','copper','historic'] });
   A({ code:'RFG RAKE-AL', name:'Rake Metal Aluminum', sub:'rake', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', reason:'Rake metal required at gable ends per OBC R905.2.8.5.',
+      tier:'any', reason:'Covers and protects the edge of the roof deck at the gable ends.',
       tags:['rake','metal','aluminum'] });
   A({ code:'RFG GAPR', name:'Gutter Apron (F-5 Profile)', sub:'gutter-apron', cat:'roofing', unit:'LF', mat:2.25, lab:0.85,
       desc:'F-5 profile gutter apron directs water into gutter.', tier:'better',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
       reason:'Gutter apron directs water behind drip edge into gutter, preventing fascia rot.',
       tags:['gutter-apron','f5','metal'] });
   A({ code:'RFG TMETAL', name:'T-Style Transition Metal', sub:'transition', cat:'roofing', unit:'LF', mat:3.85, lab:1.25,
@@ -1197,10 +1201,10 @@
       oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
       reason:'REQUIRED per OBC R905.1.2: Ice barrier extending from eave edge to at least 24" inside the exterior wall line where the average January temperature is 25°F or less. Cincinnati/NKY requires this.',
       tags:['code-upgrade','ice-water','eave','required','obc-r9051'], insuranceDefault:true, requiresPhoto:true });
-  A({ code:'CUP DRPE', name:'Drip Edge Upgrade (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge at eaves and rakes required per OBC R905.2.8.5 (2019 adoption).',
-      tags:['code-upgrade','drip-edge','code-required'], insuranceDefault:true });
+  A({ code:'CUP DRPE', name:'Drip Edge (Where Local Code Requires It)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
+      tier:'any', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['code-upgrade','drip-edge'], insuranceDefault:true });
   A({ code:'CUP VNT-R', name:'Ventilation Ratio 1:150 (Code Upgrade)', sub:'code-upgrade', cat:'code-upgrade', unit:'JOB', mat:185, lab:125,
       tier:'any', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Attic ventilation minimum 1:150 NFA ratio per OBC R806, or 1:300 with balanced intake/exhaust.',
