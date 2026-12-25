@@ -835,7 +835,9 @@ section('Wave A3: privacy sub-processor disclosure');
 {
   const pv = read(path.join(ROOT, 'docs/privacy.html'));
   // BoldSign left the list 2026-10-04 (retired; e-sign is in-house).
-  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','HOVER','EagleView','Nearmap','Regrid','HailTrace','Cal.com','Sentry','Cloudflare Turnstile']) {
+  // HOVER, EagleView, Nearmap and HailTrace left it 2026-12-22: their
+  // adapters and secrets were removed 2026-10-04 and nothing calls them.
+  for (const vendor of ['Resend','Twilio','Anthropic','Instant Roofer','Regrid','Cal.com','Sentry','Cloudflare Turnstile']) {
     assert('privacy lists ' + vendor, new RegExp(vendor.replace('.','\\.'), 'i').test(pv));
   }
 }
