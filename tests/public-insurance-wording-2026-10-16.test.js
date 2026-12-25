@@ -140,8 +140,10 @@ ok('no Kentucky page has NBD sending the supplement to the carrier', !kyHits.len
   ok('Covington (KY) hail & storm page: the claim stays the homeowner\'s', /The claim stays yours: you file it/.test(cov));
   ok('Covington (KY) hail & storm page: the supplement is for the homeowner to send', /supplement \(my updated estimate\) for you to send your insurer/.test(cov));
   const storm = plain(fs.readFileSync(path.join(ROOT, 'docs/services/storm-damage.html'), 'utf8'));
-  ok('storm-damage page: "I meet your adjuster … The claim stays yours." in place of "all major carriers"',
-    /I meet your adjuster on the roof, whoever your carrier is\. The claim stays yours\./.test(storm));
+  // 2026-12-25 (Joe, "Yes, all four"): every adjuster line comes off the public pages;
+  // the page keeps "The claim stays yours."
+  ok('storm-damage page: no "meet your adjuster" line; "The claim stays yours." stays, "all major carriers" stays gone',
+    /The claim stays yours\./.test(storm) && !/be at the home|point out the damage|meet your adjuster/i.test(storm) && !/all major carriers/i.test(storm));
 }
 
 // ── 4. FAQ JSON-LD still matches the visible FAQ on the pages edited ───
