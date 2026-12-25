@@ -821,6 +821,7 @@
     "public-invoker-2026-10-02.test.js",
     "settings-desktop-tab-rail-2026-11-07.test.js",
     "source-pin-ratchet.test.js",
+    "slack-alerts-nbd-only-2026-12-25.test.js",
     "text-inbox-logic-2026-10-01.test.js",
     "text-inbox-ingest-2026-10-01.test.js",
     "text-notes-2026-10-01.test.js",
