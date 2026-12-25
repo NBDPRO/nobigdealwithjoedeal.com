@@ -3831,15 +3831,16 @@ window.NBDDocGen = {
       .filter(([, v]) => String(v == null ? '' : v).trim());
     const just = rows.length ? `<div class="section">
               <div class="section-title">Compatibility, Availability and Repairability</div>
-              ${rows.map(([k, v]) => `<div style="margin:0.05in 0;"><strong>${k}:</strong> ${e(v)}</div>`).join('')}
+              ${rows.map(([k, v]) => `<div class="nbd-just-row"><strong>${k}:</strong> ${e(v)}</div>`).join('')}
             </div>` : '';
     const extra = [['Homeowner Statement', d.homeownerStatement], ['Policy Duties', d.policyDuties]]
       .filter(([, v]) => String(v == null ? '' : v).trim())
       .map(([t, v]) => `<div class="section">
               <div class="section-title">${t}</div>
-              <div class="summary-text" style="white-space:pre-line;">${e(v)}</div>
+              <div class="summary-text nbd-pre-line">${e(v)}</div>
             </div>`).join('');
-    return just + extra;
+    if (!just && !extra) return '';
+    return '<style>.nbd-just-row{margin:0.05in 0;}.nbd-pre-line{white-space:pre-line;}</style>' + just + extra;
   },
 
   renderInspectionInsurance(data = {}) {
