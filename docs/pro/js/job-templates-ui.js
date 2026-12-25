@@ -3265,7 +3265,7 @@
         edPrice +
         '<label class="jtx-dflex-aicenter-gap6px">' +
           '<input type="checkbox" data-jt-edi="optional" data-idx="' + i + '"' + (it.optional ? ' checked' : '') + '> optional</label>' +
-        '<label class="jtx-dflex-aicenter-gap6px"' + (it.optional ? '' : ' style="display:none"') + '>' +
+        '<label class="jtx-dflex-aicenter-gap6px"' + (it.optional ? '' : ' hidden') + '>' +
           '<input type="checkbox" data-jt-edi="startsTicked" data-idx="' + i + '"' + (startsOn(t, it) ? ' checked' : '') + '> starts ticked</label>' +
         '<div class="jtx-dflex-gap4px-mlauto">' +
           '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="ed-move-up" data-idx="' + i + '" title="Move up">↑</button>' +
@@ -4108,7 +4108,7 @@
           else { delete item.optional; delete item.startsOff; }
           // Shown or hidden in place: a repaint would scroll the editor to the top.
           var startBox = document.querySelector('[data-jt-edi="startsTicked"][data-idx="' + ii + '"]');
-          if (startBox) { startBox.checked = !el.checked; startBox.parentNode.style.display = el.checked ? '' : 'none'; }
+          if (startBox) { startBox.checked = !el.checked; startBox.parentNode.hidden = !el.checked; }
         }
         else if (fld === 'startsTicked') item.startsOff = !el.checked;
         else if (fld === 'materialCost' || fld === 'laborCost') {
