@@ -489,7 +489,7 @@ recipient, row owner, storage path, tenant key, rep display, other):
 | Site | What it uses `ownerUid` for | Class | Round 7b |
 | --- | --- | --- | --- |
 | `getHomeownerPortalView`, `EVA.recordEstimateView` | the viewed alert | alert recipient | already the kept owner (`estimate-view-alert.js` `ownerAgrees`, Round 7); unchanged |
-| `getHomeownerPortalView`, `users/<ownerUid>` | the "your rep" card, booking link, review link | rep display | **unchanged, on purpose** (open question below) |
+| `getHomeownerPortalView`, `users/<ownerUid>` | the "your rep" card, booking link, review link | rep display | **unchanged, on purpose** (open question below). *Update 2026-12-25: re-pointed in round 7c, see "Round 7c: kept rep on moved links".* |
 | `getHomeownerPortalView`, photos `userId ==` the link owner (+ the kept owner's, third review) | the gallery's tenant guard | tenant guard | unchanged |
 | `getHomeownerPortalView`, `recordInPortalTenant(e, ['ownerUid'], tenant)` (two), `portal-authz.js` `portalTenant` | which uids may own a lead-keyed record | tenant check | unchanged |
 | `reviewTenantKey`, `getEstimateForView` `_evTenantKey` / `tenantKey`, `sendPortalMessage` fallback to `tok.ownerUid`, `share-ssr.js` `tenantKey`, `customer-audit.js` `metricTarget` | `lead.companyId \|\| tok.ownerUid` | tenant key | unchanged |
@@ -501,18 +501,22 @@ recipient, row owner, storage path, tenant key, rep display, other):
 | `requestCallback`, notification `homeowner_callback` | the bell | alert recipient | **re-pointed** |
 | `reportWarrantyClaim`, activity `warranty_claim_reported` and notification `homeowner_warranty_claim` | timeline row, the bell | row owner, alert recipient | **re-pointed** |
 | `submitCustomerRating`, activity and notification `customer_rating` | timeline row, the bell | row owner, alert recipient | **re-pointed** |
-| `submitCustomerRating`, `users/<ownerUid>` `googleReviewUrl` | the public review link, the same one the page shows | rep display | unchanged (stays consistent with the card) |
+| `submitCustomerRating`, `users/<ownerUid>` `googleReviewUrl` | the public review link, the same one the page shows | rep display | unchanged (stays consistent with the card). *Update 2026-12-25: re-pointed with the card in round 7c.* |
 | `sendPortalMessage`, `portal_messages.ownerUid`, activity `portal_message_in` and notification `portal_message` | thread owner field, timeline row, the bell | row owner, alert recipient | **re-pointed** |
 | `sendPortalMessage`, `companyId` on the thread and the activity row | the thread's tenant key | tenant key | unchanged (`tok.companyId` still means what it did: the new `link` field rides beside `tok`) |
 | `getEstimateForView`, activity `estimate_viewed` | timeline row | row owner | **re-pointed** |
 | `customer-audit.js` `recordCustomerEvent`, `customerAuditEvents.ownerUid` | who may read the visit (`firestore.rules`) and who `onEstimateViewedStrike` pushes the "customer is viewing" card to | row owner, alert recipient | **re-pointed** |
 | `createPortalToken` revoke path (`tokenData.ownerUid !== uid`) | a rep revoking his own link | rep authorization | unchanged |
 | `deal-acceptance.js`, `portal-moments.js` (`portalUrlFor`) | reuse a live link only when its owner is the lead's owner | link reuse | unchanged: a moved link is not reused for the kept owner, a fresh one is minted |
-| `share-ssr.js`, `users/<ownerUid>` | the share preview's rep line | rep display | unchanged |
+| `share-ssr.js`, `users/<ownerUid>` | the share preview's rep line | rep display | unchanged. *Update 2026-12-25: re-pointed with the card in round 7c.* |
 
 Not a portal link, so not in scope: the Secure Document Link's "viewing right now" bell and 24-hour reminder (`doc-link-serve.js`,
 `doc-link-ping.js`, `doc-link-followup.js`, on `report_share_tokens`) and the deal room (`deal-acceptance.js`, `deal_accept_tokens`, which the
 merge does not move). Both still go to the token's `ownerUid`, as listed above.
+
+> **Update 2026-12-25 (round 7c):** no longer true. The lock bell, the 24-hour reminder's bell and the "viewing right now" bell
+> follow the kept customer's rep, and so does the deal room's view alert (which used to be dropped after a merge). See "Round 7c: kept
+> rep on moved links" below.
 
 **What was built.** `path-owner.js` `keptOwnerForRequest(db, req, row, leadId, knownLead)`, one helper, wraps `keptCustomerOwner`
 (the same proof the signing link and the e-sign envelope use: the link's company is the lead's, or, for a link with no company, the
@@ -553,7 +557,8 @@ tenant key following the new uid.
 - **The card names a different rep than the one who receives what the page sends.** After a cross-rep merge the "your rep" card, the
   booking link and the public review link still read the link owner (rep B), while the callback, message, photo and rating now go to the
   kept customer's owner. Re-pointing the card is a separate display decision and was left for Joe (it changes what a homeowner sees,
-  and whose phone number and review link the page shows).
+  and whose phone number and review link the page shows). *Update 2026-12-25: Joe decided, and round 7c re-points the card, the booking
+  link and the review link to the kept customer's rep ("Round 7c" below).*
 - **A homeowner upload through a moved link is stored under rep B's uid** (`homeowner-uploads/<repB>/<kept>/`, a storage path, unchanged)
   but its `photos` row now carries the kept owner's `userId`. The moved link's gallery shows it (the kept owner's photos are read, third
   review) and re-signs its URL (the path check uses the link owner's uid); the **kept customer's own link** shows it with the URL stored
@@ -561,7 +566,8 @@ tenant key following the new uid.
   limit the third review wrote down for the kept owner's homeowner uploads; before this change that upload would not have shown on the
   kept owner's link at all.
 - Not changed: the Secure Document Link's bell and reminder, and the deal room (not portal links, see above); the portal view's
-  `recordEstimateView` (already routes to the kept owner).
+  `recordEstimateView` (already routes to the kept owner). *Update 2026-12-25: the bell, the reminder and the deal room's view alert
+  were re-pointed in round 7c; the portal view's alert is still the kept owner's, as here.*
 
 ## Round 7b: leftovers move (2026-12-23, Joe: "Move everything that rep created, same owner proof")
 
@@ -703,11 +709,105 @@ before it was fixed; the tests below failed first for the stated reason. IDs and
 
 **Left on purpose (owner decisions, listed under "Open for Joe" 5 and 6):** `job_events` markers whose `companyId` is null, and the
 secure-document-link alerts (`doc_link_lock` bell, `doc-link-followup` reminder, `doc-link-ping` "viewing now" bell), which still go to
-the token's `ownerUid`.
+the token's `ownerUid`. *Update 2026-12-25: the secure-document-link alerts were decided and built in round 7c; the `job_events`
+markers stay as they are.*
 
 **Not surveyed in this pass:** the other collections on the merge's list (`invoices`, `expenses`, `phone_texts`, `phone_calls`,
 `yardSigns`, `attic_overrides`, `deal_rooms` ...) for rows written under a rep's own uid with no `companyId`. `appointments` is
 server-written and `allow write: if false`; `notes` was the one the review found.
+
+## Round 7c: kept rep on moved links (2026-12-25, Joe: "Go with all your recommended answers")
+
+Joe's answers to the two things 7b left open. A portal link or Secure Document Link a customer merge moved keeps the first rep's uid
+as `ownerUid` (the files sit under it), so after rep B's customer went into the owner's, the page still showed rep B and three
+secure-link alerts still went to rep B. Now, **on a moved link**:
+
+- the "your rep" card (name, phone, booking slugs), the booking link and the Google review link, on the page, in the rating answer and
+  in the share preview (`/share/<token>`), are the **kept customer's rep's**; the `{rep}` first name in the progress copy and on the
+  Today card is the same rep, so one page never carries two names. The same fields as before, no new one;
+- the Secure Document Link's **password-lock bell**, the **24-hour reminder's bell** and the **"viewing right now" bell and push**
+  go to that rep;
+- the **deal room's view alert** goes to that rep, on the kept customer. Before this it was **dropped**: the deal link is not moved by
+  the merge and still names the trashed duplicate, and `recordEstimateView` refuses a deleted lead, so after a merge the rep never heard
+  the homeowner opened the proposal.
+
+Anything unproven, unreadable or missing keeps what it did: the link's own `ownerUid`, the page opens, nothing fails.
+
+**The proof, one helper (`path-owner.js`).** `keptOwnerForRequest` (7b) answers "who owns this customer now" for an alert. A rep a
+homeowner is SHOWN, or whom a secure-link alert is FOR, needs one more fact, so `keptRepForRequest(db, req, row, leadId, knownLead)`
+returns the kept owner only when that uid is also **somebody in the lead's company** (`repInCompany`: the company's own id, or a
+`users/<uid>` whose server-written `companyId` is the lead's), and the link's own `ownerUid` otherwise. `repInCompany` is asked
+**without the lead's `userId`** (`uidProvenInTenant` believes a lead's owner on the lead's own word, which is client-writable), and a
+lead with no `companyId` never proves a rep. It never rejects, makes **no read** for a link with no merge stamp, and answers once per
+request (a `WeakMap`; a null `req`, the sweep and the beacon, is not memoized). A solo owner (uid = company id) costs no `users` read.
+`shownRepDoc(db, shownUid, ownUid, ownDoc)` is the display half: the kept rep's `users` record, or the link owner's when it is missing
+or cannot be read (a company owner is in the company by being its id, so only this read can fail).
+
+| Site | Round 7c |
+| --- | --- |
+| `getHomeownerPortalView`: card, `bookingUrl`, `googleReviewUrl`, `repName` for the progress copy and the Today card | the kept rep (`shownRep`) |
+| `getHomeownerPortalView`: gallery's kept-owner read | now through the same per-request memo as the card: a legacy link asks the trail once for both (twice with the "portal opened" alert, which asks its own) |
+| `submitCustomerRating`: the review link in the answer | the kept rep's, the same link the page shows |
+| `share-ssr.js`: the preview's rep line | the kept rep; the company name stays the link's own record's |
+| `doc-link-serve.js` `bellLocked` | the kept rep |
+| `doc-link-followup.js`: the reminder's bell (the `agent_inbox` row carries only the company) | the kept rep |
+| `doc-link-ping.js` `readingNow`: bell id (`fv_<uid>_<lead>`) and push | the kept rep |
+| `deal-acceptance.js` `notifyDealView` | the kept customer and its owner, **only** with the proof below |
+
+**The deal room needs its own proof (`keptDealTarget`).** `deal_accept_tokens` is not re-pointed (`leadId` = the trashed duplicate,
+`ownerUid` = rep B, `companyId` = the minting claim's company), but `deal_rooms/<id>` is (`leadId` = the keeper). A client can write
+both `deal_rooms.leadId` and a lead's `mergedInto`, so neither is believed. The alert is redirected to `room.leadId` only when **all**
+hold: the two ids are valid and differ; the link has a company; `leads/<room.leadId>` exists, is not deleted and is in that company;
+the server's `customer_merges` trail says the link's customer went into it, in that company (`mergedInto`, at most 8 hops, trail
+only: no company-stamp shortcut and no `mergedFromLeadId`); and its owner is somebody in the company (`repInCompany`). Otherwise it is
+null and the alert behaves as today (dropped for a trashed duplicate, the live duplicate's owner's otherwise). It never throws. A chain
+of 8 merges is followed and 9 are not. A portal or review link is re-pointed on every merge, so its proof is one hop at any chain length.
+
+**Every remaining `ownerUid` on a homeowner path, and why it stays** (item 3; line numbers are this branch's):
+
+| Site | Use | Decision |
+| --- | --- | --- |
+| `portal.js` `reviewTenantKey` 141, `getEstimateForView` 2956 / 2962, `sendPortalMessage` 2500, `share-ssr.js` 349, `customer-audit.js` 66, `deal-acceptance.js` 585, `deal-prequal.js` 59 | `lead.companyId \|\| tok.ownerUid` (tenant key: NBD vs approved tenant vs the rep's own review link, thread `companyId`, Thursday gate) | **Leave.** A tenant is the link's, not a rep's. The review-link rule is judged on the rep actually shown, in the link's tenant. |
+| `portal.js` 710 (`users/<ownerUid>` → `rep`), `company.name` fallback | the company name when no tenant name is on file | **Leave.** The company block is the link's (pinned byte for byte against the unmoved link). |
+| `portal.js` 717, 764-772 (photos `userId ==`) | the gallery's tenant guard | **Leave** (7b / third review, unchanged). |
+| `portal.js` 1015, 1697, 1730-1732 | storage paths (`homeowner-uploads/<ownerUid>/…`), the photo's claim-derived `companyId` | **Leave.** The files sit under that uid; moving the key breaks the paths. |
+| `portal.js` 336 | a rep revoking his own link | **Leave.** Authorization, not display. |
+| `portal.js` 1445, `doc-link-ping.js` 176 | the "opened" alert: `recordEstimateView` / `r.lead.userId \|\| r.tok.ownerUid` | **Leave.** Already the kept owner (Round 7 / 7b). Not asked for the in-company proof; see the questions. |
+| `doc-link-serve.js` 54, 66, 132, `doc-link-ping.js` 54, 63 | the view row's own `ownerUid`, and the beacon's view/token agreement check that reads it | **Leave.** It is the token's identity, not a recipient. |
+| `remote-signing.js` 258, 274, 911 | link reuse, signed-link owner (7b), the minter's consent flag | **Leave.** Not display, not these alerts. |
+| `deal-acceptance.js` 782, 821, 867, 897, 935, 944, 982, 1028, 1097 | acceptance, estimate ownership checks, packet photos, install date, cancel-by stamp, `info.ownerUid` for the acceptance bell | **Leave.** The deal link is not moved by the merge; each is a check against the deal's own rep or a write on the deal's own estimate. Whether acceptance should follow the kept rep is a separate owner decision. |
+| `alert-recipients-fns.js` 379, `handlers/admin.js` 156 | not homeowner links | out of scope |
+
+**Tests** (`tests/customer-merge-keeps-paths-2026-12-17.test.js`, section 33, 137 new checks, 648 to 785; real handlers over the
+in-memory Firestore and Storage; rows seeded the way production writes them: `report_share_tokens` with `ownerUid` + `companyId`,
+`doc_sign_tokens` with `ownerUid` + `mintedBy`, `portal_tokens` with `ownerUid`, `mintedBy`, `companyId` or null; no source-text pins).
+**Written first: 39 checks failed on the unchanged functions.** Covered: controls (an unmerged link, the kept customer's own link, a
+link with no merge stamp on a customer another rep owns) with read counts; a moved link by company and by trail, a chain, the same card
+keys, the link itself untouched, the company block unchanged; the unproven cases (forged `mergedInto`, a trail of another company, an
+unreadable trail, a rep of another company, no company on record, no `users` record, an unreadable record, the kept lead id created
+again by another company, a link whose company is not the lead's); the review-link rule (NBD, an approved tenant, a non-Google URL);
+the share preview; each secure-link alert across 13 situations; the deal-room alert on the kept customer, a client-forged re-point
+that stays as it was, a deal row naming an unreadable customer that still sends the link's own alert, and chains of 8 and 9; and the
+helpers on their own.
+**Mutants** (31, each applied alone, the suite run, the file restored): the in-company proof removed or given the lead's `userId`, the
+no-stamp short-circuit, the memo, the `catch`, the display fallbacks, each call site reverted alone, every card field
+reverted alone (name, phone, slugs, booking, review link, `{rep}`, Today card, company name), the gallery's unmemoized read, and for the
+deal room the trail, the tenant check, the deleted check and the in-company proof each removed. Four survived the first set (the deal
+helper throwing instead of answering null, the preview taking the kept rep's company name, the `{rep}` first name, the unmemoized
+gallery read) and each has a test now; all 31 are killed.
+
+**Left on purpose, as Joe said** (unchanged by this round): moved rows keep their own owner field and get no `companyId`; `job_events`
+markers with no company stay on the duplicate; the Care Plan's name+street matching; `scripts/repair-merge-leftovers.js` was not run.
+
+**Open for Joe** (the safer answer is what is built; each is a one-line change if Joe says otherwise):
+1. **Should a merge re-point `deal_accept_tokens`?** It would make the trail walk unnecessary for the deal room and let deal acceptance
+   follow the kept rep. Left: the deal token is not touched, and acceptance (`info.ownerUid`, the install date, the job spine) still goes
+   to the link's rep.
+2. **Should 7b's homeowner-action bells (callback, message, photo, rating, warranty) and the "opened" alert also require the kept owner
+   to be in the company?** The card and the three secure-link alerts do now; 7b's bells believe the lead's owner on the stamp's proof
+   alone, as before.
+3. **A legacy portal link with no company whose kept lead has no `companyId`** never switches rep (a lead with no company proves
+   nobody). Left.
 
 ## Checks left on purpose
 
@@ -724,7 +824,8 @@ server-written and `allow write: if false`; `notes` was the one the review found
 - `estimate-view-alert.js` `recordEstimateView`: its owner check now also admits a link a merge
   moved to a customer another rep of the company owns (Resolved 2026-12-20, above); the review
   link, signing link and portal pass their token's `mergedFromLeadId` and `companyId`. The deal
-  room is not one of them.
+  room is not one of them. *Update 2026-12-25: still true of that owner check; the deal room's view alert now asks the merge trail
+  itself (`path-owner.js` `keptDealTarget`, round 7c) and hands this module the kept customer and its owner.*
 - The e-sign owner view (`Not your envelope`) still admits the envelope's sender or a
   company admin / manager of its company, as before: a merge that hands an envelope to
   a customer another rep owns does not change who may open it.
@@ -814,6 +915,8 @@ server-written and `allow write: if false`; `notes` was the one the review found
    reminder and bell (`doc-link-followup.js`) and the "viewing now" bell (`doc-link-ping.js` `readingNow`; the first-open alert already
    uses the lead's owner). The fix is `PO.keptOwnerForRequest` at those three sites. **Left as is** because they are not portal links
    and the decision named the portal, send-for-review, certify and viewed alerts. Say if the three should follow the kept owner too.
+   **Resolved 2026-12-25 (Joe: "Go with all your recommended answers"): yes, built in round 7c** (with the deal room's view alert and
+   the proof it needs, below).
 
 Tests: `tests/customer-merge-keeps-paths-2026-12-17.test.js`, real handlers over
 an in-memory Firestore and Storage; no source-text assertions. Section 11 is the
