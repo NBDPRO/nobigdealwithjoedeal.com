@@ -22,10 +22,11 @@
  * after it never fails the merge, and scripts/repair-merge-leftovers.js finishes it.
  *
  * The Roof Care Plan follows the customer (Joe, 2026-12-25): the duplicate's careplans rows are re-pointed like the other linked
- * rows (customer-merge-logic.js carePlanMoves says which: the platform company's own, onto a kept card that names it), and the
- * kept customer's leads/{id}.carePlan mirror is settled in the commit transaction (carePlanFill: a live plan gives the badge, the
- * kept customer's own live mirror wins, two live plans are both kept and reported). The Stripe webhook finds the plan on the kept
- * customer through the plan row (care-plan.js handleEvent), and the yearly reminders ride the 'tasks' copy.
+ * rows (customer-merge-logic.js carePlanMoves says which: the platform company's own, onto a kept card that names it), but INSIDE the
+ * closing transaction, with the kept customer's leads/{id}.carePlan mirror and the trash mark (carePlanAtCommit: a live plan gives the
+ * badge, the kept customer's own live plan wins, two live plans are both kept and reported). One transaction, so a merge that fails
+ * part-way leaves the plan where it was and can be run again. The Stripe webhook finds the plan on the kept customer through the
+ * plan row (care-plan.js handleEvent), and the yearly reminders ride the 'tasks' copy.
  *
  * Owner of the company only. dryRun defaults to TRUE: the caller is shown
  * what would move before anything is written.
@@ -82,7 +83,10 @@ async function loadPlan(db, keep, dup, companyId) {
     if (!fromSnap.size) continue;
     const taken = {};
     keepSnap.docs.forEach((d) => { taken[d.id] = true; });
-    subs[name] = fromSnap.docs.map((d) => {
+    // A merge run again after a failure finds the reminders its first run copied: the same id is the same reminder (a Care Plan's, named by plan and year), not a new one.
+    const rows = fromSnap.docs.filter((d) => !(name === 'tasks' && taken[d.id] && M.isCarePlanReminderId(d.id)));
+    if (!rows.length) continue;
+    subs[name] = rows.map((d) => {
       const data = Object.assign({}, d.data(), M.copyPatch(name, d.data(), dup.id));
       if (typeof data.jobId === 'string' && jobMap[data.jobId]) data.jobId = jobMap[data.jobId];
       return { id: M.copiedDocId(dup.id, d.id, taken), data };
@@ -108,8 +112,17 @@ async function loadPlan(db, keep, dup, companyId) {
     }
     if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
+  // The plans the kept customer already holds decide whether it has a live plan of its own (carePlanFill), as they do at commit.
+  if (carePlans.moved.length) carePlans.own = await keptPlanRows(db, keep.id, companyId);
 
-  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup), jobMap, carePlans, carePlanFill: M.carePlanFill(keep, carePlans.moved) };
+  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup), jobMap, carePlans, carePlanFill: M.carePlanFill(keep, carePlans.moved, carePlans.own) };
+}
+
+/** The Care Plan rows that name this customer and this company: [{ id, data }]. Read inside a transaction when `tx` is given. */
+async function keptPlanRows(db, leadId, companyId, tx) {
+  const q = db.collection('careplans').where('leadId', '==', leadId).limit(READ_CAP);
+  const snap = tx ? await tx.get(q) : await q.get();
+  return snap.docs.map((d) => ({ id: d.id, data: d.data() || {} })).filter((p) => p.data.companyId === companyId);
 }
 
 function summary(plan) {
@@ -122,20 +135,30 @@ function summary(plan) {
 
 /**
  * The Care Plan side of the commit, read INSIDE the merge transaction so it is settled on what is stored now: a webhook that landed
- * after the plans were read (a cancellation) is seen. The plan rows were re-pointed already, so each is re-read for its status, and the
- * kept customer for its own mirror. → { patch (what the kept customer's document gains), summary (the plan counts) or null }.
+ * after the plans were read (a cancellation) is seen, and so is a plan another merge moved or a row that is gone (it is skipped).
+ * Reads only, and the writes it asks for are returned for the caller to make after ITS reads:
+ *   moves   the plan rows that go onto the kept customer, with the patch each gets (the same patch as every re-pointed row)
+ *   patch   what the kept customer's document gains (the mirror, carePlanFill)
+ *   summary the plan counts for the answer and the trail row, or null when no plan was involved
  */
-async function carePlanAtCommit(tx, db, keepRef, keep, plan) {
+async function carePlanAtCommit(tx, db, keepRef, keep, dup, plan, companyId) {
   const cp = plan.carePlans;
-  if (!cp || (!cp.moved.length && !cp.left)) return { patch: {}, summary: null };
-  const rows = [];
-  for (const p of cp.moved) {
-    const s = await tx.get(db.collection('careplans').doc(p.id));
-    if (s.exists) rows.push({ id: p.id, data: s.data() || {} });
-  }
+  if (!cp || (!cp.moved.length && !cp.left)) return { patch: {}, summary: null, moves: [] };
   const ks = await tx.get(keepRef);
-  const fill = M.carePlanFill(ks.exists ? Object.assign({ id: keep.id }, ks.data() || {}) : keep, rows);
-  return { patch: fill.patch, summary: M.carePlanSummary(cp.moved.length, cp.left, fill) };
+  const keepNow = ks.exists ? Object.assign({ id: keep.id }, ks.data() || {}) : keep;
+  const rows = [], moves = [];
+  for (const p of cp.moved) {
+    const ref = db.collection('careplans').doc(p.id);
+    const s = await tx.get(ref);
+    const row = s.exists ? (s.data() || {}) : null;
+    if (!row || row.leadId !== dup.id || !M.carePlanMoves(row, keepNow, companyId)) continue;
+    rows.push({ id: p.id, data: row });
+    moves.push({ ref, patch: M.repointPatch(row, keep.id, dup.id, plan.jobMap, 'careplans') });
+  }
+  const own = rows.length ? await keptPlanRows(db, keep.id, companyId, tx) : [];
+  const fill = M.carePlanFill(keepNow, rows, own);
+  const summary = rows.length || cp.left ? M.carePlanSummary(rows.length, cp.left, fill) : null;
+  return { patch: fill.patch, summary, moves };
 }
 
 async function commit(db, writes) {
@@ -194,7 +217,8 @@ async function handleMergeCustomers(request, deps) {
   const writes = [];
   plan.jobs.forEach((j) => writes.push({ op: 'set', ref: keepRef.collection('jobs').doc(j.id), data: Object.assign({}, j.data, { mergedAt: now }) }));
   Object.keys(plan.subs).forEach((name) => plan.subs[name].forEach((s) => writes.push({ op: 'set', ref: keepRef.collection(name).doc(s.id), data: s.data })));
-  Object.keys(plan.repoint).forEach((name) => plan.repoint[name].forEach((r) => writes.push({ op: 'update', ref: r.ref, data: r.patch })));
+  // The Care Plan rows move in the closing transaction below, not here (carePlanAtCommit).
+  Object.keys(plan.repoint).filter((name) => name !== 'careplans').forEach((name) => plan.repoint[name].forEach((r) => writes.push({ op: 'update', ref: r.ref, data: r.patch })));
   await commit(db, writes);
 
   // Last, so a failure part-way leaves the other record live and the merge can be run again.
@@ -202,12 +226,19 @@ async function handleMergeCustomers(request, deps) {
   await db.runTransaction(async (tx) => {
     const again = await tx.get(dupRef);
     if (!again.exists || (again.data() || {}).mergedInto) throw new HttpsError('failed-precondition', 'That customer was already merged.');
-    const care = await carePlanAtCommit(tx, db, keepRef, keep, plan);
-    final = care.summary ? Object.assign({}, out, { carePlan: care.summary }) : out;
+    const care = await carePlanAtCommit(tx, db, keepRef, keep, dup, plan, companyId);
+    final = out;
+    if (care.summary) {
+      // What the transaction really moved, which can differ from the preview only if a plan changed hands in between.
+      const repointed = Object.assign({}, out.repointed);
+      if (care.moves.length) repointed.careplans = care.moves.length; else delete repointed.careplans;
+      final = Object.assign({}, out, { repointed, carePlan: care.summary });
+    }
     tx.update(keepRef, Object.assign({}, plan.fill, care.patch, {
       mergedLeadIds: FieldValue.arrayUnion(dupId),
       updatedAt: now,
     }));
+    care.moves.forEach((m) => tx.update(m.ref, m.patch));
     tx.update(dupRef, { deleted: true, deletedAt: now, mergedInto: keepId, mergedAt: now, mergedBy: auth.uid, updatedAt: now });
     // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
     // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.

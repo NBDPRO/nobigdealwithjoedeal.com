@@ -25,6 +25,8 @@
  *   6  the yearly inspection reminders: ids preserved, no duplicates, the next year lands on the kept customer
  *   7  everything keyed by the plan: billing link, invite link, member discount, badge, the portal card, sign-up
  *   8  removing the trashed duplicate from Trash does not take the plan with it
+ *   9  a merge that stops half-way can be run again (the plan moves inside the closing transaction)
+ *  13  "two live plans" is judged on the plan rows, not only on the mirror
  *
  * Run: node tests/customer-merge-careplan-2026-12-25.test.js
  */
@@ -79,6 +81,7 @@ const already = () => Object.assign(new Error('6 ALREADY_EXISTS: document alread
 let beforeTxn = null;        // runs once, just before the next transaction opens: what a webhook that lands between the merge's reads and its commit does (section 3)
 let failTrailRead = false;   // the merge trail cannot be read (section 5)
 let trailReads = 0;          // how many merge-trail queries ran (section 5 pins that an ordinary plan costs none)
+let planQueries = 0;         // how many careplans queries ran (section 10 pins that an ordinary plan's webhook reads no other plan)
 class Ref {
   constructor(p) { this.path = p; this.id = p.split('/').pop(); }
   collection(n) { return new Col(this.path + '/' + n); }
@@ -97,6 +100,7 @@ class Q {
   select() { return this; }
   async get() {
     if (this.col.path === 'customer_merges') { trailReads++; if (failTrailRead) throw new Error('trail unreadable'); }
+    if (this.col.path === 'careplans') planQueries++;
     const prefix = this.col.path + '/'; const docs = []; let past = !this.after;
     for (const [p, d] of store) {
       if (!p.startsWith(prefix) || p.slice(prefix.length).includes('/')) continue;
@@ -170,7 +174,7 @@ const DAY = 24 * 3600 * 1000;
 const T0 = Date.UTC(2026, 9, 6, 15, 0, 0);
 
 function reset() {
-  store.clear(); X.reset(); failTrailRead = false; trailReads = 0;
+  store.clear(); X.reset(); failTrailRead = false; trailReads = 0; planQueries = 0;
   put('companies/' + OWNER, { ownerId: OWNER });
   put('companies/' + OTHER, { ownerId: OTHER });
   put('users/' + OWNER, { email: 'owner@example.test', companyId: OWNER });
@@ -375,7 +379,11 @@ async function section(title, fn) {
     lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
     lead('dupL', { email: 'd@example.test' });
     const d6 = await signUp({ email: 'd@example.test', phone: '513-555-0101' });
-    beforeTxn = () => { put('leads/keepL', Object.assign(get('leads/keepL'), { carePlan: C.leadMirror('cpLate', { status: 'active', interval: 'month' }) })); };
+    // the webhook writes the plan row and the mirror together (a mirror without its row is not a state production reaches)
+    beforeTxn = () => {
+      put('careplans/cpLate', { companyId: OWNER, userId: OWNER, leadId: 'keepL', status: 'active', interval: 'month', activatedAtMs: T0 });
+      put('leads/keepL', Object.assign(get('leads/keepL'), { carePlan: C.leadMirror('cpLate', { status: 'active', interval: 'month' }) }));
+    };
     const r6 = await merge('keepL', 'dupL');
     ok('the kept customer\'s own plan went live in that moment: its mirror wins and the merge says two live plans', mirror('keepL').carePlanId === 'cpLate' && r6.carePlan.twoLive === true && r6.carePlan.mirror === 'kept' && plan(d6.carePlanId).leadId === 'keepL', J(r6.carePlan));
 
@@ -614,6 +622,70 @@ async function section(title, fn) {
     const s = await signUp({ email: 'd@example.test' });
     await removeFromTrash('dupL');
     ok('control: a customer removed from Trash without a merge leaves its plan row alone (the sweep never touched plans)', !!plan(s.carePlanId), J(list('careplans/')));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  await section('9. a merge that stops half-way can be run again', async () => {
+    // The plan row moves in the SAME transaction as the trash mark and the mirror: a closing transaction that fails leaves the plan where it was.
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    lead('dupL', { email: 'd@example.test' });
+    const d = await signUp({ email: 'd@example.test', phone: '513-555-0101' });
+    const y1 = 'careplan_' + d.carePlanId + '_y1';
+    const realTx = db.runTransaction;
+    let tries = 0;
+    db.runTransaction = async (fn) => { if (++tries === 1) throw Object.assign(new Error('aborted: too much contention'), { code: 10 }); return realTx.call(db, fn); };
+    const first = await tryMerge('keepL', 'dupL');
+    db.runTransaction = realTx;
+    ok('premise: the closing transaction failed, so the duplicate is still live and was not trashed', !!first.e && get('leads/dupL').deleted !== true && !get('leads/dupL').mergedInto, first.e ? first.e.message : 'no error');
+    ok('the plan row still names the duplicate and carries no merge stamp (it moves with the trash mark, never before it)', plan(d.carePlanId).leadId === 'dupL' && !plan(d.carePlanId).mergedFromLeadId, J(plan(d.carePlanId)));
+    ok('...and the kept customer has no mirror yet', !mirror('keepL'));
+    const dry = await merge('keepL', 'dupL', true);
+    ok('the preview of the second run still sees the plan on the duplicate and says what the merge will do', dry.repointed.careplans === 1 && dry.carePlan && dry.carePlan.moved === 1 && dry.carePlan.mirror === 'filled', J(dry));
+    const second = await merge('keepL', 'dupL');
+    ok('the second run moves the plan, writes the mirror and trashes the duplicate', plan(d.carePlanId).leadId === 'keepL' && plan(d.carePlanId).mergedFromLeadId === 'dupL' && mirror('keepL').carePlanId === d.carePlanId && mirror('keepL').member === true && get('leads/dupL').mergedInto === 'keepL', J(second.carePlan));
+    ok('the answer and the trail row both carry the Care Plan block', second.carePlan && second.carePlan.moved === 1 && second.carePlan.mirror === 'filled' && trailRows().length === 1 && trailRows()[0].carePlan && trailRows()[0].carePlan.moved === 1, J(trailRows()));
+    ok('the first-visit reminder was copied by the failed run and is NOT copied a second time (same id, no m_<dup>_ twin)', !!get('leads/keepL/tasks/' + y1) && tasksOf('keepL').length === 1 && list('leads/keepL/tasks/').every((k) => !/\/m_/.test(k)), J(list('leads/keepL/tasks/')));
+    ok('...and the duplicate\'s own copy of the reminder is still there to be swept with the duplicate', !!get('leads/dupL/tasks/' + y1));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  await section('13. "two live plans" is judged on the plan rows, not only on the mirror', async () => {
+    const own = (id, extra) => ({ id, data: Object.assign({ companyId: OWNER, status: 'active', interval: 'year', activatedAt: '2026-10-06T15:00:00.000Z', activatedAtMs: T0 }, extra || {}) });
+    const liveMoved = own('cpMoved', { activatedAtMs: T0 + DAY });
+    let f = M.carePlanFill({ id: 'keepL', carePlan: C.leadMirror('cpGone', { status: 'active' }) }, [liveMoved], [own('cpGone', { status: 'cancelled' })]);
+    ok('fill: the kept mirror says live but the plan it names has ended: the moved live plan gives the badge, and it is not "two live plans"', f.mirror === 'filled' && f.twoLive === false && f.patch.carePlan.carePlanId === 'cpMoved', J(f));
+    f = M.carePlanFill({ id: 'keepL' }, [liveMoved], [own('cpOwn')]);
+    ok('fill: the kept customer holds a live plan row but has no mirror: two live plans, and the mirror is rebuilt from its own live row', f.mirror === 'rebuilt' && f.twoLive === true && f.patch.carePlan.carePlanId === 'cpOwn' && f.patch.carePlan.member === true, J(f));
+    f = M.carePlanFill({ id: 'keepL', carePlan: C.leadMirror('cpOwn', { status: 'active' }) }, [liveMoved], [own('cpOwn')]);
+    ok('fill: the kept mirror names its own live row: left exactly as it is, two live plans', f.mirror === 'kept' && f.twoLive === true && !('carePlan' in f.patch), J(f));
+    f = M.carePlanFill({ id: 'keepL', carePlan: C.leadMirror('cpOwn', { status: 'active' }) }, [liveMoved], []);
+    ok('fill: the rows given and none of them live: the mirror\'s claim is not believed', f.mirror === 'filled' && f.twoLive === false, J(f));
+    f = M.carePlanFill({ id: 'keepL', carePlan: C.leadMirror('cpOwn', { status: 'active' }) }, [liveMoved]);
+    ok('fill: rows not given (the old call): the mirror is trusted as before', f.mirror === 'kept' && f.twoLive === true, J(f));
+
+    // through the real merge: a stale mirror
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    lead('dupL', { email: 'd@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '9 Birch Ln' });
+    const p1 = await signUp({ email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd' }, { at: T0 });
+    const p2 = await signUp({ email: 'd@example.test', phone: '513-555-0103', address: '9 Birch Ln' }, { at: T0 + DAY });
+    const row = plan(p1.carePlanId); row.status = 'cancelled'; put('careplans/' + p1.carePlanId, row);   // ended, its mirror write was lost: the mirror still says live
+    const pre = await merge('keepL', 'dupL', true);
+    ok('the preview judges it on the rows too: the moved live plan fills the mirror, no "two live plans"', pre.carePlan.mirror === 'filled' && pre.carePlan.twoLive === false, J(pre.carePlan));
+    const r = await merge('keepL', 'dupL');
+    ok('the merge gives the kept customer the live plan\'s mirror (not the ended plan\'s), and does not report two live plans', mirror('keepL').carePlanId === p2.carePlanId && mirror('keepL').member === true && r.carePlan.mirror === 'filled' && r.carePlan.twoLive === false, J(r.carePlan));
+
+    // through the real merge: the kept customer's live row has no mirror
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    lead('dupL', { email: 'd@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '9 Birch Ln' });
+    const q1 = await signUp({ email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd' }, { at: T0 });
+    const q2 = await signUp({ email: 'd@example.test', phone: '513-555-0103', address: '9 Birch Ln' }, { at: T0 + DAY });
+    const kl = get('leads/keepL'); delete kl.carePlan; put('leads/keepL', kl);
+    const r2 = await merge('keepL', 'dupL');
+    ok('two live rows on the kept customer and no mirror: reported as two live plans, the mirror rebuilt from the kept customer\'s own row', r2.carePlan.twoLive === true && r2.carePlan.mirror === 'rebuilt' && mirror('keepL').carePlanId === q1.carePlanId && plan(q2.carePlanId).leadId === 'keepL', J([r2.carePlan, mirror('keepL')]));
+    ok('...and the trail row says the same', trailRows().length === 1 && trailRows()[0].carePlan.twoLive === true && trailRows()[0].carePlan.mirror === 'rebuilt', J(trailRows()));
   });
 
   srv.close();

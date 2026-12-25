@@ -105,24 +105,38 @@ function carePlanMoves(row, keep, companyId) {
 
 // A mirror that gives the badge, the 10% repair discount and storm priority (the rule care-plan-logic.js leadMirror writes and the CRM reads).
 const liveMirror = (m) => !!m && typeof m === 'object' && m.member === true && CPL.isMemberStatus(m.status);
+const liveRow = (p) => !!p && !!p.data && CPL.isMemberStatus(p.data.status);
+const newestFirst = (a, b) => ((Number(b.data.activatedAtMs) || 0) - (Number(a.data.activatedAtMs) || 0)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
 
 /**
  * The leads/{id}.carePlan mirror the kept customer carries after the plans moved onto it. `moved` = [{ id, data }], the plan rows
- * that move. The mirror is rebuilt from the moved plan's own row (the server-written truth, what the webhook would write), never copied
- * from the duplicate's lead document.
- *   'filled'  a moved plan is live (active / past_due) and the kept customer holds no live plan: it gets that plan's mirror
- *             (the newest activation when several moved)
- *   'kept'    the kept customer's own mirror is live: it stays exactly as it is. If a live plan moved too that is TWO LIVE PLANS
- *             (twoLive): both rows stay on the kept customer, none is deleted or merged, and the merge reports it for a person to look
- *   'none'    no live plan moved: nothing is written (an ended or pending plan gives no badge, so its mirror is not carried)
+ * that move; `own` = [{ id, data }], the plan rows the kept customer already holds (omit it to judge by the mirror alone). The mirror is
+ * rebuilt from a plan's own row (the server-written truth, what the webhook would write), never copied from the duplicate's lead document.
+ * Whether the kept customer holds a live plan is read off its plan ROWS when they are given: a mirror that names a plan which has ended
+ * (a lost mirror write) is not a live plan, and a live row with no mirror is one.
+ *   'filled'   a moved plan is live (active / past_due) and the kept customer holds no live plan: it gets that plan's mirror
+ *              (the newest activation when several moved)
+ *   'kept'     the kept customer holds a live plan and its mirror names it: the mirror stays exactly as it is. If a live plan moved
+ *              too that is TWO LIVE PLANS (twoLive): both rows stay on the kept customer, none is deleted or merged, and the merge
+ *              reports it for a person to look
+ *   'rebuilt'  two live plans, but the kept mirror does not name a live plan of its own (missing, or stale): rebuilt from its newest live row
+ *   'none'     no live plan moved: nothing is written (an ended or pending plan gives no badge, so its mirror is not carried)
  * → { patch, mirror, twoLive }; patch is {} or { carePlan }.
  */
-function carePlanFill(keep, moved) {
+function carePlanFill(keep, moved, own) {
   const out = { patch: {}, mirror: 'none', twoLive: false };
-  const live = (moved || []).filter((p) => p && p.data && CPL.isMemberStatus(p.data.status))
-    .sort((a, b) => ((Number(b.data.activatedAtMs) || 0) - (Number(a.data.activatedAtMs) || 0)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
+  const live = (moved || []).filter(liveRow).sort(newestFirst);
   if (!live.length) return out;
-  if (liveMirror(keep && keep.carePlan)) { out.mirror = 'kept'; out.twoLive = true; return out; }
+  const cur = keep && keep.carePlan;
+  const ownLive = Array.isArray(own) ? own.filter(liveRow).sort(newestFirst) : null;
+  if (ownLive ? ownLive.length : liveMirror(cur)) {
+    out.mirror = 'kept'; out.twoLive = true;
+    if (ownLive && !(liveMirror(cur) && ownLive.some((p) => p.id === cur.carePlanId))) {
+      out.patch.carePlan = CPL.leadMirror(ownLive[0].id, ownLive[0].data);
+      out.mirror = 'rebuilt';
+    }
+    return out;
+  }
   out.patch.carePlan = CPL.leadMirror(live[0].id, live[0].data);
   out.mirror = 'filled';
   return out;
@@ -137,6 +151,13 @@ function carePlanSummary(moved, left, fill) {
 function copiedJobId(dupId, jobId) {
   return 'm_' + String(dupId).slice(0, 60) + '_' + String(jobId).slice(0, 60);
 }
+
+/**
+ * A Care Plan's yearly inspection reminder (care-plan-logic.js inspectionTask: leads/{id}/tasks/careplan_{planId}_y{n}). Its id names the
+ * plan and the year, so the same id on both customers is the same reminder: a merge run again after a failure must not copy it a second
+ * time under a prefixed id.
+ */
+const isCarePlanReminderId = (id) => /^careplan_[A-Za-z0-9_-]+_y[0-9]+$/.test(String(id));
 
 /** New id for a subcollection doc copied over: its own id when free, else prefixed. */
 function copiedDocId(dupId, docId, taken) {
@@ -222,5 +243,5 @@ function leftoverVerdict(name, row, companyId) {
 module.exports = {
   FILL_FIELDS, REPOINT_COLLECTIONS, SUB_COLLECTIONS, LEFTOVER_CREATOR, LEFTOVER_COLLECTIONS,
   PATH_STAMPED_REPOINT, PATH_STAMPED_SUB,
-  tenantOf, mergeBlockedReason, fillPatch, carePlanMoves, carePlanFill, carePlanSummary, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid, leftoverVerdict,
+  tenantOf, mergeBlockedReason, fillPatch, carePlanMoves, carePlanFill, carePlanSummary, isCarePlanReminderId, copiedJobId, copiedDocId, jobsToCopy, repointPatch, copyPatch, docInTenant, ownerOnlyUid, leftoverVerdict,
 };
