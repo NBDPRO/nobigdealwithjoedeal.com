@@ -21,6 +21,12 @@
  * BEFORE any write (an unreadable users record stops the merge), a write that fails
  * after it never fails the merge, and scripts/repair-merge-leftovers.js finishes it.
  *
+ * The Roof Care Plan follows the customer (Joe, 2026-12-25): the duplicate's careplans rows are re-pointed like the other linked
+ * rows (customer-merge-logic.js carePlanMoves says which: the platform company's own, onto a kept card that names it), and the
+ * kept customer's leads/{id}.carePlan mirror is settled in the commit transaction (carePlanFill: a live plan gives the badge, the
+ * kept customer's own live mirror wins, two live plans are both kept and reported). The Stripe webhook finds the plan on the kept
+ * customer through the plan row (care-plan.js handleEvent), and the yearly reminders ride the 'tasks' copy.
+ *
  * Owner of the company only. dryRun defaults to TRUE: the caller is shown
  * what would move before anything is written.
  */
@@ -85,22 +91,51 @@ async function loadPlan(db, keep, dup, companyId) {
 
   const repoint = {};
   const ownerProofs = new Map();   // uid -> is it somebody in the duplicate's company (one users read per uid)
+  const carePlans = { moved: [], left: 0 };   // the Roof Care Plan rows that move ({ id, data }), and this company's rows that stay
   for (const name of M.REPOINT_COLLECTIONS) {
     const snap = await db.collection(name).where('leadId', '==', dup.id).limit(READ_CAP).get();
     const docs = [];
     for (const d of snap.docs) {
       const row = d.data();
+      if (name === 'careplans') {
+        // A membership is the platform company's own: it moves by its own company stamp onto a kept card that names that company (carePlanMoves),
+        // never by the owner-only proof the links use. This company's row that cannot move is counted, so a person can see it stayed.
+        if (M.carePlanMoves(row, keep, companyId)) { docs.push(d); carePlans.moved.push({ id: d.id, data: row }); }
+        else if (row.companyId === companyId) carePlans.left++;
+        continue;
+      }
       if (M.docInTenant(row, companyId) || await ownerInDupCompany(db, M.ownerOnlyUid(row), dup, ownerProofs)) docs.push(d);
     }
     if (docs.length) repoint[name] = docs.map((d) => ({ ref: d.ref, patch: M.repointPatch(d.data(), keep.id, dup.id, jobMap, name) }));
   }
 
-  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup), jobMap };
+  return { jobs, subs, repoint, fill: M.fillPatch(keep, dup), jobMap, carePlans, carePlanFill: M.carePlanFill(keep, carePlans.moved) };
 }
 
 function summary(plan) {
   const count = (o) => Object.keys(o).reduce((acc, k) => { acc[k] = o[k].length; return acc; }, {});
-  return { jobs: plan.jobs.length, copied: count(plan.subs), repointed: count(plan.repoint), filled: Object.keys(plan.fill).sort() };
+  const out = { jobs: plan.jobs.length, copied: count(plan.subs), repointed: count(plan.repoint), filled: Object.keys(plan.fill).sort() };
+  // Only a merge that has a Care Plan to settle says anything about it: every other merge answers exactly as it did.
+  if (plan.carePlans && (plan.carePlans.moved.length || plan.carePlans.left)) out.carePlan = M.carePlanSummary(plan.carePlans.moved.length, plan.carePlans.left, plan.carePlanFill);
+  return out;
+}
+
+/**
+ * The Care Plan side of the commit, read INSIDE the merge transaction so it is settled on what is stored now: a webhook that landed
+ * after the plans were read (a cancellation) is seen. The plan rows were re-pointed already, so each is re-read for its status, and the
+ * kept customer for its own mirror. → { patch (what the kept customer's document gains), summary (the plan counts) or null }.
+ */
+async function carePlanAtCommit(tx, db, keepRef, keep, plan) {
+  const cp = plan.carePlans;
+  if (!cp || (!cp.moved.length && !cp.left)) return { patch: {}, summary: null };
+  const rows = [];
+  for (const p of cp.moved) {
+    const s = await tx.get(db.collection('careplans').doc(p.id));
+    if (s.exists) rows.push({ id: p.id, data: s.data() || {} });
+  }
+  const ks = await tx.get(keepRef);
+  const fill = M.carePlanFill(ks.exists ? Object.assign({ id: keep.id }, ks.data() || {}) : keep, rows);
+  return { patch: fill.patch, summary: M.carePlanSummary(cp.moved.length, cp.left, fill) };
 }
 
 async function commit(db, writes) {
@@ -163,10 +198,13 @@ async function handleMergeCustomers(request, deps) {
   await commit(db, writes);
 
   // Last, so a failure part-way leaves the other record live and the merge can be run again.
+  let final = out;   // what the trail row and the answer say: the preview, with the Care Plan settled on what is stored at commit
   await db.runTransaction(async (tx) => {
     const again = await tx.get(dupRef);
     if (!again.exists || (again.data() || {}).mergedInto) throw new HttpsError('failed-precondition', 'That customer was already merged.');
-    tx.update(keepRef, Object.assign({}, plan.fill, {
+    const care = await carePlanAtCommit(tx, db, keepRef, keep, plan);
+    final = care.summary ? Object.assign({}, out, { carePlan: care.summary }) : out;
+    tx.update(keepRef, Object.assign({}, plan.fill, care.patch, {
       mergedLeadIds: FieldValue.arrayUnion(dupId),
       updatedAt: now,
     }));
@@ -174,7 +212,7 @@ async function handleMergeCustomers(request, deps) {
     // dupUserId: whose uid the duplicate's own files sit under (documents/<uid>/<dupId>/ ...). Removing the kept
     // customer from Trash later reaps those folders, and this trail row (server-only) is the one place that names the uid.
     tx.set(trailRef, Object.assign({ companyId, keepId, dupId, by: auth.uid, at: now },
-      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, out));
+      typeof dup.userId === 'string' && dup.userId ? { dupUserId: dup.userId } : {}, final));
   });
 
   // The merge is done and on the trail. Now the teammate's rows, which must never undo it: a failure is logged and counted, the rows
@@ -188,7 +226,7 @@ async function handleMergeCustomers(request, deps) {
     leftovers = { repointed: {}, left: {}, failed: { all: 1 } };
     logger.warn('[customerMerge] teammate rows were not moved; the repair script will', { keepId, dupId, err: String((e && e.message) || e).slice(0, 200) });
   }
-  return Object.assign({ ok: true, dryRun: false, keepId, dupId }, out, { leftovers });
+  return Object.assign({ ok: true, dryRun: false, keepId, dupId }, final, { leftovers });
 }
 
 exports.mergeCustomers = onCall(
