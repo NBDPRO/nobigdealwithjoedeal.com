@@ -404,7 +404,8 @@
   }
 
   function catalogCodes() {
-    return Object.keys(codeMap()).sort();
+    var RS = roofSys();
+    return Object.keys(codeMap()).filter(function (c) { return !RS || RS.offered(c); }).sort();
   }
 
   function itemLabel(it) {
@@ -497,9 +498,80 @@
     }
   }
 
+  // ── GAF / TAMKO on a roof package template (Joe, 2026-12-22) ──
+  // The lineup lives in roof-systems.js. The maker is read off the picked
+  // shingle, never kept beside it, so the two can't disagree.
+  function roofSys() { return window.NBDRoofSystems || null; }
+  // HailGuard is Beyond by rule: its TAMKO parts are never swapped.
+  function takesRoofSystem(tid) {
+    var t = getTpl(tid);
+    return !!(roofSys() && t && t.pricing === 'tierRates' && t.defaultTier !== 'beyond' &&
+      (t.items || []).some(function (it) { return it && it.code && roofSys().slotOf(it.code) === 'shingle'; }));
+  }
+  function roofLines() {
+    var out = [];
+    state.selected.forEach(function (tid) {
+      if (!takesRoofSystem(tid)) return;
+      (getTpl(tid).items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        if (it && it.code && c) out.push({ code: c.brandCode || it.code });
+      });
+    });
+    return out;
+  }
+  // Put one maker's shingle and parts for the tier on the selected package
+  // templates. Another maker (null) keeps its shingle and takes plain parts.
+  function applyRoofSystem(brand, only) {
+    var RS = roofSys();
+    if (!RS) return;
+    if (state.tier !== 'economy') state.roofBrand = brand;      // read only when a tier change leaves Economy, whose shingle is one maker's
+    state.selected.forEach(function (tid) {
+      if ((only && only !== tid) || !takesRoofSystem(tid)) return;
+      (getTpl(tid).items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        var slot = it && it.code && c ? RS.slotOf(c.brandCode || it.code) : null;
+        if (!slot || (slot === 'shingle' && !brand)) return;
+        c.brandCode = RS.codeFor(slot, state.tier, brand) || c.brandCode;
+      });
+    });
+  }
+  // A tier change moves the parts too. Another company's template stays as it
+  // set it until someone there presses a maker's button.
+  function retierRoofSystem(from) {
+    var RS = roofSys(), lines = roofLines();
+    if (!RS || !lines.length) return;
+    var branded = lines.some(function (l) { return RS.makerOf(l.code) && RS.slotOf(l.code) !== 'shingle'; });
+    if (RS.isPlatform() || branded) applyRoofSystem(from === 'economy' ? state.roofBrand || 'gaf' : RS.brandOf(lines));
+  }
+
+  // Joe's vents for the tier (roof-systems.js) on a cash roof package. ch.planVent
+  // marks a vent this plan set; one the rep picks (a ridge vent on a home that
+  // has one) loses the mark and stays. Insurance keeps the template's own vent.
+  function applyVentPlan(seedTid) {
+    var RS = roofSys();
+    if (!RS || !RS.isPlatform()) return;
+    var want = state.jobMode === 'insurance' ? undefined : RS.ventFor(state.tier);
+    state.selected.forEach(function (tid) {
+      var t = getTpl(tid);
+      if (!t || t.pricing !== 'tierRates') return;
+      (t.items || []).forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i];
+        if (!c || !it || !RS.isRidgeVent(it.code)) return;
+        if (tid === seedTid) c.planVent = true;
+        if (!c.planVent) return;
+        if (want === null) { if (c.included) { c.included = false; c.ventsStay = true; } return; }
+        var code = want || it.code;
+        if (c.brandCode !== code) { c.brandCode = code; c.qty = null; }
+        if (c.ventsStay) { c.included = true; c.ventsStay = false; }
+      });
+    });
+  }
+
   function seedChoices(tid) {
     var t = getTpl(tid);
     if (!t) return;
+    var RS = roofSys();
+    var before = RS ? RS.shingleOf(roofLines()) : null;
     state.choices[tid] = (t.items || []).map(function (it) {
       var q = null;
       if (it && it.qty != null) q = it.qty;
@@ -511,6 +583,19 @@
         unitPriceOverride: null              // rep-typed customer retail $/unit
       };
     });
+    if (!RS) return;
+    // A default this company does not sell opens on the first line it does.
+    (t.items || []).forEach(function (it, i) {
+      if (!it || !it.code || RS.offered(it.code)) return;
+      var sold = (it.brandOptions || []).find(function (o) { return RS.offered(o.code); });
+      if (sold) state.choices[tid][i].brandCode = sold.code;
+    });
+    // A second roof template joins the maker already picked; the first opens
+    // on its own shingle's maker, with that maker's parts.
+    if (RS.isPlatform() && takesRoofSystem(tid)) {
+      applyRoofSystem(before ? RS.makerOf(before) : RS.brandOf((t.items || [])), tid);
+    }
+    applyVentPlan(tid);
   }
 
   function ensureChoices() {
@@ -659,9 +744,10 @@
       if (!w) return '';
       if (w.text !== null) return w.text;
       var cfg = window.NBD_ESTIMATE_CONFIG;
-      var text = (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
-      var TR = window.NBDTenantRules;   // no GAF System Plus on a roof that is not GAF shingles
-      return (TR && typeof TR.gafSystemPlusFits === 'function' && !TR.gafSystemPlusFits(payload.rows)) ? TR.withoutSystemPlus(text) : text;
+      var tierText = (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
+      if (roofSys()) tierText = roofSys().warrantySentence(tierText, res.lines);
+      var TR = window.NBDTenantRules;   // no GAF System Plus on a metal, flat or cedar roof either
+      return (TR && typeof TR.gafSystemPlusFits === 'function' && !TR.gafSystemPlusFits(payload.rows)) ? TR.withoutSystemPlus(tierText) : tierText;
     } catch (e) { return ''; }
   }
 
@@ -1574,6 +1660,15 @@
         }).join('') + '</div></div>'
       : '';
 
+    var RS = roofSys();
+    var roofRows = roofLines();
+    var brandSeg = RS && roofRows.length && state.tier !== 'economy'
+      ? '<div><span class="jt-ctl-lbl">Shingle maker</span><div class="jt-seg">' +
+        RS.brandList().map(function (b) {
+          return '<button type="button" class="' + (RS.brandOf(roofRows) === b.key ? 'on' : '') + '" data-jt-action="set-roof-brand" data-id="' + esc(b.key) + '" aria-pressed="' + (RS.brandOf(roofRows) === b.key) + '">' + esc(b.label) + '</button>';
+        }).join('') + '</div></div>'
+      : '';
+
     var repairBox = selectionHasRepair()
       ? '<div><span class="jt-ctl-lbl">Warranty</span>' +
         '<label class="jt-warr"><input type="checkbox" class="jt-check" data-jt-action="set-repair-warranty"' +
@@ -1611,7 +1706,7 @@
     // items. It is painted by refreshTotals() (it needs the resolved lines —
     // offers and footage follow the scope), so this is only its slot.
     var html = '<div class="jt-col">' +
-      '<div class="jt-topctl">' + tierSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
+      '<div class="jt-topctl">' + tierSeg + brandSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
       (state.measOpen ? renderMeasPanel() : '') +
       '<div id="jtUpgCard"></div>';
 
@@ -1671,18 +1766,39 @@
       '</div>';
   }
 
+  // The line's own options, less what this company no longer sells, plus the
+  // roof lineup's parts for the tier (roof package templates).
+  function brandOptionsFor(tid, it, choice) {
+    var RS = roofSys();
+    var own = Array.isArray(it.brandOptions) ? it.brandOptions : [];
+    if (!RS || it.custom) return own;
+    var out = own.filter(function (o) { return RS.offered(o.code) || o.code === choice.brandCode; });
+    if (!takesRoofSystem(tid)) return out;
+    var slot = RS.slotOf(it.code);
+    if (!slot || slot === 'nails') return out;
+    var add = slot === 'shingle' ? [] : [RS.codeFor(slot, state.tier, null)];
+    RS.brandList().forEach(function (b) { add.push(RS.codeFor(slot, state.tier, b.key)); });
+    add.concat(choice.brandCode || it.code).forEach(function (code) {
+      if (code && !out.some(function (o) { return o.code === code; })) out.push({ code: code, label: itemLabel({ code: code }) });
+    });
+    return out;
+  }
+
   function renderItemRow(tid, it, choice, idx) {
     var incl = choice.included !== false;
     var unit = itemUnit(it, choice);
-    var name = itemLabel(it);
+    // The picked line's own name, not the template default's.
+    var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
     var desc = itemDesc(it);
+    var ventNote = window.NBDRoofSystems ? window.NBDRoofSystems.ventCovers(choice.brandCode || it.code) : '';
     var qtyVal = (choice.qty === null || choice.qty === undefined) ? '' : choice.qty;
     var priceVal = (choice.unitPriceOverride === null || choice.unitPriceOverride === undefined) ? '' : choice.unitPriceOverride;
 
     var brandSel = '';
-    if (Array.isArray(it.brandOptions) && it.brandOptions.length) {
+    var brandOpts = brandOptionsFor(tid, it, choice);
+    if (brandOpts.length) {
       brandSel = '<select class="jt-in jt-brand" data-jt-action="item-brand" data-tid="' + esc(tid) + '" data-idx="' + idx + '">' +
-        it.brandOptions.map(function (o) {
+        brandOpts.map(function (o) {
           var on = (choice.brandCode || it.code) === o.code;
           return '<option value="' + esc(o.code) + '"' + (on ? ' selected' : '') + '>' + esc(o.label) + '</option>';
         }).join('') + '</select>';
@@ -1695,6 +1811,7 @@
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
         '</div>' +
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
+        (ventNote ? '<div class="jt-row-desc">' + esc(ventNote) + '</div>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
       '<div class="jt-row-ctrls">' +
@@ -3749,14 +3866,17 @@
           if (id) { state.collapsed[id] = !state.collapsed[id]; paintModal(); }
           break;
         case 'set-tier':
-          if (id && tierChoices().indexOf(id) !== -1) { state.tier = id; paintModal(); }
+          if (id && tierChoices().indexOf(id) !== -1) { var fromTier = state.tier; state.tier = id; retierRoofSystem(fromTier); applyVentPlan(); paintModal(); }
+          break;
+        case 'set-roof-brand':
+          if (id && roofSys() && roofSys().SYSTEMS[id]) { applyRoofSystem(id); paintModal(); }
           break;
         case 'set-warranty-package':
           // Warranty terms only — no price change, so no re-resolve.
           if (id && WARRANTY_PACKAGES.indexOf(id) !== -1) { state.warrantyPackage = id; paintModal(); }
           break;
         case 'set-jobmode':
-          if (id === 'cash' || id === 'insurance') { state.jobMode = id; paintModal(); }
+          if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
 
@@ -3972,8 +4092,17 @@
         ch.unitPriceOverride = (el.value === '') ? null : num(el.value);
         scheduleResolve();
       } else if (action === 'item-brand') {
+        var RSb = roofSys(), was = ch.brandCode;
         ch.brandCode = el.value || null;
-        scheduleResolve();
+        ch.planVent = false;
+        // Another maker's shingle takes that maker's parts with it.
+        if (RSb && RSb.isPlatform() && was !== ch.brandCode && takesRoofSystem(el.getAttribute('data-tid')) &&
+            RSb.slotOf(ch.brandCode) === 'shingle' && RSb.makerOf(was) !== RSb.makerOf(ch.brandCode)) {
+          var picked = ch.brandCode;
+          applyRoofSystem(RSb.makerOf(picked), el.getAttribute('data-tid'));
+          ch.brandCode = picked;
+          paintModal();
+        } else scheduleResolve();
       }
     } catch (e) {
       console.error('[job-templates-ui] input dispatch failed:', e);
@@ -4008,7 +4137,9 @@
     // makes the cards repaint at the tenant's real numbers.
     clearBandCache: clearBandCache,
     // Test hook (tests/estimate-rounding-line-2026-09-28.test.js).
-    _totalsAdjustmentRow: totalsAdjustmentRow
+    _totalsAdjustmentRow: totalsAdjustmentRow,
+    // tests/roof-systems-2026-12-22.test.js: the resolve the screen is showing.
+    _resolved: resolveCurrent
   };
 
   // Globals Tranche 3 T3-C (2026-09-18): renderJobTemplatesLibrary is
