@@ -68,6 +68,41 @@
       reason:'Primary roof covering — asphalt shingles allowed per OBC R905.2.',
       tags:['shingle','3-tab','economy'] });
 
+  // GAF, the lines it sells today (Joe, 2026-12-22): NS, HDZ, UHDZ. Which
+  // package each one belongs to lives in roof-systems.js. costLike: priced as
+  // that line until the company's own cost book prices this code (no new
+  // figures here). HD and UHD below are retired: kept only so a saved estimate
+  // or a price history that names one still reads the same.
+  A({ code:'RFG 240-GAF-NS', name:'GAF Timberline NS', sub:'shingles-arch', cat:'roofing', unit:'SQ', costLike:'RFG 240-GAF-HD',
+      desc:'GAF Timberline Natural Shadow architectural laminate shingle.', tier:'good',
+      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Laminated asphalt shingles required per OBC R905.2.1 minimum 4 fasteners per shingle.',
+      tags:['shingle','gaf','architectural','laminated'] });
+  A({ code:'RFG 240-GAF-UHDZ', name:'GAF Timberline UHDZ (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', costLike:'RFG ARM-GAF',
+      desc:'GAF premium Timberline with LayerLock. UL 2218 Class 4 impact-rated.', tier:'best',
+      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated (Class 4) shingles for hail-prone region.',
+      tags:['shingle','gaf','impact','class4','hail-resistant','premium'], insuranceDefault:true });
+  // GAF accessories (each counts toward GAF System Plus)
+  A({ code:'RFG SYN-GAF-FB', name:'GAF FeltBuster Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN',
+      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','gaf'] });
+  A({ code:'RFG SYN-GAF-TP', name:'GAF Tiger Paw Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN',
+      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','gaf'] });
+  A({ code:'RFG SYN-GAF-DA', name:'GAF Deck-Armor Breathable Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN-P',
+      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','premium','gaf'] });
+  A({ code:'RFG IWS-GAF-WW', name:'GAF WeatherWatch Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS',
+      desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
+      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+  A({ code:'RFG IWS-GAF-SG', name:'GAF StormGuard Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS-HT',
+      desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
+      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+  A({ code:'RFG STRT-GAF', name:'GAF Pro-Start Starter Strip', sub:'starter', cat:'roofing', unit:'LF', costLike:'RFG STRT',
+      tier:'any', reason:'Starter course required per shingle manufacturer specification for wind warranty.', tags:['starter','gaf'] });
+  A({ code:'RFG RIDG-GAF', name:'GAF Seal-A-Ridge Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-ARC',
+      tier:'any', reason:'Ridge cap per manufacturer spec for wind warranty.', tags:['ridge','cap','gaf'] });
+  A({ code:'RFG RIDG-GAF-TT', name:'GAF TimberTex Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-PRE',
+      tier:'any', reason:'Ridge cap per manufacturer spec for wind warranty.', tags:['ridge','cap','premium','gaf'] });
+
   // GAF Architectural
   A({ code:'RFG 240-GAF-HD', name:'GAF Timberline HD Architectural', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:95, lab:62,
       desc:'Budget architectural laminate shingle, 20yr limited.', tier:'good',
@@ -128,7 +163,7 @@
       desc:'TAMKO ice & water shield — required for HailGuard warranty.', tier:'any',
       oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.',
       tags:['underlayment','ice-shield','tamko'] });
-  A({ code:'RFG STRT-TAMKO', name:'TAMKO Perforated Starter Strip', sub:'starter', cat:'roofing', unit:'LF', mat:1.85, lab:0.80,
+  A({ code:'RFG STRT-TAMKO', name:'TAMKO Starter Strip', sub:'starter', cat:'roofing', unit:'LF', mat:1.85, lab:0.80,
       desc:'TAMKO starter strip — required for TAMKO 160mph wind warranty.', tier:'any',
       reason:'Starter strip per manufacturer spec for wind warranty.',
       tags:['starter','tamko'] });
@@ -136,6 +171,20 @@
       desc:'TAMKO hip & ridge cap — required for TAMKO 160mph wind warranty.', tier:'any',
       reason:'Ridge cap per manufacturer spec for wind warranty.',
       tags:['ridge','tamko'] });
+
+  A({ code:'RFG SYN-TAMKO-PLUS', name:'TAMKO Synthetic Guard Plus Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN-P',
+      desc:'TAMKO premium synthetic underlayment.', tier:'any',
+      oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.',
+      tags:['underlayment','synthetic','premium','tamko'] });
+  // Whole deck, so its quantity is the roof area (estimate-logic-engine.js), not the eaves.
+  A({ code:'RFG IWS-TAMKO-FC', name:'TAMKO Moisture Guard Ice & Water, Full Deck', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS-TAMKO',
+      desc:'TAMKO ice & water shield over the whole roof deck — meets the HailGuard warranty requirement.', tier:'any',
+      oh:'OBC R905.1.2', reason:'Full-coverage self-adhered membrane under the HailGuard system.',
+      tags:['underlayment','ice-shield','full-coverage','tamko'] });
+  A({ code:'RFG RIDG-TAMKO-PL', name:'TAMKO Proline Hip & Ridge', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-TAMKO',
+      desc:'TAMKO Class 4 hip & ridge cap.', tier:'any',
+      reason:'Ridge cap per manufacturer spec for wind warranty.',
+      tags:['ridge','impact','class4','tamko'] });
 
   // GAF Designer
   A({ code:'RFG CAM2-GAF', name:'GAF Camelot II Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:195, lab:85,
@@ -521,6 +570,17 @@
   A({ code:'RFG BOX-PRE', name:'Premium Hail-Resistant Box Vent', sub:'ventilation', cat:'roofing', unit:'EA', mat:42, lab:25,
       tier:'best', reason:'Premium polypropylene hail-resistant box vent.',
       tags:['ventilation','box-vent','hail-resistant'] });
+  // Joe's vent plan by package (roof-systems.js VENTS).
+  A({ code:'RFG VNT-FLOW', name:'Roofivent Flow Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG BOX-PRE', store:'Roofivent (order direct)',
+      desc:'Low-profile passive attic vent.', tier:'any',
+      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Attic exhaust ventilation.',
+      tags:['ventilation','flow-vent','roofivent','passive'] });
+  A({ code:'RFG VNT-ROTO', name:'Roofivent Roto Attic Turbine', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG TURB14', store:'Roofivent (order direct)',
+      desc:'Wind-driven attic turbine.', tier:'any',
+      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Wind-driven attic exhaust ventilation.',
+      tags:['ventilation','turbine','roto','roofivent','wind-driven'] });
   A({ code:'RFG PWR', name:'Power Vent Roof-Mounted', sub:'ventilation', cat:'roofing', unit:'EA', mat:185, lab:125,
       desc:'Thermostat-controlled power attic ventilator.', tier:'better',
       oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
@@ -639,7 +699,7 @@
   A({ code:'RFG NAIL-LUMA', name:'LumaNails Ring-Shank Fasteners', sub:'fasteners', cat:'roofing', unit:'SQ', mat:7.50, lab:0,
       desc:'LumaNails premium ring-shank roofing nails. One box covers about 10 SQ of installation.',
       tier:'best',
-      reason:'LumaNails engineered ring-shank fasteners with enhanced pullout resistance. Joe\'s preferred fastener for Best-tier systems.',
+      reason:'LumaNails engineered ring-shank fasteners with enhanced pullout resistance.',
       tags:['fasteners','lumanails','ring-shank','best-tier','premium'],
       packaging: { unit: 'Box', coverage: 10, coverageUnit: 'SQ', costPerBox: 75 } });
   A({ code:'RFG NAIL-SS', name:'Stainless Steel Roofing Nails', sub:'fasteners', cat:'roofing', unit:'SQ', mat:18, lab:0,
@@ -1291,6 +1351,15 @@
   const BY_CODE = {};
   ITEMS.forEach(item => { BY_CODE[item.code] = item; });
 
+  // costLike (2026-12-22): the baseline is the named line's baseline.
+  ITEMS.forEach(item => {
+    const like = item.costLike && BY_CODE[item.costLike];
+    if (!like) return;
+    item.materialCost = like.materialCost;
+    item.laborCost = like.laborCost;
+    item.unitCost = like.unitCost;
+  });
+
   // Composite lines (composedOf, 2026-10-05): the published baseline is the
   // sum of the components' baselines — the line carries no figure of its own.
   // find() below re-sums through the tenant's cost book on every lookup.
@@ -1340,7 +1409,7 @@
     find: function find(code) {
       const base = BY_CODE[code] || null;
       if (!base) return null;
-      const own = findOwn(base, code);
+      const own = findOwn(base, code, base.costLike);
       if (own !== base || !Array.isArray(base.composedOf)) return own;
       // Composite line with no tenant entry of its own: its cost is the sum
       // of its components, each through THIS lookup — so a tenant whose book
@@ -1363,10 +1432,13 @@
     },
 
     // Search by keyword (name or tags)
+    // Lines the company no longer sells (roof-systems.js) are left out.
     search: function(q) {
       q = (q || '').toLowerCase();
-      if (!q) return ITEMS.slice();
-      return ITEMS.filter(i =>
+      const rs = window.NBDRoofSystems;
+      const pool = (rs && typeof rs.offered === 'function') ? ITEMS.filter(i => rs.offered(i.code)) : ITEMS.slice();
+      if (!q) return pool;
+      return pool.filter(i =>
         (i.name || '').toLowerCase().includes(q) ||
         (i.code || '').toLowerCase().includes(q) ||
         (i.tags || []).some(t => t.toLowerCase().includes(q))
@@ -1384,11 +1456,12 @@
     }
   };
 
-  // The tenant's own entry for exactly this code, else the published base.
-  function findOwn(base, code) {
+  // The tenant's own entry for exactly this code, else (for a costLike line)
+  // for the line it borrows from, else the published base.
+  function findOwn(base, code, like) {
       try {
         const cc = window.NBDCatalogCosts;
-        const entry = (cc && typeof cc.xactCost === 'function') ? cc.xactCost(code) : null;
+        const entry = (cc && typeof cc.xactCost === 'function') ? (cc.xactCost(code) || (like && cc.xactCost(like))) : null;
         // Validate HERE as well as in catalog-costs.js. Not belt-and-braces:
         // this is the last point before the number becomes a customer total,
         // and an unchecked Object.assign will happily write NaN over a good

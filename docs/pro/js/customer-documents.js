@@ -557,7 +557,7 @@
         window.NBDDocViewer.open({
           html: viewHtml,
           title: data.typeName || 'Document',
-          filename: data.filename || 'document.pdf'
+          filename: (data.filename || 'document').replace(/(\.(pdf|html?))?$/i, '.pdf')
         });
       } else {
         throw new Error('Document viewer is not loaded');
