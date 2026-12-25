@@ -124,8 +124,8 @@ The two states treat storm contracts differently. Here's what applies in each, a
 >
 > Ohio has no roofing-specific insurance-claim law like Kentucky's yet. Your deductible is still yours to pay: hiding it from your insurer can be insurance fraud.
 
-> [!PLEDGE] Our promise on every job
-> For as long as you own the home, we'll come back and make it right. That's the NBD Pledge: a promise, not a warranty term. Your written labor warranty comes by package and is spelled out in your contract.
+> [!PLEDGE] The NBD Pledge
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. If something we worked on needs a look, call, and we'll come see it, free.
 
 # Red flags after a storm
 
@@ -184,6 +184,6 @@ I check the whole roof, the flashing, the vents and pipe boots, the gutters and 
 
 # Next step
 
-If you've had hail or high wind, book a free inspection at nobigdealwithjoedeal.com/inspect, or call or text me at (859) 420-7382. I'll tell you straight whether it's storm damage. I document it with photos so you can decide whether to file a claim.
+If you've had hail or high wind, book a free inspection at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll tell you straight whether it's storm damage. I document it with photos so you can decide whether to file a claim.
 
 Joe Deal, No Big Deal Home Solutions

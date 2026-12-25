@@ -72,7 +72,7 @@ function trackStep(step) {
   trackEvent('funnel_step', { step: step, step_name: STEP_NAMES[step] || String(step) });
   trackFormStep('form_step_view', step);
 }
-/* The shared form-funnel names (2026-11-26), the same on /inspect, the quick
+/* The shared form-funnel names (2026-11-26), the same on /roof-health-report, the quick
    form and /storm-check (documentation/projects/FORM-FUNNEL-EVENTS-2026-11-26.md).
    funnel_step stays as it was, so reports already built on it keep working. */
 function trackFormStep(name, step, extra) {
@@ -142,7 +142,7 @@ const PRICING = {
 };
 // The one storm-damage line, shown wherever another service shows a range.
 const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free inspection and I\'ll document the damage.';
-const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/inspect" style="color:inherit">book it here</a></span>';
+const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
 const SIZE_SQUARES = { small: 14, typical: 20, large: 30, not_sure: 20 };

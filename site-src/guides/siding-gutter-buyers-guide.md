@@ -13,7 +13,7 @@ keywords: [siding replacement, vinyl siding, fiber cement, James Hardie, seamles
 date: 2026-10-16
 compliance:
   - James Hardie Alliance member, never "Hardie certified". "Fully insured", never "licensed".
-  - Labor warranty, with no years in the copy (Joe 2026-12-14): siding by package; gutter system and guards only by job; repairs when written on the invoice. Manufacturer warranties are separate and set by the manufacturer.
+  - Labor warranty - siding by package, gutter system, guards only, and repairs when written on the invoice. Never print a warranty length (Joe 2026-12-21): say "manufacturer-backed warranty options, spelled out in your written estimate". Manufacturer warranties are separate and set by the manufacturer.
   - Price ranges are the ones already published on the site's service pages; the written estimate is the real number.
 ---
 
@@ -84,19 +84,19 @@ Two warranties usually apply: the manufacturer's on the material, and the contra
 ::: compare caption="No Big Deal written labor warranties"
 | | Standard | Preferred | Elite |
 |---|---|---|---|
-| Siding replacement | Yes | Yes | Yes |
+| Siding replacement | In your estimate | In your estimate | In your estimate |
 :::
 
 | Job | Written labor warranty |
 |---|---|
-| Gutter system | In writing, on your contract |
-| Gutter guards only | In writing, on your contract |
+| Gutter system | Yes, in your estimate |
+| Gutter guards only | Yes, in your estimate |
 | Repairs | When it's written on your invoice |
 
 The manufacturer's warranty on siding or gutter material is set by the manufacturer, and its terms (and any registration it needs) are in their documents. Each labor warranty term is written on your contract and warranty certificate, and they're the final word on your job.
 
-> [!PLEDGE] A promise, not a warranty term
-> On every job and every package: for as long as you own the home, we'll come back and make it right.
+> [!PLEDGE] The NBD Pledge
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
 
 # Questions to ask any installer
 
@@ -109,6 +109,6 @@ The manufacturer's warranty on siding or gutter material is set by the manufactu
 
 # Next step
 
-Book a free siding and gutter estimate at nobigdealwithjoedeal.com/inspect, or call or text me at (859) 420-7382. I'll measure, photograph what I find and give you a written, itemized quote.
+Book a free siding and gutter estimate at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll measure, photograph what I find and give you a written, itemized quote.
 
 Joe Deal, No Big Deal Home Solutions

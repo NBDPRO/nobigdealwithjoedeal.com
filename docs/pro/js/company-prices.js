@@ -38,6 +38,12 @@
       .replace(/\s+/g, '-').replace(/[^a-z0-9\-]/g, '').replace(/\-+/g, '-');
   }
   function jtKey(templateId, index) { return 'jt-' + slugify(templateId) + '-' + index; }
+  // MUST equal job-templates.js itemSlot: the item's own number once the editor
+  // stamped one, else its position.
+  function itemSlot(item, index) {
+    const s = item && item.slot;
+    return (typeof s === 'number' && s >= 0 && s % 1 === 0) ? s : index;
+  }
 
   function presetOf(custom) {
     const v = custom && custom.fixedRetail;
@@ -62,7 +68,7 @@
         const preset = presetOf(c);
         if (presetOnly && preset == null) return;
         out.push({
-          key: jtKey(t.id, i),
+          key: jtKey(t.id, itemSlot(it, i)),
           templateId: t.id,
           templateName: t.name || t.id,
           name: c.name,

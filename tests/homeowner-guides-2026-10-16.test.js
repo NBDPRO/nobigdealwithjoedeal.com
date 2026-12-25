@@ -8,7 +8,7 @@
  *   B. the page: indexable + canonical, Article (#joe) + BreadcrumbList, FAQ /
  *      HowTo when the guide names those chapters, site chrome from partials,
  *      no inline script, PDF slot with no href until the PDF exists, a clear
- *      /inspect CTA and the main line
+ *      /roof-health-report CTA and the main line
  *   C. the words: the compliance phrases each guide must carry, and none of
  *      the Wording Rules' banned phrases (claim handling, coverage promises,
  *      deductible help, "licensed", lifetime warranties, rate quotes, star
@@ -54,7 +54,7 @@ const REQUIRED = {
     'An emergency tarp or repair goes on its own invoice.',
     'that\'s $150',
     'UL 2218 Class 4',
-    'a promise, not a warranty term',
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'not legal advice',
   ],
   'hail-photo-baseline-sheet': [
@@ -63,24 +63,24 @@ const REQUIRED = {
     'Date: ____',
   ],
   'compare-roofing-quotes-checklist': [
-    '| Written labor warranty | Yes | Yes | Yes |',
+    '| Written labor warranty | In your estimate | In your estimate | In your estimate |', // 2026-12-21 Joe: no warranty lengths in marketing
     '| Transfers when you sell | No | Once, within 30 days of the sale | Fully |',
     "It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract.",
     'UL 2218 Class 4',
     'Are you fully insured?',
     "I'll write a full report for $150",
-    'a promise, not a warranty term',
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     "In Kentucky, a contractor can't require payment until the cancellation window after that decision has passed.",
   ],
   'home-care-warranty-card': [
-    '| Written labor warranty | Yes | Yes | Yes |',
+    '| Written labor warranty | Yes | Yes | Yes |', // 2026-12-22 Lincoln F2 (J-046)
     '| Transferable when you sell | No | Once, within 30 days of the sale | Fully |',
     '| Siding labor warranty | Yes | Yes | Yes |',
     '| Gutter system | In writing, on your contract |',
     '| Gutter guards only | In writing, on your contract |',
     "| Repairs | When it's written on your invoice |",
     "It doesn't cover workmanship: that's what our written labor warranty is for.",
-    'a promise, not a warranty term',
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'Give them your referral code',
     'limits what a contractor may give an insured homeowner on an insurance job to $100 in value',
     'nothing is ever offered in exchange for a review',
@@ -101,12 +101,12 @@ const REQUIRED = {
   ],
   'siding-gutter-buyers-guide': [
     "We're a James Hardie Alliance member",
-    '| Siding replacement | Yes | Yes | Yes |',
-    '| Gutter system | In writing, on your contract |',
-    '| Gutter guards only | In writing, on your contract |',
+    '| Siding replacement | In your estimate | In your estimate | In your estimate |', // 2026-12-21 Joe: no warranty lengths in marketing
+    '| Gutter system | Yes, in your estimate |',
+    '| Gutter guards only | Yes, in your estimate |',
     "| Repairs | When it's written on your invoice |",
     'Are you fully insured?',
-    'A promise, not a warranty term',
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'Your written estimate is the real number for your house.',
   ],
 };
@@ -185,7 +185,7 @@ const guides = B.GUIDES.filter((g) => g.page.startsWith('docs/guides/'));
     ok('no inline style attributes in the guide itself', !/\sstyle="/.test(mainHtml));
     ok('guide CSS and the PDF-slot script are cache-busted', /nbd-guide\.css\?v=\d+/.test(page) && /guide-pdf-slot\.js\?v=\d+/.test(page));
     ok('PDF slot: no href until the PDF exists, "coming soon" meanwhile', page.includes('data-pdf-slot data-pdf-href="/guides/pdf/' + g.slug + '.pdf" hidden>') && /data-pdf-soon>Printable PDF coming soon/.test(page) && !/\shref="\/guides\/pdf\//.test(page));
-    ok('a clear CTA to book the free inspection', (mainHtml.match(/href="\/inspect"/g) || []).length >= 2);
+    ok('a clear CTA to book the free inspection', (mainHtml.match(/href="\/roof-health-report"/g) || []).length >= 2);
     ok('the main line is tappable', mainHtml.includes('href="tel:+18594207382"'));
 
     // C. the words

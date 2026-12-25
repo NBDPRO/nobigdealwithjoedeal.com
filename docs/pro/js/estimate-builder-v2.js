@@ -558,9 +558,12 @@
     if (!Number.isFinite(n)) return null;
     return n > 0 ? _toCents(n) : 0;
   }
-  function _roundToNearestCents(cents, stepCents) {
+  // The grand total always rounds UP to the next step (Joe, 2026-12-20): a
+  // nearest-step rule quoted $775 on a $780.12 subtotal, a total below its
+  // own subtotal. An exact multiple stays as it is.
+  function _roundUpToCents(cents, stepCents) {
     const s = stepCents > 0 ? stepCents : ROUND_TO_CENTS_DEFAULT;
-    return Math.round(cents / s) * s;
+    return Math.ceil(cents / s) * s;
   }
   // Canonical integer defaults from estimate-config's _CENTS twins (published
   // for exactly this purpose — "the 100x unit-mismatch trap" note there).
@@ -1181,7 +1184,7 @@
 
     // Grand total
     const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
-    let totalCents = _roundToNearestCents(subtotalCents + taxCents, roundToCents);
+    let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum job, in precedence order:
     //   1. input.minJobCharge — the preset / job template's own floor
@@ -1475,7 +1478,7 @@
 
     // Grand total
     const roundToCents = _toCents(s.roundTo) || ROUND_TO_CENTS_DEFAULT;
-    let totalCents = _roundToNearestCents(subtotalCents + taxCents, roundToCents);
+    let totalCents = _roundUpToCents(subtotalCents + taxCents, roundToCents);
 
     // Minimum charge — the SAME precedence as the live V2 builder
     // (estimate-v2-ui.js getCurrentEstimate / tierSettings):

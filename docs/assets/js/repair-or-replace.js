@@ -201,7 +201,7 @@
       }
       out.appendChild(el('p', 'rr-confirm', r.confirm + ' A quiz can’t see your roof. I get on it, take photos and tell you straight whether it’s a repair or a replacement.'));
       var cta = el('a', 'rr-cta', 'Book a free inspection →');
-      cta.href = '/inspect';
+      cta.href = '/roof-health-report';
       cta.setAttribute('data-rr-cta', 'inspect');
       out.appendChild(cta);
       var again = el('button', 'rr-again', 'Start over');

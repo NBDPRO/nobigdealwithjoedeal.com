@@ -8,6 +8,7 @@
     payment { number, date, method, reference }
     amount (number)
     contractTotal (number)
+    credits[] { label, amountAbs } (optional — a final invoice's "Less deposit …" lines)
     priorPayments (number)
     balanceRemaining (number)
     appliedTo (string — e.g. "Roof replacement, 5520 Wolfpen Pleasant Hill")
@@ -85,6 +86,7 @@
   <table>
     <tbody>
       <tr class="avoid-break"><td><strong>Contract total</strong></td><td class="num money">{{money contractTotal}}</td></tr>
+      {{#each credits}}<tr class="avoid-break"><td>{{this.label}}</td><td class="num money">−{{money this.amountAbs}}</td></tr>{{/each}}
       {{#if priorPayments}}<tr class="avoid-break"><td>Prior payments received</td><td class="num money">−{{money priorPayments}}</td></tr>{{/if}}
       <tr class="avoid-break"><td>This payment</td><td class="num money">−{{money amount}}</td></tr>
     </tbody>

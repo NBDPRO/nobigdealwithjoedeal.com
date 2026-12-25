@@ -258,7 +258,8 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
   {
     const app = await boot({});
     fill(app, asCashLineItem);
-    const internal = await click(app, 'internal-view');
+    // The Internal View itself opens on-screen only (2026-12-22); its payload is still the one itemized one.
+    const internal = { payload: app.V2.buildEstimatePayload('internal-view', app.V2.effectiveEstimate(), { customer: app.UI.getState().customer, estimate: { number: 'E-1', date: '2026-12-22', preparedBy: 'Joe Deal' } }) };
     const priced = (internal.payload && internal.payload.lines) || [];
     ok('itemized payload (the Internal View) still carries unit prices, line totals and the O&P row (gate)', internal.payload && internal.payload.linePricing === true && priced.length > 10
       && priced.every((l) => typeof l.unitPrice === 'number' && typeof l.lineTotal === 'number') && priced.some((l) => /^Overhead & Profit/.test(l.description)));

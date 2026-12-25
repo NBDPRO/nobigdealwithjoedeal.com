@@ -1344,13 +1344,16 @@
       // loop historically read i.rate, so every normalized row priced at $0. Accept
       // unitPrice / rate / price so the rep's amounts actually total.
       const unitPrice = (i.unitPrice != null ? i.unitPrice : (i.rate != null ? i.rate : i.price)) || 0;
-      const amt = (i.qty||0)*unitPrice; subtotal += amt;
+      // The line's own total when it has one (2026-12-22): qty × a rate
+      // already rounded to the cent drifts off the quote.
+      const amt = Math.round(Number(i.total != null ? i.total : (i.qty||0)*unitPrice) * 100) / 100; subtotal += amt;
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');
     // doc-preflight hands a cents-rounded `tax` and, while the invoice is the
     // estimate's own, the quote's rounding / job-minimum `roundingAdjustment`
     // (2026-10-05). Neither is set by any other caller, which keep the old math.
+    subtotal = Math.round(subtotal * 100) / 100;
     const tax = (d.tax != null && d.tax !== '' && isFinite(Number(d.tax))) ? Number(d.tax) : subtotal * (d.taxRate||0);
     const rounding = Number(d.roundingAdjustment) || 0;
     const total = subtotal + tax + rounding;
@@ -1506,7 +1509,7 @@
 
     const rows = (d.lineItems || []).map(i => {
       const unitPrice = (i.unitPrice != null ? i.unitPrice : (i.rate != null ? i.rate : i.price)) || 0;
-      const amt = (i.qty || 0) * unitPrice;
+      const amt = i.total != null ? i.total : (i.qty || 0) * unitPrice;
       return `<tr><td>${esc(i.description || i.item)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td>
         <td class="right">${money(unitPrice)}</td><td class="right">${money(amt)}</td></tr>`;
     }).join('');

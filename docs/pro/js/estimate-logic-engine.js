@@ -594,6 +594,7 @@
     if (item.laborId) return item.laborId;
     // Per-code override
     if (LABOR_BY_CODE[item.code]) return LABOR_BY_CODE[item.code];
+    if (item.costLike && LABOR_BY_CODE[item.costLike]) return LABOR_BY_CODE[item.costLike];
     // Subcategory default
     if (item.sub && LABOR_BY_SUB[item.sub] !== undefined) return LABOR_BY_SUB[item.sub];
     // Category default
@@ -700,6 +701,8 @@
     'RFG PIPE-RTR':    'pipes',
     'RFG KICK':        'max(1, structures)',
     // Ventilation rules
+    'RFG VNT-FLOW':    '2',                                  // Joe's vent plan (roof-systems.js)
+    'RFG VNT-ROTO':    '1',
     'RFG BOX-STD':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG BOX-PRE':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG PWR':         '1',
@@ -719,8 +722,11 @@
     // the quantity ~10x (CRM audit 2026-11-06, OR-F06 / ED-F03).
     'RFG IWS-HT':      'max(sq * 0.10, eaveLf * 3 / 100)', // high-temp: valleys/penetrations, not the deck
     'RFG IWS-TAMKO':   'max(sq * 0.10, eaveLf * 3 / 100)', // TAMKO Moisture Guard
+    'RFG IWS-GAF-WW':  'max(sq * 0.10, eaveLf * 3 / 100)', // GAF WeatherWatch
+    'RFG IWS-GAF-SG':  'max(sq * 0.10, eaveLf * 3 / 100)', // GAF StormGuard
     'RFG RNB-MEM':     'max(sq * 0.10, eaveLf * 3 / 100)', // rain & ice barrier: eaves, valleys, penetrations
     'RFG IWS-FC':      'sq',                                // full coverage
+    'RFG IWS-TAMKO-FC': 'sq',                               // Moisture Guard over the whole deck (Beyond)
     // Decking replacement
     'RFG OSB716':      'adjustedSqft * deckReplacePct',
     'RFG OSB12':       'adjustedSqft * deckReplacePct',
@@ -985,6 +991,9 @@
     let materialCost = 0;
     let laborCost = 0;
     let retailSum = 0;
+    let fixedCents = 0;        // Σ fixed customer prices, in cents
+    let variableRetail = 0;    // Σ retail of the other lines, before O&P
+    let hasFixed = false;
     const ohpFactor = 1 + overheadPct + profitPct;
     resolved.forEach(line => {
       materialCost += line.materialTotal;
@@ -992,9 +1001,12 @@
       if (line.fixedRetail != null && ohpFactor > 0) {
         line.retailPerUnit = line.fixedRetail / ohpFactor;
         line.retailTotal   = line.quantity * line.fixedRetail / ohpFactor;
+        fixedCents += Math.round(line.quantity * line.fixedRetail * 100);
+        hasFixed = true;
       } else {
         line.retailPerUnit = line.materialCostPerUnit * (1 + materialMarkupPct) + line.laborCostPerUnit;
         line.retailTotal   = line.materialTotal * (1 + materialMarkupPct) + line.laborTotal;
+        variableRetail += line.retailTotal;
       }
       retailSum += line.retailTotal;
     });
@@ -1010,7 +1022,19 @@
     const materialRetail = retailBeforeOHP - laborCost;
 
     const overheadCents = Math.round(retailCents * overheadPct);
-    const profitCents   = Math.round(retailCents * profitPct);
+    let profitCents     = Math.round(retailCents * profitPct);
+    // A fixed-price line is back-solved through O&P above, and rounding
+    // retail, overhead and profit each to the cent can leave the subtotal a
+    // cent or two over the fixed price ($12,350 package -> $12,350.01). Once
+    // the total rounds UP to the next step, that penny would quote $12,375.
+    // So the profit absorbs the penny and the subtotal foots to the fixed
+    // price exactly, as promised above. Only estimates with a fixed-price line
+    // can move, and only by up to 2 cents of profit.
+    if (hasFixed) {
+      const footCents = fixedCents + Math.round(variableRetail * 100 * ohpFactor);
+      const drift = footCents - (retailCents + overheadCents + profitCents);
+      if (drift !== 0 && Math.abs(drift) <= 2) profitCents += drift;
+    }
     const subtotalCents = retailCents + overheadCents + profitCents;
     let overhead = overheadCents / 100;
     let profit   = profitCents / 100;
@@ -1101,8 +1125,10 @@
     const taxCents = Math.round(subtotalCents * taxRate);
     const tax = taxCents / 100;
 
-    let total = (subtotalCents + taxCents) / 100;
-    total = Math.round(total / roundTo) * roundTo;
+    // Round UP to the next step, in cents (Joe, 2026-12-20): nearest-step
+    // rounding quoted $775 on a $780.12 subtotal. An exact multiple stays.
+    const roundToCents = Math.round(roundTo * 100) || 2500;
+    let total = (Math.ceil((subtotalCents + taxCents) / roundToCents) * roundToCents) / 100;
 
     let minJobApplied = false;
     if (total < minJobCharge) {
