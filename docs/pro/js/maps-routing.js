@@ -2983,7 +2983,7 @@ async function _mrDocBrand() {
   const NBD_LEGAL = 'No Big Deal Home Solutions';
   const isNbd = (TR && typeof TR.isPlatformTenant === 'function')
     ? TR.isPlatformTenant()
-    : (!b || !b.legalName || b.legalName === NBD_LEGAL);
+    : (!b || (!b.legalName && !b.notPlatform) || b.legalName === NBD_LEGAL);
   if (isNbd) return { isNbd: true };
   const c = (b && b.contact) || {};
   const legal = String((b && b.legalName) || '').trim();

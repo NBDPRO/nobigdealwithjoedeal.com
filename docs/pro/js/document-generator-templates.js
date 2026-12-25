@@ -2537,7 +2537,7 @@
     // otherwise no region at all (just the insurance line).
     let _mb = null;
     try { _mb = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; } catch (_) { _mb = null; }
-    const _isNbd = !_mb || !_mb.legalName || _mb.legalName === 'No Big Deal Home Solutions';
+    const _isNbd = !_mb || (!_mb.legalName && !_mb.notPlatform) || _mb.legalName === 'No Big Deal Home Solutions';
     const _svcArea = String((cp && cp.serviceArea) || '').trim();
     const _KY_DEFAULT = 'Greater Cincinnati & Northern Kentucky';
     const mailerRegion = _isNbd

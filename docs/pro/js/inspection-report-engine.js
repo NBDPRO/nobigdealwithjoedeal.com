@@ -3019,7 +3019,7 @@
       // would still read "No Big Deal Home Solutions · (859) 420-7382". NBD keeps
       // the exact literals → byte-identical. Mirrors customer-photo-report-generator.js.
       const _b = (window._brand && window._brand()) || null;
-      const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+      const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
       const _bc = (_b && _b.contact) || {};
 
       const inspectorName = d.inspectorName

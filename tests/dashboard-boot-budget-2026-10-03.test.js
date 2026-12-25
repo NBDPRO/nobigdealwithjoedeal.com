@@ -314,6 +314,10 @@ SHIPPED_CEILING.localBytes += 653;
 // other companies (dashboard-bootstrap.module.js) and Lincoln's item 1 (company-profile.js: a signed-in company with no legal name gets
 // no NBD document defaults). Measured with the pinned esbuild: main de82378b5 2,680,504 B -> 2,682,195 B (+1,691 B). Own line.
 SHIPPED_CEILING.localBytes += 1691;
+// +168 B shipped local, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's
+// Dec 25 item 1 (documents of a company with no legal name print none of NBD's details; notPlatform read by every renderer).
+// Measured with the pinned esbuild: main e2bb90909 2,699,957 B -> 2,701,943 B (+1,986 B, 168 B over the line above). Own line.
+SHIPPED_CEILING.localBytes += 168;
 // +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
 // Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
 SHIPPED_CEILING.localBytes += 1447;
@@ -553,6 +557,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
 CUSTOMER_CEILING.htmlBytes += 512;
+// +681 B shipped, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 25
+// item 1 on the customer page (notPlatform in its renderers). Pinned esbuild: main e2bb90909 1,463,247 B -> 1,463,977 B (+730 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 681;
 // +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
 // about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;

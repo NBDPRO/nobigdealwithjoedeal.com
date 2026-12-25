@@ -2478,7 +2478,7 @@
   //   Any other company: its own logo as supplied, or none. Never NBD's.
   function paperLogo() {
     var b = brandCtx();
-    var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    var isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     if (!isNbd) return b.logoUrl ? String(b.logoUrl) : '';
     if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
     return '/assets/images/nbd-logo-light-bg.png';

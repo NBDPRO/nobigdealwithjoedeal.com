@@ -1,0 +1,84 @@
+/**
+ * tests/tenant-no-name-documents-2026-12-25.test.js — J-006 SWP-007 (Lincoln, 2026-12-25).
+ *
+ * A signed-in company that is not NBD and never set a legal name got a blank
+ * brand from _brand() (#3576), but the documents it generated still printed
+ * NBD's name, phone, email, site and tagline: each renderer read a blank legal
+ * name as "this is NBD". The brand now carries a notPlatform mark, and the
+ * renderers honour it. This renders real output from the real files:
+ * a change order and an invoice (document generator), the photo report brand
+ * and a customer email, for that company and, as a control, for NBD.
+ * Run: node tests/tenant-no-name-documents-2026-12-25.test.js
+ */
+'use strict';
+const vm = require('vm');
+const K = require('./lib/src-kit');
+
+let passed = 0, failed = 0;
+function ok(name, cond, extra) { if (cond) { passed++; console.log('  ✓ ' + name); } else { failed++; console.log('  ✗ ' + name + (extra ? '  — ' + String(extra).slice(0, 300) : '')); } }
+
+const OWNER = '1phDvAVXHSg82wDLegAbQFq14Ci1';
+const NBD_MARKS = ['No Big Deal', '420-7382', 'info@nobigdealwithjoedeal.com', 'nobigdealwithjoedeal.com', 'We\'ve Got You Covered'];
+const leaks = (txt) => NBD_MARKS.filter((m) => String(txt).indexOf(m) !== -1);
+
+// The real company-profile.js, signed in as `ident`, with no saved profile.
+function profileWin(ident) {
+  const store = {};
+  const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const win = Object.assign({ addEventListener() {}, removeEventListener() {}, localStorage: ls }, ident || {});
+  win.window = win;
+  vm.runInNewContext(K.read('docs/pro/js/company-profile.js'), { window: win, localStorage: ls, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON }, { filename: 'company-profile.js' });
+  win._companyProfile = win.NBD_COMPANY_PROFILE_DEFAULTS;
+  return win;
+}
+const acme = profileWin({ _user: { uid: 'acme1' }, _userClaims: { companyId: 'acme1' } });
+const nbd = profileWin({ _user: { uid: OWNER }, _userClaims: { companyId: OWNER } });
+
+function docgen(pw) {
+  const win = { _brand: () => pw._brand(), _isNbdPlatformTenant: () => pw._isNbdPlatformTenant() };
+  win.window = win;
+  const el = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {} });
+  const sb = { window: win, document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, createElement: el, body: el() }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON };
+  vm.runInNewContext(K.read('docs/pro/js/document-generator.js'), sb, { filename: 'document-generator.js' });
+  vm.runInNewContext(K.read('docs/pro/js/document-generator-templates.js'), sb, { filename: 'document-generator-templates.js' });
+  return win.NBDDocGen;
+}
+const DATA = { homeownerName: 'Dana Smith', address: '123 Main St', leadId: 'L1', originalContractNumber: 'C-1', originalContractDate: '2026-12-01', changeOrderNumber: 'CO-1', changesDescription: 'Add drip edge', originalTotal: 10000, scheduleImpact: 'None' };
+function render(dg, method) { try { return dg[method](Object.assign({}, DATA)); } catch (e) { return 'RENDER_ERROR: ' + e.message; } }
+
+console.log('\nA company with no legal name: its documents carry none of NBD\'s details');
+const aDg = docgen(acme), nDg = docgen(nbd);
+const aCo = aDg._resolveCompany();
+ok('control: that company\'s brand is blank and marked as not NBD', acme._brand().notPlatform === true && acme._brand().legalName === '');
+ok('document company: blank name, phone, email, site and tagline', aCo.name === '' && aCo.phone === '' && aCo.email === '' && aCo.website === '' && aCo.tagline === '', JSON.stringify(aCo));
+['renderChangeOrder', 'renderInvoice'].forEach((m) => {
+  const a = render(aDg, m), n = render(nDg, m);
+  ok(m + ': renders for that company', a.indexOf('RENDER_ERROR') !== 0 && a.length > 500, a.slice(0, 120));
+  ok(m + ': no NBD name, phone, email, site or tagline', leaks(a).length === 0, leaks(a).join(', '));
+  ok(m + ': NBD\'s own still prints NBD\'s name and phone', n.indexOf('No Big Deal') !== -1 && n.indexOf('420-7382') !== -1);
+});
+
+// Photo report: its BRAND block, run against each company's _brand().
+function photoBrand(pw) {
+  const src = K.read('docs/pro/js/photo-report.js');
+  const a = src.indexOf('  function _isNbdBrand(b)'), b = src.indexOf('\n  };', a);
+  return vm.runInNewContext('var window = this.win; function _brandRaw() { return window._brand() || {}; }\n' + src.slice(a, b + 5) + '\n({ name: BRAND.name, phone: BRAND.phone, email: BRAND.email, website: BRAND.website, tagline: BRAND.tagline });', { win: { _brand: () => pw._brand() } });
+}
+const pA = photoBrand(acme), pN = photoBrand(nbd);
+ok('photo report: no NBD details for that company', leaks(JSON.stringify(pA)).length === 0 && pA.phone === '', JSON.stringify(pA));
+ok('photo report: NBD unchanged', pN.name === 'No Big Deal Home Solutions' && pN.phone === '(859) 420-7382');
+
+// Customer email: the real template filler.
+function email(pw) {
+  const win = { _brand: () => pw._brand(), _user: { displayName: 'Riley' }, addEventListener() {} };
+  win.window = win;
+  const el = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; } });
+  vm.runInNewContext(K.read('docs/pro/js/email_system.js'), { window: win, document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; }, createElement: el, body: el() }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON }, { filename: 'email_system.js' });
+  return win.emailSystem.populateTemplate('estimateReady', { customerName: 'Dana', damageType: 'roof' });
+}
+const eA = email(acme), eN = email(nbd);
+ok('customer email: no NBD name, phone, email or site for that company', eA && leaks(eA.subject + eA.body).length === 0, eA && leaks(eA.subject + eA.body).join(', '));
+ok('customer email: NBD\'s still names NBD', eN && (eN.subject + eN.body).indexOf('No Big Deal') !== -1);
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed) process.exit(1);

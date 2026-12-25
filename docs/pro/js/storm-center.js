@@ -612,7 +612,7 @@
     try { b = typeof window._brand === 'function' ? window._brand() : null; } catch (e) { b = null; }
     let isNbd;
     try { isNbd = (typeof window._isNbdPlatformTenant === 'function') ? !!window._isNbdPlatformTenant() : null; } catch (e) { isNbd = null; }
-    if (isNbd === null) isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    if (isNbd === null) isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     if (isNbd) return 'No Big Deal Home Solutions';
     return (b && (b.legalName || b.displayName)) || 'a local roofing company';
   }

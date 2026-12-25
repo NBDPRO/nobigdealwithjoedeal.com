@@ -101,7 +101,7 @@ See you then!
     // identical); a non-NBD tenant → '<their legalName> Team', never 'NBD'.
     try {
       const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+      const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
       if (!isNbd) return b.legalName + ' Team';
     } catch (e) {}
     return 'The NBD Team';
@@ -115,9 +115,9 @@ See you then!
   _brandFields() {
     let b = null;
     try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const c = (b && b.contact) || {};
-    const legalName = (b && b.legalName) || 'No Big Deal Home Solutions';
+    const legalName = (b && b.legalName) || ((b && b.notPlatform) ? '' : 'No Big Deal Home Solutions');
     return {
       companyName:      legalName,
       // Short-form NBD signature ('NBD Home Solutions') stays byte-identical for
@@ -137,7 +137,7 @@ See you then!
   _isNbdBrand() {
     let b = null;
     try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   },
 
   // NBD-only sentences → what another company's homeowners get instead.
