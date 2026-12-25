@@ -30,8 +30,8 @@
   function _depositPolicyText() {
     const R = (typeof window !== 'undefined') && window.NBDDepositRule;
     if (R && typeof R.policyText === 'function') return R.policyText();
-    return 'Cash jobs under $2,000: no deposit — payment in full on completion. ' +
-      'Cash jobs of $2,000 or more: 50% deposit at contract signing, balance on completion. ' +
+    return 'Cash jobs of $2,000 or less: no deposit — payment in full on completion. ' +
+      'Cash jobs over $2,000: 50% deposit at contract signing, balance on completion. ' +
       'Ohio jobs over $25,000: the deposit at signing is limited to 10% of the contract price ' +
       '(plus up to 75% of any special-order, non-returnable materials); a second payment of 40% is due when ' +
       'materials are delivered or work begins; the balance is due on completion. ' +
@@ -112,7 +112,7 @@
       'This contract constitutes the entire agreement between parties and supersedes all prior negotiations, representations, or agreements. Any modifications must be made in writing and signed by both parties.',
 
     // Deposit terms (2026-09-25): the deposit rule's own statement
-    // (deposit-rule.js policyText — cash under $2,000 none, cash $2,000+ 50%
+    // (deposit-rule.js policyText — cash $2,000 or less none, over $2,000 50%
     // at signing, insurance the deductible + the ACV payment, the deductible
     // never waived). These defaulted to a flat "Fifty percent (50%)" that
     // contradicted every insurance job and every small cash job. A job with a
@@ -140,7 +140,7 @@
        clause-set.js NBD_PAYMENT_TERMS_DEFAULTS. Other tenants get them blank (_resolveLegal). */
     paymentTerms: {
       lateGraceDays: 15, lateInterestPct: 8, disputeDays: 10, finalPaymentDays: 7, punchListDays: 3,
-      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 0, deckingPerSheetCents: null,
+      pauseNoticeDays: 5, restockPct: 15, cardFeePct: 3, deckingPerSheetCents: null,
       deckingSheetsBeforeChangeOrder: 10, atticFreeCheckDays: 3, claimNoticeDays: 30
     },
 
@@ -196,7 +196,7 @@
       // (flag docEvidenceFoundation) a contract is refused while entityName is blank.
       entityName:  'No Big Deal Solutions LLC',
       dbaName:     'No Big Deal Home Solutions',
-      signerTitle: 'Manager',
+      signerTitle: 'Managing Member',
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —

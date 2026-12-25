@@ -28,6 +28,8 @@ const {
   CORS_ORIGINS,
   LEGACY_ACCESS_CODES,
   requireTeamAdmin,
+  teamAdminDecision,
+  assertCallerAccountEnabled,
   callerMayManageTarget,
   protectedTargetRefusal,
   normalizeRole,
@@ -1243,9 +1245,22 @@ exports.listTeamMembers = onCall(
     const ownerId = companySnap.exists
       ? companySnap.data().ownerId
       : (isSelfWorkspace ? uid : null);
-    if (!isGlobalAdmin && !isManager && ownerId !== uid) {
+    // The owner, a company_admin of THIS company (a second admin, or the former
+    // owner after transferCompanyOwnership) and the platform admin come from the
+    // same teamAdminDecision the other team callables use; a manager reads too.
+    const { allow, isOwner } = teamAdminDecision({
+      uid, claims, companyId, ownerId, companyExists: companySnap.exists,
+    });
+    if (!allow && !isManager) {
       throw new HttpsError('permission-denied', 'Owner, manager, or admin required');
     }
+    // A company_admin is admitted on the token's claims alone, and an ID token
+    // outlives an Auth disable by up to an hour, so a suspended one (self-erasure,
+    // an owner's Disable, a lapse pause) would still read the roster. Do what
+    // requireTeamAdmin does for the same admission: the Auth record decides. Only
+    // this newly admitted path is checked; the owner, platform admin and manager
+    // reads are unchanged.
+    if (allow && !isOwner && !isGlobalAdmin) await assertCallerAccountEnabled(uid);
 
     const membersSnap = await db.collection(`companies/${companyId}/members`).get();
     const members = [];

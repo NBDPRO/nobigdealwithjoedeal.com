@@ -130,15 +130,36 @@ async function ensurePortalConfig(db, stripe) {
 }
 
 // ── Leads: link by email / phone, or create one like submitPublicLead ────
+// An archived card is out of the board like a deleted one: a sign-up is not
+// linked to it, the customer gets a fresh card (Jo, 2026-12-16).
 function liveFirst(snap) {
   const docs = (snap && snap.docs) || [];
-  return docs.find((d) => (d.data() || {}).deleted !== true) || null;
+  return docs.find((d) => (d.data() || {}).deleted !== true && (d.data() || {}).archived !== true) || null;
+}
+// The one thing an archived card still does here: it can hold the customer's
+// membership. Handing that card back keeps handleCheckout's one-membership
+// guard (409 already_member) working, so the customer cannot subscribe twice
+// because their old card was archived.
+async function archivedMemberCard(db, snaps) {
+  const seen = new Set();
+  for (const snap of snaps) {
+    for (const d of (snap && snap.docs) || []) {
+      const x = d.data() || {};
+      if (x.archived !== true || x.deleted === true || seen.has(d.id)) continue;
+      seen.add(d.id);
+      if ((await memberPlanFor(db, d.id)).member) return d;
+    }
+  }
+  return null;
 }
 async function findOrCreateLead(db, data, carePlanId) {
   const leads = db.collection('leads');
-  let hit = null;
-  if (data.email) hit = liveFirst(await leads.where('companyId', '==', OWNER).where('email', '==', data.email).limit(5).get());
-  if (!hit && data.phoneDigits) hit = liveFirst(await leads.where('companyId', '==', OWNER).where('phoneDigits', '==', data.phoneDigits).limit(5).get());
+  const snaps = [];
+  if (data.email) snaps.push(await leads.where('companyId', '==', OWNER).where('email', '==', data.email).limit(5).get());
+  if (data.phoneDigits) snaps.push(await leads.where('companyId', '==', OWNER).where('phoneDigits', '==', data.phoneDigits).limit(5).get());
+  const held = await archivedMemberCard(db, snaps);
+  if (held) return { leadId: held.id, lead: held.data() || {}, created: false };
+  const hit = snaps.map(liveFirst).find(Boolean) || null;
   if (hit) return { leadId: hit.id, lead: hit.data() || {}, created: false };
   // The one duplicate-customer check (2026-12-15): an existing customer at the
   // same address (or a second phone on file) is linked, not made twice.

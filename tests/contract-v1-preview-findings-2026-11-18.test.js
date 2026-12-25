@@ -20,7 +20,7 @@ function ok(name, cond, detail) {
 }
 function section(n) { console.log('\n' + n); }
 const LEGAL = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
-const CAPTION = LEGAL + ' - By: Joe Deal, Manager';
+const CAPTION = LEGAL + ' - By: Jonathan Deal, Managing Member';
 function visible(h) { return String(h).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' '); }
 const withTerms = (env, v, extra) => H.render(env, 'renderContract', v, Object.assign({
   companyProfile: H.profileFor(env.win, H.BIZ_ADDR, { paymentTerms: { deckingPerSheetCents: 10000 } }) }, extra || {}));

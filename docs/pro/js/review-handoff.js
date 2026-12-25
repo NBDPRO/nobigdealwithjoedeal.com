@@ -32,6 +32,12 @@
  * action bar, the Field lead screen and the end-of-day wrap-up. Any element
  * with data-rh-open + data-lead-id opens it (one document-level listener).
  * The QR comes from qr-code.js (drawn in the page; no third-party URL).
+ *
+ * THANK-YOU CARDS (2026-12-16): "Print thank-you cards" on the card opens a
+ * letter page of four identical cards (cut on the dashed lines) in the
+ * document viewer, to print and hand out. Same QR, same words for every
+ * customer: no customer name, no rating, nothing offered. Shown only when the
+ * QR is (a tenant with no link gets no button). Nothing is sent or stamped.
  */
 (function (root) {
   'use strict';
@@ -152,7 +158,66 @@
     try { var b = typeof root._brand === 'function' ? root._brand() || {} : {}; if (b.legalName || b.displayName) return b.legalName || b.displayName; } catch (e) { /* fall through */ }
     return isNbdTenant() ? 'No Big Deal Home Solutions' : '';
   }
+  // The name on the printed cards: the legal entity (customer paper says "No Big Deal Solutions LLC").
+  function cardCompanyName() {
+    try { var b = typeof root._brand === 'function' ? root._brand() || {} : {}; if (b.entityName || b.legalName) return b.entityName || b.legalName; } catch (e) { /* fall through */ }
+    return isNbdTenant() ? 'No Big Deal Solutions LLC' : '';
+  }
+  function brandColors() {
+    try { var b = typeof root._brand === 'function' ? root._brand() || {} : {}; return b.colors || null; } catch (e) { return null; }
+  }
+  function canPrintCards() { return !!(root.NBDDocViewer && typeof root.NBDDocViewer.open === 'function'); }
+  function printCards() {
+    var v = state.view;
+    var html = v ? thankYouCardsHtml({ company: cardCompanyName(), url: v.url, qrSvg: v.qrSvg, colors: brandColors() }) : '';
+    if (!html || !canPrintCards()) return false;
+    close();
+    root.NBDDocViewer.open({ html: html, title: 'Thank-you cards', filename: 'Thank-You-Cards.pdf' });
+    return true;
+  }
   function isNbdTenant() { return typeof root._isNbdPlatformTenant === 'function' && root._isNbdPlatformTenant() === true; }
+
+  var HEX = /^#[0-9a-f]{6}$/i;
+  // NBD Document Standard (DESIGN.md / document-generator-templates.js): navy, orange, grey, rule, ink.
+  var CARD_COLORS = { primary: '#1A3057', accent: '#BD5728', grey: '#4C4C4D', rule: '#DFE2E7', ink: '#14181F' };
+  function cardColors(colors) {
+    var c = colors || {};
+    var out = {};
+    Object.keys(CARD_COLORS).forEach(function (k) { out[k] = HEX.test(String(c[k] || '')) ? String(c[k]) : CARD_COLORS[k]; });
+    return out;
+  }
+
+  /**
+   * The printable thank-you cards: a whole HTML document, four identical cards.
+   * Pure. o: { company, url, qrSvg, colors }. '' when there is no QR to print.
+   * Every customer gets the same card, so it takes no lead at all.
+   */
+  function thankYouCardsHtml(o) {
+    o = o || {};
+    if (!o.qrSvg || !safeHttps(o.url)) return '';
+    var c = cardColors(o.colors);
+    var FD = "'Montserrat','Segoe UI',Helvetica,Arial,sans-serif";
+    var FB = "'Lato','Segoe UI',Helvetica,Arial,sans-serif";
+    var co = o.company ? '<div class="ty-co">' + esc(o.company) + '</div>' : '';
+    var one = '<div class="ty-card">' + co +
+      '<div class="ty-title">Thank you!</div>' +
+      '<p class="ty-ask">Would you leave us a Google review? Honest feedback, whatever it is, helps your neighbors pick a contractor.</p>' +
+      '<div class="ty-qr">' + o.qrSvg + '</div>' +
+      '<p class="ty-help">Point your phone camera at the code.</p>' +
+      '<p class="ty-url">' + esc(safeHttps(o.url)) + '</p></div>';
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Thank-you cards</title><style>' +
+      '@page { size: letter; margin: 0.4in; } * { box-sizing: border-box; }' +
+      'body { margin: 0; background: #fff; color: ' + c.ink + '; font-family: ' + FB + '; }' +
+      '.ty-sheet { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 4.9in; width: 7.7in; margin: 0 auto; }' +
+      '.ty-card { border: 1px dashed ' + c.rule + '; padding: 0.3in 0.25in; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; border-top: 6px solid ' + c.accent + '; }' +
+      '.ty-co { font-family: ' + FD + '; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: ' + c.primary + '; }' +
+      '.ty-title { font-family: ' + FD + '; font-size: 26px; font-weight: 800; color: ' + c.primary + '; margin: 6px 0 8px; }' +
+      '.ty-ask { font-size: 12.5px; line-height: 1.5; margin: 0 0 10px; }' +
+      '.ty-qr { width: 1.7in; height: 1.7in; background: #fff; } .ty-qr svg { width: 100%; height: 100%; display: block; }' +
+      '.ty-help { font-size: 11px; color: ' + c.grey + '; margin: 8px 0 2px; }' +
+      '.ty-url { font-size: 9px; color: ' + c.grey + '; margin: 0; word-break: break-all; }' +
+      '</style></head><body><div class="ty-sheet">' + one + one + one + one + '</div></body></html>';
+  }
 
   /** The card's HTML. Pure. pick: pickPhotos() result; qrSvg: '' = no link on file. */
   function cardHtml(o) {
@@ -177,7 +242,8 @@
       h += '<p class="rh-ask">Would you leave ' + co + ' a Google review? Honest feedback, whatever it is, helps your neighbors pick a contractor.</p>' +
         '<div class="rh-qr" aria-describedby="rhQrHelp">' + o.qrSvg + '</div>' +
         '<p class="rh-help" id="rhQrHelp">Point your phone camera at the code.</p>' +
-        '<a class="rh-open" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">Open review page</a>';
+        '<a class="rh-open" href="' + esc(o.url) + '" target="_blank" rel="noopener noreferrer">Open review page</a>' +
+        (o.canPrint ? '<button type="button" class="rh-print" data-rh-print>Print thank-you cards</button>' : '');
     } else if (o.loadingLink) {
       h += '<p class="rh-help">Loading the review link…</p>';
     } else {
@@ -187,7 +253,7 @@
   }
 
   // ── browser ─────────────────────────────────────────────────────────────
-  var state = { el: null, leadId: null, lastFocus: null, seq: 0 };
+  var state = { el: null, leadId: null, lastFocus: null, seq: 0, view: null };
 
   function leadFor(id) {
     var cur = root._currentLead;
@@ -254,7 +320,7 @@
   function close() {
     if (!state.el) return;
     if (state.el.parentNode) state.el.parentNode.removeChild(state.el);
-    state.el = null; state.leadId = null; state.seq++;
+    state.el = null; state.leadId = null; state.view = null; state.seq++;
     document.documentElement.classList.remove('rh-open-html');
     document.removeEventListener('keydown', onKey, true);
     try { if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus(); } catch (e) { /* gone */ }
@@ -287,7 +353,8 @@
     document.documentElement.classList.add('rh-open-html');
     state.el = el; state.leadId = id;
     var seq = ++state.seq;
-    var view = { lead: lead, word: wordFor(lead), company: brandName(), pick: null, qrSvg: '', url: '', loadingPhotos: true, loadingLink: true };
+    var view = { lead: lead, word: wordFor(lead), company: brandName(), pick: null, qrSvg: '', url: '', loadingPhotos: true, loadingLink: true, canPrint: canPrintCards() };
+    state.view = view;
     paint(view);
     document.addEventListener('keydown', onKey, true);
     var btn = el.querySelector('.rh-done');
@@ -316,13 +383,14 @@
 
   if (typeof document !== 'undefined' && root && !root.NBDReviewHandoff) {
     document.addEventListener('click', function (ev) {
-      var t = ev.target && ev.target.closest ? ev.target.closest('[data-rh-open], [data-rh-close]') : null;
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-rh-open], [data-rh-close], [data-rh-print]') : null;
       if (!t) {
         if (state.el && ev.target === state.el) close();     // a tap on the dim backdrop
         return;
       }
       ev.preventDefault();
       if (t.hasAttribute('data-rh-close')) { close(); return; }
+      if (t.hasAttribute('data-rh-print')) { printCards(); return; }
       open(t.getAttribute('data-lead-id') || '');
     });
     // customer.html: the button follows the loaded lead's stage (a stage change
@@ -331,7 +399,8 @@
   }
 
   var api = {
-    open: open, close: close, isJobDone: isJobDone, syncCustomerButton: syncCustomerButton,
+    open: open, close: close, isJobDone: isJobDone, syncCustomerButton: syncCustomerButton, printCards: printCards,
+    _thankYouCardsHtml: thankYouCardsHtml,
     _pickPhotos: pickPhotos, _eligiblePhotos: eligiblePhotos, _pickReviewUrl: pickReviewUrl, _cardHtml: cardHtml,
     _displayUrlOf: displayUrlOf, NBD_REVIEW_URL: NBD_REVIEW_URL,
   };

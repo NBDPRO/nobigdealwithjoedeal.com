@@ -355,7 +355,8 @@ console.log('\n5. Ask Joe system prompt (built for real, 2026-10-02)');
     ok(/Never coach a contractor to negotiate the claim/.test(p) && /assignment of benefits or a direction-to-pay/.test(p) && /waive or absorb a deductible/.test(p), label + ': never coaches negotiating, AOB / direction-to-pay, or deductible waivers');
     ok(/NOTHING is due at signing[\s\S]*KRS 367\.626/.test(p) && /5-business-day cancellation window/.test(p), label + ': Kentucky insurance jobs: nothing due at signing until the decision + 5 business days');
     ok(/more than \$100/.test(p) && /KRS 367\.628/.test(p) && /never present NBD as a specialist or expert in insurance claims/.test(p), label + ': KY: no rebates / discounts / anything over $100; no "claims specialist"');
-    ok(/Cash jobs under \$2,000: no deposit/.test(p) && /50% deposit at contract signing/.test(p) && /deductible is due at signing/.test(p) && /ACV payment/.test(p), label + ': quotes the deposit rule (cash < $2k none, $2k+ 50%, insurance deductible + ACV)');
+    // Threshold edge (Joe, 2026-12-17): exactly $2,000 is paid at completion; 50% only over $2,000.
+    ok(/Cash jobs of \$2,000 or less: no deposit/.test(p) && /Cash jobs over \$2,000: 50% deposit at contract signing/.test(p) && !/Cash jobs under \$2,000|\$2,000 or more/.test(p) && /deductible is due at signing/.test(p) && /ACV payment/.test(p), label + ': quotes the deposit rule (cash $2k or less none, over $2k 50%, insurance deductible + ACV)');
   };
   checks(prompt, 'CRM Ask Joe');
   ok(/Numbers come ONLY from the context above/.test(prompt) && /Pat/.test(prompt) && /\$71,000/.test(prompt), 'CRM Ask Joe: member numbers in, invented numbers out');

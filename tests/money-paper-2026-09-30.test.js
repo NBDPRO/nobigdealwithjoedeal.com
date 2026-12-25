@@ -248,7 +248,7 @@ const docsOf = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1
   const rp = P.receiptPayload({ total: 250, amountPaid: 250, payments: [{ amount: 100, method: 'stripe' }, { amount: 150, method: 'zelle', reference: 'ZL-1', at: T0 }] }, null, 'NBD-2026-0930-0003', T0, null);
   ok('receipt payload: last payment, prior payments, Zelle label', rp.amount === 150 && rp.priorPayments === 100 && rp.payment.method === 'Zelle' && rp.payment.reference === 'ZL-1');
   const dv = fs.readFileSync(path.join(FN, 'document-view.js'), 'utf8');
-  ok('getDocumentPdfUrl confines pdfPath to this lead\'s documents/ prefix and .pdf', /exports\.getDocumentPdfUrl = onCall/.test(dv) && /\^documents\\\/\[\^\/\]\+\\\/\[\^\/\]\+\\\/\[\^\/\]\+\\\.pdf\$/.test(dv) && /pdfPath\.split\('\/'\)\[2\] !== leadId/.test(dv));
+  ok('getDocumentPdfUrl confines pdfPath to this lead\'s documents/ prefix and .pdf', /exports\.getDocumentPdfUrl = onCall/.test(dv) && /\^documents\\\/\[\^\/\]\+\\\/\[\^\/\]\+\\\/\[\^\/\]\+\\\.pdf\$/.test(dv) && /PO\.ownerForClientRow\(db, row, leadId, lead, pdfPath[\s\S]*?pdfPath\.split\('\/'\)\[2\] === id/.test(dv));
   const cd = fs.readFileSync(path.join(__dirname, '..', 'docs', 'pro', 'js', 'customer-documents.js'), 'utf8');
   ok('the Documents tab opens pdfPath rows through getDocumentPdfUrl', /data-doc-pdf=/.test(cd) && /'getDocumentPdfUrl'/.test(cd));
   const sci = fs.readFileSync(path.join(FN, 'stripe-crm-invoice.js'), 'utf8');
@@ -309,6 +309,7 @@ const docsOf = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1
     const Handlebars = require(path.join(FN, 'node_modules', 'handlebars'));
     const hb = Handlebars.create();
     hb.registerHelper('sub', (a, b) => Number(a) - Number(b));   // the real helper's behaviour (render-pdf.js)
+    hb.registerHelper('taglineHtml', (v) => String(v == null ? '' : v));   // the cover's tagline helper (render-pdf.js, J-052); its escaping is pinned in pdf-cover-tagline-escaped-2026-12-21
     const partial = fs.readFileSync(path.join(FN, 'print', 'partials', 'coverPage.hbs'), 'utf8');
     hb.registerPartial('coverPage', partial);
     const html = hb.compile('{{> coverPage eyebrow="Invoice" tagline="T" sub=coverSub}}')({ coverSub: 'Itemized invoice with payment detail' });

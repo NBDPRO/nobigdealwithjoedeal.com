@@ -1012,9 +1012,46 @@
     const overheadCents = Math.round(retailCents * overheadPct);
     const profitCents   = Math.round(retailCents * profitPct);
     const subtotalCents = retailCents + overheadCents + profitCents;
-    const overhead = overheadCents / 100;
-    const profit   = profitCents / 100;
+    let overhead = overheadCents / 100;
+    let profit   = profitCents / 100;
     const subtotal = subtotalCents / 100;
+
+    // O&P in the line prices (2026-12-17, game plan row 20): an explicit,
+    // per-estimate choice (settings.ohpInPrices === true) that prints no
+    // Overhead & Profit line. The O&P is spread over the lines in proportion
+    // to their retail price, in whole cents, the last cent going to the
+    // largest remainders, so Σ retailTotal == subtotal exactly. Subtotal, tax
+    // and total are computed above and do not move; the cost basis and the
+    // margin do not move either. Overhead / profit read $0 from here on, so
+    // every customer surface that adds an O&P row when it is > 0 adds none;
+    // the amount carried in the prices is kept as ohpInPricesAmount for the
+    // Internal View. Off (the default) = today's Line Item Total → +O&P ladder.
+    let ohpInPrices = false;
+    let ohpInPricesAmount = 0;
+    let retailAnchor = retailBeforeOHP;
+    if (settings.ohpInPrices === true && (overheadCents + profitCents) > 0 && retailSum > 0
+        && resolved.length && resolved.every(line => Number(line.retailTotal) >= 0)) {
+      const shares = resolved.map((line, i) => {
+        const exact = subtotalCents * (Number(line.retailTotal) || 0) / retailSum;
+        return { i, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
+      });
+      let left = subtotalCents - shares.reduce((s, x) => s + x.floor, 0);
+      shares.slice().sort((a, b) => (b.rem - a.rem) || (a.i - b.i)).forEach(x => {
+        if (left > 0) { x.floor += 1; left -= 1; }
+      });
+      shares.forEach(x => {
+        const line = resolved[x.i];
+        const qty = Number(line.quantity) || 0;
+        line.retailTotal   = x.floor / 100;
+        line.retailPerUnit = qty > 0 ? x.floor / 100 / qty : x.floor / 100;
+        line.ohpInPrice    = true;
+      });
+      ohpInPrices = true;
+      ohpInPricesAmount = (overheadCents + profitCents) / 100;
+      overhead = 0;
+      profit = 0;
+      retailAnchor = subtotal;
+    }
 
     // Tax (insurance hides tax).
     // Tax rates come from (in priority order):
@@ -1052,7 +1089,11 @@
       : null;
     const fallbackRate = (_fbSetting != null) ? _fbSetting
       : (Number.isFinite(_fbTenant) ? _fbTenant : 0.07);
-    const taxRate = (mode === 'insurance')
+    // No sales tax on this estimate (2026-12-17, game plan row 20): an
+    // explicit per-estimate choice, settings.noSalesTax === true. Off (the
+    // default) keeps the county / tenant rate, so no saved total moves.
+    const noSalesTax = settings.noSalesTax === true;
+    const taxRate = (mode === 'insurance' || noSalesTax)
       ? 0
       : (countyTaxMap[settings.county || ''] != null
           ? Number(countyTaxMap[settings.county])
@@ -1072,7 +1113,7 @@
     const margin = total - hardCost;
     const marginPct = total > 0 ? (margin / total) * 100 : 0;
 
-    return {
+    return Object.assign({
       method: 'line-item',
       context,
       tier,
@@ -1083,7 +1124,7 @@
       materialRetail,
       laborCost,
       hardCost,
-      retailBeforeOHP,
+      retailBeforeOHP: retailAnchor,
       overhead,
       overheadPct,
       profit,
@@ -1109,7 +1150,11 @@
         margin,
         marginPct
       }
-    };
+    },
+    // The two per-estimate choices (2026-12-17) are stamped only when on, so
+    // an estimate that did not ask for either keeps exactly today's shape.
+    ohpInPrices ? { ohpInPrices: true, ohpInPricesAmount: ohpInPricesAmount } : {},
+    noSalesTax ? { noSalesTax: true } : {});
   }
 
   // ═════════════════════════════════════════════════════════

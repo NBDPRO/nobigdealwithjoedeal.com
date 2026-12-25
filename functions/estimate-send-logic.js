@@ -35,6 +35,8 @@
  */
 'use strict';
 
+const PO = require('./path-owner');
+
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const RENDER_PATH_RE = /^pdf-renders\/[A-Za-z0-9_-]{1,128}\/[^/\\]{1,240}$/;
 
@@ -130,6 +132,17 @@ function isServableLeadDocPath(path, leadId) {
   return false;
 }
 
+/**
+ * isServableLeadDocPath for a review / secure-link token. Only the server writes
+ * a token, so the lead it was merged away from (pathLeadId, stamped by the customer
+ * merge, or the older mergedFromLeadId) also owns its upload / filed path.
+ */
+function isServableTokenPath(tok) {
+  const t = tok || {};
+  const p = _str(t.storagePath);
+  return !!PO.ownerForServerRow(t, t.leadId, p, (id) => isServableLeadDocPath(p, id));
+}
+
 function isPdfContentType(ct) {
   return /^application\/pdf\b/i.test(_str(ct).trim());
 }
@@ -215,6 +228,6 @@ function pickOpenDeal(rooms, ownerUid) {
 
 module.exports = {
   ID_RE, RENDER_PATH_RE, DAY_MS, REVIEW_LINK_TTL_DAYS, DEAL_LINK_DEFAULT_DAYS, DEAL_LINK_MAX_DAYS, DEAL_DONE,
-  storagePathFromRow, classifyLeadPdfPath, isServableLeadDocPath, isPdfContentType, rowLooksLikePdf,
+  storagePathFromRow, classifyLeadPdfPath, isServableLeadDocPath, isServableTokenPath, isPdfContentType, rowLooksLikePdf,
   canShareLeadDoc, reusableReviewToken, dealLinkDays, smsA2pApproved, revokedTokenPatch, pickOpenDeal,
 };

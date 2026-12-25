@@ -226,6 +226,34 @@ function depositConfigFor(companyId, profile) {
   return { CASH_NO_DEPOSIT_UNDER_CENTS: 0, CASH_DEPOSIT_PCT: 0, CASH_DEPOSIT_ROUND_TO_CENTS: 2500 };
 }
 
+// Proposal presentation — the server twin of docs/pro/js/tenant-rules.js
+// presentTierKeys (2026-12-16, Joe; tests/proposal-tier-presentation-2026-12-16
+// pins the two to the same answers). businessRules.tiers.proposalOrder
+// 'topDown' = highest package first, anything else = the order given (today);
+// businessRules.tiers.proposalTiers = the packages a proposal shows, absent
+// or empty = all. `keep` (the quoted package) is always shown, and a filter
+// that would leave nothing shows every key. Order and visibility only: no
+// price is read or changed here.
+const PRESENT_TIER_KEYS = ['economy', 'good', 'better', 'best', 'beyond'];
+function proposalSettingsFor(profile) {
+  const raw = (profile && profile.businessRules && profile.businessRules.tiers) || {};
+  const show = Array.isArray(raw.proposalTiers) ? PRESENT_TIER_KEYS.filter((t) => raw.proposalTiers.indexOf(t) !== -1) : [];
+  return { order: raw.proposalOrder === 'topDown' ? 'topDown' : 'standard', show: show.length ? show : null };
+}
+function proposalTierKeysFor(keys, profile, keep) {
+  const s = proposalSettingsFor(profile);
+  const seen = new Set();
+  const list = (Array.isArray(keys) ? keys : []).filter((k) => {
+    if (PRESENT_TIER_KEYS.indexOf(k) === -1 || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  let out = s.show ? list.filter((k) => s.show.indexOf(k) !== -1 || k === keep) : list.slice();
+  if (!out.length) out = list.slice();
+  if (s.order === 'topDown') out.sort((a, b) => PRESENT_TIER_KEYS.indexOf(b) - PRESENT_TIER_KEYS.indexOf(a));
+  return out;
+}
+
 function readOnlyUntilFrom(nowMs) {
   return new Date(nowMs + READ_ONLY_GRACE_DAYS * 24 * 3600 * 1000);
 }
@@ -250,4 +278,6 @@ module.exports = {
   trialEndingEmail,
   readOnlyUntilFrom,
   depositConfigFor,
+  proposalSettingsFor,
+  proposalTierKeysFor,
 };

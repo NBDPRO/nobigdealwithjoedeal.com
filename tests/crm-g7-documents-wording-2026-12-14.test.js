@@ -217,7 +217,8 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
   // 5. claim guide
   const cg = T['claim-guide'];
   const AT_HOME = 'If you ask us to, we can be at the home to point out the damage we documented.';
-  ok('#5 claim guide "What to Expect" and step 4 both say "' + AT_HOME + '"', cg.split(AT_HOME).length - 1 === 2, cg.slice(0, 1800));
+  // Lincoln J-049 (2026-12-22): step 4 now opens "After you have filed, if you ask us to, ..."
+  ok('#5 claim guide "What to Expect" says "' + AT_HOME + '" and step 4 says it after "After you have filed,"', cg.split(AT_HOME).length - 1 === 1 && cg.includes('After you have filed, if you ask us to, we can be at the home to point out the damage we documented.'), cg.slice(0, 1800));
   ok('#5 step 4 says the adjuster will "look at the damage"', /send an adjuster to look at the damage/.test(cg));
   ok('#5 no "meet the adjuster on-site", "walk the adjuster through" or "assess the damage"', !/meet the adjuster on-site|walk the adjuster|assess the damage/i.test(all));
   // timelines
@@ -280,7 +281,11 @@ section('8. Lincoln\'s Dec 14 review: wording fixes, timelines, rep notes');
       memberDiscountPreview: () => null, money: (n) => '$' + n, signedMoney: (n) => '$' + n, totalsAdjustmentRow: () => '', warrantySentence: () => '',
       brandColors: () => ({ primary: '#000', accent: '#000' }), brandLogo: () => '', companyName: () => 'Test Co', paperLogo: () => '', ensurePaperFonts: () => {}, tiersApplyNow: () => false, TIER_LABELS: {}, defaultEstimateName: () => 'Test' };
     vm.createContext(ctx);
-    vm.runInContext(K.sliceFn(ui, 'renderTplSection') + '\n' + K.sliceFn(ui, 'renderPreview'), ctx);
+    // main's renderPreview also calls the helpers sliced below. Their two file-level
+    // regexes only touch line units and warranty text, and this preview has no lines
+    // and no warranty sentence, so plain stand-ins are enough here.
+    ctx.HOURLY_UNIT_RE = /^(hr|hrs|hour|hours)$/i; ctx.WARRANTY_YEARS_RE = /$^/g; ctx.window = {}; ctx.engine = () => null;
+    vm.runInContext(['renderTplSection', 'renderPreview', 'paperRows', 'isHourlyLine', 'customerLineName', 'warrantyNoYears', 'tiedLead', 'leadDisplayName'].map((n) => K.sliceFn(ui, n)).join('\n'), ctx);
     const build = visibleText(ctx.renderTplSection('T1'));
     const preview = visibleText(ctx.renderPreview(null, null));
     ok('rep notes: positive control: the rep build screen shows the template\'s scopeNotes', build.includes(SENT), build.slice(0, 200));
@@ -524,6 +529,34 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
     console.log('\n' + passed + ' passed, ' + failed + ' failed (with the report check)');
     if (failed) process.exit(1);
   }).catch((e) => { ok('measurement report renders', false, e.message); process.exit(1); });
+}
+
+// Lincoln's J-049 recheck fixes for this PR (2026-12-22), checked on the real renders.
+{
+  const CH = require('./helpers/clause-v1-harness.js');
+  const env = CH.docs({}); CH.load(env, 'docs/pro/js/document-generator-library.js'); CH.load(env, 'docs/pro/js/doc-preflight.js'); CH.load(env, 'docs/pro/js/form-numbers.js');
+  const W = env.win; W._leadDoc = { id: 'L1', address: CH.OH_ADDR, jobType: 'insurance' };
+  const data = { homeownerName: 'Jane Smith', address: CH.OH_ADDR, companyProfile: CH.profileFor(W, CH.BIZ_ADDR), leadId: 'L1', issueDate: '2026-11-18' };
+  const htmlOf = (t, extra) => String(W.NBDDocGen.getHTML(t, Object.assign({}, data, extra || {})));
+  const plain = (rendered) => rendered.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  // (a) X3: an NBD rep line signs as the Managing Member, never "Authorized NBD Representative".
+  const rep = [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Authorized NBD Representative', required: true }];
+  const signed = ['lien_waiver', 'supplement_request', 'inspectionHomeowner'].map((t) => plain(htmlOf(t, { signers: rep }))).join(' | ');
+  ok('J-049 (a): NBD rep lines print the Managing Member signer', /Jonathan Deal, Managing Member, No Big Deal Solutions LLC/.test(signed) && !/Authorized NBD Representative/.test(signed), signed.slice(0, 200));
+  // (b) claim guide step 4.
+  const guide = plain(htmlOf('claim_guide'));
+  ok('J-049 (b): claim guide step 4 says "After you have filed, if you ask us to, ..."', guide.includes('After you have filed, if you ask us to, we can be at the home to point out the damage we documented.'), guide.slice(0, 200));
+  // Lincoln 2026-12-22: Insurance Next Steps step 2 offers the adjuster visit only after filing.
+  const nextSteps = plain(htmlOf('insurance_next_steps', { scopeOfWork: 'Roof replacement' }));
+  ok('J-049: Insurance Next Steps step 2 says "After you have filed, tell us the date ..."', nextSteps.includes('After you have filed, tell us the date if you would like us there too.') && !nextSteps.includes('damage. Tell us the date'), nextSteps.slice(0, 200));
+  // (c) the pre-flight field and the insurance report name no "Damage Assessor".
+  const fields = []; (W.DocPreflight.schemaFor('inspectionInsurance').sections || []).forEach((sec) => (sec.fields || []).forEach((x) => fields.push(x)));
+  const ins = fields.find((x) => x.key === 'inspectorName') || {};
+  ok('J-049 (c): the pre-flight field reads "Prepared by", defaulting to "NBD Representative"', ins.label === 'Prepared by' && ins.source === 'literal:NBD Representative', JSON.stringify(ins));
+  ok('J-049 (c): the insurance report prints no "Damage Assessor"', !/Damage Assessor/.test(plain(htmlOf('inspectionInsurance'))));
+  // (d) X4: the form-number registry's two report names.
+  const names = {}; W.NBDFormNumbers.list().forEach((r) => { names[r.type] = r.name; });
+  ok('J-049 (d): form names are Roof Condition Report / Roof Damage Report', names.inspectionHomeowner === 'Roof Condition Report (Homeowner)' && names.inspectionInsurance === 'Roof Damage Report (Insurance)', JSON.stringify([names.inspectionHomeowner, names.inspectionInsurance]));
 }
 
 console.log('\n' + '─'.repeat(50));

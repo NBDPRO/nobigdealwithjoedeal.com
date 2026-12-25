@@ -130,7 +130,7 @@ The other half of the same review of PR #3422. Each fix started with a check tha
 - **The Itemized copy of a per-square estimate did not add up.** It printed line prices built from line costs, with overhead and profit rows, under a total that came from the package price. It now lists each line with its code and quantity, says the price is set by the package, and starts the summary at the package Subtotal.
 - **The delivery row did not add up either (older than this PR).** The delivery line is the one catalog line with a fixed customer price: $150 a job with overhead and profit in it, so a $125 row at 10% + 10%. The Itemized copy printed its cost plus the material markup, $343.75, and the line totals missed the Subtotal by $218.75. Every roof-replacement job template carries that line. The row now prints the price the pricing engine set. It reads the figures, not the fixed-price flag, because a reopened estimate replays saved rows that do not carry the flag. Found in the metal and flat roof proofs.
 - **The money check.** `tests/estimate-two-copies-2026-12-10.test.js` section D adds up the Itemized copy on 14 pricing paths (insurance and cash, by line and per square, with a pass-through fee, an upgrade, the job minimum, three tiers, the delivery line) and on three reopened roof templates.
-- **"Measured quantities" sat above order quantities.** Roof-area lines carry the waste factor: 28.5 measured squares print as 32.78. The copy now says "Measured roof area: 28.5 squares. Quantities figured from roof area include 15% for waste, so they are order quantities." No roof measurement, no sentence.
+- **"Measured quantities" sat above order quantities.** Roof-area lines carry the waste factor: 28.5 measured squares print as 32.78. The copy now says "Measured roof area: 28.5 squares. Quantities figured from roof area include 15% for waste, so they are order quantities." No roof measurement, no sentence. (2026-12-15: "Measured roof area" prints only when a measurement report backs the area; otherwise "Roof area used for this estimate". See "2026-12-15 follow-ups" at the end.)
 - **A roof that is not shingles got shingle wording.** Jo's rule gives every roof-replacement template the full block. That includes standing seam, screw-down metal, TPO, modified bitumen and cedar, and three of the lines plus the confirmation box talked about shingles, starter and nailing patterns. When the roof-covering line is metal, low-slope, wood, tile or slate, those lines now read "Underlayment", "Flashings, vents and pipe boots" and "Fastening", in words that fit any roof, and the box says "product color". A shingle roof keeps the shingle wording. So does a roof whose covering line the app cannot tell. A company's own wording for a line still wins. The new wording reads at grade 8.6.
 - **The closing band could print alone on a last page.** Reproduced first, on 20 real documents (10 estimate shapes, for NBD and for another company), with real fonts and the same print options as `htmlToPdf`. Before: the band alone on the last page in 7 of 20, and 2 more with only the badge numbers and the band. The same on the renderer's own Chromium build (153) and on Playwright's (158). After: 0 of 20 on both, page counts unchanged. The fix is `functions/print/templates/estimate.css` (new): Acceptance, the badges and the band are kept together. Chromium does not carry "keep with the block before" back into a block that began on an earlier page, so `main` is `display: contents` for the estimate only. The other document types share the layout and were not changed.
 - **Stale words in the code.** The comment in `estimate-finalization.js` that said the documents are byte-identical without the scope module was wrong: the Customer Total copy prints Warranty before Payment Terms either way. Corrected, and a test now holds that order.
@@ -146,7 +146,7 @@ Twelve PDFs made by the real builder and printed with Chromium, read page by pag
 - The PDF cover says "three tiers to choose from" and the summary headline says "Three ways to do this" on estimates with five packages, or with none. Older than this PR.
 - The PDF summary tile says "Material: GAF Timberline" on every roofing estimate that names no material, metal and flat roofs included. Older than this PR.
 - A line with a quantity of zero (the dumpster sizes a template does not use) was listed by name on the Customer Total copy. **Fixed the same day:** see the repair round below.
-- A template's default 2,000 square feet prints as "(measured)" (an open question for Jo, see the repair round below). An estimate built by hand for work that is not a roof still gets the full roof block. The customer portal's saved-estimate export still prints line prices.
+- A template's default 2,000 square feet printed as "(measured)" (answered 2026-12-15: it no longer does, see "2026-12-15 follow-ups"). An estimate built by hand for work that is not a roof still gets the full roof block. The customer portal's saved-estimate export still prints line prices.
 - The Itemized copy can leave a category heading at the foot of a page, and its last page can hold the footer line alone.
 
 ## Update 2026-12-10: the repair round (after two re-checks of the fixes)
@@ -154,7 +154,7 @@ Twelve PDFs made by the real builder and printed with Chromium, read page by pag
 Two reviewers checked the review fixes again. They found two real faults and nine small notes. Each fix here started with a check that failed first. Where this section disagrees with a line above, this section is the current truth.
 
 - **A line at quantity 0 was named as work included.** The builder and the job templates carry lines at 0 for what a job does not use: the dumpster sizes that do not fit, step flashing with no wall, four lines on the designer shingle template. The Customer Total copy named them, on screen and in the PDF. A line with a quantity of 0 and no money on it is now left off that list (`EstimateFinalization.isZeroLine`). The PDF tile "Line Items in scope" no longer counts those lines on that copy. The Itemized copy and the Internal View still show the 0 rows. A line with a blank quantity is not a zero line.
-- **"Named in the package table" printed where there is no package table.** The underlayment line ended with that sentence on every document. It now prints only when the document shows package cards. A company's own wording for the line still wins.
+- **"Named in the package table" printed where there is no package table.** The underlayment line ended with that sentence on every document. It now prints only when the document shows package cards. A company's own wording for the line still wins. (2026-12-15: Joe had the sentence removed everywhere; see "2026-12-15 follow-ups".)
 - **The count.** 30 estimates were built with the real builder, four customer documents each: the Customer Total copy and the single-price copy, on screen and as the page the PDF is printed from. Before: 70 of 120 named a zero line, and 70 printed the package sentence with no cards. After: 0 and 0. The sentence is on the 10 documents that have cards. All 150 documents (the Itemized copies too) were then printed with Chromium and read as text: no form number, no "PRO", no cost or margin words, no price columns on a customer copy.
 - **The backup title.** When the server PDF fails, the Customer Total copy opens from the on-screen page. That window was still titled "Retail Quote" and the file was named Retail-Quote. Both now say "Project Estimate", the same as the PDF.
 - **Two plurals.** "for 1 month" on the payment line and "1 year" for roof age.
@@ -164,9 +164,9 @@ Two reviewers checked the review fixes again. They found two real faults and nin
 
 ### Open questions for Jo
 
-- **A Kentucky claim lead priced in Cash mode.** The deposit rule counts the linked lead's claim. So the Customer Total copy says "Nothing is due at signing" and names the deductible. The Itemized copy follows the mode, so it prints "Estimate" with no claim words. Which one should both copies follow?
-- **"(measured)".** The first scope line says "(measured)" whenever the estimate has a roof area. A job template starts at 2,000 square feet, and a rep can type an area. Should the word print only when a measurement report is attached?
-- **The package sentence.** The on-screen package cards name no underlayment. The PDF cards name one for Preferred, Elite and Beyond, and none for Economy and Standard. Should the sentence stay, or should every card name the product?
+- **A Kentucky claim lead priced in Cash mode.** The deposit rule counts the linked lead's claim. So the Customer Total copy says "Nothing is due at signing" and names the deductible. The Itemized copy follows the mode, so it prints "Estimate" with no claim words. Which one should both copies follow? **Answered 2026-12-15: both follow the job** (see "2026-12-15 follow-ups").
+- **"(measured)".** The first scope line says "(measured)" whenever the estimate has a roof area. A job template starts at 2,000 square feet, and a rep can type an area. Should the word print only when a measurement report is attached? **Answered 2026-12-15: yes, only with a report.**
+- **The package sentence.** The on-screen package cards name no underlayment. The PDF cards name one for Preferred, Elite and Beyond, and none for Economy and Standard. Should the sentence stay, or should every card name the product? **Answered 2026-12-15: remove the sentence.** (A fourth answer the same day: keep the NBD-201 to NBD-238 order as it is, nothing about form numbers changed.)
 
 ### Seen and not changed
 
@@ -176,3 +176,69 @@ Two reviewers checked the review fixes again. They found two real faults and nin
 - A 21st not-included line is dropped on Save with no message. Older than the fixes.
 - The homeowner's deal page ("What's included", the first 15 names, `_scopeNames` in `estimate-v2-ui.js`) still names lines at quantity 0. Older than this PR.
 - An Ohio per-square estimate with no linked lead: for a package over $25,000 the on-screen card says half is due at signing and the PDF says 10%. With a linked lead that has the address, both say 10%. The on-screen path does not give the deposit rule the job address. Older than this PR.
+
+## 2026-12-15 follow-ups (the owner's answers to the open questions above)
+
+Joe answered all four questions on 2026-12-15 (all "Recommended"). Built red-first on a branch stacked after the
+estimate scope standard PR, with a skeptic pass on each change.
+
+### Kentucky claim lead priced in Cash: both copies follow the job
+
+- **Rule.** The Itemized copy is an insurance scope when `estimate.mode === 'insurance'` **or** the quote's deposit plan is
+  a Kentucky hold (`kyHold` true or rule `insurance-ky`). The Customer Total copy already followed the deposit rule's plan;
+  now both read one source (`_jobDepositPlan(estimate, meta)` in `estimate-finalization.js`), so they agree by construction.
+  An Ohio claim lead in Cash stays cash. A claim lead whose state cannot be read is held as Kentucky by the deposit rule
+  (it fails closed), so its Itemized copy is an insurance scope too, on purpose.
+- **Wording follows the job, price follows the builder.** `estimate.mode` and the builder's job mode do not change, so
+  tax, rounding, the job minimum and the per-square price are untouched. The visible consequence: the Itemized insurance
+  copy of a Cash-priced Kentucky claim shows an RCV and NET CLAIM that include sales tax and rounding (about $1,450 more
+  on a $20,000 job than the same job priced in Insurance mode). Joe was asked and chose to keep it as built (2026-12-15):
+  no note on the copy, no change to the price.
+- **Not changed.** `deposit-rule.js`, `ky-insurance-law.js`, `functions/`, `firestore.rules` are untouched; there is no server
+  twin (the Itemized copy never goes to the PDF function). Claim Information prints from the builder's claim box, so a
+  blank box prints dashes and a deductible that exists only on the lead shows on the Customer Total but not on the
+  Itemized copy (same as Insurance mode today).
+- **Tests.** Section J of `tests/estimate-two-copies-2026-12-10.test.js` (by line and per square, the guards, the stale
+  stamp, the stored `insurance-ky` plan, the no-rule fallback), vm pins in `estimate-scope-standard-2026-12-09`, and two pins in
+  `deposit-rule.test.js` section 12. `deposit-rule.test.js` already pinned the Customer Total half (a stale non-Kentucky stamp is
+  replaced by the held plan); the new pins add the Itemized copy and the stored-plan case.
+
+### "(measured)" only with a measurement report
+
+- **Rule.** The first scope line reads "Measured quantity: N-square roof replacement (measured)." only when the roof area
+  came from a measurement report. Otherwise it reads "Quantity: N-square roof replacement." and the Itemized note reads
+  "Roof area used for this estimate: N squares." (instead of "Measured roof area"). The label and the note are changed
+  too because they make the same claim on the same line; if Joe only meant the parenthetical, restore the label and note
+  and keep the rest.
+- **How it knows.** `applyMeasurementResult` (the one place a vendor report enters the builder) stamps
+  `measurements.reportSqft` with the report's own area; it is saved on the estimate (`reportSqft`) and restored on
+  reopen. `isReportMeasured(m)` in `estimate-scope-standard.js` is true only when `rawSqft` and `reportSqft` are both positive
+  and equal after rounding, so a typed area, a template default, the draw tool, a repair preset or a hand edit after the
+  report all print plain by themselves, and typing the report's own number back prints "(measured)", which is true.
+- **Any measure counts (Joe, 2026-12-15).** Instant Roofer AI and Solar results have no document (`passThruHasDocument`
+  false), and they still stamp their area like a certified report, so they print "(measured)". The first build held them
+  back as the safe default (never overclaim); Joe was asked and answered that any measure counts and that the instant roofer
+  does give a real measurement, so the guard was removed and the two pins that held it were flipped in the same change
+  (`instantroofer-field-wiring`, section I of `estimate-two-copies-2026-12-10`). `passThruHasDocument` still decides the
+  fee line's wording ("Aerial roof measurement" vs "Aerial measurement report"), nothing else.
+- **Old estimates.** Estimates and drafts saved before the stamp have no `reportSqft` and print plain even if they were
+  measured, until the rep measures again. The area number itself still prints (for example a template default shows
+  "20-square roof replacement"); only the word "measured" and the label went.
+- **Not fixed, seen.** The `{squares}` token in a tenant's own scope wording is accepted but never supplied (renders
+  "Roof is squares."), and the quantity line cannot be overridden by a tenant.
+
+### The package-table sentence is gone
+
+"The product for your package is named in the package table." is removed from the underlayment line on every document
+(the `packages` flag and the `tiers: null` workaround that existed only to hide it went with it). The underlayment line is
+now the company's own line or the standard one. Three assertions that pinned the old sentence were flipped on purpose.
+
+### Form numbers
+
+Unchanged on purpose (Joe: keep the order as it is). `ORDER_CONFIRMED` stays false, so nothing prints an NBD-2xx number
+yet; no new copy contains one or the word PRO.
+
+### Cache numbers on this branch
+
+`script-loader.js` ?v=377 (both pages); in `docs/pro/js/script-loader.js` `estimate-scope-standard.js` ?v=8,
+`estimate-finalization.js` ?v=26, `estimate-v2-ui.js` ?v=113.

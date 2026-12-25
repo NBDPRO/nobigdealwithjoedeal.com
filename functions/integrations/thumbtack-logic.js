@@ -191,6 +191,51 @@ function joinLocation(loc) {
   return [street, tail].filter(Boolean).join(', ').trim();
 }
 
+// The customer's email, wherever this delivery carries it (J-021, 2026-12-14:
+// a Thumbtack lead that arrived with an email reached the CRM with Email
+// blank). In order: the named paths; any email-named key in the CUSTOMER block
+// (never the business block, which is the pro's own address); then the one
+// address the customer wrote in the request text or the questionnaire answers.
+// Two different addresses in the text is a guess, so it returns ''.
+const EMAIL_ONE = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[A-Za-z]{2,}$/;
+const EMAIL_ANY = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+function _validEmail(v) {
+  const s = (typeof v === 'string' ? v : '').trim();
+  return s.length <= 254 && EMAIL_ONE.test(s) ? s : '';
+}
+function _emailUnder(obj, depth) {
+  if (!obj || typeof obj !== 'object' || depth > 3) return '';
+  for (const k of Object.keys(obj)) {
+    const v = obj[k];
+    if (/e-?mail/i.test(k) && typeof v === 'string' && _validEmail(v)) return _validEmail(v);
+  }
+  for (const k of Object.keys(obj)) {
+    const v = obj[k];
+    if (v && typeof v === 'object') { const e = _emailUnder(v, depth + 1); if (e) return e; }
+  }
+  return '';
+}
+function findEmail(body) {
+  const named = _validEmail(pick(body, [
+    'data.customer.email', 'data.customer.emailAddress', 'data.customer.email_address',
+    'data.customer.contact.email', 'data.customer.contactInfo.email',
+    'email', 'emailAddress', 'customerEmail', 'customer.email', 'customer.emailAddress', 'lead.email',
+  ]));
+  if (named) return named;
+  const block = _emailUnder(at(body, 'data.customer'), 0) || _emailUnder(at(body, 'customer'), 0);
+  if (block) return block;
+  const texts = [at(body, 'data.request.description'), at(body, 'request.description'), at(body, 'description')];
+  [at(body, 'data.request.details'), at(body, 'request.details')].forEach((list) => {
+    if (Array.isArray(list)) list.forEach((d) => { if (d && typeof d.answer === 'string') texts.push(d.answer); });
+  });
+  const found = new Set();
+  texts.forEach((t) => {
+    if (typeof t !== 'string') return;
+    (t.match(EMAIL_ANY) || []).forEach((m) => { const e = _validEmail(m.replace(/\.+$/, '')); if (e) found.add(e.toLowerCase()); });
+  });
+  return found.size === 1 ? [...found][0] : '';
+}
+
 function normalizeLead(body) {
   body = body || {};
 
@@ -252,7 +297,7 @@ function normalizeLead(body) {
     // this lead (incomingSMS queries leads by phoneDigits). Same transform as
     // every other write path — see functions/phone-utils.js.
     phoneDigits: phoneDigits10(phone),
-    email: pick(body, ['data.customer.email', 'email', 'customerEmail', 'customer.email', 'lead.email']),
+    email: findEmail(body),
     address,
     service,
     details,
@@ -292,5 +337,6 @@ module.exports = {
   splitName,
   joinLocation,
   normalizeLead,
+  findEmail,
   leadNotes,
 };

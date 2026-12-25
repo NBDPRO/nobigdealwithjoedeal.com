@@ -754,6 +754,9 @@ async function shareRoofReport() {
     const leadId = intel.leadId || (window._currentLead && window._currentLead.id) || null;
     const reportId = await Engine.saveReport(leadId, 'roof-health', {
       html,
+      // 'roof-health' has no engine template, so the report names its own type
+      // (the share email's "Your … is ready" line reads it).
+      type: 'Roof Health Report',
       data: intel,
       propertyAddress: intel.address || intel.propertyAddress || '',
     });

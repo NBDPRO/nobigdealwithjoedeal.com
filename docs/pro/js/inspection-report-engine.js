@@ -183,7 +183,11 @@
         const reportDoc = {
           leadId,
           templateId,
-          type: this.getTemplate(templateId)?.name,
+          // A caller with no engine template (the Roof Health Report, 'roof-health')
+          // names its own type. Firestore refuses an undefined field outright, so
+          // an unnamed type and the optional metadata fall back to null, never
+          // undefined (callers that pass them are unchanged).
+          type: this.getTemplate(templateId)?.name || reportData.type || null,
           status: 'complete',
           createdAt: serverTimestamp(),
           // The /reports security rule keys ownership off `userId`
@@ -202,9 +206,9 @@
           data: reportData.data,
           photoIds: reportData.photoIds || [],
           metadata: {
-            propertyAddress: reportData.propertyAddress,
-            inspectorName: reportData.inspectorName,
-            inspectionDate: reportData.inspectionDate
+            propertyAddress: reportData.propertyAddress === undefined ? null : reportData.propertyAddress,
+            inspectorName: reportData.inspectorName === undefined ? null : reportData.inspectorName,
+            inspectionDate: reportData.inspectionDate === undefined ? null : reportData.inspectionDate
           }
         };
 
@@ -501,6 +505,7 @@
                     <img src="${this._escapeHtml(photo.url)}" alt="Roof photo">
                     ${photo.description ? `<p class="photo-caption">${this._escapeHtml(photo.description)}</p>` : ''}
                     ${photo.stamp ? `<p class="photo-caption photo-stamp">${this._escapeHtml(photo.stamp)}</p>` : ''}
+                    ${photo.scaleNote ? `<p class="photo-caption photo-scale">Scale: ${this._escapeHtml(photo.scaleNote)}</p>` : ''}
                     ${this._renderPhotoAIAnalysis(photo)}
                   </div>
                 `).join('')}
@@ -772,6 +777,7 @@
                     <img src="${this._escapeHtml(photo.url)}" alt="Damage photo">
                     ${photo.description ? `<p class="photo-caption">${this._escapeHtml(photo.description)}</p>` : ''}
                     ${photo.stamp ? `<p class="photo-caption photo-stamp">${this._escapeHtml(photo.stamp)}</p>` : ''}
+                    ${photo.scaleNote ? `<p class="photo-caption photo-scale">Scale: ${this._escapeHtml(photo.scaleNote)}</p>` : ''}
                     ${this._renderPhotoAIAnalysis(photo)}
                   </div>
                 `).join('')}
@@ -962,6 +968,7 @@
                     <img src="${this._escapeHtml(photo.url)}" alt="Evidence photo">
                     ${photo.description ? `<p class="photo-caption">${this._escapeHtml(photo.description)}</p>` : ''}
                     ${photo.stamp ? `<p class="photo-caption photo-stamp">${this._escapeHtml(photo.stamp)}</p>` : ''}
+                    ${photo.scaleNote ? `<p class="photo-caption photo-scale">Scale: ${this._escapeHtml(photo.scaleNote)}</p>` : ''}
                   </div>
                 `).join('')}
               </div>
@@ -2557,15 +2564,19 @@
       // `md` have never existed, so this always fell through to the original
       // camera upload — full sensor resolution, once per photo, inside the
       // renderer's 25s setContent budget. `full` is the 1600px print source.
-      const urlOf = (p) => (p && p.urls && (p.urls.full || p.urls.med)) || (p && p.url) || '';
+      // 2026-12-17: _reportImageUrl also keeps an original that may carry
+      // EXIF (GPS) off the report until its metadata-free variants exist.
+      const urlOf = (p) => this._reportImageUrl(p);
       const toReportPhoto = (p) => ({
         url: urlOf(p),
+        // The rep's scale reference ("chalk circle = 1 test square").
+        scaleNote: this._scaleNote(p),
         // aiCaption is a phantom field — Claude Vision writes aiSuggestion.caption
         // (photo-vision.js). Read the real key so AI captions reach the report.
         description: p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || p.description || '',
         aiAnalysis: p.aiAnalysis || null,
         // "Oct 4, 2026 · 2:14 PM · On-site" (2026-10-04) — never coordinates.
-        stamp: this._photoStamp(p)
+        stamp: this._photoStamp(this._stampSource(p))
       });
 
       // First visit: default-select all so reports aren't accidentally empty.
@@ -2948,24 +2959,27 @@
       // D-2.7 before/after pairs below) shipped empty.
       const photoPool = (state.leadId && window._photoCache && window._photoCache[state.leadId]) || [];
       photoPool.slice(0, 24).forEach((p) => {
-        // thumb/med/full — see urlOf above; `lg`/`md` never existed.
-        const url = (p && p.urls && (p.urls.full || p.urls.med)) || (p && p.url) || '';
+        // thumb/med/full — see urlOf above; `lg`/`md` never existed. Never
+        // an original that may carry EXIF (GPS), 2026-12-17.
+        const url = this._reportImageUrl(p);
         if (!url) return;
         photos.push({
           url,
+          scaleNote: this._scaleNote(p),
           // aiSuggestion.caption is the real Claude-Vision field; aiCaption never written.
           caption:  p.caption || (p.aiSuggestion && p.aiSuggestion.caption) || p.aiCaption || '',
           area:     p.location || p.area || p.phase || '',
           severity: p.severity || '',
           // Date, time and on-site from capture (2026-10-04). Coordinates
           // never leave the CRM — only the word "On-site" is printed.
-          stamp:    this._photoStamp(p),
+          stamp:    this._photoStamp(this._stampSource(p)),
         });
       });
 
       // D-2.7: build before/after pairs from the same photo pool.
       // Pairing rule: same `location`, one `Before` + one `After`,
       // most-recent of each wins. Empty array when nothing pairs.
+      const imgUrl = (p) => this._reportImageUrl(p);
       const photoPairs = (function () {
         const byLoc = new Map();
         photoPool.forEach((p) => {
@@ -2985,8 +2999,8 @@
         const out = [];
         byLoc.forEach((slot, loc) => {
           if (!slot.before || !slot.after) return;
-          const bUrl = (slot.before.urls && (slot.before.urls.full || slot.before.urls.med)) || slot.before.url;
-          const aUrl = (slot.after.urls  && (slot.after.urls.full  || slot.after.urls.med))  || slot.after.url;
+          const bUrl = imgUrl(slot.before);
+          const aUrl = imgUrl(slot.after);
           if (!bUrl || !aUrl) return;
           out.push({
             location: loc,
@@ -3288,6 +3302,50 @@
         n++;
         return m + '<div class="page-num">Page ' + n + ' of ' + total + '</div>';
       });
+    },
+
+    /**
+     * The image a customer report prints for one photo, or '' (photo report
+     * gaps, 2026-12-17). A report never carries a photo's EXIF block, which
+     * holds its GPS position. The pipeline's variants (urls.full, urls.med)
+     * are re-encoded by sharp with no metadata. The original upload is used
+     * only when it cannot carry EXIF: a frame photo-engine drew on a canvas.
+     * A picked file (`filename` / `name`), or one an EXIF read found data in,
+     * waits for its variants. Same rule as photo-report.js _reportImageUrl.
+     * Pure.
+     */
+    _reportImageUrl(p) {
+      if (!p) return '';
+      const isHttp = (v) => /^https?:/i.test(String(v || ''));
+      if (p.urls && isHttp(p.urls.full)) return p.urls.full;
+      if (p.urls && isHttp(p.urls.med)) return p.urls.med;
+      const mayCarryExif = !!(p.filename || p.name || p.capturedAtSource === 'exif'
+        || (p.geoLocation && p.geoLocation.source === 'exif')
+        || (p.exif && typeof p.exif === 'object' && Object.keys(p.exif).length));
+      return (isHttp(p.url) && !mayCarryExif) ? p.url : '';
+    },
+
+    /**
+     * The photo as _photoStamp should read it (2026-12-17). photo-exif.js
+     * writes capturedAt from the device clock ('device') when a file has no
+     * EXIF date. On a picked FILE (`filename` / `name`) that clock is the
+     * upload, not the shutter, so it is dropped here and the stamp says
+     * "Uploaded". photo-engine camera shots keep it. Pure.
+     */
+    _stampSource(p) {
+      if (p && p.capturedAtSource === 'device' && (p.filename || p.name)) {
+        return Object.assign({}, p, { capturedAt: null });
+      }
+      return p;
+    },
+
+    /**
+     * The rep's scale reference for one photo ("chalk circle = 1 test
+     * square"), typed in the photo editor and stored as `scaleNote`. One
+     * line, at most 120 characters, '' when unset. Pure.
+     */
+    _scaleNote(p) {
+      return String((p && p.scaleNote) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     },
 
     /**

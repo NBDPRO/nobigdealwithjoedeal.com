@@ -17,6 +17,12 @@ window.NBDDocGen = {
   // SECTION 1: CONSTANTS & CONFIGURATION
   // ============================================================================
 
+  // NBD's company signer on every document it signs (contracts, liens, work
+  // authorizations, change orders, payment agreements, notices). Joe 2026-12-19:
+  // the LLC signs through its Managing Member, never "Owner". Other tenants keep
+  // "Authorized <seal> Representative".
+  NBD_REP_SIGNER: 'Jonathan Deal, Managing Member, No Big Deal Solutions LLC',
+
   /**
    * Company branding and contact information
    */
@@ -256,7 +262,22 @@ window.NBDDocGen = {
     }
     const g = AA.gate({ scope, signedForm, override });
     if (g.satisfied) return true;
-    if (typeof showToast === 'function') showToast(g.message + ' Open Attic check in the document menu.', 'error'); else console.error(g.message);
+    // Grok QA 2026-12-20: the refusal named no way forward. It now carries a
+    // button: on this customer's page it opens the Attic check panel, anywhere
+    // else (the dashboard) it opens the customer's page, where the panel lives.
+    if (typeof showToast === 'function') {
+      const onPage = window._customerId === leadId && window.NBDAtticPanel && typeof window.NBDAtticPanel.open === 'function';
+      showToast({
+        message: g.message,
+        type: 'error',
+        duration: 12000,
+        undoText: 'Open Attic check',
+        undoAction: () => {
+          if (onPage) { window.NBDAtticPanel.open(); return; }
+          window.location.href = '/pro/customer.html?id=' + encodeURIComponent(leadId) + '#attic';
+        },
+      });
+    } else console.error(g.message);
     return false;
   },
 
@@ -642,6 +663,20 @@ window.NBDDocGen = {
   },
 
   /**
+   * YYYY-MM-DD in the company's own time zone (Settings, NBDCompanyTimeZone), else the
+   * device's. SWP-024 (Joe, 2026-12-20): a document's file name carries the day it was
+   * made and, once the homeowner signs in person, the day they signed. A UTC date
+   * (toISOString) named an evening ET contract for tomorrow.
+   */
+  _fileDay(d) {
+    const when = (d && typeof d.getTime === 'function' && !isNaN(d.getTime())) ? d : new Date();
+    let tz;
+    try { tz = (window.NBDCompanyTimeZone && window.NBDCompanyTimeZone.current(window._companyProfile)) || undefined; } catch (_) { tz = undefined; }
+    try { return when.toLocaleDateString('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    catch (_) { return when.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
+  },
+
+  /**
    * Doc-number / filename prefix for the active tenant (brand.docPrefix).
    * 'NBD' for NBD — byte-identical. Phase B-2.
    */
@@ -683,25 +718,26 @@ window.NBDDocGen = {
   },
 
   /**
-   * Tenant-aware "Authorized <X> Representative" signer label. NBD →
-   * 'Authorized NBD Representative' (byte-identical). A non-NBD tenant → their
-   * seal, falling back to legalName when the seal is unset ('' guarded).
+   * Tenant-aware company signer label. NBD → its named signer,
+   * NBD_REP_SIGNER (Joe 2026-12-19: Jonathan Deal signs as Managing Member of
+   * the LLC, never "Owner"). A non-NBD tenant → "Authorized <seal>
+   * Representative", falling back to legalName when the seal is unset ('' guarded).
    */
   _repSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Authorized NBD Representative';
+    if (g.isNbd) return this.NBD_REP_SIGNER;
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     return 'Authorized ' + who + ' Representative';
   },
 
   /**
    * Tenant-aware "Contractor - <X>" signer label for the contract execution
-   * block. NBD → 'Contractor - NBD Home Solutions' (byte-identical). A non-NBD
+   * block. NBD → 'Contractor - ' + NBD_REP_SIGNER (Joe 2026-12-19). A non-NBD
    * tenant → their legalName.
    */
   _contractorSignerLabel() {
     const g = this._nbdGate();
-    if (g.isNbd) return 'Contractor - NBD Home Solutions';
+    if (g.isNbd) return 'Contractor - ' + this.NBD_REP_SIGNER;
     return 'Contractor - ' + ((g.brand && g.brand.legalName) || '');
   },
 
@@ -723,7 +759,12 @@ window.NBDDocGen = {
     // authorized representative, for NBD and for every other tenant.
     const s = (s0 === 'Certified NBD Inspector' || s0 === 'Certified NBD Damage Assessor') ? 'Authorized NBD Representative' : s0;
     const g = this._nbdGate();
-    if (g.isNbd) return s;
+    // NBD keeps every label but its own rep line, which names the signer.
+    if (g.isNbd) {
+      if (s === 'Authorized NBD Representative') return this.NBD_REP_SIGNER;
+      if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
+      return s;
+    }
     if (s === 'Authorized NBD Representative') return this._repSignerLabel();
     if (s === 'Contractor - NBD Home Solutions') return this._contractorSignerLabel();
     // Inspection-doc signer labels that embed the literal 'NBD' as the company
@@ -1090,7 +1131,7 @@ window.NBDDocGen = {
       // filename is PERSISTED to leads/{id}/documents (:489) and rendered by
       // customer-documents.js, so a wrong brand sticks. _docPrefix() itself
       // stays synchronous for the template layer; only the filename moves.
-      const _fnBase = slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      const _fnBase = slug + '-' + this._fileDay(new Date()) + '.pdf';
       const _filename = window._tenantFileName ? await window._tenantFileName(_fnBase) : _fnBase;
       // Hoisted so onPersistFinalized (called after the user signs in
       // the viewer) can re-upload to the same Storage path and update
@@ -1244,6 +1285,15 @@ window.NBDDocGen = {
           if (typeof showToast === 'function') {
             if (attemptedPersist && !attachedToLead) {
               showToast('\u26a0 Document generated but NOT saved to the customer \u2014 Print or Download PDF to keep a copy, then try again', 'error');
+            } else if (!attachedToLead) {
+              // No customer was known (Grok QA 2026-12-20): the green "generated"
+              // toast read as saved. Nothing was filed, so say that.
+              showToast('\u26a0 Not saved to a customer: open this document from the customer, or Print or Download PDF to keep a copy', 'error');
+            } else if (type === 'invoice') {
+              // The Invoice document is paper filed under Documents. Billing,
+              // Total Owed and the pay link live on invoice records, made from
+              // the customer's Invoices & Payments panel (+ New invoice).
+              showToast('\u2713 Invoice saved to the customer\u2019s documents. To bill it, use + New invoice in Invoices & Payments', 'success');
             } else {
               showToast('\u2713 Document generated \u2014 use Print or Download PDF to save a copy', 'success');
             }
@@ -1324,10 +1374,17 @@ window.NBDDocGen = {
           if (_cxl && _cxl.stale && typeof showToast === 'function') {
             showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
           }
+          // SWP-024 (Joe, 2026-12-20): the signed copy is named for the day the homeowner signed.
+          let _signedFilename = null;
+          try {
+            const _sb = slug + '-' + this._fileDay(_signedAt) + '.pdf';
+            _signedFilename = window._tenantFileName ? await window._tenantFileName(_sb) : _sb;
+          } catch (_) { _signedFilename = null; }
           try {
             if (_docMetaRef && window.updateDoc) {
               await window.updateDoc(_docMetaRef, {
                 status: 'signed',
+                ...(_signedFilename ? { filename: _signedFilename } : {}),
                 signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
                 // Keep the doc metadata lean: strip the PNG dataURLs (they
                 // live in the signed HTML in Storage and in the per-role
@@ -1502,7 +1559,7 @@ window.NBDDocGen = {
     const slug = customerName.replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40);
     // render-pdf.js takes this verbatim — tenant-resolved, never a wrong brand.
     const _srvBase = (this.DOCUMENT_TYPES[type]?.name || type).replace(/\s+/g, '-')
-      + '-' + slug + '-' + new Date().toISOString().split('T')[0] + '.pdf';
+      + '-' + slug + '-' + this._fileDay(new Date()) + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_srvBase) : _srvBase;
 
     const fn = window._httpsCallable(window._functions, 'renderPdf');
@@ -1805,9 +1862,19 @@ window.NBDDocGen = {
       }));
       const addedTotal = itemsAdded.reduce((s, x) => s + x.lineTotal, 0);
       const removedTotal = itemsRemoved.reduce((s, x) => s + x.lineTotal, 0);
-      const netChange = addedTotal - removedTotal;
-      const originalTotal = Number(data.originalTotal || 0);
-      const newTotal = originalTotal + netChange;
+      // Same rule as the client renderer (renderChangeOrder), in cents: the
+      // pre-flight collects one Change Amount and an optional New Total with no
+      // item rows, so without items those figures drive the math; a typed New
+      // Total wins, blank means original + change. Non-numbers count as 0, never
+      // NaN (Grok QA 2026-12-20).
+      const _c = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) : 0; };
+      const _hasCoItems = itemsAdded.length > 0 || itemsRemoved.length > 0;
+      const _netC = _hasCoItems ? Math.round((addedTotal - removedTotal) * 100) : _c(data.changeAmount);
+      const _origC = _c(data.originalTotal);
+      const _repNewC = _c(data.newTotal);
+      const netChange = _netC / 100;
+      const originalTotal = _origC / 100;
+      const newTotal = ((!_hasCoItems && _repNewC !== 0) ? _repNewC : _origC + _netC) / 100;
       return {
         coverTagline: 'Scope changed.<br>Amended in writing.',
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
@@ -1905,7 +1972,32 @@ window.NBDDocGen = {
    * @param {string} type - Document type
    */
   fillAndGenerate(type) {
+    // 2026-12-18: an uploaded PDF template can stand in for the built-in
+    // Roofing Contract (/pro/pdf-templates). Any failure keeps the built-in.
+    if (type === 'contract' && !this._ptChecked) {
+      this._ptChecked = true;
+      return this._pdfTemplateFor('contract').then((id) => {
+        if (id) { location.href = '/pro/pdf-templates?use=' + encodeURIComponent(id); return; }
+        this.renderFillFormModal(type);
+      }, () => this.renderFillFormModal(type));
+    }
+    if (type === 'contract' && this._ptContract) {
+      location.href = '/pro/pdf-templates?use=' + encodeURIComponent(this._ptContract);
+      return;
+    }
     this.renderFillFormModal(type);
+  },
+
+  async _pdfTemplateFor(builtin) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const r = await window._httpsCallable(window._functions, 'listPdfTemplates')({});
+    const t = ((r && r.data && r.data.templates) || []).find((x) => x && x.replaces === builtin);
+    this._ptContract = t ? t.id : '';
+    return this._ptContract;
   },
 
   /**
@@ -1985,6 +2077,63 @@ window.NBDDocGen = {
     return this._escHtml(s).replace(/\n/g, '<br/>');
   },
 
+  // CRM-046 follow-up (Lincoln's second look, 2026-12-14): the proposal's
+  // valid-through date as "January 13, 2027" (the label estimate-v2-ui.js
+  // _v2ValidThrough prints). The estimate's saved validThrough ('YYYY-MM-DD',
+  // bridged by doc-preflight.js) wins, so the proposal and the estimate cannot
+  // disagree; without one, 30 days from the estimate's own created day
+  // (issuedYmd, YYYY-MM-DD from doc-preflight.js, the day the homeowner
+  // estimate page counts from too, Lincoln's third look); only without that,
+  // 30 days from the proposal date, read as YYYY-MM-DD or long form
+  // ("December 14, 2026", what pre-flight and the default fill).
+  // Lives here so the Documents path needs no estimate UI. null = no real date.
+  _validThroughLabel(savedYmd, dateStr, issuedYmd) {
+    const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
+      'august', 'september', 'october', 'november', 'december'];
+    const utc = (y, m, d) => {
+      const t = Date.UTC(y, m - 1, d), x = new Date(t);
+      return (x.getUTCFullYear() === y && x.getUTCMonth() === m - 1 && x.getUTCDate() === d) ? t : null;
+    };
+    const parse = (v) => {
+      const s = String(v == null ? '' : v).trim();
+      let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+      if (m) return utc(+m[1], +m[2], +m[3]);
+      m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
+      if (!m) return null;
+      const w = m[1].toLowerCase();
+      const mi = MONTHS.findIndex((n) => n.indexOf(w) === 0);
+      return mi < 0 ? null : utc(+m[3], mi + 1, +m[2]);
+    };
+    let t = /^\d{4}-\d{2}-\d{2}$/.test(String(savedYmd || '')) ? parse(savedYmd) : null;
+    if (t == null) {
+      let from = /^\d{4}-\d{2}-\d{2}$/.test(String(issuedYmd || '')) ? parse(issuedYmd) : null;
+      if (from == null) from = parse(dateStr);
+      if (from != null) t = from + 30 * 86400000;
+    }
+    return t == null ? null : new Date(t).toLocaleDateString('en-US',
+      { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  },
+
+  // A typed money figure as people read it (Grok QA 2026-12-20: the proposal
+  // printed a raw "12000"). Plain numbers, with or without $ and commas, become
+  // "$12,000.00"; anything else ("TBD", blank) passes through untouched.
+  _moneyText(v) {
+    if (typeof v === 'number') return isFinite(v) ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    const s = String(v == null ? '' : v).trim();
+    if (!/^-?\$?\s*-?[\d,]*\.?\d+$/.test(s)) return s;
+    const n = Number(s.replace(/[$,\s]/g, ''));
+    return isFinite(n) ? (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : s;
+  },
+
+  // A date-input value ("2026-12-28") written out ("December 28, 2026").
+  // Anything else passes through.
+  _longDateText(v) {
+    const s = String(v == null ? '' : v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return s;
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  },
+
   mergeFields(template, data = {}) {
     // Provide defaults for common fields
     const mergedData = {
@@ -2034,7 +2183,7 @@ window.NBDDocGen = {
         }
 
         html, body {
-          font-family: 'Georgia', serif;
+          font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: #333;
           line-height: 1.6;
           background: white;
@@ -2126,7 +2275,7 @@ window.NBDDocGen = {
           margin: 0.08in 0 0 0;
         }
         .header-tagline {
-          font: italic 400 11px/1.3 Georgia, serif;
+          font: italic 400 11px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;
           color: ${this._resolveCompany().colors.accent};
           margin-top: 2px;
         }
@@ -2331,6 +2480,11 @@ window.NBDDocGen = {
         .photo-grid.three-col {
           grid-template-columns: repeat(3, 1fr);
         }
+
+        /* A numbered photo figure (renderPhotoGrid, CRM-050). */
+        .photo-figure { break-inside: avoid; }
+        .photo-figure-cap { font-size: 9px; color: #555; line-height: 1.35; }
+        .photo-figure-cap .photo-figure-text { color: #222; }
 
         /* SIGNATURE BLOCKS */
         .signature-block {
@@ -2897,10 +3051,10 @@ window.NBDDocGen = {
       const safe = String(photo.url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const cap = String(photo.homeownerCaption || photo.description || photo.caption || '').trim();
       const when = this._photoDateLine(photo);
-      html += `<div class="photo-figure" style="break-inside:avoid;">` +
+      html += `<div class="photo-figure">` +
         `<div class="photo-zone has-image"><img src="${safe}" alt="${this._escHtml(cap || ('Photo ' + (i + 1)))}" /></div>` +
-        `<div style="font-size:9px;color:#555;line-height:1.35;"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
-        (cap ? `<div style="color:#222;">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
+        `<div class="photo-figure-cap"><strong>Photo ${i + 1}</strong>${when ? ' &middot; ' + this._escHtml(when) : ''}` +
+        (cap ? `<div class="photo-figure-text">${this._escHtml(cap)}</div>` : '') + `</div></div>`;
     });
     html += '</div>';
     return html;
@@ -3105,7 +3259,7 @@ window.NBDDocGen = {
     lineItemsHTML += `
       <tr class="total-row">
         <td colspan="4" style="text-align: right; padding-right: 0.1in;">TOTAL PROJECT COST</td>
-        <td class="price-column"><span class="total-price">${merged.totalPrice}</span></td>
+        <td class="price-column"><span class="total-price">${this._escHtml(this._moneyText(merged.totalPrice))}</span></td>
       </tr>
     </tbody></table>`;
 
@@ -3131,6 +3285,17 @@ window.NBDDocGen = {
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
     const proposalTerms = _J ? _J.stripAssignmentSentences(cp.paymentTermsProposal) : cp.paymentTermsProposal;
+    // CRM-046 follow-up (2026-12-14): the stock validity sentence states its
+    // date (_validThroughLabel: the estimate's saved validThrough, else 30
+    // days from the estimate's created day, else from this proposal's date).
+    // Render-time only: the stored clause
+    // and the default stay as they are, a clause the company reworded prints
+    // as written, and with no usable date it prints as before.
+    const _vtLabel = this._validThroughLabel(merged.validThrough, merged.date, merged.estimateIssuedYmd);
+    const liabilityClause = _vtLabel
+      ? String(cp.limitationOfLiability == null ? '' : cp.limitationOfLiability)
+        .split('This proposal is valid for 30 days from date of issue.').join('This proposal is valid through ' + _vtLabel + '.')
+      : cp.limitationOfLiability;
 
     // Standard terms — all rep-editable via Settings → Company Profile.
     const termsHTML = `
@@ -3144,7 +3309,7 @@ window.NBDDocGen = {
         <br/><br/>
         <strong>Warranty Disclaimer:</strong> ${this._escClause(cp.materialsWarrantyDisclaimer)}
         <br/><br/>
-        <strong>Limitation of Liability:</strong> ${this._escClause(cp.limitationOfLiability)}
+        <strong>Limitation of Liability:</strong> ${this._escClause(liabilityClause)}
         ${stat.lien ? `<br/><br/><strong>Mechanic's Liens:</strong> ${this._escHtml(stat.lien)}` : ''}
       </div>
     `;
@@ -3273,7 +3438,9 @@ window.NBDDocGen = {
     // The contract form supplies `contractPrice`, but the template uses the
     // {{totalPrice}} token — thread it through so a binding contract shows the
     // rep-entered price, never the $0.00 mergeFields placeholder.
-    merged.totalPrice = merged.contractPrice || merged.totalPrice || data.total || '';
+    merged.totalPrice = this._moneyText(merged.contractPrice || merged.totalPrice || data.total || '');
+    merged.startDate = this._longDateText(merged.startDate);
+    merged.estimatedCompletion = this._longDateText(merged.estimatedCompletion);
 
     // Itemized scope & pricing: the contract collects line items (required in the
     // pre-flight modal) — render them so the binding contract states exactly what
@@ -3566,12 +3733,12 @@ window.NBDDocGen = {
 
           <div class="document-content" style="font-size: 10px;">
             <!-- OVERALL CONDITION -->
-            <div class="section">
+            ${merged.overallDescription ? `<div class="section">
               <div class="section-title">Overall Condition</div>
               <div class="summary-text">
                 {{overallDescription}}
               </div>
-            </div>
+            </div>` : ''}
 
             <!-- ROOF CONDITION -->
             ${merged.roofCondition ? `<div class="section">
@@ -3675,7 +3842,7 @@ window.NBDDocGen = {
       dateOfLoss: '',
       propertyAddress: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      inspectorName: 'NBD Damage Assessor',
+      inspectorName: 'NBD Representative',
       damageType: '',
       damageNotes: '',
       scopeItems: [],
@@ -3690,6 +3857,11 @@ window.NBDDocGen = {
     // Re-resolve after spread, in case `data` carried explicit null/empty.
     merged.codeCycle = data.codeCycle || cp.codeCycle;
     merged.codeJurisdiction = data.codeJurisdiction || cp.codeJurisdiction;
+    // Grok QA 2026-12-20: no form field is named claimantName and the cost the
+    // rep types is estimatedRepairCost, so the report printed a blank claimant
+    // and $0.00. The homeowner is the claimant; the typed cost is the cost.
+    if (!merged.claimantName) merged.claimantName = merged.homeownerName || '';
+    const _repairCostText = this._moneyText(merged.estimatedRepairCost || merged.totalPrice || '');
 
     // Restoration scope — render the assessor's scope items (array or newline
     // text); never the old hardcoded 7-item list.
@@ -3746,7 +3918,7 @@ window.NBDDocGen = {
               <div class="section-title">Damage Findings & Cause</div>
               <div style="margin: 0.1in 0;">
                 ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
-                <strong>Estimated Repair Cost:</strong> {{totalPrice}}
+                <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
               </div>
               ${merged.damageNotes ? `<div class="summary-text" style="margin-top: 0.1in;">
                 {{damageNotes}}
@@ -3986,7 +4158,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
       deductible_collected: 'Deductible Collected', invoiced: 'Invoiced', final_payment: 'Final Payment',
       closed: 'Closed'
     };
-    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service' };
+    const JOB_TYPE_LABELS = { insurance: 'Insurance', cash: 'Cash', finance: 'Finance', warranty: 'Warranty', service: 'Service', repair: 'Repair' };
     const _stageLabelFor = (k) => (typeof window.stageLabel === 'function' && window.stageLabel(k)) || STAGE_LABELS[k] || k;
 
     const customerRowsHtml = [
@@ -4076,7 +4248,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   .doc-hdr-contact{font:600 10.5px/1.5 Barlow,sans-serif;text-align:right;color:rgba(255,255,255,.92);letter-spacing:.02em;}
   .doc-hdr-contact > div + div{margin-top:1px;}
   .doc-hdr-co{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin-top:10px;}
-  .doc-hdr-tag{font:italic 400 12px/1.3 Georgia,serif;color:${C.colors.accent};margin-top:2px;}
+  .doc-hdr-tag{font:italic 400 12px/1.3 'Lato','Segoe UI',Helvetica,Arial,sans-serif;color:${C.colors.accent};margin-top:2px;}
   .doc-hdr-row{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.18);font:600 10.5px/1.4 Barlow,sans-serif;color:rgba(255,255,255,.86);letter-spacing:.02em;}
 
   .doc-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:2px;font-size:26px;color:${C.colors.secondary};text-align:center;margin:18px 36px 4px 36px;padding-bottom:10px;border-bottom:3px solid ${C.colors.accent};}
@@ -4545,3 +4717,30 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) { console.error('[doc-generator] dispatch ' + action + ' failed:', e); }
   });
 })();
+
+// "Your PDF Templates" (/pro/pdf-templates, 2026-12-18): one row under the
+// Library's Roofing Contract. Built here, in the lazy docgen bundle, because
+// dashboard.html and the boot scripts sit at their size ceilings
+// (tests/dashboard-boot-budget). Runs when this bundle loads and again from
+// dashboard-ui.js _injectBlankButtons when the Library opens. Idempotent.
+window._injectPdfTemplatesRow = function () {
+  var c = document.querySelector('.tl-doc-row[data-target="contract"]'), p = c && c.parentNode;
+  if (!p || p.querySelector('a[href="/pro/pdf-templates"]')) return;
+  // [tag, class, text, parent index]: built with textContent, no markup strings.
+  var made = [];
+  [['a', 'tl-doc-row'], ['div', 'tl-doc-icon chip-green', '\uD83D\uDCCE', 0], ['div', 'tl-doc-info', '', 0],
+   ['div', 'tl-doc-name', 'Your PDF Templates', 2],
+   ['div', 'tl-doc-desc', 'Upload your own contract PDF, fill it for a customer, and make a signing link to share yourself', 2],
+   ['div', 'tl-doc-arrow', '\u2192', 0]].forEach(function (s) {
+    var n = document.createElement(s[0]);
+    n.className = s[1];
+    if (s[2]) n.textContent = s[2];
+    if (made.length) made[s[3]].appendChild(n);
+    made.push(n);
+  });
+  made[0].setAttribute('href', '/pro/pdf-templates');
+  p.insertBefore(made[0], p.children[[].indexOf.call(p.children, c) + 1] || null);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+};
+try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }

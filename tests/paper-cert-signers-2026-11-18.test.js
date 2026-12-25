@@ -482,7 +482,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
     const K = require(path.join(FN, 'ky-insurance-law.js'));
     const ESL = require(path.join(FN, 'esign-logic.js'));
     const DE = require(path.join(FN, 'doc-evidence.js'));
-    const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
     const stubs = { './cancel-window': require(path.join(FN, 'cancel-window.js')), './ky-insurance-law': K, './lead-artifact-paths': require(path.join(FN, 'lead-artifact-paths.js')),
       './esign-logic': ESL, './doc-evidence': DE, './await-briefly': require(path.join(FN, 'await-briefly.js')), './signed-price': require(path.join(FN, 'signed-price.js')) };
     const mint = async (flagOn, signers) => {
@@ -559,7 +559,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
       + '<div data-nbd-sig="homeowner" data-nbd-sig-required="1"><canvas width="300" height="100"></canvas></div></body></html>';
     const PROFILE = { brand: { legalName: 'Acme Roofing LLC', entityName: 'Acme Roofing LLC', contact: { mailingAddress: '1 Main St, Cincinnati, OH 45202' } } };
     const leadX = (extra) => Object.assign({ userId: 'U1', companyId: 'U1', firstName: 'Dana', lastName: 'Whitfield', email: 'dana@example.test', address: '12 Oak St, Cincinnati, OH 45202', jobType: 'cash', primaryEstimateId: 'E1' }, extra || {});
-    const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
     const stubs = () => ({ './cancel-window': require(path.join(FN, 'cancel-window.js')), './ky-insurance-law': K, './lead-artifact-paths': require(path.join(FN, 'lead-artifact-paths.js')),
       './esign-logic': ESL, './doc-evidence': DE, './await-briefly': require(path.join(FN, 'await-briefly.js')), './signed-price': require(path.join(FN, 'signed-price.js')) });
     const ROLE = (r) => ({ role: r, required: true });
@@ -671,7 +671,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
       .replace(/(data-nbd-sig="homeowner2"[\s\S]*?)<div class="nbd-sig-controls">[\s\S]*?<\/span><\/div>/, '$1<div class="nbd-sig-date">Signed November 18, 2026</div>');
     const TWO = page(sigBox('homeowner', 'Homeowner', 'true') + sigBox('homeowner2', 'Homeowner (co-owner)', 'false'));
     const ONE = page(sigBox('homeowner', 'Homeowner', 'true'));
-    const REAL = ['./ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', 'crypto'];
     const sub = async (original, signed, extraSeed, flag) => {
       const o = Object.assign({
         'leads/L1': { userId: 'U1', companyId: 'C1', firstName: 'Dana', email: 'dana@example.test', address: '12 Oak St, Cincinnati, OH 45202', jobType: 'cash' },

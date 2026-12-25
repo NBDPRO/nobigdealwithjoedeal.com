@@ -109,6 +109,8 @@ const CUSTOMER_EMAIL_RULES = {
   'functions/estimate-email.js': ['MessagingControls.guardEmail('],
   'functions/storm-report-email.js': ['MessagingControls.guardEmail('],
   'functions/guide-copy-email.js': ['MessagingControls.guardEmail('],
+  // Quick Quote (2026-12-14): deps-injected, so the token is deps.MessagingControls.
+  'functions/quick-quote.js': ['MessagingControls.guardEmail('],
   // Storm-tips email (2026-11-26, dark): deps-injected MessagingControls, so the token is MC.
   'functions/storm-tips-email.js': ['MC.guardResend(', 'MC.automationStatus('],
   'functions/esign-io.js': ['MessagingControls.guardResend('],

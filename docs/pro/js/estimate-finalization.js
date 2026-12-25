@@ -173,6 +173,16 @@
     });
   }
 
+  // CRM-046 follow-up (2026-12-14): the terms state the valid-through date
+  // the V2 builder computed (meta.estimate.validThrough, from
+  // estimate-v2-ui.js _v2ValidThrough) instead of a fixed "30 days". A caller
+  // that passes none keeps the old wording (fallback).
+  function validityText(est, fallback) {
+    const vt = est && est.validThrough;
+    return (vt && typeof vt === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(vt.ymd || '')) && vt.label)
+      ? 'valid through ' + escapeHtml(vt.label) : fallback;
+  }
+
   // Photo Documentation block — shared by the customer-facing formats.
   // Renders the photos the rep selected onto the estimate (meta.photos,
   // [{id,url}]). Print-safe: photos keep their colors on paper and never
@@ -302,6 +312,11 @@
     if (row != null && qty > 0) return (row - lineLabTotal(l)) / qty;
     return (Number(l.materialCostPerUnit) || 0) * (1 + markup);
   }
+  // A scope row included in a package price (a job template roof system, 2026-12-19): it has a cost, and its row
+  // price is 0 because the package row carries it. It prints "Included", never a negative or empty price.
+  function isIncludedRow(l, markup) {
+    return lineRowPrice(l, markup) === 0 && (lineMatTotal(l) > 0 || lineLabTotal(l) > 0);
+  }
   function lineRetailTotal(l, markup) {
     const row = lineRowPrice(l, markup);
     if (row != null) return row;
@@ -314,8 +329,12 @@
     // the scope still sums to RCV. (getCurrentEstimate adds the same face amount
     // straight onto subtotal+total, so Line Item Total + O&P still == Subtotal.)
     if (mat === 0 && lab === 0) {
-      if (l.lineTotal != null) return Number(l.lineTotal) || 0;
+      if (Number(l.lineTotal) > 0) return Number(l.lineTotal);
       if (l.unitPrice != null) return (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+      // A package row (a job template's roof system, 2026-12-19): no cost of its
+      // own and a lineTotal of 0; its price is the engine's row price.
+      if (l.retailTotal != null) return Number(l.retailTotal) || 0;
+      if (l.lineTotal != null) return 0;
     }
     return mat * (1 + markup) + lab;
   }
@@ -635,13 +654,12 @@
     const customer = (meta && meta.customer) || {};
     // A metal, flat, wood, tile or slate roof gets the same block without the shingle sentences.
     const covering = _roofCovering(estimate);
-    // Does this document show package cards? The same test the cards themselves use (meta.tiers holds a tier).
-    // Only then may the underlayment line point at "the package table".
-    const packages = !!(meta && meta.tiers && _tierOrder().some(k => meta.tiers[k]));
+    // "(measured)" only when a measurement report supplied the squares (the builder stamps the report's own area).
+    const measured = S.isReportMeasured(meta && meta.measurements);
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, packages: packages }).map(l => ({ label: l.label, text: l.text })),
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };
@@ -677,14 +695,23 @@
     return { cover: cover, included: included, changeOrders: changeOrders };
   }
 
-  // Is this estimate an insurance job? The estimate's own mode: the builder's Insurance / Cash switch, carried
-  // by the engine and saved on the estimate. Same test as deposit-rule.js isInsuranceMode: anything else is cash.
-  // The Payment Terms do not stop there on a Kentucky job: deposit-rule.js also counts a linked lead with a claim
-  // on file as insurance (the Kentucky hold, 2026-10-03). So a Kentucky claim lead priced in Cash mode prints
-  // deductible wording in the Customer Total copy's Payment Terms and plain estimate wording here. Which one the
-  // Itemized copy should follow is an open question for Jo.
-  function _isInsuranceJob(estimate) {
-    return String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance';
+  // The deposit plan of the job this estimate is for: the one the builder stamped, or the deposit rule's own for
+  // the estimate and its linked lead. Both copies read this one answer: Payment Terms on Customer Total, the
+  // insurance or cash wording on Itemized. Without the rule (not loaded) it is the stamp, or null.
+  function _jobDepositPlan(estimate, meta) {
+    const rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
+    return _quoteDepositPlan(rule, estimate, meta || {}, estimate.total, (meta && meta.depositPlan) || estimate.depositPlan || null);
+  }
+
+  // Is this estimate an insurance job? Its own mode (the builder's Insurance / Cash switch, same test as
+  // deposit-rule.js isInsuranceMode), or the job's deposit plan holds it for Kentucky: deposit-rule.js also counts a
+  // linked lead with a claim on file as insurance (the Kentucky hold, 2026-10-03). A Kentucky claim lead priced in
+  // Cash is an insurance job for the wording of BOTH copies (Joe, 2026-12-15): Payment Terms already said nothing
+  // is due at signing, and the Itemized copy is now an insurance scope. The wording follows the job; the price does
+  // not. The estimate keeps its Cash price (tax, rounding, job minimum, per square).
+  function _isInsuranceJob(estimate, meta) {
+    if (String((estimate && estimate.mode) == null ? '' : estimate.mode).trim().toLowerCase() === 'insurance') return true;
+    return _isKyPlan(_jobDepositPlan(estimate, meta));
   }
 
   // Insurance additions for the itemized copy of an insurance job (the caller checks the job, not a claim
@@ -704,11 +731,34 @@
   }
 
   // ═════════════════════════════════════════════════════════
-  // 1. INSURANCE SCOPE FORMATTER
+  // 1. INSURANCE SCOPE FORMATTER (and its claim version)
   // ═════════════════════════════════════════════════════════
 
-  function formatInsuranceScope(estimate, meta) {
+  // The one line the claim version adds under "Scope of Work" (customer-facing;
+  // documentation only: no packages, no upgrades, no payment terms).
+  const CLAIM_VERSION_NOTE = 'Like-kind replacement scope: the work and materials to replace what is on the property now, with their quantities. Optional items are not included.';
+
+  function formatClaimVersion(estimate, meta) {
+    return formatInsuranceScope(estimate, meta, { claimVersion: true });
+  }
+
+  function formatInsuranceScope(estimate, meta, opts) {
     meta = meta || {};
+    // Claim version (2026-12-17, game plan row 21): the like-kind replacement
+    // scope only, for insurance documentation. It is this same document with
+    // the agreement parts left off: no packages (it refuses a per-square
+    // package price and any upgrade row; the builder prices it without them,
+    // estimate-v2-ui.js claimVersionEstimate), no signatures. Every other
+    // copy is unchanged when opts is absent.
+    const claimVersion = !!(opts && opts.claimVersion);
+    if (claimVersion) {
+      if (estimate && estimate.priceMode === 'per-sq') {
+        throw new Error('The claim version lists the like-kind scope, not a per-square package price. Price it by line item.');
+      }
+      if ((estimate && estimate.lines || []).some(l => l && l.upgrade === true)) {
+        throw new Error('The claim version leaves upgrade rows out. Build it without the upgrades.');
+      }
+    }
     const customer = meta.customer || {};
     const claim    = meta.claim || {};
     const est      = meta.estimate || {};
@@ -718,7 +768,7 @@
       name: 'No Big Deal Home Solutions',
       tagline: 'Roofing · Siding · Storm Restoration',
       phone: '(859) 420-7382',
-      email: 'JD@nobigdealwithjoedeal.com',
+      email: 'info@nobigdealwithjoedeal.com',
       address: '', // no public street address
       // No licence claim (Jo, 2026-10-05): NBD has no OH/KY registration
       // number behind it. Another company gets the neutral line.
@@ -736,15 +786,23 @@
 
     // The Itemized copy is made for every estimate (Joe, 2026-12-09). Only an insurance job is titled and worded
     // as an insurance scope. A cash job gets the same lines and the same math under plain estimate wording: no
-    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder.
-    const insurance = _isInsuranceJob(estimate);
+    // claim box, no RCV, no deductible, even when the linked lead left claim details in the builder. The one
+    // exception is the job the deposit rule holds for Kentucky (a claim lead): see _isInsuranceJob.
+    const insurance = _isInsuranceJob(estimate, meta);
     // A per-square price is the price of the package. The lines are the work it takes, not what the price is
     // built from, so line prices and an overhead and profit ladder cannot add up to it. That copy lists every
     // line with its quantity and prices the job once: Subtotal, tax, rounding, total.
     const byPackage = estimate.priceMode === 'per-sq';
+    // No forced Overhead & Profit line (2026-12-17): an estimate that carries
+    // its O&P in the line prices (ohpInPrices), or a company whose overhead
+    // and profit rates are both 0%, prints no Overhead / Profit rows, no
+    // "(before O&P)" and no "calculated at" sentence. Every other estimate
+    // prints them exactly as before (an unset rate still reads 10%).
+    const _ohPct = Number(estimate.overheadPct ?? 0.10), _prPct = Number(estimate.profitPct ?? 0.10);
+    const showOhp = !byPackage && estimate.ohpInPrices !== true && !(_ohPct === 0 && _prPct === 0);
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
-    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements),
+    const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
       waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block
@@ -753,10 +811,10 @@
         <div>
           <div class="brand">${brandHeaderHtml(_b)}</div>
           <div class="sub">${escapeHtml(company.tagline)}</div>
-          <div class="badge">${insurance ? 'Insurance Restoration Scope' : 'Itemized Estimate'}</div>
+          <div class="badge">${claimVersion ? 'Like-Kind Replacement Scope' : (insurance ? 'Insurance Restoration Scope' : 'Itemized Estimate')}</div>
         </div>
         <div class="doc-hdr">
-          <div class="doc-title">${insurance ? 'Insurance Scope' : 'Estimate'}</div>
+          <div class="doc-title">${claimVersion ? 'Claim Version' : (insurance ? 'Insurance Scope' : 'Estimate')}</div>
           <div class="doc-date">${fmtDate(est.date)}</div>
           <div class="doc-date">Estimate #${escapeHtml(est.number || (_b.docPrefix ? _b.docPrefix + '-' : '') + Date.now())}</div>
           ${est.revision ? `<div class="doc-date">Revision ${escapeHtml(est.revision)}</div>` : ''}
@@ -830,7 +888,10 @@
               ${repNote}
               ${codeRefsHtml}
             </td>
-            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : `
+            <td class="num">${fmtQty(line.quantity, line.unit)} ${escapeHtml(line.unit || '')}</td>${byPackage ? '' : isIncludedRow(line, markup) ? `
+            <td class="num">—</td>
+            <td class="num">—</td>
+            <td class="num"><strong>Included</strong></td>` : `
             <td class="num">${fmtMoney(lineMatRetailPerUnit(line, markup))}</td>
             <td class="num">${fmtMoney(line.laborCostPerUnit)}</td>
             <td class="num"><strong>${fmtMoney(lineRetailTotal(line, markup))}</strong></td>`}
@@ -873,7 +934,7 @@
         <tbody>
           <tr class="cat-subtotal grand-row">
             <td></td>
-            <td><strong>Line Item Total (before O&amp;P)</strong></td>
+            <td><strong>${showOhp ? 'Line Item Total (before O&amp;P)' : 'Line Item Total'}</strong></td>
             <td colspan="3"></td>
             <td class="num"><strong>${fmtMoney(scopeGrand)}</strong></td>
           </tr>
@@ -896,10 +957,13 @@
     // cost-basis line totals.)
     const summaryRows = byPackage ? [
       ['Subtotal', fmtMoney(estimate.subtotal)]
-    ] : [
+    ] : showOhp ? [
       ['Line Item Total (before O&P)', fmtMoney(scopeGrand)],
       ['Overhead (' + Math.round((estimate.overheadPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.overhead)],
       ['Profit (' + Math.round((estimate.profitPct ?? 0.10) * 100) + '%)', fmtMoney(estimate.profit)],
+      ['Subtotal', fmtMoney(estimate.subtotal)]
+    ] : [
+      ['Line Item Total', fmtMoney(scopeGrand)],
       ['Subtotal', fmtMoney(estimate.subtotal)]
     ];
     if (estimate.taxRate && estimate.taxRate > 0) {
@@ -980,8 +1044,9 @@
       </ul>
     ` : '';
 
-    // Footer / signatures / terms
-    const footer = `
+    // Footer / signatures / terms. The claim version is documentation, not an
+    // agreement: no signature block.
+    const signatures = claimVersion ? '' : `
       <h2>Signatures</h2>
       <div class="sig-block">
         <div>
@@ -997,11 +1062,12 @@
                Date: ____________________</div>
         </div>
       </div>
-
+`;
+    const footer = `${signatures}
       <div class="terms">
-        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is valid for 30 days.
+        ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is ${validityText(est, 'valid for 30 days')}.
         Items required by building code cite the code that applies.` : `<strong>Scope Terms:</strong> This scope of work is prepared based on damage
-        observed on ${fmtDate(est.inspectionDate || est.date)} and is valid for 30 days.
+        observed on ${fmtDate(est.inspectionDate || est.date)} and is ${validityText(est, 'valid for 30 days')}.
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
@@ -1011,7 +1077,7 @@
         for the local market.
         Code-required items cite applicable state and local residential codes and the
         International Residential Code (IRC) where applicable.`}`}
-        ${byPackage ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
+        ${!showOhp ? '' : `Overhead and profit calculated at ${Math.round((estimate.overheadPct ?? 0.10) * 100)}% +
         ${Math.round((estimate.profitPct ?? 0.10) * 100)}% per industry standard.`}
       </div>
 
@@ -1025,14 +1091,15 @@
 
     const html = `<!DOCTYPE html>
 <html class="nbd-est-doc"><head><meta charset="UTF-8">
-<title>${insurance ? 'Insurance Scope' : 'Itemized Estimate'} — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
+<title>${claimVersion ? 'Claim Version' : (insurance ? 'Insurance Scope' : 'Itemized Estimate')} — ${escapeHtml(customer.name || _b.seal)} — ${fmtDate(est.date)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap" rel="stylesheet">
 <style>${buildBaseCss(_acc)}</style>
 </head><body>
 ${header}
 ${claimBlock}
 ${insurance ? _insuranceAdditionsBlock(meta) : ''}
-<h2>Scope of Work</h2>${(byPackage || qtyNote) ? _scopeCss(_acc) : ''}${byPackage ? `
+<h2>Scope of Work</h2>${(byPackage || qtyNote || claimVersion) ? _scopeCss(_acc) : ''}${claimVersion ? `
+<p class="scope-note">${escapeHtml(CLAIM_VERSION_NOTE)}</p>` : ''}${byPackage ? `
 <p class="scope-note">This job is priced by the package, at one price per square of roof. The lines below are the work and materials it includes, with their quantities. The price is in the summary that follows.</p>` : ''}${qtyNote ? `
 <p class="scope-note">${escapeHtml(qtyNote)}</p>` : ''}
 ${scopeTables}
@@ -1044,9 +1111,9 @@ ${footer}
 </body></html>`;
 
     return {
-      format: 'insurance-scope',
+      format: claimVersion ? 'claim-version' : 'insurance-scope',
       // What to call this copy on screen and in the file name.
-      title: insurance ? 'Insurance Scope' : 'Itemized Estimate',
+      title: claimVersion ? 'Claim Version' : (insurance ? 'Insurance Scope' : 'Itemized Estimate'),
       html,
       lineCount: (estimate.lines || []).length,
       codeRefCount: codeRequired.length,
@@ -1074,7 +1141,7 @@ ${footer}
       name: 'No Big Deal Home Solutions',
       tagline: 'Contractor-Built · Contractor-Priced',
       phone: '(859) 420-7382',
-      email: 'JD@nobigdealwithjoedeal.com',
+      email: 'info@nobigdealwithjoedeal.com',
       address: '' // no public street address
     } : {
       name: _b.name,
@@ -1118,9 +1185,18 @@ ${footer}
       // carries gets a card; Economy says 1-year labor, Beyond says HailGuard.
       // The grid wraps (auto-fit) so five cards print 3 + 2 on a letter page
       // instead of squeezing five big prices into one row.
-      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.financeLine === 'function' ? window.NBDEstimateScope : null;
+      // "As low as" line: the company's own switch, partner and APR (estimate-scope-standard.js monthlyLine), off by default.
+      const _fin = window.NBDEstimateScope && typeof window.NBDEstimateScope.monthlyLine === 'function' ? window.NBDEstimateScope : null;
+      const _finPay = (total) => (_fin ? _fin.monthlyLine(_scopeProfile(), total) : '');
       const _tierColors = { economy: '#57534e', good: '#6b7280', better: '#3b82f6', best: _acc, beyond: '#7c3aed' };
-      const tierDefs = _tierOrder().map(key => ({
+      // Then the company's proposal order / package choice (2026-12-16, Joe;
+      // tenant-rules.js presentTiers). The selected package always prints —
+      // the Payment Terms below are its terms. Prices are untouched.
+      const _TRp = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+      const _keepTier = tiers.recommended || _tierOrder().find(k => tiers[k] && tiers[k].total === estimate.total) || null;
+      const _shownKeys = (_TRp && typeof _TRp.presentTiers === 'function')
+        ? _TRp.presentTiers(_tierOrder().filter(k => tiers[k]), { keep: _keepTier }) : _tierOrder();
+      const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
         sub: _tierCardSub(key),
@@ -1162,7 +1238,7 @@ ${footer}
                   ${fmtMoneyBig(tierEst.total)}
                 </div>
                 ${tierDep}
-                ${_fin ? (() => { const fl = _fin.financeLine(_scopeProfile(), tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
+                ${_fin ? (() => { const fl = _finPay(tierEst.total); return fl ? `<div class="tier-pay">${escapeHtml(fl)}</div>` : ''; })() : ''}
                 ${selected ? `<div style="font-size:9px;font-weight:700;letter-spacing:.15em;
                                           text-transform:uppercase;color:${t.color};margin-top:8px;">
                               ✓ Selected</div>` : ''}
@@ -1170,7 +1246,7 @@ ${footer}
             `;
           }).join('')}
         </div>
-        ${(_fin && _fin.financeOffer(_scopeProfile())) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.FINANCE_DISCLAIMER)}</p>` : ''}
+        ${(_fin && tierDefs.some(t => tiers[t.key] && _finPay(tiers[t.key].total))) ? `<style>.tier-pay{font-size:11px;color:#555;margin-top:8px;}.tier-pay-note{font-size:10px;color:#666;margin:-12px 0 16px;}</style><p class="tier-pay-note">${escapeHtml(_fin.monthlyNote(_scopeProfile()))}</p>` : ''}
       `;
     }
 
@@ -1180,9 +1256,7 @@ ${footer}
     // all-in total); anything else is computed from the estimate + meta.claim.
     // This block used to fall back to its own 50/50 split, which is how the
     // on-screen quote and the server PDF ("25%") came to disagree.
-    const _rule = (typeof window !== 'undefined') ? window.NBDDepositRule : null;
-    const depositPlan = _quoteDepositPlan(_rule, estimate, meta, estimate.total,
-      meta.depositPlan || estimate.depositPlan || null);
+    const depositPlan = _jobDepositPlan(estimate, meta);
     const deposit = depositPlan ? depositPlan.depositCents / 100 : null;
     const balance = depositPlan ? depositPlan.balanceCents / 100 : null;
     const _planOk = !!(depositPlan && depositPlan.totalCents > 0);
@@ -1201,7 +1275,7 @@ ${footer}
           </tr>
         </tbody>
       </table>
-      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}
+      ${_planOk && depositPlan.summary ? `<p class="deposit-terms" style="font-size:12px;color:#444;margin-top:8px;">${escapeHtml(depositPlan.summary)}</p>` : ''}${_totalPayHtml(tiers ? '' : financeFor(estimate.total))}
     `;
 
     // Warranty blurb. A Job Template estimate's workmanship warranty is set by
@@ -1284,7 +1358,7 @@ ${footer}
       </div>
 
       <div class="terms">
-        <strong>Terms:</strong> This estimate is valid for 30 days from the date above.
+        <strong>Terms:</strong> This estimate is ${validityText(est, 'valid for 30 days from the date above')}.
         Scope is based on visible conditions; hidden damage (rot, structural issues) may
         incur additional charges with prior authorization. Permits included where required.
         Warranty effective upon final payment.
@@ -1445,7 +1519,7 @@ ${footer}
   </div>
   <div class="cost-card">
     <div class="lbl">OH + Profit</div>
-    <div class="val">${fmtMoneyBig((estimate.overhead || 0) + (estimate.profit || 0))}</div>
+    <div class="val">${fmtMoneyBig((estimate.overhead || 0) + (estimate.profit || 0) + (Number(estimate.ohpInPricesAmount) || 0))}</div>
   </div>
   <div class="cost-card">
     <div class="lbl">Net Margin</div>
@@ -1556,6 +1630,9 @@ ${orderLines}
       case 'insurance-scope':
       case 'insurance':
         return formatInsuranceScope(estimate, meta);
+      case 'claim-version':
+      case 'claim':
+        return formatClaimVersion(estimate, meta);
       case 'retail-quote':
       case 'retail':
       case 'cash':
@@ -1598,14 +1675,23 @@ ${orderLines}
   // The monthly-payment line for one tier and the one-time disclaimer, for the server PDF payload
   // (estimate-v2-ui.js _buildEstimatePayload). Same helpers the on-screen tier cards use; '' when
   // the tenant has no real APR set (the line is off by default).
+  // Off by default (Joe, 2026-12-17): '' unless the company ticked "Show an as-low-as monthly payment",
+  // names its finance partner and has a real APR and term (estimate-scope-standard.js monthlyLine).
   function financeFor(totalDollars) {
     const S = window.NBDEstimateScope;
-    if (!S || typeof S.financeLine !== 'function') return '';
-    return S.financeLine(_scopeProfile(), totalDollars) || '';
+    if (!S || typeof S.monthlyLine !== 'function') return '';
+    return S.monthlyLine(_scopeProfile(), totalDollars) || '';
   }
   function financeNote() {
     const S = window.NBDEstimateScope;
-    return (S && typeof S.financeOffer === 'function' && S.financeOffer(_scopeProfile())) ? S.FINANCE_DISCLAIMER : '';
+    return (S && typeof S.monthlyNote === 'function') ? (S.monthlyNote(_scopeProfile()) || '') : '';
+  }
+  // A quote with no package cards (a single price): the line and its note under PROJECT TOTAL. '' prints nothing,
+  // so a quote with the switch off is byte-identical. Classes, not style attributes (the inline-style ratchet).
+  function _totalPayHtml(line) {
+    if (!line) return '';
+    return '<style>.total-pay{font-size:12px;color:#444;margin-top:8px;}.total-pay-note{font-size:10px;color:#666;margin-top:4px;}</style>' +
+      '<p class="total-pay">' + escapeHtml(line) + '</p><p class="total-pay-note">' + escapeHtml(financeNote()) + '</p>';
   }
 
   window.EstimateFinalization = {
@@ -1616,6 +1702,7 @@ ${orderLines}
     scopeData,
     isZeroLine,
     formatInsuranceScope,
+    formatClaimVersion,
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,

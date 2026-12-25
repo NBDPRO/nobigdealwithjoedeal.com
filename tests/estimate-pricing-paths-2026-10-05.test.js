@@ -407,14 +407,14 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
   });
   ok('no tier given → prices as Better ($660)', EB.calculatePerSq({ mode: 'insurance', rawSqft: 1000, wasteFactorOverride: 1.0 }).rate === 660);
 
-  // Waste by pitch ratio: ≤0.33 1.12 · ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25
+  // Waste by pitch ratio: ≤0.50 1.15 · ≤0.75 1.17 · ≤1.0 1.20 · else 1.25 (Joe 2026-12-19: 15% floor; was 1.12 up to 0.33)
   const W = EB.wasteFactorForPitch;
-  const pts = [[0, 1.12], [0.33, 1.12], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
+  const pts = [[0, 1.15], [0.33, 1.15], [0.3301, 1.15], [0.5, 1.15], [0.5001, 1.17], [0.75, 1.17], [0.7501, 1.20], [1.0, 1.20], [1.0001, 1.25], [2, 1.25]];
   pts.forEach(([ratio, w]) => ok('waste: ratio ' + ratio + ' → ' + w, W(ratio) === w, W(ratio)));
-  const viaStr = [['3/12', 1.12], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
+  const viaStr = [['3/12', 1.15], ['4/12', 1.15], ['6/12', 1.15], ['7/12', 1.17], ['9/12', 1.17], ['10/12', 1.20], ['12/12', 1.20], ['13/12', 1.25]];
   viaStr.forEach(([p, w]) => {
     const g = EB.prepGeometry({ rawSqft: 1000, pitch: p });
-    ok('waste via pitch "' + p + '" → ' + w + (p === '4/12' ? ' (4/12 = 0.333… is just PAST the 0.33 breakpoint)' : ''), g.waste === w, g.waste);
+    ok('waste via pitch "' + p + '" → ' + w + (p === '3/12' || p === '4/12' ? ' (the 15% floor)' : ''), g.waste === w, g.waste);
   });
   const cut = EB.prepGeometry({ rawSqft: 1000, pitch: '6/12', cutUpRoof: true });
   ok('cut-up adds +0.03 waste: 6/12 1.15 → 1.18 (sq 11.8 on 1000 sf)', Math.abs(cut.waste - 1.18) < 1e-12 && Math.abs(cut.sq - 11.8) < 1e-9, j([cut.waste, cut.sq]));
@@ -464,10 +464,10 @@ section('C. TIER PRICING — rates, waste, cut-up, pitch / story / access adders
     ['missing', undefined, 0.667], ['""', '', 0.667], ['"abc"', 'abc', 0.667], ['NaN', NaN, 0.667],
   ];
   PP.forEach(([lbl, v, want]) => ok('#8: parsePitch(' + lbl + ') → ' + (+want.toFixed(4)), Math.abs(EB.parsePitch(v) - want) < 1e-12, EB.parsePitch(v)));
-  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → lowest band 1.12.
+  // Waste by the parsed ratio: "4" and "4/12" agree (1.15); "12" and "12/12" agree (1.20); 0 → the 1.15 floor.
   const wv = (p) => EB.prepGeometry({ rawSqft: 1000, pitch: p }).waste;
-  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.12',
-    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.12 && wv('0') === 1.12,
+  ok('#8: waste "4" = "4/12" = 1.15 · "12" = "12/12" = 1.20 · "0.333" = 1.15 · 0 / "0" = 1.15 (floor)',
+    wv('4') === 1.15 && wv('4/12') === 1.15 && wv('12') === 1.20 && wv('12/12') === 1.20 && wv('0.333') === 1.15 && wv(0) === 1.15 && wv('0') === 1.15,
     j([wv('4'), wv('4/12'), wv('12'), wv('12/12'), wv('0.333'), wv(0), wv('0')]));
   // The builder UI sends "<rise>/12" — unchanged.
   ok('control: the UI\'s "<rise>/12" shape is unchanged — "8/12" = 0.667, "16/12" = 1.333', Math.abs(EB.parsePitch('8/12') - 8 / 12) < 1e-12 && Math.abs(EB.parsePitch('16/12') - 16 / 12) < 1e-12);
@@ -593,7 +593,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
 // ════════════════════════════════════════════════════════════════════
 {
   const R = RULE;
-  // Cash ≥ $2,000: 50% → nearest $25.
+  // Cash over $2,000: 50% → nearest $25 (exactly $2,000 takes none, 2026-12-17).
   const d = (total) => R.compute({ total, mode: 'cash' }).depositCents;
   ok('$2,000.01 cash → 50% = $1,000.005 → $1,000', d(2000.01) === 100000, d(2000.01));
   ok('$2,012.50 cash → $1,006.25 → $1,000', d(2012.5) === 100000, d(2012.5));
@@ -614,7 +614,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
   p = R.compute({ total: 15000, mode: 'insurance', deductible: 2000, overridePct: 50, address: KY_ADDR });
   ok('KY insurance + a 50% PERCENT override → $0, override ignored', p.depositCents === 0 && /override ignored/i.test(p.repNote));
   // The engine adapter (estimate-builder-v2.js calcDeposit) and the engine result.
-  ok('V2 calcDeposit: $1,975 cash → no deposit; $2,000 cash → $1,000', EB.calcDeposit(1975, 'cash').amount === 0 && EB.calcDeposit(2000, 'cash').amount === 1000);
+  ok('V2 calcDeposit: $1,975 and exactly $2,000 cash → no deposit; $2,000.01 cash → $1,000', EB.calcDeposit(1975, 'cash').amount === 0 && EB.calcDeposit(2000, 'cash').amount === 0 && EB.calcDeposit(2000.01, 'cash').amount === 1000);
   ok('V2 calcDeposit: KY insurance (address passed) → $0', EB.calcDeposit(15000, 'insurance', { deductible: 2000, address: KY_ADDR }).amount === 0);
   // 3 SQ economy cash, blank county: 2170 + 7% (151.90) = 2321.90 → 2325 → floored 2500 → deposit 50% of the FLOORED total.
   const fl = perSq({ tier: 'economy', rawSqft: 300, mode: 'cash' });
@@ -623,7 +623,7 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
   const norm = (s) => s.replace(/\r\n/g, '\n');
   ok('functions/deposit-rule.js is identical to docs/pro/js/deposit-rule.js', norm(read('functions/deposit-rule.js')) === norm(read('docs/pro/js/deposit-rule.js')));
   const FR = require(path.join(ROOT, 'functions', 'deposit-rule.js'));
-  ok('functions copy gives the same boundary answers', FR.compute({ total: 1999.99, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000, mode: 'cash' }).depositCents === 100000 && FR.compute({ total: 2025, mode: 'cash' }).depositCents === 102500);
+  ok('functions copy gives the same boundary answers', FR.compute({ total: 1999.99, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000, mode: 'cash' }).depositCents === 0 && FR.compute({ total: 2000.01, mode: 'cash' }).depositCents === 100000 && FR.compute({ total: 2025, mode: 'cash' }).depositCents === 102500);
 }
 
 // ════════════════════════════════════════════════════════════════════

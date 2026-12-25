@@ -466,8 +466,15 @@ test.describe.serial('customer page at 412px, Jo\'s Android @shard2', () => {
     expect(build.height, 'Build Estimate is at least as tall as its siblings').toBeGreaterThanOrEqual(Math.max(log.height, tpl.height));
     expect(build.height).toBeGreaterThanOrEqual(40);
     expect(build.width, 'and at least as wide').toBeGreaterThanOrEqual(Math.max(log.width, tpl.width));
-    expect(build.top, 'and first').toBeLessThan(log.top);
-    for (const sel of [B, L, T]) {
+    // 2026-12-14 (J-021): Quick Quote is now the one primary button and sits
+    // first; Build Estimate keeps its full-size, full-width row under the pair.
+    const Q = '#estimatesPanelTitle ~ div > [data-action="openQuickQuote"]';
+    const qq = await probe(page, Q, W);
+    expect(qq.found, 'Quick Quote is in the header').toBe(true);
+    expect(qq.top, 'Quick Quote first').toBeLessThan(log.top);
+    expect(qq.width, 'Quick Quote is full width').toBeGreaterThanOrEqual(Math.max(log.width, tpl.width));
+    expect(build.top, 'Build Estimate on its own row under the pair').toBeGreaterThan(log.top);
+    for (const sel of [Q, B, L, T]) {
       await expectHit(page, sel, W, sel, { center: true });
       expect((await probe(page, sel, W)).lines, sel + ' label on one line (Build Estimate wrapped to two)').toBe(1);
     }

@@ -29,7 +29,7 @@
   if (typeof window === 'undefined') return;
 
   var BUNDLE = 'photoreportpicker';
-  var FILES = ['js/customer-photo-report-picker.js?v=3'];
+  var FILES = ['js/customer-photo-report-picker.js?v=4'];
 
   function loader() {
     var sl = window.ScriptLoader;
@@ -99,7 +99,7 @@
   // the stand-in as it runs, and open() then forwards every argument to it.
   // Guarded, so an editor already on the page is never replaced.
   if (!window.NBDPhotoEditor) {
-    var EDITOR_SRC = 'js/photo-editor.js?v=8';
+    var EDITOR_SRC = 'js/photo-editor.js?v=9';
     var real = function () {
       var ed = window.NBDPhotoEditor;
       return ed && !ed.__nbdLazyPhotoEditorStub ? ed : null;

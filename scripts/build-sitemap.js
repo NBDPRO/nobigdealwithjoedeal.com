@@ -233,7 +233,9 @@ const KNOWN_NOINDEXED = new Set([
 const isNoindexed = (file) => {
   const html = fs.readFileSync(file, 'utf8');
   const headEnd = html.indexOf('</head>');
-  return NOINDEX_RE.test(headEnd === -1 ? html : html.slice(0, headEnd));
+  // The queued-post tag (scripts/stamp-queued-posts.mjs) is the date gate's, not a page's own choice: the POSTS
+  // date below decides those posts, so the tag must not drop them a second time on a future --live-on render.
+  return NOINDEX_RE.test((headEnd === -1 ? html : html.slice(0, headEnd)).replace(/<meta [^>]*data-nbd-queued>/g, ''));
 };
 
 const listHtml = (dir) =>

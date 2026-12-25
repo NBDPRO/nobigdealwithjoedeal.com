@@ -24,7 +24,25 @@ puppeteer's WebDriver-BiDi path, which `render-pdf.js` never opts into
 (guarded by `tests/functions-zod-audit-pin-2026-10-23.test.js`). Remaining
 `npm audit`: 2 MODERATE (uuid, via gaxios), covered below.
 
-`npm audit` currently reports **7 MODERATE** vulnerabilities in
+**2026-12-21 — parse5 (HIGH, GHSA-wp8c-jm64-5g84, < 8.1.1) and minimatch
+(MODERATE, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, <= 11.0.7) fixed by
+upgrade, not accepted.** `npm audit` reports 0 vulnerabilities after this.
+
+- `parse5` 7.3.0 -> 8.1.1 (exact pin; brings `entities` 9). There is no patched
+  7.x. v8 is ESM-only: `attic-gate.js` still loads it with `require()`, which
+  needs Node 22.12 or later. `functions/index.js` loads `attic-gate.js`, so on an
+  older Node every function would fail to start, not only signing.
+- What the bug did here: two lone low surrogates in a row made 7.3.0 throw.
+  `_scanRaw` catches that, so the form was refused; nothing crashed.
+- `minimatch` override `^10.2.6` -> `^11.0.8`, locked at 11.0.13. Only
+  `@sentry/node -> @sentry/bundler-plugins -> glob@14` uses it (build tooling);
+  loading `functions/index.js` never loads it. glob 14 asks for `^11.0.8` itself,
+  so the old override was holding it below its own range. `brace-expansion`
+  stays pinned at 5.0.12.
+
+The count and the chain below are from the 2026-07-24 review and predate this.
+
+`npm audit` then reported **7 MODERATE** vulnerabilities in
 `functions/` (0 LOW, 0 HIGH, 0 CRITICAL). Every one is transitive
 through the Google Cloud / Firebase Admin SDK chain — we do not
 depend on any of these packages directly, and none of the vulnerable

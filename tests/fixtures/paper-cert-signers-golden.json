@@ -1,13 +1,13 @@
 {
-  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose. Regenerated 2026-12-14 (CRM-048..065, group 7) for supplement_request, inspectionInsurance, before_after_report and lien_waiver: real photos only, no 'Click to add photo' boxes, roof-check wording, legal entity name in the footer; warranty_certificate unchanged. Regenerated again 2026-12-14 (Lincoln review) for inspectionInsurance: the certification sentence only (pending counsel review).",
+  "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
   "supplement_request.plain": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
   "supplement_request.signers": "88fafe89c1219de7f7d3c34bbade787666ff44e5391fed879310cd402ce8ba87",
-  "inspectionInsurance.plain": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
-  "inspectionInsurance.signers": "982f358f3f1b75244af4c0be1ee3e0b8814ace4612dd8a055057d8eac5be6c79",
-  "warranty_certificate.plain": "06d343b30dda7d7591a9cce5a2842b20491b19572350862a83398f4af18d8065",
-  "warranty_certificate.signers": "36bede2258855eef305e87f863719e06166189708e4586ebe9a1dd38093f0708",
-  "before_after_report.plain": "219160256fc72cb9e2c1efa6ed4b978b6d98ccb53adb43bbb3eaa6fa3baf713e",
-  "before_after_report.signers": "219160256fc72cb9e2c1efa6ed4b978b6d98ccb53adb43bbb3eaa6fa3baf713e",
-  "lien_waiver.plain": "6d829fa018ca256533f683c0612de23ba48945831f9372f3dba6dc1db06aee14",
-  "lien_waiver.signers": "eafbf3b788df206f9a6d40980e2da745d1a17d0c2b60aae4f06e8e41f9159a03"
+  "inspectionInsurance.plain": "44785b97aff51e797bb1246ef0e0f546cd93b161965d7c1eb93048a776508df6",
+  "inspectionInsurance.signers": "44785b97aff51e797bb1246ef0e0f546cd93b161965d7c1eb93048a776508df6",
+  "warranty_certificate.plain": "b247846589d44d58e10d6aecce9c326a357dab22193c935727860c6bf5d16f95",
+  "warranty_certificate.signers": "36a532b597310ea105fa94937d79a1b352a323fbfbeaa2a0ba468da5db5b4815",
+  "before_after_report.plain": "48114ab76fe33c26b996893c487ceacb115ea56c88798b697de53554a00f9b12",
+  "before_after_report.signers": "48114ab76fe33c26b996893c487ceacb115ea56c88798b697de53554a00f9b12",
+  "lien_waiver.plain": "9c03c331c09b31253ab9acacb3b2d27193b8c06103f6e2068dc5175f7d2be014",
+  "lien_waiver.signers": "b8e9fa29982d2de5cb71f391cd98bed2d75cc0fa70632f52f7648835f45a5555"
 }

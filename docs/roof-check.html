@@ -126,6 +126,11 @@ button.rc-cta:disabled{opacity:.6;cursor:wait}
 .rc-cta-primary:hover{background:#A14A22}
 .rc-cta-phone{background:#fff;color:var(--navy-dark);border:2px solid var(--navy-dark)}
 .rc-book-note{margin:-2px 0 12px;font-size:.84rem;line-height:1.5;color:var(--gray)}
+.nbd-videos{margin:0 0 14px;padding:14px 16px;border:1px solid rgba(26,48,87,.15);border-radius:10px;background:#fff}
+.nbd-videos[hidden]{display:none}
+.nbd-videos .nbd-videos-title{font-size:1rem;font-weight:800;color:var(--navy-dark);margin:0 0 4px}
+.nbd-videos .nbd-videos-body{font-size:.84rem;line-height:1.5;color:var(--gray);margin:0 0 8px}
+.nbd-videos .nbd-videos-link{font-weight:800;color:var(--navy-dark)}
 .rc-warn{display:none;background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.3);border-radius:8px;padding:11px 13px;font-size:.82rem;color:#7f1d1d;margin-bottom:14px}
 /* storm history on the result */
 .rc-report{margin-top:22px;padding-top:6px;border-top:1px solid rgba(26,48,87,.15)}
@@ -528,6 +533,9 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
       <a class="rc-cta rc-cta-primary" id="rc-book" href="https://cal.com/nobigdeal/roof-inspection" target="_blank" rel="noopener">Book my free inspection (opens in a new tab) →</a>
       <p class="rc-book-note">The inspection is free, with no deposit to look at your roof. Joe gets on it himself, it takes 45 minutes to an hour, and he shows or texts you the photos. Being home is preferred so he can check the attic, but it&rsquo;s not required. Cal.com emails your confirmation with a link to reschedule.</p>
       <a class="rc-cta rc-cta-phone" href="tel:+18594207382">Or call Joe now — (859) 420-7382</a>
+      <!-- "Before we meet" videos (2026-12-17): hidden until a playlist link is set in
+           /assets/data/homeowner-videos.json; filled by homeowner-videos.js (link out, no embed). -->
+      <div class="nbd-videos" data-nbd-videos data-nbd-videos-heading="h3" hidden></div>
       <!-- Optional details (best time, insurance, how you heard, photos): shown once the lead is saved and
            the gateway has handed back its one-time grant; roof-check.js saves them with updatePublicLeadIntake. -->
       <div class="rc-details" id="rc-details" hidden>
@@ -595,6 +603,7 @@ nav.tool-nav .nav-cta:hover{background:#A14A22}
 <script defer src="/assets/js/intake-extras.js?v=6"></script>
 <script defer src="/pro/js/storm-time.js?v=1"></script>
 <script defer src="/assets/js/roof-check.js?v=4"></script>
+<script defer src="/assets/js/homeowner-videos.js"></script>
 <!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->
 <!-- nbd:partial mobile-cta book_href="/inspect" -->
 <div class="mobile-cta-strip mobile-cta-bookfirst" role="region" aria-label="Quick contact options">

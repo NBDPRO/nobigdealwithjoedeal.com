@@ -153,7 +153,7 @@ function leadEvents(open) {
   {
     const dash = read('docs/pro/dashboard.html');
     ok('dashboard loads tasks.js v=14 and voicemail.js v=7', /js\/tasks\.js\?v=14"/.test(dash) && /js\/voicemail\.js\?v=7"/.test(dash));
-    ok('dashboard loads ai.js v=13, which lazy-loads ask-joe-actions.js v=3', /js\/ai\.js\?v=13"/.test(dash) && /ask-joe-actions\.js\?v=3'/.test(read('docs/pro/js/ai.js')));
+    ok('dashboard loads ai.js v=14, which lazy-loads ask-joe-actions.js v=3', /js\/ai\.js\?v=14"/.test(dash) && /ask-joe-actions\.js\?v=3'/.test(read('docs/pro/js/ai.js')));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

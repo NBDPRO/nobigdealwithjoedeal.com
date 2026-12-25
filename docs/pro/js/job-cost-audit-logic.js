@@ -34,7 +34,12 @@
     pointsBelowMedian: 25,   // peers' median margin - this = too low
     lowMarginPct: 10,        // fallback "too thin" margin when there are no peers
     graceMs: 86400000,       // a cost dated this far before the customer existed
-    marginPhases: ['finished'] // margin flags only where collected is the final money
+    marginPhases: ['finished'], // margin flags only where collected is the final money
+    // Profit scoreboard (2026-12-16). Joe's margin bands (Master Pricing v7):
+    // 50%+ target, 40-50 under target, 30-40 red, under 30 danger.
+    gmTargetPct: 50, gmUnderPct: 40, gmRedPct: 30,
+    // Profit ROI = gross profit per job / CAC: under 2 red, 2 to 3 yellow, 3+ green.
+    roiYellow: 2, roiGreen: 3
   };
 
   var KINDS = ['materials', 'sub', 'labor', 'dumpster', 'permit', 'disposal', 'other'];
@@ -438,13 +443,195 @@
     return open.length ? open[0] : null;
   }
 
+  // ── profit scoreboard (2026-12-16) ────────────────────────────────────
+  // Per-job gross profit from COLLECTED money, and profit ROI by the owner's
+  // confirmed lead source. A cost nobody logged is never read as $0: a finished
+  // job without a crew / sub cost or materials is "costs missing" and stays out
+  // of every margin and ratio until the cost is logged, answered "not
+  // applicable" or the job is marked costs complete in the auditor.
+  //
+  // Lead / acquisition cost rows (category lead_acquisition) are not a job cost
+  // here: they are what the source's spend already counts (CAC), so counting
+  // them on the job too would charge the same dollars twice.
+  var NOT_JOB_COST = ['lead_acquisition'];
+  var MISSING_LABEL = { sub: 'crew / sub labor', materials: 'materials' };
+
+  /** Joe's margin band for a gross profit on collected money: target | under | red | danger | null. */
+  function gmBand(grossProfitCents, collectedCents, config) {
+    var c = conf(config), gp = int(grossProfitCents), col = int(collectedCents);
+    if (col <= 0) return null;
+    // integer compare, so exactly 50.0% is target and exactly 40.0% under target
+    if (gp * 100 >= c.gmTargetPct * col) return 'target';
+    if (gp * 100 >= c.gmUnderPct * col) return 'under';
+    if (gp * 100 >= c.gmRedPct * col) return 'red';
+    return 'danger';
+  }
+
+  /**
+   * One job's profit picture.
+   * job   { id, collectedCents, phase, audit }  (audit = the lead's costAudit marker)
+   * costs the job's expense rows
+   * → { status: ok | costs_missing | no_payment | open, missing[], missingText,
+   *     collectedCents, costCents, grossProfitCents|null, gmPct|null, band|null, estimated }
+   *   open = not finished yet (deposit only, still building): out of every ratio.
+   */
+  function jobProfit(job, costs, config) {
+    var j = job || {}, audit = j.audit || {};
+    var all = summarize(j.collectedCents, costs);       // the auditor's own view (its answers key off this)
+    var own = summarize(j.collectedCents, (costs || []).filter(function (e) {
+      return !(e && NOT_JOB_COST.indexOf(e.category) !== -1);
+    }));
+    var missing = [];
+    if (!isComplete(audit, all)) {
+      if (!own.hasAnySub && askedAnswer(audit, 'sub', all) !== 'na') missing.push('sub');
+      if (!own.hasMaterials && askedAnswer(audit, 'materials', all) !== 'na') missing.push('materials');
+    }
+    var status = j.phase !== 'finished' ? 'open'
+      : own.collectedCents <= 0 ? 'no_payment'
+        : missing.length ? 'costs_missing' : 'ok';
+    var okay = status === 'ok';
+    var gp = okay ? own.collectedCents - own.directCents : null;
+    return {
+      id: j.id, status: status, missing: missing,
+      missingText: missing.map(function (k) { return MISSING_LABEL[k]; }).join(' and '),
+      collectedCents: own.collectedCents, costCents: own.directCents,
+      grossProfitCents: gp,
+      gmPct: okay ? round1(gp / own.collectedCents * 100) : null,
+      band: okay ? gmBand(gp, own.collectedCents, config) : null,
+      estimated: own.estimatedCents !== 0
+    };
+  }
+
+  /**
+   * Profit ROI band, exact: ratio = (grossProfit / countedJobs) / (spend / sales)
+   * = grossProfit * sales / (countedJobs * spend). Compared in integers, so
+   * exactly 2.0 is yellow and exactly 3.0 is green.
+   * → { ratio (floored to 0.1), band: red | yellow | green } or null when it cannot be worked out.
+   */
+  function roiOf(grossProfitCents, countedJobs, spendCents, sales, config) {
+    var c = conf(config), gp = int(grossProfitCents), n = int(countedJobs), sp = int(spendCents), s = int(sales);
+    if (n <= 0 || sp <= 0 || s <= 0) return null;
+    var num = gp * s, den = n * sp;
+    var band = num >= c.roiGreen * den ? 'green' : num >= c.roiYellow * den ? 'yellow' : 'red';
+    return { ratio: Math.floor(num * 10 / den) / 10, band: band };
+  }
+
+  /** Ad spend cents for a list of spend keys over 'YYYY-MM' bounds; null when nothing was entered. */
+  function spendOver(spendMonths, keys, fromMonth, toMonth) {
+    if (!spendMonths || !keys || !keys.length) return null;
+    var sum = 0, any = false;
+    Object.keys(spendMonths).forEach(function (mo) {
+      if (fromMonth && mo < fromMonth) return;
+      if (toMonth && mo > toMonth) return;
+      var row = spendMonths[mo] || {};
+      keys.forEach(function (k) {
+        var v = Number(row[k]);
+        if (v > 0) { sum += Math.round(v); any = true; }
+      });
+    });
+    return any ? sum : null;
+  }
+
+  /**
+   * The scoreboard by CONFIRMED lead source (leads/{id}.confirmedSource).
+   * o = {
+   *   leads, collectedByLead {id: cents}, costsByLead {id: [expense]},
+   *   spendMonths { 'YYYY-MM': { spendKey: cents } } | null,
+   *   range { startMs, endMs, fromMonth, toMonth } (optional; leads by createdAt, spend by month),
+   *   sources { isSourceKey(k), sourceOf(stored)?, labelOf(k), spendKeysOf(k) } (lead-source-fixer.js),
+   *   isSale(lead), hadAppointment(lead)?, phaseOf(lead, collectedCents), toMs(v)?
+   * }
+   * Profit and CAC come from the SAME channel: a job's profit and its sale both
+   * count under the lead's confirmed source, and the spend is that source's own.
+   * A lead with no confirmed source is "unconfirmed" and is never in a ratio.
+   * → { rows[], unconfirmed, totals, jobs[] }
+   */
+  function sourceScoreboard(o, config) {
+    var opt = o || {}, src = opt.sources || {}, range = opt.range || {};
+    var tm = opt.toMs || toMs;
+    var isSale = opt.isSale || function () { return false; };
+    var hadAppt = opt.hadAppointment || function (l) { return isSale(l) || tm(l && l.inspectionDate) > 0; };
+    var phaseOf = opt.phaseOf || function () { return null; };
+    var coll = opt.collectedByLead || {}, costsBy = opt.costsByLead || {};
+    var rows = Object.create(null);
+    function row(k) {
+      return rows[k] || (rows[k] = {
+        key: k, label: k === 'unconfirmed' ? 'Source unconfirmed' : (src.labelOf ? src.labelOf(k) : k),
+        leads: 0, appointments: 0, sales: 0, counted: 0, costsMissing: 0, open: 0, noPayment: 0,
+        collectedCents: 0, grossProfitCents: 0, spendCents: null
+      });
+    }
+    var jobs = [];
+    (opt.leads || []).forEach(function (l) {
+      if (!l || !l.id || l.deleted === true || l.isProspect) return;
+      if (range.startMs != null || range.endMs != null) {
+        var t = tm(l.createdAt);
+        if (!t || (range.startMs != null && t < range.startMs) || (range.endMs != null && t > range.endMs)) return;
+      }
+      var stored = src.sourceOf ? src.sourceOf(l.confirmedSource) : l.confirmedSource;
+      var k = src.isSourceKey && src.isSourceKey(stored) ? stored : 'unconfirmed';
+      var r = row(k);
+      r.leads++;
+      if (hadAppt(l)) r.appointments++;
+      if (!isSale(l)) return;
+      r.sales++;
+      var c = Math.max(0, int(coll[l.id]));
+      var p = jobProfit({ id: l.id, collectedCents: c, phase: phaseOf(l, c), audit: l.costAudit }, costsBy[l.id] || [], config);
+      p.source = k; p.lead = l;
+      jobs.push(p);
+      if (p.status === 'ok') { r.counted++; r.collectedCents += p.collectedCents; r.grossProfitCents += p.grossProfitCents; }
+      else if (p.status === 'costs_missing') r.costsMissing++;
+      else if (p.status === 'no_payment') r.noPayment++;
+      else r.open++;
+    });
+    // A source with spend entered and no leads still gets a row: that spend bought nothing yet.
+    (src.keys || []).forEach(function (k) {
+      if (rows[k] || !src.spendKeysOf) return;
+      if (spendOver(opt.spendMonths, src.spendKeysOf(k), range.fromMonth, range.toMonth) != null) row(k);
+    });
+    var list = Object.keys(rows).map(function (k) {
+      var r = rows[k];
+      if (k !== 'unconfirmed' && src.spendKeysOf) r.spendCents = spendOver(opt.spendMonths, src.spendKeysOf(k), range.fromMonth, range.toMonth);
+      r.cacCents = r.spendCents > 0 && r.sales > 0 ? Math.round(r.spendCents / r.sales) : null;
+      r.gmPct = r.counted && r.collectedCents > 0 ? round1(r.grossProfitCents / r.collectedCents * 100) : null;
+      r.gmBand = r.counted ? gmBand(r.grossProfitCents, r.collectedCents, config) : null;
+      r.avgProfitCents = r.counted ? Math.round(r.grossProfitCents / r.counted) : null;
+      var roi = k === 'unconfirmed' ? null : roiOf(r.grossProfitCents, r.counted, r.spendCents, r.sales, config);
+      r.roi = roi ? roi.ratio : null;
+      r.roiBand = roi ? roi.band : null;
+      // Why there is no ratio, in the order the owner would fix it.
+      r.roiStatus = roi ? 'ok'
+        : k === 'unconfirmed' ? 'source_unconfirmed'
+          : !(r.spendCents > 0) ? 'no_spend'
+            : !r.sales ? 'no_sales'
+              : r.costsMissing ? 'costs_missing' : 'no_finished_jobs';
+      return r;
+    });
+    var unconfirmed = rows.unconfirmed || null;
+    list = list.filter(function (r) { return r.key !== 'unconfirmed'; }).sort(function (a, b) {
+      return (b.grossProfitCents - a.grossProfitCents) || (b.sales - a.sales) || (b.leads - a.leads) || (a.key < b.key ? -1 : 1);
+    });
+    var t = { leads: 0, appointments: 0, sales: 0, counted: 0, costsMissing: 0, open: 0, noPayment: 0, collectedCents: 0, grossProfitCents: 0, spendCents: null };
+    list.concat(unconfirmed ? [unconfirmed] : []).forEach(function (r) {
+      ['leads', 'appointments', 'sales', 'counted', 'costsMissing', 'open', 'noPayment', 'collectedCents', 'grossProfitCents'].forEach(function (f) { t[f] += r[f]; });
+      if (r.spendCents != null) t.spendCents = (t.spendCents || 0) + r.spendCents;
+    });
+    t.gmPct = t.counted && t.collectedCents > 0 ? round1(t.grossProfitCents / t.collectedCents * 100) : null;
+    t.gmBand = t.counted ? gmBand(t.grossProfitCents, t.collectedCents, config) : null;
+    var rank = { costs_missing: 0, ok: 1, no_payment: 2, open: 3 };
+    jobs.sort(function (a, b) { return (rank[a.status] - rank[b.status]) || (b.collectedCents - a.collectedCents); });
+    return { rows: list, unconfirmed: unconfirmed, totals: t, jobs: jobs };
+  }
+
   var API = {
     CONFIG: CONFIG, KINDS: KINDS, KIND_LABEL: KIND_LABEL, GROUPS: GROUPS, QUESTIONS: QUESTIONS,
     centsOf: centsOf, isLiveDirect: isLiveDirect, kindOf: kindOf, summarize: summarize, signature: signature,
     tradeKeyOf: tradeKeyOf, squaresOf: squaresOf, median: median, stats: stats,
     buildPeers: buildPeers, peersFor: peersFor, suggest: suggest, thresholds: thresholds,
     jobCostFlags: jobCostFlags, applyAcks: applyAcks, isComplete: isComplete, askedValue: askedValue, askedAnswer: askedAnswer, phaseFor: phaseFor, auditRow: auditRow, auditQueue: auditQueue,
-    filterRows: filterRows, nextQuestion: nextQuestion, money: money
+    filterRows: filterRows, nextQuestion: nextQuestion, money: money,
+    NOT_JOB_COST: NOT_JOB_COST, MISSING_LABEL: MISSING_LABEL,
+    gmBand: gmBand, jobProfit: jobProfit, roiOf: roiOf, spendOver: spendOver, sourceScoreboard: sourceScoreboard
   };
   if (root && typeof root === 'object') root.NBDJobCostAudit = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

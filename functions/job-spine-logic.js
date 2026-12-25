@@ -42,7 +42,7 @@ const { normJobType } = require('./ky-insurance-law');
 
 // ── Built-in stage keys → label (crm-stages.js STAGE_META[k].label) ───────
 const STAGE_LABELS = {
-  new: 'New Lead', contacted: 'Contacted', inspected: 'Inspected',
+  new: 'New Lead', contacted: 'Contacted', qualified: 'Qualified', inspected: 'Inspected',
   claim_filed: 'Claim Filed', adjuster_meeting_scheduled: 'Adjuster Mtg', adjuster_inspection_done: 'Adjuster Done',
   scope_received: 'Scope Received', estimate_submitted: 'Estimate Sent', supplement_requested: 'Supplement',
   supplement_approved: 'Supp. Approved',
@@ -94,7 +94,7 @@ function normalizeStageKey(raw) {
 // Payment, so a payoff landing on a job in Collections moves it to Final
 // Payment — the Stripe webhook has always done that (payoffAdvanceAllowed).
 const STAGE_RANK = {
-  new: 0, contacted: 10, inspected: 20,
+  new: 0, contacted: 10, qualified: 15, inspected: 20,
   claim_filed: 30, adjuster_meeting_scheduled: 31, adjuster_inspection_done: 32, scope_received: 33,
   estimate_submitted: 34, supplement_requested: 35, supplement_approved: 36,
   estimate_sent_cash: 34, negotiating: 35,
@@ -165,6 +165,8 @@ const CASH_STAGES = ['estimate_sent_cash', 'negotiating'];
 function jobTypeOf(lead) {
   if (!lead) return '';
   const jt = normJobType(lead.jobType);
+  // Repair (2026-12-20) works the Service track (crm-stages.js trackOf).
+  if (jt === 'repair') return 'service';
   if (jt) return jt;
   if (String(lead.jobType || '').trim()) return '';
   if (lead.insCarrier || lead.insuranceCarrier || lead.claimNumber
@@ -287,6 +289,7 @@ const A = (id, label, icon, kind, jobTypes) => (jobTypes ? { id, label, icon, ki
 const STAGE_ACTIONS = {
   new: [A('log_contact', 'Log Contact', '📞', 'action'), A('sched_inspect', 'Schedule Inspection', '📅', 'action')],
   contacted: [A('sched_inspect', 'Schedule Inspection', '📅', 'action'), A('photo_intake', 'Capture Photos', '📸', 'action')],
+  qualified: [A('sched_inspect', 'Schedule Inspection', '📅', 'action')],
   inspected: [
     A('photo_report', 'Photo Report', '📸', 'doc'), A('inspect_report', 'Inspection Report', '📄', 'doc'),
     A('file_claim', 'File Claim', '📋', 'action', ['insurance']), A('send_estimate', 'Send Estimate', '💰', 'doc', ['cash']),

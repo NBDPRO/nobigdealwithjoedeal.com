@@ -74,7 +74,7 @@
     // Phase 3 (flag docAtticAckV1): the acknowledgment and its not-inspected second page, one renderer.
     attic_acknowledgment: { name: 'Attic, Ventilation & Moisture Acknowledgment', template: 'renderAtticAcknowledgment', defaultSigners: [HOMEOWNER, REP] },
     attic_not_inspected:  { name: 'Attic Not Inspected Acknowledgment', template: 'renderAtticAcknowledgment', defaultSigners: [HOMEOWNER, REP] },
-    proposal_options:     { name: 'Good-Better-Best Options',          template: 'renderProposalOptions' },
+    proposal_options:     { name: 'Roof System Options',          template: 'renderProposalOptions' },
     insurance_next_steps: { name: 'Insurance Job: Scope & Next Steps', template: 'renderInsuranceNextSteps' }
   });
   ATTORNEY_REVIEW_TYPES.forEach(function (t) {
@@ -164,6 +164,14 @@
 
   function companyName(B) { return (B.C && B.C.name) || ''; }
   function repLabel(B) { return B.SEAL ? 'Authorized ' + B.SEAL + ' Representative' : 'Authorized Representative'; }
+  // The company signer line under a library document. NBD names its signer
+  // (NBDDocGen.NBD_REP_SIGNER, Joe 2026-12-19), which already carries the LLC's
+  // name; a tenant keeps "Authorized <seal> Representative — <company>".
+  function repLine(B, co) {
+    var nbd = true;
+    try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
+    return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : repLabel(B) + ' — ' + co;
+  }
 
   // ══════════════════════════════════════════════════════════════════
   // LIEN WAIVER
@@ -273,7 +281,7 @@
         (d.exceptions ? esc(d.exceptions) : 'None.') + '</p></div>' +
       '<div class="section lib-fine">Signed for ' + coE + ' on the date below. This waiver releases only the lien rights of ' + coE +
         ', and only to the extent stated above.</div>' +
-      T.sigBlock([repLabel(B) + ' — ' + co], d) +
+      T.sigBlock([repLine(B, co)], d) +
       notary +
       T.footer('Lien Waiver No. ' + docNumber, true)
     );
@@ -286,20 +294,50 @@
   // (2026-10-04): the same packet is attached to every contract signed in the
   // app, so the wording has one copy.
 
+  // FAIL CLOSED (2026-12-19): the notice is never made with a blank, bracketed
+  // placeholder or SAMPLE homeowner, property, contract date or last day to
+  // cancel. functions/cancel-notice-pdf.js cancelNoticeBlockers is the server twin.
+  function cancelBlank(v) {
+    var t = String(v == null ? '' : v).trim();
+    return t === '' || t === '-' || /\bsample\b/i.test(t) || /^\[.*\]$/.test(t);
+  }
+  DG.cancelNoticeBlockers = function (data, tz) {
+    var d = data || {};
+    var j = J();
+    var out = [];
+    if (cancelBlank(d.homeownerName)) out.push('homeownerName');
+    if (cancelBlank(d.address != null ? d.address : d.propertyAddress)) out.push('propertyAddress');
+    var tx = d.contractDate || d.transactionDate;
+    var t = (!tx || (typeof tx === 'string' && /\bsample\b/i.test(tx)) || !j) ? null : j.toUtcDay(tx, tz || j.resolveTimeZone(d.companyProfile || null));
+    if (t == null) out.push('transactionDate');
+    var end = t != null ? j.addBusinessDays(t, 3) : null;
+    if (end == null || cancelBlank(j.formatDay(end))) out.push('lastDayToCancel');
+    return out;
+  };
+  var CANCEL_FIELD_NAMES = { homeownerName: 'Homeowner name', propertyAddress: 'Property address', transactionDate: 'Contract date', lastDayToCancel: 'Last day to cancel' };
+
   DG.renderRightToCancel = function (data) {
     T.refresh();
     var B = T.brand();
     var co = companyName(B);
     var coE = esc(co);
-    var d = Object.assign({ homeownerName: '[Homeowner Name]', address: '[Property Address]' }, data);
+    var d = Object.assign({}, data);
+    if (d.address == null && d.propertyAddress != null) d.address = d.propertyAddress;
     var j = J();
     var cp = d.companyProfile || null;
     var tz = j ? j.resolveTimeZone(cp) : 'America/New_York';
+    var blockers = DG.cancelNoticeBlockers(d, tz);
+    if (blockers.length) {
+      return T.page('Notice of Right to Cancel', css(B) +
+        '<h1 class="lib-h1">This notice can\u2019t be made yet</h1>' +
+        '<div class="lib-intro" data-nbd-cancel-refused="1"><p>A cancellation notice needs these filled in with real values (no blanks and no sample values):</p>' +
+        '<ul>' + blockers.map(function (k) { return '<li>' + esc(CANCEL_FIELD_NAMES[k] || k) + '</li>'; }).join('') + '</ul></div>');
+    }
     var addr = DG._contractorPhysicalAddress ? DG._contractorPhysicalAddress(cp) : '';
-    var txDate = d.contractDate || d.transactionDate || new Date();
-    var t = j ? j.toUtcDay(txDate, tz) : null;
-    var dateText = (j && t != null) ? j.formatDay(t) : T.longDate(txDate);
-    var deadline = (j && t != null) ? j.formatDay(j.addBusinessDays(t, 3)) : '';
+    var txDate = d.contractDate || d.transactionDate;
+    var t = j.toUtcDay(txDate, tz);
+    var dateText = j.formatDay(t);
+    var deadline = j.formatDay(j.addBusinessDays(t, 3));
     var st = stateOf(d);
     var jur = jurisdictionOf(d);
     var ky = !!(jur && jur.kyInsurance);
@@ -392,7 +430,7 @@
       '</tbody></table>' +
       (d.selectionNotes ? '<div class="section lib-mt"><div class="section-title">Notes</div><p class="lib-body">' + esc(d.selectionNotes) + '</p></div>' : '') +
       '<div class="section lib-mt lib-body"><p>I have reviewed these selections and approve them for ordering.</p></div>' +
-      T.sigBlock(['Homeowner', repLabel(B) + ' — ' + co], d) +
+      T.sigBlock(['Homeowner', repLine(B, co)], d) +
       T.affiliateRow() +
       T.footer('Material & Color Selection')
     );
@@ -432,6 +470,11 @@
     var jur = jurisdictionOf(d);
     var insurance = !!(jur && jur.insurance);
     var tiers = order.filter(function (t) { return T.toCents(prices[t]) > 0; });
+    // The company's proposal order / package choice (2026-12-16, Joe;
+    // tenant-rules.js presentTiers). The quoted package always prints.
+    // Prices are untouched.
+    var TRp = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    if (TRp && typeof TRp.presentTiers === 'function') tiers = TRp.presentTiers(tiers, { keep: quoted });
     // Warranty lines per option (Jo, 2026-10-06): NBD — the NBD Pledge
     // (promise) + the package's written labor years; another company — its
     // OWN sentence or none — and the
@@ -491,7 +534,7 @@
       '<div class="section lib-body">Option chosen: <span class="lib-blank">&nbsp;</span> &nbsp; Initials: <span class="lib-blank">&nbsp;</span></div>' +
       '<p class="lib-fine">Prices are for the scope in your proposal from ' + esc(co) + '. Manufacturer warranties are the manufacturer’s, on the manufacturer’s terms.</p>' +
       T.affiliateRow() +
-      T.footer('Good-Better-Best Options')
+      T.footer('Roof System Options')
     );
   };
 
@@ -528,7 +571,7 @@
     ];
     var steps = [
       'Call your insurance company to report the damage. Write down your claim number.',
-      'Your insurer sends an adjuster to look at the damage. Tell us the date if you would like us there too.',
+      'Your insurer sends an adjuster to look at the damage. After you have filed, tell us the date if you would like us there too.',
       'Your insurer sends you a written decision explaining what it covers.',
       'If you decide to go ahead, you sign a contract with us that shows the price, the work and when payments are due.',
       'We schedule the work, finish it, and walk the job with you.'
@@ -680,7 +723,7 @@
       X.ACKS.map(function (t, i) { return tick('ack:' + ACK_IDS[i], t, true); }).join('') + '</div>');
     // ATTIC-4: the savings sentence (always prints, not editable per job), then the signatures
     parts.push('<div class="section"><p class="aa-p">' + aaMd(W(X.SAVINGS)) + '</p></div>');
-    parts.push(T.sigBlock(['Homeowner', repLabel(B) + ' — ' + co], d));
+    parts.push(T.sigBlock(['Homeowner', repLine(B, co)], d));
     parts.push(T.affiliateRow() + T.footer('Attic, Ventilation & Moisture Acknowledgment'));
     return T.page('Attic, Ventilation & Moisture Acknowledgment', parts.join(''));
   };

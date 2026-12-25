@@ -450,8 +450,13 @@ const SERVICES = ['roof', 'siding', 'gutters', 'repair', 'insurance'];
 // fixed list so every screen can map it to a one-tap action; the model's
 // free text is only the short "why". 'none' is stored as no next step.
 const NEXT_ACTIONS = ['call_back', 'text_back', 'schedule_inspection', 'send_estimate', 'follow_up_estimate', 'schedule_job', 'meet_adjuster', 'collect_payment', 'ask_review', 'ask_referral', 'order_materials', 'none'];
-// `us` names the contractor's side: 'Jo' for NBD's own feed (byte-identical
-// to before the multi-tenant feed), 'the contractor' for a tenant feed.
+// `us` names the contractor's side: 'Joe' for NBD's own feed, 'the contractor'
+// for a tenant feed. (NBD's prompts said 'Jo' until 2026-12-20; the AI copied
+// it into every summary. His name is Joe, never Jo.)
+const NBD_US = 'Joe';
+const NBD_NAME_RULE = 'His name is Joe, never "Jo": write Joe even where the transcript spells it Jo.';
+// The promises key stays "jo" (stored data reads it); the prompt says who it is.
+const NBD_JO_KEY = '"jo" in promises means Joe (the business side of the call); "them" means the other party.';
 const callerFactRules = (us) => [
   'Also, about the customer (NOT ' + us + ', NOT an insurance adjuster, supplier or sub). Each is null unless CLEARLY said on the call — never guess, never infer from the phone contact name:',
   ' "caller_name": the customer\'s name as they give it for themselves, or as ' + us + ' addresses them (e.g. "Dana Rivers", "Dana"), or null',
@@ -459,14 +464,14 @@ const callerFactRules = (us) => [
   ' "town": the town / city of the job (e.g. "Florence"), or a 5-digit ZIP if only that was said, or null',
   ' "service": one of ' + JSON.stringify(SERVICES) + ' — what the call is about — or null',
 ].join('\n');
-const CALLER_FACT_RULES = callerFactRules('Jo');
+const CALLER_FACT_RULES = callerFactRules(NBD_US);
 const factsSystemText = (intro, us) => [
   intro,
   'Return ONE JSON object and nothing else: {"caller_name": ..., "street": ..., "town": ..., "service": ...}',
   callerFactRules(us),
   FENCE_CLAUSE,
 ].join('\n');
-const FACTS_SYSTEM = factsSystemText('You read a transcript of a phone call taken or made by Jo, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati / Northern Kentucky area.', 'Jo');
+const FACTS_SYSTEM = factsSystemText('You read a transcript of a phone call taken or made by Joe, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati / Northern Kentucky area. ' + NBD_NAME_RULE, NBD_US);
 function buildFactsPrompt({ transcript }) {
   return 'Transcript:\n' + fence('transcript', String(transcript || '').slice(0, 30000));
 }
@@ -474,7 +479,7 @@ function buildFactsPrompt({ transcript }) {
 // are re-read (bounded) by call-center.js reextractFacts.
 const FACTS_VERSION = 1;
 
-const NOT_SAID_RE = /^(null|none|n\/?a|unknown|not (said|given|stated|mentioned)|unclear|caller|customer|homeowner|jo|the caller|unspecified|-+)$/i;
+const NOT_SAID_RE = /^(null|none|n\/?a|unknown|not (said|given|stated|mentioned)|unclear|caller|customer|homeowner|jo|joe|the caller|unspecified|-+)$/i;
 function factText(v, max) {
   if (typeof v !== 'string') return null;
   // Letters, digits, spaces and the punctuation a name / address uses; the
@@ -515,7 +520,7 @@ const notesSystemText = (intro, us, extra) => [
   'Never invent prices, names or dates that were not said.',
   FENCE_CLAUSE,
 ]).join('\n') + '\n' + callerFactRules(us);
-const NOTES_SYSTEM = notesSystemText('You read transcripts of phone calls made or taken by Jo, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati area.', 'Jo');
+const NOTES_SYSTEM = notesSystemText('You read transcripts of phone calls made or taken by Joe, who runs No Big Deal Home Solutions, a small roofing / gutters / siding contractor in the Cincinnati area. ' + NBD_NAME_RULE, NBD_US, [NBD_JO_KEY]);
 
 // ── Multi-tenant call feed (Call to Close P2, 2026-11-09) ─────────────────
 // Design §3.3, §9 P2, Q6. NBD's feed (integrations/callCenter, OWNER) is
@@ -588,12 +593,12 @@ function factsSystemFor(tenant) {
 
 function buildNotesPrompt({ call, transcript, leadName, tenant }) {
   const when = call.startedAtMs ? new Date(call.startedAtMs).toLocaleString('en-US', { timeZone: 'America/New_York' }) : 'unknown';
-  const us = tenant ? TENANT_US : 'Jo';
+  const us = tenant ? TENANT_US : NBD_US;
   return [
     'Call date (Eastern): ' + when,
-    'Direction: ' + (call.direction === 'outbound' ? (tenant ? 'The contractor' : 'Jo') + ' called them' : call.direction === 'inbound' ? 'They called ' + us : 'unknown'),
+    'Direction: ' + (call.direction === 'outbound' ? (tenant ? 'The contractor' : NBD_US) + ' called them' : call.direction === 'inbound' ? 'They called ' + us : 'unknown'),
     // Names are outside text too (a lead's name arrives from a web form): fenced.
-    'Other party (from ' + (tenant ? 'the phone\'s' : 'Jo\'s phone') + ' contacts): ' + (call.contactName ? fence('contact_name', call.contactName) : 'not a saved contact'),
+    'Other party (from ' + (tenant ? 'the phone\'s' : NBD_US + '\'s phone') + ' contacts): ' + (call.contactName ? fence('contact_name', call.contactName) : 'not a saved contact'),
     leadName ? 'CRM customer this number belongs to: ' + fence('lead_name', leadName) : 'Not matched to a CRM customer.',
     '',
     'Transcript:',

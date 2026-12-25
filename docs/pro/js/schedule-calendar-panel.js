@@ -37,7 +37,7 @@
 
   var VENDOR_CSS = '/assets/vendor/event-calendar/event-calendar.min.css';
   var VENDOR_JS = '/assets/vendor/event-calendar/event-calendar.min.js';
-  var ADAPTER_JS = '/pro/js/schedule-ec-events.js?v=1';
+  var ADAPTER_JS = '/pro/js/schedule-ec-events.js?v=3';
   var PANEL_CSS = '/pro/css/schedule-calendar.css?v=1';
   var PHONE_MQ = '(max-width: 700px)';
   var VIEWS_DESKTOP = ['dayGridMonth', 'timeGridWeek', 'listWeek'];

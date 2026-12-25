@@ -406,6 +406,8 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
     await page.waitForSelector('#uploadModal.open #uploadZone');
     await page.locator('#fileInput').setInputFiles(['a', 'b', 'c'].map((n) => ({ name: `batch-${n}.png`, mimeType: 'image/png', buffer: PNG_1PX })));
     await expect(page.locator('#uploadCount'), 'three photos staged').toHaveText('3', { timeout: 15_000 });
+    // J-021 (2026-12-14): uploads now run 3 at a time; this rig holds exactly one in flight, so send one at a time here.
+    await safeEvaluate(page, () => { window.NBD_PHOTO_UPLOAD_CONCURRENCY = 1; });
     await press(page.locator('#uploadBtn'));
     await expect.poll(() => net.starts(), { message: `photo ${holdAt} reaches Storage`, timeout: 20_000 }).toBe(holdAt);
     out.startedWith = await safeEvaluate(page, () => (window._uploadQueue || []).map((it) => !!(it && it.uploading)));
@@ -474,6 +476,7 @@ async function viewDetailsMidBatch(page, { touch, leadId, fail = [], holdAt = 1,
     // settle, then leave the page as the next test expects it.
     await safeWaitForFunction(page, () => !document.querySelector('#nbdUploadWidget.active'), { timeout: 30_000 }).catch(() => {});
     await safeEvaluate(page, () => { if (document.querySelector('#uploadModal.open')) window.closeUploadModal(); });
+    await safeEvaluate(page, () => { delete window.NBD_PHOTO_UPLOAD_CONCURRENCY; });
   }
 }
 

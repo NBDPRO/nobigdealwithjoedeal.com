@@ -153,7 +153,7 @@ async function hintedInvoice(ctx, invoiceId) {
  * a transaction; planCredit's stripeCreditKeys make it idempotent.
  * Returns { invoiceId, created, credited, why } (dryRun: the same, unwritten).
  */
-async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun }) {
+async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun, ownerAssigned }) {
   const lead = ctx.leads.get(leadId);
   if (!lead) return { invoiceId: null, credited: false, why: 'lead_missing' };
   const invs = ctx.invoicesByLead.get(leadId) || [];
@@ -166,10 +166,22 @@ async function book(ctx, { leadId, mv, stripeInvoice, sourceObject, dryRun }) {
     return { invoiceId: elsewhere.invoiceId, created: false, credited: false, why: 'already_credited_' + elsewhere.via };
   }
   const pick = L.pickInvoice(invs, { stripeInvoiceId: stripeInvoice && stripeInvoice.id, chargeId: mv.key, amountCents: mv.amountCents });
+  if (pick.why === 'linked_invoice_closed') {
+    return { invoiceId: null, created: false, credited: false, why: pick.why, needsReview: true,
+      message: 'This payment was made on invoice ' + pick.closedInvoiceId + ', which is marked void or cancelled. Refund it in Stripe, or assign it to the invoice it belongs to.' };
+  }
   let invoiceId = pick.invoiceId;
   let created = false;
   // Already recorded by hand (Mark Paid) → link it, never count it twice.
-  const dup = pick.why !== 'linked' ? L.findManualDuplicate(invs, mv) : null;
+  let dup = pick.why !== 'linked' ? L.findManualDuplicate(invs, mv) : null;
+  // The same cents typed in by hand while the invoice still owes this much:
+  // that deposit, or a second equal installment (the 50% deposit rule makes the
+  // final equal the deposit)? Not the data's to say — book nothing, link
+  // nothing, ask. Jo assigning it (ownerAssigned) is the answer "second payment".
+  if (dup && dup.ambiguous && ownerAssigned) dup = null;
+  if (dup && dup.ambiguous) {
+    return { invoiceId: null, created: false, credited: false, why: 'equal_payment_entered_by_hand', needsReview: true, message: L.handDuplicateMessage(dup, mv.amountCents) };
+  }
   if (dup) {
     if (!dryRun) await linkCreditKey(ctx, dup.invoiceId, mv.key);
     return { invoiceId: dup.invoiceId, created: false, credited: false, why: 'already_recorded_by_hand' };
@@ -322,6 +334,7 @@ function summarize(row, match, booked) {
     customer: (row.party && row.party.name) || (row.party && row.party.email) || null,
     match: match.leadId ? { leadId: match.leadId, name: lead ? L.leadName(lead) : null, method: match.method, confidence: match.confidence } : { confidence: match.confidence, candidates: match.candidates || [] },
     action: row.kind === 'charge' && row.status !== 'succeeded' ? 'declined attempt — recorded, no money'
+      : booked && booked.needsReview ? 'needs review'
       : booked ? (booked.credited ? (booked.created ? 'created CRM invoice + recorded payment' : 'recorded on CRM invoice') : booked.why) : (match.confidence === 'high' ? 'ledger only' : 'needs review'),
     invoiceId: booked ? booked.invoiceId : null,
   };
@@ -413,7 +426,8 @@ async function ingestCharge(ctx, chargeOrId, opts) {
     if (match.confidence === 'high' && row.status === 'succeeded' && row.amountCents > 0) {
       booked = await book(ctx, {
         leadId: match.leadId,
-        mv: { key: ch.id, amountCents: row.amountCents, atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId,
+        // The job's money: a Quick Quote card fee stays off the job (J-052).
+        mv: { key: ch.id, amountCents: row.amountCents - (row.cardSurchargeCents || 0), atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId,
           reference: row.nbdInvoiceNumber || row.stripeInvoiceNumber || null },
         stripeInvoice: sInv, sourceObject: ch, dryRun: o.dryRun,
       });
@@ -639,7 +653,9 @@ async function sync(db, { sinceSec, dryRun }) {
   out.totals = {
     collected: Math.round(money.reduce((s, c) => s + L.cents(c.amount), 0)) / 100,
     booked: money.filter((c) => /recorded/.test(c.action || '')).length,
-    needsReview: money.filter((c) => c.match && c.match.confidence !== 'high').length,
+    // A high-confidence match that book() held back (equal payment entered by hand, catch-up conflict) is in
+    // review too: summarize() labels it action 'needs review'.
+    needsReview: money.filter((c) => (c.match && c.match.confidence !== 'high') || c.action === 'needs review').length,
     dryRun: !!dryRun,
   };
   return out;
@@ -703,10 +719,16 @@ async function assign(db, ledgerId, leadId, byUid) {
   } else {
     stripeInvoice = await stripe.invoices.retrieve(ledgerId);
   }
+  // Assigning is the answer "second payment" only to a question the owner was
+  // asked: the row carries the equal-payment warning, and it was about THIS
+  // customer. A row never flagged (a name-only suggestion) or flagged for
+  // another customer gets the warning first; the next Assign then credits.
+  const warned = row.review && row.review.reason === 'equal_payment_entered_by_hand'
+    ? (row.review.leadId || (row.match && row.match.leadId) || null) : null;
   const booked = await book(ctx, { leadId,
-    mv: { key: row.kind === 'charge' ? ledgerId : ledgerId + ':oob', amountCents: row.amountCents, atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId || null,
+    mv: { key: row.kind === 'charge' ? ledgerId : ledgerId + ':oob', amountCents: row.amountCents - (row.cardSurchargeCents || 0), atMs: row.atMs, method: row.method, paymentIntentId: row.paymentIntentId || null,
       reference: row.nbdInvoiceNumber || row.stripeInvoiceNumber || null },
-    stripeInvoice, sourceObject });
+    stripeInvoice, sourceObject, ownerAssigned: warned === leadId });
   const lead = ctx.leads.get(leadId);
   if (booked.needsReview) {
     // Not booked (R6-2-8): it would count a catch-up "paid in full" job

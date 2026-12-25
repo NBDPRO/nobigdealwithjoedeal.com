@@ -46,8 +46,11 @@
 
   function canSeeStripe(claims, uid) {
     if (!uid) return false;
-    const r = (claims || {}).role || '';
-    return r !== 'sales_rep' && r !== 'viewer';
+    const c = claims || {}, r = c.role || '';
+    // SWP-027 (Joe, 2026-12-20: owner and admins only, never crew or reps). The strip's
+    // companyId query is answered by the rules only for an admin or the company's own
+    // admin; anyone else got "could not check" for a read that can never pass.
+    return r === 'admin' || (r === 'company_admin' && !!c.companyId);
   }
   function tenantOf(claims, uid) { return (claims && claims.companyId) || uid || null; }
 
@@ -599,7 +602,7 @@
   // (dashboard-boot-budget). today-home.js and call-center-view.js load it by
   // name; this deferred file always runs first.
   if (w.ScriptLoader && w.ScriptLoader.bundles && !w.ScriptLoader.bundles.contactlabels) {
-    w.ScriptLoader.bundles.contactlabels = ['css/contact-labels.css?v=5', 'js/contact-labels-logic.js?v=7', 'js/contact-labels.js?v=8', 'js/contact-suggest-logic.js?v=3', 'js/contact-suggest.js?v=4'];
+    w.ScriptLoader.bundles.contactlabels = ['css/contact-labels.css?v=6', 'js/contact-labels-logic.js?v=8', 'js/call-settings.js?v=1', 'js/contact-labels.js?v=9', 'js/contact-suggest-logic.js?v=3', 'js/contact-suggest.js?v=4'];
   }
   // A label changed (optimistic apply, undo or rollback): recount from the
   // rows already held — no Firestore read — and repaint the strip.

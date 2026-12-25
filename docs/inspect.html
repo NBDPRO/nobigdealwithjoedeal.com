@@ -137,6 +137,9 @@ h1 span{color:#BD5728}
 .ins-after h4{font-size:.95rem;font-weight:800;color:var(--navy);margin:0 0 6px}
 .ins-after ul{margin:0;padding-left:1.15em}
 .ins-after li{font-size:.88rem;color:var(--gray-sub);line-height:1.5;margin:0 0 5px}
+.nbd-videos[hidden]{display:none}
+.nbd-videos .nbd-videos-body{font-size:.88rem;color:var(--gray-sub);line-height:1.5;margin:0 0 8px}
+.nbd-videos .nbd-videos-link{font-weight:800;color:var(--navy)}
 .ins-after a{color:var(--navy);font-weight:700}
 /* The "Book free inspection" strip links to #inspectForm, which sits under the panel's headline and intro; keep both clear of the sticky top bar. */
 #inspectForm{scroll-margin-top:200px}
@@ -533,6 +536,11 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
           </ul>
         </div>
 
+        <!-- "Before we meet" videos (2026-12-17): hidden until a playlist link is
+             set in /assets/data/homeowner-videos.json; filled by
+             homeowner-videos.js (text nodes + one link out, no embed). -->
+        <div class="ins-after nbd-videos" data-nbd-videos hidden></div>
+
         <!-- Optional "add details" step: shown only when the lead was saved and
              the gateway handed back its one-time grant. -->
         <div class="ins-details" id="insDetails" hidden>
@@ -635,6 +643,7 @@ nav .nav-logo{margin-right:clamp(12px,1.5vw,28px)}
 <script src="/assets/js/inspect-region.js" defer></script>
 <script src="/assets/js/inspect-form.js?v=16" defer></script>
 <script src="/assets/js/booking-clicks.js" defer></script>
+<script src="/assets/js/homeowner-videos.js" defer></script>
 <!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->
 <!-- nbd:partial mobile-cta book_href="#inspectForm" -->
 <div class="mobile-cta-strip mobile-cta-bookfirst" role="region" aria-label="Quick contact options">

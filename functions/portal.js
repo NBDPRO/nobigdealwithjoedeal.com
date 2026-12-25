@@ -113,8 +113,17 @@ function scheduleWindowFor(lead) {
 // claim, crew or note — and the reader's browser decides past/future.
 const JOBS = require('./jobs-logic');
 const { awaitBriefly } = require('./await-briefly');
+const PO = require('./path-owner');
 // Platform tenant (lead-alert.js convention): NBD = the tenant key is this uid.
 const PORTAL_NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
+// getEstimateForView (Grok QA 2026-12-20, 4D): NBD's contact on its own estimate page when its
+// profile has none (the CRM's NBD defaults, docs/pro/js/company-profile.js brand.contact).
+const EV_NBD_PHONE = '(859) 420-7382';
+const EV_NBD_EMAIL = 'info@nobigdealwithjoedeal.com';
+/** A trimmed, capped string, or '' for anything that is not one. */
+function evLeadText(v, max) { return typeof v === 'string' ? v.trim().slice(0, max) : ''; }
+/** An email address that looks like one, or ''. */
+function evEmail(v) { const t = evLeadText(v, 120); return /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(t) ? t : ''; }
 
 /**
  * The Google review link the portal shows: NBD's own for an NBD job (Jo,
@@ -754,6 +763,7 @@ exports.getHomeownerPortalView = onRequest(
     // NBD logo/footer stay byte-identical.
     let tenantLogoUrl = '';
     let tenantColors = null;
+    let tenantContact = {};   // brand.contact, for the footer's phone / email (Grok QA 2026-12-20, 4D)
     // The tenant's time zone for the Kentucky pay-link hold (the same read as
     // functions/stripe.js: KyLaw.resolveTimeZone(companyProfile)).
     let kyTz = KyLaw.DEFAULT_TIME_ZONE;
@@ -774,6 +784,7 @@ exports.getHomeownerPortalView = onRequest(
           try { kyTz = KyLaw.resolveTimeZone(cpSnap.data() || {}); } catch (_) { /* default zone */ }
           const _b = (cpSnap.data() || {}).brand || {};
           zelleBrand = _b;
+          tenantContact = (_b.contact && typeof _b.contact === 'object') ? _b.contact : {};
           const _ln = _b.legalName || '';
           const _isTenant = _ln && _ln !== 'No Big Deal Home Solutions';
           tenantName = _isTenant ? _ln : '';  // NBD-name guard (byte-identical; mirrors render-pdf.js/sms-functions.js)
@@ -1233,6 +1244,10 @@ exports.getHomeownerPortalView = onRequest(
         // the client keeps its hardcoded NBD logo + footer byte-identical.
         logoUrl: tenantLogoUrl || null,
         colors: tenantColors,
+        // How to reach the company, for the portal footer (Grok QA 2026-12-20, 4D):
+        // the tenant's own brand.contact; NBD's numbers only on NBD's portal.
+        phone: evLeadText(tenantContact.phone, 40) || (_portalIsNbd ? EV_NBD_PHONE : ''),
+        email: evEmail(tenantContact.email) || (_portalIsNbd ? EV_NBD_EMAIL : ''),
         // NBD-only features (the "A video from Thursday" card): the tenant
         // key against NBD's owner uid, never the company name. A boolean, so
         // no uid reaches the page.
@@ -1474,8 +1489,14 @@ exports.getPortalDocumentHtml = onRequest(
 
       // Same lead-prefix confinement as getDocumentHtml — htmlPath is
       // client-written, so without this a malformed/tampered row could
-      // point anywhere in the bucket.
-      if (!/^documents\/[^/]+\/[^/]+\//.test(htmlPath) || htmlPath.split('/')[2] !== tok.leadId) {
+      // point anywhere in the bucket. A document a customer merge copied onto
+      // this lead still sits under the original customer's folder; that owner
+      // counts only when the server's merge trail agrees (path-owner.js).
+      // Its uid segment must be somebody in this lead's tenant: a lead id can be re-created by another
+      // company once the lead is removed, and the files a merge kept must not open through that id.
+      const htmlOwner = await PO.ownerForClientRow(db, meta, tok.leadId, link.lead, htmlPath,
+        (id) => /^documents\/[^/]+\/[^/]+\//.test(htmlPath) && htmlPath.split('/')[2] === id);
+      if (!htmlOwner || !(await PO.pathUidInTenant(db, htmlPath.split('/')[1], link.lead))) {
         logger.error('[getPortalDocumentHtml] htmlPath outside lead prefix', { leadId: tok.leadId, docId, htmlPath });
         res.status(500).json({ error: 'Document path is not readable' });
         return;
@@ -2854,10 +2875,16 @@ exports.getEstimateForView = onRequest(
         lineTotal: r.total,
       })),
       tierName:    priced.tierName || null,
-      addr:        est.addr || est.address || null,
-      owner:       est.owner || null,
+      // Grok QA 2026-12-20 (4D): an estimate saved without its own owner / address
+      // (Log Estimate, a template quote) showed the homeowner neither. The token's
+      // own lead fills them: the homeowner's own name and address, nothing else.
+      addr:        est.addr || est.address || evLeadText(tokLead && tokLead.address, 200) || null,
+      owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
       number:      est.number || null,
+      // CRM-046 follow-up (2026-12-14): the saved valid-through date
+      // ('YYYY-MM-DD' only), so estimate-view.js states it.
+      validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
       meas:        est.meas || est.measurements || null,
       tiers:       safeTiers,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see
@@ -2883,13 +2910,15 @@ exports.getEstimateForView = onRequest(
     const _evTenantKey = (tokLead && tokLead.companyId) || tok.ownerUid;
     const _evIsNbd = !_evTenantKey || String(_evTenantKey) === PORTAL_NBD_OWNER_UID;
     let company = { name: _evIsNbd ? 'No Big Deal Home Solutions' : '', isNbd: _evIsNbd, logoUrl: null, colors: null };
+    let _evProfile = null;   // the tenant's companyProfile, for the proposal order below
     try {
       const leadSnap = await db.doc(`leads/${tok.leadId}`).get();
       const tenantKey = (leadSnap.exists && (leadSnap.data() || {}).companyId) || tok.ownerUid;
       if (tenantKey) {
         const cpSnap = await db.doc(`companyProfile/${tenantKey}`).get();
         if (cpSnap.exists) {
-          const _b = (cpSnap.data() || {}).brand || {};
+          _evProfile = cpSnap.data() || {};
+          const _b = _evProfile.brand || {};
           const _ln = _b.legalName || '';
           if (_ln && _ln !== 'No Big Deal Home Solutions') {
             company.name = _ln;
@@ -2906,6 +2935,31 @@ exports.getEstimateForView = onRequest(
       logger.warn('[getEstimateForView] tenant resolve failed', { msg: e.message });
     }
 
+    // Proposal order / package choice (2026-12-16, Joe): the tier cards in the
+    // company's own order (businessRules.tiers.proposalOrder) and only the
+    // packages it chose to show (proposalTiers), the selected package always
+    // kept — tenant-ops-logic.js proposalTierKeysFor, the server twin of
+    // tenant-rules.js presentTierKeys. Grand totals are passed through as they
+    // are; a hidden package's total is dropped from the response. No setting
+    // (or an unreadable profile) = every tier, cheapest first, as before.
+    if (safeEstimate.tiers) {
+      const shownTiers = require('./tenant-ops-logic').proposalTierKeysFor(
+        PORTAL_TIERS.filter((k) => safeEstimate.tiers[k]), _evProfile, safeEstimate.tier);
+      const keptTiers = {};
+      shownTiers.forEach((k) => { keptTiers[k] = safeEstimate.tiers[k]; });
+      safeEstimate.tiers = keptTiers;
+      safeEstimate.tierOrder = shownTiers;
+    }
+
+    // How to reach the company (Grok QA 2026-12-20, 4D): the tenant's own
+    // brand.contact phone and email; NBD's numbers only for NBD. A tenant that
+    // set none shows none.
+    // (Local on purpose: tests lift this block and run it on its own.)
+    const _evCt = ((_evProfile && _evProfile.brand) || {}).contact || {};
+    const _evStr = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+    const _evMail = _evStr(_evCt.email, 120);
+    company.phone = _evStr(_evCt.phone, 40) || (_evIsNbd ? '(859) 420-7382' : '');
+    company.email = (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(_evMail) ? _evMail : '') || (_evIsNbd ? 'info@nobigdealwithjoedeal.com' : '');
     res.status(200).json({ estimate: safeEstimate, company });
   }
 );

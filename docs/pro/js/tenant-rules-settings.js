@@ -5,7 +5,8 @@
  * Edits companyProfile/{companyId}.businessRules (see tenant-rules.js for the
  * shape and the NBD-only defaults): which tiers the company offers, their
  * customer-facing names and rep notes, each tier's warranty sentence, shingle
- * locks, and the cash deposit rule. Package PRICES, the fallback tax rate and
+ * locks, the proposal package order and which packages a proposal shows
+ * (2026-12-16), and the cash deposit rule. Package PRICES, the fallback tax rate and
  * permit costs are the existing company pricing fields above this panel
  * (Save All Estimate Settings writes them to the company since 2026-10-04).
  *
@@ -62,14 +63,37 @@
         '</div></div>';
     }).join('');
     var d = r.deposit || {};
+    // Proposals (2026-12-16, Joe): the order the homeowner sees the packages
+    // in and which of them show. Prices and the engine's own order never change.
+    var pr = r.proposal || { order: 'standard', show: null };
+    var orderRow = function (val, text) {
+      return '<label class="tr-check"><input type="radio" name="trProposalOrder" data-tr="proposalOrder" value="' + val + '"' +
+        (pr.order === val ? ' checked' : '') + '> ' + esc(text) + '</label>';
+    };
+    var showRows = TIER_KEYS.map(function (t) {
+      var x = r.tiers[t] || {};
+      var on = !pr.show || pr.show.indexOf(t) !== -1;
+      return '<label class="tr-check"><input type="checkbox" data-tr="proposalShow" data-tier="' + t + '"' + (on ? ' checked' : '') + '> ' +
+        esc(x.label || t) + '</label>';
+    }).join('');
+    var proposalHtml =
+      '<div class="tr-deposit" id="tenantRulesProposal">' +
+        '<div class="tr-h">Proposals</div>' +
+        '<p class="tr-muted">How the packages appear on what the homeowner sees (deal page, proposal, shared estimate). Prices do not change.</p>' +
+        orderRow('standard', 'Lowest package first (current order)') +
+        orderRow('topDown', 'Highest package first (top-down)') +
+        '<p class="tr-muted">Packages to show (a priced package that is unticked is left off; the package you quoted always shows):</p>' +
+        showRows +
+      '</div>';
     host.innerHTML =
       '<p class="tr-muted">Your company’s own rules. Every estimate, deal, contract and invoice reads them. ' +
       'Kentucky insurance jobs always follow Kentucky law (nothing due at signing), whatever is set here.</p>' +
       rows +
+      proposalHtml +
       '<div class="tr-deposit">' +
         '<div class="tr-h">Cash deposit rule</div>' +
         '<div class="tr-grid">' +
-          '<label class="tr-field"><span>No deposit under ($)</span><input type="number" min="0" step="50" data-tr="depUnder" value="' + esc(Math.round((Number(d.CASH_NO_DEPOSIT_UNDER_CENTS) || 0) / 100)) + '"></label>' +
+          '<label class="tr-field"><span>No deposit at or under ($)</span><input type="number" min="0" step="50" data-tr="depUnder" value="' + esc(Math.round((Number(d.CASH_NO_DEPOSIT_UNDER_CENTS) || 0) / 100)) + '"></label>' +
           '<label class="tr-field"><span>Deposit at signing (%)</span><input type="number" min="0" max="100" step="5" data-tr="depPct" value="' + esc(Number(d.CASH_DEPOSIT_PCT) || 0) + '"></label>' +
           '<label class="tr-field"><span>Round deposit to ($)</span><input type="number" min="1" step="1" data-tr="depRound" value="' + esc(Math.round((Number(d.CASH_DEPOSIT_ROUND_TO_CENTS) || 2500) / 100)) + '"></label>' +
         '</div>' +
@@ -124,13 +148,19 @@
         ? { onlyCodes: codes, onlyName: String((v('onlyName') || {}).value || '').trim().slice(0, 60), no3Tab: no3 }
         : null;
     });
+    // Proposals: 'topDown' only when chosen; every package ticked = null (all).
+    var topDown = q('input[data-tr="proposalOrder"]').some(function (i) { return i.checked && i.value === 'topDown'; });
+    var shown = q('input[data-tr="proposalShow"]').filter(function (i) { return i.checked; }).map(function (i) { return i.getAttribute('data-tier'); });
+    if (!shown.length) return { error: 'Show at least one package on proposals.' };
+    var proposalTiers = TIER_KEYS.every(function (t) { return shown.indexOf(t) !== -1; }) ? null : shown;
     var num = function (k) { var el = host.querySelector('[data-tr="' + k + '"]'); var n = el ? Number(el.value) : NaN; return isFinite(n) ? n : null; };
     var under = num('depUnder'), pct = num('depPct'), round = num('depRound');
     if (pct != null && (pct < 0 || pct > 100)) return { error: 'Deposit percent must be 0–100.' };
     if (under != null && under < 0) return { error: 'The no-deposit threshold cannot be negative.' };
     return {
       rules: {
-        tiers: { enabled: enabled, labels: labels, notes: notes, warranty: warranty, shingleLocks: shingleLocks },
+        tiers: { enabled: enabled, labels: labels, notes: notes, warranty: warranty, shingleLocks: shingleLocks,
+          proposalOrder: topDown ? 'topDown' : 'standard', proposalTiers: proposalTiers },
         deposit: {
           noDepositUnderCents: Math.round((under || 0) * 100),
           depositPct: Math.round(pct || 0),

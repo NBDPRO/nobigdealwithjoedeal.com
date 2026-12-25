@@ -18,5 +18,6 @@
   },
   "background": "plain",
   "transition": "push",
-  "music": "calm"
+  "music": "calm",
+  "caption": { "bg": "#ffffff", "fg": "#1a3057", "active": "#bd5728" }
 }

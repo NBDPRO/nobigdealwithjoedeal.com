@@ -21,6 +21,7 @@ Vetting notes: [POWER-STACK-SKILLS-2026-12-11](../../documentation/audit/POWER-S
 | Anthropic skills | anthropics/skills | `c82f95bc9d46711013adb11f692bcd915f559ce0` | Apache-2.0, [LICENSES/anthropic-skills-Apache-2.0.txt](LICENSES/anthropic-skills-Apache-2.0.txt) (also `LICENSE.txt` inside each skill that ships one) |
 | Superpowers | obra/superpowers | `22f0b463e7a5e579904dd6211a520321035526f7` | MIT, [LICENSES/superpowers-MIT.txt](LICENSES/superpowers-MIT.txt) |
 | Planning with Files | OthmanAdi/planning-with-files | `e400c9c974a2c955d3b50ec00e3b5025ecd670ec` (v3.31.0) | MIT, [LICENSES/planning-with-files-MIT.txt](LICENSES/planning-with-files-MIT.txt) |
+| claude-code-templates | davila7/claude-code-templates, path `cli-tool/components/` | `e91df4fb103ca249186403051f702418ac5f130b` | MIT, [LICENSES/claude-code-templates-MIT.txt](LICENSES/claude-code-templates-MIT.txt) |
 
 ## What each skill adds and how to use it
 
@@ -59,6 +60,24 @@ already the "Change discipline" section of the root `CLAUDE.md` (Repo Lab,
 2026-10-05), which loads in every session. It is not copied again here, so
 the same rules don't load twice.
 
+## claude-code-templates files (2026-12-20)
+
+Grok vetted the catalog; Jo approved four files on 2026-12-20. Copied by hand
+from the pin above. The catalog's `npx claude-code-templates` installer (which
+sends usage telemetry by default) was not run. Vetting note:
+[CLAUDE-CODE-TEMPLATES-2026-12-20](../../documentation/audit/CLAUDE-CODE-TEMPLATES-2026-12-20.md).
+
+| File here | Upstream path | Use |
+|---|---|---|
+| `.claude/skills/stripe-integration/SKILL.md` | `skills/development/stripe-integration/SKILL.md` | Stripe guidance: fulfill from webhooks, verify signatures on the raw body, idempotency keys, restricted keys. Loads when the task touches Stripe. |
+| `.claude/skills/seo/SKILL.md` | `skills/development/seo/SKILL.md` | Reference SEO checklist for the static site; the repo's own SEO scripts come first. |
+| `.claude/agents/code-reviewer.md` | `agents/development-tools/code-reviewer.md` | Read-only reviewer subagent (Read, Glob, Grep only). Hand it the diff; it returns severity-ranked findings and a merge verdict. |
+| `.claude/hooks/secret-scanner.py` + `.claude/settings.json` | `hooks/security/secret-scanner.py` + `.json` | Blocks a `git commit` that Claude runs when the files hold a secret shape. Standard-library Python, no network. Hand-typed commits rely on CI's gitleaks. |
+
+Left out: the PR review template (`skills/development/requesting-code-review/code-reviewer.md`;
+`requesting-code-review` from Superpowers is already here) and every Firebase
+skill in the catalog.
+
 ## Local edits
 
 Each edited file carries an `NBD local edit` comment at the top.
@@ -86,6 +105,21 @@ Each edited file carries an `NBD local edit` comment at the top.
   `finishing-a-development-branch` no longer offers a local merge into main.
   `receiving-code-review` replies on GitHub only when Joe asks.
   `using-git-worktrees` no longer auto-runs npm/pip/cargo installs.
+- claude-code-templates `stripe-integration`: every `npx`, `skills add` and
+  `stripe plugin install` line removed, plus the Stripe Atlas paragraph and
+  the "Related Skills" line; NBD notes added (where the Stripe code lives,
+  the pinned API version, live charging is Jo's call).
+- claude-code-templates `seo`: NBD notes added (marketing copy rules, no
+  invented ratings or prices in structured data, CSP and generator regions);
+  links to its unvendored sibling skills replaced.
+- claude-code-templates `code-reviewer` agent: tools cut to Read, Glob, Grep;
+  its shell pre-checks now work from the diff it is handed; NBD hard-rule
+  checks added; its list of other catalog agents dropped.
+- claude-code-templates `secret-scanner.py`: exact-value allowlist (the
+  Firebase web key, a test placeholder, two emulator passwords), loose shapes
+  skipped under `tests/` only, Cloudflare shape needs a token assignment,
+  the any-UUID shape dropped, runs from the repo root, sees `git -C`, plain
+  ASCII output. The full list is in the file's header.
 - `planning-with-files`: hooks block, every helper script, the turn-loop
   (`~/.claude/loop.md`) and autonomous/gated modes removed; files go in the
   git-ignored `.planning/` folder instead of the repo root.

@@ -128,6 +128,7 @@ async function installSpies(page) {
     const note = window.openNotesModal;
     window.openNotesModal = function () { window.__hits.push('openNotesModal'); return note.apply(this, arguments); };
     window._openInDashboardEstimate = function () { window.__hits.push('estimate:' + window._customerId); };
+    window.openQuickQuote = function () { window.__hits.push('quickQuote:' + window._customerId); }; // J-021: the row's Estimate opens Quick Quote
     window.NBDCustomerInvoices.recordPayment = function (leadId) { window.__hits.push('recordPayment:' + leadId); return Promise.resolve(false); };
   });
 }
@@ -199,9 +200,9 @@ test.describe.serial('customer page, roof-day order on a phone @shard2', () => {
     expect(await hits(page), 'the panel link calls the same function').toEqual(['openNotesModal']);
     await closeNotes(page);
 
-    // Estimate → _openInDashboardEstimate, same as the Estimates panel button.
+    // Estimate → openQuickQuote (J-021, 2026-12-14), same as the Estimates panel's Quick Quote.
     await row('estimate').tap();
-    expect(await hits(page)).toEqual(['estimate:' + A.id]);
+    expect(await hits(page)).toEqual(['quickQuote:' + A.id]);
     await page.locator('.cpo-estimates [data-action="_openInDashboardEstimate"]').click();
     expect(await hits(page)).toEqual(['estimate:' + A.id]);
 

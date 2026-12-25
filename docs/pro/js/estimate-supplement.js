@@ -348,12 +348,17 @@
     // Supplements in insurance mode skip tax
     supplement.supplementTax = 0;
 
-    // Grand total (rounded to the nearest increment, default $25). Never collapse
-    // a POSITIVE supplement to $0 — a small adjuster-approved supplement must still
-    // bill at least one increment (nearest-rounding of a <$12.50 subtotal → $0
-    // silently dropped approved revenue).
+    // Grand total, default step $25. A POSITIVE supplement rounds UP to the next
+    // step, in cents (Joe, 2026-12-20: totals always round up, as the estimate
+    // engines do since #3568), so it is never below its own line items and never
+    // collapses to $0. A zero or negative delta (a credit) keeps today's
+    // nearest-step rounding, unchanged: which way a credit should round is Joe's call.
     const roundTo = Number(s.roundTo || 25);
-    const rounded = Math.round(supplement.supplementSubtotal / roundTo) * roundTo;
+    const stepCents = Math.round(roundTo * 100) || 2500;
+    const subCents = Math.round(supplement.supplementSubtotal * 100);
+    const rounded = subCents > 0
+      ? (Math.ceil(subCents / stepCents) * stepCents) / 100
+      : Math.round(supplement.supplementSubtotal / roundTo) * roundTo;
     supplement.supplementTotal = supplement.supplementSubtotal > 0
       ? Math.max(roundTo, rounded)
       : rounded;

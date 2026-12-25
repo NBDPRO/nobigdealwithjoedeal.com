@@ -222,8 +222,7 @@ function recommendedWasteForPitch(pitchFactor) {
     return V2.wasteFactorForPitch(ratio);
   }
   _warnDeprecatedOnce('recommendedWasteForPitch', 'EstimateBuilderV2.wasteFactorForPitch');
-  if (pf <= 1.054) return 1.10;  // 4/12 and below
-  if (pf <= 1.118) return 1.12;  // 5/12 – 6/12
+  if (pf <= 1.118) return 1.15;  // 6/12 and below: 15% floor (Joe 2026-12-19)
   if (pf <= 1.202) return 1.15;  // 7/12 – 8/12
   if (pf <= 1.302) return 1.18;  // 9/12 – 10/12
   return 1.22;                   // 11/12+
