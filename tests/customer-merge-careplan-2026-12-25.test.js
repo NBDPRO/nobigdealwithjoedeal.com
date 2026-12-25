@@ -26,7 +26,11 @@
  *   7  everything keyed by the plan: billing link, invite link, member discount, badge, the portal card, sign-up
  *   8  removing the trashed duplicate from Trash does not take the plan with it
  *   9  a merge that stops half-way can be run again (the plan moves inside the closing transaction)
+ *  10  two live plans on one customer: one plan's event never takes the other's badge away
+ *  11  an invite for a card that already holds a live plan is refused
+ *  12  a webhook that read the plan just before the merge moved it
  *  13  "two live plans" is judged on the plan rows, not only on the mirror
+ *  14  the contract with PR #3650's name + street sign-up lookup
  *
  * Run: node tests/customer-merge-careplan-2026-12-25.test.js
  */
@@ -576,8 +580,10 @@ async function section(title, fn) {
     ok('the homeowner\'s moved portal link opens and shows the member\'s plan card', pre.code === 200 && pre.json && pre.json.carePlan && pre.json.carePlan.kind === 'member' && pre.json.carePlan.interval === 'year', J([pre.code, pre.json && pre.json.carePlan, pre.json && pre.json.error]));
     ok('the card builder reads the same mirror', PCARD.carePlanCard(kept, 'walkthrough', { mode: 'off' }).kind === 'member');
 
-    // the invite link Jo sent for the kept customer
-    ok('the plan the kept customer was invited to is untouched and still redeemable', plan(inv.carePlanId).leadId === 'keepL');
+    // the invite link Jo sent for the kept customer: the card now holds a live plan, so the old link must not open a second subscription
+    const sessions0 = stripe.sessions.length;
+    const redeem = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, invite: new URL(inv.url).searchParams.get('invite') }, 'live');
+    ok('the invite Jo sent the kept customer is refused now that the card holds a live plan (409 already_member, no second Stripe session)', plan(inv.carePlanId).leadId === 'keepL' && redeem.status === 409 && redeem.body.error === 'already_member' && stripe.sessions.length === sessions0, J([redeem, stripe.sessions.length - sessions0]));
 
     // a second sign-up from the same person after the merge: the one-membership guard finds the plan on the kept card
     const again = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, firstName: 'Patricia', lastName: 'Doe', email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd', zip: '45202', tcpaConsent: true }, 'live');
@@ -650,6 +656,119 @@ async function section(title, fn) {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
+  await section('10. two live plans on one customer: a plan\'s event never takes the other\'s badge away', async () => {
+    const twoLive = async () => {
+      reset();
+      lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+      lead('dupL', { email: 'd@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '9 Birch Ln' });
+      const k = await signUp({ email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd' }, { at: T0 });
+      const d = await signUp({ email: 'd@example.test', phone: '513-555-0103', address: '9 Birch Ln' }, { at: T0 + DAY });
+      const r = await merge('keepL', 'dupL');
+      return { k, d, r };
+    };
+    let w = await twoLive();
+    ok('premise: both plans are live on the kept customer and the merge said so', w.r.carePlan.twoLive === true && plan(w.k.carePlanId).leadId === 'keepL' && plan(w.d.carePlanId).leadId === 'keepL' && mirror('keepL').carePlanId === w.k.carePlanId);
+    await stripeEvent(w.d, 'invoice.paid', T0 + 2 * DAY);
+    ok('a renewal of the moved plan does not take the mirror (and the billing link) over from the kept customer\'s own plan', mirror('keepL').carePlanId === w.k.carePlanId && mirror('keepL').member === true, J(mirror('keepL')));
+    await stripeEvent(w.d, 'customer.subscription.deleted', T0 + 3 * DAY, { status: 'canceled', canceled_at: 1810000000 });
+    ok('the moved plan is cancelled while the other is live: the kept customer keeps the badge, the discount and the storm priority', plan(w.d.carePlanId).status === 'cancelled' && plan(w.k.carePlanId).status === 'active' && mirror('keepL').carePlanId === w.k.carePlanId && mirror('keepL').member === true && mirror('keepL').status === 'active', J(mirror('keepL')));
+    await stripeEvent(w.k, 'customer.subscription.updated', T0 + 4 * DAY, { cancel_at_period_end: true });
+    ok('the live plan\'s own event still updates its mirror (it is the plan the mirror names)', mirror('keepL').carePlanId === w.k.carePlanId && mirror('keepL').endsAt && mirror('keepL').member === true, J(mirror('keepL')));
+    await stripeEvent(w.k, 'customer.subscription.deleted', T0 + 40 * DAY, { status: 'canceled', canceled_at: 1810000000 });
+    ok('when the last live plan ends the mirror says so', mirror('keepL').member === false && mirror('keepL').status === 'cancelled', J(mirror('keepL')));
+
+    // the plan the mirror names ends while the other is still live: the mirror moves to the live one
+    w = await twoLive();
+    await stripeEvent(w.k, 'customer.subscription.deleted', T0 + 3 * DAY, { status: 'canceled', canceled_at: 1810000000 });
+    ok('the mirror\'s own plan ends while the moved plan is live: the mirror becomes the live plan\'s (the member is not unbadged)', mirror('keepL').carePlanId === w.d.carePlanId && mirror('keepL').member === true && mirror('keepL').status === 'active' && plan(w.k.carePlanId).status === 'cancelled', J(mirror('keepL')));
+    await stripeEvent(w.d, 'customer.subscription.deleted', T0 + 4 * DAY, { status: 'canceled', canceled_at: 1810000001 });
+    ok('...and ends with the last plan', mirror('keepL').member === false && mirror('keepL').carePlanId === w.d.carePlanId, J(mirror('keepL')));
+
+    // a mirror that names a plan which is no longer live does not hold the badge against a live plan
+    w = await twoLive();
+    const row = plan(w.k.carePlanId); row.status = 'cancelled'; put('careplans/' + w.k.carePlanId, row);   // ended in Stripe, its own event not seen yet: the mirror still says live
+    await stripeEvent(w.d, 'invoice.paid', T0 + 5 * DAY);
+    ok('a stale mirror (its plan row has ended) is replaced by the live plan\'s event', mirror('keepL').carePlanId === w.d.carePlanId && mirror('keepL').member === true, J(mirror('keepL')));
+
+    // an ordinary plan costs nothing extra
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    const o = await signUp({ email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd' });
+    planQueries = 0;
+    await stripeEvent(o, 'customer.subscription.updated', T0 + DAY, { cancel_at_period_end: true });
+    await stripeEvent(o, 'customer.subscription.deleted', T0 + 40 * DAY, { status: 'canceled', canceled_at: 1810000000 });
+    ok('an ordinary plan\'s events (a customer no merge was made into) read no other plan row: same reads as before', planQueries === 0 && mirror('keepL').member === false && mirror('keepL').status === 'cancelled', 'queries: ' + planQueries);
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  await section('11. an invite for a card that holds a live plan', async () => {
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    lead('dupL', { email: 'd@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '9 Birch Ln' });
+    const inv = await X.handleAdmin(db, null, { action: 'invite', leadId: 'keepL' }, 'live', Date.now());   // Jo invited the KEPT card; it has not paid
+    const token = new URL(inv.url).searchParams.get('invite');
+    const d = await signUp({ email: 'd@example.test', phone: '513-555-0103', address: '9 Birch Ln' });   // the duplicate pays for a plan
+    const r = await merge('keepL', 'dupL');
+    ok('premise: the kept customer holds the moved live plan and a pending invite row, and the merge reported no second live plan', r.carePlan.mirror === 'filled' && r.carePlan.twoLive === false && plan(inv.carePlanId).status === 'pending' && plan(d.carePlanId).leadId === 'keepL' && !!plan(inv.carePlanId).inviteTokenHash);
+    const s0 = stripe.sessions.length, rows0 = list('careplans/').length;
+    const co = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, invite: token }, 'live');
+    ok('redeeming that invite is refused: the customer is already a member (409), no Stripe session is opened', co.status === 409 && co.body.error === 'already_member' && stripe.sessions.length === s0 && list('careplans/').length === rows0, J(co));
+
+    // the other way round: the duplicate holds the pending invite, the kept customer the live plan
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    lead('dupL', { email: 'd@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '9 Birch Ln' });
+    const k = await signUp({ email: 'k@example.test', phone: '513-555-0102', address: '3 Pine Rd' });
+    const inv2 = await X.handleAdmin(db, null, { action: 'invite', leadId: 'dupL' }, 'live', Date.now());
+    const token2 = new URL(inv2.url).searchParams.get('invite');
+    await merge('keepL', 'dupL');
+    const s1 = stripe.sessions.length;
+    const co2 = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, invite: token2 }, 'live');
+    ok('an invite that moved onto a card with a live plan is refused too', plan(inv2.carePlanId).leadId === 'keepL' && plan(k.carePlanId).leadId === 'keepL' && co2.status === 409 && co2.body.error === 'already_member' && stripe.sessions.length === s1, J(co2));
+
+    // no merge involved: the customer signed up on the public page with another email than the card's, so Jo's invite row is still pending
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    const inv3 = await X.handleAdmin(db, null, { action: 'invite', leadId: 'keepL' }, 'live', Date.now());
+    const token3 = new URL(inv3.url).searchParams.get('invite');
+    const own = await signUp({ email: 'other@example.test', phone: '513-555-0102', address: '3 Pine Rd' });
+    ok('premise: the public sign-up landed on the invited card and made its own plan', own.leadId === 'keepL' && own.carePlanId !== inv3.carePlanId && mirror('keepL').member === true && plan(inv3.carePlanId).status === 'pending');
+    const co3 = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, invite: token3 }, 'live');
+    ok('no merge needed for the hole: the old invite on a member\'s card is refused', co3.status === 409 && co3.body.error === 'already_member', J(co3));
+
+    // control: an invite on a card with no live plan still opens checkout
+    reset();
+    lead('keepL', { email: 'k@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    const inv4 = await X.handleAdmin(db, null, { action: 'invite', leadId: 'keepL' }, 'live', Date.now());
+    const co4 = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, invite: new URL(inv4.url).searchParams.get('invite') }, 'live');
+    ok('control: an invite for a card with no live plan opens checkout as before', co4.status === 200 && /^https:\/\/checkout\.stripe\.test\//.test(co4.body.url), J(co4));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  await section('12. a webhook that reads the plan just before the merge moves it', async () => {
+    const race = async (hookPath, hookKind) => {
+      reset();
+      lead('keepL', { firstName: 'Robert', lastName: 'Smith', email: 'bob@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+      const m = await signUp({ firstName: 'Patricia', lastName: 'Doe', email: 'patricia@example.test', phone: '513-555-0188', address: '98 Oak Ave', zip: '45209' });
+      // The merge runs once, right before the webhook's own first write to the path: the webhook has already read the plan row.
+      const proto = Ref.prototype, orig = proto[hookKind]; let fired = false;
+      proto[hookKind] = function (d, o) {
+        if (!fired && this.path === hookPath(m)) { fired = true; proto[hookKind] = orig; return merge('keepL', m.leadId).then(() => orig.call(this, d, o)); }
+        return orig.call(this, d, o);
+      };
+      try { await stripeEvent(m, 'customer.subscription.deleted', T0 + 5 * DAY, { status: 'canceled', canceled_at: 1810000000 }); } finally { proto[hookKind] = orig; }
+      return m;
+    };
+    let m = await race((x) => 'careplans/' + x.carePlanId, 'set');
+    ok('the cancellation lands on the plan row, which the merge had just moved to the kept customer', plan(m.carePlanId).status === 'cancelled' && plan(m.carePlanId).leadId === 'keepL', J(plan(m.carePlanId)));
+    ok('the KEPT customer\'s mirror says cancelled (the webhook followed the plan to where the merge put it)', mirror('keepL') && mirror('keepL').status === 'cancelled' && mirror('keepL').member === false, J(mirror('keepL')));
+    ok('...so the kept customer does not keep a member badge or discount for a cancelled plan', DISCOUNT.isMember(get('leads/keepL')) === false);
+    // the merge lands after the webhook read both the plan and the lead, before its mirror write
+    m = await race((x) => 'leads/' + x.leadId, 'update');
+    ok('the merge lands between the webhook\'s reads and its mirror write: the plan is cancelled, so the kept customer is given no badge', plan(m.carePlanId).status === 'cancelled' && plan(m.carePlanId).leadId === 'keepL' && !(mirror('keepL') && mirror('keepL').member), J(mirror('keepL')));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
   await section('13. "two live plans" is judged on the plan rows, not only on the mirror', async () => {
     const own = (id, extra) => ({ id, data: Object.assign({ companyId: OWNER, status: 'active', interval: 'year', activatedAt: '2026-10-06T15:00:00.000Z', activatedAtMs: T0 }, extra || {}) });
     const liveMoved = own('cpMoved', { activatedAtMs: T0 + DAY });
@@ -686,6 +805,39 @@ async function section(title, fn) {
     const r2 = await merge('keepL', 'dupL');
     ok('two live rows on the kept customer and no mirror: reported as two live plans, the mirror rebuilt from the kept customer\'s own row', r2.carePlan.twoLive === true && r2.carePlan.mirror === 'rebuilt' && mirror('keepL').carePlanId === q1.carePlanId && plan(q2.carePlanId).leadId === 'keepL', J([r2.carePlan, mirror('keepL')]));
     ok('...and the trail row says the same', trailRows().length === 1 && trailRows()[0].carePlan.twoLive === true && trailRows()[0].carePlan.mirror === 'rebuilt', J(trailRows()));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  await section('14. next to the name + street sign-up lookup (PR #3650)', async () => {
+    // PR #3650 (claude/care-plan-archived-match-179777742216594) finds a returning member by full name + street, also through a merged-away card
+    // the merge trail vouches for, and asks memberPlanFor about THAT card. It was written when a merge left the plan on the trashed duplicate. Now the
+    // plan sits on the kept card, so the lookup must follow the trail one step further. The branch is not in this tree: the contract is pinned for
+    // whichever PR lands second. Its marker is NAME_STREET_MAX_CARDS, exported by that PR's care-plan.js.
+    const lookupPresent = typeof X.NAME_STREET_MAX_CARDS === 'number';
+    reset();
+    lead('keepL', { firstName: 'Robert', lastName: 'Smith', email: 'bob@example.test', phone: '(513) 555-0102', phoneDigits: '5135550102', address: '3 Pine Rd' });
+    const m = await signUp({ firstName: 'Patricia', lastName: 'Doe', email: 'patricia@example.test', phone: '513-555-0188', address: '98 Oak Ave', zip: '45209' });
+    await merge('keepL', m.leadId);
+    const again = { interval: 'year', termsAccepted: true, firstName: 'Patricia', lastName: 'Doe', email: 'patricia2@example.test', phone: '513-555-0199', address: '98 Oak Ave', zip: '45209', tcpaConsent: true };
+    const rows0 = list('careplans/').length;
+    const out = await X.handleCheckout(db, stripe, again, 'live');
+    if (lookupPresent) {
+      ok('name + street lookup in the tree: the returning member signs up again as the merged-away card (new email and phone) and is refused 409, no second plan', out.status === 409 && out.body.error === 'already_member' && list('careplans/').length === rows0, J(out) + ' | fix: memberCardByNameStreet must also ask memberPlanFor about the card x.mergedInto (the plan now sits there), following the trail to the end of a chain');
+    } else {
+      ok('no name + street lookup in the tree: nothing here finds a different-looking returning member (unchanged by this change); the moved plan stays on the kept customer', plan(m.carePlanId).leadId === 'keepL' && mirror('keepL').carePlanId === m.carePlanId && mirror('keepL').member === true);
+    }
+    if (lookupPresent) {
+      // a chain: the member's card was merged into B, and B into C
+      reset();
+      lead('cL', { firstName: 'Cora', lastName: 'Cole', email: 'c@example.test', phone: '(513) 555-0103', phoneDigits: '5135550103', address: '5 Birch Ln' });
+      lead('bL', { firstName: 'Bob', lastName: 'Best', email: 'b@example.test', phone: '(513) 555-0104', phoneDigits: '5135550104', address: '6 Birch Ln' });
+      const ch = await signUp({ firstName: 'Ann', lastName: 'Arden', email: 'a@example.test', phone: '513-555-0105', address: '7 Birch Ln', zip: '45209' });
+      await merge('bL', ch.leadId);
+      await merge('cL', 'bL');
+      const n0 = list('careplans/').length;
+      const o2 = await X.handleCheckout(db, stripe, { interval: 'year', termsAccepted: true, firstName: 'Ann', lastName: 'Arden', email: 'a2@example.test', phone: '513-555-0106', address: '7 Birch Ln', zip: '45209', tcpaConsent: true }, 'live');
+      ok('name + street lookup in the tree: a plan merged twice (A into B into C) is still found from A', o2.status === 409 && o2.body.error === 'already_member' && list('careplans/').length === n0, J(o2));
+    }
   });
 
   srv.close();

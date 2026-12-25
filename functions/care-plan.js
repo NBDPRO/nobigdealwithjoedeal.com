@@ -228,6 +228,9 @@ async function handleCheckout(db, stripe, body, currentMode, opts) {
     const leadSnap = await db.collection('leads').doc(String(plan.leadId)).get();
     lead = leadSnap.exists ? (leadSnap.data() || {}) : null;
     if (!lead || lead.companyId !== OWNER || lead.deleted === true) return { status: 404, body: { error: 'This link is no longer valid. Call or text Joe at (859) 420-7382.' } };
+    // An invite row is only refused above when ITS OWN plan is live. The customer can hold another live plan beside it (a public sign-up under
+    // another email, or a plan a customer merge moved onto this card): redeeming would open a second subscription for a member.
+    if ((await memberPlanFor(db, leadSnap.id)).member) return { status: 409, body: { error: 'already_member' } };
     carePlanId = doc.id; leadId = leadSnap.id; source = 'crm_invite';
   } else {
     // Direct signup: the public page, live — or Jo's preview while in test.
@@ -337,6 +340,27 @@ async function planFollowedMerge(db, prior, fromLeadId) {
 }
 
 /**
+ * The mirror to write on the customer for this plan's event: its own (care-plan-logic.js leadMirror) unless the customer holds ANOTHER
+ * live plan. Only a customer a merge was made into (lead.mergedLeadIds, written by customer-merge.js) can hold two live plans (the merge
+ * keeps both rows and reports twoLive), so only that customer pays for the extra reads; every other customer's event writes its own mirror
+ * with no read, as it always did. With two live plans the mirror must keep showing a live one:
+ *   - it already names another plan whose row is live: it stays on that plan (refreshed from the row), so a renewal or a cancellation of
+ *     this plan neither takes the badge and discount away nor flips the billing link between the two
+ *   - this plan is no longer a member and another live plan exists: the mirror becomes that plan's
+ */
+async function settledMirror(db, lead, leadId, planId, mine) {
+  const cur = lead.carePlan;
+  if (cur && cur.carePlanId && cur.carePlanId !== planId && cur.member === true) {
+    const s = await db.collection(COL).doc(String(cur.carePlanId)).get();
+    const row = s.exists ? (s.data() || {}) : null;
+    if (row && row.companyId === OWNER && row.leadId === leadId && C.isMemberStatus(row.status)) return C.leadMirror(s.id, row);
+  }
+  if (mine.member) return mine;
+  const other = (await memberPlanFor(db, leadId)).member;
+  return other && other.id !== planId ? C.leadMirror(other.id, other.data) : mine;
+}
+
+/**
  * Apply one Stripe event. Always re-reads the subscription, so the stored
  * state is Stripe's CURRENT state whatever order events arrive in.
  * Returns a small summary (for logs + tests).
@@ -386,15 +410,28 @@ async function handleEvent(db, stripe, event, nowMs) {
   await ref.set(patch, { merge: true });
 
   const merged = Object.assign({}, prior, state, becameMember ? { activatedAtMs: now, activatedAt: patch.activatedAt } : {});
-  const leadRef = db.collection('leads').doc(String(prior.leadId));
-  const leadSnap = await leadRef.get();
-  const lead = leadSnap.exists ? (leadSnap.data() || {}) : null;
+  let leadRef = db.collection('leads').doc(String(prior.leadId));
+  let leadSnap = await leadRef.get();
+  let lead = leadSnap.exists ? (leadSnap.data() || {}) : null;
+  // A customer merge can move the plan between this event's read of the row and here. The card it trashed says so (a hint only: the plan
+  // row, which only the server writes, says where the plan is now), and the mirror goes to the customer the plan is on.
+  if (lead && lead.deleted === true && lead.mergedInto) {
+    const rowNow = await ref.get();
+    const movedTo = rowNow.exists ? String((rowNow.data() || {}).leadId || '') : '';
+    if (movedTo && movedTo !== String(prior.leadId)) {
+      leadRef = db.collection('leads').doc(movedTo);
+      leadSnap = await leadRef.get();
+      lead = leadSnap.exists ? (leadSnap.data() || {}) : null;
+    }
+  }
   const out = { carePlanId: ref.id, status: state.status, becameMember, task: null, alerted: false };
   if (!lead || lead.companyId !== OWNER) {
     logger.warn('carePlan.webhook_lead_missing', { carePlanId: ref.id, leadId: prior.leadId });
     return out;
   }
-  await leadRef.update({ carePlan: C.leadMirror(ref.id, merged), updatedAt: FieldValue.serverTimestamp() });
+  let mirror = C.leadMirror(ref.id, merged);
+  if (Array.isArray(lead.mergedLeadIds) && lead.mergedLeadIds.length) mirror = await settledMirror(db, lead, leadRef.id, ref.id, mirror);
+  await leadRef.update({ carePlan: mirror, updatedAt: FieldValue.serverTimestamp() });
 
   if (C.isMemberStatus(state.status) && merged.activatedAtMs) {
     const t = C.inspectionTask({
