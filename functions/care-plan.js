@@ -325,6 +325,18 @@ async function ownerEmail(db) {
 }
 
 /**
+ * Did a customer merge (customer-merge.js, Joe 2026-12-25) move this plan off `fromLeadId`, the card Stripe's metadata names?
+ * careplans is admin-SDK-write-only (firestore.rules), so the merge's own stamp on the row (mergedFromLeadId) is believed for one
+ * hop, with no read; a longer chain rests on the server-written merge trail, in this company (path-owner.js mergedInto). A trail that
+ * cannot be read THROWS: the webhook answers 500 and Stripe retries, the event is never dropped as a mismatch (a cancellation lost
+ * that way would keep a member's discount on for good). An ordinary plan never gets here: its row and its metadata agree.
+ */
+async function planFollowedMerge(db, prior, fromLeadId) {
+  if (prior.mergedFromLeadId === fromLeadId) return true;
+  return require('./path-owner').mergedInto(db, fromLeadId, String(prior.leadId), OWNER, true);
+}
+
+/**
  * Apply one Stripe event. Always re-reads the subscription, so the stored
  * state is Stripe's CURRENT state whatever order events arrive in.
  * Returns a small summary (for logs + tests).
@@ -350,7 +362,9 @@ async function handleEvent(db, stripe, event, nowMs) {
   const ref = db.collection(COL).doc(String(meta.carePlanId));
   const snap = await ref.get();
   const prior = snap.exists ? (snap.data() || {}) : null;
-  if (!prior || prior.companyId !== OWNER || (meta.leadId && prior.leadId !== meta.leadId)) {
+  // The plan row and the subscription's metadata (written at checkout) name the same customer, unless a customer merge moved the plan:
+  // then the row names the kept customer and the metadata the card the plan was sold on (planFollowedMerge).
+  if (!prior || prior.companyId !== OWNER || (meta.leadId && prior.leadId !== meta.leadId && !(await planFollowedMerge(db, prior, meta.leadId)))) {
     logger.error('carePlan.webhook_plan_mismatch', { eventId: event.id, carePlanId: meta.carePlanId, found: !!prior });
     return { skipped: 'plan_mismatch' };
   }
