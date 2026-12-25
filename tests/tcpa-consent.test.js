@@ -335,7 +335,7 @@ check('T29 each of those three forms presents an express-written-consent TEXTING
 });
 
 check('T30 /inspect presents the disclosure AND posts the field (never a checkbox that is not recorded)', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'docs', 'inspect.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'docs', 'roof-health-report.html'), 'utf8');
   const js = fs.readFileSync(path.join(ROOT, 'docs', 'assets', 'js', 'inspect-form.js'), 'utf8');
   assert.ok(/id="ins-consent"/.test(html) && /Reply STOP/.test(html), '/inspect lost its consent checkbox (2026-10-03)');
   assert.ok(/tcpaConsent\s*[:=]/.test(js) && js.includes("getElementById('ins-consent')"),
@@ -416,7 +416,7 @@ check('T35 every consent label is word-for-word the text its stored version id n
     assert.strictEqual(labelText(src, id), C.CONSENT_TEXTS[C.CONSENT_VERSION],
       file + ': label differs from CONSENT_TEXTS[' + C.CONSENT_VERSION + '] — new wording needs a NEW version id');
   }
-  const ins = fs.readFileSync(path.join(ROOT, 'docs', 'inspect.html'), 'utf8');
+  const ins = fs.readFileSync(path.join(ROOT, 'docs', 'roof-health-report.html'), 'utf8');
   assert.strictEqual(labelText(ins, 'ins-consent'), C.CONSENT_TEXTS[C.INSPECT_CONSENT_VERSION]);
   const est = fs.readFileSync(path.join(ROOT, 'docs', 'estimate.html'), 'utf8');
   assert.strictEqual(labelText(est, 'tcpaConsent'), C.CONSENT_TEXTS[C.ESTIMATE_CONSENT_VERSION]);

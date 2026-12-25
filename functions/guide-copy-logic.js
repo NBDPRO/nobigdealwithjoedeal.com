@@ -109,7 +109,7 @@ function emailHtml({ slug, postalAddress }) {
       <p>You can also read it any time on the website: <a href="${guideUrl(slug)}" style="color:#BD5728; font-weight:600;">${title} &rarr;</a></p>
       <p>If something in it doesn't match what you're seeing on your house, I'm happy to come take a look. The inspection is free.</p>
       <p style="text-align:center;">
-        <a class="cta-button" href="${SITE}/inspect">Book a free inspection</a>
+        <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
       <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>

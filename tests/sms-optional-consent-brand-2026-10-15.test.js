@@ -190,7 +190,7 @@ async function alert(exportName, lead, docs) {
   }
   {
     const noComments = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
-    const ins = noComments(read('docs/inspect.html'));
+    const ins = noComments(read('docs/roof-health-report.html'));
     const est = noComments(read('docs/estimate.html'));
     const sah = noComments(read('docs/storm-alerts.html'));
     ok('/inspect and /estimate boxes carry no required marker (attribute, aria or visible)',

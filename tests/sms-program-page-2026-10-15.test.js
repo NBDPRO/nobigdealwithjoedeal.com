@@ -47,7 +47,7 @@ ok('P5 message types listed', ['Appointment confirmations and reminders', 'Estim
   'Replies to questions you send us', 'Storm alerts'].every((t) => text.includes(t)));
 ok('P6 frequency and rates', /Message frequency varies/.test(text) && /2–4 texts per season/.test(text) && /Message and data rates may apply/.test(text));
 ok('P7 STOP, HELP and START', /reply STOP/.test(text) && /reply HELP/.test(text) && /reply START/.test(text) && /Carriers are not liable/.test(text));
-ok('P8 optional on /inspect and /estimate, required on /storm-alerts', /Consent is optional on \/inspect and \/estimate/.test(text) && /Consent is required on \/storm-alerts/.test(text));
+ok('P8 optional on /roof-health-report and /estimate, required on /storm-alerts', /Consent is optional on \/roof-health-report and \/estimate/.test(text) && /Consent is required on \/storm-alerts/.test(text));
 ok('P9 the /privacy no-sharing sentence, verbatim',
   text.includes('No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Text messaging opt-in data and consent will not be shared with any third parties.'));
 ok('P10 links /privacy, /privacy#sms-terms and /terms', ['href="/privacy"', 'href="/privacy#sms-terms"', 'href="/terms"'].every((h) => own.includes(h)));
@@ -55,7 +55,7 @@ ok('P11 no "text us first" opt-in path', !/text(ing)? us first/i.test(text));
 
 console.log('\nThe three opt-in forms: link, screenshot, exact wording');
 const FORMS = [
-  ['inspect', '/inspect', C.INSPECT_CONSENT_VERSION],
+  ['inspect', '/roof-health-report', C.INSPECT_CONSENT_VERSION],
   ['estimate', '/estimate', C.ESTIMATE_CONSENT_VERSION],
   ['storm-alerts', '/storm-alerts', C.STORM_ALERTS_CONSENT_VERSION],
 ];
@@ -80,8 +80,9 @@ console.log('\nWiring');
 ok('W1 /sms-program in docs/sitemap.xml and build-sitemap CORE_PAGES',
   /<loc>https:\/\/nobigdealwithjoedeal\.com\/sms-program<\/loc>/.test(read('docs/sitemap.xml')) && /\['sms-program',\s*'sms-program\.html'/.test(read('scripts/build-sitemap.js')));
 const partials = ['footer-standard', 'footer-extended', 'footer-blog', 'footer-area', 'footer-slim'];
-const bad = partials.filter((n) => { const s = read('site-src/partials/' + n + '.html'); return !/<a href="\/sms-program"(?: data-nbd-sms="1")?>Text Messages<\/a>/.test(s) ||!s.includes('No Big Deal Home Solutions is a d/b/a of No Big Deal Solutions LLC.'); });
-ok('W2 every footer partial links /sms-program and states the d/b/a', bad.length === 0, bad.join(','));
+const bad = partials.filter((n) => { const s = read('site-src/partials/' + n + '.html'); return !/<a href="\/sms-program"(?: data-nbd-sms="1")?>Text Messages<\/a>/.test(s) || /d\/b\/a/i.test(s) || !/(&copy;|©) 2026 No Big Deal Home Solutions\./.test(s); });
+// Joe, 2026-12-21: no d/b/a in print until the attorney confirms it; the footer keeps the copyright line.
+ok('W2 every footer partial links /sms-program, keeps the copyright line and prints no d/b/a', bad.length === 0, bad.join(','));
 // Beside an inline-styled Terms link, Text Messages must carry data-nbd-sms so
 // nbd-nav.css gives it the same colour and no underline (2026-10-15 fix).
 const styledTerms = '<a href="/terms" data-nbd-terms="1" style="color:inherit;text-decoration:none">Terms</a> &middot; <a href="/sms-program">';

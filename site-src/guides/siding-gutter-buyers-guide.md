@@ -109,6 +109,6 @@ The manufacturer's warranty on siding or gutter material is set by the manufactu
 
 # Next step
 
-Book a free siding and gutter estimate at nobigdealwithjoedeal.com/inspect, or call or text me at (859) 420-7382. I'll measure, photograph what I find and give you a written, itemized quote.
+Book a free siding and gutter estimate at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll measure, photograph what I find and give you a written, itemized quote.
 
 Joe Deal, No Big Deal Home Solutions

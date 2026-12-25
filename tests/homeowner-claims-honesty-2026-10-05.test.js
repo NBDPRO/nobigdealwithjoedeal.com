@@ -240,18 +240,18 @@ console.log('\n8. financing, retired orange');
   ok('roof-check.js uses no retired orange', !/#e8720c|#f08030/i.test(stripComments(read('docs/assets/js/roof-check.js'), 'x.js')));
 }
 
-// ── 9. "24-hour" means a 24-hour REPLY (what /inspect promises) ────────
+// ── 9. "24-hour" means a 24-hour REPLY (what /roof-health-report promises) ────────
 // The nav label lives in site-src/partials/ (another PR); this pins the
-// /inspect promise and the /free-tools card body copy only.
+// /roof-health-report promise and the /free-tools card body copy only.
 console.log('\n9. 24-hour promise = reply within 24 hours');
 {
-  const inspect = stripComments(read('docs/inspect.html'), 'x.html');
-  ok('/inspect promises a reply within 24 hours', /within 24 (hours|hrs)/i.test(inspect));
+  const inspect = stripComments(read('docs/roof-health-report.html'), 'x.html');
+  ok('/roof-health-report promises a reply within 24 hours', /within 24 (hours|hrs)/i.test(inspect));
   const tools = stripComments(read('docs/free-tools/index.html').replace(PARTIAL, ' '), 'x.html');
-  const card = (/<a href="\/inspect" class="tool-card"[\s\S]*?<\/a>/.exec(tools) || [''])[0];
+  const card = (/<a href="\/roof-health-report" class="tool-card"[\s\S]*?<\/a>/.exec(tools) || [''])[0];
   ok('/free-tools inspection card exists', card.length > 0);
   ok('...and promises a reply within 24 hrs, not a 24-hour inspection', /reply within 24 hrs/.test(card) && /replies within 24 hours/.test(card) && !/24-H(ou)?r Inspection|inspection[^.<]{0,30}within 24 hours/i.test(card));
-  ok('/inspect mini-footer copy is light on navy (>= 75% white)', /\.mini-footer p\{color:rgba\(255,255,255,\.(7[5-9]|[89]\d?)\)\}/.test(inspect));
+  ok('/roof-health-report mini-footer copy is light on navy (>= 75% white)', /\.mini-footer p\{color:rgba\(255,255,255,\.(7[5-9]|[89]\d?)\)\}/.test(inspect));
 }
 
 // ── 10. No promise about what the carrier pays or approves (2026-10-06) ─

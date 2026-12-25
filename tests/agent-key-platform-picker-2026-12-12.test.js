@@ -73,7 +73,7 @@ ok('a Grok pause stops a grok-tagged Marcus key', !!pg, String(pg));
 ok('…and not an other-tagged one (the bug this closes)', !po, String(po));
 
 console.log('E. cache bust');
-ok('the dashboard loads the new page script version', /<script defer src="js\/agent-bots-settings\.js\?v=7"><\/script>/.test(read('docs/pro/dashboard.html')));
+ok('the dashboard loads the new page script version', /<script defer src="js\/agent-bots-settings\.js\?v=8"><\/script>/.test(read('docs/pro/dashboard.html')));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
