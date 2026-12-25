@@ -647,6 +647,9 @@ const PLEDGE_PROMISE = 'NBD Pledge: for as long as you own the home, we\'ll come
 // Joe, 2026-12-25: the sentence estimates, proposals and outreach print after "NBD Pledge:".
 // Same text as estimate-config.js ESTIMATE_WARRANTY (pinned by test).
 const ESTIMATE_WARRANTY = 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.';
+// On a certificate (warranty-cert.js WC_PLEDGE / WC_PLEDGE_JOB, pinned by test).
+const CERT_PLEDGE = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
+const CERT_PLEDGE_JOB = 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.';
 // Siding replacement (Jo, 2026-10-15): labor years BY PACKAGE, the roof
 // tiers' terms (estimate-config.js WORKMANSHIP_WARRANTY.siding.byPackage).
 const WORKMANSHIP_YEARS = { gutter_system: 5, guard_only: 2, install_default: 2, repair: 1, none: 0, siding: { standard: 5, preferred: 10, elite: 20 } };
@@ -689,8 +692,9 @@ function rulesReference() {
     siding_note: 'Siding replacement carries a labor warranty by package (Standard / Preferred / Elite), the same terms as the roof tiers; the package changes no price and is locked at contract signing. Siding has no Economy or Beyond package, and no GAF System Plus or shingle warranty.',
     repair_warranty_note: 'Repairs (siding repair included) carry 1 year only when the rep ticks the box.',
     pledge: 'NBD Pledge: ' + ESTIMATE_WARRANTY,
-    pledge_on_contracts_and_certificates: PLEDGE_PROMISE,
-    pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates keep their own line. The written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
+    pledge_on_contracts: PLEDGE_PROMISE,
+    pledge_on_certificates: { package: CERT_PLEDGE, gutter_or_repair_job: CERT_PLEDGE_JOB },
+    pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates carry their own lines, above. The written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
     deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {

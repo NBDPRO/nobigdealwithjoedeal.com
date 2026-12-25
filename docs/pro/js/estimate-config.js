@@ -246,7 +246,7 @@
     PLEDGE_PROMISE: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.',
     // Joe, 2026-12-25: the "NBD Pledge:" sentence on ESTIMATE papers (estimate PDF,
     // proposal, options sheet, company page, estimate emails). PLEDGE_PROMISE stays on
-    // contracts (attorney question open) and warranty certificates (wording open).
+    // contracts (attorney question open); certificates carry their own version (warranty-cert.js).
     ESTIMATE_WARRANTY: 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.',
     TIER_LABOR_YEARS: Object.freeze({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 }),
 
