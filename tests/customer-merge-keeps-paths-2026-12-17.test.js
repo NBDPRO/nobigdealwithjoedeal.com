@@ -3062,6 +3062,8 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   };
   const secureWorld33 = (kind, o) => world33(kind, Object.assign({ stage: 'estimate_sent' }, o), secureMint33(!!(o && o.password)));
   const dealWorld33 = (kind, o) => world33(kind, Object.assign({ stage: 'estimate_sent' }, o), dealMint33);
+  /** The deal link as a merge made before 2026-12-25 left it: still naming the first customer, no stamp (since then the merge moves it). */
+  const leftDeal33 = (w) => { const t = store.get('deal_accept_tokens/' + w.token); t.leadId = w.first; delete t.mergedFromLeadId; delete t.pathLeadId; return w; };
   const clearBreaks33 = () => { failReadPaths.clear(); failTrailRead = false; };
   const viewKeyOf33 = () => [...store.keys()].find((k) => /^leads\/[^/]+\/docViews\/[^/]+$/.test(k));
   /** The viewer page's beacons, with the clock and the push the test controls. */
@@ -3127,11 +3129,11 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     ['the kept customer\'s rep record cannot be read', 'team', unreadableRep33, REPB, REPB, REPB + '|' + REPB, ''],
     ['the kept lead id was created again by ANOTHER company', 'team', { after: recreate33 }, REPB, '', '|', ''],
     ['the link names ANOTHER company than the lead', 'team', { afterSecure: linkOtherCompany33('report_share_tokens'), afterDeal: linkOtherCompany33('deal_accept_tokens') }, REPB, '', '|', ''],
-    ['the merge trail row is gone (a link with a company stamp is proven by the stamp; the deal link is proven by the trail only)', 'team', { after: noTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
-    ['the merge trail row is another company\'s (same)', 'team', { after: otherTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
-    ['the merge trail cannot be read (same)', 'team', { after: () => { failTrailRead = true; } }, OWNER, OWNER, OWNER + '|' + OWNER, ''],
+    ['the merge trail row is gone (a link with a company stamp is proven by the stamp; a deal link an older merge left behind by the trail only)', 'team', { after: noTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, '', OWNER],
+    ['the merge trail row is another company\'s (same)', 'team', { after: otherTrail33 }, OWNER, OWNER, OWNER + '|' + OWNER, '', OWNER],
+    ['the merge trail cannot be read (same)', 'team', { after: () => { failTrailRead = true; } }, OWNER, OWNER, OWNER + '|' + OWNER, '', OWNER],
   ];
-  for (const [what, kind, opt0, lockWho, followWho, readWho, dealWho] of CASES33) {
+  for (const [what, kind, opt0, lockWho, followWho, readWho, dealWho, movedWho] of CASES33) {
     const pick = (hook) => Object.assign({}, opt0, hook && opt0[hook] ? { after: opt0[hook] } : {});
     let w = await secureWorld33(kind, Object.assign({}, pick('afterSecure'), { password: true }));
     let who = await FIRE33.lock(w); clearBreaks33();
@@ -3143,9 +3145,14 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     w = await secureWorld33(kind, pick('afterSecure'));
     who = await FIRE33.reading(w); clearBreaks33();
     ok('33h "viewing right now" bell and push, ' + what + ': ' + (readWho === '|' ? 'nobody' : readWho), who === readWho, 'told: ' + who);
+    w = leftDeal33(await dealWorld33(kind, pick('afterDeal')));
+    who = await FIRE33.deal(w); clearBreaks33();
+    ok('33i deal-room view alert, a link an older merge left, ' + what + ': ' + (dealWho || 'nobody (as today)'), who === dealWho, 'told: ' + who + ' page ' + FIRE33._deal);
+    // the merge moves the link too since 2026-12-25 (Joe): the company it names vouches for the stamp, like the other links
+    const moved = movedWho === undefined ? dealWho : movedWho;
     w = await dealWorld33(kind, pick('afterDeal'));
     who = await FIRE33.deal(w); clearBreaks33();
-    ok('33i deal-room view alert, ' + what + ': ' + (dealWho || 'nobody (as today)'), who === dealWho, 'told: ' + who + ' page ' + FIRE33._deal);
+    ok('33i deal-room view alert, a link the merge moved, ' + what + ': ' + (moved || 'nobody (as today)'), who === moved, 'told: ' + who + ' page ' + FIRE33._deal);
   }
 
   // 33j. what each alert says and where it is filed: the kept customer, never the trashed duplicate
@@ -3154,7 +3161,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   await FIRE33.deal(w34);
   const dealNote = notes33((id, v) => v.type === 'estimate_viewed')[0];
   ok('33j deal-room alert on a moved deal: filed on the kept customer, from the deal room, and the kept customer is stamped viewed', !!dealNote && dealNote.leadId === 'keepL' && dealNote.source === 'deal_room' && store.get('leads/keepL').lastViewedAt === 'TS' && !store.get('leads/dupL').lastViewedAt, JSON.stringify(dealNote));
-  ok('...the page itself opened as it did before (200), the deal link and the deal row keep their owner field (rep B) and the link still names the duplicate', FIRE33._deal === 200 && store.get('deal_accept_tokens/' + w34.token).ownerUid === REPB && store.get('deal_accept_tokens/' + w34.token).leadId === 'dupL' && store.get('deal_rooms/' + DEAL_ID33).userId === REPB && store.get('deal_rooms/' + DEAL_ID33).leadId === 'keepL');
+  ok('...the page itself opened as it did before (200), the deal link and the deal row keep their owner field (rep B) and the link was moved to the kept customer', FIRE33._deal === 200 && store.get('deal_accept_tokens/' + w34.token).ownerUid === REPB && store.get('deal_accept_tokens/' + w34.token).leadId === 'keepL' && store.get('deal_rooms/' + DEAL_ID33).userId === REPB && store.get('deal_rooms/' + DEAL_ID33).leadId === 'keepL');
   // the three reads of a deal that nobody merged are what they were: one lead, no trail
   w34 = await dealWorld33('own');
   trailReadCount = 0; userReads = 0;
@@ -3180,19 +3187,22 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     const tk34 = store.get('deal_accept_tokens/' + w34.token); const room34 = store.get('deal_rooms/' + DEAL_ID33);
     ok('33j ...and the redirect itself answers null for it (' + marker + ')', (await PO33.keptDealTarget(db, tk34, room34)) === null);
     delete store.get('leads/keepL')[marker];
-    ok('33j ...the same link and room once that customer is live again (' + marker + '): the kept customer and its owner', JSON.stringify(await PO33.keptDealTarget(db, tk34, room34)) === JSON.stringify({ leadId: 'keepL', ownerUid: OWNER }));
+    ok('33j ...the same link and room once that customer is live again (' + marker + '): the kept customer and its owner', JSON.stringify(await PO33.keptDealTarget(db, tk34, room34)) === JSON.stringify({ leadId: 'keepL', ownerUid: OWNER, companyId: w34.tenant }));
   }
 
   // 33k. a long chain. A portal or review link moves with every merge (its leadId and its stamp are re-pointed each time), so its proof is always one
-  // hop and the card follows however long the chain is. A deal link is never re-pointed: its proof walks the trail from the first customer, 8 hops (path-owner.js
-  // MAX_HOPS) and no further, and a longer chain is dropped as it was before.
+  // hop and the card follows however long the chain is. So does a deal link since 2026-12-25. One that older merges left behind walks the trail from the first
+  // customer, 8 hops (path-owner.js MAX_HOPS) and no further, and a longer chain is dropped as it was before.
   for (const [hops, shown] of [[8, true], [9, false]]) {
     w33 = await portalWorld33('long', { legacy: true, hops });
     v33 = await view33(w33.token);
     ok('33k ' + hops + ' merges in a row, a link with no company on it: the card is the last customer\'s rep (the link moved with each merge, one hop of proof)', cardIs33(v33, w33, OWN_CARD), show33(v33));
     w34 = await dealWorld33('long', { hops });
     who = await FIRE33.deal(w34);
-    ok('33k ' + hops + ' merges in a row, the deal link (never re-pointed): the alert ' + (shown ? 'goes to the last customer\'s rep' : 'is dropped, as it is today'), who === (shown ? OWNER : ''), who);
+    ok('33k ' + hops + ' merges in a row, a deal link that moved with each: the alert goes to the last customer\'s rep', who === OWNER, who);
+    w34 = leftDeal33(await dealWorld33('long', { hops }));
+    who = await FIRE33.deal(w34);
+    ok('33k ' + hops + ' merges in a row, a deal link they left behind: the alert ' + (shown ? 'goes to the last customer\'s rep' : 'is dropped, as it is today'), who === (shown ? OWNER : ''), who);
   }
 
   // 33l. the two helpers on their own: a link nobody merged costs nothing, one answer per request, never an error

@@ -75,6 +75,7 @@
     "csv-import-server-dedup-2026-12-16.test.js",
     "customer-merge-keeps-paths-2026-12-17.test.js",
     "customer-merge-careplan-2026-12-25.test.js",
+    "customer-merge-deal-link-2026-12-25.test.js",
     "customer-match-archived-property-2026-12-17.test.js",
     "project-consent-ui-2026-11-09.test.js",
     "draft-project-page-2026-11-09.test.js",

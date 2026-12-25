@@ -81,7 +81,7 @@ function signedEstimateIdFor(lead, deal, envelope, signRequest) {
   return ok(envelope && envelope.kind === 'estimate' && envelope.estimateId)
     || ok(signRequest && signRequest.estimateId)
     || ok(deal && deal.estimateId)
-    || ok(lead && lead.primaryEstimateId)
+    || (!(deal && deal.noEstimateAfterMerge === true) && ok(lead && lead.primaryEstimateId))
     || null;
 }
 

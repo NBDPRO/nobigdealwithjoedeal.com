@@ -86,6 +86,8 @@ function _stageKey(lead) { return String((lead && (lead._stageKey || lead.stage)
 function estimateIdFor(lead, deal) {
   const fromDeal = deal && typeof deal.estimateId === 'string' && ID_RE.test(deal.estimateId) ? deal.estimateId : null;
   const primary = lead && typeof lead.primaryEstimateId === 'string' && ID_RE.test(lead.primaryEstimateId) ? lead.primaryEstimateId : null;
+  // A merged customer's deal with no estimate anyone can name (deal-acceptance.js afterMerge): the kept customer's primary is another job.
+  if (!fromDeal && deal && deal.noEstimateAfterMerge === true) return { estimateId: null };
   return { estimateId: fromDeal || primary || null };
 }
 

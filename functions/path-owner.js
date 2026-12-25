@@ -339,29 +339,88 @@ async function shownRepDoc(db, shownUid, ownUid, ownDoc) {
 }
 
 /**
- * Where a deal link's "they opened it" alert goes after a merge: { leadId, ownerUid } of the KEPT customer, or null (the caller then does
- * what it always did). A deal link (deal_accept_tokens) is not moved by a merge: it still names the duplicate, which is in Trash, so
- * the alert for it was dropped and the rep was never told. The deal room it belongs to (deal_rooms) IS moved, so `room.leadId` is the
- * kept customer. Nothing the rows carry about the move is believed (a deal room's leadId is client-written): the alert is redirected only
- * when the kept customer exists and is live, is in the link's own company, the server's merge trail says the link's customer was merged
- * into it (mergedInto, directly or through a chain, up to MAX_HOPS), and its owner is somebody in that company (repInCompany). Any
- * other answer, or an error, is null.
+ * Is a deal link (deal_accept_tokens, server-written) a link of company `cid`? By the company it names. A link that names no company, or
+ * names its own rep's uid (close-board.js saves a deal that way when the rep's claims had not loaded, and the link copies it), is judged on
+ * that rep: he has to be somebody in the company (repInCompany; a users record that cannot be read is an error to the caller).
+ */
+async function dealLinkInCompany(db, tok, cid) {
+  const t = tok || {};
+  if (typeof cid !== 'string' || !cid) return false;
+  const own = typeof t.companyId === 'string' ? t.companyId : '';
+  if (own === cid) return true;
+  if (own && own !== t.ownerUid) return false;
+  return repInCompany(db, t.ownerUid, { companyId: cid });
+}
+
+/**
+ * Whose a deal link is after a merge: { leadId, ownerUid, companyId } of the KEPT customer, or null (the caller then uses the link's own
+ * leadId and ownerUid, as it always did). The one answer for everything a homeowner does on a Close Board link: the bells, the install
+ * and cancel-by dates, the accepted package, the stage, the "Check my rate" tap (Joe, 2026-12-25).
+ *
+ * Two shapes. A merge moves the link's row since 2026-12-25: `leadId` is the kept customer and `mergedFromLeadId` is the server's word for
+ * it (the collection is `allow write: if false`). A link an EARLIER merge left behind still names the duplicate, while its deal room was
+ * moved: `room.leadId` is client-written, so that customer is believed only when the server's merge trail says the link's customer went
+ * into it (mergedInto, directly or through a chain, up to MAX_HOPS). In both the kept customer has to be live and in the link's company
+ * (dealLinkInCompany) and its owner somebody in that company (repInCompany). Any other answer, or an error, is null.
+ *
+ * No read at all for a link with no stamp whose room names the same customer. It never answers for the estimate or the packet photos:
+ * those stay the link's own rep's (tok.ownerUid), which the merge does not change.
  */
 async function keptDealTarget(db, tok, room) {
   const t = tok || {};
   const r = room || {};
-  if (!validId(t.leadId) || !validId(r.leadId) || t.leadId === r.leadId) return null;
-  if (typeof t.companyId !== 'string' || !t.companyId) return null;
-  try {
-    const snap = await db.doc('leads/' + r.leadId).get();
+  if (!validId(t.leadId)) return null;
+  const at = async (leadId, needTrail) => {
+    const snap = await db.doc('leads/' + leadId).get();
     const lead = snap.exists ? (snap.data() || {}) : null;
     if (!lead || lead.deleted === true || lead.isDeleted === true) return null;
-    if (tenantOf(lead) !== t.companyId) return null;
     if (typeof lead.userId !== 'string' || !lead.userId) return null;
-    if (!(await mergedInto(db, t.leadId, r.leadId, t.companyId))) return null;
+    const cid = tenantOf(lead);
+    if (!(await dealLinkInCompany(db, t, cid))) return null;
+    if (needTrail && !(await mergedInto(db, t.leadId, leadId, cid))) return null;
     if (!(await repInCompany(db, lead.userId, lead))) return null;
-    return { leadId: r.leadId, ownerUid: lead.userId };
+    return { leadId, ownerUid: lead.userId, companyId: cid };
+  };
+  try {
+    const left = validId(r.leadId) && r.leadId !== t.leadId ? await at(r.leadId, true) : null;
+    return left || (validId(t.mergedFromLeadId) ? await at(t.leadId, false) : null);
   } catch (_) { return null; }
+}
+
+/** The customer a deal link was made for: its own, or for a link a merge moved the first one it named (pathLeadId, server-written). */
+function dealLinkFirstLead(tok) {
+  const t = tok || {};
+  return validId(t.mergedFromLeadId) ? stampFor(t, t.mergedFromLeadId) : t.leadId;
+}
+
+/**
+ * Are the customer a deal link names and the customer its estimate names one customer, by a merge? For the "already signed" refusal
+ * (deal-acceptance.js alreadySignedRefusal): a merge that moved one and not the other must not open the way to a second signature. The
+ * link's own server stamps answer first, else the merge trail, either way round, in the link's company (and in the estimate's, when
+ * dealLinkInCompany says the link is that company's). Throws when a record cannot be read: the caller must not sign on a guess.
+ */
+async function dealLinkSameCustomer(db, tok, otherLeadId, otherCompanyId) {
+  const t = tok || {};
+  if (!validId(t.leadId) || !validId(otherLeadId)) return false;
+  if (t.leadId === otherLeadId || claimsOf(t, t.leadId).indexOf(otherLeadId) !== -1) return true;
+  const companies = typeof t.companyId === 'string' && t.companyId ? [t.companyId] : [];
+  if (otherCompanyId && companies.indexOf(otherCompanyId) === -1 && await dealLinkInCompany(db, t, otherCompanyId)) companies.push(otherCompanyId);
+  for (let i = 0; i < companies.length; i++) {
+    if (await mergedInto(db, t.leadId, otherLeadId, companies[i], true)) return true;
+    if (await mergedInto(db, otherLeadId, t.leadId, companies[i], true)) return true;
+  }
+  return false;
+}
+
+/**
+ * The merge stamp for a deal link made AFTER a merge, on a deal the merge moved (it still belongs to the first rep, so without the stamp
+ * the new link would send everything to him again): { mergedFromLeadId }, or {} with no read for a deal with no stamp. The deal's own
+ * stamp is client-writable, so the merge trail has to say it. A trail that cannot be read is {}: a link is never refused for this.
+ */
+async function dealLinkStamp(db, room, leadId, companyId) {
+  const from = room && room.mergedFromLeadId;
+  if (!validId(from) || !validId(leadId) || from === leadId) return {};
+  return (await mergedInto(db, from, leadId, companyId)) ? { mergedFromLeadId: from } : {};
 }
 
 /** The customer `fromId` was merged into, by the server's merge trail, in this company; null when none. */
@@ -484,5 +543,5 @@ async function removedMergedDups(db, keepId, lead) {
 
 module.exports = {
   ID_RE, stampFor, plainPath, claimsOf, ownerForServerRow, ownerForClientRow, mergedInto, tenantOf,
-  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, mergedAwayState, keeperHeldState, removedMergedDups,
+  pathUidInTenant, uidProvenInTenant, tokenOwnerMatchesLead, tokenAgreesWithLead, keptCustomerOwner, keptOwnerForRequest, repInCompany, keptRepForRequest, shownRepDoc, keptDealTarget, dealLinkFirstLead, dealLinkSameCustomer, dealLinkStamp, mergedAwayState, keeperHeldState, removedMergedDups,
 };

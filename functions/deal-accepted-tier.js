@@ -225,6 +225,8 @@ function tierOffered(est, tier) {
  */
 function planAcceptedTier(o) {
   const { lead, estimate, estimateId, leadId, ownerUid, tier, price, dealId, now } = o || {};
+  // After a merge the kept customer can be another rep's while the estimate is still the link's own rep's.
+  const estimateOwnerUid = (o && o.estimateOwnerUid) || ownerUid;
   if (!TIERS.includes(tier) || !(Number(price) > 0)) return { reason: 'bad-tier', lead: null, estimate: null };
   if (!lead) return { reason: 'no-lead', lead: null, estimate: null };
   if (lead.deleted === true) return { reason: 'lead-deleted', lead: null, estimate: null };
@@ -233,7 +235,7 @@ function planAcceptedTier(o) {
   const stamp = { acceptedTier: tier, acceptedPrice: p, acceptedAt: now, acceptedDealId: dealId || null };
   const leadUpd = { acceptedTier: tier, acceptedPrice: p, acceptedTierAt: now };
 
-  const estOk = estimate && estimate.deleted !== true && estimate.userId === ownerUid
+  const estOk = estimate && estimate.deleted !== true && estimate.userId === estimateOwnerUid
     && (estimate.leadId === leadId || (lead.primaryEstimateId && lead.primaryEstimateId === estimateId));
   if (!estOk) {
     if (!(Number(lead.jobValue) > 0)) leadUpd.jobValue = p;
@@ -282,7 +284,8 @@ function planAcceptedTier(o) {
 
 /**
  * @param {object} db    Firestore (admin): doc() + collection() + runTransaction()
- * @param {object} info  { dealId, leadId, ownerUid } from the accept token
+ * @param {object} info  { dealId, leadId, ownerUid } from the accept token; after a merge the kept customer's, with
+ *                       estimateOwnerUid (the link's own rep) and merged: true (never the kept customer's own primary estimate)
  * @param {string} tier  accepted tier key
  * @param {number} price accepted price (dollars, the server snapshot)
  * @param {object} [deps] { now: () => Date, logger }
@@ -301,7 +304,7 @@ async function applyAcceptedTier(db, info, tier, price, deps) {
       const [leadSnap, dealSnap] = await Promise.all(reads);
       const lead = leadSnap.exists ? leadSnap.data() : null;
       const deal = dealSnap && dealSnap.exists ? dealSnap.data() : {};
-      const estimateId = (okId(deal.estimateId) && deal.estimateId) || (lead && okId(lead.primaryEstimateId) && lead.primaryEstimateId) || null;
+      const estimateId = (okId(deal.estimateId) && deal.estimateId) || (info.merged !== true && lead && okId(lead.primaryEstimateId) && lead.primaryEstimateId) || null;
       let estimate = null;
       const estRef = estimateId ? db.doc('estimates/' + estimateId) : null;
       if (estRef) { const s = await tx.get(estRef); estimate = s.exists ? s.data() : null; }
@@ -317,7 +320,7 @@ async function applyAcceptedTier(db, info, tier, price, deps) {
       }
       const depositConfig = estimate ? await tenantDepositConfig(db, tx, lead, estimate) : undefined;
       const at = now();
-      const plan = planAcceptedTier({ lead, estimate, estimateId, leadId: info.leadId, ownerUid: info.ownerUid, tier, price, dealId: info.dealId, now: at,
+      const plan = planAcceptedTier({ lead, estimate, estimateId, leadId: info.leadId, ownerUid: info.ownerUid, estimateOwnerUid: info.estimateOwnerUid, tier, price, dealId: info.dealId, now: at,
         depositCollected: depositCollected(invoices, estimateId), depositConfig });
       if (plan.estimate && estRef) tx.update(estRef, Object.assign({}, plan.estimate, { updatedAt: at }));
       if (plan.lead) tx.update(leadRef, Object.assign({}, plan.lead, { updatedAt: at }));

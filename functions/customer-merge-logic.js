@@ -25,6 +25,9 @@ const REPOINT_COLLECTIONS = Object.freeze([
   'yardSigns', 'tasks', 'customerAuditEvents', 'agent_inbox', 'notifications',
   // The Roof Care Plan membership (Joe, 2026-12-25). Not moved by docInTenant like the rest: carePlanMoves decides it.
   'careplans',
+  // The Close Board accept link (Joe, 2026-12-25): every status moves, so a used or lapsed link stays in the customer's history. Only who
+  // it is about changes: status, expiry, prices and the signing evidence are not touched, so nothing is revived. ownerUid stays (path-owner.js keptDealTarget).
+  'deal_accept_tokens',
 ]);
 
 // Subcollections under leads/{id} copied onto the record kept (jobs are
@@ -38,8 +41,9 @@ const SUB_COLLECTIONS = Object.freeze([
 // Rows whose stored Storage path names the duplicate's id (documents/<uid>/<id>/…,
 // esign/<uid>/<id>/…, audio/<uid>/<id>/…): the merge stamps the original path owner on them
 // (pathLeadId, see path-owner.js) so the document, link or envelope keeps working on the kept
-// record, and the retention cron can still expire a recording's audio through the copy.
-const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens']);
+// record, and the retention cron can still expire a recording's audio through the copy. A deal link's page is not under a lead's folder:
+// it carries the stamp for the customer it was made for (path-owner.js dealLinkFirstLead).
+const PATH_STAMPED_REPOINT = Object.freeze(['doc_sign_tokens', 'esign_envelopes', 'report_share_tokens', 'deal_accept_tokens']);
 const PATH_STAMPED_SUB = Object.freeze(['documents', 'recordings']);
 
 // Top-level rows a rep writes under his OWN uid with no company stamp: a dashboard quick-upload photo (userId, companyId only since it

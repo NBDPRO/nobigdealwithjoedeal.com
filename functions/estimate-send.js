@@ -382,6 +382,7 @@ async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs) {
   });
 
   const token = mintToken();
+  const mergeStamp = await PO.dealLinkStamp(db, room, leadId, String(lead.companyId || lead.userId || ''));
   const expiresAt = Timestamp.fromMillis(nowMs + days * L.DAY_MS);
   const tiers = room.tiers || {};
   const tierPrices = {};
@@ -391,6 +392,7 @@ async function _freshDealLink(db, uid, lead, leadId, dealId, nowMs) {
     ownerUid: room.userId,
     companyId: room.companyId || room.userId,
     leadId: room.leadId || null,
+    ...mergeStamp,
     customerName: String(room.customerName || '').slice(0, 120),
     htmlPath: `deal_rooms/${room.userId}/${room.id}.html`,
     tierPrices,
