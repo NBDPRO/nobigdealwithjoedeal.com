@@ -88,7 +88,10 @@ ok('the script source (comments stripped) names no network API',
 ok('the script names no Firebase / Firestore / analytics', !/firebase|firestore|gtag|dataLayer|httpsCallable|getFirestore/i.test(JS_CODE));
 ok('the script writes no storage (sample data resets on reload)', !/localStorage|sessionStorage|indexedDB|document\.cookie/.test(JS_CODE));
 ok('the script schedules nothing (no timer could ever "send" a draft)', !/setTimeout|setInterval/.test(JS_CODE));
-const scriptSrcs = (HTML.match(/<script\b[^>]*\ssrc="([^"]+)"/g) || []).map((s) => s.match(/src="([^"]+)"/)[1]);
+// 2026-12-20 (Grok's SEO audit, Joe's yes): the page also carries the site's GA4 pair (page views only; the demo
+// script itself still names no analytics, above). tests/seo-ga4-fixes-2026-12-20.test.js pins that pair.
+const GA4_PAIR = ['/assets/js/ga-loader.js', '/assets/js/inline/2a90205f1b.js'];
+const scriptSrcs = (HTML.match(/<script\b[^>]*\ssrc="([^"]+)"/g) || []).map((s) => s.match(/src="([^"]+)"/)[1]).filter((s) => !GA4_PAIR.includes(s));
 ok('the page loads exactly four same-origin scripts: the KY law, the deposit rule, the landing wiring, the story',
   JSON.stringify(scriptSrcs.map((s) => s.replace(/\?.*$/, ''))) === JSON.stringify(['/pro/js/ky-insurance-law.js', '/pro/js/deposit-rule.js', '/pro/js/landing-page.js', '/pro/js/sandbox-story.js']), scriptSrcs.join(', '));
 ok('…every script deferred', (HTML.match(/<script\b[^>]*>/g) || []).every((t) => /\sdefer\b/.test(t)));

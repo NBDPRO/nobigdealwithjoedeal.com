@@ -79,7 +79,8 @@ console.log('\n2/3. stage-gate sheet: only the missing fields, pre-filled, re-ch
   if (G && G.buildPatch) {
     const NOW = '2026-10-03T15:00:00.000Z';
     // Insurance → Contract Signed needs Estimate $; the primary estimate has it.
-    const lead = { id: 'L1', jobType: 'insurance', stage: 'supplement_approved', primaryEstimateId: 'E2' };
+    // J-041: Funding is set (Contract Signed asks for it too since 2026-12-20).
+    const lead = { id: 'L1', jobType: 'insurance', fundingType: 'insurance_claim', stage: 'supplement_approved', primaryEstimateId: 'E2' };
     const ests = [{ id: 'E1', grandTotal: 9000 }, { id: 'E2', grandTotal: '18,450.50' }];
     const miss = missingRequiredFields(Object.assign({}, lead, { stage: 'contract_signed' }));
     ok('the gate asks for Estimate $ at insurance Contract Signed', JSON.stringify(miss) === '["estimateAmount"]', JSON.stringify(miss));

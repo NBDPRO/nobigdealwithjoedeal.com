@@ -712,6 +712,14 @@ p:last-child { margin-bottom: 0; }
   color: var(--nbd-charcoal);
   margin-bottom: 3pt;
 }
+.tier-tagline {
+  font-family: 'Barlow', sans-serif;
+  font-style: italic;
+  font-size: 9.5pt;
+  color: var(--nbd-ink-soft);
+  margin-bottom: 3pt;
+  line-height: 1.3;
+}
 .tier-sub {
   font-family: 'Barlow', sans-serif;
   font-weight: 600;
@@ -1099,8 +1107,13 @@ table.findings td .findings-note {
    surfaces THIS customer and THIS project. Homeowner recognizes
    the company at a glance; recognizes themselves a beat later.
    ═════════════════════════════════════════════════════════════════ */
+/* The letterhead sits above the cover on page 1, and the cover never splits
+   (.avoid-break), so letterhead + cover must fit one page: 9.58in is left
+   inside the page 1 margins. At 8.4in it did not fit, and the cover moved to
+   page 2 behind a page with only the letterhead on it. 7.2in leaves room for
+   a company name that wraps to three lines. */
 .cover-v2 {
-  min-height: 8.4in;
+  min-height: 7.2in;
   display: flex;
   flex-direction: column;
   padding-top: var(--s-2);
@@ -1145,6 +1158,14 @@ table.findings td .findings-note {
   overflow: hidden;
   border-radius: 3pt;
 }
+/* With a photo the cover is a fixed height and the photo gives up whatever
+   height the names and addresses need, so the page still fits. */
+.cover-v2:has(.cover-v2-hero) { height: 7.5in; }
+.cover-v2:has(.cover-v2-hero) .cover-v2-tagline { font-size: 44pt; }
+.cover-v2:has(.cover-v2-hero) .cover-v2-sub { margin-bottom: var(--s-4); }
+.cover-v2:has(.cover-v2-hero) .cover-v2-parties { padding: var(--s-4) 0; }
+.cover-v2:has(.cover-v2-hero) .cover-v2-party-primary { font-size: 18pt; }
+.cover-v2:has(.cover-v2-hero) .cover-v2-hero { min-height: 1in; margin-bottom: var(--s-4); }
 .cover-v2-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-v2-hero-overlay {
   position: absolute;

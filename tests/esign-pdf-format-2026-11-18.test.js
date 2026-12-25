@@ -69,6 +69,23 @@ const NAVY = /0\.10\d* 0\.18\d* 0\.34\d* rg/;
   ok('signature and date fields still exist', f.some((x) => x.type === 'signature') && f.some((x) => x.type === 'date'));
   ok('every field is on a page that exists, above the footer', f.every((x) => x.page >= 0 && x.page < long.pages.length && x.y >= 40), JSON.stringify(f.map((x) => [x.page, x.y])));
 
+  console.log('E. acceptance sentence agrees with the number of signers');
+  // The printed lines wrap, so read every shown string between the ACCEPTANCE
+  // caption and the FTC statement and join them into one sentence.
+  const acceptance = (bytes) => {
+    const shown = (pdfText(bytes).match(/^.* Tj$/gm) || []).map((l) => l.slice(0, -3));
+    const from = shown.indexOf('ACCEPTANCE');
+    const to = shown.findIndex((l, k) => k > from && /^You, the buyer/.test(l));
+    return shown.slice(from + 1, to).join(' ');
+  };
+  const oneSigner = acceptance((await E.buildEstimateContractPdf(input(3))).bytes);
+  const twoSigners = acceptance((await E.buildEstimateContractPdf(input(3, { signers: [{ id: 's1', name: 'Pat Homeowner' }, { id: 's2', name: 'Sam Homeowner' }] }))).bytes);
+  ok('one signer: "the homeowner accepts this proposal as a contract and authorizes Acme Roofing to perform the work"',
+    oneSigner.startsWith('By signing below, the homeowner accepts this proposal as a contract and authorizes Acme Roofing to perform the work'), oneSigner);
+  ok('two signers: "the homeowners accept this proposal as a contract and authorize Acme Roofing to perform the work"',
+    twoSigners.startsWith('By signing below, the homeowners accept this proposal as a contract and authorize Acme Roofing to perform the work'), twoSigners);
+  ok('the rest of the sentence is unchanged for one signer', oneSigner.endsWith('for the contract price shown, on the payment terms above.'), oneSigner);
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.log('ERR', e.stack); process.exit(1); });

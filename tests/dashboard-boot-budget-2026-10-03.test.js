@@ -310,6 +310,34 @@ SHIPPED_CEILING.localBytes += 256;
 // rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
 // (+653 B, 440 B over). Own line.
 SHIPPED_CEILING.localBytes += 653;
+// +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
+// Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
+SHIPPED_CEILING.localBytes += 1447;
+// +1 KB shipped local, deliberate (2026-12-21, Joe: "Raise it and add #3601"): #3605 keeps a lead with a signed
+// document in the Deleted bin (the signed-document check in boot-loaded dashboard-bootstrap.module.js and its toast
+// in crm-portal-bridge.js). Measured with the pinned esbuild: main b869d0b56 2,680,640 B, #3605 2,680,831 B (+191 B,
+// 114 B over). The rest leaves room for the next sweep merges. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers in
+// templates-library.js and portal-link-helpers.js, about 1 KB minified, with main at its ceiling. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-20, Joe: "Raise it 2 KB"): #3554, Grok's Dec 20 CRM QA P1 fixes, grows boot-loaded
+// dashboard files: ai.js (Ask Joe waits for the loaded pipeline), dashboard-ui.js (the typed-address merge) and the load
+// banner's grace (about 2.2 KB readable, less shipped). Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +2 KB shipped local, deliberate (2026-12-21, Joe: "Raise for all"): #3574 Call Center promise and label sheets
+// (J-043). today-home.js, today-plan.js and tenant-account-ui.js grow; main 2,679,851 B -> 2,681,789 B (+1,938),
+// 1,725 B over. call-settings.js rides the lazy bundles. Own line.
+SHIPPED_CEILING.localBytes += 2 * 1024;
+// +9.5 KB shipped local, deliberate (2026-12-21, Joe: "Raise it"): J-041 #3564 adds the Funding / Work Type / Trades /
+// Loss Cause fields (job-classification.js plus the crm-stages, stage-gate-sheet, crm-leads, ky-insurance-law and
+// export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
+// 2,690,229 B (+9,614 B), 9,512 B over. Own line.
+SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
+// +1 KB shipped local, deliberate (2026-12-22, Joe: "Raise both", up to 6 KB dashboard and 2 KB customer page for the
+// template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
+// as it is. The rest of the raise lands with #3628. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -518,6 +546,30 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
+// phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
+CUSTOMER_CEILING.htmlBytes += 512;
+// +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
+// about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +2 KB shipped, deliberate (2026-12-21, Joe: "Raise them"): #3566 STOP line + email footer helpers
+// (templates-library.js, portal-link-helpers.js, customer-gallery-share.js), about 1 KB minified. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +1.75 KB shipped, deliberate (2026-12-21, Joe: "Raise and merge all 3"): #3554, Grok's Dec 20 CRM QA P1 fixes, on the
+// customer page (the company-day dates and the typed-address merge). Measured with the pinned esbuild against main
+// 1,441,470 B: +1,613 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024 + 768;
+// +8.25 KB shipped, deliberate (Joe: "Raise for all" 2026-12-21 for 6 KB, then "Raise and merge all 3" 2026-12-21 for
+// 8.25 KB once later merges used the room): #3574 Call Center promise sheet (J-043). promise-logic.js and promise-ui.js
+// load at boot here (new chips, due times, the when-chip row, draft text); +8,353 B with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 8 * 1024 + 256;
+// +1 tag, deliberate (2026-12-20, J-041; Joe OK'd the raise 2026-12-21, "Raise it"): job-classification.js (deferred) carries
+// the Funding / Work Type / Trades lists the customer page's stage-gate sheet now asks for. Own line.
+CUSTOMER_CEILING.localScripts += 1;
+// +10.25 KB shipped, deliberate (Joe: "Raise it" 2026-12-21 for 7.75 KB, "Yes to all three" for 9.5 KB, then "Raise and
+// merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
+// shipped with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

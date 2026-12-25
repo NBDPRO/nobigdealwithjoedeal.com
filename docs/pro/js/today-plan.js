@@ -291,6 +291,7 @@
   var JOB_FIELDS = [
     'stage', 'stageRole', 'stageStartedAt', 'stageHistory', 'closedAt', 'lostReason',
     'jobType', 'subType', 'trades', 'jobValue', 'source', 'scopeOfWork', 'damageType',
+    'fundingType', 'workType', 'lossCause', 'propertyClass', 'lenderKind', 'legacyJobType', 'warrantyAppliesManual',
     'primaryEstimateId', 'openWarrantyClaimId',
     'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',
     'carrierDecisionAt', 'estimateAmount', 'deductibleOrOwedByHO', 'supplementStatus',
@@ -420,6 +421,15 @@
   function actionId(c) { return String((c && c.id) || '').replace(/^text:/, ''); }
   function joPromises(c) { return ((c && c.promises) || []).filter(function (p) { return p && p.who === 'jo'; }); }
   function promiseText(p) { return String((p && (p.text || p.what || p.summary)) || '').trim(); }
+  // A call summary for a Today card: whole words only, with … when cut (Joe,
+  // 2026-12-20: cards cut mid-word like "insu"). The card shows two lines;
+  // tapping it opens the full summary.
+  function clipWords(s, n) {
+    var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    if (t.length <= n) return t;
+    var cut = t.slice(0, n + 1), sp = cut.lastIndexOf(' ');
+    return (sp > n * 0.6 ? cut.slice(0, sp) : t.slice(0, n)).replace(/[\s,;:.\-]+$/, '') + '…';
+  }
 
   /**
    * The whole Today plan.
@@ -465,6 +475,8 @@
     // Promises ignore snooze (a promise is Jo's word, not a to-do that can
     // wait) and a waiting item is not owed until it ripens (below).
     var todayLocal = ymdLocal(now);
+    // The phone's clock time, for a promise due by a time today (J-043).
+    var nowHmLocal = (function () { var d = new Date(now); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); })();
     var PL = PLlib(o);
     if (PL) Object.keys(o.tasksByLead || {}).forEach(function (leadId) {
       var lead = byId.get(String(leadId));
@@ -524,12 +536,12 @@
         text: open.some(function (c) { return c.channel === 'text' || /^text:/.test(String(c.id || '')); }),
         // A hidden number that came back (home-attention.js resurfacedNumbers).
         resurfaced: g.resurfaced || '',
-        summary: String(latest.summary || '').slice(0, 140),
+        summary: clipWords(latest.summary, 240),
         latestMs: toMs(latest.startedAtMs) || 0,
         // What Jo said he would do (the AI's note), to pre-fill the promise sheet's why.
         said: open.reduce(function (acc, c) { return acc.concat(joPromises(c).map(promiseText).filter(Boolean)); }, []).slice(0, 3),
         // A promise riding on an unfiled call (callCenterAction 'promise').
-        promise: callPromise(PL, open, todayLocal),
+        promise: callPromise(PL, open, todayLocal, nowHmLocal),
       };
     }
     var groupList = (o.callGroups || []).map(function (g, ord) {
@@ -620,7 +632,7 @@
     promisedAll.forEach(function (r) {
       var ps = PL ? r.tasks.filter(function (t) { return PL.isPromise(t); }) : [];
       if (!ps.length) { promised.push(r); return; }
-      r.promiseTasks = ps.map(function (t) { return promiseInfo(PL, t, todayLocal); });
+      r.promiseTasks = ps.map(function (t) { return promiseInfo(PL, t, todayLocal, nowHmLocal); });
       r.tasks = r.tasks.filter(function (t) { return !PL.isPromise(t); });
       r.missTotal = r.promiseTasks.reduce(function (n, p) { return n + p.missCount; }, 0);
       r.hot = r.promiseTasks.some(function (p) { return p.hot; });
@@ -773,22 +785,25 @@
 
   function safeBool(fn, v) { try { return !!fn(v); } catch (_) { return false; } }
   /** One promise task as a Today line item (plain data; today-home escapes). */
-  function promiseInfo(PL, t, todayYmd) {
+  function promiseInfo(PL, t, todayYmd, nowHm) {
     var late = PL.daysLate(t, todayYmd);
+    // Past its day, or past its time today (J-043), when the logic knows times.
+    var over = typeof PL.isLate === 'function' ? PL.isLate(t, todayYmd, nowHm) : late > 0;
     return {
-      id: t.id, kind: t.promiseKind, text: PL.describe(t, todayYmd), why: String(t.why || ''),
-      dueYmd: PL.dueYmdOf(t), daysLate: late, overdue: late > 0,
+      id: t.id, kind: t.promiseKind, text: PL.describe(t, todayYmd, nowHm), why: String(t.why || ''),
+      dueYmd: PL.dueYmdOf(t), dueBy: String(t.dueBy || ''), daysLate: late, overdue: over,
+      waiting: t.promiseKind === 'waiting',
       missCount: Number(t.missCount) || 0, rescheduleCount: Number(t.rescheduleCount) || 0,
       missLabel: PL.missLabel(t), hot: PL.missIsHot(t),
     };
   }
   /** The promise a (group of) open call(s) carries on its own doc, if any. */
-  function callPromise(PL, open, todayYmd) {
+  function callPromise(PL, open, todayYmd, nowHm) {
     if (!PL) return null;
     for (var i = 0; i < open.length; i++) {
       var p = open[i] && open[i].promise;
       if (p && p.kind === 'promise' && PL.isKind(p.promiseKind) && p.done !== true) {
-        var info = promiseInfo(PL, p, todayYmd);
+        var info = promiseInfo(PL, p, todayYmd, nowHm);
         info.callId = actionId(open[i]);
         return info;
       }

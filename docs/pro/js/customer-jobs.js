@@ -39,7 +39,7 @@
     if (eff.stageRole === 'lost') return { key: 'lost', text: 'Lost', color: 'var(--m,#9ca3af)' };
     if (!J().isOpen(eff)) return { key: 'done', text: 'Done · paid in full', color: '#16a34a' };
     if (job.id === l.activeJobId) return { key: 'card', text: 'On card', color: 'var(--orange,#A14A22)' };
-    return { key: 'open', text: 'Open · own card', color: '#2563eb' };
+    return { key: 'open', text: 'On its own card', color: '#2563eb' };
   }
   function pickLead(l) { const o = {}; J().JOB_FIELDS.forEach((f) => { if (l[f] !== undefined) o[f] = l[f]; }); return o; }
 
@@ -181,7 +181,7 @@
   // rejects and drops a dead tag, so a failed fetch is said here and the next
   // tap fetches again.
   const ADD_BUNDLE = 'customerjobsadd';
-  const ADD_FILES = ['js/customer-jobs-add.js?v=4'];
+  const ADD_FILES = ['js/customer-jobs-add.js?v=5'];
   function loader() {
     const sl = window.ScriptLoader;
     if (!sl || typeof sl.loadBundle !== 'function') return null;

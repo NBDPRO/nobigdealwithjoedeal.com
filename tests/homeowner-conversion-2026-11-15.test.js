@@ -8,7 +8,7 @@
  *
  *   #2  town heroes carry the credentials strip
  *   #3  the on-page quick form is short; extras sit behind one optional toggle
- *   #4  "Book Inspection" in the nav goes to /inspect, not the long homepage form
+ *   #4  "Book Inspection" in the nav goes to /roof-health-report, not the long homepage form
  *   #5  "Get My Care Plan" lands on the homepage form with the plan picked
  *   #6  siding/gutter "Book a free estimate" opens the on-page form for that service
  *   #7  /storm-check promises what it delivers ("should it get looked at")
@@ -111,7 +111,7 @@ ok('"Book a free estimate" buttons found (36 expected)', estimateCtas >= 36, est
 ok('each goes to #quote, a quick form tagged with the service', badCta.length === 0, badCta.join(', '));
 
 // ── #4 nav, #15 tel hrefs (one pass over the public site) ──────────────────
-section('#4 nav "Book a Roof Check" (was "Book Inspection", Joe 2026-12-21) → /inspect · #15 every tel: link has +1');
+section('#4 nav CTA "Free Roof Check" (Joe 2026-12-25; was "Book Inspection") → /roof-health-report · #15 every tel: link has +1');
 const navBad = [], telBad = [];
 let navCount = 0;
 for (const abs of walk(DOCS, [])) {
@@ -122,16 +122,16 @@ for (const abs of walk(DOCS, [])) {
   const doc = K.parseTags(fs.readFileSync(abs, 'utf8'));
   for (const a of doc.$$('a')) {
     const href = a.attr('href') || '';
-    if (/^Book a Roof Check/.test(a.text.trim())) { navCount++; if (href !== '/inspect' && href !== '#quote') navBad.push(r + ' → ' + href); }
+    if (/\b(nav-cta|mobile-cta-book)\b/.test(a.attr('class') || '') && /^Free Roof Check/.test(a.text.trim())) { navCount++; if (href !== '/roof-health-report' && href !== '#quote' && !(r === 'docs/roof-health-report.html' && href === '#inspectForm')) navBad.push(r + ' → ' + href); }
     if (/^tel:/i.test(href) && !/^tel:\+1/.test(href)) telBad.push(r + ' ' + href);
   }
 }
-ok('"Book a Roof Check" links found (' + navCount + ')', navCount > 200);
+ok('"Free Roof Check" nav CTA links found (' + navCount + ')', navCount > 200);
 ok('none goes to the long homepage form (/#contact)', navBad.length === 0, navBad.slice(0, 5).join(' | '));
 ok('every tel: href starts tel:+1', telBad.length === 0, telBad.slice(0, 5).join(' | '));
 for (const p of ['site-src/partials/nav-microsite.html']) {
   const a = K.parseTags(K.read(p)).$('a.nav-cta');
-  ok(p + ': nav-cta → /inspect', !!a && a.attr('href') === '/inspect');
+  ok(p + ': nav-cta → /roof-health-report', !!a && a.attr('href') === '/roof-health-report');
 }
 
 // The blog mid-post CTA is built in JS: run it and read the link it writes.
@@ -192,7 +192,7 @@ ok('meta/og/twitter copy no longer promises a claim verdict', scMeta.length >= 4
 section('#8 /pro/refer names Joe and gives a way forward');
 const rf = page('docs/pro/refer.html');
 const noLink = rf.byId('referNoLinkNbd');
-ok('no-code state links /inspect and tap-to-call', !!noLink && !!noLink.$('a[href="/inspect"]') && !!noLink.$('a[href="' + TEL + '"]'));
+ok('no-code state links /roof-health-report and tap-to-call', !!noLink && !!noLink.$('a[href="/roof-health-report"]') && !!noLink.$('a[href="' + TEL + '"]'));
 const done = rf.byId('referDoneText');
 ok('thank-you names Joe, not "your rep"', !!done && /Joe/.test(done.text) && !/your rep/i.test(done.text), done && done.text);
 {
@@ -212,7 +212,7 @@ ok('thank-you names Joe, not "your rep"', !!done && /Joe/.test(done.text) && !/y
 // ── #9 Our Work hero ───────────────────────────────────────────────────────
 section('#9 Our Work hero: booking button and tap-to-call');
 const ow = page('docs/our-work.html').$('section.hero');
-ok('hero links /inspect', !!ow && !!ow.$('a[href="/inspect"]'));
+ok('hero links /roof-health-report', !!ow && !!ow.$('a[href="/roof-health-report"]'));
 ok('hero has a tel:+1 link', !!ow && !!ow.$('a[href="' + TEL + '"]'));
 
 // ── #10 tap-to-call in error states (run telify) ───────────────────────────
@@ -248,8 +248,8 @@ for (const f of ['docs/assets/js/inspect-form.js', 'docs/assets/js/roof-check.js
   }
   ok('inspect-form: detailsStatus() leaves a tel: link in the status line (run)', !!st.children[0] && st.children[0].href === TEL);
 }
-const ins = page('docs/inspect.html').byId('insThanksText');
-ok('/inspect thank-you text has a tel:+1 link', !!ins && !!ins.$('a[href="' + TEL + '"]'));
+const ins = page('docs/roof-health-report.html').byId('insThanksText');
+ok('/roof-health-report thank-you text has a tel:+1 link', !!ins && !!ins.$('a[href="' + TEL + '"]'));
 
 // ── #11 credentials ────────────────────────────────────────────────────────
 section('#11 /credentials offers the certificate of insurance');

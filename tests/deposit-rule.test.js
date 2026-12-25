@@ -986,7 +986,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
   section('8. PAYMENT AGREEMENT — deductible at signing, the ACV check when released, the balance last; it foots');
   // ══════════════════════════════════════════════════════════════════
   {
-    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    // The company's day (America/New_York by default), as the documents now date
+    // themselves; the runner's own clock is UTC and turns over hours earlier.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const ins = await preflight('payment_agreement', pfDoc(15000, 'insurance', { deductible: 2000, acv: 10500 }), { jobValue: 15000 });
     ok('insurance + ACV: 1. Your deductible $2,000 today · 2. the ACV check $8,500 when released · 3. Balance $4,500',
       !!ins.html && sameRows(agreementRows(ins.html), [['Your deductible', '$2,000.00', today],
@@ -1164,6 +1166,11 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('fromEstimate (invoice + contract pre-flight path): cash estimate, KY claim lead → $0', fe.depositCents === 0 && fe.kyHold === true, fe.summary);
     const feOh = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OHA }, { lead: { address: OHA, claimNumber: 'CLM-1' } });
     ok('fromEstimate: OH claim lead, cash estimate → 50% unchanged', feOh.depositCents === 600000, feOh.summary);
+    // The Itemized estimate copy (estimate-finalization.js) calls a job an insurance job by this answer, so the
+    // contract it relies on is pinned: a Cash estimate on a Kentucky claim lead is the insurance-ky plan in
+    // insurance mode, and the same estimate on an Ohio claim lead is a plain cash split.
+    ok('fromEstimate: a Cash estimate on a KY claim lead is the insurance-ky plan (kyHold, mode insurance)', fe.rule === 'insurance-ky' && fe.mode === 'insurance' && fe.kyHold === true, JSON.stringify([fe.rule, fe.mode, fe.kyHold]));
+    ok('fromEstimate: the same Cash estimate on an OH claim lead is cash-percent, not held', feOh.rule === 'cash-percent' && feOh.mode === 'cash' && feOh.kyHold !== true, JSON.stringify([feOh.rule, feOh.mode, feOh.kyHold]));
 
     // The builder + on-screen quote, for real: a cash-mode V2 estimate linked
     // to the KY claim lead.

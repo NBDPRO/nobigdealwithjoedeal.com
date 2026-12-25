@@ -1146,7 +1146,9 @@ function initAddressAutocomplete(inputId, onSelect) {
   // picked. Enter commits through selectAcItem; the rows listen for mousedown
   // only, so the old active.click() never committed anything.
   input.addEventListener('keydown', e => {
-    if(drop.style.display==='none') return;
+    // Open means shown (display:block): before it first opens the list is
+    // hidden by its dn class with no inline display at all.
+    if(drop.style.display!=='block') return;
     const items = drop.querySelectorAll('.ac-item');
     let active = drop.querySelector('.ac-active');
     if(e.key==='ArrowDown') {
@@ -1160,6 +1162,10 @@ function initAddressAutocomplete(inputId, onSelect) {
     } else if(e.key==='Enter') {
       if(active) { e.preventDefault(); selectAcItem(inputId, Number(active.dataset.idx)); }
     } else if(e.key==='Escape') {
+      // Esc closes the suggestion list only (J-006 SWP-009): it used to reach
+      // the modal's Esc too and close Add Lead with the typed draft.
+      e.preventDefault();
+      e.stopPropagation();
       drop.style.display='none';
     }
   });
@@ -1377,7 +1383,15 @@ function _mergeTypedAddress(typed, r) {
   if (!t.street && !t.city) return formatMailingAddress(r);
   const road = _abbreviateRoadSuffix(a.road || a.street || a.pedestrian || a.path || '');
   const tHouse = (t.street.match(/^(\d+[A-Za-z]?(?:-\d+)?)\s/) || [])[1] || '';
-  const street = road ? [a.house_number || tHouse, road].filter(Boolean).join(' ') : t.street;
+  // Grok QA 2026-12-20: "123 QA Test Lane" came back as "420 TES- Bus Loop".
+  // A typed house number now wins over the map's, and a typed street name is
+  // replaced only by a road that starts with the same word (a completion or
+  // suffix tidy: "Junedale" → "Junedale Dr"), never by a different road.
+  const tName = t.street.replace(/^\d+[A-Za-z]?(?:-\d+)?\s+/, '').trim();
+  const firstWord = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ')[0] || '';
+  // A half-typed first word ("1234 Dashn" → "Dashnav Draw Rd") is a completion too.
+  const sameRoad = !tName || (road && (firstWord(road) === firstWord(tName) || (firstWord(tName) && firstWord(road).startsWith(firstWord(tName)))));
+  const street = (road && sameRoad) ? [tHouse || a.house_number, road].filter(Boolean).join(' ') : t.street;
   const mapCity = a.city || a.town || a.village || a.hamlet || a.suburb || a.municipality || '';
   // A half-typed city the suggestion completes ("Cinc" → "Cincinnati") is
   // taken from the suggestion; any other typed city stays exactly as typed.

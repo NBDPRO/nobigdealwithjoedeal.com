@@ -116,7 +116,7 @@ const BRANDED_EMAIL_TEMPLATE = (subject, content) => `
       ${content}
     </div>
     <div class="footer">
-      <p>No Big Deal Home Solutions | (859) 420-7382 | jd@nobigdealwithjoedeal.com</p>
+      <p>No Big Deal Home Solutions | (859) 420-7382 | info@nobigdealwithjoedeal.com</p>
       <p><a href="https://nobigdealwithjoedeal.com">Visit our website</a></p>
     </div>
   </div>
@@ -495,6 +495,11 @@ exports.sendEmail = onRequest(
     // leadId — legacy — is bound by the recipient check alone.)
     if (lead && invoice && typeof invoice.leadId === 'string' && invoice.leadId && invoice.leadId !== leadId) {
       res.status(422).json({ error: 'That invoice belongs to a different customer.', code: 'record_mismatch' });
+      return;
+    }
+    // A void / cancelled invoice is never sent or chased (J-052): it owes nothing.
+    if (invoice && req.body.kind === 'invoice' && /^(void|cancelled)$/i.test(String(invoice.status || ''))) {
+      res.status(409).json({ error: 'This invoice is void, so it was not sent.', code: 'invoice_closed' });
       return;
     }
     if (!SendGuard.recipientOnRecord(to, lead, invoice)) {

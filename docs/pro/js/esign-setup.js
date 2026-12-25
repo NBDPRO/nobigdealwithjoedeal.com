@@ -125,11 +125,16 @@ function updateVoidVisibility() {
 }
 
 /* ── render ────────────────────────────────────────────────────────────── */
+let renderRun = 0;
 async function renderAll() {
+  // A second zoom starts over: the redraw it overtakes stops, or it would add
+  // its remaining pages again and put boxes on the wrong page.
+  const run = ++renderRun;
   el.doc.textContent = '';
   pageViews.length = 0;
   for (let n = 1; n <= pdfDoc.numPages; n++) {
     const page = await pdfDoc.getPage(n);
+    if (run !== renderRun) return;
     const viewport = page.getViewport({ scale });
 
     const wrap = document.createElement('div');
@@ -160,6 +165,7 @@ async function renderAll() {
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
     }).promise;
+    if (run !== renderRun) return;
 
     const pv = { pageNum: n, index: n - 1, canvas, layer, hit, viewport, page };
     pageViews.push(pv);
@@ -188,9 +194,16 @@ function toPdfBox(viewport, left, top, width, height) {
   };
 }
 
+/* Keep a dragged edge or corner on the page: a box off it prints nothing. */
+const within = (v, max) => Math.max(0, Math.min(v, Math.max(0, max)));
+
 const LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', text: 'Text', checkbox: 'Check' };
 // Text boxes the server fills when a copy is made (pdf-template-logic.js FILLS).
-const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line' };
+const FILL_LABEL = { homeowner_name: 'Homeowner name', property_address: 'Property address', signer_name: 'Signer name', signer_role: 'Signer role', contract_price: 'Contract price', down_payment: 'Down payment', balance_due: 'Balance due', supplements: 'Supplements paragraph', today: "Today's date", company_name: 'Company name', contractor_signatory: 'Contractor line', cosigner_name: 'Co-owner name' };
+// Boxes the rep names on the template and types or ticks per copy (2026-12-21).
+const NAMED_FILLS = ['custom_text', 'custom_paragraph', 'custom_money', 'rep_check'];
+// Amount boxes can drop their own "$" when the PDF already prints one (2026-12-22).
+const MONEY_FILLS = ['contract_price', 'down_payment', 'balance_due', 'custom_money'];
 
 function paintFields() {
   for (const pv of pageViews) {
@@ -204,7 +217,8 @@ function paintFields() {
     const node = document.createElement('div');
     node.className = 'su-field'
       + (f.source === 'auto' ? ' is-auto' : '')
-      + (f.required === false ? ' is-optional' : '');
+      + (f.required === false ? ' is-optional' : '')
+      + (!f.fill && f.role === 'signer2' ? ' is-cosigner' : '');
     node.style.left = `${r.left}px`;
     node.style.top = `${r.top}px`;
     node.style.width = `${r.width}px`;
@@ -213,7 +227,9 @@ function paintFields() {
 
     const lbl = document.createElement('span');
     lbl.className = 'su-lbl';
-    lbl.textContent = (f.fill && FILL_LABEL[f.fill]) || LABEL[f.type] || f.type;
+    lbl.textContent = (NAMED_FILLS.includes(f.fill) && f.label)
+      || (f.fill && FILL_LABEL[f.fill])
+      || ((!f.fill && f.role === 'signer2' ? 'Co-owner ' : '') + (LABEL[f.type] || f.type));
     lbl.style.fontSize = `${Math.max(8, Math.min(12, r.height * 0.4))}px`;
     node.appendChild(lbl);
 
@@ -229,6 +245,21 @@ function paintFields() {
       paintFields();
     });
     node.appendChild(req);
+
+    if (MONEY_FILLS.includes(f.fill)) {
+      const sym = document.createElement('button');
+      sym.type = 'button';
+      sym.className = 'su-sym' + (f.noSymbol ? ' off' : '');
+      sym.textContent = f.noSymbol ? 'NO $' : '$';
+      sym.title = f.noSymbol ? 'The amount prints without "$" (the PDF has its own). Tap to print "$".' : 'The amount prints with "$". Tap if the PDF already prints "$" before this box.';
+      sym.addEventListener('pointerdown', (e) => e.stopPropagation());
+      sym.addEventListener('click', (e) => {
+        e.stopPropagation();
+        f.noSymbol = !f.noSymbol;
+        paintFields();
+      });
+      node.appendChild(sym);
+    }
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -281,7 +312,7 @@ function wireDraw(pv) {
   const finish = (e) => {
     if (!start) return;
     const r = pv.layer.getBoundingClientRect();
-    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    const cx = within(e.clientX - r.left, pv.viewport.width), cy = within(e.clientY - r.top, pv.viewport.height);
     let left = Math.min(start.x, cx), top = Math.min(start.y, cy);
     let w = Math.abs(cx - start.x), h = Math.abs(cy - start.y);
     if (ghost) { ghost.remove(); ghost = null; }
@@ -296,18 +327,27 @@ function wireDraw(pv) {
       const d = defaultSize(tool);
       w = d.w * scale;
       h = d.h * scale;
-      left = Math.max(0, left - w / 2);
-      top = Math.max(0, top - h / 2);
+      left = within(left - w / 2, pv.viewport.width - w);
+      top = within(top - h / 2, pv.viewport.height - h);
     }
     const box = toPdfBox(pv.viewport, left, top, w, h);
     // Finite-check, not just a size floor: `NaN < 4` is false, so a NaN box
     // sailed past a bare size check and was placed with null coordinates.
     if (![box.x, box.y, box.w, box.h].every(Number.isFinite)) return;
     if (box.w < 4 || box.h < 4) return;
+    // A typed or ticked box carries the name the rep gave it (asked for on the fill form).
+    const boxName = NAMED_FILLS.includes(toolFill) ? (($('suBoxName') || {}).value || '').trim() : '';
+    if (NAMED_FILLS.includes(toolFill) && !boxName) {
+      status('Type a box name first (for example Scope of work), then place the box.', true);
+      return;
+    }
+    const roleSel = $('suRole');
     fields.push(Object.assign({
       id: nid(), type: tool, page: pv.index,
-      required: tool !== 'text' && !toolFill, label: '', role: 'signer',
+      required: tool !== 'text' && !toolFill, label: boxName,
+      role: !toolFill && templateId && roleSel ? roleSel.value : 'signer',
     }, toolFill ? { fill: toolFill } : {}, box));
+    if (boxName) $('suBoxName').value = '';
     paintFields();
   };
   pv.hit.addEventListener('pointerup', finish);
@@ -342,8 +382,8 @@ function wireMove(node, grip, f, pv) {
     const dx = (e.clientX - r.left) - origin.x;
     const dy = (e.clientY - r.top) - origin.y;
     let left = box0.left, top = box0.top, w = box0.width, h = box0.height;
-    if (mode === 'move') { left += dx; top += dy; }
-    else { w = Math.max(MIN, w + dx); h = Math.max(MIN, h + dy); }
+    if (mode === 'move') { left = within(left + dx, pv.viewport.width - w); top = within(top + dy, pv.viewport.height - h); }
+    else { w = Math.max(MIN, within(w + dx, pv.viewport.width - left)); h = Math.max(MIN, within(h + dy, pv.viewport.height - top)); }
     node.style.left = `${left}px`;
     node.style.top = `${top}px`;
     node.style.width = `${w}px`;
@@ -444,6 +484,7 @@ function wireFields() {
     required: f.required !== false,
     label: f.label || '', role: f.role || 'signer',
     ...(f.fill ? { fill: f.fill } : {}),
+    ...(f.noSymbol && MONEY_FILLS.includes(f.fill) ? { noSymbol: true } : {}),
   }));
 }
 
@@ -454,13 +495,22 @@ function wireFields() {
 // outside this module can mutate the field list through it.
 window.__peekFields = () => wireFields();
 
+// A template's layout as last loaded or saved ('' until it is loaded): leaving
+// with boxes placed since then asks first.
+let savedLayout = '';
+window.addEventListener('beforeunload', (e) => {
+  if (savedLayout && JSON.stringify(wireFields()) !== savedLayout) e.preventDefault();
+});
+
 async function save() {
   if (templateId) {
     try {
+      const sent = wireFields();
       await httpsCallable(fns, 'savePdfTemplate')({
-        templateId, fields: wireFields(),
+        templateId, fields: sent,
         cancelFormsIncluded: Boolean(el.cancelForms && el.cancelForms.checked),
       });
+      savedLayout = JSON.stringify(sent);
       status(`Template saved — ${fields.length} field${fields.length === 1 ? '' : 's'}.`);
       return true;
     } catch (e) {
@@ -562,8 +612,12 @@ async function openTemplate() {
     if (fillTools) fillTools.hidden = false;
     if (el.generatedHint) el.generatedHint.hidden = true;
     await openBytes(bytes, d.title ? d.title + ' (template)' : 'Template');
+    savedLayout = JSON.stringify(wireFields());
+    // As for an uploaded contract below: a new template that carries its own
+    // two cancellation forms must not get a second set when a copy is signed.
+    if (el.cancelForms && !fields.length && !el.cancelForms.checked) el.cancelForms.checked = await pdfHasCancelForms();
     idle();
-    status('Place the customer’s signature and date boxes, and the boxes filled in from the customer record. Then Save template.');
+    status('Place the customer’s signature and date boxes, the boxes filled in from the customer record, and any box you type or tick for each copy. Then Save template.');
   } catch (e) {
     idle();
     el.drop.hidden = false;

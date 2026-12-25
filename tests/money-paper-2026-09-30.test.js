@@ -309,6 +309,7 @@ const docsOf = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1
     const Handlebars = require(path.join(FN, 'node_modules', 'handlebars'));
     const hb = Handlebars.create();
     hb.registerHelper('sub', (a, b) => Number(a) - Number(b));   // the real helper's behaviour (render-pdf.js)
+    hb.registerHelper('taglineHtml', (v) => String(v == null ? '' : v));   // the cover's tagline helper (render-pdf.js, J-052); its escaping is pinned in pdf-cover-tagline-escaped-2026-12-21
     const partial = fs.readFileSync(path.join(FN, 'print', 'partials', 'coverPage.hbs'), 'utf8');
     hb.registerPartial('coverPage', partial);
     const html = hb.compile('{{> coverPage eyebrow="Invoice" tagline="T" sub=coverSub}}')({ coverSub: 'Itemized invoice with payment detail' });

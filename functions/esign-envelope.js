@@ -161,6 +161,9 @@ function publicEnvelope(env, signer) {
     othersSigned: signers.filter((s) => s.id !== signer.id && s.status === 'signed').length,
     canDecline: true,
     companyName: env.companyName || '',
+    // What the page's header names: decided here, the way the emails decide it (ESL.senderName), so another
+    // contractor with no legal name on file gets '' and never NBD's name.
+    senderName: ESL.senderName(env.companyName, env.companyId || env.ownerUid),
   };
 }
 

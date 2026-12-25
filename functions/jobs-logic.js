@@ -28,6 +28,8 @@ const JOB_FIELDS = Object.freeze([
   'stage', 'stageRole', 'stageStartedAt', 'stageHistory', 'closedAt', 'lostReason',
   // what the job is
   'jobType', 'subType', 'trades', 'jobValue', 'source', 'scopeOfWork', 'damageType',
+  // J-041 (2026-12-20): how it is paid / what work / cause / property; jobType is the track
+  'fundingType', 'workType', 'lossCause', 'propertyClass', 'lenderKind', 'legacyJobType', 'warrantyAppliesManual',
   'primaryEstimateId', 'openWarrantyClaimId',
   // insurance claim
   'claimStatus', 'insCarrier', 'claimNumber', 'claimFiledBy', 'policyNumber', 'dateOfLoss',

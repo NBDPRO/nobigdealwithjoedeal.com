@@ -54,7 +54,7 @@ async function seed(stamp) {
   // A call that needs Jo (urgent, unknown number) — the needs-you chip.
   await db.doc('phone_calls/cube_e2ehomenav' + stamp).set({ userId: uid, companyId: co, phoneDigits: '5135550177', bucket: 'unknown', direction: 'inbound', status: 'stored', urgent: true, startedAtMs: Date.now() - 5 * 60000, summary: 'ZZHomeNav caller ' + stamp });
   // A cash lead one step from the next stage — the stage move.
-  const lead = (await db.collection('leads').add({ userId: uid, companyId: co, e2eTestData: true, deleted: false, createdAt: new Date(), firstName: 'ZZHomeNav', lastName: 'Stage' + stamp, stage: 'inspected', jobType: 'cash', jobValue: 15000, phone: '5135550178', address: stamp + ' Undo Way, Mason, OH' })).id;
+  const lead = (await db.collection('leads').add({ userId: uid, companyId: co, e2eTestData: true, deleted: false, createdAt: new Date(), firstName: 'ZZHomeNav', lastName: 'Stage' + stamp, stage: 'inspected', jobType: 'cash', fundingType: 'retail', workType: 'full_replacement', trades: ['roofing'], jobValue: 15000, phone: '5135550178', address: stamp + ' Undo Way, Mason, OH' })).id;
   return { db, uid, co, lead };
 }
 const initStorage = () => {
