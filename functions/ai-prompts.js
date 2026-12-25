@@ -75,7 +75,7 @@ const FREE_FORM_CALLERS = Object.freeze([
   { file: 'docs/pro/js/rep-report-generator.js', why: 'fixed sales-coach prompt (register next)' },
   { file: 'docs/pro/js/smart-followup.js', why: 'fixed AI_SYSTEM_PROMPT (register next)' },
   { file: 'docs/pro/js/pages/social-studio.js', why: 'fixed AI_SYSTEM caption prompt (register next)' },
-  { file: 'docs/pro/js/tools.js', why: 'Quick Measure import (Sonnet 5.5): check its prompt when migrating' },
+  { file: 'docs/pro/js/quickmeasure-import.js', why: 'Quick Measure import (Sonnet 5.5): check its prompt when migrating' },
 ]);
 
 const refuse = (error) => ({ ok: false, status: 400, error });
