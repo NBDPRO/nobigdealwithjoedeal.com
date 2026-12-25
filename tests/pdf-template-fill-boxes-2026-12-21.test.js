@@ -110,6 +110,25 @@ const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message |
   ok('the ticked box and the typed amount stamp onto the copy', out.missingRequired.length === 0 && out.bytes.length > src.length && lines.some((f) => f.id === 'dep') && plan.values.deck.text === '$1,200.00');
   ok('the paragraph box is drawn by the paragraph writer', PT.PARAGRAPH_FILLS.includes('custom_paragraph'));
 
+  console.log('AMOUNTS WITHOUT THEIR OWN "$" (2026-12-22)');
+  const money = PT.sanitizeTemplateFields([
+    box('price', 'text', { fill: 'contract_price', noSymbol: true }),
+    box('deck', 'text', { fill: 'custom_money', label: 'Decking per sheet', noSymbol: true, y: 560 }),
+    box('rec', 'text', { fill: 'custom_money', label: 'Recommendation price', y: 540 }),
+    box('who', 'text', { fill: 'homeowner_name', noSymbol: true, y: 520 }),
+  ]);
+  ok('an amount box keeps its no-$ choice', money[0].noSymbol === true && money[1].noSymbol === true);
+  ok('an amount box left alone prints "$" as before', !('noSymbol' in money[2]));
+  ok('the choice is dropped on a box that is not an amount', !('noSymbol' in money[3]));
+  const mPlan = PT.planFill({ fields: money }, lead, {
+    typed: PT.readEntries({ homeownerName: 'Robin Sample', contractPrice: '12,000' }).values,
+    custom: PT.readCustom(money, { deck: '95', rec: '1200' }).values,
+  });
+  ok('the contract price prints without its "$"', mPlan.values.price.text === '12,000.00', mPlan.values.price.text);
+  ok('a typed amount prints without its "$"', mPlan.values.deck.text === '95.00', mPlan.values.deck.text);
+  ok('an amount box without the choice still prints "$"', mPlan.values.rec.text === '$1,200.00', mPlan.values.rec.text);
+  ok('a name is untouched', mPlan.values.who.text === 'Robin Sample');
+
   console.log('WIRING');
   const SRC = fs.readFileSync(path.join(FN, 'pdf-templates.js'), 'utf8');
   ok('the server reads the named boxes against the template\'s own fields', /PT\.readCustom\(t\.fields, entries\.custom\)/.test(SRC));

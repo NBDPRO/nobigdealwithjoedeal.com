@@ -611,7 +611,7 @@
   }
 
   // The quote's rule on a new line sum: tax at the estimate's saved rate,
-  // total to the nearest step, then the job minimum the estimate was floored
+  // total UP to the next step, then the job minimum the estimate was floored
   // to (estimate-builder-v2.js resolveEstimate). The floor is only known when
   // the estimate was floored — its saved grandTotal is that floor.
   function quoteTotalsCents(est, subtotalCents) {
@@ -619,7 +619,7 @@
     if (!isFinite(rate) || rate < 0) rate = 0;
     var taxCents = Math.round(subtotalCents * rate);
     var step = quoteRoundStepCents();
-    var totalCents = Math.round((subtotalCents + taxCents) / step) * step;
+    var totalCents = Math.ceil((subtotalCents + taxCents) / step) * step;   // UP to the next step (2026-12-20)
     var floorCents = 0;
     if (est && est.minJobApplied) {
       floorCents = est.minJobCharge != null && Number(est.minJobCharge) > 0
@@ -2509,7 +2509,7 @@
           '<div class="dpf-warranty-tag">' + (work ? 'Workmanship warranty' : 'No workmanship warranty') + '</div>' +
           '<div class="dpf-warranty-desc">' + (work
             ? esc(work)
-            : 'None set for this package in Settings, so the document prints no workmanship warranty.') + '</div>' +
+            : 'No workmanship warranty is set for this package, so the document prints none.') + '</div>' +
         '</div>';
       }).join('');
       return '<div class="dpf-warranty-grid">' + tcards + '</div>';
@@ -2518,9 +2518,9 @@
     // Five tiers since 2026-10-02; written labor years by package (Jo, 2026-10-06).
     var tiers = [
       { id: 'economy', name: 'Economy', tag: '1-Year Labor',              desc: '1-year workmanship (labor) warranty. Shingle manufacturer\'s standard limited warranty; no system warranty.' },
-      { id: 'good',   name: 'Good',   tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
-      { id: 'better', name: 'Better', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
-      { id: 'best',   name: 'Best',   tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
+      { id: 'good',   name: 'Standard',  tag: '5-Year Labor',                desc: '5-year written workmanship (labor) warranty, non-transferable. Manufacturer warranty per package.' },
+      { id: 'better', name: 'Preferred', tag: '10-Year Labor',               desc: '10-year written workmanship (labor) warranty, transferable to 1 subsequent owner. Manufacturer warranty per package.' },
+      { id: 'best',   name: 'Elite',     tag: '20-Year Labor',               desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. Manufacturer warranty per package.' },
       { id: 'beyond', name: 'Beyond', tag: '20-Year Labor + HailGuard',   desc: '20-year written workmanship (labor) warranty, fully transferable + annual inspection. TAMKO HailGuard shingles with TAMKO\'s hail warranty.' }
     ];
     var cur = (value || 'better').toLowerCase();
@@ -3871,8 +3871,9 @@
     // cents-rounded here so both renderers print the same figure. While the
     // lines and the rate are still the estimate's own, the invoice carries
     // the quote's rounding / job-minimum row so it totals the estimate's
-    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). A gap wider
-    // than a rounding step is not rounding, so it is never labelled as one.
+    // grandTotal ($480 + $33.60 tax + $11.40 rounding = $525). The quote rounds
+    // UP to the next step (#3568), so any gap under one whole step is rounding;
+    // a wider one is not, so it is never labelled as one.
     if (data.taxRatePct !== undefined) {
       var _pct = parseFloat(data.taxRatePct);
       if (!isFinite(_pct) || _pct < 0) _pct = 0;
@@ -3887,7 +3888,7 @@
         var _grandC = estimateGrandCents(_invEst);
         var _adjC = _grandC - _subC - _taxC;
         var _isFloor = !!_invEst.minJobApplied && _adjC > 0;
-        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) * 2 <= quoteRoundStepCents())) {
+        if (_grandC > 0 && _adjC !== 0 && (_isFloor || Math.abs(_adjC) < quoteRoundStepCents())) {
           data.roundingAdjustment = _adjC / 100;
           data.roundingLabel = _isFloor ? 'Minimum job charge adjustment' : 'Rounding';
         }

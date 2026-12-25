@@ -188,9 +188,9 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   ok('switch: enabled === false refuses every key (403), NBD included; a missing settings doc is on',
     gate({ isNbd: true, settings: { enabled: false } }).status === 403 && gate({ sub: { status: 'active', plan: 'team' }, settings: { enabled: false } }).status === 403 && gate({ isNbd: true, settings: {} }).ok === true);
   const tz = (p, n, s) => (L.companyTimeZone ? L.companyTimeZone(p, n, s).tz : 'missing');
-  ok('timezone: the profile wins; New York is the default for NBD only; others UTC until set',
+  ok('timezone: the profile wins; New York is the default for every company until set (SWP-031)',
     tz({ timezone: 'America/Denver' }, false) === 'America/Denver' && tz({ brand: { timeZone: 'America/Chicago' } }, false) === 'America/Chicago'
-    && tz(null, true) === 'America/New_York' && tz(null, false) === 'UTC' && tz({ timezone: 'Mars/Base' }, false) === 'UTC' && tz(null, false, 'America/Phoenix') === 'America/Phoenix');
+    && tz(null, true) === 'America/New_York' && tz(null, false) === 'America/New_York' && tz({ timezone: 'Mars/Base' }, false) === 'America/New_York' && tz(null, false, 'America/Phoenix') === 'America/Phoenix');
   ok('dayInZone: 03:30 UTC on Oct 5 is still Oct 4 in New York', L.dayInZone && L.dayInZone(Date.parse('2026-10-05T03:30:00Z'), 'America/New_York') === '2026-10-04' && L.dayInZone(Date.parse('2026-10-05T03:30:00Z'), 'UTC') === '2026-10-05');
   const neutral = L.rulesReferenceFor ? L.rulesReferenceFor({ isNbd: false, profile: {}, houseRules: '' }) : null;
   ok('rules for a company with nothing set: neutral guidance + the KY lines, none of NBD\'s tiers, prices, warranties or house rules',
@@ -321,7 +321,7 @@ const NBD_WORDS = /\bJo\b|Jo's|\bNBD\b|No Big Deal|Quinn|TAMKO|HailGuard|jd@|inf
   const dBot = await call('saveAgentBot', who.ownerD, { name: 'D bot', tools: ['crm_summary'] });
   const dKey = (await call('createAgentKey', who.ownerD, { botId: dBot.r && dBot.r.botId })).r || { key: MISSING };
   const dsum = await tool(dKey.key, 'crm_summary');
-  ok('a company with no timezone set is not given New York (UTC until set)', dsum.json && dsum.json.timezone === 'UTC', dsum.text);
+  ok('a company with no timezone set counts in Eastern time until set (SWP-031)', dsum.json && dsum.json.timezone === 'America/New_York', dsum.text);
   await call('saveAgentSettings', who.ownerD, { timezone: 'America/Denver' });
   const dsum2 = await tool(dKey.key, 'crm_summary');
   ok('set on the Bots page, it is used — and no stub companyProfile is created', dsum2.json && dsum2.json.timezone === 'America/Denver' && !DB.docs.has('companyProfile/coD'), dsum2.text);
