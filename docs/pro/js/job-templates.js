@@ -48,6 +48,12 @@
   // Overhead codes that make sense once per job, no matter how many
   // templates are merged into one estimate — merged down to ONE line whose
   // fixed qty is the MAX across occurrences (see resolveSelection).
+  // Two-story, steep and cut-up labor (estimate-logic-engine.js HEIGHT_PITCH):
+  // with no typed quantity it is on the estimate only when the roof needs it.
+  function autoCharge(code) {
+    const EL = window.EstimateLogic;
+    return !!(EL && EL.HEIGHT_PITCH && EL.HEIGHT_PITCH.indexOf(code) !== -1);
+  }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
     'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
@@ -1341,7 +1347,7 @@
         const line = Object.assign({}, base);
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
-        }
+        } else if (autoCharge(code)) line.autoCharge = true;
         if (choice && choice.unitPriceOverride != null) {
           // Same semantics as the custom-item path above.
           line.materialCost = 0;
@@ -1602,6 +1608,8 @@
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
+      qtyRules:        ctx.qtyRules || 2,
+      autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {
         const matT = Number(line.materialTotal) || 0;
@@ -2053,7 +2061,8 @@
         // formula — leave the builder's formula in charge and flag it.
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
-      return { code, overrides };
+      const auto = overrides.qty == null && autoCharge(code);
+      return auto ? { code, overrides, auto: true } : { code, overrides };
     });
 
     if (anyPriceOverride) {
