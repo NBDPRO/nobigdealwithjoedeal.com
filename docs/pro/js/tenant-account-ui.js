@@ -116,6 +116,8 @@
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/template-pricing-settings.js?v=2'); } catch (e) { /* Settings works without it */ }
   // Company Profile's "Material supplier" (2026-12-25) rides the same lazy bundle the same way.
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/material-supplier-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
+  // So does "Crew sheets in Spanish" (crew-spanish.js, 2026-12-25).
+  try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('/pro/js/crew-spanish.js?v=1'); } catch (e) { /* Settings works without it */ }
   // Company Profile's "Videos for booked customers" playlist link (2026-12-16) rides the same lazy bundle the same way.
   try { if (window.ScriptLoader && typeof window.ScriptLoader.load === 'function') window.ScriptLoader.load('js/booking-playlist-settings.js?v=1'); } catch (e) { /* Settings works without it */ }
   // Company Profile's Call Center choices (J-043): promise chips, end of day, labels shown first.
