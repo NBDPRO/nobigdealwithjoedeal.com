@@ -150,6 +150,7 @@
   // by line on purpose, and Per-SQ prices from the tier rates.
   const _V2_TIER_PARTS = [
     // slot          economy / good           better             best               beyond
+    // The first four and the nails: roof-systems.js answers first (GAF and TAMKO parts).
     { economy: 'RFG SYN',      good: 'RFG SYN',      better: 'RFG SYN',      best: 'RFG SYN-P',       beyond: 'RFG SYN-TAMKO' },
     { economy: 'RFG IWS',      good: 'RFG IWS',      better: 'RFG IWS',      best: 'RFG IWS-HT',      beyond: 'RFG IWS-TAMKO' },
     { economy: 'RFG STRT',     good: 'RFG STRT',     better: 'RFG STRT',     best: 'RFG STRT-PS',     beyond: 'RFG STRT-TAMKO' },
@@ -167,12 +168,20 @@
   // (it was the old part's) and prices from the catalog.
   function _v2TierScope(scope, tier) {
     const list = scope || [];
+    // The lineup file owns the maker's parts and the nails; the table above
+    // keeps the slots that are the same whoever makes the shingle.
+    const rs = window.NBDRoofSystems;
+    if (rs) return _v2PlainSlots(rs.applyToScope(list, tier, rs.brandOf(list), { shingle: false }), tier);
+    return _v2PlainSlots(list, tier);
+  }
+  function _v2PlainSlots(list, tier) {
+    const rs = window.NBDRoofSystems;
     const cat = window.NBD_XACT_CATALOG;
     if (!list.length || !cat || typeof cat.find !== 'function') return list;
     let changed = false;
     const seen = new Set();
     const out = list.map((x) => {
-      const slot = x && _V2_TIER_PARTS.find((sl) => Object.keys(sl).some((t) => sl[t] === x.code));
+      const slot = x && !(rs && rs.slotOf(x.code)) && _V2_TIER_PARTS.find((sl) => Object.keys(sl).some((t) => sl[t] === x.code));
       const to = slot && slot[tier];
       if (!to || to === x.code || !cat.find(to)) return x;
       changed = true;
@@ -185,7 +194,71 @@
   // For a price at another tier (the tier cards, the deal room, the stored
   // tierRows): that tier's parts, or the scope as it stands for the current one.
   function _v2ScopeForTier(scope, tier) {
-    return (_v2TierPartsApply() && tier !== state.tier) ? _v2TierScope(scope, tier) : scope;
+    return (_v2TierPartsApply() && tier !== state.tier) ? _v2VentScope(_v2TierScope(_v2LineupScope(scope, tier), tier), tier, state.tier) : scope;
+  }
+  // Joe's vents for the tier (roof-systems.js). Insurance keeps the vents the
+  // scope lists: the claim pays for what is on the house.
+  function _v2VentScope(scope, tier, from) {
+    const rs = window.NBDRoofSystems;
+    if (!rs || state.jobMode === 'insurance') return scope;
+    return rs.ventPlan(scope, tier, { fill: from === 'economy' && state.workKind !== 'repair' });
+  }
+  // GAF or TAMKO (Joe, 2026-12-22). The maker is read off the shingle on the
+  // scope; state.roofBrand only remembers it where the shingle can't say
+  // (nothing picked yet, Economy, Beyond).
+  function _v2RoofBrand(scope) {
+    const rs = window.NBDRoofSystems;
+    if (!rs) return null;
+    const own = rs.shingleOf(scope || state.scope);
+    if (!own) return state.roofBrand || 'gaf';
+    if (state.roofBrand && (state.tier === 'economy' || state.tier === 'beyond')) return state.roofBrand;
+    return rs.brandOf(scope || state.scope);
+  }
+  // The scope with its shingle on this maker's line for the tier. Only a
+  // shingle that is in the lineup, or a retired GAF line, moves: any other
+  // shingle is the rep's pick (Jo, 2026-10-02) and stays. NBD only — another
+  // company sets its own lineup.
+  function _v2LineupScope(scope, tier) {
+    const rs = window.NBDRoofSystems;
+    const own = rs && rs.isPlatform() ? rs.shingleOf(scope) : null;
+    if (!own || !(rs.inLineup(own) || !rs.offered(own))) return scope;
+    const to = rs.codeFor('shingle', tier, _v2RoofBrand(scope));
+    if (!to || to === own) return scope;
+    return scope.map((x) => {
+      if (x.code !== own) return x;
+      const n = Object.assign({}, x, { code: to });
+      delete n.savedCost;
+      return n;
+    });
+  }
+  // Whose lines the other package cards show when this job's own shingle can't
+  // say: Economy (unnamed; GAF unless the rep picked TAMKO) and Beyond.
+  function _v2OtherCardsBrand(tier) {
+    return tier === 'economy' ? (state.roofBrand || 'gaf') : tier === 'beyond' ? (state.roofBrand || 'tamko') : null;
+  }
+  // The GAF / TAMKO buttons: that maker's shingle and parts for the tier.
+  function setRoofBrand(brand) {
+    const rs = window.NBDRoofSystems;
+    if (!rs || !rs.SYSTEMS[brand]) return;
+    state.roofBrand = brand;
+    // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
+    const next = rs.applyToScope(state.scope, rs.tierOfShingle(rs.shingleOf(state.scope), state.tier), brand);
+    if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
+    render();
+    saveDraftDebounced();
+  }
+  function _v2PaintRoofBrand() {
+    const rs = window.NBDRoofSystems;
+    const wrap = document.getElementById('v2brandTabs');
+    if (!rs || !wrap) return;
+    const on = _v2RoofBrand();
+    wrap.querySelectorAll('button').forEach((b) => {
+      const active = b.dataset.arg === on;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    const note = document.getElementById('v2brandNote');
+    if (note) note.textContent = state.tier === 'beyond' ? 'Beyond is TAMKO HailGuard only.' : state.tier === 'economy' ? 'Economy names no shingle line.' : '';
   }
   // Would _v2EnforceTierShingles(tier) change a scope line? Same test, no
   // change made (Call to Close P1: a call's tier never sets the scope).
@@ -311,6 +384,7 @@
       accessLevel: 'standard'   // 'standard' | 'moderate' | 'difficult' (per-SQ access tier)
     },
     scope: [],                // Array of { code, overrides } entries
+    roofBrand: null,          // 'gaf' | 'tamko' picked; the scope's shingle wins (_v2RoofBrand)
     // Photo embeds: photos SELECTED to ride this estimate ({id, url}),
     // rendered in presentation mode, the doc formats, the preview sheet,
     // and the homeowner share view. _leadPhotos is the pick-from cache
@@ -1274,6 +1348,11 @@
                material grade. Was hardcoded in state.tier='better'
                with no UI to change — meaning reps couldn't switch
                tiers from inside the modal at all. -->
+          <div class="v2-section">Shingle maker</div>
+          <div class="v2-tabs" id="v2brandTabs">
+            ${(window.NBDRoofSystems ? window.NBDRoofSystems.brandList() : []).map((b) => '<button type="button" data-action="set-roof-brand" data-arg="' + b.key + '">' + b.label + '</button>').join('')}
+          </div>
+          <div id="v2brandNote" role="status" style="font-size:12px;color:var(--m,#8b8e96);margin:6px 2px 0;"></div>
           <div class="v2-section">Tier</div>
           <div class="v2-tabs" id="v2tierTabs">
             <button id="v2tierEconomy" type="button" data-action="set-tier" data-arg="economy">${_v2TierButtonLabel('economy', 'Economy')}</button>
@@ -1809,6 +1888,9 @@
           // estimate-config.js TIER_RATES. (Body extracted to
           // setTierChoice so Phase-3 presentation tier cards share it.)
           if (arg) setTierChoice(arg);
+          break;
+        case 'set-roof-brand':
+          if (arg) setRoofBrand(arg);
           break;
         case 'call-clear':
           // Call to Close P1: × on a "from call" chip puts the old value back.
@@ -2744,13 +2826,13 @@
     },
     // Storm Claim: Standard Reroof + insurance documentation lines
     // (LAB PHOTO, LAB WALK for adjuster walk, CUP IWS-E, CUP KICK).
-    // Uses premium nail gun line and adds step flashing.
+    // Adds step flashing.
     'storm-claim': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT', 'RFG NAIL-C',
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
         'LAB WALK', 'CUP IWS-E', 'CUP KICK'
@@ -2803,7 +2885,7 @@
         'LAB TO1', 'RFG OSB716', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS',
         'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT', 'RFG NAIL-C',
         'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
@@ -2819,7 +2901,7 @@
     // insurance doc package. This is the premium claim scope.
     'hail-damage-insurance': {
       codes: [
-        'LAB TO1', 'RFG ARM-GAF', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
+        'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
@@ -2836,8 +2918,8 @@
     // codes swapped, so every other code is guaranteed valid.
     'tamko-storm-hailguard': {
       codes: [
-        'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO', 'RFG IWS-TAMKO', 'RFG STRT-TAMKO',
-        'RFG DRPE-AL', 'RFG RIDG-TAMKO', 'RFG VLY-W', 'RFG PIPE-LD',
+        'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
+        'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
@@ -2866,6 +2948,14 @@
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
     (preset.codes || []).forEach(c => state.scope.push({ code: c, overrides: {} }));
+    // A roof preset loads in the picked maker's system for the tier (Joe,
+    // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
+    // HailGuard preset is TAMKO already; a repair keeps the shingle listed.
+    const _rs = window.NBDRoofSystems;
+    if (_rs && _rs.isPlatform() && state.workKind === 'replacement' && presetKey !== 'tamko-storm-hailguard') {
+      state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' ? 'best' : state.tier, state.roofBrand || 'gaf');
+    }
+    if (_rs && state.workKind === 'replacement' && state.jobMode !== 'insurance') state.scope = _rs.ventPlan(state.scope, state.tier, { seed: true });
     state._reopenedClean = false;   // 3B: loading a preset is an edit
     render();
   }
@@ -3270,6 +3360,12 @@
       '<span class="cp-note-text">🛡 ' + esc(D.reasonText(reason)) + amt + '</span>' + btn + '</div>';
   }
 
+  // Economy names no shingle line on the quote (roof-systems.js customerName).
+  function _v2QuoteNamed(item) {
+    const rs = window.NBDRoofSystems;
+    const name = rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
+    return name === item.name ? item : Object.assign({}, item, { name });
+  }
   function getCurrentEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
@@ -3280,7 +3376,7 @@
     const items = state.scope.map(s => {
       const found = cat.find(s.code) || s.savedItem;
       if (!found) return null;
-      const base = withSavedCost(found, s);
+      const base = _v2QuoteNamed(withSavedCost(found, s));
       const ov = s.overrides && s.overrides.qty;
       if (ov !== undefined && ov !== null && ov !== '') {
         return Object.assign({}, base, { _qtyOverride: Number(ov) });
@@ -3792,10 +3888,22 @@
   // lines exactly as they are; only a tier the rep picks swaps the parts.
   function setTierChoice(arg, opts) {
     if (_v2Tiers().indexOf(arg) === -1) return;
+    const _rs = window.NBDRoofSystems;
+    const _brand = _rs ? _v2RoofBrand() : null;   // read before the locks below swap the shingle
+    const _from = state.tier;
     state.tier = arg;
     state._reopenedClean = false;   // 3B: tier change → re-resolve
+    if (_brand) state.roofBrand = _brand;
+    const _keep = !!(opts && opts.keepParts);
+    // The maker's own line for the new tier, then its parts. Insurance prices
+    // by line, so there a tier change moves nothing but the locks.
+    if (_rs && !_keep && state.jobMode !== 'insurance' && _rs.isPlatform() && _rs.shingleOf(state.scope)) {
+      const own = _rs.shingleOf(state.scope);
+      if (_rs.inLineup(own) || !_rs.offered(own)) state.scope = _rs.applyToScope(state.scope, arg, _brand);
+    }
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
-    if (_v2TierPartsApply() && !(opts && opts.keepParts)) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
+    if (_v2TierPartsApply() && !_keep) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
+    if (!_keep) state.scope = _v2VentScope(state.scope, arg, _from);
     _v2Tiers().forEach(t => {
       const b = document.getElementById(_v2TierBtnId(t));
       if (b) b.classList.toggle('active', t === arg);
@@ -4027,6 +4135,8 @@
 
     // Filter items
     let items = state.categoryFilter === 'all' ? cat.items : cat.byCategory[state.categoryFilter] || [];
+    // Lines this company no longer sells stay readable, never pickable.
+    if (window.NBDRoofSystems) items = items.filter(i => window.NBDRoofSystems.offered(i.code));
     if (state.searchFilter) {
       const q = state.searchFilter.toLowerCase();
       items = items.filter(i =>
@@ -4210,6 +4320,13 @@
           </div>`;
   }
 
+  // How much attic the vent count covers, on the rep's own row only.
+  function _v2VentNoteHtml(line, escFn) {
+    const RS = window.NBDRoofSystems;
+    const t = RS && RS.ventCovers(line.code, line.quantity);
+    return t ? '<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + escFn(t) + '</div>' : '';
+  }
+
   function renderScope() {
     const listDiv = document.getElementById('v2scopeList');
     const totalEl = document.getElementById('v2total');
@@ -4307,7 +4424,7 @@
           <div class="name">${escLocal(isUpg ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
-          ${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
+          ${_v2VentNoteHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
         </div>
       `;
@@ -4621,6 +4738,7 @@
     // write to localStorage. Firestore backup fires on a slower
     // cadence so network blips don't cost the rep their work.
     saveDraftDebounced();
+    _v2PaintRoofBrand();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -5645,7 +5763,7 @@
           name:  (meta.estimate && meta.estimate.preparedBy) || (window._user && window._user.displayName) || 'Joe Deal',
           role:  'Project Owner · No Big Deal Home Solutions',
           phone: '(859) 420-7382',
-          email: 'jd@nobigdealwithjoedeal.com',
+          email: 'info@nobigdealwithjoedeal.com',
         }
       : (() => {
           const name = (meta.estimate && meta.estimate.preparedBy)
@@ -5721,20 +5839,26 @@
       // included in Standard/Preferred/Elite, never a separate line. A GAF
       // certification is NBD's, so the bullet prints for the platform tenant
       // only — another company's quote never claims it.
-      const _trSp = window.NBDTenantRules;
-      const _sp = (!_trSp || typeof _trSp.isPlatformTenant !== 'function' || _trSp.isPlatformTenant())
-        ? ['GAF System Plus warranty included (GAF shingles + qualifying GAF accessories)'] : [];
+      // The shingle, parts and maker's warranty on each card come from the one
+      // lineup (roof-systems.js) and follow the shingle on the job: these cards
+      // named GAF lines and System Plus on TAMKO quotes (Joe, 2026-12-22).
+      const _rsc = window.NBDRoofSystems;
+      const _onJob = String(estimate.tier || meta.tiers.recommended || '');
+      const _shLine = _rsc && (estimate.lines || []).find((l) => l && _rsc.isShingleCode(l.code));
+      const _card = (key, laborNote, last) => {
+        const c = (_rsc && _rsc.tierCard({ tier: key, lines: estimate.lines, selected: key === _onJob, shingleName: _shLine && _shLine.name, brand: _v2OtherCardsBrand(_onJob) }))
+          || { subtitle: 'Architectural shingle', before: ['Shingles as listed in the scope'], after: [] };
+        return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(['Labor warranty: ' + _ly(key) + laborNote], c.after, [last]));
+      };
+      const _eco = _rsc && _rsc.isPlatform();   // NBD names no line on Economy (roof-systems.js)
       tierList = [
-        buildTier('economy', _v2TierLabel('economy'), 'Economy-grade architectural shingle · standard install',
-          ['Economy-grade architectural shingle (never a 3-tab)', 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
-        buildTier('good',   _v2TierLabel('good'),   '25-yr architectural shingle · standard install',
-          ['GAF Timberline HD', 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('good') + ', non-transferable'].concat(_sp, ['Full tear-off included'])),
-        buildTier('better', _v2TierLabel('better'), '30-yr architectural · upgraded underlayment',
-          ['GAF Timberline HDZ', 'Synthetic underlayment upgrade', 'Ice & water shield on eaves + valleys', 'Labor warranty: ' + _ly('better') + ', transferable to 1 subsequent owner'].concat(_sp, ['Full tear-off included'])),
-        buildTier('best',   _v2TierLabel('best'),   'Designer shingle · premium system',
-          ['GAF Timberline ULTRA HDZ', 'Synthetic underlayment + ice & water full perimeter', 'Premium ridge vent', 'Labor warranty: ' + _ly('best') + ', fully transferable'].concat(_sp, ['Annual courtesy inspection'])),
+        buildTier('economy', _v2TierLabel('economy'), (_eco ? 'Economy shingles' : 'Economy-grade architectural shingle') + ' · standard install',
+          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
+        _card('good', ', non-transferable', 'Full tear-off included'),
+        _card('better', ', transferable to 1 subsequent owner', 'Full tear-off included'),
+        _card('best', ', fully transferable', 'Annual courtesy inspection'),
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
-          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty', 'TAMKO Synthetic Guard + Moisture Guard (required for the hail warranty)', 'TAMKO starter + hip & ridge', 'Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection']),
+          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
       ].filter(Boolean);
     }
 
@@ -5852,9 +5976,11 @@
     // subtotal/total are the selected TIER price, so no per-line rendering
     // (retail or otherwise) can foot to the headline — the tier cards carry
     // the pricing instead.
+    // Counted, not written: a five-package quote said "three" (Joe's sample quotes, 2026-12-25).
+    const _ways = (tierList && ['', '', 'Two', 'Three', 'Four', 'Five'][tierList.length]) || '';
     const summary = {
-      headline: tierList
-        ? 'Three ways to do this. Same crew, same workmanship.'
+      headline: _ways
+        ? _ways + ' ways to do this. Same crew, same workmanship.'
         : isSingleQuote
           ? 'Your all-in price for the proposed work.'
           : 'Scope and pricing for the proposed work.',
@@ -5896,12 +6022,12 @@
       preparedBy,
       projectMeta,
       coverTagline: 'Built to last.<br>Priced to fit.',
-      // No "three tiers" line on a job-type estimate: no tier applies to it.
+      // No package count on a job-type estimate: no package applies to it.
       coverSub:     isSingleQuote
         ? 'A clear, all-in price for the work we discussed — no upsell pressure, no fine-print surprises.'
-        : jobWarranty !== null
-          ? 'A clear estimate with itemized scope — no upsell pressure, no fine-print surprises.'
-          : 'A clear estimate with itemized scope and three tiers to choose from — no upsell pressure, no fine-print surprises.',
+        : _ways && jobWarranty === null
+          ? 'A clear estimate with ' + _ways.toLowerCase() + ' packages to choose from — no upsell pressure, no fine-print surprises.'
+          : 'A clear estimate with itemized scope — no upsell pressure, no fine-print surprises.',
       // The lead's rep-chosen cover photo (RoofLink "Set Cover") fronts the
       // PDF when present — previously hardcoded null so the cover page never
       // carried an image.
@@ -6568,6 +6694,7 @@
     state.jobMode = doc.mode || 'insurance';
     state.mode = (doc.priceMode === 'per-sq') ? 'per-sq' : 'line-item';
     state.tier = doc.tier || doc.selectedTier || 'better';
+    state.roofBrand = null;   // read off the saved shingle
     // A Job Template estimate keeps its job type (and so its workmanship
     // warranty) through this builder; null for a V2/classic doc.
     state.jobType = _jobTypeFieldsOf(doc);
@@ -8572,7 +8699,11 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), depositBasis, jobType };
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), depositBasis, jobType,
+      roofMaker: (function () {   // whose warranty the deal cards may name
+        const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
+        return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
+      })() };
     try { deal = CB.createFromEstimate(dealEst, leadData); }
     catch (e) {
       console.error('[v2] deal create failed:', e);
@@ -8778,6 +8909,9 @@
     removeFromScope,
     clearScope,
     loadPreset,
+    // GAF or TAMKO on this estimate (roof-systems.js); null = another maker's shingle.
+    roofBrand: () => _v2RoofBrand(),
+    setRoofBrand,
     addScopeEntries,
     // Roof Care Plan (2026-10-05): V3's Repair-or-roof choice lands here.
     setWorkKind,
@@ -8843,6 +8977,7 @@
       floorRateAdd: _floorRateAdd,       // tests/margin-floor-part3-2026-11-17.test.js
       offeredPackageViews: _offeredPackageViews,   // tests/margin-floor-finish-2026-11-17.test.js
       marginLineFor: function (est) { return _marginLineHtml(est); },
+      setTierChoice: setTierChoice,   // tests/roof-systems-2026-12-22.test.js
       floorConfirm: function (v) { if (arguments.length) state.floorConfirm = v; return state.floorConfirm; },
       collectDraft: collectDraft,
       getState: () => state,
