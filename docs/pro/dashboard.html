@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=417"></script>
+<script src="js/script-loader.js?v=419"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=88"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=89"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -773,7 +773,7 @@
             <div class="shortcuts-section-title">Products & Templates</div>
             <div class="howto-item">
               <div class="howto-q">Add products to my library?</div>
-              <div class="howto-a">Go to Products, click "+ Add Product". Set name, category, Good/Better/Best pricing tiers, and unit.</div>
+              <div class="howto-a">Go to Products, click "+ Add Product". Set name, category, Standard/Preferred/Elite pricing tiers, and unit.</div>
             </div>
             <div class="howto-item">
               <div class="howto-q">Filter products by tier?</div>
@@ -2713,7 +2713,7 @@
               <div class="tl-doc-icon" style="background:rgba(218,165,32,.1);color:color-mix(in srgb, #DAA520 50%, var(--t, #e8eaf0));">🛡️</div>
               <div class="tl-doc-info">
                 <div class="tl-doc-name">Warranty Certificate</div>
-                <div class="tl-doc-desc">Premium tiered warranty certificate with seal — Good, Better, or Best</div>
+                <div class="tl-doc-desc">Premium tiered warranty certificate with seal — Standard, Preferred, or Elite</div>
               </div>
               <div class="tl-doc-arrow">→</div>
             </div>
@@ -3973,17 +3973,17 @@
             <p class="meta-12-mb16">Your package prices, per square. Company-wide: Save All Estimate Settings saves them for every rep and device, and the estimate builder, deal room and close board all quote them. Which tiers you offer, their names, warranties and shingle rules are under Business Rules below.</p>
             <div class="sf-row">
               <div class="sf"><label>Economy Tier ($/SQ)</label><input type="number" id="v2rateEconomy" value="440" step="5"></div>
-              <div class="sf"><label>Good Tier ($/SQ)</label><input type="number" id="v2rateGood" value="550" step="5"></div>
-              <div class="sf"><label>Better Tier ($/SQ)</label><input type="number" id="v2rateBetter" value="660" step="5"></div>
-              <div class="sf"><label>Best Tier ($/SQ)</label><input type="number" id="v2rateBest" value="770" step="5"></div>
+              <div class="sf"><label>Standard Tier ($/SQ)</label><input type="number" id="v2rateGood" value="550" step="5"></div>
+              <div class="sf"><label>Preferred Tier ($/SQ)</label><input type="number" id="v2rateBetter" value="660" step="5"></div>
+              <div class="sf"><label>Elite Tier ($/SQ)</label><input type="number" id="v2rateBest" value="770" step="5"></div>
               <div class="sf"><label>Beyond Tier ($/SQ)</label><input type="number" id="v2rateBeyond" value="880" step="5"></div>
             </div>
             <h4 style="font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--m);margin:14px 0 6px;">Internal · Cost Basis per SQ</h4>
             <div class="sf-row">
               <div class="sf"><label>Economy Cost ($/SQ)</label><input type="number" id="v2costEconomy" value="0" step="5"></div>
-              <div class="sf"><label>Good Cost ($/SQ)</label><input type="number" id="v2costGood" value="0" step="5"></div>
-              <div class="sf"><label>Better Cost ($/SQ)</label><input type="number" id="v2costBetter" value="0" step="5"></div>
-              <div class="sf"><label>Best Cost ($/SQ)</label><input type="number" id="v2costBest" value="0" step="5"></div>
+              <div class="sf"><label>Standard Cost ($/SQ)</label><input type="number" id="v2costGood" value="0" step="5"></div>
+              <div class="sf"><label>Preferred Cost ($/SQ)</label><input type="number" id="v2costBetter" value="0" step="5"></div>
+              <div class="sf"><label>Elite Cost ($/SQ)</label><input type="number" id="v2costBest" value="0" step="5"></div>
               <div class="sf"><label>Beyond Cost ($/SQ)</label><input type="number" id="v2costBeyond" value="0" step="5"></div>
             </div>
             <div class="sf-row">
@@ -4601,15 +4601,19 @@
         </div>
 
         <!-- Estimate margin floor (2026-11-17): companyProfile.pricing.marginFloor,
-             read by js/margin-floor.js. Blank = off; there is no default. -->
+             read by js/margin-floor.js. A blank floor = off. Once a floor is set,
+             a blank target or danger line takes margin-floor.js DEFAULT_BANDS
+             (2026-12-16: target 50, floor 40, danger 30). -->
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">The margin you want on a cash job, before sales tax: (price − material − labor) ÷ price. Estimates show a band against it. Insurance scopes are left out. Blank = off.</div><div class="panel-title">Estimate Margin Floor</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">The margin you want on a cash job, before sales tax: (price − every job cost) ÷ price. Estimates show a band against it and the owner sees the cost build-up. Insurance scopes are left out. A blank floor = off. Suggested bands: target 50, floor 40, danger 30; a blank target or danger line uses these.</div><div class="panel-title">Estimate Margin Floor</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Floor (% margin, lowest you accept)</label>
                 <input type="number" id="cp_pricing_marginFloor_floorPct" min="1" max="94" step="0.5" placeholder="Off" inputmode="decimal"></div>
               <div class="sf"><label>Target (% margin, what you aim for)</label>
-                <input type="number" id="cp_pricing_marginFloor_targetPct" min="1" max="94" step="0.5" placeholder="Same as floor" inputmode="decimal"></div>
+                <input type="number" id="cp_pricing_marginFloor_targetPct" min="1" max="94" step="0.5" placeholder="50" inputmode="decimal"></div>
+              <div class="sf"><label>Danger line (% margin, under this is danger)</label>
+                <input type="number" id="cp_pricing_marginFloor_dangerPct" min="1" max="94" step="0.5" placeholder="30" inputmode="decimal"></div>
             </div>
           </div>
         </div>
@@ -6522,7 +6526,7 @@
      classic dashboard-actions.js mount/unmount wiring to call. -->
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/dashboard-widgets.js?v=21"></script>
+<script defer src="js/dashboard-widgets.js?v=22"></script>
 <script defer src="js/dashboard-ui.js?v=20"></script>
 <script defer src="js/dashboard-actions.js?v=42"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
@@ -7614,7 +7618,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=49"></script>
+<script defer src="js/invoice-pipeline.js?v=50"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7653,7 +7657,7 @@
      activity entry, and auto-create tasks from extracted action items.
      Loaded after voice-memo.js (sibling module) — they coexist; this
      adds the summary + upload + auto-task layer. -->
-<script defer src="js/voicemail.js?v=7"></script>
+<script defer src="js/voicemail.js?v=8"></script>
 <!-- estimate-config.js MUST load before estimates.js + estimate-builder-v2.js;
      it exposes window.NBD_ESTIMATE_CONFIG which both engines read. -->
 <script defer src="js/estimate-config.js?v=11"></script>
@@ -7661,7 +7665,7 @@
      invoice, Job Template and Close Board deal reads. Eager and small; after
      estimate-config (its thresholds) and before company-profile.js (whose
      payment-terms defaults are the rule's own sentence). -->
-<script defer src="js/deposit-rule.js?v=8"></script>
+<script defer src="js/deposit-rule.js?v=9"></script>
 <!-- ky-insurance-law.js (2026-09-27): which law a contract is written under —
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
@@ -7732,7 +7736,7 @@
      estimate-config, review-engine, property-intel stay eager. Engine assembly
      is gated by tests/e2e/estimate-engine.spec.js. -->
 <!-- W147: Estimate analytics summary band on the Estimates view. -->
-<script defer src="js/estimate-analytics.js?v=3"></script>
+<script defer src="js/estimate-analytics.js?v=4"></script>
 <!-- W153: Reports view performance dashboard — KPI tiles +
      period-over-period comparison + conversion funnel. -->
 <script defer src="js/reports-dashboard.js?v=5"></script>
