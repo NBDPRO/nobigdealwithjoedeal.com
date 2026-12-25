@@ -3043,11 +3043,11 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   const asUser33 = (uid, claims) => ({ uid, token: claims || {} });
   const notes33 = (pred) => [...store.entries()].filter(([k, v]) => k.startsWith('notifications/') && pred(k.slice('notifications/'.length), v)).map(([k, v]) => Object.assign({ _id: k.slice('notifications/'.length) }, v));
   const whom33 = (list) => list.map((n) => n.userId).sort().join();
-  const secureMint33 = (withPassword) => async ({ first, maker, t }) => {
+  const secureMint33 = (withPassword, claimsOf) => async ({ first, maker, t }) => {
     const pp = 'documents/' + maker + '/' + first + '/inv-S.pdf';
     putFile(pp, PDF, 'application/pdf');
     put('leads/' + first + '/documents/inv-S', { name: 'Invoice.pdf', filename: 'Invoice.pdf', type: 'application/pdf', pdfPath: pp });
-    const m = await callable(ESEND.createEstimateReviewLink, { auth: asUser33(maker, { companyId: t }), data: Object.assign({ leadId: first, documentId: 'inv-S', secure: true }, withPassword ? { password: 'generate' } : {}), rawRequest: {} });
+    const m = await callable(ESEND.createEstimateReviewLink, { auth: asUser33(maker, Object.assign({ companyId: t }, claimsOf ? claimsOf(maker) : {})), data: Object.assign({ leadId: first, documentId: 'inv-S', secure: true }, withPassword ? { password: 'generate' } : {}), rawRequest: {} });
     if (m.e) throw new Error('secure link mint: ' + m.e.message);
     return { token: m.v.token, password: m.v.password };
   };
@@ -3170,6 +3170,19 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   who = await FIRE33.deal(w34); clearBreaks33();
   ok('33j a deal row naming a customer that cannot be read: the link\'s own alert is still sent (the redirect never makes an alert fail)', who === REPB && notes33((id, v) => v.type === 'estimate_viewed')[0].leadId === 'dupL', who);
 
+  // ...and a kept customer that is in Trash itself (soft-deleted by EITHER marker every other site reads) is no target. The alert path refuses a deleted lead on its own
+  // (estimate-view-alert.js), so the page is no witness for keptDealTarget's own check; the helper is asked directly as well (review of 2026-12-25: with the `isDeleted` half gone
+  // every other check here stayed green).
+  for (const marker of ['isDeleted', 'deleted']) {
+    w34 = await dealWorld33('team', { after: () => { store.get('leads/keepL')[marker] = true; } });
+    who = await FIRE33.deal(w34);
+    ok('33j the kept customer is soft-deleted (' + marker + '): nobody is told and nobody is stamped viewed, as when the duplicate alone is in Trash', who === '' && !store.get('leads/keepL').lastViewedAt && !store.get('leads/dupL').lastViewedAt, who);
+    const tk34 = store.get('deal_accept_tokens/' + w34.token); const room34 = store.get('deal_rooms/' + DEAL_ID33);
+    ok('33j ...and the redirect itself answers null for it (' + marker + ')', (await PO33.keptDealTarget(db, tk34, room34)) === null);
+    delete store.get('leads/keepL')[marker];
+    ok('33j ...the same link and room once that customer is live again (' + marker + '): the kept customer and its owner', JSON.stringify(await PO33.keptDealTarget(db, tk34, room34)) === JSON.stringify({ leadId: 'keepL', ownerUid: OWNER }));
+  }
+
   // 33k. a long chain. A portal or review link moves with every merge (its leadId and its stamp are re-pointed each time), so its proof is always one
   // hop and the card follows however long the chain is. A deal link is never re-pointed: its proof walks the trail from the first customer, 8 hops (path-owner.js
   // MAX_HOPS) and no further, and a longer chain is dropped as it was before.
@@ -3221,6 +3234,48 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   let threw33 = false; try { await PO33.repInCompany(db, REPC33, { companyId: OWNER }); } catch (_) { threw33 = true; }
   failReadPaths.clear();
   ok('33l ...an unreadable record is an error to the one that asks (the helpers above turn it into "the link\'s own owner")', threw33);
+
+  // 33m. what the homeowner READS on the Secure Document Link's viewer page. Another company's page names a rep ("Beatrice can see when it's opened, how many times and for
+  // how long"): the first name of whoever minted the link, frozen onto the token at mint (estimate-send.js noticeRep; NBD's links carry none and say Joe). After a merge the
+  // three alerts above go to the kept customer's rep, so the sentence names that rep, or it would tell the homeowner one rep is watching while another is told (review of
+  // 2026-12-25). The same ten situations: the sentence names exactly the rep the 24-hour reminder goes to, and a link that is refused still has no sentence.
+  const REP_NAMES33 = { [REPB]: 'Beatrice Bee', [OWNER]: 'Olive Oh', [REPC33]: 'Cora Cee' };
+  const FIRST33 = { [REPB]: 'Beatrice', [OWNER]: 'Olive', [REPC33]: 'Cora' };
+  const nameReps33 = () => Object.keys(REP_NAMES33).forEach((u) => { if (store.get('users/' + u)) store.get('users/' + u).displayName = REP_NAMES33[u]; });
+  /** `brand`: the company's legal name (another tenant: the mint stamps the rep's first name); none: NBD's own wording. */
+  const noticeWorld33 = (kind, o, brand) => {
+    const opt = Object.assign({ stage: 'estimate_sent' }, o); const prior = opt.after;
+    opt.after = () => { nameReps33(); if (prior) prior(); };
+    const mint = secureMint33(false, (uid) => ({ name: REP_NAMES33[uid] }));
+    return world33(kind, opt, async (a) => { if (brand) put('companyProfile/' + a.t, { brand: { legalName: brand } }); return mint(a); });
+  };
+  const noticeOf33 = (text) => { const m = /<p class="dl-notice">([\s\S]*?)<\/p>/.exec(text); return m ? m[1] : ''; };
+  const sentenceNames33 = (line, first) => line.indexOf('tracked: ' + first + ' can see when it&#039;s opened') !== -1;
+  for (const [what, kind, opt0, , followWho] of CASES33) {
+    const w = await noticeWorld33(kind, Object.assign({}, opt0, opt0.afterSecure ? { after: opt0.afterSecure } : {}), 'Acme Roofing LLC');
+    const g = await hit('GET', '/report/' + w.token); clearBreaks33();
+    const line = noticeOf33(g.text);
+    if (!followWho) ok('33m viewer page, ' + what + ': refused as it always was, and no sentence', g.code === 404 && line === '', g.code + ' ' + line);
+    else ok('33m viewer page, ' + what + ': the sentence names ' + FIRST33[followWho], g.code === 200 && sentenceNames33(line, FIRST33[followWho]), g.code + ' ' + line);
+  }
+  let nw33 = await noticeWorld33('team', {}, 'Acme Roofing LLC');
+  ok('33m premise: the real mint froze the minting rep\'s first name and the company\'s name on the link, and the link still names that rep as its owner after the merge', store.get('report_share_tokens/' + nw33.token).noticeRep === 'Beatrice' && store.get('report_share_tokens/' + nw33.token).noticeBrand === 'Acme Roofing LLC' && store.get('report_share_tokens/' + nw33.token).ownerUid === REPB && store.get('report_share_tokens/' + nw33.token).mergedFromLeadId === 'dupL', JSON.stringify([store.get('report_share_tokens/' + nw33.token).noticeRep, store.get('report_share_tokens/' + nw33.token).ownerUid]));
+  let gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link: the company\'s name stays the link\'s own and the old rep\'s first name is nowhere on the page, and the link itself is not rewritten', /from Acme Roofing LLC\. It&#039;s tracked/.test(noticeOf33(gp33.text)) && gp33.text.indexOf('Beatrice') === -1 && store.get('report_share_tokens/' + nw33.token).noticeRep === 'Beatrice', noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('own', {}, 'Acme Roofing LLC');
+  userReads = 0; trailReadCount = 0;
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m control: a link nobody merged says what it always said and costs no users read and no merge-trail query', sentenceNames33(noticeOf33(gp33.text), 'Beatrice') && userReads === 0 && trailReadCount === 0, userReads + ' users reads, ' + trailReadCount + ' trail reads');
+  nw33 = await noticeWorld33('team', { after: () => { delete store.get('users/' + OWNER).displayName; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep\'s record has no name: the neutral "your contractor" the mint itself uses, never the old rep\'s name', sentenceNames33(noticeOf33(gp33.text), 'your contractor') && gp33.text.indexOf('Beatrice') === -1, noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = '  '; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep\'s name is blank: the same neutral wording', sentenceNames33(noticeOf33(gp33.text), 'your contractor'), noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', {}, '');
+  userReads = 0; trailReadCount = 0;
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m NBD\'s own wording (a link with no frozen name) is untouched by a merge: still "Joe", and the page asks nobody who the kept rep is', store.get('report_share_tokens/' + nw33.token).noticeRep === undefined && /tracked: Joe can see when it&#039;s opened/.test(noticeOf33(gp33.text)) && userReads === 0 && trailReadCount === 0, noticeOf33(gp33.text) + ' ' + userReads + '/' + trailReadCount);
   delete process.env.SECURE_DOC_LINK_ENABLED;
   }
 
