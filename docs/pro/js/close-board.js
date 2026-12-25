@@ -146,7 +146,11 @@
   // decking) get their own priced lines, never a tier card
   // (documentation/projects/UPGRADES-ADDONS-DESIGN-2026-09-25.md).
   const TIER_DESCRIPTIONS = Object.freeze({
-    economy: 'Economy-grade architectural shingle (never a 3-tab). Scope exactly as written in your estimate.',
+    // NBD's words (Joe, 2026-12-22); another company keeps its own.
+    get economy() {
+      const tr = window.NBDTenantRules;
+      return (tr && tr.isPlatformTenant() ? 'Economy shingles, three colors to pick from' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
+    },
     good:   'Standard shingle line. Scope exactly as written in your estimate.',
     better: 'Upgraded shingle line. Scope exactly as written in your estimate.',
     best:   'Top shingle line. Scope exactly as written in your estimate.',
