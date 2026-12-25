@@ -28,7 +28,7 @@ level of the company profile, while estimates, server PDFs and the portal read
 `/pro/template-builder`, behind the feature flag `templateBuilder` (off).
 
 - Eleven ready-made formats and a blank page (About us came with piece 3; it won't print
-  until the company writes its own part). A format is filled in as is, or copied and changed.
+  until the company writes its own two parts). A format is filled in as is, or copied and changed.
 - A template is a list of blocks: heading, words, boxes to fill in, checklist, table,
   note, photos, signature lines, line, new page.
 - Looks: five ready ones, or your own mix of page top, section titles, text size, spacing

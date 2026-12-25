@@ -40,7 +40,7 @@
         H('While we work'),
         T('- It will be loud, mostly in the morning.\n- Materials may be dropped off the day before.\n- Weather can move the date. If it does, we will call you.'),
         H('Before we leave'),
-        T('We clean up, run a magnet for nails, and walk the job with you if you are home.'),
+        T('We clean up and run a magnet for nails.'),
         N('**Questions?** Call or text {{company phone}}, or email {{company email}}.')
       ] },
 
@@ -50,7 +50,7 @@
         H('Who we are'),
         T('Write here: how you got started, the work you do, and where you do it.'),
         H('How we work'),
-        T('- Your price is written down before any work starts.\n- If something changes, you hear about it before we go on.\n- We walk the finished job with you.'),
+        T('Write here: how you price the work, how you handle changes, and how you finish the job.'),
         H('Good questions for any contractor'),
         T('- Who will be on my property, and who is in charge?\n- What happens if you find damage nobody could see?\n- Can I call someone you have worked for?'),
         N('**Reach us:** {{company phone}} or {{company email}}')

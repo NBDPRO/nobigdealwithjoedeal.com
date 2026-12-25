@@ -104,7 +104,7 @@ function payload() {
 }
 
 // ── What the company saved ────────────────────────────────────────
-const about = (extra) => FORMATS.find((f) => f.id === 'about').blocks.map((b) => (/^Write here/.test(b.text || '') ? Object.assign({}, b, { text: 'This is sample text. Your own story goes here: how you got started, the work you do, and where you do it.' + (extra || '') }) : b));
+const about = (extra) => FORMATS.find((f) => f.id === 'about').blocks.map((b) => (/^Write here: how you price/.test(b.text || '') ? Object.assign({}, b, { text: 'This is sample text about how the work is priced and finished.' }) : /^Write here/.test(b.text || '') ? Object.assign({}, b, { text: 'This is sample text. Your own story goes here: how you got started, the work you do, and where you do it.' + (extra || '') }) : b));
 async function samplePdf() {
   const d = await pdfLib.PDFDocument.create(), font = await d.embedFont(pdfLib.StandardFonts.HelveticaBold);
   [[612, 792, 'Sample color sheet, page one'], [792, 612, 'Sample color sheet, page two']].forEach(([w, h, words]) => {

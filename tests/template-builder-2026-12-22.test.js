@@ -107,8 +107,13 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
     ok('every block survives the cleaner', !lost.length, lost.map((f) => f.id).join());
     const probs = FORMATS.slice(1).map((f) => [f.id, codes(B.findProblems(B.sanitizeTemplate(f), null, { claimScan: scanText }))]).filter((r) => r[1].length);
     ok('none has a problem to fix, but About us can\'t print until the company writes its part', JSON.stringify(probs) === '[["about",["stop:write"]]]', JSON.stringify(probs));
+    // Lincoln, 2026-12-25 (J-049 item 12): how a company works is the company's to say, not ours to promise for it.
+    const half = B.sanitizeTemplate(FORMATS.find((f) => f.id === 'about'));
+    half.blocks.find((x) => /^Write here/.test(x.text || '')).text = 'We started in 2010.';
+    ok('writing one of its two parts isn\'t enough', codes(B.findProblems(half, null, { claimScan: scanText })).join() === 'stop:write');
     const words = FORMATS.map((f) => f.id + ': ' + plain(B.render(B.sanitizeTemplate(f), { brand: {} })) + ' ' + f.desc).join('\n');
     const barred = words.match(/licensed|insured|insurance|adjuster|claim|deductible|matching|warrant[a-z]*|guarantee[a-z]*|certified|\$\s?\d|\d+[- ]?years?|no big deal|\bjoe\b|contract\b|—|–/gi);
+    ok('no format promises a walk-through or a written price for the company', !/walk the (?:finished )?job with you|price is written down/i.test(words));
     ok('no license, insurance, warranty, price or company wording, and no long dashes', !barred, barred && barred.join());
   }
 
