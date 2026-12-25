@@ -5822,6 +5822,7 @@
       // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).
       const _priced = ['economy', 'good', 'better', 'best', 'beyond'].filter((k) => meta.tiers[k]); // tierList's own order
       const _keepTier = meta.tiers.recommended || _priced.find((k) => meta.tiers[k].total === estimate.total) || null;
+      const _trSp = window.NBDTenantRules;
       const _shownKeys = (_trSp && typeof _trSp.presentTiers === 'function') ? _trSp.presentTiers(_priced, { keep: _keepTier }) : _priced;
       tierList = _shownKeys.map((k) => tierList[_priced.indexOf(k)]);
     }
