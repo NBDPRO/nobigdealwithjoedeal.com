@@ -58,7 +58,7 @@
 
 NBD's customer-facing promise has three distinct, named layers. They are NOT synonyms:
 
-1. **The NBD Pledge** (`/the-pledge`) — *Reactive*: "NBD Pledge: Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate." On every NBD job (roof, siding, gutters, storm), you can call about anything Joe worked on, he'll come look, no charge to diagnose, and give you a straight answer. The Pledge does NOT promise free repairs; it promises free diagnosis and an honest answer.
+1. **The NBD Pledge** (`/the-pledge`) — *Reactive*: "NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate." On every NBD job (roof, siding, gutters, storm), you can call about anything Joe worked on, he'll come look, no charge to diagnose, and give you a straight answer. The Pledge does NOT promise free repairs; it promises free diagnosis and an honest answer.
 
 2. **The NBD Guarantee** (`/services/the-nbd-guarantee`) — *Roof shopping menu*. Three honest core tiers for roof replacement: **Standard** (GAF Timberline NS, baseline), **Preferred** (GAF Timberline HDZ, ≈+20%, "the honest middle"), **Elite** (GAF Timberline UHDZ + The NBD Build bundle, ≈+40%). A fourth option for hail-prone roofs, **Beyond**, is built only with TAMKO HailGuard (which TAMKO describes as the first asphalt shingle system backed by a written hail warranty); NBD's own written labor warranty on Beyond is on the same terms as Elite; see `/services/the-nbd-guarantee#beyond`. Every tier includes The Pledge. Standard, Preferred and Elite differ in shingle, premium components, and GAF warranty paperwork; Beyond uses TAMKO HailGuard and TAMKO's hail warranty instead.
 
@@ -94,7 +94,7 @@ Joe Deal also built **NBD Pro** — a roofing business management SaaS platform 
 
 ## Key Pages
 
-- [The NBD Pledge](https://nobigdealwithjoedeal.com/the-pledge): written workmanship warranty and full manufacturer material coverage, spelled out in your estimate, plus a free look at anything Joe worked on
+- [The NBD Pledge](https://nobigdealwithjoedeal.com/the-pledge): written workmanship warranty and the manufacturer material warranty for your package, spelled out in your estimate, plus a free look at anything Joe worked on
 - [The NBD Guarantee](https://nobigdealwithjoedeal.com/services/the-nbd-guarantee): Roof shopping menu — Standard / Preferred / Elite tiers compared
 - [The NBD Build](https://nobigdealwithjoedeal.com/services/the-nbd-build): Premium 3-component bundle (LumaNail + GAF Pivot + Roofivent), standard on Elite
 - [Homepage](https://nobigdealwithjoedeal.com/): Full service overview, contact, tier card

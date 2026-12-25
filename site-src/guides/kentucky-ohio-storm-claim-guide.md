@@ -125,7 +125,7 @@ The two states treat storm contracts differently. Here's what applies in each, a
 > Ohio has no roofing-specific insurance-claim law like Kentucky's yet. Your deductible is still yours to pay: hiding it from your insurer can be insurance fraud.
 
 > [!PLEDGE] The NBD Pledge
-> Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate. If something we worked on needs a look, call, and we'll come see it, free.
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. If something we worked on needs a look, call, and we'll come see it, free.
 
 # Red flags after a storm
 

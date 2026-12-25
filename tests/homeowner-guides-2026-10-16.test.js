@@ -54,7 +54,7 @@ const REQUIRED = {
     'An emergency tarp or repair goes on its own invoice.',
     'that\'s $150',
     'UL 2218 Class 4',
-    'Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'not legal advice',
   ],
   'hail-photo-baseline-sheet': [
@@ -69,7 +69,7 @@ const REQUIRED = {
     'UL 2218 Class 4',
     'Are you fully insured?',
     "I'll write a full report for $150",
-    'Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     "In Kentucky, a contractor can't require payment until the cancellation window after that decision has passed.",
   ],
   'home-care-warranty-card': [
@@ -80,7 +80,7 @@ const REQUIRED = {
     '| Gutter guards only | In writing, on your contract |',
     "| Repairs | When it's written on your invoice |",
     "It doesn't cover workmanship: that's what our written labor warranty is for.",
-    'Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'Give them your referral code',
     'limits what a contractor may give an insured homeowner on an insurance job to $100 in value',
     'nothing is ever offered in exchange for a review',
@@ -106,7 +106,7 @@ const REQUIRED = {
     '| Gutter guards only | Yes, in your estimate |',
     "| Repairs | When it's written on your invoice |",
     'Are you fully insured?',
-    'Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
+    'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.', // 2026-12-22 Joe: Lincoln's Pledge line
     'Your written estimate is the real number for your house.',
   ],
 };

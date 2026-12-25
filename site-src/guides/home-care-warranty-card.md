@@ -14,7 +14,7 @@ date: 2026-10-16
 compact: true
 compliance:
   - Labor warranty by package, with no years in the copy (Joe 2026-12-14): roof Preferred transferable once (within 30 days of sale), Elite fully transferable; siding by package; gutters, guards and other installs by job; repairs when written on the invoice.
-  - GAF System Plus covers GAF materials, not workmanship. The NBD Pledge line is Lincoln's (2026-12-22): "Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate." Never "lifetime warranty".
+  - GAF System Plus covers GAF materials, not workmanship. The NBD Pledge line is Joe's pick (2026-12-25): "Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate." Never "lifetime warranty".
   - No referral amount is named for now (Joe 2026-12-14); Kentucky insurance jobs - nothing over $100 of value to an insured homeowner (KRS 367.628). Reviews and referrals are separate; no reward is ever tied to a review.
   - Ground-level checks only.
 ---
@@ -95,7 +95,7 @@ GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't c
 Each term is written on your contract and warranty certificate, and they're the final word on your job. Keep them with this card.
 
 > [!PLEDGE] The NBD Pledge
-> Written workmanship warranty and full manufacturer material coverage, spelled out clearly in your estimate.
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
 
 # Keep these handy
 
