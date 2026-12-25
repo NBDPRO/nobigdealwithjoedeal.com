@@ -238,9 +238,9 @@ const hash = (c) => crypto.createHash('sha256').update(c.subject + '\n' + c.html
   // ═══ D ═══
   console.log('\nD. the email without a photo is unchanged; the photo wording');
   {
-    // sha256 of subject + html + text from main at 2026-10-16 (#2474's email).
-    const PINNED = '069d144242a34931be9268b3bcae0757a0a4a7b75c4a347e12f89db922bc521f';
-    const PINNED_NONAME = 'e914fd4ec40979985f418796b7d7a85d10c1d9132765f89a61a8426205b61e10';
+    // sha256 of subject + html + text from main at 2026-10-16 (#2474's email), signed "Joe Deal, Owner" since 2026-12-25 (the only change).
+    const PINNED = 'acc592ad58cba98c0e24a64551b978db80b0bd55ac6a4940e110d4bde1e9b37a';
+    const PINNED_NONAME = '78cf16b0a1127ae76838a7e4bf5808b86d4214d72f2dc1b707f765156ba47777';
     const plain = RA.emailContent({ firstName: 'Pat', userId: NBD }, RA.NBD_REVIEW_URL);
     ok('no photo → byte-for-byte the 2026-10-15 email (pinned hash)', hash(plain) === PINNED && hash(RA.emailContent({}, RA.NBD_REVIEW_URL)) === PINNED_NONAME, hash(plain));
     ok('photo null / undefined / junk → the same email', [null, undefined, {}, { kind: 'pair', images: [] }, { kind: 'single', images: [{ cid: 'bad cid"><script>' }] }]

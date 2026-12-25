@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=65" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=66" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -7509,7 +7509,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=65"></script>
+<script defer src="js/crm-portal-bridge.js?v=66"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7574,7 +7574,7 @@
      cadence and its Home card (2026-10-03). phone-share.js first: close-board.js
      (ScriptLoader) and estimate-followups.js both call window.NBDPhoneShare. -->
 <script defer src="js/phone-share.js?v=10"></script>
-<script defer src="js/estimate-followups.js?v=4"></script>
+<script defer src="js/estimate-followups.js?v=5"></script>
 <script defer src="js/chibi.js?v=12"></script>
 <script defer src="js/game-sprite.js?v=6"></script>
 <script defer src="js/game-card.js?v=6"></script>
@@ -7680,10 +7680,10 @@
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
 <script defer src="js/ai.js?v=14"></script>
-<script defer src="js/review-engine.js?v=15"></script>
+<script defer src="js/review-engine.js?v=16"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=18"></script>
+<script defer src="js/company-profile.js?v=19"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
@@ -7691,7 +7691,7 @@
 <script defer src="js/tenant-rules.js?v=7"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
-<script defer src="js/care-plan-crm.js?v=2"></script>
+<script defer src="js/care-plan-crm.js?v=3"></script>
 <!-- LAZY (2026-10-05, boot budget): the Business Rules editor and the logo
      upload / company export buttons ride ScriptLoader's 'tenantsettings'
      bundle (goTo('settings')); the new-owner setup checklist rides 'setup',

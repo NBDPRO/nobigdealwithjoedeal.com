@@ -351,7 +351,7 @@ async function main() {
     const FR = require(path.join(ROOT, 'functions/funnel-recovery.js'))._test;
     const eh = EE.buildEstimateEmailHtml({ firstName: 'Pat', estimateSummary: 'Roof: $11,000' });
     const et = EE.buildEstimateEmailText({ firstName: 'Pat', estimateSummary: 'Roof: $11,000' });
-    ok('control: the estimate email rendered its sign-off', /— Joe/.test(eh) && /— Joe/.test(et));
+    ok('control: the estimate email rendered its sign-off', /Joe Deal, Owner/.test(eh) && /Joe Deal, Owner/.test(et));
     ok('estimate email (HTML + text): "Fully insured", never "Licensed"', /Fully insured · GAF Certified/.test(eh) && /Fully insured · GAF Certified/.test(et) && !/licensed/i.test(eh + et));
     const fh = FR.buildRecoveryEmailHtml({ firstName: 'Pat' });
     const ft = FR.buildRecoveryEmailText({ firstName: 'Pat' });

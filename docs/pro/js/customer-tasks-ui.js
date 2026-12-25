@@ -790,10 +790,10 @@ window.copyBookingLink = function() {
   if (!url) { showToast('No booking link configured', 'error'); return; }
   const name = window._bookingCustomerName;
   // M1 brand parity (customer-bootstrap.module.js pattern): NBD keeps
-  // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
+  // 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's copy.
   const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
-  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _b.legalName);
   // The ask follows whichever visit type the rep picked in
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording

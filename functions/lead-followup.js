@@ -90,14 +90,14 @@ function followUpHtml(firstName) {
       <p style="margin:0 0 14px">Joe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.</p>
       <p style="margin:0 0 14px">Fastest way to lock in a time: call or text me directly, or just reply to this email with a good time and I'll call you then.</p>
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">— Joe Deal<br><span style="color:#6b7280;font-size:13px">Owner &amp; Operator, No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
 }
 
 function followUpText(firstName) {
-  return `${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\nJoe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.\n\nFastest way to lock in a time: call or text me at (859) 420-7382, or reply to this email with a good time and I'll call you then.\n\n— Joe Deal\nOwner & Operator, No Big Deal Home Solutions`;
+  return `${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\nJoe here. You reached out about your home and we haven't managed to connect — that's on me to fix, not you. Your request is still at the top of my list.\n\nFastest way to lock in a time: call or text me at (859) 420-7382, or reply to this email with a good time and I'll call you then.\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
 }
 
 exports.leadFollowUpSweep = onSchedule(
