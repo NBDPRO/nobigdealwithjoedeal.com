@@ -3721,10 +3721,22 @@
     }
   }
 
+  // The company's own pages (estimate-pages.js) are fetched only where flag templateBuilder is on, so
+  // the scripts every page boots with don't grow for a switched-off feature. null = switched off.
+  async function _loadOwnPages() {
+    if (window.NBDEstimatePages) return window.NBDEstimatePages;
+    if (!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('templateBuilder'))) return null;
+    await window.ScriptLoader.load('/pro/js/estimate-pages-core.js?v=1');
+    await window.ScriptLoader.load('/pro/js/estimate-pages.js?v=2');
+    return window.NBDEstimatePages;
+  }
+
   function renderPhotos() {
     renderPacket();
-    // The company's own pages around the estimate (estimate-pages.js, flag templateBuilder).
-    if (window.NBDEstimatePages) window.NBDEstimatePages.mount(document.getElementById('v2ownPages'), { photos: state.photos, leadId: state.leadId || (state.customer && state.customer.leadId) || null });
+    // The company's own pages around the estimate (flag templateBuilder).
+    _loadOwnPages().then((own) => {
+      if (own) own.mount(document.getElementById('v2ownPages'), { photos: state.photos, leadId: state.leadId || (state.customer && state.customer.leadId) || null });
+    }).catch(() => {});                                // the download asks again and says so
     const grid = document.getElementById('v2photosGrid');
     const hint = document.getElementById('v2photosHint');
     if (!grid) return;
@@ -5517,9 +5529,18 @@
 
     // The company's own pages (flag templateBuilder). They wrap the same estimate, from the same payload; if they
     // can't be added, the rep is told why and gets the estimate without them. Never on the Internal View.
-    let own = (format !== 'internal-view' && window.NBDEstimatePages) ? await window.NBDEstimatePages.forRender({
-      photos: meta.photos, customer: state.customer, userName: meta.estimate && meta.estimate.preparedBy, today: meta.estimate && meta.estimate.date,
-    }) : null;
+    let own = null;
+    if (format !== 'internal-view') {
+      try {
+        const pages = await _loadOwnPages();
+        own = pages && await pages.forRender({
+          photos: meta.photos, customer: state.customer, userName: meta.estimate && meta.estimate.preparedBy, today: meta.estimate && meta.estimate.date,
+        });
+      } catch (e) {
+        console.warn('[estimate-v2] own pages did not load', e && e.message);
+        if (typeof window.showToast === 'function') window.showToast('Your own pages couldn’t be loaded. This copy is the estimate without them.', 'warning');
+      }
+    }
     let r;
     try {
       r = await fn(Object.assign({ template: 'estimate', payload, filename }, own ? { pages: own } : {}));

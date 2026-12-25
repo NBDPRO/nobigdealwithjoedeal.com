@@ -7,7 +7,8 @@
  * set up on /pro/template-builder; the server reads the pages themselves
  * (functions/estimate-pages.js). No price, total or signing step is touched here.
  *
- * Needs estimate-pages-core.js. Loaded with the ScriptLoader 'estimates' bundle.
+ * Needs estimate-pages-core.js. Both are loaded by estimate-v2-ui.js, only when
+ * the flag is on.
  */
 (function () {
   'use strict';

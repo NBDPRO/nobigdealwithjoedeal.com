@@ -100,6 +100,8 @@ estimate itself is always there.
 
 In the estimate builder, "Your pages" shows a tick for each, so one can be left out this time.
 They print with the Customer Total copy and the Single Quote.
+The builder fetches those two files only where the flag is on (`_loadOwnPages` in
+`estimate-v2-ui.js`), so the scripts every page boots with don't grow while it's off.
 
 - **The estimate is not rebuilt.** `renderPdf` renders it from the same payload and the same
   template. When a page goes between its cover and its numbers, it is rendered twice with a

@@ -168,7 +168,9 @@ const FN = path.join(__dirname, '..', 'functions');
       const ctx = vm.createContext({ console, Object, Date, String, Error, save() {}, _buildEstimatePayload: () => ({ preparedFor: { name: 'Pat' }, total: 100 }), state: { customer: {} } });
       ctx.window = { _functions: {}, _httpsCallable: () => async (d) => { calls.push(d); if (fail && d.pages) throw Object.assign(new Error('“About us” can’t print yet.'), { code: 'functions/failed-precondition' }); return { data: { ok: true, url: 'https://x/y.pdf' } }; }, NBDDocViewer: { open: (o) => opened.push(o) }, showToast: (m) => toasts.push(m) };
       if (own !== undefined) ctx.window.NBDEstimatePages = { forRender: async () => own, why: (e) => e.message + ' This copy is the estimate without them.' };
-      const fn = vm.runInContext('(' + sliceFn(read('docs/pro/js/estimate-v2-ui.js'), '_tryServerRenderEstimate') + ')', ctx);
+      if (own === 'offline') { ctx.window.NBDEstimatePages = undefined; ctx.window.NBDFlags = { enabled: () => true }; ctx.window.ScriptLoader = { load: async () => { throw new Error('offline'); } }; }
+      const ui = read('docs/pro/js/estimate-v2-ui.js');
+      const fn = vm.runInContext(sliceFn(ui, '_loadOwnPages') + ';(' + sliceFn(ui, '_tryServerRenderEstimate') + ')', ctx);
       const done = await fn(format, {}, { estimate: { number: 7 } }, '<p>preview</p>');
       return { calls, opened, toasts, done };
     };
@@ -178,6 +180,8 @@ const FN = path.join(__dirname, '..', 'functions');
     ok('…and the same with nothing set up', Object.keys(s.calls[0]).join() === 'template,payload,filename' && s.opened[0].html === '<p>preview</p>');
     s = await send('retail-quote', { skip: [] });
     ok('with pages, the viewer offers the whole PDF, not an estimate-only preview', s.calls.length === 1 && !!s.calls[0].pages && s.opened[0].html === undefined && s.opened[0].url === 'https://x/y.pdf');
+    s = await send('retail-quote', 'offline');
+    ok('pages that can\'t be fetched: the rep is told, and the estimate still prints', s.calls.length === 1 && !s.calls[0].pages && s.toasts.some((m) => /without them/.test(m)) && s.opened[0].html === '<p>preview</p>');
     s = await send('internal-view', { skip: [] });
     ok('the Internal View never asks for them', !s.calls[0].pages);
     s = await send('retail-quote', { skip: [] }, true);
@@ -209,8 +213,24 @@ const FN = path.join(__dirname, '..', 'functions');
     b.api.mount(b.host, { photos: [], leadId: 'L2' });
     ask = await b.api.forRender({ photos: [] });
     ok('the next customer starts with every page on', !ask.skip.length && ticks()[1].checked === true);
-const at = (f) => read('docs/pro/js/script-loader.js').indexOf("'js/" + f);
-    ok('it loads after its rules and before the builder', at('estimate-pages-core.js') > 0 && at('estimate-pages-core.js') < at('estimate-pages.js') && at('estimate-pages.js') < at('estimate-v2-ui.js'));
+const fetchPages = async (flag, broken) => {
+      const asked = [];
+      const ctx = vm.createContext({ Promise });
+      ctx.window = { NBDFlags: { enabled: (n) => flag && n === 'templateBuilder' }, ScriptLoader: { load: async (src) => {
+        asked.push(src.replace(/\?v=\d+$/, ''));
+        if (broken) throw new Error('offline');
+        if (/estimate-pages\.js/.test(src)) ctx.window.NBDEstimatePages = { ready: true };
+      } } };
+      const load = vm.runInContext('(' + sliceFn(read('docs/pro/js/estimate-v2-ui.js'), '_loadOwnPages') + ')', ctx);
+      let got; try { got = await load(); } catch (e) { got = e.message; }
+      return { asked, got };
+    };
+    let f = await fetchPages(false);
+    ok('switch off: the builder never fetches these files', f.got === null && !f.asked.length);
+    f = await fetchPages(true);
+    ok('switch on: the rules load first, then the pages', f.got.ready === true && f.asked.join() === '/pro/js/estimate-pages-core.js,/pro/js/estimate-pages.js');
+    ok('a dropped signal is an error, not "no pages"', (await fetchPages(true, true)).got === 'offline');
+    ok('the loader every page boots with doesn\'t name them', !/estimate-pages/.test(read('docs/pro/js/script-loader.js')));
   }
 
   section('Setting it up');
