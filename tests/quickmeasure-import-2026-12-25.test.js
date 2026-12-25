@@ -33,7 +33,7 @@ const REPORT = { address: '1 Sample St', roofArea: 2800, roofFacets: 9, pitch: '
   flash: 12, step: 28, penetrations: 5, suggestedWastePct: 22, squaresAtSuggestedWaste: 34.33 };
 
 // A window with just enough page for the dialog. answer: what the AI call returns.
-function reader(answer) {
+function importer(answer) {
   const byId = {}, calls = [];
   const el = (tag) => {
     const L = {};
@@ -61,7 +61,7 @@ const reply = (o) => ({ content: [{ type: 'text', text: '```json\n' + JSON.strin
 (async () => {
   console.log('\n1. The reader');
   {
-    const R = reader(reply(REPORT)); let got = null;
+    const R = importer(reply(REPORT)); let got = null;
     R.QM.open({ onApply: (m, d) => { got = [m, d]; } });
     ok('it opens, with nothing to apply yet', R.byId.qmImportModal.open && R.byId.qmApplyBtn.style.display === 'none');
     await R.pick();
@@ -78,19 +78,19 @@ const reply = (o) => ({ content: [{ type: 'text', text: '```json\n' + JSON.strin
     ['an answer that is not data', { content: [{ type: 'text', text: 'Sorry' }] }, undefined, /non-JSON/],
     ['a PDF that is not a roof report', reply({ address: 'x', roofArea: null }), undefined, /No roof area found/],
   ]) {
-    const R = reader(answer); R.QM.open({ onApply() {} }); await R.pick(file);
+    const R = importer(answer); R.QM.open({ onApply() {} }); await R.pick(file);
     const msg = R.byId.qmStatusText.children.map((c) => c.textContent).join(' ');
     ok(name + ': says why, offers nothing to apply', want.test(msg) && R.byId.qmApplyBtn.style.display === 'none', msg);
   }
   {
-    let done; const R = reader(() => new Promise((r) => { done = () => r(reply(REPORT)); })); let hit = 0;
+    let done; const R = importer(() => new Promise((r) => { done = () => r(reply(REPORT)); })); let hit = 0;
     R.QM.open({ onApply: () => { hit++; } }); await R.pick(); R.byId.qmImportModal.close(); done(); for (let i = 0; i < 6; i++) await tick();
     R.byId.qmApplyBtn.fire('click');
     ok('closed while it was reading: the late answer does nothing', hit === 0 && R.byId.qmApplyBtn.style.display === 'none', hit);
   }
 
   console.log('\n2. The report on the builder’s names');
-  const QM = reader(null).QM;
+  const QM = importer(null).QM;
   const M = QM.toMeasurements(REPORT);
   ok('area, lengths, pitch, pipes, walls (flashing + step) and waste', JSON.stringify(M) === JSON.stringify({ rawSqft: 2800, reportSqft: 2800, ridgeLf: 44, hipLf: 96, valleyLf: 52, rakeLf: 70, eaveLf: 190, wallLf: 40, pipes: 5, pitch: 8, reportWaste: 1.22 }), M);
   ok('a report with hips and no value for the rest leaves the rest alone', JSON.stringify(QM.toMeasurements({ roofArea: 1000, hips: 0 })) === '{"rawSqft":1000,"reportSqft":1000,"hipLf":0}', QM.toMeasurements({ roofArea: 1000, hips: 0 }));
