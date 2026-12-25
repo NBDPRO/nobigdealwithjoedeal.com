@@ -4339,6 +4339,13 @@
     return t ? '<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + escFn(t) + '</div>' : '';
   }
 
+  function _eaveIceHtml(line, escFn) {
+    if (state.jobMode !== 'insurance' || !/iceCourses/.test(line.qtyFormula || '')) return '';
+    const EL = window.EstimateLogic, ky = _kyClassification();
+    const t = EL && EL.eaveIceNote && EL.eaveIceNote([line], state.measurements, { insurance: true, kentucky: !!(ky && ky.kentucky) });
+    return t ? '<div class="tier-warn" role="status">⚠ ' + escFn(t) + '</div>' : '';
+  }
+
   function renderScope() {
     const listDiv = document.getElementById('v2scopeList');
     const totalEl = document.getElementById('v2total');
@@ -4436,7 +4443,7 @@
           <div class="name">${escLocal(isUpg ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
-          ${_v2VentNoteHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
+          ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
         </div>
       `;

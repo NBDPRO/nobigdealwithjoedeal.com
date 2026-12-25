@@ -41,7 +41,28 @@ Taking it off alone would have left most roofs short of the code. Ohio's residen
 from the eave edge to 24 in inside the exterior wall line, measured up the slope. One 3 ft course reaches that only with
 about 8 in of overhang at 6/12, or 6 in at 8/12. So the line that stays now counts whole 3 ft courses from a new
 **Eave overhang** box (builder and Job Templates). Blank counts one course, as before. Valleys still count once.
-Kentucky's roof chapter has not been read, so the same depth is used there.
+
+**A blank overhang is said out loud.** On an insurance estimate the builder puts a line under the ice & water item, and
+Job Templates puts it beside Create, asking for the overhang (`eaveIceNote` in `estimate-logic-engine.js`). It blocks
+nothing and never prints on the customer's paper.
+
+### Kentucky does not require it
+
+Kentucky houses need **no** ice barrier at the eaves, so the Ohio depth is not a code item in Northern Kentucky.
+
+- The state's Department of Housing, Buildings and Construction, Division of Building Code Enforcement, **Formal
+  Interpretation 2021-1** on the 2018 Kentucky Residential Code: "Are ice guards (ice barriers) required under the roof
+  covering at the eaves of the roof assemblies in residential structures?" Answer: "No". The state replaced the model
+  code's Table R301.2(1) and left ice damming out on purpose. A roofing maker's own instructions still have to be
+  followed. Read from the code officials' association copy (caak.org, uploaded August 2025); the state's page points to
+  its interpretations but the file itself was not opened there.
+- The code in force, the 2018 Kentucky Residential Code, **third edition, August 2024** (dhbc.ky.gov), still has that
+  table with no ice barrier entry, and its only roof amendment is drip edge (R905.2.8.5).
+- Not checked: whether a Northern Kentucky city or county adds its own rule, and what GAF or TAMKO asks for there.
+
+What changed for it: a Kentucky address gets its own note (one row, not a code item); the ice & water items no longer
+cite "KRC R905.1.2" or say Northern Kentucky requires it; a Kentucky insurance scope no longer stamps CODE on a line that
+has no Kentucky section; the storm template's description says "at the eaves and valleys" in place of "code-required".
 
 Totals on the made-up roofs, insurance mode, catalog costs, no company book:
 

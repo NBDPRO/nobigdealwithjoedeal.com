@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { sliceFn, parseTags } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -83,10 +84,11 @@ const buys = (code, qty, unit) => { const g = M.buildList([row(code, qty, unit, 
   ['CUP IWS-E', 130, 'LF', '3 rolls'], ['CUP DRPE', 95, 'LF', '10 10-ft pieces'], ['RFG STPF-AL', 101, 'EA', '2 boxes'], ['RFG CAP-P', 2500, 'EA', '2 boxes'],
 ].forEach(([code, qty, unit, want]) => ok(code + ': ' + qty + ' ' + unit + ' → ' + want, buys(code, qty, unit) === want, buys(code, qty, unit)));
 ok('a line saved in another unit than the catalog keeps its own quantity', buys('RFG 240-GAF-HDZ', 2500, 'SF') === '2500 SF', buys('RFG 240-GAF-HDZ', 2500, 'SF'));
-ok('the product library agrees with the list on HailGuard, TAMKO synthetic and ice & water', (() => {
-  const p = read('docs/pro/js/product-data.js'); const rec = (id) => p.slice(p.indexOf('{"id":"' + id + '"')).split('\n')[0];
-  return /"bundlesPerSq":4/.test(rec('shingle_014')) && /"sqPerRoll":9\.06/.test(rec('under_007')) && /"sqPerRoll":1\.74/.test(rec('under_008'));
-})());
+const PRODUCTS = vm.runInNewContext(read('docs/pro/js/product-data.js') + '\n;window.NBD_PRODUCTS', { window: {}, console: { log() {} } });
+const covers = (id) => PRODUCTS.find((x) => x.id === id).coverage;
+ok('the product library agrees with the list on HailGuard, TAMKO synthetic and ice & water',
+  covers('shingle_014').bundlesPerSq === 4 && covers('under_007').sqPerRoll === 9.06 && covers('under_008').sqPerRoll === 1.74);
+
 
 console.log('C. stores, totals, text');
 ok('roof system → the distributor; metal and sundries → Home Depot',
@@ -101,12 +103,13 @@ ok('every value painted into the modal goes through esc()', /esc\(i\.name\)/.tes
 const hub = read('docs/pro/js/customer-estimate-hub.js');
 ok('the hub shows 🧾 Materials only for an estimate with rows', /Array\.isArray\(est\.rows\) && est\.rows\.length && window\.NBDMaterials \? '<button type="button" class="ceh-btn" data-ceh-act="materials"/.test(hub) && /case 'materials':/.test(hub));
 const dash = read('docs/pro/dashboard.html');
-ok('dashboard loads materials-list.js before the hub, plus its CSS', dash.indexOf('js/materials-list.js?v=') > 0 && dash.indexOf('js/materials-list.js?v=') < dash.indexOf('js/customer-estimate-hub.js?v=') && /css\/materials-list\.css\?v=\d+/.test(dash));
+ok('dashboard loads materials-list.js before the hub, plus its CSS', dash.indexOf('js/materials-list.js?v=') > 0 && dash.indexOf('js/materials-list.js?v=') < dash.indexOf('js/customer-estimate-hub.js?v=') && !!parseTags(dash).$('link[href^="css/materials-list.css"]'));
 
 console.log('D. the catalog loads first, so a list opened early is not all "SQ, Home Depot"');
 const PL = require('../docs/pro/js/production-logic.js');
 ok('the order screen lists no Gulfeagle, and Joe’s suppliers', !PL.STORES.some((x) => /gulf/i.test(x)) && ['ABC Supply', 'SRS Distribution', 'QXO (Beacon)', 'Modern Builders Supply'].every((x) => PL.STORES.includes(x)));
-ok('an order saved with a store no longer listed keeps it in the picker', /STORES\.concat\(!x\.store \|\| P\(\)\.STORES\.includes\(x\.store\) \? \[\] : x\.store\)/.test(read('docs/pro/js/production.js')));
+const orderForm = vm.runInNewContext('(' + sliceFn(read('docs/pro/js/production.js'), 'orderForm') + ')', { P: () => PL, esc: String, todayYmd: () => '2026-12-25', Array });
+ok('an order saved with a store no longer listed keeps it in the picker', orderForm({ id: 'o1', store: 'Old Supply' }).includes('<option selected>Old Supply</option>') && !orderForm({ id: 'o1', store: 'ABC Supply' }).includes('Old Supply'));
 ok('an order waits for the catalog before it saves the list', /await window\.NBDMaterials\.ready\(\)\)\) return; input\.items = materialsFromEstimate/.test(read('docs/pro/js/production.js')));
 (async () => {
   const mk = (loads) => {

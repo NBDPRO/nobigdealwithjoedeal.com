@@ -101,6 +101,7 @@
     const ratioGiven = _explicitNum(input.pitchRatio);
     const pitchRatio = ratioGiven != null ? ratioGiven : (pitchGiven != null ? pitchGiven / 12 : 0.667);
     // Ohio's residential code (905.1.2) runs the ice barrier from the eave edge
+    // (Kentucky's asks for none: eaveIceNote below)
     // to 24 in inside the exterior wall line. The overhang plus those 24 in,
     // measured up the slope, in whole 3 ft rolls, with half an inch of tape
     // tolerance. Not typed = one course.
@@ -1287,7 +1288,28 @@
   // ═════════════════════════════════════════════════════════
   // Public API
   // ═════════════════════════════════════════════════════════
+  // What an insurance scope's eave ice & water line leaves out, for the rep to
+  // read; '' when nothing does. It changes no quantity and blocks nothing.
+  // Kentucky houses need no ice barrier: Dept. of Housing, Buildings and
+  // Construction, Formal Interpretation 2021-1, on 2018 KRC Table R301.2(1).
+  // documentation/audit/WHOLE-ROOF-COUNTS-2026-12-25.md
+  function eaveIceNote(lines, measurements, opts) {
+    opts = opts || {};
+    if (!opts.insurance) return '';
+    const m = measurements || {}, ctx = buildContext(m);
+    if (ctx.qtyRules === 1 || !(ctx.eaveLf > 0)) return '';
+    if (!(lines || []).some(l => l && !l.qtyOverridden && /iceCourses/.test(l.qtyFormula || ''))) return '';
+    if (opts.kentucky) {
+      return ctx.iceCourses > 1
+        ? 'Kentucky’s residential code doesn’t require ice and water at the eaves, so the extra eave rows here aren’t a code item. Clear the eave overhang to count one row.'
+        : 'Kentucky’s residential code doesn’t require ice and water at the eaves. This counts one 3 ft row; don’t bill it as a code item.';
+    }
+    return Number(m.eaveOverhangIn) > 0 ? ''
+      : 'Eave overhang is blank, so this counts one 3 ft row of ice and water. Measure it and type it in: Ohio’s code may need a second row.';
+  }
+
   window.EstimateLogic = {
+    eaveIceNote,
     MEASUREMENT_VARS,
     LABOR_BY_SUB,
     LABOR_BY_CODE,
