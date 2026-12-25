@@ -683,6 +683,8 @@
       // The customer (2026-10-05): a Roof Care Plan member's repair work
       // carries the 10% member line — job-templates.js applyMemberDiscount.
       leadId: state.leadId || null,
+      // Their address picks the permit line (Ohio's or Kentucky's).
+      addr: leadAddress(tiedLead()),
       tier: state.tier,
       repairWarranty: state.repairWarranty === true,
       warrantyPackage: state.warrantyPackage,
@@ -2835,6 +2837,7 @@
     }
     return null;
   }
+  function leadAddress(lead) { return lead ? String(lead.address || lead.addr || '') : ''; }
   function leadDisplayName(lead) {
     if (!lead) return '';
     return String(lead.name || lead.customerName ||
@@ -2987,7 +2990,7 @@
     state.lastPaper = { rows: paper.rows, totals: totals };
     var lead = tiedLead();
     var leadName = leadDisplayName(lead);
-    var leadAddr = lead ? String(lead.address || lead.addr || '') : '';
+    var leadAddr = leadAddress(lead);
     var forBlock = (leadName || leadAddr)
       ? '<div class="jt-prop-for"><span class="jt-prop-for-k">Prepared for</span> ' + esc(leadName) +
         (leadAddr ? '<br>' + esc(leadAddr) : '') + '</div>'

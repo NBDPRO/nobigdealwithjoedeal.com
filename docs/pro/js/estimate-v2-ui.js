@@ -3357,14 +3357,36 @@
   }
 
   // Economy names no shingle line on the quote (roof-systems.js customerName).
+  // The permit line reads for the job's state (estimate-catalog-xactimate.js permitLine).
   function _v2QuoteNamed(item) {
     const rs = window.NBDRoofSystems;
-    const name = rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
+    const permit = _v2PermitLine(item.code);
+    const name = permit ? (permit.code === item.code ? permit.name : 'Residential Building Permit')
+      : rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
     return name === item.name ? item : Object.assign({}, item, { name });
+  }
+  function _v2PermitLine(code) {
+    const cat = window.NBD_XACT_CATALOG;
+    return (cat && typeof cat.permitLine === 'function') ? cat.permitLine(code, state.customer && state.customer.address) : null;
+  }
+  // A Kentucky job carries Kentucky's permit line, an Ohio job Ohio's (Joe, 2026-12-25). A saved
+  // estimate's own line keeps the cost it was quoted at (savedCost), so it is not swapped.
+  function _v2SyncPermit() {
+    if (state._reopenedClean) return;
+    let changed = false;
+    const seen = {};
+    const next = (state.scope || []).map((x) => {
+      const p = (x && !x.savedCost) ? _v2PermitLine(x.code) : null;
+      if (!p || p.code === x.code) return x;
+      changed = true;
+      return Object.assign({}, x, { code: p.code });
+    }).filter((x) => { const c = x && x.code; if (/^PRM RES-/.test(c)) { if (seen[c]) return false; seen[c] = true; } return true; });
+    if (changed) state.scope = next;
   }
   function getCurrentEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
+    _v2SyncPermit();
     // Merge each scope entry's override.qty onto the catalog item
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
