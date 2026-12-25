@@ -39,6 +39,7 @@ const LAP = require('./lead-artifact-paths');
 const SPINE = require('./job-spine-logic');
 const stageRoles = require('./stage-roles');
 const PIF = require('./paid-in-full');
+const PayLink = require('./pay-link-close');
 
 const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 const OWNER = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -165,7 +166,7 @@ async function fileOne(deps, invRef, invoiceId, kind) {
     const plate = await plateFor(db, bucket, lead, leadId);
     const payload = kind === 'invoice'
       ? P.invoicePayload(inv, lead, c.id, nowMs, plate)
-      : P.receiptPayload(inv, lead, c.id, nowMs, plate);
+      : P.receiptPayload(inv, lead, c.id, nowMs, plate, { settles: (await settlesJob(deps, invoiceId, inv)).settles });
     // QR of the Stripe pay link (Jo OK'd the qrcode package 2026-09-30), so a
     // printed or emailed invoice can be paid from a phone camera. Best-effort:
     // no QR is better than no invoice.
@@ -444,6 +445,18 @@ async function flagPaidNotClosed(deps, invoiceId, inv) {
   return taskId;
 }
 
+/** Email whoever made the invoice that its pay link must be switched off by hand. */
+async function emailPayLinkFailed(db, o) {
+  const uid = (o.inv && (o.inv.createdBy || o.inv.userId)) || OWNER;
+  const to = (await require('firebase-admin/auth').getAuth().getUser(String(uid))).email;
+  if (!to) throw new Error('no email on the user record');
+  const mail = PayLink.closeFailedEmail(o);
+  await db.collection('email_queue').add({
+    to, subject: mail.subject, bodyPlain: mail.body, status: 'pending',
+    createdAt: FieldValue.serverTimestamp(), source: 'pay_link_close_failed',
+  });
+}
+
 async function handle(invoiceId, after, deps, before) {
   // A payment-backfill invoice (docs/pro/js/payment-backfill.js) records money
   // collected long ago: nothing here may react to it. The timeline note is the
@@ -457,6 +470,14 @@ async function handle(invoiceId, after, deps, before) {
   const spine = await spineOnInvoice(deps, invoiceId, before, after);
   // A reversed payment walks the spine back (2026-11-16). Every tenant, kill switch or not.
   const unspine = await unspineOnInvoice(deps, invoiceId, before, after);
+  // Switch off a pay link that no longer fits, before any paperwork. Every
+  // company, kill switch or not (pay-link-close.js). Never throws.
+  const payLink = before !== undefined
+    ? await PayLink.closeStalePayLink({
+      db: deps.db, stripe: deps.stripe, logger, FieldValue: deps.FieldValue || FieldValue,
+      alert: deps.payLinkAlert || ((o) => emailPayLinkFailed(deps.db, o)),
+    }, invoiceId, after)
+    : null;
   // One timeline line per NEW payment, every tenant, every path (the Stripe
   // webhook, the ledger, Mark Paid, Record payment) — payment-timeline.js,
   // create-only per payment id. Only on a real write (never history), and
@@ -477,6 +498,7 @@ async function handle(invoiceId, after, deps, before) {
     if (!t.becamePaid) { d.fileReceipt = false; d.markOob = false; }
   }
   const out = spine ? { spine } : {};
+  if (payLink) out.payLink = payLink;
   if (unspine) Object.assign(out, unspine);
   if (timeline && (timeline.written || timeline.existing)) out.timeline = timeline;
   // Multi-job stage 2b: an invoice paid in full ON THIS WRITE marks its job
