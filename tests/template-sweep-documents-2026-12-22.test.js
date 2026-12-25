@@ -422,7 +422,7 @@ section('JT3. GAF System Plus prints only on a GAF shingle roof');
     const all = [].concat(papers(nbd, est), papers(noConfig, est));
     ok(what + ': contract, proposal and PDF promise the 10 years labor and no GAF warranty', all.every((t) => /10-year written workmanship/.test(t) && !/System Plus/.test(t)), (all.find((t) => /System Plus/.test(t)) || '').replace(/^.*?(.{80}System Plus.{80}).*$/, '$1'));
   }
-  const gaf = papers(nbd, estOf('jt_fr_asphalt_better')).concat(papers(noConfig, estOf('jt_fr_asphalt_better')).slice(2), papers(nbd, estOf('jt_sp_designer_shingle_full')));
+  const gaf = papers(nbd, estOf('jt_fr_asphalt_better')).concat(papers(noConfig, estOf('jt_fr_asphalt_better')).slice(2), papers(nbd, estOf('jt_fr_storm_claim')));
   ok('GAF shingles: unchanged, System Plus stays', gaf.every((t) => /GAF System Plus warranty included — GAF's manufacturer warranty on the GAF shingles and qualifying GAF accessories \(GAF terms apply\)/.test(t)));
   ok('an estimate whose lines name no roof: unchanged', papers(nbd, { id: 'E3', priceMode: 'per-sq', prices: { better: 12000 }, selectedTier: 'better', grandTotal: 12000, rows: [] }).every((t) => /System Plus/.test(t)));
 
