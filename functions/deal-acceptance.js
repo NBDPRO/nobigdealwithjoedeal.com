@@ -734,9 +734,8 @@ exports.submitDealAcceptance = onRequest(
         if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) {
           const e = new Error('done'); e._http = 409; e._msg = ALREADY_ACCEPTED_MSG; throw e;
         }
-        const seen = {};
-        await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}, seen); // signed elsewhere (audit M5)
-        const after = await afterMerge(db, tx, t, dealRoomSnap.data() || {}, seen.estimateLeadId);
+        const estLeadId = await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
+        const after = await afterMerge(db, tx, t, dealRoomSnap.data() || {}, estLeadId);
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
         // $0 acceptance (a tier the rep didn't price, or a link minted before
@@ -895,10 +894,12 @@ async function alreadySignedRefusal(db, get, t, room, seen) {
  * Inside submitDealAcceptance's transaction: the job was signed by another
  * path (e-sign, a sibling deal room) after this page loaded — the race the
  * getDealRoom check cannot close. Throws the 410 { code: 'already_signed' }.
+ * → the customer the deal's estimate names (for afterMerge), or undefined.
  */
-async function refuseIfSigned(db, tx, t, room, seen) {
+async function refuseIfSigned(db, tx, t, room) {
+  const seen = {};
   const r = await alreadySignedRefusal(db, (ref) => tx.get(ref), t, room, seen);
-  if (!r) return;
+  if (!r) return seen.estimateLeadId;
   const e = new Error('signed'); e._http = r.status;
   e._msg = r.message + ' Your rep can send you a link to your project page.';
   e._json = { error: e._msg, code: r.code };
