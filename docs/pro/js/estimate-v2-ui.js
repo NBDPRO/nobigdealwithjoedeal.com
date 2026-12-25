@@ -5808,9 +5808,10 @@
           || { subtitle: 'Architectural shingle', before: ['Shingles as listed in the scope'], after: [] };
         return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(['Labor warranty: ' + _ly(key) + laborNote], c.after, [last]));
       };
+      const _eco = _rsc && _rsc.isPlatform();   // NBD names no line on Economy (roof-systems.js)
       tierList = [
-        buildTier('economy', _v2TierLabel('economy'), 'Economy-grade architectural shingle · standard install',
-          ['Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
+        buildTier('economy', _v2TierLabel('economy'), (_eco ? 'Economy shingles' : 'Economy-grade architectural shingle') + ' · standard install',
+          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
         _card('good', ', non-transferable', 'Full tear-off included'),
         _card('better', ', transferable to 1 subsequent owner', 'Full tear-off included'),
         _card('best', ', fully transferable', 'Annual courtesy inspection'),
@@ -5933,9 +5934,11 @@
     // subtotal/total are the selected TIER price, so no per-line rendering
     // (retail or otherwise) can foot to the headline — the tier cards carry
     // the pricing instead.
+    // Counted, not written: a five-package quote said "three" (Joe's sample quotes, 2026-12-25).
+    const _ways = (tierList && ['', '', 'Two', 'Three', 'Four', 'Five'][tierList.length]) || '';
     const summary = {
-      headline: tierList
-        ? 'Three ways to do this. Same crew, same workmanship.'
+      headline: _ways
+        ? _ways + ' ways to do this. Same crew, same workmanship.'
         : isSingleQuote
           ? 'Your all-in price for the proposed work.'
           : 'Scope and pricing for the proposed work.',
@@ -5977,12 +5980,12 @@
       preparedBy,
       projectMeta,
       coverTagline: 'Built to last.<br>Priced to fit.',
-      // No "three tiers" line on a job-type estimate: no tier applies to it.
+      // No package count on a job-type estimate: no package applies to it.
       coverSub:     isSingleQuote
         ? 'A clear, all-in price for the work we discussed — no upsell pressure, no fine-print surprises.'
-        : jobWarranty !== null
-          ? 'A clear estimate with itemized scope — no upsell pressure, no fine-print surprises.'
-          : 'A clear estimate with itemized scope and three tiers to choose from — no upsell pressure, no fine-print surprises.',
+        : _ways && jobWarranty === null
+          ? 'A clear estimate with ' + _ways.toLowerCase() + ' packages to choose from — no upsell pressure, no fine-print surprises.'
+          : 'A clear estimate with itemized scope — no upsell pressure, no fine-print surprises.',
       // The lead's rep-chosen cover photo (RoofLink "Set Cover") fronts the
       // PDF when present — previously hardcoded null so the cover page never
       // carried an image.

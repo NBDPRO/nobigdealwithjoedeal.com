@@ -61,6 +61,10 @@ Nothing else may hold a lineup. `tests/roof-systems-2026-12-22.test.js` guards i
 `tests/roof-brand-real-pdf-2026-12-22.test.js` prints a GAF quote and a TAMKO quote through
 `functions/render-pdf.js` in CI and keeps the PDFs a week (artifact `roof-brand-pdf`).
 
+2026-12-25: both quotes were printed from this branch outside CI and every page was read. Two lines were
+wrong and are fixed: the Economy card did not use Joe's words (it does now, on the PDF and the deal page;
+other companies keep theirs), and the cover and headline said "three" on a five-package quote (they count now).
+
 ## Left open
 
 - The vent counts are the plan's, not a calculation: two Flow or one Roto cover a small attic only
