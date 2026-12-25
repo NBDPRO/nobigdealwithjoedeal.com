@@ -1690,7 +1690,7 @@ window.NBDDocGen = {
       name:  (window._user && window._user.displayName) || (_pbNbd ? 'Joe Deal' : _pbCo.name),
       role:  _pbNbd ? 'Project Owner · No Big Deal Home Solutions' : ('Project Owner · ' + _pbCo.name),
       phone: _pbNbd ? '(859) 420-7382' : (_pbCo.phone || ''),
-      email: _pbNbd ? 'jd@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
+      email: _pbNbd ? 'info@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     // A date box hands over "2026-12-22"; print "December 22, 2026", same day.

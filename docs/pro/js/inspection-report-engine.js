@@ -3090,7 +3090,7 @@
         name:  inspectorName,
         role:  'Inspector · ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName),
         phone: isNbd ? '(859) 420-7382' : (_bc.phone || ''),
-        email: isNbd ? 'jd@nobigdealwithjoedeal.com' : (_bc.email || ''),
+        email: isNbd ? 'info@nobigdealwithjoedeal.com' : (_bc.email || ''),
       };
       const projectMeta = [
         { label: 'Inspection Date', value: inspectionDateFmt },
