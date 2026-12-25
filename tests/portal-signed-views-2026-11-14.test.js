@@ -454,7 +454,7 @@ const sumLines = (lines) => Math.round((lines || []).reduce((s, l) => s + Number
     ok('job-templates-ui sendToCustomer stamps sharedWithHomeowner before handing out the link', stampAt !== -1 && linkAt !== -1 && stampAt < linkAt);
     const CB = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-bootstrap.module.js'), 'utf8').replace(/\r\n/g, '\n');
     const cStamp = CB.indexOf('sharedWithHomeowner: true');
-    const cShare = CB.indexOf("title: 'Your estimate from '");
+    const cShare = CB.indexOf("title: 'Your estimate'");
     ok('customer page: stamps sharedWithHomeowner before handing out the link', cStamp !== -1 && cShare !== -1 && cStamp < cShare);
     const cAt = CB.indexOf("console.warn('[estimate-share] could not stamp sharedWithHomeowner:'");
     const after = cAt === -1 ? '' : CB.slice(cAt, cAt + 400);

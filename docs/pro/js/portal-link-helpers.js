@@ -579,117 +579,117 @@ Bookmark it; the link stays live as we work through the project.
     const overlay = document.createElement('div');
     overlay.id = 'nbd-portal-preview-overlay';
     overlay.style.cssText = `
-      position:fixed; inset:0; z-index:99997;
-      background:rgba(0,0,0,0.65);
-      display:flex; align-items:center; justify-content:center;
-      padding:20px;
-      font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
+position:fixed; inset:0; z-index:99997;
+background:rgba(0,0,0,0.65);
+display:flex; align-items:center; justify-content:center;
+padding:20px;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;`;
     const name = leadFromIdOrObj(lead) ?
       (`${lead.firstName || ''} ${lead.lastName || ''}`.trim() || 'customer') : 'customer';
     overlay.innerHTML = `
-      <div style="
-        background:var(--s,#1a1f2a); color:var(--t,#e8eaf0);
-        border:1px solid var(--br,#2a3344); border-radius:14px;
-        width:100%; max-width:500px; height:min(85vh, 800px);
-        display:flex; flex-direction:column;
-        box-shadow:0 12px 40px rgba(0,0,0,0.5);
-        overflow:hidden;">
-        <div style="
-          display:flex; align-items:center; justify-content:space-between;
-          gap:8px; padding:14px 18px;
-          border-bottom:1px solid var(--br,#2a3344);">
-          <div style="min-width:0;">
-            <div style="font-size:14px; font-weight:700; color:var(--t,#e8eaf0); line-height:1.2;">
-              🔍 Portal preview
-            </div>
-            <div style="font-size:11px; color:var(--m,#9aa3b2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              What ${escapeText(name)} will see
-            </div>
-          </div>
-          <div style="display:flex; gap:6px; flex-shrink:0;">
-            <a href="${escapeAttr(url)}" target="_blank" rel="noopener"
-              title="Open in a new tab"
-              style="
-                display:flex; align-items:center; justify-content:center;
-                width:32px; height:32px; border-radius:7px;
-                background:var(--s2,#0f1419); color:var(--t,#e8eaf0);
-                text-decoration:none; font-size:14px;
-                border:1px solid var(--br,#2a3344);
-                -webkit-tap-highlight-color:transparent;">↗</a>
-            <button id="nbd-portal-preview-close" type="button" aria-label="Close"
-              style="
-                display:flex; align-items:center; justify-content:center;
-                width:32px; height:32px; border-radius:7px;
-                background:var(--s2,#0f1419); color:var(--t,#e8eaf0);
-                border:1px solid var(--br,#2a3344); cursor:pointer;
-                font-size:16px; line-height:1;
-                -webkit-tap-highlight-color:transparent;">×</button>
-          </div>
-        </div>
-        <div style="position:relative; flex:1; min-height:0; background:#fff;">
-          <iframe id="nbd-portal-preview-iframe"
-            src="${escapeAttr(url)}"
-            style="position:absolute; inset:0; width:100%; height:100%; border:none; background:#fff;"
-            loading="lazy"
-            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-          ></iframe>
-          <!-- Overlay sits ON TOP of the iframe with two states.
-               "loading" shows while we wait for the iframe to load
-               and our cross-origin probe to confirm a real portal
-               loaded (vs Brave shields injecting a same-origin
-               block page). "blocked" replaces it when the probe
-               sees a non-cross-origin response OR the load times
-               out. On confirmed real load the overlay is hidden,
-               revealing the iframe underneath. -->
-          <div id="nbd-portal-preview-overlay-state"
-            data-state="loading"
-            style="
-              position:absolute; inset:0;
-              display:flex;
-              flex-direction:column; align-items:center; justify-content:center;
-              gap:14px; padding:24px;
-              background:#f7f8fb; color:#1a1f2a; text-align:center;
-              font-family:'Barlow',-apple-system,system-ui,sans-serif;">
-            <div data-state-loading style="display:flex; flex-direction:column; align-items:center; gap:14px;">
-              <div style="
-                width:36px; height:36px; border-radius:50%;
-                border:3px solid #e1e5ec; border-top-color:var(--orange,#BD5728);
-                animation:nbdPortalPreviewSpin 0.9s linear infinite;"></div>
-              <div style="font-size:13px; color:#5a6478;">Loading preview…</div>
-            </div>
-            <div data-state-blocked style="display:none; flex-direction:column; align-items:center; gap:14px;">
-              <div style="font-size:32px; line-height:1;">🛡️</div>
-              <div style="font-size:14px; font-weight:700; max-width:340px;">
-                This preview couldn't be embedded
-              </div>
-              <div style="font-size:12px; color:#5a6478; max-width:340px; line-height:1.45;">
-                A privacy shield or extension may be blocking it.
-                <strong>Open in new tab</strong> below shows the live portal,
-                exactly as the homeowner sees it.
-              </div>
-            </div>
-          </div>
-          <style>@keyframes nbdPortalPreviewSpin { to { transform: rotate(360deg); } }</style>
-        </div>
-        <div style="
-          display:flex; align-items:center; justify-content:space-between;
-          gap:12px; padding:12px 18px;
-          border-top:1px solid var(--br,#2a3344);
-          background:var(--s2,#0f1419); flex-shrink:0;">
-          <div style="font-size:11px; color:var(--m,#9aa3b2); line-height:1.4; min-width:0;">
-            This is the live portal, exactly as the homeowner sees it. Open in a new tab for the full-width view.
-          </div>
-          <a href="${escapeAttr(url)}" target="_blank" rel="noopener"
-            style="
-              flex-shrink:0;
-              display:inline-flex; align-items:center; gap:6px;
-              padding:8px 14px; border-radius:7px;
-              background:var(--orange,#BD5728); color:#fff;
-              text-decoration:none; font-size:12px; font-weight:700;
-              letter-spacing:.04em; text-transform:uppercase;
-              -webkit-tap-highlight-color:transparent;">Open ↗</a>
-        </div>
-      </div>`;
+<div style="
+background:var(--s,#1a1f2a); color:var(--t,#e8eaf0);
+border:1px solid var(--br,#2a3344); border-radius:14px;
+width:100%; max-width:500px; height:min(85vh, 800px);
+display:flex; flex-direction:column;
+box-shadow:0 12px 40px rgba(0,0,0,0.5);
+overflow:hidden;">
+<div style="
+display:flex; align-items:center; justify-content:space-between;
+gap:8px; padding:14px 18px;
+border-bottom:1px solid var(--br,#2a3344);">
+<div style="min-width:0;">
+<div style="font-size:14px; font-weight:700; color:var(--t,#e8eaf0); line-height:1.2;">
+🔍 Portal preview
+</div>
+<div style="font-size:11px; color:var(--m,#9aa3b2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+What ${escapeText(name)} will see
+</div>
+</div>
+<div style="display:flex; gap:6px; flex-shrink:0;">
+<a href="${escapeAttr(url)}" target="_blank" rel="noopener"
+title="Open in a new tab"
+style="
+display:flex; align-items:center; justify-content:center;
+width:32px; height:32px; border-radius:7px;
+background:var(--s2,#0f1419); color:var(--t,#e8eaf0);
+text-decoration:none; font-size:14px;
+border:1px solid var(--br,#2a3344);
+-webkit-tap-highlight-color:transparent;">↗</a>
+<button id="nbd-portal-preview-close" type="button" aria-label="Close"
+style="
+display:flex; align-items:center; justify-content:center;
+width:32px; height:32px; border-radius:7px;
+background:var(--s2,#0f1419); color:var(--t,#e8eaf0);
+border:1px solid var(--br,#2a3344); cursor:pointer;
+font-size:16px; line-height:1;
+-webkit-tap-highlight-color:transparent;">×</button>
+</div>
+</div>
+<div style="position:relative; flex:1; min-height:0; background:#fff;">
+<iframe id="nbd-portal-preview-iframe"
+src="${escapeAttr(url)}"
+style="position:absolute; inset:0; width:100%; height:100%; border:none; background:#fff;"
+loading="lazy"
+sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+></iframe>
+<!-- Overlay sits ON TOP of the iframe with two states.
+"loading" shows while we wait for the iframe to load
+and our cross-origin probe to confirm a real portal
+loaded (vs Brave shields injecting a same-origin
+block page). "blocked" replaces it when the probe
+sees a non-cross-origin response OR the load times
+out. On confirmed real load the overlay is hidden,
+revealing the iframe underneath. -->
+<div id="nbd-portal-preview-overlay-state"
+data-state="loading"
+style="
+position:absolute; inset:0;
+display:flex;
+flex-direction:column; align-items:center; justify-content:center;
+gap:14px; padding:24px;
+background:#f7f8fb; color:#1a1f2a; text-align:center;
+font-family:'Barlow',-apple-system,system-ui,sans-serif;">
+<div data-state-loading style="display:flex; flex-direction:column; align-items:center; gap:14px;">
+<div style="
+width:36px; height:36px; border-radius:50%;
+border:3px solid #e1e5ec; border-top-color:var(--orange,#BD5728);
+animation:nbdPortalPreviewSpin 0.9s linear infinite;"></div>
+<div style="font-size:13px; color:#5a6478;">Loading preview…</div>
+</div>
+<div data-state-blocked style="display:none; flex-direction:column; align-items:center; gap:14px;">
+<div style="font-size:32px; line-height:1;">🛡️</div>
+<div style="font-size:14px; font-weight:700; max-width:340px;">
+This preview couldn't be embedded
+</div>
+<div style="font-size:12px; color:#5a6478; max-width:340px; line-height:1.45;">
+A privacy shield or extension may be blocking it.
+<strong>Open in new tab</strong> below shows the live portal,
+exactly as the homeowner sees it.
+</div>
+</div>
+</div>
+<style>@keyframes nbdPortalPreviewSpin { to { transform: rotate(360deg); } }</style>
+</div>
+<div style="
+display:flex; align-items:center; justify-content:space-between;
+gap:12px; padding:12px 18px;
+border-top:1px solid var(--br,#2a3344);
+background:var(--s2,#0f1419); flex-shrink:0;">
+<div style="font-size:11px; color:var(--m,#9aa3b2); line-height:1.4; min-width:0;">
+This is the live portal, exactly as the homeowner sees it. Open in a new tab for the full-width view.
+</div>
+<a href="${escapeAttr(url)}" target="_blank" rel="noopener"
+style="
+flex-shrink:0;
+display:inline-flex; align-items:center; gap:6px;
+padding:8px 14px; border-radius:7px;
+background:var(--orange,#BD5728); color:#fff;
+text-decoration:none; font-size:12px; font-weight:700;
+letter-spacing:.04em; text-transform:uppercase;
+-webkit-tap-highlight-color:transparent;">Open ↗</a>
+</div>
+</div>`;
     document.body.appendChild(overlay);
 
     // Backdrop click dismisses (but not clicks inside the modal).

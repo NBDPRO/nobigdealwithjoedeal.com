@@ -1149,4 +1149,16 @@
   // consumer or a provisioning check see exactly which brand fields the tenant
   // has actually set, with no NBD defaults mixed in (review M1).
   window._brandOverride = function () { return _brandOverrideRaw; };
+
+  // The brand a rep's text or email may print (2026-12-22). _brand() hands a
+  // signed-in company that never set its name NBD's whole identity, so its
+  // homeowners got "Joe from No Big Deal Roofing", NBD's phone and NBD's
+  // calendar. Such a company gets only what it set itself, and `notPlatform`
+  // tells a caller that the blank name is not NBD's. NBD, a named company and
+  // a page whose claims have not loaded get _brand() as is.
+  window._msgBrand = function () {
+    const b = _resolveBrand(), cl = window._userClaims || {};
+    if (!(cl.user_id || cl.companyId) || !_isNbdBrand(b) || _isNbdPlatformTenant()) return b;
+    return Object.assign({ contact: {} }, _brandOverrideRaw, { legalName: '', notPlatform: true });
+  };
 })();

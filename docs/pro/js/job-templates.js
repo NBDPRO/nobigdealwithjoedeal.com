@@ -1089,10 +1089,22 @@
 
   // Validate a brand pick against the item's declared alternatives; an
   // arbitrary code here would bypass the catalog-codes CI validation.
+  // roof-systems.js adds two rules: a pick of the same kind of part from the
+  // roof lineup is valid (the GAF / TAMKO buttons), and a default line this
+  // company does not sell falls to the first option it does.
   function pickBrandCode(item, choice) {
-    if (!choice || !choice.brandCode || choice.brandCode === item.code) return item.code;
     const opts = item.brandOptions || [];
-    return opts.some(o => o && o.code === choice.brandCode) ? choice.brandCode : item.code;
+    const rs = window.NBDRoofSystems;
+    const picked = choice && choice.brandCode;
+    if (picked && picked !== item.code) {
+      if (opts.some(o => o && o.code === picked)) return picked;
+      if (rs && rs.slotOf(item.code) && rs.slotOf(item.code) === rs.slotOf(picked)) return picked;
+    }
+    if (rs && !rs.offered(item.code)) {
+      const sold = opts.find(o => o && rs.offered(o.code));
+      if (sold) return sold.code;
+    }
+    return item.code;
   }
 
   /**
@@ -1470,6 +1482,9 @@
       mode: opts.jobMode || 'cash',
       county: county
     };
+    // Economy names no shingle line on the customer's paper (roof-systems.js).
+    const rsys = window.NBDRoofSystems;
+    if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.

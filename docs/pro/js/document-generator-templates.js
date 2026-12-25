@@ -729,7 +729,8 @@
           ? (hasYears ? yrs + '-YEAR WORKMANSHIP WARRANTY' : 'WORKMANSHIP WARRANTY')
           : 'NO WORKMANSHIP WARRANTY',
         body: d.workmanshipWarranty
-          ? esc(d.workmanshipWarranty) + ' If a defect in the workmanship it covers appears within that period, it will be repaired at no cost to you.'
+          ? esc(d.workmanshipWarranty) + (/\d+-year/i.test(d.workmanshipWarranty)
+            ? ' If a defect in the workmanship it covers appears within that period, it will be repaired at no cost to you.' : '')
           : 'No workmanship warranty applies to this work.',
         coverage: !d.workmanshipWarranty ? 'None' : (hasYears ? yrs + '-Year Workmanship' : 'Workmanship — see above'),
         // "1 year", not "1 years" — the opt-in repair warranty is 1 year.
@@ -1309,7 +1310,7 @@
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.invoiceNumber)}</p>
         </div>
         <div style="text-align:right;font-size:14px;">
-          <div><strong>Invoice Date:</strong> ${esc(d.invoiceDate)}</div>
+          <div><strong>Invoice Date:</strong> ${esc(longDate(d.invoiceDate))}</div>
           ${d.dueDate ? `<div><strong>Due Date:</strong> ${esc(longDate(d.dueDate))}</div>` : ''}
           ${d.claimNumber ? `<div style="margin-top:8px;"><strong>Claim #:</strong> ${esc(d.claimNumber)}</div>
             <div><strong>Insurance:</strong> ${esc(d.insuranceCompany)}</div>` : ''}
@@ -1452,7 +1453,7 @@
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.receiptNumber)}</p>
         </div>
         <div style="text-align:right;font-size:14px;">
-          <div><strong>Date Paid:</strong> ${esc(d.paymentDate)}</div>
+          <div><strong>Date Paid:</strong> ${esc(longDate(d.paymentDate))}</div>
           ${d.paymentMethod ? `<div><strong>Method:</strong> ${esc(d.paymentMethod)}</div>` : ''}
           ${d.paymentReference ? `<div><strong>Reference:</strong> ${esc(d.paymentReference)}</div>` : ''}
           ${paidInFull ? `<div style="margin-top:12px;"><span class="rct-stamp">PAID IN FULL</span></div>` : ''}

@@ -261,16 +261,19 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * platform owner. (Missed by the brand guard only because this file was not
    * on its FILES list — it is now.)
    *
-   * Same isNbd gate as email_system.js _brandFields(): NBD renders
-   * byte-identical, a tenant gets their own name, and a tenant with nothing set
-   * degrades to a neutral word rather than to the owner's.
+   * 2026-12-22: "NBD Roofing" is not the company's name either. Gated on the
+   * platform TENANT, not on the brand (a company that never set its name
+   * carries NBD's merged defaults and was sent out as "NBD Roofing"). '' when
+   * the company has set no name: each caller leaves the name out.
    */
+  function _brandNow() {
+    try { return (typeof window._brand === 'function' && window._brand()) || {}; } catch (e) { return {}; }
+  }
+  const _NBD_NAMES = ['No Big Deal Home Solutions', 'No Big Deal'];
   function _invoiceCompany() {
-    let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-    if (isNbd) return 'NBD Roofing';
-    return b.legalName || b.displayName || 'your contractor';
+    const b = _brandNow();
+    if (_platformTenant()) return b.legalName || _NBD_NAMES[0];
+    return [b.legalName, b.displayName].filter((n) => n && _NBD_NAMES.indexOf(n) === -1)[0] || '';
   }
 
   /**
@@ -300,6 +303,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       + (d.nextCents > 0 ? ' (' + formatCurrency(d.nextCents / 100) + ')' : '')
       + '. Release it when materials are delivered or work begins, then send.';
   }
+  const _CLOSED = /^(void|voided|cancelled|canceled)$/i;
 
   /**
    * Overlay lifecycle for this pipeline's dynamically-built modals.
@@ -1080,6 +1084,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       invoiceNumber: nbdInvoiceNumberOf(inv),
       // A deposit invoice paid off is not the job paid in full (functions/paid-in-full.js isDepositInvoice).
       paidInFull: balC === 0 && totalC > 0 && !depositOnly,
+      depositOnly,
       pdfPath: (filed && isLast && balC === 0) ? String(filed.pdfPath) : '',
       pdfName: (filed && filed.instanceId) ? 'Receipt ' + filed.instanceId + '.pdf' : 'Receipt.pdf',
       reference: p.reference ? String(p.reference).slice(0, 40) : '',
@@ -1089,16 +1094,16 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   /** Subject + HTML + plain text for one payment's receipt. Pure; escaped. */
   function buildReceiptEmail(details, company) {
     const d = details || {};
-    const co = String(company || 'NBD Roofing');
+    const co = String(company || '');
     const num = d.invoiceNumber ? 'Invoice ' + d.invoiceNumber : 'your invoice';
     const rows = [
       ['Invoice', d.invoiceNumber || '—'],
       ['Amount paid', formatCurrency(d.amount)],
       ['Method', d.method + (d.reference ? ' #' + d.reference : '')],
       ['Date', d.dateText || '—'],
-      ['Balance remaining', d.paidInFull ? '$0.00 — paid in full' : formatCurrency(d.balanceRemaining)],
+      [d.depositOnly ? 'Balance remaining on this invoice' : 'Balance remaining', d.paidInFull ? '$0.00 — paid in full' : formatCurrency(d.balanceRemaining)],
     ];
-    const subject = 'Payment received — ' + co + (d.invoiceNumber ? ' Invoice ' + d.invoiceNumber : '');
+    const subject = 'Payment received' + ((co || d.invoiceNumber) ? ' —' : '') + (co ? ' ' + co : '') + (d.invoiceNumber ? ' Invoice ' + d.invoiceNumber : '');
     // A <style> block, not inline attributes (the reskin ratchet); the
     // server's sanitizer keeps <style>.
     const html = '<style>.rc{font-family:Lato,"Segoe UI",Helvetica,Arial,sans-serif;color:#333;max-width:560px}'
@@ -1110,9 +1115,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       + rows.map(r => '<tr><td class="k">' + escHtml(r[0]) + '</td><td class="v">' + escHtml(r[1]) + '</td></tr>').join('')
       + '</table>'
       + '<p>Keep this email for your records. Questions? Just reply.</p>'
-      + '<p class="co">' + escHtml(co) + '</p></div>';
+      + (co ? '<p class="co">' + escHtml(co) + '</p>' : '') + '</div>';
     const text = 'Thank you — we received your payment of ' + formatCurrency(d.amount) + ' on ' + num + '.\n'
-      + rows.map(r => r[0] + ': ' + r[1]).join('\n') + '\n\n' + co;
+      + rows.map(r => r[0] + ': ' + r[1]).join('\n') + (co ? '\n\n' + co : '');
     return { subject, html, text };
   }
 
@@ -1706,7 +1711,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     if (credits.length) {
       rows.push({ kind: 'jobTotal', label: 'Job total', amount: jobC / 100 });
       credits.forEach(function (it) {
-        rows.push({ kind: 'credit', label: String(it.description || 'Less deposit paid'), amount: c(it.total) / 100 });
+        // Bills saved before 2026-12-22 carry the start of the database id here.
+        const label = String(it.description || 'Less deposit paid')
+          .replace(it.creditInvoiceId ? ' (invoice ' + String(it.creditInvoiceId).slice(0, 12) + ')' : '', '');
+        rows.push({ kind: 'credit', label: label, amount: c(it.total) / 100 });
       });
     }
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
@@ -1792,6 +1800,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   function isLiveInvoice(inv) {
     return !!inv && String(inv.status || '').toLowerCase() !== 'paid';
   }
+  // The number a customer knows an invoice by, or '' (never a database id).
+  function _jbNumber(inv) {
+    const filed = inv.paper && inv.paper.invoice && inv.paper.invoice.instanceId;
+    return String(inv.invoiceNumber || filed || inv.stripeInvoiceNumber || '').trim();
+  }
   /**
    * planJobInvoice(jobTotalCents, invoices, jobId, opts) — what billing this
    * job needs now (opts: jobInvoicesOf's).
@@ -1815,7 +1828,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const c = _jbCents(inv.total);
       if (!(c > 0)) return;
       const paid = String(inv.status || '').toLowerCase() === 'paid' || _jbCents(inv.amountPaid) >= c;
-      credits.push({ invoiceId: inv.id || null, label: paid ? 'Less deposit paid' : 'Less deposit invoiced', cents: c, paid: paid });
+      credits.push({ invoiceId: inv.id || null, number: _jbNumber(inv), label: paid ? 'Less deposit paid' : 'Less deposit invoiced', cents: c, paid: paid });
       creditCents += c;
     });
     if (totalC > 0 && creditCents >= totalC) {
@@ -1838,7 +1851,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       if (!c) return;
       creditC += c;
       items.push({
-        description: String(cr.label || 'Less deposit paid') + (cr.invoiceId ? ' (invoice ' + String(cr.invoiceId).slice(0, 12) + ')' : ''),
+        description: String(cr.label || 'Less deposit paid') + (cr.number ? ' (invoice ' + cr.number + ')' : ''),
         quantity: 1,
         unitPrice: -c / 100,
         total: -c / 100,
@@ -2806,7 +2819,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // The homeowner's pay link: stripePaymentLink OR stripeHostedUrl, and
       // '' while the Kentucky insurance hold applies (_homeownerPayUrl).
       const payUrl = await _homeownerPayUrl(Object.assign({ id: invoiceId }, linkSource));
-      const balanceText = balanceSend ? formatCurrency(invoice.balanceDue) : '';
+      // Part paid: the whole balance, or only the part due now (the rest of
+      // the deposit, the Ohio next payment): what the re-minted link charges.
+      const due = dueNowOf(invoice);
+      const wholeBalance = due.kind === 'balance' || due.kind === 'none';
+      const balanceText = balanceSend ? formatCurrency(wholeBalance ? invoice.balanceDue : due.chargeCents / 100) : '';
+      const co = _invoiceCompany();
       // Zelle: (859) 420-7382 or jd@ for NBD (never info@), held like the link.
       const zelle = await _homeownerZelle(Object.assign({ id: invoiceId }, invoice));
 
@@ -2814,15 +2832,18 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // Build invoice HTML
         // ACH is offered only on the NBD platform account (functions/stripe.js);
         // no other tenant's message claims a bank option.
-        const invoiceHtml = buildInvoiceHtml(invoice, { payUrl, zelle, payByBank: _platformTenant(), invoiceId });
+        const invoiceHtml = buildInvoiceHtml(invoice, { payUrl, zelle, payByBank: _platformTenant() });
+        // The number the customer knows it by; never the database id.
+        const num = nbdInvoiceNumberOf(invoice);
+        const from = co ? ' from ' + co : '';
 
         // Send via NBDComms
         if (window.NBDComms?.sendEmail) {
           const emailResult = await window.NBDComms.sendEmail({
             to: invoice.customerEmail || '',
             subject: balanceSend
-              ? `Balance due ${balanceText} — Invoice ${nbdInvoiceNumberOf(invoice) || invoiceId} from ${_invoiceCompany()}`
-              : `Invoice ${nbdInvoiceNumberOf(invoice) || invoiceId} from ${_invoiceCompany()}`,
+              ? `${wholeBalance ? 'Balance due' : 'Due now'} ${balanceText} — ${num ? 'Invoice ' + num : 'your invoice'}${from}`
+              : `${num ? 'Invoice ' + num : 'Your invoice'}${from}`,
             html: invoiceHtml,
             leadId: invoice.leadId || null,
             invoiceId: invoiceId, // the server checks `to` against invoice.customerEmail
@@ -2842,9 +2863,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // And the link was interpolated unconditionally — with none (which is
         // now the normal case for a tenant) the customer got "Payment link: "
         // with nothing after it.
-        const opener = balanceSend
-          ? `Thank you for your payment — your ${_invoiceCompany()} invoice has a remaining balance of ${balanceText}.`
-          : `Your ${_invoiceCompany()} invoice is ready.`;
+        const name = co ? co + ' ' : '';
+        const opener = !balanceSend ? `Your ${name}invoice is ready.`
+          : wholeBalance ? `Thank you for your payment — your ${name}invoice has a remaining balance of ${balanceText}.`
+            : `Thank you for your payment — ${balanceText} is due now on your ${name}invoice.`;
         // Bank payment (ACH) is on the same link — lower fees (2026-10-04).
         // NBD platform tenant only: ACH is requested only on its links.
         const achBit = _platformTenant() ? ' (card or bank/ACH — bank has lower fees)' : '';
@@ -3211,6 +3233,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       if (!snap.exists()) throw new Error('Invoice not found');
 
       const inv = snap.data();
+      const _closed = _CLOSED.test(String(inv.status || ''));
+      const _dueDet = dueNowOf(inv);
       // Before the send (2026-10-04): can this company take a card payment?
       const _canCollect = (inv && inv.status !== 'paid' && !inv.stripePaymentLink)
         ? await _canCollectOnline() : true;
@@ -3337,16 +3361,17 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           ${paymentHistoryHtml(invoiceId, inv)}
 
           <div class="ipx-toolbar">
-            <button type="button" class="btn btn-ghost" data-ip-action="print">Print Invoice</button>
-            ${sendHeldReason(inv) ? '' : canSendBalance(inv)
-              ? `<button type="button" class="btn btn-orange" data-ip-action="sendInvoice" data-ip-id="${_esc(invoiceId)}" data-ip-send-balance>Send balance (${_esc(formatCurrency(inv.balanceDue))})</button>`
+            <button type="button" class="btn btn-ghost" data-ip-action="print" data-ip-id="${_escJs(invoiceId)}">Print Invoice</button>
+            ${(_closed || sendHeldReason(inv)) ? '' : canSendBalance(inv)
+              ? `<button type="button" class="btn btn-orange" data-ip-action="sendInvoice" data-ip-id="${_esc(invoiceId)}" data-ip-send-balance>${_dueDet.kind === 'balance'
+                ? 'Send balance (' + _esc(formatCurrency(inv.balanceDue)) + ')' : 'Send amount due now (' + _esc(formatCurrency(_dueDet.chargeCents / 100)) + ')'}</button>`
               : `<button type="button" class="btn btn-orange" data-ip-action="sendInvoice" data-ip-id="${_escJs(invoiceId)}">Send to Customer</button>`}
-            ${inv.status !== 'paid' ? `<button type="button" class="btn btn-green" data-ip-action="markPaid" data-ip-id="${_escJs(invoiceId)}">Record Payment (Check/Zelle/Cash)</button>` : ''}
-            ${_payUrl ? `<button type="button" class="btn btn-ghost" data-ip-action="copyStripeLink" data-ip-id="${_esc(_payUrl)}">Copy Payment Link</button>` : ''}
+            ${(inv.status !== 'paid' && !_closed) ? `<button type="button" class="btn btn-green" data-ip-action="markPaid" data-ip-id="${_escJs(invoiceId)}">Record Payment (Check/Zelle/Cash)</button>` : ''}
+            ${(_payUrl && !_closed) ? `<button type="button" class="btn btn-ghost" data-ip-action="copyStripeLink" data-ip-id="${_esc(_payUrl)}">Copy Payment Link</button>` : ''}
             ${(inv.status === 'sending' && _isOwnerSide() && !_lockIsFresh(inv)) ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseSendLock" data-ip-id="${_escJs(invoiceId)}">Release send lock</button>` : ''}
             ${(inv.ohioHold === true && inv.milestoneReleased !== true && inv.status !== 'paid') ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseMilestone" data-ip-id="${_escJs(invoiceId)}">Materials delivered / work begun — release next payment</button>` : ''}
-            ${(!inv.stripePaymentLink && inv.status !== 'paid' && inv.kyInsuranceHold) ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}">Create Payment Link</button>` : ''}
-            ${(!inv.stripePaymentLink && inv.status !== 'paid' && !inv.emergencyServices) ? `<button type="button" class="btn btn-ghost" data-ip-action="markEmergency" data-ip-id="${_escJs(invoiceId)}">Emergency tarp / repair invoice</button>` : ''}
+            ${(!inv.stripePaymentLink && inv.status !== 'paid' && !_closed && inv.kyInsuranceHold) ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}">Create Payment Link</button>` : ''}
+            ${(!inv.stripePaymentLink && inv.status !== 'paid' && !_closed && !inv.emergencyServices) ? `<button type="button" class="btn btn-ghost" data-ip-action="markEmergency" data-ip-id="${_escJs(invoiceId)}">Emergency tarp / repair invoice</button>` : ''}
           </div>
           ${connectStripeNoteHtml(inv, _canCollect)}
           ${(_payUrl && inv.status !== 'paid' && _platformTenant()) ? `<div data-pay-by-bank class="ipx-m11 ipx-mt8">🏦 ${_esc(PAY_BY_BANK_LINE)}</div>` : ''}
@@ -3465,18 +3490,27 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   // UI HELPERS
   // ═══════════════════════════════════════════════════════════════════════
 
+  // The email and the printed page are not themed screens: they carry the
+  // literal color. Gmail, Outlook and Yahoo drop a rule that uses var(), and
+  // the Pay Online button was white on white (2026-12-22).
+  const _MAIL_ORANGE = '#BD5728';
   /**
    * Build invoice HTML for email
    */
   // opts.payUrl — the Pay Online link, already through _homeownerPayUrl (the
   // Kentucky hold). Absent → no button: this builder never reads the
   // invoice's link fields itself, so no caller can skip the hold by accident.
+  // opts.paper — the printed copy (printInvoice): adds who it is billed to, the
+  // due date and the company's contact line, and spells the pay link out.
   function buildInvoiceHtml(invoice, opts) {
-    // Nothing due (paid, or held until the next payment is released): no way
-    // to pay is offered next to it.
+    const _paper = !!(opts && opts.paper);
     const _due = dueNowOf(invoice);
-    const _payUrl = (_due.chargeCents > 0 && opts && opts.payUrl) || '';
-    const _zelle = (_due.chargeCents > 0 && opts && opts.zelle) || '';
+    const _closed = _CLOSED.test(String((invoice && invoice.status) || ''));
+    // Nothing due (void, paid, or held until the next payment is released):
+    // no way to pay is offered next to it.
+    const _ask = !_closed && _due.chargeCents > 0;
+    const _payUrl = (_ask && opts && opts.payUrl) || '';
+    const _zelle = (_ask && opts && opts.zelle) || '';
     // Escape every interpolated user-controlled field — this builder
     // composes the EMAIL BODY sent to homeowners. PR #28 fixed
     // renderInvoiceDetail (the in-app preview) but missed this
@@ -3517,53 +3551,70 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           <td>${formatCurrency(r.amount)}</td>
         </tr>`;
     }).join('');
-    // "Due now" (ho-money audit M6): the amount Pay Online charges — the rest
-    // of the deposit while it is unmet, else the balance (the rows
-    // paymentSummaryRows prints, the rule functions/invoice-charge.js
-    // charges). It becomes the ONE emphasised row; "Total owed" read as the
-    // ask while the link charged the deposit. Only beside a way to pay: no
-    // link and no Zelle — e.g. the Kentucky insurance hold, which blanks
-    // both — prints no "Due now" (nothing may be demanded inside the hold).
-    // The amount is dueNowOf (2026-12-22): the rest of the deposit, the released
-    // Ohio payment, else the balance; $0.00 while the next one is not released.
-    const _pay = paymentSummaryRows(invoice);
+    // "Due now" (ho-money audit M6): the amount Pay Online charges (dueNowOf:
+    // the rest of the deposit, the released Ohio payment, else the balance).
+    // It becomes the ONE emphasised row; "Total owed" read as the ask while
+    // the link charged the deposit. Only beside a way to pay: no link and no
+    // Zelle — e.g. the Kentucky insurance hold, which blanks both — prints no
+    // "Due now" (nothing may be demanded inside the hold). An Ohio invoice
+    // whose next payment is not released says $0.00 is due now (2026-12-22).
+    const _pay = _closed ? [] : paymentSummaryRows(invoice);
     const _dueNow = _due.chargeCents / 100;
-    const _showDueNow = _due.kind === 'scheduled' || (!!(_safeUrl(_payUrl) || _zelle) && _dueNow > 0);
-    const _num = nbdInvoiceNumberOf(invoice) || String((opts && opts.invoiceId) || '');
+    const _showDueNow = !_closed && (_due.kind === 'scheduled' || (!!(_safeUrl(_payUrl) || _zelle) && _dueNow > 0));
+    const _co = _invoiceCompany();
+    const _num = nbdInvoiceNumberOf(invoice);
     const _issuedMs = _tsMs(invoice.createdAt);
     const _issued = new Date(Number.isFinite(_issuedMs) ? _issuedMs : Date.now())
       .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     const _hello = String(invoice.customerName || '').trim().split(/\s+/)[0] || '';
+    const _dueMs = _tsMs(invoice.dueDate);
+    const _dueOn = (_paper && !_closed && Number.isFinite(_dueMs) && _dueMs > 0 && _due.chargeCents > 0 && _due.kind !== 'milestone')
+      ? new Date(_dueMs).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+    const _billTo = _paper ? [invoiceCustomerName(invoice), invoice.customerAddress].filter(Boolean) : [];
+    const _contact = _paper ? _companyContact() : [];
 
     return `
       <!DOCTYPE html>
       <html>
         <head>
           <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
           <style>
-            body { font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { border-bottom: 3px solid #BD5728; padding-bottom: 15px; margin-bottom: 20px; }
-            .brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: var(--orange,#BD5728); }
-            table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-            .total { text-align: right; font-weight: 700; }
-            .cta { background: var(--orange,#BD5728); color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
-            .paynote { margin: 10px 0 0; font-size: 13px; color: #555; }
-            .sum td, .duenow td { text-align: right; padding: 10px; }
-            .sum.b td { font-weight: 700; }
-            .sum.rule { border-top: 2px solid #BD5728; }
-            .sum.big td { font-size: 16px; }
-            .duenow td { font-weight: 700; font-size: 16px; color: var(--orange,#BD5728); }
-          </style>
+body { margin: 0; font-family: 'Lato','Segoe UI',Helvetica,Arial,sans-serif; color: #333; }
+.container { max-width: 600px; margin: 0 auto; padding: 20px; }
+.header { border-bottom: 3px solid #BD5728; padding-bottom: 15px; margin-bottom: 20px; }
+.brand { font-size: 20px; font-weight: 700; text-transform: uppercase; color: ${_MAIL_ORANGE}; }
+table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+.total { text-align: right; font-weight: 700; }
+.cta { background: ${_MAIL_ORANGE}; color: #fff; padding: 12px 24px; border-radius: 5px; text-decoration: none; display: inline-block; margin-top: 20px; }
+.paynote { margin: 10px 0 0; font-size: 13px; color: #555; }
+.sum td, .duenow td { text-align: right; padding: 10px; }
+.sum.b td { font-weight: 700; }
+.sum.rule { border-top: 2px solid #BD5728; }
+.sum.big td { font-size: 16px; }
+.duenow td { font-weight: 700; font-size: 16px; color: ${_MAIL_ORANGE}; }
+th, td { font-size: 14px; vertical-align: top; }
+th { font-size: 12px; }
+td:first-child { word-break: break-word; }
+.void { float: right; border: 3px solid #B3261E; color: #B3261E; font-size: 28px; font-weight: 800; letter-spacing: 3px; padding: 4px 14px; border-radius: 4px; }
+.billto { font-size: 14px; line-height: 1.5; }
+.smallprint { margin-top: 30px; font-size: 12px; color: #999; }
+@media (max-width: 480px) { .container { padding: 14px; } th, td { font-size: 13px; padding-left: 4px !important; padding-right: 4px !important; } th { font-size: 11px; } }
+@page { margin: 0.6in; }
+@media print { .container { max-width: none; padding: 0; } tr { page-break-inside: avoid; } }
+</style>
         </head>
         <body>
           <div class="container">
             <div class="header">
-              <div class="brand">${_esc(_invoiceCompany())}</div>
-              <p style="margin:5px 0 0 0;color:#999;">Invoice${_num ? ' ' + _esc(_num) : ''} · ${_esc(_issued)}</p>
+              ${_closed ? `<div class="void">${/^void/i.test(invoice.status) ? 'VOID' : 'CANCELLED'}</div>` : ''}
+              ${_co ? `<div class="brand">${_esc(_co)}</div>` : ''}
+              <p style="margin:5px 0 0 0;color:#999;">Invoice${_num ? ' ' + _esc(_num) : ''} · ${_esc(_issued)}${_dueOn ? ' · Due ' + _esc(_dueOn) : ''}</p>
+              ${_contact.length ? `<p class="paynote">${_contact.map(_esc).join(' · ')}</p>` : ''}
             </div>
-            <p>Hello${_hello ? ' ' + _esc(_hello) : ''},</p>
-            <p>Here is your invoice. Every line is below and adds up to the total.</p>
+            ${_paper ? (_billTo.length ? `<p class="billto"><strong>Bill To</strong><br>${_billTo.map(_esc).join('<br>')}</p>` : '')
+              : `<p>Hello${_hello ? ' ' + _esc(_hello) : ''},</p>
+            <p>Here is your invoice. Every line is below and adds up to the total.</p>`}
             <table>
               <thead>
                 <tr style="border-bottom: 2px solid #BD5728;">
@@ -3588,8 +3639,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
                      only what's displayed here. -->
                 ${_pay.map((r) => (r.strong && !_showDueNow) ? `
                 <tr>
-                  <td colspan="3" style="text-align: right; padding: 10px; font-weight: 700; color:var(--orange,#BD5728);">${_esc(r.label)}:</td>
-                  <td style="text-align: right; padding: 10px; font-weight: 700; color:var(--orange,#BD5728);">${formatCurrency(r.amount)}</td>
+                  <td colspan="3" style="text-align: right; padding: 10px; font-weight: 700; color:${_MAIL_ORANGE};">${_esc(r.label)}:</td>
+                  <td style="text-align: right; padding: 10px; font-weight: 700; color:${_MAIL_ORANGE};">${formatCurrency(r.amount)}</td>
                 </tr>` : `
                 <tr>
                   <td colspan="3" style="text-align: right; padding: 10px;">${_esc(r.label)}:</td>
@@ -3602,15 +3653,48 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
                 </tr>` : ''}
               </tbody>
             </table>
-            <p><strong>Payment Terms:</strong> ${_esc(invoice.terms)}</p>
-            ${_safeUrl(_payUrl) ? `<a href="${_esc(_safeUrl(_payUrl))}" class="cta">Pay Online</a>
-            ${(opts && opts.payByBank === true) ? `<p class="paynote">${_esc(PAY_BY_BANK_LINE)}</p>` : ''}` : ''}
+            ${invoice.terms && !_closed ? `<p><strong>Payment Terms:</strong> ${_esc(invoice.terms)}</p>` : ''}
+            ${!_safeUrl(_payUrl) ? '' : (_paper ? `<p class="paynote">Pay Online: ${_esc(_safeUrl(_payUrl))}</p>`
+              : `<a href="${_esc(_safeUrl(_payUrl))}" class="cta" style="background:${_MAIL_ORANGE};color:#fff;">Pay Online</a>`)
+              + ((opts && opts.payByBank === true) ? `<p class="paynote">${_esc(PAY_BY_BANK_LINE)}</p>` : '')}
             ${_zelle ? `<p class="paynote">Zelle: ${_esc(_zelle)}</p>` : ''}
-            <p style="margin-top: 30px; font-size: 12px; color: #999;">Thank you for choosing ${_esc(_invoiceCompany())}!</p>
+            ${(_co && !_closed) ? `<p class="smallprint">Thank you for choosing ${_esc(_co)}!</p>` : ''}
           </div>
         </body>
       </html>
     `;
+  }
+
+  /** The company's own phone and email for the printed invoice. [] when they are not the company's (NBD's merged defaults). */
+  function _companyContact() {
+    const b = _brandNow(), c = b.contact || {};
+    const own = _platformTenant() || b.notPlatform === true || (b.legalName && _NBD_NAMES.indexOf(b.legalName) === -1);
+    return own ? [c.phone, c.email].filter(Boolean) : [];
+  }
+
+  /**
+   * "Print Invoice" (2026-12-22): the invoice paper alone, in the document
+   * viewer (its Print / PDF buttons). It was window.print() of the whole CRM
+   * page: the dashboard's print CSS hides every modal, so nothing printed,
+   * and the customer page repeated the modal, buttons and all, on every sheet.
+   */
+  async function printInvoiceUI(invoiceId) {
+    try {
+      const snap = await window.getDoc(window.doc(getDb(), 'invoices', invoiceId));
+      if (!snap.exists()) throw new Error('Invoice not found');
+      if (!window.NBDDocViewer) throw new Error('Viewer did not load. Reload the page.');
+      const inv = Object.assign({ id: invoiceId }, snap.data());
+      if (!inv.customerAddress && inv.leadId) {
+        try { inv.customerAddress = ((await _readLeadForHold(String(inv.leadId))) || {}).address || ''; } catch (_) { /* prints without it */ }
+      }
+      const html = buildInvoiceHtml(inv, {
+        paper: true, payUrl: (window.NBDDepositRule && window.NBDDepositRule.payLinkFits(inv)) ? await _homeownerPayUrl(inv) : '', zelle: await _homeownerZelle(inv), payByBank: _platformTenant()
+      });
+      const title = ('Invoice ' + (nbdInvoiceNumberOf(inv) || '')).trim();
+      window.NBDDocViewer.open({ html, title, filename: title.replace(/[^A-Za-z0-9-]+/g, '-') + '.pdf' });
+    } catch (e) {
+      _toast('Error: ' + e.message, 'error');
+    }
   }
 
   /**
@@ -4915,6 +4999,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     canSendBalance,
     dueNowOf,
     sendHeldReason,
+    invoiceCompany: _invoiceCompany,
+    printInvoiceUI,
     jobInvoicesOf,
     soleJobOf,
     isLiveInvoice,
@@ -5090,7 +5176,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         case 'markEmergency':   if (typeof IP.markEmergencyUI === 'function') IP.markEmergencyUI(id); break;
         case 'releaseMilestone': if (typeof IP.releaseMilestoneUI === 'function') IP.releaseMilestoneUI(id); break;
         case 'releaseSendLock': if (typeof IP.releaseSendLockUI === 'function') IP.releaseSendLockUI(id); break;
-        case 'print':           window.print(); break;
+        case 'print':           if (typeof IP.printInvoiceUI === 'function') IP.printInvoiceUI(id); break;
         // "Connect Stripe" on an invoice (2026-10-04): Settings → Billing,
         // where the Stripe Connect card lives.
         case 'connectStripe': {
