@@ -60,8 +60,8 @@ tags): whoever lands second bumps again, or
 
 ## Live records check (2026-12-25)
 
-The read-only script from #3625 ran once on NBD's live records (405 customers, 103 invoices, 10 e-sign
+The read-only script from #3625 ran twice on NBD's live records (405 customers, 103 invoices, 10 e-sign
 envelopes, 2 signing links, 8 estimates). Overpaid invoices 0, closed invoices with a pay link possibly
 open 0, two contracts for one estimate 0, contractor box filled from the customer's link 0, Quick Quotes
-with terms for another price 0. One signed document could not be read, so the contractor-box check does
-not cover it; the script now names such documents.
+with terms for another price 0. One signed document could not be read; the script now names such
+documents, and a second run showed it is our own end-to-end test record. No real customer is affected.
