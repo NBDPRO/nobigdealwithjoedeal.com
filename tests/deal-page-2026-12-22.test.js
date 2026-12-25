@@ -299,7 +299,7 @@ const openDeal = async (fns, token) => {
     return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + portalSrc.slice(s0, s1) + '\nreturn { estimate: safeEstimate, company };\n})()', {
       db, tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: 'nbd', PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
       logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, hasSignedPrice: CER.hasSignedPrice, KyLaw,
-      safeDepositPlan: () => null, String, RegExp, Number, Array, Object, Set, require: freq });
+      safeDepositPlan: () => null, estimatePricePending: async () => false, String, RegExp, Number, Array, Object, Set, require: freq });
   };
   const render = async (payload) => {
     const root = { _h: '', set innerHTML(v) { this._h = String(v); }, get innerHTML() { return this._h; }, addEventListener() {}, querySelector() { return null; } };
