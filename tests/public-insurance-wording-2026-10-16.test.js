@@ -144,7 +144,7 @@ ok('no Kentucky page has NBD sending the supplement to the carrier', !kyHits.len
   // 2026-12-25 (Joe, "Yes, all four"): every adjuster line comes off the public pages,
   // the 12-14 "be at the home" line included; the page keeps "The claim stays yours."
   ok('storm-damage page: no "be at the home" adjuster line; "The claim stays yours." stays, "all major carriers" stays gone',
-    /The claim stays yours\./.test(storm) && !/be at the home|point out the damage|meet your adjuster/i.test(storm) && !/all major carriers/i.test(storm));
+    /^(?![\s\S]*(?:be at the home|point out the damage|meet your adjuster|all major carriers))[\s\S]*The claim stays yours\./i.test(storm));
 }
 
 // ── 4. FAQ JSON-LD still matches the visible FAQ on the pages edited ───
