@@ -4707,7 +4707,7 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After conducting our own detailed field measurements at the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
 <h2>Measurement Comparison</h2>
 <table><thead><tr><th>Measurement</th><th style="text-align:right;">Report Value</th><th style="text-align:right;">Our Measurement</th><th style="text-align:right;">Difference</th></tr></thead><tbody>${diffRows}</tbody></table>
-<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool and verified against on-site inspection. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
+<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
 <p style="font-size:13px;line-height:1.6;margin-top:16px;">We kindly request that the scope be adjusted to reflect the accurate measurements documented above. We are available to meet with the adjuster on-site to verify these measurements if needed.</p>
 <div class="sig"><div><div class="sig-line">Contractor Signature</div></div><div><div class="sig-line">Date</div></div></div>
 <div class="foot"><span>${_mrFootFull(_t)}</span></div>

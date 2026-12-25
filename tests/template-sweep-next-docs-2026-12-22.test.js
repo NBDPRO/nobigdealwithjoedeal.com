@@ -218,6 +218,18 @@ section('6. Drawing scope of work: no brand or layer count nobody picked');
   ok('the tear-off line claims no layer count', /Remove existing roof covering 28\.9 sq/.test(scope) && !/layer/i.test(scope));
 }
 
+section('6b. Drawing-tool supplement letter: no on-site check claimed (Lincoln, J-049 flag D, 2026-12-25)');
+{
+  const src = js('maps-routing.js');
+  const p = page('oaks', ['tenant-rules.js', 'company-profile.js']);
+  p.set('drawSearch', ADDR); p.set('cr-pitched', '2583 sf');
+  vm.runInContext('var _esc = String, drawnLines = [{ type: 0, dist: 42 }], comparisonData = { source: "Report", measurements: { totalArea: 2000, ridgeLF: 30 } };'
+    + ['_mrDocBrand', '_mrBrandHtml', '_mrFootFull', '_mrFootShort', 'generateSupplementFromComparison'].map((n) => sliceFn(src, n)).join('\n'), p.sb);
+  await vm.runInContext('generateSupplementFromComparison()', p.sb);
+  const letter = text(p.opened[0].html);
+  ok('the note says how the measurements were made, and nothing more', /taken using satellite imagery analysis with the NBD Pro Drawing Tool\. All measurements/.test(letter) && !/verified against/i.test(letter), letter.slice(0, 900));
+}
+
 section('7. Material takeoff: the pipe boots marked on the drawing');
 {
   const boots = async (counts) => Number(/Pipe Boots (\d+) pc/.exec((await drawing(counts)).takeoff)[1]);
