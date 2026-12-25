@@ -2490,6 +2490,7 @@
 
   function clearScope() {
     state.scope = [];
+    delete state.measurements.qtyRules;   // a new scope counts by today's rules
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -2801,6 +2802,9 @@
   // Disposal line choice: full-roof presets use DSP 30YD / DSP 40YD
   // (formula-gated by sq). Repair presets use DSP HAUL which is
   // manual-entry so user types their actual disposal cost.
+  // Two-story, 8/12+ and 12/12+ labor. One that does not apply to the roof is
+  // left off the estimate (autoCharge, estimate-logic-engine.js).
+  const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
@@ -2818,7 +2822,7 @@
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
@@ -2832,7 +2836,7 @@
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
         'LAB WALK', 'CUP IWS-E', 'CUP KICK'
@@ -2885,7 +2889,7 @@
         'LAB TO1', 'RFG OSB716', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS',
         'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
@@ -2904,7 +2908,7 @@
         'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
-        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
       ],
@@ -2921,7 +2925,7 @@
         'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
-        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
       ],
@@ -2947,7 +2951,7 @@
     state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
-    (preset.codes || []).forEach(c => state.scope.push({ code: c, overrides: {} }));
+    (preset.codes || []).forEach(c => state.scope.push(HEIGHT_PITCH.indexOf(c) !== -1 ? { code: c, overrides: {}, auto: true } : { code: c, overrides: {} }));
     // A roof preset loads in the picked maker's system for the tier (Joe,
     // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
     // HailGuard preset is TAMKO already; a repair keeps the shingle listed.
@@ -2975,7 +2979,7 @@
       if (!e || !e.code) return;
       if (existing[e.code]) { skipped++; return; }   // no double LAB MOB etc.
       existing[e.code] = true;
-      state.scope.push({ code: e.code, overrides: Object.assign({}, e.overrides) });
+      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
       added++;
     });
     if (wasEmpty) {
@@ -3047,7 +3051,7 @@
   // fresh object, never a mutation of the shared catalog entry. Used by every
   // path that feeds resolveEstimate — keep them in sync.
   function withSavedCost(base, s) {
-    return (s && s.savedCost) ? Object.assign({}, base, s.savedCost) : base;
+    return (s && (s.savedCost || s.auto)) ? Object.assign({}, base, s.savedCost, s.auto ? { autoCharge: true } : {}) : base;
   }
 
   // A reopened row's saved fixed customer price (2026-12-14: company prices),
@@ -6349,6 +6353,10 @@
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
+      qtyRules:         state.measurements.qtyRules === 1 ? 1 : 2,
+      // Height and pitch labor this roof does not need today: kept so a pitch
+      // changed after a reopen still brings the charge in.
+      autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),
       // Line items in the classic builder's shape (code/desc/qty/rate/total),
       // PLUS the per-line material/labor split + units so a reopened estimate
       // can reconstruct B-8 retail line pricing without re-resolving the
@@ -6736,6 +6744,9 @@
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
       accessLevel:     doc.accessLevel || 'standard',
+      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
+      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
+      qtyRules:        Number(doc.qtyRules) || 1,
     };
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
@@ -6772,6 +6783,10 @@
         savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
           unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
       }));
+    (Array.isArray(doc.autoCodes) ? doc.autoCodes : []).forEach((c) => {
+      const on = state.scope.find((s) => s.code === c);
+      if (on) on.auto = true; else state.scope.push({ code: String(c), overrides: {}, auto: true });
+    });
     // Repopulate pass-through fees (measurement report, e-sign, permit upcharge)
     // from the saved SVC/passthru rows — else the FIRST edit after reopen drops
     // them from the live re-resolve (getCurrentEstimate reads state.passThru)

@@ -289,7 +289,9 @@ function resolveChromium(mod) {
 }
 
 async function getBrowser() {
-  if (_browser && _browser.isConnected && _browser.isConnected()) {
+  // `connected` is a getter; puppeteer has no isConnected() any more. Asking for the
+  // method was always false, so every PDF started a browser and none was ever closed.
+  if (_browser && _browser.connected) {
     return _browser;
   }
   const chromium = resolveChromium(require('@sparticuz/chromium'));
