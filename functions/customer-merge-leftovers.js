@@ -6,8 +6,8 @@
  * (customer-merge-logic.js docInTenant) or is an owner-only link (ownerOnlyUid). A row rep B wrote
  * under his OWN uid with no company stamp is neither, so it stayed on the trashed duplicate and went
  * with it when the duplicate left Trash (a photo: the row, and then its Storage object). Those rows are
- * in seven collections (customer-merge-logic.js LEFTOVER_CREATOR): photos, communications, notes, tasks,
- * estimates, sms_log, email_log; job_events markers have no owner field at all and are only counted.
+ * in eight collections (customer-merge-logic.js LEFTOVER_CREATOR): photos, communications, notes, tasks,
+ * estimates, deal_rooms, sms_log, email_log; job_events markers have no owner field at all and are only counted.
  *
  * THE RULE. A row moves only when (1) its leadId is the duplicate (the query), (2) it names no other
  * company (its creator's own uid there is not one: the CRM writes it when a rep's claims have not loaded, 2026-12-25), and (3) its creator uid is somebody in the KEPT customer's company: the proof the file paths

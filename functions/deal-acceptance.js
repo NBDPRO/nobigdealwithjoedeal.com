@@ -734,8 +734,9 @@ exports.submitDealAcceptance = onRequest(
         if (DONE_STATUSES.includes((dealRoomSnap.data() || {}).status)) {
           const e = new Error('done'); e._http = 409; e._msg = ALREADY_ACCEPTED_MSG; throw e;
         }
-        await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}); // signed elsewhere (audit M5)
-        const after = await afterMerge(db, tx, t, dealRoomSnap.data() || {});
+        const seen = {};
+        await refuseIfSigned(db, tx, t, dealRoomSnap.data() || {}, seen); // signed elsewhere (audit M5)
+        const after = await afterMerge(db, tx, t, dealRoomSnap.data() || {}, seen.estimateLeadId);
         const price = (t.tierPrices && t.tierPrices[tier]) || 0;
         // A package with no price on this deal is refused, never recorded as a
         // $0 acceptance (a tier the rep didn't price, or a link minted before
@@ -873,15 +874,17 @@ exports.submitDealAcceptance = onRequest(
  * put on two records are still one customer's (2026-12-25: the merge moved the
  * estimate, not the link, and a signed estimate took a second signature). That
  * check throws when it cannot be read: nothing is signed on a guess.
+ * `seen.estimateLeadId` (when given) is told which customer that estimate names, for afterMerge: it was read here anyway.
  * → { status, code, message } | null
  */
-async function alreadySignedRefusal(db, get, t, room) {
+async function alreadySignedRefusal(db, get, t, room, seen) {
   const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
   const estId = okId(t && t.estimateId) ? t.estimateId : (okId(room && room.estimateId) ? room.estimateId : null);
   if (!estId) return null;
   const es = await get(db.doc(`estimates/${estId}`));
   const est = es && es.exists ? (es.data() || {}) : null;
   if (!est || est.userId !== t.ownerUid) return null;
+  if (seen && est.deleted !== true) seen.estimateLeadId = est.leadId;
   const refusal = PAS.dealLinkRefusal({ estimate: est });
   if (refusal && t.leadId && est.leadId && est.leadId !== t.leadId
     && !(await PO.dealLinkSameCustomer(db, t, est.leadId, est.companyId))) return null;
@@ -893,8 +896,8 @@ async function alreadySignedRefusal(db, get, t, room) {
  * path (e-sign, a sibling deal room) after this page loaded — the race the
  * getDealRoom check cannot close. Throws the 410 { code: 'already_signed' }.
  */
-async function refuseIfSigned(db, tx, t, room) {
-  const r = await alreadySignedRefusal(db, (ref) => tx.get(ref), t, room);
+async function refuseIfSigned(db, tx, t, room, seen) {
+  const r = await alreadySignedRefusal(db, (ref) => tx.get(ref), t, room, seen);
   if (!r) return;
   const e = new Error('signed'); e._http = r.status;
   e._msg = r.message + ' Your rep can send you a link to your project page.';
@@ -986,8 +989,8 @@ async function acceptanceEstimateRow(db, tx, t, room, mergedCompany) {
  *           and the estimate this acceptance was checked against when the room names none (or that there is none: the kept customer's
  *           own primary estimate is another job, and must not be locked as signed or billed a deposit for this one)
  */
-async function afterMerge(db, tx, t, room) {
-  const kept = await PO.keptDealTarget(db, t, room);
+async function afterMerge(db, tx, t, room, estLeadId) {
+  const kept = await PO.keptDealTarget(db, t, room, estLeadId);
   if (!kept && !t.mergedFromLeadId) return { leadId: t.leadId, info: {}, room: {} };
   const company = (kept || t).companyId || null;
   const out = {};

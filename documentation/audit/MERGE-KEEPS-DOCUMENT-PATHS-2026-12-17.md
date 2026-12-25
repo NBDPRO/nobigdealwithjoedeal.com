@@ -1067,6 +1067,14 @@ an unreadable record stops the merge, and the price lock, the deposit draft and 
 is restamped. A row in a third uid's or another company's name still stays. The suite is now 266 checks; 9 mutants, 8 killed, the survivor
 equivalent (the "Use it" company test, repeated by the price lock and the deposit draft).
 
+**Fourth review (same day): the rep's own deal rooms.** Once the estimate moved and a deal room with no company, or in the rep's own uid, did
+not, two links made after the merge on two such rooms for one estimate were **both accepted** (200 and 200): the first landed on the trashed
+duplicate and never reached the estimate, so nothing refused the second. Fixed twice over. `deal_rooms` is in `LEFTOVER_CREATOR`, so the merge
+moves the rep's rooms on the same maker's proof as his estimates (Joe, 2026-12-20: "Move everything that rep created"). For a room an older merge
+left behind, `keptDealTarget` takes the customer the deal's estimate names (the acceptance has read it already) and believes it on the server's
+merge trail only. No read is added for a customer nobody merged (section 11 still pins it). Section 18 runs every mix of room company, estimate company,
+kept rep and old or new merge: the first link lands on the kept customer at $16,000, the second answers 410.
+
 **Limits.**
 - **Cross-rep merges from before 2026-12-20** left the other rep's unstamped estimate on the duplicate. The deal lands on the kept customer,
   but that estimate is not priced, locked or billed, and the kept rep gets the "price was not locked" bell (pinned). It is not reached across
@@ -1076,14 +1084,14 @@ equivalent (the "Use it" company test, repeated by the price lock and the deposi
 - **The final invoice.** When the job is finished, `decideFinalDraft` (`deposit-draft-logic.js`) still answers `no_estimate` for another rep's estimate with
   no company, or with his own uid, on a kept customer: it is not told who the proven maker is. Nothing wrong is billed; no final draft is
   made and the rep makes the invoice by hand. True since the 2026-12-20 merges for rows with no company.
-- **Other linked rows in the rep's own uid** (an invoice, appointment, expense or deal room saved before his claims had loaded) still stay on the
-  duplicate: only the collections in `LEFTOVER_CREATOR` have the maker's proof.
+- **Other linked rows in the rep's own uid** (an invoice, appointment or expense saved before his claims had loaded) still stay on the
+  duplicate: only the collections in `LEFTOVER_CREATOR` have the maker's proof (deal rooms joined it in the fourth review).
 - A deal with no estimate, moved twice before this shipped and sent again: nobody can say whose estimate it was, so the package is recorded
   on the customer only. If it is moved a third time first, the stamp names the second customer, the earliest one known. The same holds for
   a duplicate merged before the trail noted its estimate and since removed from Trash.
-- A deal saved before the rep's claims had loaded carries his own uid as its company (`close-board.js`), or none. The row names no company
-  of ours, so the merge leaves that deal room (and a fresh link copied from it) on the duplicate, as before. The second signature IS refused
-  there, with or without a company on the estimate and whether or not the rep is still in the company; the bell and dates stay on the duplicate unless the rep links the deal to the kept customer.
+- A deal room an **older** merge left on the duplicate stays there until somebody accepts it: the acceptance then follows the deal's own
+  estimate to the kept customer. A "Check my rate" tap or a view of that page before then still goes to the first rep, and a deal there that names no
+  estimate has nothing to follow.
 - A merge that commits between the homeowner's read and his submit is settled by the trail, like an older link.
 
 ## Checks left on purpose

@@ -28,6 +28,7 @@
  *  15  a deal with no estimate: the link in hand, sent again, a chain, the duplicate gone from Trash
  *  16  a deal room on a third customer
  *  17  known limits, pinned
+ *  18  the rep's own deal rooms (no company, or his own uid as the company): two links on one estimate, made after the merge
  *
  * Run: node tests/customer-merge-deal-link-2026-12-25.test.js
  */
@@ -257,7 +258,7 @@ async function section(title, fn) {
     w = await world({ room: { companyId: REPB }, mint: 'fresh' });
     ok('a fresh link on such a deal names the rep himself as its company', tok(w).companyId === REPB && tok(w).ownerUid === REPB);
     await merge('keepL', 'dupL');
-    ok('...the link and its deal room name no company of ours, so neither moves (same rule for both)', tok(w).leadId === 'dupL' && room().leadId === 'dupL');
+    ok('...the deal room moves on the maker\'s proof; that link row stays and is resolved through the room and the trail', tok(w).leadId === 'dupL' && room().leadId === 'keepL' && room().mergedFromLeadId === 'dupL');
     w = await world(); put('deal_accept_tokens/SELFSTAMPOTHER', Object.assign(clone(tok(w)), { ownerUid: OTHER, companyId: OTHER }));
     put('deal_rooms/OTHERROOM1', { userId: OTHER, companyId: OTHER, leadId: 'dupL', status: 'sent' });
     await merge('keepL', 'dupL');
@@ -283,9 +284,10 @@ async function section(title, fn) {
     w = await world({ keepLead: { stage: 'install_in_progress' } }); await merge('keepL', 'dupL'); r = await accept(w);
     ok('a kept customer further along is never moved back', r.code === 200 && kept().stage === 'install_in_progress');
     w = await world({ room: { companyId: REPB }, mint: 'fresh' }); await merge('keepL', 'dupL'); r = await accept(w);
-    ok('a deal saved under the rep\'s own uid (neither row moved): accepted as before, his own bell, nothing on the kept customer', r.code === 200 && bellIs(REPB, 'dupL') && !kept().acceptedTier);
+    ok('a deal saved under the rep\'s own uid: everything lands on the kept customer, the bell to his rep', r.code === 200 && bellIs(OWNER, 'keepL') && J(landed()) === ALL, J(landed()));
     w = await world({ room: { companyId: undefined } }); await merge('keepL', 'dupL');
-    ok('a deal room with no company stays on the duplicate while its link moves', room().leadId === 'dupL' && tok(w).leadId === 'keepL');
+    ok('a deal room with no company moves with its link', room().leadId === 'keepL' && tok(w).leadId === 'keepL');
+    Object.assign(store.get('deal_rooms/' + ROOM), { leadId: 'dupL' }); delete store.get('deal_rooms/' + ROOM).mergedFromLeadId;   // ...or was left behind by an older merge
     r = await accept(w);
     ok('...the acceptance settles it: the room names the kept customer and everything lands there', r.code === 200 && room().leadId === 'keepL' && J(landed()) === ALL && get('estimates/E1').signedPrice.totalCents === 1600000, J(room()) + J(landed()));
   });
@@ -644,6 +646,28 @@ async function section(title, fn) {
     }
     const g = await world({ keeper: REPB, est: { companyId: undefined } }); await merge('keepL', 'dupL'); store.delete('users/' + REPB); await accept(g);
     ok('...one rep, both customers, and he has left: his package reached the estimate, so it is locked and billed at $16,000', locked(E1(), 16000) && invoices().length === 1 && invoices()[0].total === 16000, J(E1().signedPrice));
+  });
+
+  await section('18. the rep\'s own deal rooms: two links on one estimate, both made after the merge', async () => {
+    const TWO = 'DEALROOM02';
+    const mintOn = async (dealId) => { const r = await caught(DEAL.createDealAcceptToken.run({ auth: auth(REPB), data: { dealId }, rawRequest: { headers: {} } })); if (r.e) throw r.e; return { token: r.v.token }; };
+    for (const older of [false, true]) for (const roomCo of [undefined, REPB, CO]) for (const estCo of [undefined, REPB, CO]) for (const keeper of [OWNER, REPB]) {
+      await world({ keeper, est: { companyId: estCo }, room: { companyId: roomCo } });
+      put('deal_rooms/' + TWO, room()); objects.set('deal_rooms/' + REPB + '/' + TWO + '.html', objects.get('deal_rooms/' + REPB + '/' + ROOM + '.html'));
+      const was = [ROOM, TWO].map((id) => clone(get('deal_rooms/' + id)));
+      await merge('keepL', 'dupL');
+      if (older) [ROOM, TWO].forEach((id, i) => store.set('deal_rooms/' + id, was[i]));
+      else ok('the merge moves both deal rooms, company ' + roomCo, [ROOM, TWO].every((id) => { const r = get('deal_rooms/' + id); return r.leadId === 'keepL' && r.companyId === roomCo && r.userId === REPB; }), J(room()));
+      const a = await mintOn(ROOM), b = await mintOn(TWO), r1 = await accept(a), r2 = await accept(b);
+      ok((older ? 'left by an older merge' : 'moved') + ', room company ' + roomCo + ', estimate company ' + estCo + ', kept by ' + keeper + ': the first lands on the kept customer, the second is refused',
+        r1.code === 200 && r2.code === 410 && J(landed()) === ALL && bellIs(keeper, 'keepL') && locked(E1(), 16000) && invoices().length === 1, r1.code + ' ' + r2.code + J(landed()) + J(bells('deal_accepted')) + J(E1()));
+    }
+    for (const [what, co, setup] of [['another company\'s deal room', OTHER, () => {}], ['a rep nobody can prove', undefined, () => store.delete('users/' + REPB)]]) {
+      await world({ room: { companyId: co }, mint: 'fresh' }); setup(); await merge('keepL', 'dupL');
+      ok(what + ' stays on the duplicate', room().leadId === 'dupL' && !room().mergedFromLeadId, J(room()));
+    }
+    let w = await world(); store.get('estimates/E1').leadId = 'lastL'; const r = await accept(w);
+    ok('an estimate on another customer with no merge between them redirects nothing', r.code === 200 && bellIs(REPB, 'dupL') && !kept('lastL').acceptedTier, J(bells('deal_accepted')));
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

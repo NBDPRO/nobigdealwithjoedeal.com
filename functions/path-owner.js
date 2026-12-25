@@ -366,10 +366,13 @@ async function dealLinkInCompany(db, tok, cid) {
  * (dealLinkInCompany) and its owner somebody in that company (repInCompany, asked of the company the link has just matched: an owner's
  * older card names no company and is in it by his uid, which IS the company id). Any other answer, or an error, is null.
  *
+ * `estLeadId` (acceptance only) is the customer the deal's own estimate names, when that document was read anyway: an earlier merge could leave
+ * the deal room behind and move the estimate, and the room then says nothing. It is believed on the same trail as room.leadId, after it.
+ *
  * No read at all for a link with no stamp whose room names the same customer. It never answers for the estimate or the packet photos:
  * those stay the link's own rep's (tok.ownerUid), which the merge does not change.
  */
-async function keptDealTarget(db, tok, room) {
+async function keptDealTarget(db, tok, room, estLeadId) {
   const t = tok || {};
   const r = room || {};
   if (!validId(t.leadId)) return null;
@@ -386,7 +389,8 @@ async function keptDealTarget(db, tok, room) {
   };
   try {
     const left = validId(r.leadId) && r.leadId !== t.leadId ? await at(r.leadId, true) : null;
-    return left || (validId(t.mergedFromLeadId) ? await at(t.leadId, false) : null);
+    const stamped = left || (validId(t.mergedFromLeadId) ? await at(t.leadId, false) : null);
+    return stamped || (validId(estLeadId) && estLeadId !== t.leadId && estLeadId !== r.leadId ? await at(estLeadId, true) : null);
   } catch (_) { return null; }
 }
 
