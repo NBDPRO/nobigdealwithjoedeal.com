@@ -36,7 +36,8 @@ const SLUGS = [
 const CONSENT_TEXT = 'Also email me storm-season tips from Joe now and then. Unsubscribe any time.';
 
 const SUBMIT_JS = '<script defer src="/assets/js/public-lead-submit.js"></script>';
-const COPY_JS = '<script defer src="/assets/js/guide-email-copy.js?v=2"></script>';
+const COPY_JS = '<script defer src="/assets/js/guide-email-copy.js?v=3"></script>'; // v=3 2026-12-22: box shows only when the PDF is published
+const COPY_JS_V2 = '<script defer src="/assets/js/guide-email-copy.js?v=2"></script>';
 const COPY_JS_V1 = '<script defer src="/assets/js/guide-email-copy.js?v=1"></script>';
 
 // Optional ZIP (2026-11-26, Joe): lets a storm-tips email target people near a
@@ -78,7 +79,7 @@ function main() {
       // Already stamped: only add the ZIP line and the new script version.
       let t = s;
       if (!t.includes('id="gcZip"')) t = t.replace(/(<label class="g-consent"[^\n]*\n)/, (m) => m + ZIP_LINE + '\n');
-      t = t.replace(COPY_JS_V1, COPY_JS);
+      t = t.replace(COPY_JS_V1, COPY_JS).replace(COPY_JS_V2, COPY_JS);
       if (t === s) { console.log('  = ' + slug + ' already has the email box'); skipped++; continue; }
       fs.writeFileSync(file, eol === '\r\n' ? t.replace(/\n/g, '\r\n') : t);
       console.log('  ~ ' + slug + ' (ZIP field)');

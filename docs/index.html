@@ -147,6 +147,7 @@ section{padding:80px 40px}
 .reviews-score{font-family:'Bebas Neue',sans-serif;font-size:2.8rem;color:var(--navy-dark);letter-spacing:.05em;line-height:1}
 .reviews-score-sub{font-size:.78rem;color:var(--gray);margin-top:2px}
 .reviews-score-sub a{display:inline-block;padding:5px 0}
+.reviews-count-dated{font-size:.78rem;color:var(--gray);margin:2px 0 0}
 .reviews-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-bottom:36px}
 .review-card{background:var(--off-white);border-radius:12px;padding:28px;border:1px solid var(--light-gray);position:relative;transition:box-shadow .2s;display:flex;flex-direction:column}
 .review-card:hover{box-shadow:0 8px 30px rgba(0,0,0,.08)}
@@ -949,7 +950,10 @@ footer.foot a,.review-footer a{color:#bd5728!important}
          review COUNT has no static fallback (2026-10-06): a hard-coded count
          goes stale the day the next review lands, so data-nbd-gr-total ships
          empty inside a hidden data-nbd-gr-total-wrap that the widget reveals
-         only when the live payload carries a count. Before 2026-09-20 this
+         only when the live payload carries a count.
+         2026-12-17: a DATED count ("38 Google reviews · as of Nov 15, 2026")
+         now ships as static text from the review-count partial, so crawlers
+         can read it; the date is what keeps it from going stale. Before 2026-09-20 this
          row was static-only and would have kept claiming 5.0 forever if the
          rating ever moved.
          data-nbd-gr-recent ships EMPTY on purpose: it is filled with
@@ -961,6 +965,15 @@ footer.foot a,.review-footer a{color:#bd5728!important}
       <div>
         <div class="reviews-score"><span data-nbd-gr-rating-wrap hidden><span data-nbd-gr-rating></span> on Google</span><span data-nbd-gr-rating-fallback hidden>Real Google reviews</span><span data-nbd-gr-total-wrap hidden> &middot; <span data-nbd-gr-total></span> reviews</span><span data-nbd-gr-recent></span></div>
         <div class="reviews-score-sub"><a href="https://g.page/r/CXzIjLwvtRPdEBM" target="_blank" rel="noopener noreferrer" style="color:inherit">Verified Google Business Profile</a> — real reviews from Cincinnati &amp; N. Kentucky homeowners</div>
+        <!-- nbd:partial review-count -->
+<!-- Dated Google review count (2026-12-17), static so crawlers can read it.
+     The one place this figure is typed: change the count, the datetime and
+     the date text together, then run node scripts/apply-partials.js. Only a
+     count checked on the Google Business Profile goes here, with the day it
+     was checked. No rating is shown until one is checked the same way, and no
+     aggregateRating/reviewCount JSON-LD (self-serving review markup). -->
+<p class="reviews-count-dated">39 Google reviews &middot; as of <time datetime="2026-12-22">Dec 22, 2026</time></p>
+        <!-- /nbd:partial review-count -->
       </div>
       <a href="/roof-health-report" class="btn-primary" style="margin-left:auto">Book a free inspection</a>
     </div>

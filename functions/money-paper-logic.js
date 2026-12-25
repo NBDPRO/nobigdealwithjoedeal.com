@@ -26,6 +26,7 @@
 
 // The ONE invoice due-date rule (deposit-rule.js INVOICE_DUE_DAYS).
 const DR = require('./deposit-rule');
+const { chargeDueNow } = require('./invoice-charge');
 const LAP = require('./lead-artifact-paths');
 const KyLaw = require('./ky-insurance-law');
 
@@ -157,7 +158,7 @@ function preparedFor(inv, lead) {
 }
 
 // NBD's own chrome, as document-generator.js sends it for the platform tenant.
-const PREPARED_BY = { name: 'Joe Deal', role: 'Project Owner · No Big Deal Home Solutions', phone: '(859) 420-7382', email: 'jd@nobigdealwithjoedeal.com' };
+const PREPARED_BY = { name: 'Joe Deal', role: 'Project Owner · No Big Deal Home Solutions', phone: '(859) 420-7382', email: 'info@nobigdealwithjoedeal.com' };
 
 function linesOf(inv) {
   const src = Array.isArray(inv.lineItems) ? inv.lineItems : (Array.isArray(inv.items) ? inv.items : []);
@@ -212,6 +213,11 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
   // The stored due date; the 7-day rule only when the invoice has none
   // (review round 4 R4-6-5: the PDF printed render time + 7).
   const due = storedDueText(inv.dueDate) || fmtDate(DR.invoiceDueDateMs(nowMs));
+  const held = KyLaw.payLinkHold(lead || null, inv, nowMs).held;
+  // Nothing may be asked for yet (the Ohio next payment is not released, or the
+  // carrier's numbers are missing): the paper carries no pay link (2026-12-22).
+  const ask = chargeDueNow(inv).kind;
+  const noAsk = ask === 'scheduled' || ask === 'awaiting';
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
@@ -240,7 +246,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     // 3-day right to cancel — ky-insurance-law.js payLinkHold, 2026-10-08)
     // the paper carries no link: a Stripe invoice mirrored in from the
     // dashboard never passed createStripePaymentLink's gate.
-    payUrl: (inv.stripeHostedUrl && !KyLaw.payLinkHold(lead || null, inv, nowMs).held) ? inv.stripeHostedUrl : null,
+    payUrl: (inv.stripeHostedUrl && !held && !noAsk) ? inv.stripeHostedUrl : null,
     photoPlate: plate || null,
     refs: { crmInvoice: inv.invoiceNumber || null, stripeInvoice: inv.stripeInvoiceNumber || null },
   };
@@ -248,17 +254,32 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
 
 const METHOD_LABEL = { zelle: 'Zelle', check: 'Check', cash: 'Cash', stripe: 'Card / bank (online)', ach: 'ACH', cashapp: 'Cash App', other: 'Other' };
 
-/** Payload for print/templates/receipt.hbs — the payment that closed it out. */
-function receiptPayload(inv, lead, id, nowMs, plate) {
+/**
+ * Payload for print/templates/receipt.hbs — the payment that closed it out.
+ * opts.settles === false: this invoice is paid but the JOB is not (a deposit
+ * invoice, another invoice still owing — money-paper.js settlesJob). The
+ * receipt then shows the payment only, never "paid in full" or a
+ * "contract total" (2026-12-22). Unset = the job is paid off.
+ */
+function receiptPayload(inv, lead, id, nowMs, plate, opts) {
+  const jobPaid = !(opts && opts.settles === false);
   const pays = Array.isArray(inv.payments) ? inv.payments : [];
   const last = pays[pays.length - 1] || {};
-  const amount = Number(last.amount) || 0;
-  const total = Number(inv.total) || 0;
-  const prior = Math.max(0, Math.round(((Number(inv.amountPaid) || 0) - amount) * 100) / 100);
+  const totalC = toCents(inv.total);
+  // Marked paid with no payments list: the money is amountPaid (else the total).
+  const amountC = pays.length ? toCents(last.amount) : (toCents(inv.amountPaid) || totalC);
+  const priorC = Math.max(0, toCents(inv.amountPaid) - amountC);
+  const amount = amountC / 100;
+  // A final invoice's total is net of what the job was already billed: put
+  // each "Less deposit …" credit back, so Contract total is the contract.
+  const footed = jobPaid ? footedInvoice(inv) : null;
+  // The stored line names the earlier invoice by its database id: not on paper.
+  const credits = (footed ? footed.credits : []).map((c) => ({ label: String(c.label).replace(/ \(invoice [^)]*\)$/, ''), amountAbs: c.amountAbs }));
+  const contractC = totalC + credits.reduce((s, c) => s + toCents(c.amountAbs), 0);
   const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis() : (t instanceof Date ? t.getTime() : (Number(t) || nowMs));
   return {
     docNumber: id,
-    coverTagline: 'Paid<br>in full.',
+    coverTagline: jobPaid ? 'Paid<br>in full.' : 'Payment<br>received.',
     coverSub: 'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
     preparedFor: preparedFor(inv, lead),
     preparedBy: PREPARED_BY,
@@ -274,8 +295,10 @@ function receiptPayload(inv, lead, id, nowMs, plate) {
       reference: last.reference || last.paymentIntentId || '—',
     },
     amount,
-    contractTotal: total || null,
-    priorPayments: prior,
+    // A paid deposit is not the contract: no balance table for it.
+    contractTotal: jobPaid ? contractC / 100 || null : null,
+    credits,
+    priorPayments: priorC / 100,
     balanceRemaining: 0,
     appliedTo: (inv.invoiceNumber ? 'Invoice ' + inv.invoiceNumber : null) || inv.projectLine || null,
     photoPlate: plate || null,
