@@ -2753,6 +2753,16 @@
       ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || '');
   }
 
+  // The eave overhang reminder (estimate-logic-engine.js eaveIceNote), beside
+  // the Create button: for the rep, never on the paper.
+  function eaveIceHtml(lines, address) {
+    var EL = window.EstimateLogic, J = window.NBDJurisdiction;
+    var t = EL && EL.eaveIceNote && EL.eaveIceNote(lines, state.measurements, {
+      insurance: state.jobMode === 'insurance', kentucky: !!(J && J.stateFromAddress && J.stateFromAddress(address) === 'KY')
+    });
+    return t ? '<div class="jt-unpriced-note" role="status">⚠ ' + esc(t) + '</div>' : '';
+  }
+
   function renderPreview(res, model) {
     var totals = readTotals(res);
     var lines = readLines(res).filter(function (l) {
@@ -2950,6 +2960,7 @@
         '<div class="fld"><span class="jt-mini-lbl">Estimate name</span>' +
           '<input type="text" class="jt-in jtx-wd100" id="jtEstName" value="' + esc(defaultEstimateName()) + '"></div>' +
         leadField +
+        eaveIceHtml(lines, leadAddr) +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="create-estimate"' + (state.creating ? ' disabled' : '') + '>' +
           (state.creating ? 'Creating…' : saveLabel) + '</button>' +
         '<button type="button" class="jt-btn" data-jt-action="send-quick-quote"' + (state.creating ? ' disabled' : '') +

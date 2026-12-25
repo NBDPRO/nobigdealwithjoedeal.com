@@ -136,5 +136,57 @@ console.log('\n6. Ice & water at the eaves: one line, at the depth the code asks
   ok('it is saved, and the builder saves and reopens it', saved.eaveOverhangIn === 12 && /eaveOverhangIn:\s+num\(state\.measurements\.eaveOverhangIn\)/.test(ui) && /eaveOverhangIn:\s+Number\(doc\.eaveOverhangIn\) \|\| 0/.test(ui));
 }
 
+console.log('\n7. A blank eave overhang is said out loud on an insurance scope');
+{
+  const fs = require('fs'), path = require('path');
+  const note = (m, o, codes, over) => EL.eaveIceNote(EL.resolveEstimate((codes || ['RFG IWS']).map((c) => Object.assign({}, CAT.find(c), over)), Object.assign({}, ROOF, m), { mode: 'insurance' }).lines,
+    Object.assign({}, ROOF, m), Object.assign({ insurance: true }, o));
+  ok('Ohio, blank: it asks for the overhang', /overhang is blank/.test(note({})) && /Ohio/.test(note({})), note({}));
+  ok('every eave ice & water line asks', ['RFG IWS-GAF-WW', 'RFG IWS-GAF-SG', 'RFG IWS-TAMKO', 'RFG IWS-HT'].every((c) => /overhang is blank/.test(note({}, {}, [c]))));
+  ok('Ohio, typed: nothing to say', note({ eaveOverhangIn: 12 }) === '' && note({ eaveOverhangIn: 4 }) === '');
+  ok('Kentucky, blank: one row, and not a code item', /^Kentucky/.test(note({}, { kentucky: true })) && !/overhang is blank/.test(note({}, { kentucky: true })));
+  ok('Kentucky, a typed overhang that adds a row: it says so', /extra eave rows/.test(note({ eaveOverhangIn: 12 }, { kentucky: true })));
+  ok('quiet on cash, a full deck, a typed quantity, no eaves, and an old estimate',
+    [note({}, { insurance: false }), note({}, {}, ['RFG IWS-TAMKO-FC']), note({}, {}, ['RFG IWS'], { _qtyOverride: 4 }), note({ eaveLf: 0 }), note({ qtyRules: 1 })].every((t) => t === ''));
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  ok('both screens show it', /_eaveIceHtml\(line, escLocal\)/.test(read('docs/pro/js/estimate-v2-ui.js')) && /eaveIceHtml\(lines, leadAddr\)/.test(read('docs/pro/js/job-templates-ui.js')));
+  // 2018 Kentucky Residential Code, Formal Interpretation 2021-1: no ice barrier on houses.
+  const ice = CAT.items.filter((i) => /IWS|RNB-MEM/.test(i.code));
+  ok('no ice & water item cites a Kentucky code section, or says Kentucky requires it', ice.length > 6 && ice.every((i) => !(i.codeRefs && i.codeRefs.ky) && !i.ky && !/NKY|Kentucky/.test(i.reason || '')), ice.map((i) => i.code + ':' + i.ky).join());
+}
+
+console.log('\n8. On the paper and on the screen');
+{
+  w.NBDJurisdiction = require('../docs/pro/js/ky-insurance-law.js');
+  const est = JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', roofBrand: 'gaf', measurements: ROOF });
+  const row = (address) => {
+    const html = w.EstimateFinalization.formatInsuranceScope({ lines: est.lines, total: 1, mode: 'insurance' }, { customer: { name: 'Pat', address }, claim: {}, estimate: {} }).html;
+    return html.split('<tr>').find((r) => /IWS/.test(r)) || '';
+  };
+  const oh = row('1 Main St, Cincinnati, OH 45202'), ky = row('1 Main St, Covington, KY 41011');
+  ok('an Ohio scope marks the eave ice & water as code', /code-req/.test(oh) && /residential code/.test(oh), oh.slice(0, 300));
+  ok('a Kentucky scope does not, and cites no Kentucky section', ky.length > 0 && !/code-req/.test(ky) && !/KRC/.test(ky), ky.slice(0, 300));
+
+  const body = () => w.document.getElementById('jtModalBody').innerHTML;
+  const preview = (address, mode, overhang) => {
+    w._leads = [{ id: 'L1', name: 'Pat', address }];
+    w.JobTemplatesUI.openPicker({ leadId: 'L1' });
+    w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_storm_claim' }, checked: true });
+    w.JobTemplatesUI.openPreconfirm();
+    w.click('set-jobmode', mode);
+    [['rawSqft', 2400], ['eaveLf', 180], ['eaveOverhangIn', overhang]].forEach(([k, v]) => w.input({ dataset: { jtMeas: k }, value: String(v) }));
+    w.click('go-preview');
+    const html = body(), paper = html.split('jt-createbar');
+    w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_storm_claim' }, checked: false });
+    return { paper: paper[0], bar: paper[1] || '' };
+  };
+  const a = preview('1 Main St, Cincinnati, OH 45202', 'insurance', 0);
+  ok('Job Templates: a blank overhang shows beside Create, never on the customer paper', /overhang is blank/.test(a.bar) && !/overhang/i.test(a.paper) && /create-estimate/.test(a.bar), a.bar.slice(0, 200));
+  ok('...and Create still works', !/create-estimate"[^>]*disabled/.test(a.bar));
+  ok('...it goes once the overhang is typed', !/overhang/i.test(preview('1 Main St, Cincinnati, OH 45202', 'insurance', 12).bar));
+  ok('...cash shows nothing', !/overhang/i.test(preview('1 Main St, Cincinnati, OH 45202', 'cash', 0).bar));
+  ok('...a Kentucky customer gets the Kentucky note', /Kentucky’s residential code/.test(preview('1 Main St, Covington, KY 41011', 'insurance', 0).bar));
+}
+
 console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
 if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

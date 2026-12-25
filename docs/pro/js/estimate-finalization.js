@@ -866,6 +866,8 @@
     const markup = Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25);
     let scopeTables = '';
     let scopeGrand = 0;
+    const J = window.NBDJurisdiction;
+    const inKentucky = !!(J && J.stateFromAddress && J.stateFromAddress(customer.address) === 'KY');
     categorySections(groups).forEach(catDef => {
       const lines = catDef.lines;
 
@@ -888,7 +890,7 @@
         const photoFlag = line.requiresPhoto
           ? `<span class="photo-req">PHOTO REQ</span>`
           : '';
-        const codeFlag = (line.codeRefs && line.codeRefs.oh && /required/i.test(line.reason || ''))
+        const codeFlag = (line.codeRefs && line.codeRefs[inKentucky ? 'ky' : 'oh'] && /required/i.test(line.reason || ''))
           ? `<span class="code-req">CODE</span>`
           : '';
 
