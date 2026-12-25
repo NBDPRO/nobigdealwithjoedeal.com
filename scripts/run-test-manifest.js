@@ -892,4 +892,8 @@ if (gh) {
 console.log('\n' + (results.length - failures.length) + '/' + results.length + ' ' + RUN_BUCKET
   + ' suites passed (' + ((Date.now() - started) / 1000).toFixed(1) + 's)');
 if (budgetExhausted) die('RUNNER ERROR: wall-clock budget (' + (BUCKET_BUDGET_MS / 1000) + 's) exhausted after ' + results.length + '/' + queue.length + ' suites — a suite may be hanging, or this machine is slow (raise NBD_TEST_BUDGET_MIN).');
-if (failures.length) die('FAILED: ' + failures.map((r) => r.f).join(', '));
+// GitHub's log loses queued stdout when die() exits, so the reason rides on the one line that survives.
+if (failures.length) die('FAILED: ' + failures.map((r) => {
+  const said = r.out.split('\n').filter((l) => /^\s*(FAILED:|✗|not ok)/.test(l)).pop();
+  return r.f + (said ? ' (' + said.trim().slice(0, 400) + ')' : '');
+}).join(', '));
