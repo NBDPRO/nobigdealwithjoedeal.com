@@ -61,6 +61,23 @@ async function bellLocked(db, tok, req) {
   } catch (e) { logger.warn('[docLink] lock bell failed', { msg: e && e.message }); }
 }
 
+// The viewer page's tracking sentence names the rep who "can see when it's opened": noticeRep, the first name of whoever minted the link, frozen onto
+// another company's links (NBD's carry none and say Joe, so its approved wording is never touched). The bells above go to the kept customer's rep on a
+// link a merge moved, so the sentence names that rep too, or the homeowner is told one rep is watching while another is (Joe, 2026-12-25; review of the
+// same day): the first word of that rep's displayName, "your contractor" (the mint's own wording for a rep with no name) when the record has none. A link
+// nobody merged, a rep nothing proves or whose record is missing or cannot be read keeps the stored name; the link itself is never rewritten.
+async function noticeRepFor(db, req, tok, lead) {
+  const stored = tok.noticeRep;
+  if (!stored) return stored;
+  try {
+    const shown = await PO.keptRepForRequest(db, req, tok, tok.leadId, lead);
+    if (!shown || shown === tok.ownerUid) return stored;
+    const snap = await db.doc('users/' + shown).get();
+    if (!snap.exists) return stored;
+    return String((snap.data() || {}).displayName || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
+  } catch (_) { return stored; }
+}
+
 async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLeadPdf, awaitBriefly }) {
   const path = typeof tok.storagePath === 'string' ? tok.storagePath : '';
   if (!tok.leadId || !tok.ownerUid || !tok.companyId
@@ -140,7 +157,7 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
   const exp = L.ms(tok.expiresAt);
   html(res, 200, L.shellHtml({
     token, viewId, docLabel: tok.docLabel || tok.filename,
-    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: tok.noticeRep, expiresAtMs: exp }),
+    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: await noticeRepFor(db, req, tok, lead), expiresAtMs: exp }),
   }), L.SHELL_CSP);
 }
 

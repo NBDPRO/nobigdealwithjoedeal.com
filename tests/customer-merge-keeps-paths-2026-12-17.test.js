@@ -3272,6 +3272,19 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = '  '; } }, 'Acme Roofing LLC');
   gp33 = await hit('GET', '/report/' + nw33.token);
   ok('33m moved link, the kept rep\'s name is blank: the same neutral wording', sentenceNames33(noticeOf33(gp33.text), 'your contractor'), noticeOf33(gp33.text));
+  // the kept rep is the company's own owner (proven by being the company id, so no users read vouches for him) and his record is missing or cannot be read: the stored name stays, as the portal card falls back to the link owner's record
+  nw33 = await noticeWorld33('team', { users: { [OWNER]: null } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, the kept rep (the company\'s owner) has no users record: the stored name, the page still opens', gp33.code === 200 && sentenceNames33(noticeOf33(gp33.text), 'Beatrice'), gp33.code + ' ' + noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { unreadable: ['users/' + OWNER] }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token); clearBreaks33();
+  ok('33m moved link, the kept rep\'s record cannot be read: the stored name, the page still opens (never an error)', gp33.code === 200 && sentenceNames33(noticeOf33(gp33.text), 'Beatrice'), gp33.code + ' ' + noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = '  Olive Oh'; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, a name with leading blanks: still the first word', sentenceNames33(noticeOf33(gp33.text), 'Olive'), noticeOf33(gp33.text));
+  nw33 = await noticeWorld33('team', { after: () => { store.get('users/' + OWNER).displayName = 'Bartholomew'.repeat(5) + ' Oh'; } }, 'Acme Roofing LLC');
+  gp33 = await hit('GET', '/report/' + nw33.token);
+  ok('33m moved link, a first name longer than the mint allows (40): cut at 40, as the mint cuts it', sentenceNames33(noticeOf33(gp33.text), 'Bartholomew'.repeat(5).slice(0, 40)) && noticeOf33(gp33.text).indexOf('Bartholomew'.repeat(5)) === -1, noticeOf33(gp33.text));
   nw33 = await noticeWorld33('team', {}, '');
   userReads = 0; trailReadCount = 0;
   gp33 = await hit('GET', '/report/' + nw33.token);
