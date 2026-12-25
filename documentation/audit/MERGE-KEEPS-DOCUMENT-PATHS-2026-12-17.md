@@ -1058,11 +1058,26 @@ to the kept rep, by the company stamp, like the other links; a chain of 9 is fol
 
 The suite is now 231 checks (sections 12 to 17 are new); 37 mutants of the new guards, all killed.
 
+**Third review (same day): the rep's OWN uid as the company.** The CRM's normal writers save `companyId: claims.companyId || uid`, so a row a
+rep saved before his claims had loaded carries his own uid as its company. The merge read that as another company and left the row on the
+duplicate, on merges made today, same rep or not: the package never reached the estimate ($12,000 stayed for an accepted $16,000), nothing
+was locked or drafted, and a second link took a second signature. The merge now treats such a row like one with no company: it moves only when the maker's
+`users` record (or the kept customer himself) puts him in this company (`leftoverVerdict`, so his photos, notes, call taps and texts move too),
+an unreadable record stops the merge, and the price lock, the deposit draft and "Use it" accept that shape for the same proven maker. Nothing
+is restamped. A row in a third uid's or another company's name still stays. The suite is now 266 checks; 9 mutants, 8 killed, the survivor
+equivalent (the "Use it" company test, repeated by the price lock and the deposit draft).
+
 **Limits.**
 - **Cross-rep merges from before 2026-12-20** left the other rep's unstamped estimate on the duplicate. The deal lands on the kept customer,
   but that estimate is not priced, locked or billed, and the kept rep gets the "price was not locked" bell (pinned). It is not reached across
   on purpose: the row would then be the kept customer's bill while it still sits on a trashed card. `scripts/repair-merge-leftovers.js`
-  is what moves such rows; it is **not** to be run without Joe's word.
+  is what moves such rows; it is **not** to be run without Joe's word. *Update 2026-12-25 (third review): the same holds for an estimate saved
+  with the rep's own uid as its company, on any merge made before this ships.*
+- **The final invoice.** When the job is finished, `decideFinalDraft` (`deposit-draft-logic.js`) still answers `no_estimate` for another rep's estimate with
+  no company, or with his own uid, on a kept customer: it is not told who the proven maker is. Nothing wrong is billed; no final draft is
+  made and the rep makes the invoice by hand. True since the 2026-12-20 merges for rows with no company.
+- **Other linked rows in the rep's own uid** (an invoice, appointment, expense or deal room saved before his claims had loaded) still stay on the
+  duplicate: only the collections in `LEFTOVER_CREATOR` have the maker's proof.
 - A deal with no estimate, moved twice before this shipped and sent again: nobody can say whose estimate it was, so the package is recorded
   on the customer only. If it is moved a third time first, the stamp names the second customer, the earliest one known. The same holds for
   a duplicate merged before the trail noted its estimate and since removed from Trash.
