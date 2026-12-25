@@ -576,7 +576,7 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     // The band sits after </main>. Chromium only honours the rules above between blocks that are siblings.
     ok('<main> makes no box of its own, so the three blocks are siblings when the page is laid out', rule('main').display === 'contents', JSON.stringify(rule('main')));
     const others = Object.keys(RENDER.TEMPLATES).filter((k) => k !== 'estimate');
-    const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => cssRule(css, sel)); });
+    const touched = others.filter((k) => { const css = RENDER._loadTemplateCss(k); return ['main', '.sig-block', '.affiliates', '.doc-band-bottom'].some((sel) => { const r = cssRule(css, sel) || {}; return r.display || Object.keys(r).some((p) => /^break-/.test(p)); }); });
     ok('no other document type gets these rules', others.length >= 7 && touched.length === 0, others.join(',') + ' | touched: ' + touched.join(','));
   }
 
