@@ -116,18 +116,19 @@ if (require.main === module) {
     show('2. Customers with two contracts for one estimate', two);
 
     const filled = [];
-    let unread = 0;
+    const unread = [];
+    const label = (t) => t.docTypeName + '  customer ' + who(t.leadId) + '  document ' + t.docId;
     for (const t of links.filter((l) => l.status === 'signed')) {
       const s = await db.doc('leads/' + t.leadId + '/documents/' + t.docId).get();
       const d = s.exists ? s.data() : null;
-      if (!d) { unread++; continue; }
+      if (!d) { unread.push(label(t) + '  (record gone)'); continue; }
       const read = async (p) => (p ? (await bucket.file(p).download())[0].toString('utf8') : '');
       try {
-        if (contractorBoxFilled(await read(d.originalHtmlPath), await read(t.htmlPath))) filled.push(t.docTypeName + '  customer ' + who(t.leadId) + '  document ' + t.docId);
-      } catch (_) { unread++; }
+        if (contractorBoxFilled(await read(d.originalHtmlPath), await read(t.htmlPath))) filled.push(label(t));
+      } catch (_) { unread.push(label(t) + '  (file not readable)'); }
     }
     show('3. Documents whose contractor box was filled in from the customer\'s link', filled);
-    if (unread) console.log('  (' + unread + ' signed documents could not be read)');
+    if (unread.length) show('   Signed documents that could not be read', unread);
 
     const quotes = (await own('estimates')).filter((d) => d.data().type === 'quick_quote' && quoteTermsWrong(d.data(), QQ));
     show('4. Quick Quotes whose payment terms are for another price', quotes.map((d) => d.id + '  ' + (d.data().sentAt ? 'SENT' : 'not sent') + '  customer ' + who(d.data().leadId)));
