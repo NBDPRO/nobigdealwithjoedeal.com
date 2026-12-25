@@ -29,6 +29,7 @@
  *  16  a deal room on a third customer
  *  17  known limits, pinned
  *  18  the rep's own deal rooms (no company, or his own uid as the company): two links on one estimate, made after the merge
+ *  19  accepting on a merged customer closes the same estimate's other open contracts
  *
  * Run: node tests/customer-merge-deal-link-2026-12-25.test.js
  */
@@ -203,7 +204,7 @@ const bellIs = (uid, leadId) => { const b = bells('deal_accepted'); return b.len
 
 // Recorded by running section 11 on the functions as they were BEFORE this change (f41a14ca43a).
 const CONTROL = {
-  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1'],
+  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1', 'esign_envelopes?', 'doc_sign_tokens?'],
   acceptWrites: [
     ['deal_accept_tokens/<token>', 'acceptedAt,status'],
     ['deal_rooms/DEALROOM01', 'acceptedAt,acceptedEvidence,acceptedFinancing,acceptedPrice,acceptedSignature,acceptedTier,acceptedVia,scheduledInstallDate,status'],
@@ -668,6 +669,18 @@ async function section(title, fn) {
     }
     let w = await world(); store.get('estimates/E1').leadId = 'lastL'; const r = await accept(w);
     ok('an estimate on another customer with no merge between them redirects nothing', r.code === 200 && bellIs(REPB, 'dupL') && !kept('lastL').acceptedTier, J(bells('deal_accepted')));
+  });
+
+  await section('19. accepting on a merged customer closes the other open contracts of the same estimate (esign-io.js retireOtherOffers)', async () => {
+    for (const older of [false, true]) {
+      const w = await world(), old = Date.now() - 6e4;
+      const env = (id, est) => { put('esign_envelopes/' + id, { kind: 'estimate', status: 'sent', ownerUid: REPB, companyId: CO, leadId: 'dupL', estimateId: est, pricedAtMs: old, createdAt: new TS(old), signers: [{ id: 's1', status: 'pending' }] }); put('esign_tokens/T' + id, { envelopeId: id, status: 'pending' }); };
+      const link = (id, est) => put('doc_sign_tokens/' + id, { ownerUid: REPB, mintedBy: REPB, leadId: 'dupL', docId: 'D1', docType: 'contract', status: 'pending', priceSnapshot: { estimateId: est, mintedAtMs: old } });
+      env('ENVSAME', 'E1'); env('ENVOTHER', 'E2'); link('LINKSAME', 'E1'); link('LINKOTHER', 'E2');
+      await (older ? olderMerge(w) : merge('keepL', 'dupL')); const r = await accept(w), st = (p) => get(p).status;
+      ok((older ? 'older' : 'new') + ' merge: the same estimate\'s envelope and contract link are closed', r.code === 200 && st('esign_envelopes/ENVSAME') === 'voided' && st('esign_tokens/TENVSAME') === 'revoked' && st('doc_sign_tokens/LINKSAME') === 'superseded', [r.code, st('esign_envelopes/ENVSAME'), st('esign_tokens/TENVSAME'), st('doc_sign_tokens/LINKSAME')].join(' '));
+      ok('...and another estimate\'s stay open', st('esign_envelopes/ENVOTHER') === 'sent' && st('esign_tokens/TENVOTHER') === 'pending' && st('doc_sign_tokens/LINKOTHER') === 'pending');
+    }
   });
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

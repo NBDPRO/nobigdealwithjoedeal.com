@@ -54,6 +54,7 @@
 'use strict';
 
 const CER = require('./customer-estimate-rows');
+const { envelopeOfferMs } = require('./esign-logic');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const SIGN_EVENTS = ['contract_signed', 'deal_accepted'];
@@ -127,15 +128,16 @@ function planSignedStamp(ctx) {
   const sr = ctx.signRequest;
   const fromSignRequest = !fromEnvelope && !!(sr && sr.estimateId === ctx.estimateId
     && sr.fields && typeof sr.fields === 'object');
-  // Newest offer wins (review H1, 2026-11-14): a link minted before the
-  // current signed price was offered (its own mint, or its signing) never
-  // overwrites it — an older $10,000 link signed after a $12,000 one would
-  // otherwise lower the price under a $12,000 deposit draft. A snapshot with
-  // no mint time can't prove it is newer, so it does not overwrite either.
-  if (fromSignRequest && prev) {
+  // Newest offer wins (review H1, 2026-11-14; e-sign envelopes too since
+  // 2026-12-22): a link or envelope priced before the current signed price was
+  // offered (its own mint, or its signing) never overwrites it — an older
+  // $10,000 link signed after a $12,000 one would otherwise lower the price
+  // under a $12,000 deposit draft. A snapshot with no time can't prove it is
+  // newer, so it does not overwrite either.
+  const offerMs = fromEnvelope ? envelopeOfferMs(env) : fromSignRequest ? (Number(sr.mintedAtMs) || 0) : 0;
+  if ((fromEnvelope || fromSignRequest) && prev) {
     const prevOffer = Number(prev.mintedAtMs) || Number(prev.at) || 0;
-    const mine = Number(sr.mintedAtMs) || 0;
-    if (prevOffer && (!mine || mine < prevOffer)) return { action: 'skip', reason: 'older_than_current' };
+    if (prevOffer && (!offerMs || offerMs < prevOffer)) return { action: 'skip', reason: 'older_than_current' };
   }
   const fields = fromEnvelope ? env.pricedSnapshot : fromSignRequest ? sr.fields : CER.signedPriceSnapshot(est);
   const totalCents = cents(CER.estimateValue(fields));
@@ -150,7 +152,7 @@ function planSignedStamp(ctx) {
     from: fromEnvelope ? 'envelope' : fromSignRequest ? 'sign_request' : 'estimate',
     at: Number(ctx.nowMs) || Date.now(),
   };
-  if (fromSignRequest && Number(sr.mintedAtMs) > 0) signedPrice.mintedAtMs = Number(sr.mintedAtMs);
+  if (offerMs > 0) signedPrice.mintedAtMs = offerMs;
   // The estimate was re-priced while the link was out: the snapshot (what
   // was signed) wins; record the estimate's price now so the rep is told.
   if (fromSignRequest && CER.pricedFingerprint(est) !== fingerprint) {

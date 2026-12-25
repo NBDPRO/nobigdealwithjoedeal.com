@@ -97,6 +97,9 @@ Jo, listed in the private summary.
 
 ## Quantity-rule findings (need `estimate-logic-engine.js`)
 
+**Update 2026-12-25:** built, except the whole-bundle rounding, which stays in the buy list. See
+[WHOLE-ROOF-COUNTS-2026-12-25](../audit/WHOLE-ROOF-COUNTS-2026-12-25.md).
+
 Engine quantities were compared with what the crew actually ordered on five
 jobs. These are rules, not prices. They all live in
 `docs/pro/js/estimate-logic-engine.js` (`QTY_BY_CODE` / `QTY_BY_SUB`), which is

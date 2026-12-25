@@ -105,7 +105,11 @@ const show = (h) => h.slice(0, 5).map((x) => x.slice(0, 140)).join(' | ');
 
 ok('walked a real homeowner tree (' + FILES.length + ' files)', FILES.length > 300);
 
-// ── 1. Written labor warranty: "up to 20 years, by package" ──────────
+// ── 1. Written labor warranty: in writing, no length printed ─────────
+// 2026-12-21 (Joe, "Fix the site warranty"): marketing copy never prints a
+// warranty length. The years below are history; the pins now read the
+// approved line "manufacturer-backed warranty options, spelled out in your
+// written estimate" instead (section 11 bans the lengths site-wide).
 // 2026-10-06 (Jo's final warranty model): the site no longer calls any tier's
 // labor warranty "lifetime". The written labor/workmanship warranty is by
 // package, up to 20 years (Economy 1, Standard 5, Preferred 10, Elite 20);
@@ -116,7 +120,7 @@ ok('walked a real homeowner tree (' + FILES.length + ' files)', FILES.length > 3
 console.log('\n1. written labor warranty terms on the Pledge page');
 {
   const pledge = stripComments(read('docs/the-pledge/index.html'), 'x.html');
-  ok('the Pledge page states the written labor warranty: up to 20 years, by package', /your written labor warranty \(up to 20 years, by package; repairs and smaller jobs carry their own written terms\)/.test(pledge));
+  ok('the Pledge page states the written labor warranty with no length', /your written labor warranty \(repairs and smaller jobs carry their own written terms\)/.test(pledge));
   ok('...and the manufacturer warranty per product/package', /the manufacturer warranty per product\/package on materials/.test(pledge));
   ok('...and no longer calls any roof tier lifetime', !/lifetime on our [^;)]+ roofs/i.test(pledge));
   const blanket = hits(/lifetime workmanship (coverage|warranty) on every (job|estimate|roof)|Every estimate spells out exactly what's covered and exactly what isn't\. Lifetime workmanship coverage/i, true);
@@ -194,20 +198,26 @@ console.log('\n5. no "Licensed" claim (it is "Fully insured")');
   ok('the transparency-strip generator emits "Fully insured", not "Licensed"', /Fully insured/.test(read('scripts/add-transparency-strip-services.js')) && !/Licensed/.test(read('scripts/add-transparency-strip-services.js')));
 }
 
-// ── 6. The Pledge lasts as long as the homeowner owns the home ─────────
-// 2026-11-14 (Joe, wave-3 review): "as long as you own the home" is the true
-// promise and replaces "as long as I'm in business" everywhere (the CRM's
-// rules carry the same wording). It is still a promise, never "forever".
-console.log('\n6. Pledge duration matches the Pledge page');
+// ── 6. The Pledge on the public site carries no time promise ─────────────
+// 2026-11-14 (Joe, wave-3 review): "as long as you own the home" replaced
+// "as long as I'm in business". 2026-12-21 (Joe: "Reword it", Lincoln J-049):
+// the public site drops the duration too: no lifetime, "while you own" or
+// "as long as" promise. It is still a promise, never "forever". (CRM paperwork
+// keeps its own wording until the attorney review; see the warranty tests.)
+console.log('\n6. Pledge carries no duration on the public site');
 {
   const pledge = stripComments(read('docs/the-pledge/index.html'), 'x.html');
-  ok('the Pledge page defines it: "as long as you own the home"', /as long as you own the home/.test(pledge));
+  // 2026-12-22 (Joe: "I'd use Lincoln's for the legal aspect"); 2026-12-25 (Joe: "Yes, all four") took Lincoln's tighter wording.
+  ok('the Pledge page defines it with no duration', /NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate\./.test(pledge));
+  // A manufacturer's own transfer term (Ply Gem siding: "defects, fade and hail for as long as you own the home") is not the Pledge.
+  const owns = hits(/(?<!hail for |hail )(?:for )?as long as you own (?:the|this|your) (?:home|house)|while you own the home/i);
+  ok('no public page ties the Pledge to "as long as you own the home"', owns.length === 0, show(owns));
   const inBusiness = hits(/as long as (I['’]m|I am|he is|he&rsquo;s|I&rsquo;m) (still )?in business|while (I['’]m|I&rsquo;m) in business/i);
   ok('no page ties the Pledge to "as long as I\'m in business"', inBusiness.length === 0, show(inBusiness));
   const forever = hits(/✓ Forever|reactive, forever|applies forever|free, forever|backed personally, forever|anytime, forever|Layer 2 · Forever|come back forever|honest answer forever/i);
   ok('no page says the Pledge lasts "forever"', forever.length === 0, show(forever));
   const g = stripComments(read('docs/services/the-nbd-guarantee/index.html'), 'x.html');
-  ok('the Guarantee table says "While you own the home" in all three tiers', (g.match(/✓ While you own the home/g) || []).length === 3);
+  ok('the Guarantee table says "On every job" in all three tiers', (g.match(/✓ On every job/g) || []).length === 3);
 }
 
 // ── 7. Pledge FAQ: JSON-LD questions = the visible questions ───────────
@@ -285,8 +295,9 @@ console.log('\n10. no carrier-pays / claim-approval promises');
 }
 
 // ── 11. Jo's final warranty model (2026-10-06) ─────────────────────────
-// The NBD Pledge is a PROMISE on every job: "NBD Pledge: for as long as you
-// own the home, we'll come back and make it right." It is never called a
+// The NBD Pledge line (Joe, 2026-12-25): "NBD Pledge:
+// Written workmanship warranty and the manufacturer material warranty for your package, spelled
+// out clearly in your estimate." It is never called a
 // lifetime (workmanship) warranty. The written labor warranty is by package,
 // up to 20 years. Manufacturer/product warranties are stated separately and
 // are never called "lifetime". #2204/#2205/#2248/#2250 dropped the Pledge
@@ -296,7 +307,7 @@ console.log('\n10. no carrier-pays / claim-approval promises');
 // still trips the ban.
 console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warranty');
 {
-  const PROMISE = "NBD Pledge: for as long as you own the home, we'll come back and make it right";
+  const PROMISE = "NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.";
   const untag = (t) => t.replace(/<[^>]+>/g, ' ').replace(/&rsquo;|&#8217;|’/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
   // "lifetime" glued to a warranty word, with any product qualifiers between.
   const LIFETIME_WARRANTY = [
@@ -327,30 +338,56 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
 
   // The promise wording, word for word, where the Pledge is defined.
   const vis = (rel) => untag(stripComments(read(rel).replace(PARTIAL, ' '), rel));
-  for (const rel of ['docs/the-pledge/index.html', 'docs/services/roof-replacement.html', 'docs/services/gutter-replacement.html', 'docs/services/siding-replacement.html', 'docs/services/roof-repair.html', 'docs/services/siding-repair.html']) {
+  for (const rel of ['docs/the-pledge/index.html', 'docs/services/roof-replacement.html', 'docs/services/gutter-replacement.html', 'docs/services/siding-replacement.html']) {
     ok(rel.replace('docs/', '') + ' states the Pledge promise word for word', vis(rel).includes(PROMISE));
   }
+  // Repair pages: not every repair gets a written warranty, so no page pairs the Pledge warranty line with the repair terms.
+  const paired = hits(/Written workmanship warranty and the manufacturer material warranty for your package[^<]{0,200}(?:Not every repair gets one|Repairs carry a written labor warranty)|(?:Not every repair gets one|Repairs carry a written labor warranty)[^<]{0,200}(?:a )?written workmanship warranty and the manufacturer material warranty for your package/i);
+  ok('no page pairs the Pledge warranty line with "not every repair gets one"', paired.length === 0, show(paired));
   // The Pledge appears on the roofing, gutters and siding pages (page body, not just nav/footer partials).
   for (const rel of ['docs/services/roof-replacement.html', 'docs/services/roof-repair.html', 'docs/services/gutter-replacement.html', 'docs/services/siding-replacement.html', 'docs/services/siding-repair.html', 'docs/services/wood-siding-repair.html']) {
     ok(rel.replace('docs/', '') + ' names the NBD Pledge in its own body', /\b(?:NBD|The) Pledge\b/.test(vis(rel)));
   }
-  // Where warranty terms are discussed: the written labor warranty by package.
+  // Where warranty terms are discussed: the written labor warranty, spelled
+  // out in the written estimate (2026-12-21: no length in marketing copy).
   for (const rel of ['docs/the-pledge/index.html', 'docs/services/the-nbd-guarantee/index.html', 'docs/services/roof-replacement.html', 'docs/llms.txt']) {
-    ok(rel.replace('docs/', '') + ' says "written labor warranty up to 20 years, by package"', /written labor warranty \(?up to 20 years, by package/i.test(vis(rel)));
+    ok(rel.replace('docs/', '') + ' says the written labor warranty is spelled out in the written estimate', /written labor warranty[^.]{0,120}spelled out in (?:your|the) written estimate|Written workmanship warranty[^.]{0,120}spelled out clearly in your estimate/i.test(vis(rel)));
   }
-  // 2026-10-15 (Joe, wording decision 5): gutter, siding and repair pages state
-  // their own trade's years instead of the roof tiers' "5, 10 or 20".
-  // Gutters 5 (guards only 2), repairs 1 when written on the invoice, siding
-  // replacement by package (Standard 5, Preferred 10, Elite 20).
-  const TRADE_YEARS = {
-    'docs/services/gutter-replacement.html': [/your written labor warranty is 5 years on a new gutter system, 2 years on guards only\./, /Written labor warranty: 5 years on a gutter system, 2 on guards only; manufacturer warranty per product/],
-    'docs/services/siding-replacement.html': [/your written labor warranty follows your package: 5 years on Standard, 10 on Preferred, 20 on Elite\./, /Written labor warranty by package: 5 years on Standard, 10 on Preferred, 20 on Elite; manufacturer warranty per product/],
-    'docs/services/roof-repair.html': [/repairs carry a 1-year written labor warranty when it's written on your invoice\./],
-    'docs/services/siding-repair.html': [/repairs carry a 1-year written labor warranty when it's written on your invoice\./],
+  // 2026-12-21 (Joe): no NBD labor/workmanship warranty length anywhere on the
+  // homeowner site. Manufacturer program terms (GAF, TAMKO) are
+  // covered by the next check.
+  const LABOR_LENGTH = /(?:labor|workmanship) warranty[^.|]{0,60}?\b(?:\d+|one|two|five|ten|twenty)[- ]?(?:years?|yrs?)\b|\b(?:\d+|one|two|five|ten|twenty)[- ]?(?:years?|yrs?) (?:written )?labor warranty|up to 20 ?(?:years|yrs?)\b[^.]{0,30}(?:labor|by package)|5, 10 or 20 years/i;
+  const LENGTH_SKIP = new Set(['llms-full.txt']); // the card came in 2026-12-22 (Lincoln F2-F4)
+  const lengths = [];
+  for (const f of FILES) {
+    if (LENGTH_SKIP.has(f.rel)) continue;
+    const u = untag(f.own); const m = LABOR_LENGTH.exec(u);
+    if (m) lengths.push(f.rel + ': ' + u.slice(Math.max(0, m.index - 30), m.index + m[0].length + 20));
+  }
+  ok('no page prints a length for NBD\'s own labor warranty', lengths.length === 0, show(lengths));
+  // 2026-12-21 (Joe: "Yes"): manufacturer warranty lengths come off too (GAF,
+  // TAMKO HailGuard/ProShield, StainGuard, WindProven, Pivot boot, OC, Atlas,
+  // siding makers). A roof's age or a product's lifespan is not a warranty term.
+  const MAKER_LENGTH = /\b\d+(?:[–-]\d+)?[- ]?(?:years?|yrs?)\b[^.|]{0,40}(?:warrant|Full Start|hail (?:term|coverage)|material coverage|transferab|algae)|(?:warrant\w*|Full Start|StainGuard[^.|]{0,20}|WindProven[^.|]{0,40})[^.|]{0,25}?\b\d+[- ]?(?:years?|yrs?)\b/i;
+  const makerLengths = [];
+  for (const f of FILES) {
+    if (LENGTH_SKIP.has(f.rel)) continue;
+    const u = untag(f.own.replace(/<[^>]+>/g, " | ")); const m = MAKER_LENGTH.exec(u); // cells stay apart
+    if (m) makerLengths.push(f.rel + ': ' + u.slice(Math.max(0, m.index - 30), m.index + m[0].length + 20));
+  }
+  ok('no page prints a manufacturer warranty length', makerLengths.length === 0, show(makerLengths));
+  // 2026-10-15 (Joe, wording decision 5) gave gutter, siding and repair pages
+  // their own trade's years; 2026-12-21 (Joe) took every length off. Each page
+  // still states its own written labor warranty, with no number.
+  const TRADE_TERMS = {
+    'docs/services/gutter-replacement.html': [/Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate\./, /Written labor warranty, spelled out in your written estimate; manufacturer warranty per product/],
+    'docs/services/siding-replacement.html': [/Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate\./, /Written labor warranty by package, spelled out in your written estimate; manufacturer warranty per product/],
+    'docs/services/roof-repair.html': [/repairs carry a written labor warranty when it's written on your invoice\./i],
+    'docs/services/siding-repair.html': [/repairs carry a written labor warranty when it's written on your invoice\./i],
   };
-  for (const [rel, res] of Object.entries(TRADE_YEARS)) {
+  for (const [rel, res] of Object.entries(TRADE_TERMS)) {
     const t = vis(rel);
-    ok(rel.replace('docs/', '') + ' states its own labor-warranty years', res.every((re) => re.test(t)));
+    ok(rel.replace('docs/', '') + ' states its own written labor warranty, no length', res.every((re) => re.test(t)));
     ok(rel.replace('docs/', '') + ' no longer borrows the roof tiers\' "5, 10 or 20" / "up to 20 years"', !/5, 10 or 20 years|up to 20 years/i.test(t));
   }
   // Restored by this PR after #2204 / #2248 / #2250 dropped them.
@@ -359,7 +396,7 @@ console.log('\n11. Pledge promise, written labor warranty, no "lifetime" warrant
   }
   for (const t of ['batavia', 'loveland', 'mason', 'west-chester']) {
     const src = read('docs/services/roof-replacement-' + t + '-oh.html');
-    ok('roof-replacement-' + t + ': included list + schema carry the Pledge', /<strong>The NBD Pledge\.<\/strong> For as long as you own the home, we'll come back and make it right\./.test(src) && /"description": "Roof replacement in [^"]*Backed by the NBD Pledge\."/.test(src));
+    ok('roof-replacement-' + t + ': included list + schema carry the Pledge', /<strong>The NBD Pledge\.<\/strong> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate\./.test(src) && /"description": "Roof replacement in [^"]*Backed by the NBD Pledge\."/.test(src));
   }
   // 2026-11-26: the hail-damage-<town> pages were merged into their storm twins (GSC content merge); storm-damage-maineville takes hail-damage-maineville's slot.
   const TOWNS = ['storm-damage-maineville',

@@ -24,6 +24,7 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
+    photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
 --}}
 
@@ -196,6 +197,18 @@
     {{#if financeNote}}<div class="total-validity">{{financeNote}}</div>{{/if}}
   {{/if}}
 </section>
+
+{{!-- ─────────── 5a. THE PHOTOS PICKED FOR THIS ESTIMATE (same place as the on-screen quote) ─────────── --}}
+{{#if photos.length}}
+<section class="est-photos" style="margin-top: var(--s-6);">
+  <h2 class="keep-with-next">Photo Documentation</h2>
+  <div class="photo-grid">
+    {{#each photos}}
+    <div class="photo-cell"><div class="photo-frame"><img src="{{this.url}}" alt="Job site photo"></div></div>
+    {{/each}}
+  </div>
+</section>
+{{/if}}
 
 {{!-- ─────────── 5b. WHAT IS / IS NOT INCLUDED ─────────── --}}
 {{#if scope}}

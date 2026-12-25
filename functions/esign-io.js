@@ -80,6 +80,100 @@ async function revokeLiveTokens(db, envelopeId) {
 }
 
 /**
+ * Void one envelope that something newer replaced, and its live links, in ONE transaction, so it can never land on
+ * top of a signature: submitEsignEnvelope burns the link and records the signer in its own transaction on the same
+ * two documents, so one of the two wins whole. An envelope every signer has signed (its PDF is being built) is left
+ * alone. o = { why: 'new_link' | 'contract_signed', by, reason, keepPartlySigned }.
+ * keepPartlySigned: an envelope one of its signers has already signed is not voided; only its reminders stop.
+ * → { result: 'voided' | 'partly_signed' | 'left', env? }. Throws on a Firestore error.
+ */
+async function retireEnvelope(db, envelopeId, o) {
+  const ref = db.doc(`esign_envelopes/${envelopeId}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const env = snap.exists ? (snap.data() || {}) : null;
+    if (!env || env.status === 'completed' || env.status === 'voided') return { result: 'left' };
+    const signers = ESL.normalizeSigners(env);
+    const signed = signers.filter((s) => s.status === 'signed').length;
+    if (signed === signers.length) return { result: 'left' };
+    const at = Date.now();
+    if (signed && o.keepPartlySigned) {
+      tx.set(ref, {
+        reminders: Object.assign({}, env.reminders, { enabled: false }), remindNextAt: FieldValue.delete(),
+        audit: FieldValue.arrayUnion({ event: 'reminders_stopped', at, by: o.by, reason: o.reason }),
+      }, { merge: true });
+      return { result: 'partly_signed', env, signed, total: signers.length };
+    }
+    const live = await tx.get(db.collection('esign_tokens').where('envelopeId', '==', envelopeId).where('status', '==', 'pending'));
+    live.docs.forEach((d) => tx.update(db.doc(`esign_tokens/${d.id}`), { status: 'revoked', revokedWhy: o.why, revokedAt: FieldValue.serverTimestamp() }));
+    tx.set(ref, {
+      status: 'voided', voidedAt: FieldValue.serverTimestamp(), remindNextAt: FieldValue.delete(),
+      audit: FieldValue.arrayUnion({ event: 'voided', at, by: o.by, reason: o.reason }),
+    }, { merge: true });
+    return { result: 'voided', env };
+  });
+}
+
+/**
+ * One live contract per estimate, across BOTH signing routes (2026-12-22): retire the other open estimate envelopes
+ * (esign_envelopes) and generated-contract links (doc_sign_tokens) of the SAME lead AND the SAME estimate, when a
+ * newer one goes out ('new_link') or one is signed ('contract_signed').
+ *
+ * The match is only what the server itself recorded at send: an envelope's estimateId (kind 'estimate'), a link's
+ * priceSnapshot.estimateId (set on contract documents only). So another job's or an add-on's estimate, a change
+ * order, a completion certificate and an uploaded PDF (no estimate on record) are never touched. Only an offer made
+ * before `before` is retired, so a revision sent meanwhile stays live.
+ *
+ * Best-effort, never throws: a miss is logged, and signed-price.js still keeps the newest offer's price.
+ * o = { leadId, estimateId, before (ms), why, by, reason, keepEnvelopeId?, keepToken? } → { envelopes, links }
+ */
+async function retireOtherOffers(db, o) {
+  const out = { envelopes: 0, links: 0 };
+  const { leadId, estimateId, before, why } = o;
+  if (!leadId || !estimateId || !(before > 0)) return out;
+  const attempt = async (what, id, fn) => {
+    try { await fn(); } catch (e) { logger.warn('[esign] could not retire an older ' + what, { leadId, estimateId, id, why, err: e && e.message }); }
+  };
+  await attempt('envelope', null, async () => {
+    const snap = await db.collection('esign_envelopes').where('leadId', '==', leadId).where('estimateId', '==', estimateId).get();
+    for (const d of snap.docs) {
+      const e = d.data() || {};
+      if (d.id === o.keepEnvelopeId || e.kind !== 'estimate' || (e.status !== 'sent' && e.status !== 'viewed')) continue;
+      if (ESL.envelopeOfferMs(e) >= before) continue;
+      await attempt('envelope', d.id, async () => {
+        const r = await retireEnvelope(db, d.id, { why, by: o.by, reason: o.reason, keepPartlySigned: why === 'contract_signed' });
+        if (r.result === 'voided') { out.envelopes++; await syncEstimate(db, d.id, r.env, 'voided'); }
+        if (r.result === 'partly_signed') {
+          await notifyRep(db, r.env, {
+            type: 'esign_attention', title: 'Another contract is still open',
+            message: `A contract for this estimate was signed on another link, but ${r.env.title || 'the e-sign contract'} is still open with ${r.signed} of ${r.total} signatures. Its reminders are off. Void it, or let the last signer finish.`,
+          });
+        }
+      });
+    }
+  });
+  await attempt('contract link', null, async () => {
+    const snap = await db.collection('doc_sign_tokens').where('leadId', '==', leadId).where('status', '==', 'pending').get();
+    for (const d of snap.docs) {
+      const ps = (d.data() || {}).priceSnapshot;
+      if (d.id === o.keepToken || !ps || ps.estimateId !== estimateId || Number(ps.mintedAtMs) >= before) continue;
+      await attempt('contract link', d.id.slice(0, 6), async () => {
+        const ref = db.doc(`doc_sign_tokens/${d.id}`);
+        const done = await db.runTransaction(async (tx) => {
+          const s = await tx.get(ref);
+          if (!s.exists || (s.data() || {}).status !== 'pending') return false; // signed meanwhile: that signature stands
+          tx.update(ref, { status: 'superseded', supersededBy: o.keepEnvelopeId || o.keepToken || null, supersededWhy: why, supersededAt: FieldValue.serverTimestamp() });
+          return true;
+        });
+        if (done) out.links++;
+      });
+    }
+  });
+  if (out.envelopes || out.links) logger.info('[esign] older contract offers retired', Object.assign({ leadId, estimateId, why }, out));
+  return out;
+}
+
+/**
  * Mint a single-use link for ONE signer, revoking any other live link on the
  * envelope first (one live link per envelope, always — the signer whose turn
  * it is). Returns { token, link, expiresAtMs }.
@@ -170,5 +264,5 @@ async function notifyRep(db, env, n) {
 
 module.exports = {
   RESEND_API_KEY, EMAIL_FROM, SIGN_URL_BASE, TTL_DAYS,
-  mintToken, sha256, inEmulator, sendMail, revokeLiveTokens, mintSignerLink, emailLink, syncEstimate, notifyRep, customerOwnerOf,
+  mintToken, sha256, inEmulator, sendMail, revokeLiveTokens, retireEnvelope, retireOtherOffers, mintSignerLink, emailLink, syncEstimate, notifyRep, customerOwnerOf,
 };
