@@ -201,6 +201,7 @@
       // Legal identity (J-053, 2026-12-21): Settings > Company Profile > Legal name & d/b/a also writes entityType,
       // formationState, signerName, dbas, dbaPrint, dbaOn. No defaults here: clause-set.js identityFor fills NBD's own
       // (LLC, Kentucky, Jonathan Deal) and leaves the d/b/a off, so the boot file stays inside its byte budget.
+      // dbas / dbaPrint / dbaOn are never defaulted, so another company cannot inherit them and _IDENTITY_TOP skips them.
       seal:        'NBD',
       docPrefix:   'NBD',   // customer IDs / doc numbers: NBD-0001, NBD-WC-…
       // The tagline documents actually carry. Was "No Big Deal with Joe Deal —
@@ -800,7 +801,7 @@
   // identity surface; the badge renderer treats '' / [] / undefined as "no
   // badges" so a tenant that has not set its own simply prints none.
   const _IDENTITY_TOP     = ['seal', 'docPrefix', 'tagline', 'smsSignOff', 'logoUrl', 'affiliates', 'entityName', 'dbaName', 'signerTitle',
-    'entityType', 'formationState', 'signerName', 'dbas', 'dbaPrint', 'dbaOn'];
+    'entityType', 'formationState', 'signerName'];
   // 'mailingAddress' belongs here for the same reason as the rest: it is a
   // postal address that identifies a specific business. Left to deep-merge, a
   // stranger tenant would inherit NBD's the moment NBD sets one.

@@ -95,7 +95,8 @@ section('C. company-profile.js defaults and tenant blanking');
     && merged.formationState === 'KY' && merged.signer === 'Jonathan Deal' && merged.signerTitle === 'Managing Member' && merged.dbaPrint === false, JSON.stringify(merged));
   const src = read('docs/pro/js/company-profile.js');
   const top = (src.match(/const _IDENTITY_TOP\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
-  ok('every new identity field is blanked for another company', ['entityType', 'formationState', 'signerName', 'dbas', 'dbaPrint', 'dbaOn'].every((k) => top.indexOf("'" + k + "'") !== -1), top);
+  // 2026-12-25: dbas / dbaPrint / dbaOn left the list (customer page byte budget); they are never defaulted (check above), so nothing to blank.
+  ok('every new name field is blanked for another company', ['entityType', 'formationState', 'signerName'].every((k) => top.indexOf("'" + k + "'") !== -1), top);
 }
 
 section('D. signed paper through the real generator');
