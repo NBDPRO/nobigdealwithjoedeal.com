@@ -163,9 +163,9 @@
       { icon: '🏠',  name: 'Roofing',         desc: 'Full replacements and repairs' },
       { icon: '🧱',  name: 'Siding',          desc: 'Vinyl, fiber cement, LP SmartSide, and board & batten' },
       { icon: '🌧️', name: 'Gutters',         desc: 'Seamless gutters, guards, downspouts, and drainage' },
-      { icon: '🪟',  name: 'Windows & Doors', desc: 'Energy-efficient upgrades and storm damage replacement' },
+      { icon: '🪟',  name: 'Windows & Doors', desc: 'Energy-efficient upgrades and replacements' },
       { icon: '🎨',  name: 'Interior',        desc: 'Water damage repair, paint, drywall, flooring' },
-      { icon: '⛈️', name: 'Storm Damage',    desc: 'Roof check, photo documentation and a detailed repair estimate' }
+      { icon: '📸', name: 'Roof Checks',     desc: 'Roof check, photo documentation and a detailed repair estimate' }
     ],
     valueProps: [
       { icon: '🛡️', title: 'Warranty Protection',  desc: 'Written labor warranty by package, plus the shingle manufacturer\'s limited warranty for the package you choose. Terms are on your estimate.' },

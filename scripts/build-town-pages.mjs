@@ -427,7 +427,7 @@ function faqHail(t) {
       q = v === 0 ? `Has ${T} had big hail recently?` : `Has there been large hail near ${T}?`;
       segs = [seg(`Yes. ${count}`), bigSeg];
     }
-    segs.push(seg(pick(t, 'q2o', ['A report near town doesn’t mean your roof was hit; that takes someone on the roof.', 'Whether your roof took any of it is a separate question, and only an inspection answers it.', 'Storm cells are narrow, so a report down the road says nothing certain about your street.']), { opt: true }));
+    segs.push(seg(pick(t, 'q2o', ['A report near town doesn’t mean your roof was hit; that takes someone on the roof.', 'Whether your roof took any of it is a separate question, and only a roof check answers it.', 'Storm cells are narrow, so a report down the road says nothing certain about your street.']), { opt: true }));
     segs.push(seg('Hail that size can bruise shingles without leaving anything you’d see from the yard.', { pad: true }));
     return answer(t, segs, q);
   }
@@ -535,10 +535,10 @@ const WHY = [
     ['The owner shows up', 'I’m the one on your roof for the inspection, the one who writes the number, and the one who supervises the crew when the work happens.'],
   ],
   [
-    ['Insurance jobs, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage, write the line-item estimate and meet your adjuster on the roof after you file. The claim stays yours.'],
-    ['Storm work done by the book', 'Once you’ve filed, I meet the adjuster on the roof with photos of every hit and a line-item estimate. You own the claim and make the calls.'],
-    ['Your claim, my documentation', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You file the claim and decide what happens with it; I meet the adjuster on the roof when they come.'],
-    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are what I walk your adjuster through after you file.'],
+    ['Insurance jobs, documented right', 'I have 7+ years of insurance restoration work behind me. I document the damage and write the line-item estimate. The claim stays yours.'],
+    ['Storm work done by the book', 'I photograph every hit and write a line-item estimate. You own the claim and make the calls.'],
+    ['Your claim, my documentation', 'I bring 7+ years of restoration experience, a photo record of the damage and a line-item estimate. You file the claim and decide what happens with it.'],
+    ['Photos first, then numbers', 'Every damaged spot gets photographed before anything gets priced. That record and my line-item estimate are yours to use when you file.'],
   ],
   [
     ['Straight pricing', 'No inflated first number, no “today only” discount, no pressure to sign at the kitchen table. Take the quote, sleep on it, call when you’re ready.'],
@@ -547,10 +547,10 @@ const WHY = [
     ['No sales tricks', 'The estimate is itemized and in writing, with no expiring “deal” attached. Compare it with anyone’s.'],
   ],
   [
-    ['The NBD Pledge', 'Call about anything I worked on and I’ll come look, free, for as long as you own the home. If it’s my workmanship, I fix it under your written warranty. Full GAF system installs also qualify for enhanced GAF warranty coverage.'],
-    ['The Pledge doesn’t expire', 'For as long as you own the house, a call about my work gets a free visit and a straight answer. Workmanship problems get fixed under the written warranty.'],
-    ['A standing offer', 'While you own the home, anything I worked on gets a free look whenever you call. Workmanship issues are fixed under the written warranty, and full GAF system installs are eligible for enhanced GAF warranty coverage.'],
-    ['I come back', 'Anything I worked on, you can call me about and I’ll come look at no charge while you own the home. If it’s my workmanship, the written warranty covers the fix.'],
+    ['The NBD Pledge', 'Call about anything I worked on and I’ll come look, free. If it’s my workmanship, I fix it under your written warranty. Full GAF system installs also qualify for enhanced GAF warranty coverage.'],
+    ['The Pledge in plain words', 'A call about my work gets a free visit and a straight answer. Workmanship problems get fixed under the written warranty.'],
+    ['A standing offer', 'Anything I worked on gets a free look when you call. Workmanship issues are fixed under the written warranty, and full GAF system installs are eligible for enhanced GAF warranty coverage.'],
+    ['I come back', 'Anything I worked on, you can call me about and I’ll come look at no charge. If it’s my workmanship, the written warranty covers the fix.'],
   ],
 ];
 // Card phrasings are assigned, not hashed: walking the towns in slug order,
@@ -947,7 +947,7 @@ function svcFaqStorm(t, service) {
   return answer(t, [
     seg(`NOAA logged ${s.nearbyCount} damaging-wind, hail or tornado reports within about ${r} miles of ${T} from 2019 through June 2026.`),
     topSeg, ...hailSegs,
-    seg('If storm damage is what you have, I document it and write the estimate; you file the claim, and I meet the adjuster after you do.', { opt: true }),
+    seg('For storm damage, I document it; you file.', { opt: true }),
     seg('Wind usually shows as unlocked panels and loose corners.', { pad: true }),
   ], q);
 }

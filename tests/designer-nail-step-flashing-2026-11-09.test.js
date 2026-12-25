@@ -124,12 +124,14 @@ console.log('\n2b. Step-flashing labor and a Designer total with walls');
   // system-plus-standard-and-up-2026-10-05 has wallLf 0, so this is the only
   // pin on what walls add. Captured 2026-11-09 from the tree that adds the
   // lines (catalog prices, no tenant book); hard cost etc. in cents.
+  // UPDATED 2026-12-20: totals round UP to the next $25 (cash no-walls 23025 -> 23050,
+  // insurance walls 21600 -> 21625); costs unchanged.
   const tot = (meas, mode) => JT.resolveSelection([{ templateId: DESIGNER }], { tier: 'better', jobMode: mode, measurements: meas }).totals;
   const noWallSameRoof = Object.assign({}, MEAS.walls, { wallLf: 0 });
   const c = (n) => Math.round(Number(n) * 100);
   const PIN = {
-    cash: { walls: '23125,1584225,953775,630450,1800794', noWalls: '23025,1577425,951225,626200,1793356' },
-    insurance: { walls: '21600,1584225,953775,630450,1800794', noWalls: '21525,1577425,951225,626200,1793356' }
+    cash: { walls: '23125,1584225,953775,630450,1800794', noWalls: '23050,1577425,951225,626200,1793356' },
+    insurance: { walls: '21625,1584225,953775,630450,1800794', noWalls: '21525,1577425,951225,626200,1793356' }
   };
   const fmt = (t) => [t.total, c(t.hardCost), c(t.materialCost), c(t.laborCost), c(t.retailBeforeOHP)].join(',');
   Object.entries(PIN).forEach(([mode, p]) => {

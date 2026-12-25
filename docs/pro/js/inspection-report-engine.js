@@ -3059,7 +3059,11 @@
       const inspectionDateFmt = (function () {
         let dt;
         if (inspectionDateRaw instanceof Date) dt = inspectionDateRaw;
-        else if (typeof inspectionDateRaw === 'string') dt = new Date(inspectionDateRaw);
+        else if (typeof inspectionDateRaw === 'string') {
+          // The date field gives 'YYYY-MM-DD', a calendar day; new Date() would read midnight UTC (the day before in the US).
+          const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inspectionDateRaw);
+          dt = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : new Date(inspectionDateRaw);
+        }
         else dt = new Date();
         return isNaN(dt.getTime())
           ? String(inspectionDateRaw)

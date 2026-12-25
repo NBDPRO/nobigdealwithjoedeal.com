@@ -565,7 +565,7 @@
     var ours = [
       'Check your roof and photograph the damage we find.',
       'Write a line-item estimate for the repair. You can give our estimate and photos to your insurer yourself.',
-      'If you ask us to, meet your adjuster at your home after you have filed, to point out the damage we documented.',
+      'If you ask us to, we can be at the home to point out the damage we documented.',
       'If we find more damage once work starts, update our estimate and give it to you.',
       'Do the work you hire us to do, and stand behind it with our written warranty.'
     ];

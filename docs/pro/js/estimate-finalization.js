@@ -67,7 +67,7 @@
     best:    'Impact-Rated',
     beyond:  'TAMKO HailGuard'
   };
-  function _tierCardSub(key) {
+  function _tierCardSub(key, lines) {
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
@@ -82,7 +82,12 @@
     // GAF System Plus is included on Standard/Preferred/Elite (2026-10-05) —
     // NBD's GAF certification, so the platform tenant only.
     const tr = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
-    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) warranty += ' + GAF System Plus';
+    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) {
+      // On another maker's shingle: TAMKO Shield where the job carries it, else nothing.
+      const rs = window.NBDRoofSystems;
+      const other = rs && rs.shingleOf(lines) && rs.brandOf(lines) !== 'gaf';
+      warranty += !other ? ' + GAF System Plus' : (rs.brandOf(lines) === 'tamko' && key !== 'good') ? ' + TAMKO Shield' : '';
+    }
     return (_TIER_MATERIAL[key] || 'Custom Scope') + ' · ' + warranty;
   }
 
@@ -145,7 +150,11 @@
   // claim was entered on the lead. Then the fresh, held plan wins.
   function _quoteDepositPlan(rule, estimate, meta, total, stamped) {
     const lead = _quoteLead(meta);
-    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead }) : null;
+    // The address typed on the quote decides the state even with no lead linked
+    // (Ohio's 10% limit, the Kentucky hold), as in the builder's own plan.
+    const address = (meta.customer && meta.customer.address) || undefined;
+    const fresh = rule ? rule.fromEstimate(estimate, { claim: meta.claim || null, total: total, lead: lead, address: address,
+      specialOrder: meta.specialOrder, constructionLoan: meta.constructionLoan }) : null;
     if (stamped && !(lead && _isKyPlan(fresh) && !_isKyPlan(stamped))) return stamped;
     return fresh;
   }
@@ -166,8 +175,12 @@
     return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
+  // A bare 'YYYY-MM-DD' (what the V2 builder hands over) is a calendar day:
+  // new Date('2026-12-22') is midnight UTC, still Dec 21 in the US, so build
+  // it from its parts (close-board.js fmtDate does the same).
   function fmtDate(d) {
-    const date = d ? new Date(d) : new Date();
+    const ymd = typeof d === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    const date = ymd ? new Date(+ymd[1], +ymd[2] - 1, +ymd[3]) : (d ? new Date(d) : new Date());
     return date.toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric'
     });
@@ -1199,7 +1212,8 @@ ${footer}
       const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
-        sub: _tierCardSub(key),
+        // Economy's shingle is unnamed, so it says nothing about the other cards.
+        sub: _tierCardSub(key, estimate.tier === 'economy' ? null : estimate.lines),
         color: _tierColors[key] || '#6b7280'
       }));
       tierCards = `

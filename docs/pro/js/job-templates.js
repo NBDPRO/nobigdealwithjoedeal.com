@@ -79,6 +79,15 @@
     cutUpRoof: false
   };
 
+  // deckReplacePct is a share of the deck, 0 to 1 (0.15 = 15%), everywhere but
+  // the box a rep types in. Over 1 it can only be a percent: a template once
+  // shipped, and saved copies still say, 30 for 30% (2026-12-22).
+  function deckShare(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(1, n > 1 ? n / 100 : n);
+  }
+
   // ═════════════════════════════════════════════════════════
   // Storage — customs only. Version bumps keep custom entries
   // (they're user data; there's nothing to re-seed).
@@ -95,7 +104,7 @@
       const stored = ls.getItem(STORAGE_KEY);
       if (!stored) return [];
       const parsed = JSON.parse(stored);
-      return Array.isArray(parsed.items) ? parsed.items : [];
+      return Array.isArray(parsed.items) ? parsed.items.filter(t => !isGone(t)) : [];
     } catch (e) {
       console.error('[JobTemplates] load error:', e);
       return [];
@@ -383,14 +392,13 @@
    * that these values do not live on the template document.
    */
   function withLiftedCosts(tpl, lifted) {
-    const keys = Object.keys(lifted || {});
-    if (!keys.length) return tpl;
+    if (!Object.keys(lifted || {}).length) return tpl;
     const copy = JSON.parse(JSON.stringify(tpl));
-    keys.forEach(function (i) {
-      const item = copy.items && copy.items[Number(i)];
-      if (item && item.custom) {
-        item.custom.materialCost = lifted[i].materialCost;
-        item.custom.laborCost = lifted[i].laborCost;
+    (copy.items || []).forEach(function (item, i) {
+      const cost = lifted[itemSlot(item, i)];
+      if (cost && item && item.custom) {
+        item.custom.materialCost = cost.materialCost;
+        item.custom.laborCost = cost.laborCost;
       }
     });
     return copy;
@@ -398,7 +406,7 @@
 
   /**
    * Remove materialCost/laborCost from every custom item on `tpl` (mutating
-   * the already-detached clone) and hand them back keyed by item index.
+   * the already-detached clone) and hand them back keyed by itemSlot().
    * Returns {} when the template carries none.
    */
   function liftCustomCosts(tpl) {
@@ -412,7 +420,7 @@
       const lab = Number(c.laborCost) || 0;
       delete c.materialCost;
       delete c.laborCost;
-      out[i] = { materialCost: mat, laborCost: lab };
+      out[itemSlot(item, i)] = { materialCost: mat, laborCost: lab };
     });
     return out;
   }
@@ -460,13 +468,25 @@
     // book entries onto the new keys. If the write is refused (a sales_rep),
     // the copy shows "Cost not set" — which is the honest outcome, and never
     // a silent $0.
+    //
+    // The company's own CUSTOMER prices (jtRetail) are keyed the same way. They
+    // go on the copy as its starting price (custom.fixedRetail, a retail figure,
+    // never a cost), so they carry for a rep too, whom the company book refuses:
+    // the copy used to fall back to the shared preset, a different price.
     const carried = {};
     const cc = window.NBDCatalogCosts;
+    if (cc && typeof cc.jobRetail === 'function' && Array.isArray(copy.items)) {
+      copy.items.forEach(function (item, i) {
+        const own = item && item.custom ? retailOrNull(cc.jobRetail(jtCostKey(src.id, itemSlot(item, i)))) : null;
+        if (own != null) item.custom.fixedRetail = own;
+      });
+    }
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
-        const entry = cc.jobItem(jtCostKey(src.id, i));
-        if (entry) carried[i] = entry;
+        const slot = itemSlot(item, i);
+        const entry = cc.jobItem(jtCostKey(src.id, slot));
+        if (entry) carried[slot] = entry;
       });
     }
     const saved = saveCustom(copy);
@@ -475,9 +495,10 @@
   }
 
   // Removes a CUSTOM entry only. Removing a shadow restores the default.
-  // Best-effort cloud cleanup: the one-way mirror (persistCustoms) never
-  // deletes, so without this the removed doc lives in Firestore forever and
-  // any future sync/read path resurrects it. Guarded + never throws.
+  // The cloud doc is replaced by { id, deletedAt }, not deleted (2026-12-22):
+  // a doc that is simply missing looks, to another device that still holds the
+  // template, like one never uploaded, so that device put it back everywhere.
+  // Guarded + never throws.
   function remove(id) {
     const customs = loadCustoms();
     const idx = customs.findIndex(t => t && t.id === id);
@@ -495,8 +516,9 @@
     } catch (e) { /* usage cleanup is best-effort */ }
     try {
       if (window._db && window._user && window._user.uid
-          && typeof window.deleteDoc === 'function' && typeof window.doc === 'function') {
-        const p = window.deleteDoc(window.doc(window._db, 'users', window._user.uid, 'jobTemplates', id));
+          && typeof window.setDoc === 'function' && typeof window.doc === 'function') {
+        const p = window.setDoc(window.doc(window._db, 'users', window._user.uid, 'jobTemplates', id),
+          { id: id, deletedAt: new Date().toISOString() });
         if (p && typeof p.catch === 'function') {
           p.catch(e => console.error('[JobTemplates] Firestore delete failed:', e));
         }
@@ -524,6 +546,19 @@
   // 'JT *' rows on reopen.
   function customCode(templateId, itemIndex) {
     return 'JT ' + slugify(templateId).toUpperCase() + '-' + itemIndex;
+  }
+
+  // The number that names an item in its cost-book key and its 'JT *' code.
+  // It is the item's position in the list until the template editor stamps
+  // `item.slot` on it (2026-12-22): keyed by position alone, moving or removing
+  // a line put one item's cost and company price on another. An item with no
+  // slot (every default, every template saved before) reads by position, so
+  // nothing already saved changes key. A NEW custom item in a template that has
+  // slots needs one no sibling uses. MUST match jtSlot() in
+  // functions/job-template-cost-logic.js and itemSlot() in company-prices.js.
+  function itemSlot(item, itemIndex) {
+    const s = item && item.slot;
+    return (typeof s === 'number' && s >= 0 && s % 1 === 0) ? s : itemIndex;
   }
 
   // The tenant cost-book key for one custom item. Same string
@@ -641,8 +676,9 @@
     const registered = [];
     tpl.items.forEach((item, i) => {
       if (!item || !item.custom || !item.custom.name) return;
-      const line = customLineItem(item.custom, tpl.id, i);
-      const key = jtCostKey(tpl.id, i);
+      const slot = itemSlot(item, i);
+      const line = customLineItem(item.custom, tpl.id, slot);
+      const key = jtCostKey(tpl.id, slot);
       // V2 catalog bridge — LAST write wins: saveCustom edits (new costs,
       // renamed items) must take effect immediately; first-registration-wins
       // kept resolving inserts at stale pre-edit prices.
@@ -737,7 +773,7 @@
       tpl.items.forEach(function (item, i) {
         const c = item && item.custom;
         if (!c || (c.materialCost == null && c.laborCost == null)) return;
-        const key = jtCostKey(tpl.id, i);
+        const key = jtCostKey(tpl.id, itemSlot(item, i));
         if (cc.jobItem(key)) return;              // the book already knows better
         const mat = Number(c.materialCost) || 0;
         const lab = Number(c.laborCost) || 0;
@@ -767,6 +803,13 @@
     return isFinite(ms) ? ms : 0;
   }
 
+  // Deleted, and not saved again since. A later save merges over the marker
+  // with a newer updatedAt, which brings the template back on purpose.
+  function isGone(t) {
+    const d = t && t.deletedAt ? Date.parse(t.deletedAt) : NaN;
+    return isFinite(d) && !(tplTime(t) > d);
+  }
+
   /**
    * hydrateFromCloud() — pull users/{uid}/jobTemplates ONCE at init (no
    * listeners) and merge into local storage:
@@ -774,7 +817,8 @@
    *     STRICTLY newer to replace local; ties keep local (they're the same
    *     write echoed back). Cloud-only docs land locally (new device);
    *     local-side winners (offline edits / never-mirrored customs) are
-   *     mirrored back up. Write-through stays on saveCustom/remove.
+   *     mirrored back up. A { deletedAt } doc (remove()) drops the local copy
+   *     unless that was saved later. Write-through stays on saveCustom/remove.
    *   - the _usage doc id is NEVER a template: it routes into the usage
    *     map with per-entry LWW by .last, and mirrors back up only when the
    *     local side had newer entries.
@@ -831,12 +875,18 @@
       const cloudTime = {};
       cloudTpls.forEach(t => {
         if (!t || !t.id) return;
-        cloudTime[t.id] = tplTime(t);
         const cur = byId[t.id];
+        if (isGone(t)) {
+          // Deleted on another device: drop this one's copy unless it was saved later.
+          cloudTime[t.id] = Date.parse(t.deletedAt);
+          if (cur && tplTime(cur.tpl) <= cloudTime[t.id]) delete byId[t.id];
+          return;
+        }
+        cloudTime[t.id] = tplTime(t);
         if (!cur) { byId[t.id] = { tpl: t, src: 'cloud' }; order.push(t.id); return; }
         if (tplTime(t) > tplTime(cur.tpl)) byId[t.id] = { tpl: t, src: 'cloud' };
       });
-      const merged = order.map(id => byId[id].tpl);
+      const merged = order.filter(id => byId[id]).map(id => byId[id].tpl);
       // Local winners the cloud is missing (or holds stale) — push back up.
       const toUpload = merged.filter(t => byId[t.id].src === 'local'
         && (cloudTime[t.id] === undefined || tplTime(t) > cloudTime[t.id]));
@@ -968,10 +1018,22 @@
 
   // Validate a brand pick against the item's declared alternatives; an
   // arbitrary code here would bypass the catalog-codes CI validation.
+  // roof-systems.js adds two rules: a pick of the same kind of part from the
+  // roof lineup is valid (the GAF / TAMKO buttons), and a default line this
+  // company does not sell falls to the first option it does.
   function pickBrandCode(item, choice) {
-    if (!choice || !choice.brandCode || choice.brandCode === item.code) return item.code;
     const opts = item.brandOptions || [];
-    return opts.some(o => o && o.code === choice.brandCode) ? choice.brandCode : item.code;
+    const rs = window.NBDRoofSystems;
+    const picked = choice && choice.brandCode;
+    if (picked && picked !== item.code) {
+      if (opts.some(o => o && o.code === picked)) return picked;
+      if (rs && rs.slotOf(item.code) && rs.slotOf(item.code) === rs.slotOf(picked)) return picked;
+    }
+    if (rs && !rs.offered(item.code)) {
+      const sold = opts.find(o => o && rs.offered(o.code));
+      if (sold) return sold.code;
+    }
+    return item.code;
   }
 
   /**
@@ -1205,7 +1267,7 @@
         if (item.custom) {
           const c = item.custom;
           if (!c.name) return;
-          const line = customLineItem(c, tpl.id, i);
+          const line = customLineItem(c, tpl.id, itemSlot(item, i));
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
             : (c.qty != null ? Number(c.qty) : 1);
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
@@ -1304,6 +1366,7 @@
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);
     }
+    measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
 
     // ONE warning, naming the action. A tenant with no cost book still gets a
     // complete scope of work — name, qty, unit, description — with no price on
@@ -1336,6 +1399,9 @@
       mode: opts.jobMode || 'cash',
       county: county
     };
+    // Economy names no shingle line on the customer's paper (roof-systems.js).
+    const rsys = window.NBDRoofSystems;
+    if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.
@@ -1951,7 +2017,7 @@
         let code, qty;
         if (item.custom) {
           if (!item.custom.name) return;
-          code = customCode(tpl.id, i);
+          code = customCode(tpl.id, itemSlot(item, i));
           qty = (choice && choice.qty != null) ? choice.qty
             : (item.custom.qty != null ? item.custom.qty : 1);
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
@@ -1997,6 +2063,7 @@
     if (opts.measurements && typeof opts.measurements === 'object') {
       measurements = Object.assign(measurements || {}, opts.measurements);
     }
+    if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
 
     // Stickiness: entries were built for these templates — stamp usage
     // whether the V2 UI consumes them or the caller gets the raw result.
@@ -2051,6 +2118,8 @@
     applyJtCostSeed,
     adoptLegacyCosts,
     jtCostKey,
+    itemSlot,
+    deckShare,
     isUnpriced,
     perSqPriced,
     dayRateFloor,

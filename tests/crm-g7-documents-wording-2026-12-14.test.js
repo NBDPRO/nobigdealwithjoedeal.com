@@ -472,8 +472,11 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
   const svc = cpd.services || [], vps = cpd.valueProps || [];
   const byName = (n) => svc.find((s) => s.name === n) || {};
   ok('Company Profile: Roofing service is "Full replacements and repairs"', byName('Roofing').desc === 'Full replacements and repairs', JSON.stringify(byName('Roofing')));
-  ok('Company Profile: Storm Damage service is "Roof check, photo documentation and a detailed repair estimate"',
-    byName('Storm Damage').desc === 'Roof check, photo documentation and a detailed repair estimate', JSON.stringify(byName('Storm Damage')));
+  // Sweep (Joe 2026-12-14): the "Storm Damage" service is now "Roof Checks".
+  ok('Company Profile: Roof Checks service is "Roof check, photo documentation and a detailed repair estimate"',
+    byName('Roof Checks').desc === 'Roof check, photo documentation and a detailed repair estimate', JSON.stringify(byName('Roof Checks')));
+  ok('Company Profile: no "Storm Damage" service and no "storm damage replacement"',
+    !byName('Storm Damage').name && byName('Windows & Doors').desc === 'Energy-efficient upgrades and replacements', JSON.stringify(svc));
   const rc = vps.find((v) => v.title === 'Photo-Documented Roof Checks') || {};
   ok('Company Profile: value prop "Photo-Documented Roof Checks" with Lincoln\'s text',
     rc.desc === 'We check your roof, photograph what we find and give you a detailed written repair estimate.', JSON.stringify(vps));
@@ -490,7 +493,13 @@ section('10. Lincoln\'s second look (Dec 14): cash email, Company Profile copy, 
     const pw = docGenWindow(ROOT);
     const withTerms = pw.NBDDocGen && pw.NBDDocGen.renderReferralCard ? pw.NBDDocGen.renderReferralCard({ terms: 'Rep typed terms here.' }) : '';
     ok('referral card: a rep\'s own terms still print', /Rep typed terms here\./.test(withTerms), String(withTerms).slice(-300));
+    // Sweep (Joe 2026-12-14): no "Referral Reward / Ask Us For Details!" box unless the rep enters an amount.
+    const bare = pw.NBDDocGen && pw.NBDDocGen.renderReferralCard ? pw.NBDDocGen.renderReferralCard({}) : '';
+    ok('referral card: no reward box and no "Ask Us For Details" when no amount is entered', !/Referral Reward|Ask Us For Details|ref-reward"/.test(bare), String(bare).slice(0, 400));
+    const withAmt = pw.NBDDocGen.renderReferralCard({ bonusAmount: 50, referralCode: 'CODE7' });
+    ok('referral card: a rep-entered amount and code still print', /Referral Reward/.test(withAmt) && /CODE7/.test(withAmt), String(withAmt).slice(0, 600));
   }
+  // Sweep wording checks (referral email, adjuster lines) live in crm-wording-sweep-2026-12-14.test.js.
 }
 
 // Drawing measurement report (2026-12-18): the typed address and the line
