@@ -162,6 +162,10 @@ finish refuse a viewer first, through one shared guard. Branch
 > gate module), against 72 B left on the dashboard and 49 B on the customer
 > page. Doing it needs a ceiling raise, which is Joe's call. The server refuses
 > a rep's checkout either way.
+> **Joe, 2026-12-25 ("Go with all your recommended answers"): leave all of this as built.**
+> An access-code trial member or manager with no company keeps reading "Ask your owner to
+> upgrade." (the server refuses them too), the three plan-prompt sentences above are not
+> reworded, and no boot ceiling is raised for them.
 
 Prod today (read-only counts, 2026-09-25): 10 Auth users, **0** with a `viewer`
 role claim (admin 1, company_admin 2, member 1, demo 1, no role 5); 0
