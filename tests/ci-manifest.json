@@ -1432,6 +1432,7 @@
     "a11y-audit-2026-10-23.test.js",
     "public-e2e-webkit-split-2026-10-24.test.js",
     "free-tools-contrast-2026-10-24.test.js",
+    "monday-check-fixes-2026-12-22.test.js",
     "tracker-measure-draft-2026-10-24.test.js",
     "coach-overlay-keyboard-2026-10-24.test.js",
     "agent-inbox-keyboard-2026-10-24.test.js",
