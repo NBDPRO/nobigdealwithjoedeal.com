@@ -10,7 +10,8 @@
  *   2. steep and two-story labor is on the estimate only when the roof needs it;
  *   3. an estimate saved before this change keeps its counts and its price;
  *   4. three made-up roofs, before and after, on an insurance scope;
- *   5. a cash roof package costs the customer the same as before.
+ *   5. a cash roof package costs the customer the same as before;
+ *   6. an insurance scope bills the eaves' ice & water once, deep enough for the code.
  *
  * Run: node tests/whole-roof-counts-2026-12-25.test.js
  */
@@ -82,6 +83,8 @@ console.log('\n3. An estimate saved before this change keeps its counts');
   ok('a cleared scope starts on today\'s', /state\.scope = \[\];\s*\n\s*delete state\.measurements\.qtyRules;/.test(src));
 }
 
+const scopeCodes = (id) => (w.NBD_JOB_TEMPLATES || []).find((t) => t.id === id).items.map((i) => i.code).filter((c) => /IWS/.test(c));
+
 console.log('\n4. Three made-up roofs, line by line (catalog costs, no company book)');
 const ROOFS = {
   'gable, 6/12, one story, no walls': { rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 50, hipLf: 0, eaveLf: 100, rakeLf: 80, valleyLf: 0, wallLf: 0, pipes: 3, chimneys: 1, stories: 1 },
@@ -90,9 +93,9 @@ const ROOFS = {
 };
 const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
 const PIN = {
-  'gable, 6/12, one story, no walls': [15425, 15725],
-  'hip roof, 8/12, one story': [21050, 23350],
-  'two-story, 10/12, valleys and walls': [25925, 29100]
+  'gable, 6/12, one story, no walls': [13875, 14175],
+  'hip roof, 8/12, one story': [17825, 20125],
+  'two-story, 10/12, valleys and walls': [22525, 25700]
 };
 Object.entries(ROOFS).forEach(([name, m]) => {
   const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);
@@ -105,6 +108,33 @@ Object.entries(ROOFS).forEach(([name, m]) => ['economy', 'good', 'better', 'best
   const b = total('jt_fr_asphalt_better', 'cash', t, Object.assign({ qtyRules: 1 }, m)), a = total('jt_fr_asphalt_better', 'cash', t, m);
   ok(name + ', ' + t, a === b && a > 0, b + ' -> ' + a);
 }));
+
+console.log('\n6. Ice & water at the eaves: one line, at the depth the code asks for');
+{
+  const ICE = /IWS/;
+  const scope = (id, tier, brand, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: 'insurance', roofBrand: brand, measurements: Object.assign({}, ROOF, m) }).lines.filter((l) => ICE.test(l.code));
+  [['jt_fr_storm_claim', 'better'], ['jt_fr_hail_impact', 'best'], ['jt_fr_tamko_hailguard', 'beyond']].forEach(([id, tier]) => ['gaf', 'tamko'].forEach((b) => {
+    const l = scope(id, tier, b, {});
+    ok(id + ', ' + b + ': one ice & water line', l.length === 1 && !/^CUP/.test(l[0].code), l.map((x) => x.code).join());
+  }));
+  const ui = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/estimate-v2-ui.js'), 'utf8');
+  ok('no builder preset adds the second line', !/'CUP IWS-E'/.test(ui));
+  ok('the wind repair keeps its own, and only, one', scopeCodes('jt_se_wind_section_repair').join() === 'CUP IWS-E');
+  ok('HailGuard still covers the whole deck', near(scope('jt_fr_tamko_hailguard', 'beyond', 'tamko', {})[0].quantity, 27.6));
+
+  const ice = (m) => qty(['RFG IWS'], m)['RFG IWS'];
+  ok('no overhang typed: one 3 ft course and the valleys, as before', near(ice({}), 6.9), ice({}));
+  ok('12 in overhang at 6/12 takes a second course; the valleys count once', near(ice({ eaveOverhangIn: 12 }), 12.3), ice({ eaveOverhangIn: 12 }));
+  // The course has to end 24 in inside the wall line, measured up the slope.
+  [[4, 9, 1], [4, 11, 2], [6, 8, 1], [6, 9, 2], [8, 6, 1], [8, 7, 2], [12, 1, 1], [12, 2, 2], [12, 24, 2], [12, 30, 3]].forEach(([pitch, eaveOverhangIn, n]) => {
+    const c = EL.buildContext({ pitch, eaveOverhangIn }).iceCourses;
+    ok(pitch + '/12 with ' + eaveOverhangIn + ' in of overhang: ' + n + ' course(s)', c === n, c);
+  });
+  ['', null, undefined, 'x', -5, 0].forEach((v) => ok('overhang ' + JSON.stringify(v) + ' is not measured: one course', EL.buildContext({ eaveOverhangIn: v }).iceCourses === 1));
+  ok('an estimate on the old rules ignores it', near(ice({ eaveOverhangIn: 24, qtyRules: 1 }), 5.4));
+  const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: Object.assign({ eaveOverhangIn: 12 }, ROOF) }), {});
+  ok('it is saved, and the builder saves and reopens it', saved.eaveOverhangIn === 12 && /eaveOverhangIn:\s+num\(state\.measurements\.eaveOverhangIn\)/.test(ui) && /eaveOverhangIn:\s+Number\(doc\.eaveOverhangIn\) \|\| 0/.test(ui));
+}
 
 console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
 if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

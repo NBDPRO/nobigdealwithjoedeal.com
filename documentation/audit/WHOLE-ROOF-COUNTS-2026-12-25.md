@@ -28,10 +28,35 @@ five-order comparison in [SUPPLIER-PRICING-SWEEP-2026-11-09](../projects/SUPPLIE
 
 ## Left open
 
-- `CUP IWS-E` (ice & water at the eaves, code upgrade) sits on the insurance templates next to `RFG IWS`, which also
-  covers the eaves. That bills the eave course twice to a carrier. Which line stays is Joe's call.
-- A second eave course for overhangs over 12 in needs an overhang measurement nobody types today.
 - `LAB TO1` bills one layer whatever the layer count says; the two-layer template exists for that job.
 - The builder has no box for wall length, so step flashing there needs a typed quantity.
+
+## Update 2026-12-25 (later): ice & water at the eaves is one line
+
+Joe, 2026-12-25: "Take it off." `CUP IWS-E` (code upgrade, by the foot) sat on three insurance templates and three
+builder presets next to a line that already covers the eaves. It is off all six; the catalog item stays for the wind
+section repair, where it is the only one.
+
+Taking it off alone would have left most roofs short of the code. Ohio's residential code (905.1.2) runs the barrier
+from the eave edge to 24 in inside the exterior wall line, measured up the slope. One 3 ft course reaches that only with
+about 8 in of overhang at 6/12, or 6 in at 8/12. So the line that stays now counts whole 3 ft courses from a new
+**Eave overhang** box (builder and Job Templates). Blank counts one course, as before. Valleys still count once.
+Kentucky's roof chapter has not been read, so the same depth is used there.
+
+Totals on the made-up roofs, insurance mode, catalog costs, no company book:
+
+| Template | Roof | Both lines | One line, no overhang typed | One line, 12 in overhang |
+|---|---|---|---|---|
+| Damage photos (storm) | gable 6/12 | 15,725 | 14,175 | 14,625 |
+| | hip 8/12 | 23,350 | 20,125 | 21,075 |
+| | two-story 10/12 | 29,100 | 25,700 | 26,725 |
+| Hail Impact-Rated | gable 6/12 | 19,000 | 17,450 | 17,925 |
+| | hip 8/12 | 28,875 | 25,650 | 26,600 |
+| | two-story 10/12 | 35,550 | 32,150 | 33,175 |
+| TAMKO HailGuard (whole deck) | gable 6/12 | 21,975 | 20,450 | 20,450 |
+| | hip 8/12 | 32,075 | 28,825 | 28,825 |
+| | two-story 10/12 | 39,525 | 36,125 | 36,125 |
+
+A saved estimate keeps the lines it was saved with.
 
 Tests: `tests/whole-roof-counts-2026-12-25.test.js`.
