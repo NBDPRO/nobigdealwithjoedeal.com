@@ -29,7 +29,10 @@
     email: 'info@nobigdealwithjoedeal.com',
     phone: '(859) 420-7382',
     website: 'nobigdealwithjoedeal.com',
-    signoff: 'Joe Deal, Owner'
+    signoff: 'Joe Deal, Owner', // the covering email only
+    // Who signs for the LLC on the paper: Managing Member, never "Owner"
+    // (document-generator.js NBD_REP_SIGNER, Joe 2026-12-19).
+    signer: 'Jonathan Deal, Managing Member'
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
@@ -206,34 +209,61 @@
   // $2,000 or less: due at completion.
   // Kentucky insurance job: nothing at signing or before the cancellation
   // period ends. The words never mention insurance (Joe's wording rules).
+  //
+  // The amounts come from deposit-rule.js like every other paper (2026-12-22):
+  // an Ohio job over $25,000 is held to its 10% at signing, and another
+  // company gets its own deposit rule (o.depositConfig, tenant-rules.js /
+  // tenant-ops-logic.js depositConfigFor), never NBD's 50%.
+  var KY_TERMS = 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.';
+  function _depositRule() {
+    if (typeof window !== 'undefined' && window.NBDDepositRule) return window.NBDDepositRule;
+    if (typeof require === 'function') {
+      try { return require('./deposit-rule'); } catch (_) { /* browser / sandbox */ }
+    }
+    return null;
+  }
+  // -> { depositCents, pct, laterCents, warning } for one total.
+  function _depositFor(total, o) {
+    var R = _depositRule();
+    if (!R) {
+      var half = total > DEPOSIT_THRESHOLD_CENTS ? Math.round(total / 2) : 0;
+      return { depositCents: half, pct: 50, laterCents: 0, warning: '' };
+    }
+    // NBD's quote deposit is an exact 50%, not rounded to $25; another
+    // company's rounds the way its own rule says.
+    var p = R.compute({ totalCents: total, mode: 'cash', address: o.address || '', zip: o.zip || '', state: o.state || '',
+      config: o.depositConfig || {}, roundToCents: o.depositConfig ? null : 1 });
+    var capped = !!(p.ohio && p.ohio.reduced);
+    return { depositCents: p.depositCents, pct: capped ? p.ohio.capPct : p.pct, laterCents: capped ? p.ohio.milestoneCents : 0, warning: p.stateWarning || '' };
+  }
+  function _depositText(total, d, optionPct) {
+    var bal = total - d.depositCents - d.laterCents;
+    return d.pct + '% deposit (' + fmtCents(d.depositCents) + ') to schedule the work.'
+      + (d.laterCents > 0 ? ' ' + fmtCents(d.laterCents) + ' is due when your materials are delivered or work begins.' : '')
+      + (bal > 0 ? ' The balance (' + fmtCents(bal) + ') is due at completion.' : '')
+      + (optionPct ? ' If you add the option, the deposit is ' + optionPct + '% of the new total.' : '');
+  }
+  function _fullText(total) { return 'Payment in full (' + fmtCents(total) + ') is due at completion.'; }
   function defaultTerms(o) {
     o = o || {};
     var total = Math.max(0, Math.round(Number(o.totalCents) || 0));
-    if (o.kyInsurance === true) {
-      return {
-        kind: 'ky', depositCents: 0, dueNowCents: 0,
-        text: 'Nothing is due at signing, and no payment is due before your cancellation period ends. The balance is due at completion.'
-      };
-    }
-    if (total > DEPOSIT_THRESHOLD_CENTS) {
-      var dep = Math.round(total / 2);
-      return {
-        kind: 'deposit50', depositCents: dep, dueNowCents: dep,
-        text: '50% deposit (' + fmtCents(dep) + ') to schedule the work. The balance (' + fmtCents(total - dep) + ') is due at completion.'
-          + (o.hasOption ? ' If you add the option, the deposit is 50% of the new total.' : '')
-      };
-    }
+    if (o.kyInsurance === true) return { kind: 'ky', depositCents: 0, dueNowCents: 0, text: KY_TERMS };
+    var d = _depositFor(total, o);
+    if (!(d.depositCents > 0)) return { kind: 'completion', depositCents: 0, dueNowCents: 0, text: _fullText(total) };
+    var withOpt = Math.max(total, Math.round(Number(o.withOptionCents) || 0));
     return {
-      kind: 'completion', depositCents: 0, dueNowCents: 0,
-      text: 'Payment in full (' + fmtCents(total) + ') is due at completion.'
+      kind: d.pct === 50 ? 'deposit50' : 'deposit', depositCents: d.depositCents, dueNowCents: d.depositCents,
+      text: _depositText(total, d, o.hasOption ? _depositFor(withOpt, o).pct : 0), warning: d.warning
     };
   }
+  function _hasDeposit(tm) { return !!tm && tm.kind !== 'ky' && tm.depositCents > 0; }
 
   /**
    * Did someone type their own payment terms? The default wording carries the
    * quote's own amounts, so text that is the default apart from its dollar
    * figures is still the default: it is rebuilt for the current total, never
-   * kept from an earlier price.
+   * kept from an earlier price. An Ohio schedule or another company's own
+   * percentage is not in this list: those records say termsDefault: true.
    */
   function termsEdited(text) {
     var shape = function (s) { return _note(s).replace(/\$[\d,]+\.\d{2}/g, '$'); };
@@ -261,10 +291,10 @@
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
-    var c = choice || (tm.kind === 'deposit50' ? 'deposit' : 'base');
+    var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
-      if (tm.kind !== 'deposit50') return { ok: false, reason: 'NO_DEPOSIT' };
+      if (!_hasDeposit(tm)) return { ok: false, reason: 'NO_DEPOSIT' };
       amount = tm.depositCents; label = 'Deposit to schedule the work';
     } else if (c === 'withOption') {
       if (!(t.optionTotalCents > 0)) return { ok: false, reason: 'NO_OPTION' };
@@ -282,13 +312,21 @@
   function companyFor(tenantKey, profile) {
     if (!tenantKey || tenantKey === NBD_OWNER_UID) return Object.assign({}, NBD_COMPANY);
     var p = profile || {};
-    var brand = p.brand || {}, contact = brand.contact || {};
+    var brand = p.brand || {};
+    // The browser's profile carries NBD's defaults until the company sets its
+    // own name; another company's quote never prints them.
+    if (brand.legalName === 'No Big Deal Home Solutions') brand = {};
+    var contact = brand.contact || {};
     return {
-      name: _text(p.legalName || p.companyName || brand.name || p.name, 120),
+      // brand.legalName is where Settings saves the name (2026-12-22): without
+      // it the header and the contractor signature line printed blank.
+      name: _text(p.legalName || p.companyName || brand.name || p.name || brand.legalName || brand.displayName, 120),
       email: _text(contact.email || p.email, 120),
       phone: _text(contact.phone || p.phone, 40),
       website: _text(contact.website || p.website, 120).replace(/^https?:\/\//i, ''),
-      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120)
+      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120),
+      // The company's own signer and title (Company Profile); none set = its name alone.
+      signer: _text(brand.signerName ? [brand.signerName, brand.signerTitle].filter(Boolean).join(', ') : p.ownerName, 120)
     };
   }
 
@@ -323,7 +361,11 @@
     var quoteDate = /^\d{4}-\d{2}-\d{2}$/.test(q.quoteDate || '') ? q.quoteDate : dates.quoteDate;
     var validThrough = /^\d{4}-\d{2}-\d{2}$/.test(q.validThrough || '') ? q.validThrough : dates.validThrough;
     var ky = q.kyInsurance === true;
-    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0 });
+    var customer = q.customer || customerFromLead(q.lead);
+    var where = q.lead || {};
+    var terms = defaultTerms({ totalCents: totals.baseTotalCents, kyInsurance: ky, hasOption: totals.options.length > 0,
+      withOptionCents: totals.totalWithOptionCents, address: customer.address, zip: where.zip || where.zipCode, state: where.state,
+      depositConfig: q.depositConfig });
     var termsText = _note(q.termsText) || terms.text;
     // A Kentucky insurance job keeps the statutory wording whatever was typed.
     if (ky) termsText = terms.text;
@@ -332,16 +374,16 @@
     }).filter(function (p) { return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) || /^https:\/\//.test(p.src); });
     return {
       company: q.company || Object.assign({}, NBD_COMPANY),
-      customer: q.customer || customerFromLead(q.lead),
+      customer: customer,
       number: _text(q.number, 60),
       title: _text(q.title, 120) || 'Proposal',
       quoteDate: quoteDate,
       validThrough: validThrough,
       intro: _note(q.intro),
       totals: totals,
-      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText },
+      terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
-      cardFeeNote: ky ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
+      cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
       photos: photos
     };
   }
@@ -441,12 +483,12 @@
     h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms && m.terms.text));
     if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
     h.push('</div>');
-    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signoff) + '</div><div class="small">' + esc(c.name) + '</div></div>');
+    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the option' + (t.options.length > 1 ? 's' : '') + ' for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
     h.push('<div class="sig"><div>Customer signature</div><div style="flex:0 0 140px">Date</div></div>');
-    h.push('<div class="sig"><div>' + esc(c.signoff || c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
+    h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
     if (m.photos && m.photos.length) {
       h.push('<div class="photos"><h2>Photos</h2><div class="pgrid">');
       m.photos.forEach(function (p) {
@@ -515,6 +557,7 @@
       amount: t.baseTotalCents / 100,
       status: x.status || 'Draft',
       validUntil: m.validThrough,
+      validThrough: m.validThrough, // the name the estimate link and the proposal read
       quickQuote: {
         v: 1,
         number: m.number,
@@ -523,6 +566,7 @@
         intro: m.intro,
         termsText: m.terms.text,
         termsKind: m.terms.kind,
+        termsDefault: m.terms.isDefault === true,
         kyInsurance: m.kyInsurance === true,
         taxOn: t.taxPct > 0,
         taxPct: t.taxPct,
@@ -548,7 +592,7 @@
       quoteDate: qq.quoteDate,
       validThrough: qq.validThrough,
       intro: qq.intro,
-      termsText: termsEdited(qq.termsText) ? qq.termsText : '',
+      termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
       number: qq.number
     };

@@ -580,7 +580,8 @@
    *   overdue  pastDue && !held
    *   days     whole calendar days past due (0 unless overdue)
    * Whether the invoice is OWED (not paid/draft/void) is the caller's check
-   * (invoice-owed.js). No readable due date: never overdue.
+   * (invoice-owed.js). No readable due date: never overdue. A held Ohio
+   * balance (ohioHold, next payment not released): never past due.
    */
   function _dueInstant(v) {
     if (v == null || v === '') return null;
@@ -597,6 +598,14 @@
     if (dueDay == null) return none;
     var today = toUtcDay(now == null ? new Date() : now, tz);
     if (today == null) return none;
+    // Ohio ORC 4722.04 (2026-12-22): once the signing deposit is in, nothing
+    // more is due until the rep releases the next payment, and that payment
+    // falls due the day it is released, not on the invoice's date.
+    if (inv.ohioHold === true && (inv.depositPaid === true || Math.round(((+inv.amountPaid || 0) - (+inv.depositAmount || 0)) * 100) >= 0)) {
+      if (inv.milestoneReleased !== true) return none;
+      var released = toUtcDay(_dueInstant(inv.milestoneReleasedAt), tz);
+      if (released != null && released > dueDay) dueDay = released;
+    }
     var pastDue = today > dueDay;
     var held = payLinkHold(lead || null, inv, now == null ? new Date() : now, tz).held;
     var overdue = pastDue && !held;

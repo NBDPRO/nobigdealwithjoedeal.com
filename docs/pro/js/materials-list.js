@@ -22,6 +22,9 @@
 
   const DISTRIBUTOR = 'Gulf Eagle Supply';
   const HOME_DEPOT = 'Home Depot';
+  // Gulf Eagle is NBD's distributor. Another company's list says "Your roofing
+  // distributor", the label price-materials.js uses when it knows no supplier.
+  const distributor = () => (window.NBDTenantRules?.isPlatformTenant() === false ? 'Your roofing distributor' : DISTRIBUTOR);
 
   // Purchase rules: [test(code, sub, unit) → { per, buyUnit, store }].
   // per = estimate units per purchase unit (e.g. 1/3 SQ per bundle).
@@ -49,8 +52,7 @@
 
   function subOf(code) {
     const cat = window.NBD_XACT_CATALOG;
-    const it = cat && typeof cat.find === 'function' ? cat.find(code) : null;
-    return it ? { sub: it.sub || '', name: it.name || '' } : { sub: '', name: '' };
+    return (cat && typeof cat.find === 'function' && cat.find(code)) || {};
   }
 
   /**
@@ -69,14 +71,15 @@
       if (!code || SKIP_CODE.test(code) || !(cost > 0) || !(qty > 0)) { if (code && cost > 0) skipped++; return; }
       const meta = find(code) || {};
       const unit = String(r.unit || '').toUpperCase();
-      const rule = RULES.find((x) => x.test(code, meta.sub || '', unit)) || null;
-      const store = rule ? rule.store : HOME_DEPOT;
-      const buyQty = rule && rule.buyUnit ? Math.ceil((qty / rule.per) - 1e-9) : Math.ceil(qty * 100) / 100;
+      const rule = RULES.find((x) => x.test(code, meta.sub || '', unit)) || { store: HOME_DEPOT };
+      const store = meta.store || rule.store;
+      const buyQty = rule.buyUnit ? Math.ceil((qty / rule.per) - 1e-9) : Math.ceil(qty * 100) / 100;
       const item = {
-        name: r.desc || meta.name || code, code,
+        // Economy names no line to the customer; the supplier needs the real one.
+        name: (!/^Economy sh/.test(r.desc) && r.desc) || meta.name || code, code,
         estQty: Math.round(qty * 100) / 100, estUnit: unit,
-        buyQty, buyUnit: rule && rule.buyUnit ? rule.buyUnit : unit,
-        note: rule && rule.note ? rule.note : '',
+        buyQty, buyUnit: rule.buyUnit || unit,
+        note: rule.note || '',
         cost: Math.round(cost * 100) / 100,
       };
       (byStore[store] = byStore[store] || []).push(item);
@@ -84,7 +87,7 @@
     });
     const order = [DISTRIBUTOR, HOME_DEPOT];
     const groups = Object.keys(byStore).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((store) => ({
-      store, items: byStore[store], cost: Math.round(byStore[store].reduce((s, i) => s + i.cost, 0) * 100) / 100,
+      store: store === DISTRIBUTOR ? distributor() : store, items: byStore[store], cost: Math.round(byStore[store].reduce((s, i) => s + i.cost, 0) * 100) / 100,
     }));
     return { groups, total: Math.round(total * 100) / 100, skipped };
   }
@@ -151,5 +154,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.getElementById('mlOverlay')) close(); });
   }
 
-  window.NBDMaterials = { open, close, buildList, toText, DISTRIBUTOR, HOME_DEPOT };
+  window.NBDMaterials = { open, close, buildList, toText, get DISTRIBUTOR() { return distributor(); }, HOME_DEPOT };
 })();

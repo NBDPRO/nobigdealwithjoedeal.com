@@ -14,6 +14,8 @@
     credits[] { label, amountAbs }, showTotal (optional — money-paper-logic.js
       footedInvoice: each "Less deposit …" credit, then a Total row, so the
       rows add up to the total)
+    dueNow { amount } (optional — only part of the balance is due now: it is
+      the big figure, and Balance Due becomes a row)
     notes (optional)
     payUrl (optional)
     review { url, qr } (optional — set by render-pdf.js, never the payload)
@@ -73,13 +75,14 @@
       {{#each credits}}<tr class="totals-row"><td colspan="3"></td><td class="num totals-label">{{this.label}}</td><td class="num money">−{{money this.amountAbs}}</td></tr>{{/each}}
       {{#if showTotal}}<tr class="totals-row"><td colspan="3"></td><td class="num totals-label"><strong>Total</strong></td><td class="num money"><strong>{{money total}}</strong></td></tr>{{/if}}
       {{#if paymentsReceived}}<tr class="totals-row"><td colspan="3"></td><td class="num totals-label">Payments Received</td><td class="num money">−{{money paymentsReceived}}</td></tr>{{/if}}
+      {{#if dueNow}}<tr class="totals-row"><td colspan="3"></td><td class="num totals-label">Balance Due</td><td class="num money">{{money balanceDue}}</td></tr>{{/if}}
     </tfoot>
   </table>
 </section>
 
 <section class="avoid-break total-block">
-  <div class="total-eyebrow">Balance Due</div>
-  <div class="total-amount">{{money balanceDue}}</div>
+  <div class="total-eyebrow">{{#if dueNow}}Due Now{{else}}Balance Due{{/if}}</div>
+  <div class="total-amount">{{#if dueNow}}{{money dueNow.amount}}{{else}}{{money balanceDue}}{{/if}}</div>
   {{#if invoice.dueDate}}<div class="total-validity">Due {{invoice.dueDate}}</div>{{/if}}
 </section>
 

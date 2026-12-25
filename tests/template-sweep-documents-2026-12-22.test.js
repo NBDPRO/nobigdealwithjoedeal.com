@@ -111,6 +111,7 @@ section('1. Receipt: the downloaded copy shows the money that was paid');
   const t = serverPaper('receipt', r.server);
   ok('the PDF prints $1,234.56 received and $30,940.44 left', /Amount Received \$1,234\.56/.test(t) && /Balance remaining \$30,940\.44/.test(t) && !/\$0\b/.test(t), t.slice(0, 500));
   const full = makeDoc(nbd, 'receipt', null, { amountPaid: 500, paidInFull: true, workPerformed: 'Gutter repair.', paymentMethod: 'Check' });
+  ok('"settles the job in full" says so on the cover', full.server.coverTagline === 'Paid<br>in full.' && /PAID IN FULL/.test(full.html));
 }
 
 section('2. Invoice: same total as the quote, whatever the rounding');
@@ -128,6 +129,108 @@ section('3. Invoice: each line keeps the quote\'s amount');
   const d = makeDoc(nbd, 'invoice', est);
   ok('odd quantities: line amounts are the quote\'s, not qty × a rounded rate', d.server.lines.map((l) => cents(l.lineTotal)).join() === '987137,61321,40294,200511', d.server.lines.map((l) => l.lineTotal));
   ok('odd quantities: $12,900.00 on both copies (was $12,899.75)', cents(d.server.total) === 1290000 && cents(d.server.balanceDue) === 1290000 && balanceDue(d.html) === 1290000, [d.server.total, balanceDue(d.html)]);
+}
+
+section('9. The letterhead carries the company\'s address, never the customer\'s');
+for (const [who, env] of [['NBD', nbd], ['another company', oaks]]) {
+  const head = text(env.dg.renderHeader({ address: CUSTOMER_ADDR }));
+  ok(who + ': the customer\'s address is not in the letterhead', head.indexOf('Birch Ridge') === -1, head);
+}
+ok('another company: its own address is', text(oaks.dg.renderHeader({ address: CUSTOMER_ADDR })).indexOf('12 Mill St, Goshen, OH 45122') !== -1);
+
+section('10. A quantity-0 item with no price is not included work');
+{
+  const est = savedEstimate([['Architectural shingles', 22.4, 'SQ', 9871.37], ['Step flashing', 0, 'EA', 0], ['Haul away (included)', 1, 'JOB', 0]], 0);
+  for (const type of ['contract', 'proposal', 'invoice']) {
+    const t = text(makeDoc(nbd, type, est, { projectDescription: 'Replace the roof.' }).html);
+    ok(type + ': no "Step flashing" line, and a real $0 included line stays', t.indexOf('Step flashing') === -1 && t.indexOf('Haul away (included)') !== -1);
+  }
+  const srv = require(path.join(FN, 'customer-estimate-rows.js'));
+  ok('server copy agrees', srv.buildDisplayRows(est).every((r) => r.desc !== 'Step flashing') && srv.buildDisplayRows(est).some((r) => r.desc === 'Haul away (included)'));
+  const classic = { id: 'C', lineItems: [{ description: 'Roof repair', quantity: 1, amount: 480 }, { description: 'Dumpster', quantity: 0, unitPrice: 400, amount: 0 }] };
+  ok('classic estimate: same rule', srv.buildDocLineItems(classic).map((l) => l.description).join() === 'Roof repair', srv.buildDocLineItems(classic));
+}
+
+section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s own rule');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const SRV = require(path.join(FN, 'quick-quote.js'));
+  ok('both copies are the same file', js('quick-quote-logic.js') === fs.readFileSync(path.join(FN, 'quick-quote-logic.js'), 'utf8'));
+  const quote = (total, o) => QQ.buildModel(Object.assign({ company: QQ.companyFor(QQ.NBD_OWNER_UID), lines: [{ text: 'Roof replacement', price: String(total) }], lead: { firstName: 'Margaret', address: CUSTOMER_ADDR } }, o || {}));
+  const oh = quote(30000);
+  ok('Ohio $30,000: 10% at signing, then delivery, then the balance (was 50%)', oh.terms.depositCents === 300000
+    && oh.terms.text === '10% deposit ($3,000.00) to schedule the work. $12,000.00 is due when your materials are delivered or work begins. The balance ($15,000.00) is due at completion.', oh.terms);
+  ok('the PDF prints the 10% and no 50%', /10% deposit \(\$3,000\.00\)/.test(QQ.renderHtml(oh)) && !/50% deposit/.test(QQ.renderHtml(oh)));
+  const link = QQ.paymentLinkPlan(oh.totals, { kind: oh.terms.kind, depositCents: oh.terms.depositCents });
+  ok('a deposit card link asks for the same $3,000', link.ok && link.choice === 'deposit' && link.amountCents === 300000, link);
+  ok('Ohio $25,000 exactly: unchanged, exact 50%', quote(25000).terms.text === '50% deposit ($12,500.00) to schedule the work. The balance ($12,500.00) is due at completion.');
+  ok('NBD\'s deposit stays an exact half, not rounded to $25', quote(5333.33).terms.depositCents === 266667, quote(5333.33).terms);
+  ok('Kentucky $30,000: unchanged, 50%', quote(30000, { lead: { address: '88 River Rd, Covington, KY 41011' } }).terms.depositCents === 1500000);
+  const opt = quote(24500, { options: [{ text: 'New gutters', price: '1850' }] });
+  ok('an option that takes an Ohio job over $25,000 drops its deposit to 10%', /^50% deposit \(\$12,250\.00\)/.test(opt.terms.text) && /the deposit is 10% of the new total\.$/.test(opt.terms.text), opt.terms.text);
+  ok('no state on a $30,000 job: the rep is told the limit was not checked', /Property state not readable/.test(quote(30000, { lead: { address: '1420 Birch Ridge Rd' } }).terms.warning));
+
+  // A saved quote's default terms follow its price; the rep's own words stay.
+  const old = { lines: [{ text: 'Roof', cents: 3000000 }], options: [], baseTotalCents: 3000000, termsText: '50% deposit ($15,000.00) to schedule the work. The balance ($15,000.00) is due at completion.' };
+  const again = (qq) => QQ.buildModel(Object.assign(QQ.inputFromRecord({ quickQuote: qq }), { lead: { address: CUSTOMER_ADDR } })).terms.text;
+  ok('a quote saved with the old 50% default now prints the 10% terms', /^10% deposit/.test(again(old)), again(old));
+  ok('the rep\'s own wording is kept', again(Object.assign({}, old, { termsText: 'Half when the dumpster lands, half at the end.' })) === 'Half when the dumpster lands, half at the end.');
+  ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(30000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
+
+  // Another company, through the real server endpoint: its saved rule, or none.
+  const preview = async (profile) => {
+    const docs = { 'estimates/q1': Object.assign({ userId: 'u1', companyId: 'oaks1', leadId: 'L1' }, QQ.toEstimateRecord(quote(10000))),
+      'leads/L1': { userId: 'u1', companyId: 'oaks1', firstName: 'Margaret', address: CUSTOMER_ADDR, email: 'm@example.com' }, 'companyProfile/oaks1': profile };
+    let html = '';
+    const r = await SRV.handle({ db: { doc: (p) => ({ get: async () => ({ exists: !!docs[p], data: () => docs[p] }) }) }, bucket: null, env: {}, logger: { info() {}, warn() {}, error() {} }, now: () => Date.UTC(2026, 11, 22),
+      SendGuard: { callerCanAccessLead: () => true }, KyLaw: require(path.join(FN, 'ky-insurance-law.js')), stripeKey: () => '', renderPdf: async (h) => { html = h; return Buffer.from('x'); }, tenantSender: async () => null },
+    { uid: 'u1', companyId: 'oaks1', role: 'company_admin' }, { action: 'preview', quoteId: 'q1' });
+    return { terms: r.terms, html: text(html) };
+  };
+  const none = await preview({ brand: OAKS });
+  ok('another company with no deposit rule: no deposit, no NBD card fee', none.terms.text === 'Payment in full ($10,000.00) is due at completion.' && !/card processing fee|Zelle/.test(none.html), none);
+  const own = await preview({ brand: OAKS, businessRules: { deposit: { noDepositUnderCents: 100000, depositPct: 30, roundToCents: 2500 } } });
+  ok('another company with a 30% rule: 30%', own.terms.depositCents === 300000 && /^30% deposit \(\$3,000\.00\)/.test(own.terms.text), own.terms);
+}
+
+section('5b. Quick Quote screen: the rep sees the same terms');
+{
+  const { makeDom } = require('./lib/src-kit');
+  const open = (env, lead, rec) => {
+    const dom = makeDom();
+    const W = env.win;
+    W._customerId = 'L1'; W._currentLead = lead; W._customerPhotos = []; W.nbdModal = { open() {}, close() {} }; delete W.openQuickQuote; delete W.NBDQuickQuote;
+    const sb = { window: W, document: dom.document, location: { hostname: 'x' }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout };
+    ['quick-quote-logic.js', 'quick-quote.js'].forEach((f) => vm.runInNewContext(js(f), sb, { filename: f }));
+    W.openQuickQuote(rec);
+    return dom.document.getElementById('qqBody').textContent + ' TERMS:' + dom.document.getElementById('qqTerms').value;
+  };
+  const rec = (cents) => ({ type: 'quick_quote', quickQuote: { lines: [{ text: 'Roof replacement', cents }], options: [] } });
+  const lead = { firstName: 'Margaret', address: CUSTOMER_ADDR };
+  const n = open(docEnv('nbd'), lead, rec(3000000));
+  ok('NBD, Ohio $30,000: Deposit to schedule $3,000.00', /Deposit to schedule ?\$3,000\.00/.test(n) && /TERMS:10% deposit/.test(n), n.slice(-300));
+  const o = open(docEnv('oaks'), lead, rec(1000000));
+  ok('another company, no rule set: payment in full at completion', /TERMS:Payment in full \(\$10,000\.00\) is due at completion\.$/.test(o), o.slice(-300));
+}
+
+section('13. Quick Quote: another company\'s name is on it');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const co = QQ.companyFor('oaks1', { brand: OAKS });
+  const html = QQ.renderHtml(QQ.buildModel({ company: co, lines: [{ text: 'Repair', price: '500' }], lead: { address: CUSTOMER_ADDR } }));
+  ok('header and contractor signature line say Oaks Roofing LLC (were blank)', /class="co-name">Oaks Roofing LLC</.test(html) && /class="sig"><div>Oaks Roofing LLC</.test(html));
+  const un = QQ.companyFor('new1', { brand: { legalName: 'No Big Deal Home Solutions', contact: { phone: '(859) 420-7382' } } });
+  ok('a company that has not set its name never prints NBD\'s', un.name === '' && un.phone === '', un);
+  ok('NBD\'s own header is unchanged', QQ.companyFor(QQ.NBD_OWNER_UID).name === 'No Big Deal Solutions LLC' && QQ.companyFor(QQ.NBD_OWNER_UID).signoff === 'Joe Deal, Owner');
+}
+
+section('23. Quick Quote: the chosen valid-through date reaches the estimate link and the proposal');
+{
+  const QQ = require(path.join(JS, 'quick-quote-logic.js'));
+  const rec = QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'Repair', price: '500' }], quoteDate: '2026-12-22', validThrough: '2027-02-15', lead: { address: CUSTOMER_ADDR } }));
+  ok('saved as validThrough, the name they read', rec.validThrough === '2027-02-15', rec.validThrough);
+  const t = text(makeDoc(nbd, 'proposal', Object.assign({ id: 'E1' }, rec), { projectDescription: 'Repair.' }).html);
+  ok('the proposal made from it says February 15, 2027', /February 15, 2027/.test(t));
 }
 
 // ── The estimate builder, loaded the way the dashboard loads it (harness from estimate-two-copies-2026-12-10) ──
@@ -189,6 +292,20 @@ section('6. Option cards on screen: the same deposit as the PDF, with no custome
   ok('a construction-loan job: screen and PDF still agree', cardDeposits(l.html).join('|') === l.payload.tierList.map((t) => t.priceNote).join('|'), { screen: cardDeposits(l.html), pdf: l.payload.tierList.map((t) => t.priceNote) });
 }
 
+section('11. "Packages to show" and their order apply to the PDF too');
+{
+  const app = await bootBuilder({ businessRules: { tiers: { proposalTiers: ['good', 'better', 'best'], proposalOrder: 'topDown' } } });
+  fillBuilder(app);
+  const names = (await clickCopy(app, 'retail-quote')).payload.tierList.map((t) => t.name);
+  const label = (k) => app.W.NBD_ESTIMATE_CONFIG.tierLabel(k);
+  ok('three chosen packages, highest first (was all five)', names.join() === ['best', 'better', 'good'].map(label).join(), names);
+  const all = await bootBuilder();
+  fillBuilder(all);
+  ok('no setting: all five, cheapest first, as before', (await clickCopy(all, 'retail-quote')).payload.tierList.map((t) => t.name).join() === ['economy', 'good', 'better', 'best', 'beyond'].map(label).join());
+  fillBuilder(app, (s) => { s.tier = 'beyond'; });
+  ok('the quoted package always prints, even when it is not one of them', (await clickCopy(app, 'retail-quote')).payload.tierList.some((t) => t.name === label('beyond')));
+}
+
 section('12. The Internal View never downloads as a customer proposal');
 {
   const app = await bootBuilder();
@@ -217,6 +334,106 @@ section('7. Supplement letter: priced like the estimate, and it adds up');
   ok('the total itself is unchanged', s.supplementTotal === 875, s.supplementTotal);
 }
 
+section('20. Dates on the server papers are written out, on the right day');
+{
+  const wasTz = process.env.TZ;
+  for (const tz of ['America/New_York', 'Pacific/Honolulu', 'Pacific/Auckland']) {
+    process.env.TZ = tz;
+    const inv = makeDoc(nbd, 'invoice', savedEstimate([['Repair', 1, 'JOB', 500]], 0), { invoiceDate: '2026-12-22', dueDate: '2026-12-29' }).server;
+    ok(tz + ': invoice December 22, due December 29', serverPaper('invoice', inv).indexOf('Due December 29, 2026') !== -1 && inv.projectMeta.map((m) => m.value).join().indexOf('December 22, 2026') === 0 && !/\d{4}-\d{2}-\d{2}/.test(serverPaper('invoice', inv)), inv.projectMeta);
+    const ct = makeDoc(nbd, 'contract', savedEstimate([['Repair', 1, 'JOB', 5000]], 0), { contractDate: '2026-12-22', startDate: '2027-01-04', estimatedCompletion: '2027-01-08', projectDescription: 'Repair.' }).server;
+    ok(tz + ': contract start January 4', ct.contract.startDate === 'January 4, 2027' && ct.projectMeta.some((m) => m.label === 'Start' && m.value === 'January 4, 2027') && ct.transactionDate === '2026-12-22', ct.contract);
+    const rc = makeDoc(nbd, 'receipt', null, { amountPaid: 500, paymentDate: '2026-12-22', workPerformed: 'Repair.' });
+    ok(tz + ': receipt December 22 on both copies', rc.server.payment.date === 'December 22, 2026' && /Date Paid: December 22, 2026/.test(text(rc.html)), rc.server.payment);
+  }
+  if (wasTz === undefined) delete process.env.TZ; else process.env.TZ = wasTz;
+  const app = await bootBuilder();
+  const S = app.W.EstimateSupplement;
+  const s = S.createSupplement({ id: 'E1', grandTotal: 1000, rows: [] }, { reason: 'x' });
+  S.addItem(s, { code: 'A', name: 'Item', quantity: 1, laborCost: 10 });
+  ok('supplement letter: Date of Loss May 1, 2026', /Date of Loss May 1, 2026/.test(text(S.formatSupplementLetter(s, { claim: { dateOfLoss: '2026-05-01' } }).html)));
+}
+
+section('14. Itemized scope: no "Joe\'s preferred" on a carrier\'s paper');
+{
+  const app = await bootBuilder();
+  const nail = app.W.NBD_XACT_CATALOG.find('RFG NAIL-LUMA');
+  ok('the fastener keeps its reason, without Joe\'s name', /^LumaNails engineered ring-shank fasteners/.test(nail.reason));
+  fillBuilder(app, (s) => { s.mode = 'line-item'; s.jobMode = 'insurance'; s.scope = [{ code: 'RFG 240-GAF-HDZ' }, { code: 'RFG NAIL-LUMA' }]; s.claim = Object.assign({}, NO_CLAIM, { carrier: 'Test Mutual', number: 'CLM-1', deductible: 1000 }); });
+  const t = text((await clickCopy(app, 'insurance-scope')).html);
+  ok('the printed scope names the fastener and not Joe\'s preference', /LumaNails/.test(t) && !/Joe's preferred|Best-tier/.test(t));
+}
+
+section('15. Names keep every letter on signed contracts and cancel notices');
+{
+  const EP = require(path.join(FN, 'estimate-esign-pdf.js')), CN = require(path.join(FN, 'cancel-notice-pdf.js')), ST = require(path.join(FN, 'esign-stamp.js'));
+  const { PDFDocument, StandardFonts } = require(path.join(FN, 'node_modules/pdf-lib'));
+  const zlib = require('zlib');
+  // The words on a pdf-lib page: every text string in its content streams.
+  const pdfText = (bytes) => { const b = Buffer.from(bytes); let out = ''; let i = 0;
+    while ((i = b.indexOf('stream', i)) !== -1) { let s = i + 6; if (b[s] === 13) s++; if (b[s] === 10) s++; const e = b.indexOf('endstream', s); if (e === -1) break;
+      let c = b.subarray(s, e); try { c = zlib.inflateSync(c); } catch (_) { /* plain */ }
+      out += (c.toString('latin1').match(/<([0-9A-Fa-f]+)>\s*Tj/g) || []).map((h) => Buffer.from(h.slice(1, h.indexOf('>')), 'hex').toString('latin1')).join(' ') + ' '; i = e + 9; }
+    return out; };
+  const doc = async () => { const d = await PDFDocument.create(); await d.embedFont(StandardFonts.Helvetica); d.addPage([612, 792]); return d.save(); };
+  const who = 'Nguyễn Thị Hương & Björn Łukasz-Đặng';
+  const contract = await EP.buildEstimateContractPdf({ companyName: 'Test Roofing Co', sellerAddress: '12 Mill St, Goshen, OH 45122', state: 'KY', title: 'Roofing Contract', preparedDate: 'December 22, 2026',
+    customer: { name: who, address: '88 River Rd, Covington, KY 41011' }, lines: [{ name: 'Repair', quantity: '1 JOB', lineTotalCents: 50000 }], totalCents: 50000, signers: [{ id: 's0', name: who }] });
+  const ct = pdfText(contract.bytes);
+  ok('contract: "Nguyen Thi Huong" (was "Nguyn Th Hng"), and ö stays ö', ct.indexOf('Nguyen Thi Huong & Björn Lukasz-Dang') !== -1, (/Ngu[^<]{0,60}/.exec(ct) || [ct.slice(0, 200)])[0]);
+  const notice = await CN.appendCancelNotice(await doc(), { transactionDate: Date.UTC(2026, 11, 22, 17), sellerName: 'Test Roofing Co', sellerAddress: '12 Mill St, Goshen, OH 45122', homeownerName: who, propertyAddress: '88 River Rd, Covington, KY 41011', state: 'KY' });
+  ok('cancel notice: the same', pdfText(notice.bytes).indexOf('Nguyen Thi Huong & Björn Lukasz-Dang') !== -1);
+  ok('signature certificate: the same', ST.winAnsiSafe('Hương “Ana” Ķīlis — é') === 'Huong "Ana" Kilis - é', ST.winAnsiSafe('Hương “Ana” Ķīlis — é'));
+  ok('a letter with no Latin form is seen, not lost', ST.winAnsiSafe('李 Wei') === '? Wei');
+}
+
+section('32. A real person or street called Sample gets a cancel notice; a placeholder still does not');
+{
+  const CN = require(path.join(FN, 'cancel-notice-pdf.js'));
+  const base = { homeownerName: 'Margaret Testworth', propertyAddress: CUSTOMER_ADDR, transactionDate: '2026-12-22' };
+  const server = (o) => CN.cancelNoticeBlockers(Object.assign({}, base, o)).join();
+  const screen = (o) => { const d = Object.assign({}, base, o); return nbd.dg.cancelNoticeBlockers({ homeownerName: d.homeownerName, address: d.propertyAddress, contractDate: d.transactionDate }, 'America/New_York').join(); };
+  for (const [what, o] of [['Robin Sample', { homeownerName: 'Robin Sample' }], ['1420 Sample Ridge Rd', { propertyAddress: '1420 Sample Ridge Rd, Cincinnati, OH 45230' }], ['88 SAMPLE ST', { propertyAddress: '88 SAMPLE ST, COVINGTON, KY 41011' }]]) {
+    ok(what + ' is real: made on both', server(o) === '' && screen(o) === '', [server(o), screen(o)]);
+  }
+  for (const [what, o, field] of [['SAMPLE CUSTOMER', { homeownerName: 'SAMPLE CUSTOMER' }, 'homeownerName'], ['Sample Homeowner', { homeownerName: 'Sample Homeowner' }, 'homeownerName'], ['Sample', { homeownerName: 'Sample' }, 'homeownerName'], ['Jane Doe (SAMPLE)', { homeownerName: 'Jane Doe (SAMPLE)' }, 'homeownerName'],
+    ['123 Sample St', { propertyAddress: '123 Sample St' }, 'propertyAddress'], ['Sample Address', { propertyAddress: 'Sample Address' }, 'propertyAddress'], ['[Property Address]', { propertyAddress: '[Property Address]' }, 'propertyAddress'], ['a blank', { homeownerName: ' ' }, 'homeownerName']]) {
+    ok(what + ' is still refused on both', server(o) === field && screen(o) === field, [server(o), screen(o)]);
+  }
+}
+
+section('JT3. GAF System Plus prints only on a GAF shingle roof');
+{
+  const app = await bootBuilder();
+  const J = app.W.JobTemplates;
+  const estOf = (id) => {
+    const tpl = J.get(id);
+    const res = J.resolveSelection([{ templateId: id }], { tier: 'better', measurements: Object.assign({ rawSqft: 2400, pitch: 6, waste: 1.15, ridgeLf: 48, eaveLf: 110, rakeLf: 80, pipes: 3, chimneys: 1, stories: 1, tearOffLayers: 1 }, tpl.measurements || {}), taxOn: false });
+    return JSON.parse(JSON.stringify(Object.assign({ id: 'E1' }, J.buildEstimatePayload(res, {}))));
+  };
+  const swap = (est, code, desc) => { est.rows.forEach((r) => { if (/^RFG 240-GAF/.test(r.code)) { r.code = code; r.desc = desc; r.name = desc; } }); return est; };
+  const noConfig = docEnv('nbd', 'estimate-config.js');   // customer.html's fallback wording
+  const papers = (env, est) => { const c = makeDoc(env, 'contract', est, { projectDescription: 'Replace the roof.', warrantyTier: 'better' }), p = makeDoc(env, 'proposal', est, { projectDescription: 'Replace the roof.', warrantyTier: 'better' });
+    return [text(c.html), text(p.html), String(c.server.warranty)]; };
+  const cases = [['TPO', estOf('jt_sp_tpo_flat_full')], ['modified bitumen', estOf('jt_sp_modbit_lowslope')], ['standing seam', estOf('jt_sp_standing_seam_full')], ['screw-down metal', estOf('jt_sp_exposed_fastener_metal')], ['cedar shake', estOf('jt_sp_cedar_shake_replacement')],
+    ['Owens Corning', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-OC-DUR', 'Owens Corning Duration')], ['IKO', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-IKO', 'IKO Cambridge Architectural')], ['TAMKO', swap(estOf('jt_fr_asphalt_better'), 'RFG 240-TAMKO-HERITAGE', 'TAMKO Heritage')],
+    ['a metal line typed by hand', { id: 'E2', grandTotal: 9000, lineItems: [{ description: 'Standing seam metal roof', quantity: 1, amount: 9000 }] }]];
+  for (const [what, est] of cases) {
+    const all = [].concat(papers(nbd, est), papers(noConfig, est));
+    ok(what + ': contract, proposal and PDF promise the 10 years labor and no GAF warranty', all.every((t) => /10-year written workmanship/.test(t) && !/System Plus/.test(t)), (all.find((t) => /System Plus/.test(t)) || '').replace(/^.*?(.{80}System Plus.{80}).*$/, '$1'));
+  }
+  const gaf = papers(nbd, estOf('jt_fr_asphalt_better')).concat(papers(noConfig, estOf('jt_fr_asphalt_better')).slice(2), papers(nbd, estOf('jt_sp_designer_shingle_full')));
+  ok('GAF shingles: unchanged, System Plus stays', gaf.every((t) => /GAF System Plus warranty included — GAF's manufacturer warranty on the GAF shingles and qualifying GAF accessories \(GAF terms apply\)/.test(t)));
+  ok('an estimate whose lines name no roof: unchanged', papers(nbd, { id: 'E3', priceMode: 'per-sq', prices: { better: 12000 }, selectedTier: 'better', grandTotal: 12000, rows: [] }).every((t) => /System Plus/.test(t)));
+
+  // The certificate's short line (customer page): the real block, lifted.
+  const cb = js('customer-bootstrap.module.js').replace(/\r\n/g, '\n');
+  const block = cb.slice(cb.indexOf('  const _tierKey = _jobW ?'), cb.indexOf('\n\n  // Accent is a literal here'));
+  const blurb = (rows) => vm.runInNewContext('(() => {' + block + '\nreturn warrantyBlurb; })()', { window: nbd.win, _jobW: null, _jw: null, est: { tier: 'best', rows } });
+  ok('Elite certificate on IKO: no GAF System Plus', blurb([{ code: 'RFG 240-IKO', desc: 'IKO Cambridge Architectural' }]) === '20-year labor warranty · fully transferable + annual inspection', blurb([{ code: 'RFG 240-IKO' }]));
+  ok('Elite certificate on GAF: unchanged', / \+ GAF System Plus$/.test(blurb([{ code: 'RFG 240-GAF-HDZ', desc: 'GAF Timberline HDZ' }])));
+}
+
 section('One quote, every paper: contract, invoice (screen and PDF), receipt and proposal agree to the cent');
 {
   // Odd quantities, 7% tax, and a round-up of more than half a $25 step.
@@ -232,7 +449,7 @@ section('One quote, every paper: contract, invoice (screen and PDF), receipt and
     const t = text(d.html);
     const table = /<tbody>([\s\S]*?)<\/tbody>/.exec(d.html.slice(d.html.search(/Itemized|line-items|Unit Price/i)));
     const lines = table ? [...table[1].matchAll(/<tr[\s\S]*?<\/tr>/g)].map((r) => { const c = amounts(r[0], /\$([\d,]+\.\d\d)\s*<\/td>/g); return c[c.length - 1]; }).filter((c) => c != null) : [];
-    ok(type + ': its lines, tax and rounding add up to $10,025.00', lines.length >= 6 && sum(lines) === price, { n: lines.length, sum: sum(lines) });
+    ok(type + ': its lines, tax and rounding add up to $10,025.00', lines.length === 6 && sum(lines) === price, { n: lines.length, sum: sum(lines) });
     ok(type + ': it states $10,025.00', t.indexOf('$10,025.00') !== -1);
   }
   const inv = makeDoc(nbd, 'invoice', est);

@@ -67,7 +67,7 @@
     best:    'Impact-Rated',
     beyond:  'TAMKO HailGuard'
   };
-  function _tierCardSub(key) {
+  function _tierCardSub(key, lines) {
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
@@ -82,7 +82,12 @@
     // GAF System Plus is included on Standard/Preferred/Elite (2026-10-05) —
     // NBD's GAF certification, so the platform tenant only.
     const tr = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
-    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) warranty += ' + GAF System Plus';
+    if (w.systemPlus && (!tr || typeof tr.isPlatformTenant !== 'function' || tr.isPlatformTenant())) {
+      // On another maker's shingle: TAMKO Shield where the job carries it, else nothing.
+      const rs = window.NBDRoofSystems;
+      const other = rs && rs.shingleOf(lines) && rs.brandOf(lines) !== 'gaf';
+      warranty += !other ? ' + GAF System Plus' : (rs.brandOf(lines) === 'tamko' && key !== 'good') ? ' + TAMKO Shield' : '';
+    }
     return (_TIER_MATERIAL[key] || 'Custom Scope') + ' · ' + warranty;
   }
 
@@ -848,7 +853,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escapeHtml(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escapeHtml(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escapeHtml(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(/^\d{4}-\d{2}-\d{2}$/.test(claim.dateOfLoss) ? fmtDate(claim.dateOfLoss) : claim.dateOfLoss || '—')}</div></div>
         <div class="field"><label>Deductible</label><div class="v">${claim.deductible ? fmtMoneyBig(claim.deductible) : '—'}</div></div>
         <div class="field"><label>Scope Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
       </div>
@@ -1207,7 +1212,8 @@ ${footer}
       const tierDefs = _shownKeys.map(key => ({
         key,
         label: _tierLabel(key),
-        sub: _tierCardSub(key),
+        // Economy's shingle is unnamed, so it says nothing about the other cards.
+        sub: _tierCardSub(key, estimate.tier === 'economy' ? null : estimate.lines),
         color: _tierColors[key] || '#6b7280'
       }));
       tierCards = `

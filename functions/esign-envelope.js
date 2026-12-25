@@ -1304,7 +1304,7 @@ exports.submitEsignEnvelope = onRequest(
       try {
         const m = ESL.signedCopyEmail({ brand: env.companyName, tenantKey: env.companyId || env.ownerUid, name: s.typedName || s.name, title: env.title, attached: attach });
         const r = await IO.sendMail(Object.assign({ to: s.email, subject: m.subject, html: m.html },
-          attach ? { attachments: [{ filename: 'signed-' + tok.envelopeId + '.pdf', content: signedBuf.toString('base64') }] } : {}), { legal: true });
+          attach ? { attachments: [{ filename: 'signed-' + tok.envelopeId + '.pdf', content: signedBuf.toString('base64') }] } : {}), { legal: true, tenantKey: env.companyId || env.ownerUid });
         copies.push({ signerId: s.id, emailed: !!r.emailed, attached: attach, stubbed: !!r.stubbed, at: Date.now() });
       } catch (e) {
         logger.error('[submitEsignEnvelope] signed copy email failed', { envelopeId: tok.envelopeId, err: e.message });
