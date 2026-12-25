@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "job-template-optional-start-2026-12-22.test.js",
     "job-template-measured-qty-2026-12-22.test.js",
     "template-sweep-next-messages-2026-12-22.test.js",
     "template-sweep-next-docs-2026-12-22.test.js",

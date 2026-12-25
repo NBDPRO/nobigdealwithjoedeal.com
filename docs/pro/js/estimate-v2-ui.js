@@ -8188,7 +8188,9 @@
     try { r = JT.insertIntoV2([{ templateId: id }]) || {}; } catch (e) { console.warn('[EstimateV2UI] template insert failed:', e); }
     if (r && typeof window.showToast === 'function') {
       const n = Number(r.added) || 0;
-      window.showToast(n ? n + ' line' + (n === 1 ? '' : 's') + ' added from the template' : 'Already in this estimate', n ? 'success' : 'info');
+      const off = Number(r.optionalLeftOff) || 0;
+      window.showToast(n ? n + ' line' + (n === 1 ? '' : 's') + ' added from the template' +
+        (off ? '. ' + off + ' optional extra' + (off === 1 ? '' : 's') + ' left off' : '') : 'Already in this estimate', n ? 'success' : 'info');
     }
     _callPaint();
     return r;

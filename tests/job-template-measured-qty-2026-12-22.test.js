@@ -119,7 +119,9 @@ const GUTTERS = 'jt_gi_k5_seamless_full', TPO = 'jt_sp_tpo_flat_full', FASCIA = 
 // code (or custom line name) → quantity
 const qtys = (res) => { const o = {}; res.lines.forEach((l) => { o[/^JT /.test(l.code) ? l.name : l.code] = l.quantity; }); return o; };
 const priced = (res) => JSON.stringify([res.lines, res.totals, res.warnings, res.measurements]);
-const quote = (env, id, typed, choices) => env.JT.resolveSelection([{ templateId: id, itemChoices: choices }],
+// Optional lines start unticked: tick them all, so every line that follows is on the quote.
+const everyLine = (env, id) => env.JT.get(id).items.map((_, index) => ({ index, include: true }));
+const quote = (env, id, typed, choices) => env.JT.resolveSelection([{ templateId: id, itemChoices: choices || everyLine(env, id) }],
   { taxOn: false, measurements: typed, measTyped: typed });
 
 (async function () {

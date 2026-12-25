@@ -498,6 +498,12 @@
     }
   }
 
+  // Is this line ticked when a quote opens? (job-templates.js startsIncluded)
+  function startsOn(t, it) {
+    var JT = engine();
+    return !(JT && typeof JT.startsIncluded === 'function') || JT.startsIncluded(t, it);
+  }
+
   // ── GAF / TAMKO on a roof package template (Joe, 2026-12-22) ──
   // The lineup lives in roof-systems.js. The maker is read off the picked
   // shingle, never kept beside it, so the two can't disagree.
@@ -577,7 +583,7 @@
       if (it && it.qty != null) q = it.qty;
       else if (it && it.custom && it.custom.qty != null) q = it.custom.qty;
       return {
-        included: true,
+        included: startsOn(t, it),
         qty: q,                              // null → engine measurement formula
         brandCode: (it && it.code) || null,  // brand choice (defaults to own code)
         unitPriceOverride: null              // rep-typed customer retail $/unit
@@ -967,7 +973,7 @@
     try {
       var meas = Object.assign({}, MEAS_DEFAULTS, tpl.measurements || {});
       var sel = [{ templateId: tpl.id, itemChoices: (tpl.items || []).map(function (it, i) {
-        return { index: i, include: true, qty: (it && it.qty != null) ? it.qty : null, brandCode: (it && it.code) || null, unitPriceOverride: null };
+        return { index: i, include: startsOn(tpl, it), qty: (it && it.qty != null) ? it.qty : null, brandCode: (it && it.code) || null, unitPriceOverride: null };
       }) }];
       var loRes = JT.resolveSelection(sel, { tier: 'good', jobMode: 'cash', measurements: meas, taxOn: false });
       var hiRes = JT.resolveSelection(sel, { tier: 'best', jobMode: 'cash', measurements: meas, taxOn: false });
@@ -1111,6 +1117,9 @@
       '.jt-scopenotes{font-size:11.5px;color:var(--m,#9aa3ad);border-left:3px solid var(--br,#2a2f35);padding:4px 10px;margin:2px 0 4px;line-height:1.45;}',
       '.jt-row{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid var(--br,#2a2f35);border-radius:8px;background:var(--s2,#181c22);}',
       '.jt-row.off{opacity:.45;}',
+      '.jt-row.off.jt-extra{opacity:.8;}',
+      '.jt-extras-note{font-size:12.5px;font-weight:600;color:var(--t,#e8eaf0);}',
+      '.jt-extras-note:empty{display:none;}',
       '.jt-row-main{flex:1;min-width:0;}',
       '.jt-row-name{font-size:13px;font-weight:600;color:var(--t,#e8eaf0);line-height:1.3;}',
       '.jt-row-desc{font-size:11px;color:var(--m,#9aa3ad);margin-top:1px;}',
@@ -1809,9 +1818,20 @@
       '</div>' +
       '<div class="jt-sec-body">' +
         (t.scopeNotes ? '<div class="jt-scopenotes">' + esc(t.scopeNotes) + '</div>' : '') +
+        '<div class="jt-extras-note" data-jt-extras="' + esc(tid) + '">' + esc(extrasNote(tid)) + '</div>' +
         rows +
       '</div>' +
       '</div>';
+  }
+
+  // The line above a template's rows that says extras are there to add.
+  function extrasNote(tid) {
+    var t = getTpl(tid);
+    var ch = state.choices[tid] || [];
+    var n = ((t && t.items) || []).filter(function (it, i) { return it && it.optional && ch[i] && ch[i].included === false; }).length;
+    if (!n) return '';
+    return n === 1 ? '1 optional extra is not on this quote. Tick it to add it.'
+      : n + ' optional extras are not on this quote. Tick one to add it.';
   }
 
   // The line's own options, less what this company no longer sells, plus the
@@ -1853,7 +1873,7 @@
         }).join('') + '</select>';
     }
 
-    return '<div class="jt-row' + (incl ? '' : ' off') + '">' +
+    return '<div class="jt-row' + (it.optional ? ' jt-extra' : '') + (incl ? '' : ' off') + '">' +
       '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + ' aria-label="Include ' + esc(name) + '">' +
       '<div class="jt-row-main">' +
         '<div class="jt-row-name">' + esc(name) +
@@ -1918,6 +1938,23 @@
     _resolveTimer = setTimeout(refreshTotals, 250);
   }
 
+  // What ticking one unticked extra would put on the quote, before overhead &
+  // profit like every line price here: the same quote priced with it and
+  // without it. null when it has no price, or adds nothing (a once-per-job line
+  // another template already carries).
+  function extraAdds(tid, idx, res) {
+    var JT = engine();
+    var sel = buildSelection();
+    var entry = sel.filter(function (s) { return s.templateId === tid; })[0];
+    if (!res || !entry || !entry.itemChoices[idx]) return null;
+    entry.itemChoices[idx].include = true;
+    var withIt;
+    try { withIt = JT.resolveSelection(sel, resolveOpts()); } catch (e) { return null; }
+    var sum = function (r) { return readLines(r).reduce(function (s, l) { return s + (lineRetailTotal(l) || 0); }, 0); };
+    var add = sum(withIt) - sum(res);
+    return add > 0.005 ? add : null;
+  }
+
   function refreshTotals() {
     _resolveTimer = null;
     if (!modalOpen() || state.step !== 'preconfirm') return;
@@ -1939,6 +1976,11 @@
       var t = getTpl(tid);
       var it = t && t.items && t.items[idx];
       var ch = (state.choices[tid] || [])[idx] || {};
+      if (it && it.optional && ch.included === false) {
+        var adds = extraAdds(tid, idx, res);
+        sp.textContent = adds == null ? '—' : 'adds ' + money0(adds);
+        continue;
+      }
       if (!it || ch.included === false) { sp.textContent = '—'; continue; }
       var line = findLineForItem(it, ch, map);
       if (!line) { sp.textContent = res ? '—' : '…'; continue; }
@@ -3126,11 +3168,13 @@
     var JT = engine();
     if (!JT || typeof JT.resolveSelection !== 'function' || !t || !(t.items || []).length) return null;
     var id = t.id || '__jt_draft__';
-    var res;
+    var res, all;
+    var opts = { tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id }) };
+    var extrasOff = (t.items || []).some(function (it) { return !startsOn(t, it); });
     try {
-      res = JT.resolveSelection([{ templateId: id }], {
-        tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
-      });
+      res = JT.resolveSelection([{ templateId: id }], opts);
+      // An extra that starts unticked still shows its price here; it is not in the total.
+      all = extrasOff ? JT.resolveSelection([{ templateId: id, itemChoices: t.items.map(function () { return { include: true }; }) }], opts) : res;
     } catch (e) { return null; }
     if (!res || !res.totals) return null;
     var tt = res.totals;
@@ -3138,7 +3182,7 @@
     // total is the subtotal, which adds O&P. Tax and the job minimum are left
     // to the build screen, where the county and the selection are known.
     var total = num(tt.subtotal);
-    return { map: lineMapFrom(res), unpriced: unpricedCount(res), total: total == null ? 0 : total };
+    return { map: lineMapFrom(all), unpriced: unpricedCount(res), total: total == null ? 0 : total, extrasOff: extrasOff };
   }
 
   function paintEditor() {
@@ -3221,6 +3265,8 @@
         edPrice +
         '<label class="jtx-dflex-aicenter-gap6px">' +
           '<input type="checkbox" data-jt-edi="optional" data-idx="' + i + '"' + (it.optional ? ' checked' : '') + '> optional</label>' +
+        '<label class="jtx-dflex-aicenter-gap6px"' + (it.optional ? '' : ' hidden') + '>' +
+          '<input type="checkbox" data-jt-edi="startsTicked" data-idx="' + i + '"' + (startsOn(t, it) ? ' checked' : '') + '> starts ticked</label>' +
         '<div class="jtx-dflex-gap4px-mlauto">' +
           '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="ed-move-up" data-idx="' + i + '" title="Move up">↑</button>' +
           '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="ed-move-down" data-idx="' + i + '" title="Move down">↓</button>' +
@@ -3273,7 +3319,7 @@
         (edPrev && (t.items || []).length
           ? '<div class="jt-ed-total">' + (edPrev.unpriced
               ? esc(edPrev.unpriced + ' item' + (edPrev.unpriced === 1 ? ' has' : 's have') + ' no price yet, so no total')
-              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
+              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house' + (edPrev.extrasOff ? ', unticked extras left out' : '') + '): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
           : '') +
       '</div>' +
       '<div class="jt-ed-foot">' +
@@ -4058,8 +4104,13 @@
           else item.qty = qv;
         }
         else if (fld === 'optional') {
-          if (el.checked) item.optional = true; else delete item.optional;
+          if (el.checked) { item.optional = true; item.startsOff = true; }
+          else { delete item.optional; delete item.startsOff; }
+          // Shown or hidden in place: a repaint would scroll the editor to the top.
+          var startBox = document.querySelector('[data-jt-edi="startsTicked"][data-idx="' + ii + '"]');
+          if (startBox) { startBox.checked = !el.checked; startBox.parentNode.hidden = !el.checked; }
         }
+        else if (fld === 'startsTicked') item.startsOff = !el.checked;
         else if (fld === 'materialCost' || fld === 'laborCost') {
           // STAGED, not written. These are company-wide values; they reach
           // Firestore only on Save, so Cancel means cancel and a half-typed
@@ -4155,6 +4206,8 @@
         ch.included = !!el.checked;
         var row = el.closest('.jt-row');
         if (row) row.classList.toggle('off', !el.checked);
+        var note = document.querySelector('[data-jt-extras="' + tid + '"]');
+        if (note) note.textContent = extrasNote(tid);
         scheduleResolve();
       } else if (action === 'item-qty') {
         ch.qty = (el.value === '') ? null : num(el.value);

@@ -386,6 +386,66 @@
   }
 
   // ═════════════════════════════════════════════════════════
+  // Which lines a new quote starts with (2026-12-22, Joe). A line marked
+  // `optional` starts unticked: the rep adds it on purpose. Every way in asks
+  // startsIncluded() (the build screen, the card price, resolveSelection and
+  // insertIntoV2 with no choices), so they all open on the same lines.
+  // ═════════════════════════════════════════════════════════
+
+  // Optional lines that start ticked, because the template's own scope notes
+  // or customer description make them part of the job. template id → the
+  // line's catalog code, or its name when it is a custom item. A line not
+  // listed starts unticked. Haul-away (DSP HAUL) always starts ticked (Joe,
+  // 2026-12-22): forgotten, it comes out of the company's pocket.
+  const STARTS_TICKED = {
+    jt_rr_wind_10: ['LAB PHOTO'],                   // "Photo documentation is toggled on by default"
+    jt_rr_section_2sq: ['LAB CARP'],                // "Carpentry hours are toggled on"
+    jt_gr_downspout_ext_4ea: ['GTR SPLASH'],        // "splash blocks included by default toggle"
+    jt_sf_fascia_replacement_wrap: ['SFT DMG-R'],   // "Two rot-chase hours included"
+    jt_sf_soffit_replacement_vented: ['SFT DMG-R'], // "Two rot-chase hours toggled on"
+    jt_sf_rot_cutout_fascia_splice: ['RFG DRPE-AL'], // "Drip-edge re-set over the splice is toggled on"
+    jt_sf_rake_board_replacement: ['FSC AL-08'],    // "Aluminum wrap over the new board is toggled on by default"
+    jt_sf_frieze_trim_repair: ['SFT DC'],           // "New aluminum drip cap over the frieze is toggled on"
+    jt_fr_asphalt_best: ['RFG SMT'],                // "confirm soffit intake before removing"
+    jt_fr_two_layer_tearoff: ['DSP OVER'],          // "keep it unless the roof is small"
+    // Description: "Includes the extra labor, staging, and safety equipment";
+    // both lines count 0 until the pitch or the stories call for them.
+    jt_fr_steep_cutup: ['LAB ADR-VS', 'LAB ADR-2S'],
+    jt_sp_slate_repair_10: ['EQP RJ'],              // "keep it on 9/12+ or 2-story work"
+    jt_se_board_up_dry_in: ['LAB PHOTO'],           // "Photo-document all damage BEFORE covering"
+    jt_ex_entry_door_replace: ['Lockset and deadbolt install'], // "homeowner-supplied hardware ... toggle off"
+    // Description: "and reset a broken post in fresh concrete if needed"
+    jt_ex_fence_repair_2panel: ['Fence post replacement (4x4 PT, set in concrete)']
+  };
+
+  // A company's own template carries the answer on the line (item.startsOff,
+  // written by keepStarts below). One saved before 2026-12-22 has no answer
+  // and keeps starting ticked, as it did the day it was saved: nobody at that
+  // company has been told, and a line dropped quietly is an underquote.
+  function startsIncluded(tpl, item) {
+    if (!item || !item.optional) return true;
+    if (typeof item.startsOff === 'boolean') return !item.startsOff;
+    if (!tpl || tpl.custom === true) return true;
+    if (item.code === 'DSP HAUL') return true;
+    const on = STARTS_TICKED[tpl.id] || [];
+    return on.indexOf(item.code || (item.custom && item.custom.name)) !== -1;
+  }
+
+  // Write the answer onto `copy`'s optional lines, read from `src`: a copy gets
+  // its own id, so the list above would no longer find it.
+  function keepStarts(copy, src) {
+    if (src.custom === true) return;
+    (Array.isArray(copy.items) ? copy.items : []).forEach(item => {
+      if (item && item.optional && typeof item.startsOff !== 'boolean') item.startsOff = !startsIncluded(src, item);
+    });
+  }
+
+  // Does this line go on the quote? The caller's own choice for it wins.
+  function lineIncluded(tpl, item, choice) {
+    return choice ? choice.include !== false : startsIncluded(tpl, item);
+  }
+
+  // ═════════════════════════════════════════════════════════
   // Custom CRUD — defaults are immutable; saving over a default
   // id shadows it as a custom fork (basedOn keeps the lineage).
   // ═════════════════════════════════════════════════════════
@@ -405,6 +465,7 @@
     // list() copies that carry them).
     delete clean.useCount;
     delete clean.lastUsedAt;
+    keepStarts(clean, clean);
     if (!clean.id) clean.id = genId(clean.name);
     // COST DATA NEVER LANDS IN THE TEMPLATE DOC (2026-08-18). Templates are
     // uid-scoped (users/{uid}/jobTemplates); costs are company-scoped
@@ -531,6 +592,7 @@
     const src = get(id);
     if (!src) return null;
     const copy = JSON.parse(JSON.stringify(src));
+    keepStarts(copy, src);
     copy.id = genId(src.name);
     copy.name = (src.name || 'Template') + ' (copy)';
     copy.basedOn = src.id;
@@ -1110,7 +1172,7 @@
   /**
    * resolveSelection(selection, opts) — canonical UI↔engine contract:
    *   selection: [{ templateId, itemChoices?: { <itemIndex>: {
-   *     include: boolean,              // default true
+   *     include: boolean,              // default true; a line with no choice at all starts as startsIncluded()
    *     qty: number|null,              // fixed-qty override (0 is valid and honored)
    *     brandCode: string|null,        // the PICKED brandOptions code
    *     unitPriceOverride: number|null // rep-typed CUSTOMER retail $/unit
@@ -1336,7 +1398,7 @@
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) return;
         // A typed line quantity wins over the measurement.
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         const own = Number(item.custom ? item.custom.qty : item.qty);
@@ -2061,7 +2123,7 @@
    *   - non-singleton collisions involving a formula-driven occurrence →
    *     one entry, NO qty override + a verify-qty warning.
    * unitPriceOverride never carries into the builder (warned).
-   * Returns { entries, measurements, minJobCharge, warnings } — merged over
+   * Returns { entries, measurements, minJobCharge, warnings, optionalLeftOff } — merged over
    * the addScopeEntries result (added/skipped) when the V2 UI is open.
    */
   function insertIntoV2(selection, opts) {
@@ -2073,6 +2135,7 @@
     let measurements = null;
     let minJobCharge = null;
     let anyPriceOverride = false;
+    let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
     sel.forEach(entry => {
@@ -2096,7 +2159,10 @@
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) {
+          if (item.optional) optionalLeftOff++;
+          return;
+        }
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
         const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
@@ -2161,10 +2227,11 @@
     if (window.EstimateV2UI && typeof window.EstimateV2UI.addScopeEntries === 'function') {
       const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind }) || {};
       return Object.assign({}, result, {
+        optionalLeftOff,
         warnings: warnings.concat(Array.isArray(result.warnings) ? result.warnings : [])
       });
     }
-    return { entries, measurements, minJobCharge, warnings };
+    return { entries, measurements, minJobCharge, warnings, optionalLeftOff };
   }
 
   // UI passthrough — the engine loads before (or without) the UI file.
@@ -2204,6 +2271,7 @@
     adoptLegacyCosts,
     jtCostKey,
     itemSlot,
+    startsIncluded,
     deckShare,
     followsOf,
     measurementsUsed,
