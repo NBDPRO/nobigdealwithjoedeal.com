@@ -551,9 +551,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 // +512 B shipped, deliberate (2026-12-20, Joe: "Raise both"): #3562 warranty gate, Warranty applies and Repair job type
 // measured 1,436,675 B, 259 B over (main 1,436,299 B had 117 B of room). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
-// +1.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
-// "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 1,035 B over with the pinned esbuild. Own line.
-CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+// +0.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
+// "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 419 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
 CUSTOMER_CEILING.htmlBytes += 512;
