@@ -10,7 +10,7 @@
  * their scope only; materialCost/laborCost come from the tenant's own book at
  * catalogCosts/{companyId}.jtCosts via window.NBDCatalogCosts.jobItem(), keyed
  * by the 'jt-<slug>-<index>' this file already computed for the V2 catalog
- * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal); template
+ * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal; one the owner shares moves to job-templates-shared.js); template
  * COSTS are company-scoped (a buy price is tenant-wide money policy a
  * sales_rep must not rewrite for everyone). A tenant with no book gets an
  * explicit 0 flagged costUnset — never an omitted key, see customLineItem.
@@ -48,6 +48,12 @@
   // Overhead codes that make sense once per job, no matter how many
   // templates are merged into one estimate — merged down to ONE line whose
   // fixed qty is the MAX across occurrences (see resolveSelection).
+  // Two-story, steep and cut-up labor (estimate-logic-engine.js HEIGHT_PITCH):
+  // with no typed quantity it is on the estimate only when the roof needs it.
+  function autoCharge(code) {
+    const EL = window.EstimateLogic;
+    return !!(EL && EL.HEIGHT_PITCH && EL.HEIGHT_PITCH.indexOf(code) !== -1);
+  }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
     'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
@@ -246,6 +252,14 @@
     };
     const customById = {};
     customs.forEach(t => { if (t && t.id) customById[t.id] = t; });
+    // The company's shared templates (job-templates-shared.js, 2026-12-25): the
+    // owner's own copy is a draft over the shared one, anyone else's is set aside.
+    const shared = window.NBDSharedTemplates;
+    if (shared) shared.all().forEach(t => {
+      if (!t || !t.id) return;
+      if (!customById[t.id]) customs.push(t);
+      if (!customById[t.id] || !shared.isOwner()) customById[t.id] = t;
+    });
     const merged = [];
     const seen = {};
     defaults().forEach(t => {
@@ -254,7 +268,7 @@
       merged.push(withUsage(customById[t.id] || t));
     });
     customs.forEach(t => {
-      if (t && t.id && !seen[t.id]) merged.push(withUsage(t));
+      if (t && t.id && !seen[t.id]) merged.push(withUsage(customById[t.id]));
     });
     return merged;
   }
@@ -262,6 +276,11 @@
   function get(id) {
     if (!id) return null;
     return list().find(t => t.id === id) || null;
+  }
+
+  // This login's own saved copy, or null. For the owner it is the draft.
+  function mine(id) {
+    return loadCustoms().find(t => t && t.id === id) || null;
   }
 
   function categories() {
@@ -326,6 +345,8 @@
 
   function saveCustom(tpl) {
     if (!tpl || typeof tpl !== 'object' || !(tpl.name || tpl.id)) return null;
+    // Only the owner edits a shared template (Joe, 2026-12-25); others Duplicate it.
+    if (tpl.id && window.NBDSharedTemplates && !window.NBDSharedTemplates.canEdit(tpl.id)) return null;
     const customs = loadCustoms();
     const now = new Date().toISOString();
     const clean = JSON.parse(JSON.stringify(tpl)); // detach from caller/defaults
@@ -509,7 +530,7 @@
     // entirely. Removing a shadow restores the default under the same id,
     // and its usage history still belongs to that template.
     try {
-      if (!defaults().some(d => d && d.id === id)) {
+      if (!get(id)) {
         const usage = loadUsage();
         if (usage[id]) { delete usage[id]; persistUsage(usage); }
       }
@@ -1018,10 +1039,22 @@
 
   // Validate a brand pick against the item's declared alternatives; an
   // arbitrary code here would bypass the catalog-codes CI validation.
+  // roof-systems.js adds two rules: a pick of the same kind of part from the
+  // roof lineup is valid (the GAF / TAMKO buttons), and a default line this
+  // company does not sell falls to the first option it does.
   function pickBrandCode(item, choice) {
-    if (!choice || !choice.brandCode || choice.brandCode === item.code) return item.code;
     const opts = item.brandOptions || [];
-    return opts.some(o => o && o.code === choice.brandCode) ? choice.brandCode : item.code;
+    const rs = window.NBDRoofSystems;
+    const picked = choice && choice.brandCode;
+    if (picked && picked !== item.code) {
+      if (opts.some(o => o && o.code === picked)) return picked;
+      if (rs && rs.slotOf(item.code) && rs.slotOf(item.code) === rs.slotOf(picked)) return picked;
+    }
+    if (rs && !rs.offered(item.code)) {
+      const sold = opts.find(o => o && rs.offered(o.code));
+      if (sold) return sold.code;
+    }
+    return item.code;
   }
 
   /**
@@ -1329,7 +1362,7 @@
         const line = Object.assign({}, base);
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
-        }
+        } else if (autoCharge(code)) line.autoCharge = true;
         if (choice && choice.unitPriceOverride != null) {
           // Same semantics as the custom-item path above.
           line.materialCost = 0;
@@ -1387,6 +1420,9 @@
       mode: opts.jobMode || 'cash',
       county: county
     };
+    // Economy names no shingle line on the customer's paper (roof-systems.js).
+    const rsys = window.NBDRoofSystems;
+    if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.
@@ -1587,6 +1623,8 @@
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
+      qtyRules:        ctx.qtyRules || 2,
+      autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {
         const matT = Number(line.materialTotal) || 0;
@@ -2038,7 +2076,8 @@
         // formula — leave the builder's formula in charge and flag it.
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
-      return { code, overrides };
+      const auto = overrides.qty == null && autoCharge(code);
+      return auto ? { code, overrides, auto: true } : { code, overrides };
     });
 
     if (anyPriceOverride) {
@@ -2091,6 +2130,7 @@
 
     list,
     get,
+    mine,
     categories,
     search,
 
@@ -2146,6 +2186,7 @@
   // when the SDK isn't ready, so a standalone/offline load is a no-op).
   try {
     hydrateFromCloud();
+    if (window.NBDSharedTemplates) window.NBDSharedTemplates.refresh();
   } catch (e) {
     console.error('[JobTemplates] cloud hydrate failed:', e);
   }

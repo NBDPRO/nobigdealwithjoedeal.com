@@ -1,0 +1,110 @@
+/**
+ * tests/whole-roof-counts-2026-12-25.test.js — the estimate counts the whole roof (J-060).
+ *
+ * Five real supplier orders were compared with what the engine counted
+ * (documentation/projects/SUPPLIER-PRICING-SWEEP-2026-11-09.md). Hips, rakes
+ * and valleys were missing from ridge cap, starter and ice & water, step
+ * flashing counted one piece per foot, and a steep or two-story roof carried no
+ * labor for it. Pinned here:
+ *   1. each counting rule, by hand arithmetic;
+ *   2. steep and two-story labor is on the estimate only when the roof needs it;
+ *   3. an estimate saved before this change keeps its counts and its price;
+ *   4. three made-up roofs, before and after, on an insurance scope;
+ *   5. a cash roof package costs the customer the same as before.
+ *
+ * Run: node tests/whole-roof-counts-2026-12-25.test.js
+ */
+'use strict';
+const world = require('./lib/estimate-world');
+
+let pass = 0; const fails = [];
+function ok(name, cond, detail) {
+  if (cond) { pass++; console.log('  ✓ ' + name); return; }
+  fails.push(name); console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + detail : ''));
+}
+const near = (a, b) => Math.abs(Number(a) - b) < 1e-6;
+
+const w = world(true);
+const { EstimateLogic: EL, NBD_XACT_CATALOG: CAT, JobTemplates: JT, EstimateV2UI: V2 } = w;
+const ROOF = { rawSqft: 2400, pitch: 6, waste: 1.15, ridgeLf: 40, hipLf: 120, eaveLf: 180, rakeLf: 60, valleyLf: 50, wallLf: 30, pipes: 3, chimneys: 1, stories: 1 };
+const qty = (codes, m, opts) => {
+  const est = EL.resolveEstimate(codes.map((c) => Object.assign({}, CAT.find(c), opts)), Object.assign({}, ROOF, m), { mode: 'insurance' });
+  const out = {}; est.lines.forEach((l) => { out[l.code] = l.quantity; });
+  return out;
+};
+
+console.log('\n1. The counting rules');
+{
+  const q = qty(['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF', 'RFG STRT', 'RFG STRT-GAF', 'RFG STPF-AL', 'RFG CAP-P', 'RFG DRPE-AL', 'RFG IWS', 'RFG IWS-TAMKO', 'RFG IWS-TAMKO-FC']);
+  ['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF'].forEach((c) => ok(c + ': ridge + hips = 160 LF', near(q[c], 160), q[c]));
+  ['RFG STRT', 'RFG STRT-GAF'].forEach((c) => ok(c + ': eaves + rakes = 240 LF', near(q[c], 240), q[c]));
+  ok('step flashing: 30 LF of wall at 5-5/8 in a course = 64 pieces', near(q['RFG STPF-AL'], 64), q['RFG STPF-AL']);
+  ok('cap nails: 100 a square', near(q['RFG CAP-P'], 2760), q['RFG CAP-P']);
+  ok('drip edge with no apron on the scope: eaves + rakes = 240 LF', near(q['RFG DRPE-AL'], 240), q['RFG DRPE-AL']);
+  ['RFG IWS', 'RFG IWS-TAMKO'].forEach((c) => ok(c + ': 180 LF of eave + 50 LF of valley, 3 ft wide = 6.9 SQ', near(q[c], 6.9), q[c]));
+  ok('full-deck ice & water is still the whole deck', near(q['RFG IWS-TAMKO-FC'], 27.6), q['RFG IWS-TAMKO-FC']);
+  const hip = qty(['RFG RIDG-PRE', 'RFG HIPC-PRE']);
+  ok('hips on their own line are not billed twice', near(hip['RFG RIDG-PRE'], 40) && near(hip['RFG HIPC-PRE'], 120), JSON.stringify(hip));
+  const apron = qty(['RFG DRPE-AL', 'RFG GAPR']);
+  ok('an eave gets one metal: apron on the eaves, drip edge on the rakes', near(apron['RFG DRPE-AL'], 60) && near(apron['RFG GAPR'], 180), JSON.stringify(apron));
+  const none = qty(['RFG RIDG-ARC', 'RFG STPF-AL', 'RFG STRT'], { ridgeLf: 0, hipLf: 0, wallLf: 0, eaveLf: 0, rakeLf: 0 });
+  ok('nothing measured, nothing counted', Object.values(none).every((n) => n === 0), JSON.stringify(none));
+}
+
+console.log('\n2. Steep and two-story labor');
+const REROOFS = ['jt_fr_asphalt_good', 'jt_fr_asphalt_better', 'jt_fr_asphalt_best', 'jt_fr_storm_claim', 'jt_fr_hail_impact', 'jt_fr_tamko_hailguard',
+  'jt_fr_full_redeck', 'jt_fr_two_layer_tearoff', 'jt_fr_steep_cutup', 'jt_fr_compact_home', 'jt_sp_designer_shingle_full'];
+const lines = (id, m) => {
+  const r = JT.resolveSelection([{ templateId: id }], { tier: 'better', jobMode: 'insurance', measurements: Object.assign({}, ROOF, m) });
+  return r.lines.filter((l) => /^LAB ADR/.test(l.code) && l.code !== 'LAB ADR-CU').map((l) => l.code).sort().join();
+};
+REROOFS.forEach((id) => {
+  ok(id + ': none on a walkable one-story roof', lines(id, {}) === '', lines(id, {}));
+  ok(id + ': steep at 8/12, both steps at 12/12, two-story when it is',
+    lines(id, { pitch: 8 }) === 'LAB ADR-SS' && lines(id, { pitch: 12 }) === 'LAB ADR-SS,LAB ADR-VS' && lines(id, { stories: 2 }) === 'LAB ADR-2S',
+    [lines(id, { pitch: 8 }), lines(id, { pitch: 12 }), lines(id, { stories: 2 })].join(' | '));
+});
+{
+  const typed = EL.resolveEstimate([CAT.find('LAB ADR-SS')], ROOF, { mode: 'insurance' }).lines;
+  ok('one the rep adds by hand stays on the list at 0, to type a quantity into', typed.length === 1 && typed[0].quantity === 0);
+}
+
+console.log('\n3. An estimate saved before this change keeps its counts');
+{
+  const old = JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: Object.assign({ qtyRules: 1, }, ROOF, { pitch: 10, stories: 2 }) });
+  const q = {}; old.lines.forEach((l) => { q[l.code] = l.quantity; });
+  ok('ridge, starter, ice & water and step flashing count as they did', near(q['RFG RIDG-ARC'] || q['RFG RIDG-GAF'], 40) && near(q['RFG STRT'] || q['RFG STRT-GAF'], 180) && near(q['RFG STPF-AL'], 30), JSON.stringify(q));
+  ok('no steep or two-story line appears on it', !old.lines.some((l) => /^LAB ADR/.test(l.code)));
+  const fresh = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: ROOF }), {});
+  ok('a new estimate is stamped with today\'s rules and the labor it may need later', fresh.qtyRules === 2 && fresh.autoCodes.join() === 'LAB ADR-2S,LAB ADR-SS,LAB ADR-VS', fresh.qtyRules + ' ' + fresh.autoCodes);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/estimate-v2-ui.js'), 'utf8');
+  ok('a reopened estimate with no stamp opens on the old rules', /qtyRules:\s+Number\(doc\.qtyRules\) \|\| 1,/.test(src));
+  ok('a cleared scope starts on today\'s', /state\.scope = \[\];\s*\n\s*delete state\.measurements\.qtyRules;/.test(src));
+}
+
+console.log('\n4. Three made-up roofs, line by line (catalog costs, no company book)');
+const ROOFS = {
+  'gable, 6/12, one story, no walls': { rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 50, hipLf: 0, eaveLf: 100, rakeLf: 80, valleyLf: 0, wallLf: 0, pipes: 3, chimneys: 1, stories: 1 },
+  'hip roof, 8/12, one story': { rawSqft: 2600, pitch: 8, waste: 1.15, ridgeLf: 30, hipLf: 140, eaveLf: 210, rakeLf: 0, valleyLf: 30, wallLf: 20, pipes: 3, chimneys: 1, stories: 1 },
+  'two-story, 10/12, valleys and walls': { rawSqft: 3200, pitch: 10, waste: 1.15, ridgeLf: 70, hipLf: 60, eaveLf: 220, rakeLf: 120, valleyLf: 90, wallLf: 60, pipes: 4, chimneys: 1, stories: 2 }
+};
+const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
+const PIN = {
+  'gable, 6/12, one story, no walls': [15425, 15725],
+  'hip roof, 8/12, one story': [21050, 23350],
+  'two-story, 10/12, valleys and walls': [25925, 29100]
+};
+Object.entries(ROOFS).forEach(([name, m]) => {
+  const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);
+  console.log('    ' + name + ': ' + before + ' -> ' + after + ' (+' + ((after / before - 1) * 100).toFixed(1) + '%)');
+  ok(name + ' is pinned', PIN[name] && PIN[name].join() === [before, after].join(), before + ',' + after);
+});
+
+console.log('\n5. The cash roof package does not move');
+Object.entries(ROOFS).forEach(([name, m]) => ['economy', 'good', 'better', 'best', 'beyond'].forEach((t) => {
+  const b = total('jt_fr_asphalt_better', 'cash', t, Object.assign({ qtyRules: 1 }, m)), a = total('jt_fr_asphalt_better', 'cash', t, m);
+  ok(name + ', ' + t, a === b && a > 0, b + ' -> ' + a);
+}));
+
+console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
+if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

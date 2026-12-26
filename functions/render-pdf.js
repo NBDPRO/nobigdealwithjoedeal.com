@@ -289,7 +289,9 @@ function resolveChromium(mod) {
 }
 
 async function getBrowser() {
-  if (_browser && _browser.isConnected && _browser.isConnected()) {
+  // `connected` is a getter; puppeteer has no isConnected() any more. Asking for the
+  // method was always false, so every PDF started a browser and none was ever closed.
+  if (_browser && _browser.connected) {
     return _browser;
   }
   const chromium = resolveChromium(require('@sparticuz/chromium'));
@@ -448,7 +450,9 @@ function hbsEsc(s) {
 // chrome, which resolveDocCompany() already de-brands for stranger tenants
 // (NEUTRAL_DOC_COMPANY), so this cannot stamp NBD's name or number on someone
 // else's document. Values are escaped — footerName is tenant-controlled input.
-function buildFooterTemplate(company, tmplCfg, docNumber) {
+// numbered false: the pages are put together afterwards (estimate-pages.js) and
+// numbered there; the space stays so the other two columns sit where they do.
+function buildFooterTemplate(company, tmplCfg, docNumber, numbered) {
   const c = company || {};
   const left = [c.footerName, c.phone].filter(Boolean).map(hbsEsc).join(' &middot; ');
   const doc = [tmplCfg && tmplCfg.docType, docNumber].filter(Boolean).map(hbsEsc).join(' &middot; ');
@@ -463,8 +467,9 @@ function buildFooterTemplate(company, tmplCfg, docNumber) {
         'display:flex;justify-content:space-between;align-items:baseline;gap:12pt;">' +
         '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + left + '</span>' +
         (doc ? '<span style="white-space:nowrap;">' + doc + '</span>' : '') +
+        (numbered === false ? '<span style="width:44pt;flex:none;"></span>' :
         '<span style="white-space:nowrap;">Page <span class="pageNumber"></span>' +
-          ' of <span class="totalPages"></span></span>' +
+          ' of <span class="totalPages"></span></span>') +
       '</div>' +
     '</div>'
   );
@@ -681,7 +686,7 @@ async function reviewQrDataUri(url) {
 //
 // buildDocHtml → { html, company, tmplCfg, docNumber }. Throws the same
 // HttpsError as before for a Kentucky contract with no contractor address.
-async function buildDocHtml(templateKey, payload, companyId) {
+async function buildDocHtml(templateKey, payload, companyId, extraCss) {
   const tmplCfg = TEMPLATES[templateKey];
   if (!tmplCfg) throw new HttpsError('invalid-argument', 'Unknown template');
   registerPartialsOnce();
@@ -729,7 +734,7 @@ async function buildDocHtml(templateKey, payload, companyId) {
     // '' with a "reserved for later" note, so a template that needed its own
     // rules had no home for them and had to inline styles into the .hbs.
     // It now loads print/templates/<key>.css when that file exists.
-    templateCss:     loadTemplateCss(templateKey),
+    templateCss:     loadTemplateCss(templateKey) + (extraCss || ''),
     // Density preset — 'comfortable' (default) | 'compact' | 'evidence'.
     // A body class rather than a payload flag threaded through every block,
     // so a preset is a stylesheet concern and the template stays structural.
@@ -743,7 +748,7 @@ async function buildDocHtml(templateKey, payload, companyId) {
 
 // htmlToPdf → Buffer. stageRef.stage is updated as it goes so a caller can
 // label a failure (renderPdf reports it in the HttpsError details).
-async function htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) {
+async function htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef, numbered) {
   stageRef = stageRef || { stage: 'launch' };
   stageRef.stage = 'launch';
   const browser = await getBrowser();
@@ -793,7 +798,7 @@ async function htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) {
       // before this fix.
       displayHeaderFooter: true,
       headerTemplate: '<span></span>',
-      footerTemplate: buildFooterTemplate(company, tmplCfg, docNumberForChrome),
+      footerTemplate: buildFooterTemplate(company, tmplCfg, docNumberForChrome, numbered),
       timeout: 25_000,
     });
   } finally {
@@ -863,6 +868,16 @@ exports.renderPdf = onCall(
     // Resolve the active tenant's brand from the caller's companyId claim
     // (solo-op convention: companyId == uid). NBD → byte-identical chrome.
     const companyId = (request.auth.token && request.auth.token.companyId) || uid;
+    // The company's own pages around its estimate (estimate-pages.js), only when
+    // the caller asks. null = the estimate prints exactly as it always has.
+    // Never for a former owner whose uid is still the company's id (tenant-guard.js).
+    const wantsPages = templateKey === 'estimate' && data.pages && typeof data.pages === 'object'
+      && !(await require('./tenant-guard').isGhost(uid, request.auth.token, getFirestore()));
+    const EP = wantsPages ? require('./estimate-pages') : null;
+    const own = EP ? await EP.prepare(data.pages, companyId, await resolveDocCompany(companyId), { db: getFirestore(), bucket: getStorage().bucket(), HttpsError }) : null;
+    if (own && own.plan.line) payload.coverTagline = own.plan.line;
+    // The company's own photo page already holds the photos picked: print them once.
+    if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
     const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
     const buildMs = Date.now() - t0;
 
@@ -876,7 +891,13 @@ exports.renderPdf = onCall(
     let pdfBuffer, bucket, objectPath, file, downloadToken, renderMs;
     try {
       const stageRef = { stage };
-      try { pdfBuffer = await htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef); }
+      try {
+        pdfBuffer = !own ? await htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) : await EP.build(own, {
+          renderEstimate: async (css) => htmlToPdf(css ? (await buildDocHtml(templateKey, payload, companyId, css)).html : html, company, tmplCfg, docNumberForChrome, stageRef, false),
+          renderHtml: (page) => htmlToPdf(page, company, tmplCfg, docNumberForChrome, stageRef, false),
+          pdfLib: require('pdf-lib'),
+        });
+      }
       finally { stage = stageRef.stage; }
       renderMs = Date.now() - t0 - buildMs;
 
@@ -1006,6 +1027,7 @@ exports.renderPdf = onCall(
       filename,
       bytes: pdfBuffer.length,
       timing: { buildMs, renderMs, totalMs },
+      ownPages: own ? own.plan.before.length + own.plan.after.length : 0,
     };
   })
 );
