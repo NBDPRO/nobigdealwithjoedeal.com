@@ -46,7 +46,7 @@ body {
 .es-title { color: var(--es-muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
 .es-zoom { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .es-zoom button {
-  min-width: 34px; min-height: 34px;      /* 44px total with padding on touch */
+  min-width: 44px; min-height: 44px;
   border: 1px solid var(--es-line); background: #fff; border-radius: 8px;
   font-size: 15px; font-weight: 700; color: var(--es-ink); cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -217,7 +217,7 @@ body {
    Built by esign-sign.js, not esign.html (an old cached esign.html must still work). */
 .es-decline {
   flex: 0 0 auto; border: 1px solid var(--es-line); background: #fff; color: var(--es-muted);
-  border-radius: 8px; padding: 0 10px; min-height: 34px; font-size: 13px; font-weight: 700; cursor: pointer;
+  border-radius: 8px; padding: 0 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .es-reason { width: 100%; min-height: 96px; padding: 12px; font-size: 16px; border: 1px solid var(--es-line); border-radius: 10px; font-family: inherit; resize: vertical; }
 .es-danger { flex: 1 1 auto; border: 0; background: var(--es-bad); color: #fff; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 800; cursor: pointer; min-height: 44px; }
@@ -231,6 +231,7 @@ body {
   .es-brand { flex: 0 1 auto; min-width: 96px; }
   .es-title { min-width: 0; }
   .es-decline { padding: 0 8px; }
+  .es-zoom button { min-width: 36px; }   /* full height; the bar has no room for 44 across */
 }
 
 @media (max-width: 380px) {

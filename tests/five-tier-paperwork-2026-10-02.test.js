@@ -339,7 +339,7 @@ async function viewSection() {
   ok('estimate-view: all five tier cards, cheapest first',
     LABELS.every((l) => h.includes(l)) && LABELS.map((l) => h.indexOf(l)).every((v, i, a) => i === 0 || v > a[i - 1]), h.slice(0, 300));
   const eOnly = text(await renderEstimateView({ number: 'E-2', tier: 'economy', tiers: { economy: { total: 13200 } } }));
-  ok('estimate-view: an Economy-only estimate still shows its tier card', /Choose your tier/.test(eOnly) && /Economy/.test(eOnly), eOnly.slice(0, 200));
+  ok('estimate-view: an Economy-only estimate still shows its tier card', /Your packages/.test(eOnly) && /Economy/.test(eOnly), eOnly.slice(0, 200));
   const u = text(await renderEstimateView({ number: 'E-3', tier: 'platinum', tiers: { platinum: { total: 1 } } }));
   ok('estimate-view: an unknown tier is not rendered as Elite', !/Elite/.test(u));
 }
