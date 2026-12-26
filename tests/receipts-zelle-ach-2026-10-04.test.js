@@ -476,8 +476,38 @@ function serverDb(seed) {
       await ACH.handleAchEvent(serverDb(seed()), { type: 'payment_intent.succeeded', data: { object: bare('pi_x') } }, { now: () => NOW, fetchPaymentIntent: fetcher(null) });
       const nsub = await ACH.handleAchEvent(serverDb(seed()), { type: 'payment_intent.payment_failed', data: { object: { id: 'pi_c', metadata: {}, payment_method_types: ['card', 'us_bank_account'], last_payment_error: { payment_method: { type: 'card' } } } } }, { now: () => NOW, fetchPaymentIntent: fetcher(null) });
       ok('…no extra Stripe call when the event names the invoice, on success, or for a card decline', asked.length === n && nsub.handled === false);
-      ok('stripe.js hands the webhook\'s own pinned client to the ACH handler',
-        /fetchPaymentIntent: \(id\) => stripe\.paymentIntents\.retrieve\(id\)/.test(src) && /const STRIPE_API_VERSION = '2023-10-16'/.test(src));
+
+      // The real invoiceWebhook, end to end: only Stripe, Firestore and the
+      // function wrappers are fakes.
+      const d5 = serverDb(seed());
+      const fsdb = Object.assign({}, d5, { doc: (p) => d5.collection(p.split('/')[0]).doc(p.split('/').slice(1).join('/')) });
+      const clients = [];
+      const fakes = {
+        stripe: function FakeStripe(key, opts) {
+          clients.push(opts);
+          return {
+            webhooks: { constructEvent: (raw) => JSON.parse(String(raw)) },
+            paymentIntents: { retrieve: async (id) => bare(id, { invoice: 'in_1', status: 'processing' }) },
+          };
+        },
+        'firebase-functions/v2/https': { onRequest: (o, h) => h, onCall: (o, h) => h || o, HttpsError: Error },
+        'firebase-functions/params': { defineSecret: (name) => ({ name, value: () => 'whsec_' + 'fake' }) },
+        'firebase-admin/firestore': { getFirestore: () => fsdb, FieldValue: { serverTimestamp: () => 'ts', delete: () => null }, Timestamp: {} },
+      };
+      const Module = require('module');
+      const load = Module._load;
+      Module._load = function (id) { return Object.prototype.hasOwnProperty.call(fakes, id) ? fakes[id] : load.apply(this, arguments); };
+      const sent = {};
+      try {
+        const hook = require(path.join(ROOT, 'functions/stripe.js')).invoiceWebhook;
+        const res = { status(c) { sent.code = c; return res; }, json(b) { sent.body = b; return res; }, send(b) { sent.body = b; return res; } };
+        await hook({ method: 'POST', headers: { 'stripe-signature': 'x' }, rawBody: Buffer.from(JSON.stringify(Object.assign({ id: 'evt_1' }, proc))) }, res);
+      } catch (e) { sent.threw = e && e.stack; } finally { Module._load = load; }
+      const s5 = d5.store.get('invoices/S1');
+      ok('…and through the real invoiceWebhook, the CRM invoice shows the bank payment processing',
+        !!s5.achPending && s5.achPending.paymentIntentId === 'pi_inv' && s5.amountPaid === 0, JSON.stringify(sent));
+      ok('…asked with a client on an API version that still puts the invoice on a payment (before 2025-03-31.basil)',
+        clients.length > 0 && clients.every((c) => c.apiVersion < '2025-03-31'), JSON.stringify(clients));
     }
     // A CARD decline is not this module's business.
     const card = await ACH.handleAchEvent(db2, { type: 'payment_intent.payment_failed', data: { object: { id: 'pi_card', metadata: { invoiceId: 'B1' }, payment_method_types: ['card'], last_payment_error: { payment_method: { type: 'card' } } } } }, { alert: async (o) => { alerts.push(o); } });
