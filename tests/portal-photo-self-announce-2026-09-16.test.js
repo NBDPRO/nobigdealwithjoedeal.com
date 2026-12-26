@@ -135,7 +135,7 @@ group('No prior view (first paint) still returns null, unchanged', () => {
    ══════════════════════════════════════════════════════════════════ */
 group('getHomeownerPortalView ships photo source', () => {
   const block = PORTAL_FN.slice(
-    PORTAL_FN.indexOf('photos: photoSnap.docs.map(d => {'),
+    PORTAL_FN.indexOf('photos: photoDocs.map(d => {'),
     PORTAL_FN.indexOf('// D-2.7: auto-pair')
   );
   assert('found the photos redaction block', block.length > 0);

@@ -122,12 +122,26 @@
           || (typeof d.pdfPath === 'string' && !!d.pdfPath)),
       reviewToken: (d.source !== 'photo_report' && typeof d.shareToken === 'string'
         && /^[A-Z0-9]{10,64}$/.test(d.shareToken)) ? d.shareToken : '',
-      // Documents shelf (2026-09-16): gates whether an UPLOADED row appears
-      // in the homeowner portal (functions/portal.js's getHomeownerPortalView
-      // — generated rows are always visible there, no flag needed). Same
-      // default-closed opt-in shape as photos' sharedWithHomeowner.
-      sharedWithHomeowner: d.sharedWithHomeowner === true
+      // Documents shelf (2026-09-16): gates whether this row appears in the
+      // homeowner portal (functions/portal-doc-policy.js). Default closed,
+      // same opt-in shape as photos' sharedWithHomeowner; generated rows
+      // follow it too since 2026-12-22.
+      sharedWithHomeowner: d.sharedWithHomeowner === true,
+      // …and only when there is a file the portal could open.
+      homeownerShareable: !legacy && isShareableKind(d) && !!(d.url || d.htmlPath || d.pdfPath)
     };
+  }
+
+  // Generated kinds that never get a Share button: carrier, lien, marketing and
+  // legacy paper. The authority is functions/portal-doc-policy.js, which lists
+  // the kinds a homeowner MAY see and drops every other one; this is the short
+  // half of that list (page weight). tests/portal-customer-view-2026-12-22.test.js
+  // fails when the two disagree about any document type.
+  var PRIVATE_TYPES = /^(lien_waiver|supplement_request|inspectionInsurance|permit|door_hanger|neighborhood_mailer|testimonial_sheet|estimate_scope|estimate|insurance|warranty)$/;
+  function isShareableKind(d) {
+    var type = /\//.test(d.type || '') ? '' : d.type;
+    if (type || d.htmlPath) return !!type && !PRIVATE_TYPES.test(type) && d.templateId !== 'supplement';
+    return !d.pdfPath || /^nbd_(invoice|receipt)$/.test(d.source);
   }
 
   // ── Read ──────────────────────────────────────────────────────────
@@ -310,11 +324,10 @@
             + ' style="background:none;border:0;cursor:pointer;font-family:inherit;">'
             + (doc.shareUrl ? 'Copy link' : 'Share link') + '</button>'
           : '')
-      // Uploaded (non-generated) rows only — generated documents are always
-      // homeowner-visible by construction, no toggle needed. Legacy
+      // Every row a homeowner may be given (isShareableKind). Legacy
       // (top-level collection) rows are excluded, same reasoning as
       // `shareable` above: this flag lives on the lead subcollection.
-      + (!doc.generated && !doc.legacy
+      + (doc.homeownerShareable
           ? '<button type="button" class="doc-btn" data-doc-homeowner-share="' + esc(doc.id) + '"'
             + ' title="' + (doc.sharedWithHomeowner
                 ? 'Stop showing this in the homeowner\'s portal'
@@ -557,7 +570,7 @@
         window.NBDDocViewer.open({
           html: viewHtml,
           title: data.typeName || 'Document',
-          filename: data.filename || 'document.pdf'
+          filename: (data.filename || 'document').replace(/(\.(pdf|html?))?$/i, '.pdf')
         });
       } else {
         throw new Error('Document viewer is not loaded');
@@ -687,18 +700,16 @@
     shareLeadDocument(btn.getAttribute('data-doc-share'), btn);
   });
 
-  // Documents shelf (2026-09-16): flip sharedWithHomeowner on an UPLOADED
-  // row. Generated rows need no toggle — functions/portal.js's
-  // getHomeownerPortalView shows them unconditionally. A rep-uploaded file
-  // could be anything (internal notes, adjuster correspondence), so this
-  // defaults closed and is opt-in per document — same shape as photo-review.js's
+  // Documents shelf (2026-09-16): flip sharedWithHomeowner on one row —
+  // uploaded or, since 2026-12-22, generated. Defaults closed and is opt-in
+  // per document — same shape as photo-review.js's
   // bulk photo-share action, just single-row and persistent (shows current
   // state, not a one-shot button).
   async function toggleHomeownerShare(docId, btn) {
     if (window.NBDRole && !window.NBDRole.guard()) return; // CU-F19
     if (!docId || !window._customerId) return;
     var entry = (window._customerDocs || []).filter(function (d) { return d.id === docId; })[0];
-    if (!entry || entry.legacy) return; // legacy rows aren't offered the button; guard anyway
+    if (!entry || !entry.homeownerShareable) return; // such rows aren't offered the button; guard anyway
     var next = !entry.sharedWithHomeowner;
     if (btn) btn.disabled = true;
     try {
@@ -710,6 +721,8 @@
         showToast(next ? 'Shared with the homeowner' : 'No longer shown to the homeowner', 'success');
       }
       await refresh();
+      // The phone's job panel paints its own list (dashboard-actions.js).
+      try { window.dispatchEvent(new CustomEvent('nbd:doc-share')); } catch (_) {}
     } catch (e) {
       console.warn('toggleHomeownerShare failed:', e && e.message);
       if (typeof showToast === 'function') showToast('Could not update sharing: ' + (e.message || 'unknown'), 'error');

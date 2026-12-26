@@ -314,7 +314,7 @@ function trigger(db) {
     const mail = M.emails[0] || { subject: '', html: '' };
     const dueRow = (/data-due-now>[\s\S]*?<td>([^<]+)<\/td>/.exec(mail.html) || [])[1];
     ok('email: subject and "Due now" say $8,000.00', /^Payment due \$8,000\.00/.test(mail.subject) && dueRow === '$8,000.00', [mail.subject, dueRow]);
-    ok('reminder: the same figure', /invoice [^ ]* ?for \$8,000\.00/.test(REM.buildReminder(ohio({ dueDate: new Date(T0) }), lead, { now: new Date(T0) }).text));
+    ok('reminder: the same figure', /\$8,000\.00 on (your )?invoice/.test(REM.buildReminder(ohio({ dueDate: new Date(T0) }), lead, { now: new Date(T0) }).text));
     const H = browser(ohio({ milestoneReleased: false }));
     const h = await attempt(() => IP.sendInvoice('i1', 'sms'));
     ok('second payment not released: nothing is sent, and the rep is told why', H.sms.length === 0 && /nothing is due until you release/.test(h.err || '') && H.store['invoices/i1'].status === 'partial', h);

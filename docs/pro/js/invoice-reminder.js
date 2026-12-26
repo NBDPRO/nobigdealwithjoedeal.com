@@ -92,7 +92,7 @@
     var dueText = due ? due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     // "was due" only once it is past due; before that the date is still ahead.
     var line1 = (who ? 'Hi ' + who + ', ' : 'Hi, ') + 'a friendly reminder from ' + company + ': '
-      + 'invoice' + (num ? ' ' + num : '') + ' for ' + money(balance)
+      + (part ? money(balance) + ' on ' + (num ? 'invoice ' + num : 'your invoice') : 'invoice' + (num ? ' ' + num : '') + ' for ' + money(balance))
       + (dueText ? (daysPastDue > 0 ? ' was due ' : ' is due ') + dueText : ' is still open') + '.';
     // Bank payment (ACH) is on the same page — lower fees (2026-10-04). The
     // Zelle line (opts.zelle — the company's Zelle pair) obeys the same hold.
@@ -113,7 +113,7 @@
       number: num,
       to: { phone: String(inv.customerPhone || (lead && lead.phone) || '').trim(), email: String(inv.customerEmail || (lead && lead.email) || '').trim() },
       text: line1 + ' ' + line2 + sign,
-      subject: 'Reminder: invoice' + (num ? ' ' + num : '') + ' from ' + company,
+      subject: 'Reminder: invoice' + (num ? ' ' + num : '') + (opts.company ? ' from ' + company : ''),
       lastReminderAt: last,
       tooSoon: !!(last && (now.getTime() - last.getTime()) < MIN_GAP_DAYS * 86400000),
       reminderCount: Number(inv.reminderCount) || 0,
@@ -124,6 +124,10 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(msg, type) { if (typeof root.showToast === 'function') root.showToast(msg, type || 'info'); }
   function companyName() {
+    var nbd = false, IP = root.InvoicePipeline;
+    try { nbd = typeof root._isNbdPlatformTenant === 'function' && root._isNbdPlatformTenant() === true; } catch (_) { nbd = false; }
+    // Another company that set no name carries NBD's defaults: no name, not NBD's.
+    if (!nbd && IP && typeof IP.invoiceCompany === 'function' && !IP.invoiceCompany()) return '';
     try { var b = typeof root._brand === 'function' ? root._brand() : null; if (b && (b.displayName || b.legalName)) return b.displayName || b.legalName; } catch (_) {}
     return 'No Big Deal Home Solutions';
   }
