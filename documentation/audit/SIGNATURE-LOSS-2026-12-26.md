@@ -22,11 +22,21 @@ longer followed the finger and everything past the old width was missing from th
 half was saved blank, as signed. The pad now re-fits and keeps the ink, and a pad with no ink on it is not a signature.
 Documents already sent load the pad from the site, so open links get the fix too.
 
+The PDF signing page (`esign-sign.js`: estimate contracts and uploaded PDFs) had the same fault when the phone was turned
+with the signature sheet open. Fixed the same way.
+
 ## 3. A false warning after an in-person signing
 
 Sign in person, Save, then Download PDF: the signed copy was filed a second time over the locked one. That failed, and the
 failure told the rep to give the homeowner a new Notice of Cancellation and flagged the customer (`cancelPacketStale`).
 One signed copy is filed per document now.
+
+## 4. A copy signed by a link was not locked in Storage
+
+An in-person signing tags the stored file `signed: 'true'`, and `storage.rules` then refuses any overwrite. A copy signed
+by a link had no tag, so the rep's page, still open on the same document, could save an in-person copy over it. The
+SHA-256 on the row would have shown the change; the signed copy itself would be gone. `submitSignature` now sets the tag on
+the signed copy and on the original kept beside it. Copies signed by a link before this have no tag.
 
 ## How to look for it in real records
 

@@ -7,7 +7,8 @@
  *     Before: "No save handler wired for this document", and both signatures were gone.
  *   3 one signed copy per document: Save, then Download PDF, does not file it again. Before: the second filing hit the
  *     locked copy and told the rep the Notice of Cancellation had the wrong date.
- *   4 customer-documents.js wires all of it, and opens a signed document with no live pad.
+ *   4 a copy signed by a link is locked in Storage, so an in-person save can't land on top of it.
+ *   5 customer-documents.js wires all of it, and opens a signed document with no live pad.
  * The same path in a real browser: tests/e2e/phone-inperson-sign.spec.js.
  * Run: node tests/signature-kept-2026-12-26.test.js
  */
@@ -16,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const H = require('./helpers/clause-v1-harness');
+const kit = require('./lib/doc-evidence-kit');
 const ROOT = path.join(__dirname, '..');
 const src = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
@@ -167,7 +169,25 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     ok('a signature drawn after it was locked is refused out loud', log.uploads.length === 1 && log.toasts.some((t) => /already saved and locked/.test(t[0])), log.toasts);
   }
 
-  console.log('\n4. the customer page');
+  console.log('\n4. a copy signed by a link is locked');
+  {
+    const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-ack', './attic-gate', 'crypto'];
+    const T = 'SIGNKEPTTOKEN0000001';
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const db = kit.makeDb({
+      'leads/L1': { userId: 'U1', companyId: 'U1', firstName: 'Sam', lastName: 'Sample' },
+      'leads/L1/documents/d1': { type: 'scope_of_work', typeName: 'Scope of Work', htmlPath: ROW.htmlPath, status: 'sent' },
+      ['doc_sign_tokens/' + T]: { status: 'pending', leadId: 'L1', docId: 'd1', ownerUid: 'U1', mintedBy: 'U1', htmlPath: ROW.htmlPath, docTypeName: 'Scope of Work', docType: 'scope_of_work', consentAsked: false, expiresAt: { toMillis: () => Date.now() + 86400000 } },
+    });
+    const st = kit.makeStorage({ [ROW.htmlPath]: HTML });
+    const { fns } = kit.loadHandler('remote-signing.js', db, st, {}, REAL);
+    const x = kit.reqRes({ token: T, signedHtml: HTML.replace('data-required="true"><canvas class="nbd-sig-canvas"></canvas>', 'data-required="true" data-nbd-sig-finalized="1"><img src="' + png + '">') });
+    await fns.submitSignature(x.req, x.res);
+    ok('the signed copy and the original beside it carry the storage lock', x.res.statusCode === 200 && st.saves.length === 2
+      && st.saves.some((s) => s[0] === ROW.htmlPath) && st.saves.every((s) => s[1].metadata && s[1].metadata.metadata.signed === 'true'), [x.res.statusCode, x.res.body, st.saves]);
+  }
+
+  console.log('\n5. the customer page');
   {
     // The real store's View, with the server's answer, the generator and the viewer faked around it.
     const open = async (row, answer, gen) => {
