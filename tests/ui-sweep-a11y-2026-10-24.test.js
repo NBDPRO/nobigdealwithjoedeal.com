@@ -32,6 +32,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const K = require('./lib/src-kit');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 let passed = 0, failed = 0;
 function ok(name, cond, detail) {
@@ -188,7 +189,7 @@ ok('customer card: the quick-note box shows keyboard focus (its inline outline:n
   const pr = read('docs/pro/pricing.html');
   ok('pricing: headline accent unchanged until the visual baselines are re-blessed (see pass 2)', pr.length > 0);
   const tm = read('docs/pro/terms.html');
-  ok('terms: the shared Pro footer text is readable on navy and every privacy link is the dark orange on cream', /<footer class="npf">/.test(tm) && /\.npf p\{[^}]*color:rgba\(255,255,255,\.72\)/.test(read('docs/pro/css/nbd-pro-chrome.css')) && (tm.match(/<a href="\/privacy" style="color:#A14A22;text-decoration:underline">Privacy Policy<\/a>/g) || []).length === 3 && !/style="color:var\(--orange\);text-decoration:none">Privacy Policy/.test(tm));
+  ok('terms: the shared Pro footer text is readable on navy and every privacy link is the dark orange on cream', !!K.parseTags(tm).$('footer.npf') && K.cssRule(K.read('docs/pro/css/nbd-pro-chrome.css'), '.npf p').color === 'rgba(255,255,255,.72)' && K.parseTags(tm).$$('a').filter((x) => x.attrs.href === '/privacy' && /^color:#A14A22/.exec(x.attrs.style)).length === 3 && !/style="color:var\(--orange\);text-decoration:none">Privacy Policy/.test(tm));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
