@@ -192,7 +192,16 @@ function sectionTitle(text) {
   t.setAttribute('aria-level', '2');
   return t;
 }
+/** The sentence above the signature names the add-ons while any are ticked. */
+let signLine = null;
+function saySignLine() {
+  const line = document.querySelector('.sign-lead');
+  if (!line) return;
+  if (signLine === null) signLine = line.textContent;
+  line.textContent = livePicks().length ? signLine.replace(/\.\s*$/, ' and the add-ons you ticked.') : signLine;
+}
 function sayTotal() {
+  saySignLine();
   const box = document.getElementById('dealAddOnTotal');
   if (!box) return;
   const t = pickedTotal();
@@ -201,7 +210,7 @@ function sayTotal() {
   const taxed = added > livePicks().reduce(function (s, a) { return s + a.cents; }, 0);
   box.textContent = !t ? 'No add-ons ticked.'
     : 'Total with your add-ons' + (taxed ? ' and their sales tax' : '') + ': ' + formatCurrency(t.total / 100) + '.'
-      + (t.due ? ' ' + t.label + ': ' + t.due + '.' : '')
+      + (t.due ? ' ' + t.label + ': ' + (t.due === 'No deposit' ? '$0.00' : t.due) + '.' : '')
       + (t.next ? ' Then ' + formatCurrency(t.next / 100) + ' when your materials are delivered or work begins.' : '')
       + ' Signing below includes the add-ons you ticked.';
 }
@@ -288,6 +297,7 @@ function drawChoices() {
     host.appendChild(select);
     host.appendChild(el('p', SMALL, 'Colors look different on a screen. Ask to see a sample before you decide.'));
   }
+  saySignLine();
 }
 /** The add-on totals on this page are old: take the add-ons off it. */
 function dropAddOns() {

@@ -40,6 +40,7 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      got: ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 700) : '')); }
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const LEAD_LINE = 'By signing below, you authorize No Big Deal to proceed with the selected roof package.';
 const c = (n) => Math.round(Number(n) * 100);
 
 const row = (code, desc, total) => ({ code, desc, qty: '30.00SQ', rate: '$0.00', total, retailTotal: total, quantity: 30, unit: 'SQ' });
@@ -277,6 +278,8 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     const want = data.tiers.better.combos[bitsOf(data, ['own_sky', 'guard_a'])];
     const words = p.text('dealAddOnTotal');
     ok('the total and what is due follow the ticks', words.includes('$' + (want.total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })) && words.includes(want.due) && /and their sales tax/.test(words), words);
+    // Lincoln, 2026-12-26: the sentence signed under has to name what the total includes.
+    ok('the line above the signature names the add-ons while any are ticked', p.text('lead') === LEAD_LINE.replace(/\.$/, ' and the add-ons you ticked.'), p.text('lead'));
     p.tick('guard_b', true);
     ok('a second gutter guard unticks the first', p.byId('addon-guard_a').checked === false && p.byId('addon-guard_b').checked === true);
     p.tick('guard_b', false);
@@ -290,12 +293,24 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     ok('…and the next try is the package alone, the color kept', two.addOns.length === 0 && two.shownTotalCents === null && two.color === 'Slate', two);
     const bare = page([], null);
     bare.pick('better');
+    ok('a page with no add-ons keeps the line above the signature as it was', bare.text('lead') === LEAD_LINE, bare.text('lead'));
     ok('a page with nothing to pick shows no new section', !bare.byId('dealChoices'));
     const mixed = page([], { addOns: data.addOns, tiers: { better: data.tiers.better, best: { colors: ['Pewter Gray'] } } });
     mixed.pick('better'); mixed.tick('own_sky', true); mixed.pick('best');
+    ok('…and the line above the signature goes back', mixed.text('lead') === LEAD_LINE, mixed.text('lead'));
+    const zero = clone(data); Object.values(zero.tiers.better.combos).forEach((x) => { if (x) { x.label = 'Due at signing'; x.due = 'No deposit'; } });
+    const free = page([], zero);
+    free.pick('better');
+    ok('nothing ticked: the line is unchanged', free.text('lead') === LEAD_LINE);
+    free.tick('own_sky', true);
+    ok('a job with no deposit says $0.00 is due at signing', /Due at signing: \$0\.00\./.test(free.text('dealAddOnTotal')) && !/No deposit/.test(free.text('dealAddOnTotal')), free.text('dealAddOnTotal'));
+    free.tick('own_sky', false);
+    ok('unticking the last one puts the line back', free.text('lead') === LEAD_LINE);
     mixed.ready('best'); await mixed.submit();
     ok('a package that can\'t take add-ons sends none, even if some were ticked', JSON.parse(mixed.sent[0]).addOns.length === 0 && /Ask your rep about add-ons/.test(mixed.all()));
   }
+
+  ok('close-board.js still writes that line, with the class deal-room.js looks for', /<p class="sign-lead">By signing below, you authorize \$\{BRAND\.nameEsc\} to proceed with the selected roof package\.<\/p>/.test(read('docs/pro/js/close-board.js')));
 
   console.log('\nG. the rep\'s sheet');
   {
@@ -333,6 +348,7 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     const cards = ['better', 'best'].map((t) => { const e = add('tier-' + t, 'div', group); e.dataset.dealTier = t; return e; });
     const btn = add('submitBtn', 'button'); btn.textContent = 'ACCEPT';
     add('successOverlay');
+    add('lead', 'p').textContent = LEAD_LINE;
     const canvas = add('sigCanvas', 'canvas');
     Object.assign(canvas, { offsetWidth: 300, offsetHeight: 120, toDataURL: () => 'data:image/png;base64,SIG', getBoundingClientRect: () => ({ left: 0, top: 0 }), getContext: () => ({ scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, clearRect() {} }) });
     add('nbd-deal-data', 'script').textContent = JSON.stringify({ prices: { better: 12000, best: 15000 } });
@@ -340,7 +356,7 @@ const bitsOf = (page, ids) => page.addOns.reduce((n, a, i) => (ids.includes(a.id
     const on = {};
     const metas = { 'nbd-deal-token': 'TOKENTOKENTOKEN', 'nbd-deal-submit': '/api/deal-accept' };
     const doc = { activeElement: null, visibilityState: 'visible', createElement: mk, addEventListener: (k, fn) => { on[k] = fn; }, getElementById: (id) => find(id),
-      querySelector: (s) => { if (s === '.tier-cards') return group; const m = /meta\[name="([^"]+)"\]/.exec(s); return m && metas[m[1]] ? { content: metas[m[1]] } : null; },
+      querySelector: (s) => { if (s === '.tier-cards') return group; if (s === '.sign-lead') return find('lead'); const m = /meta\[name="([^"]+)"\]/.exec(s); return m && metas[m[1]] ? { content: metas[m[1]] } : null; },
       querySelectorAll: (s) => (s === '[data-deal-tier]' || s === '.tier' ? cards : []) };
     const sent = [];
     const w = { document: doc, navigator: {}, addEventListener() {}, setTimeout: (fn, ms) => (ms === 30000 ? 0 : setImmediate(fn)), clearTimeout() {},

@@ -54,3 +54,9 @@ what the supplier really has. Economy names no shingle line: its three colors ar
 - The rep's Preview does not show them, because the totals are worked out when the link is made.
 - Not looked at in a real browser.
 - Wording about price and add-ons on the customer page is with Lincoln.
+
+## Update 2026-12-26: Lincoln's check
+
+- While any add-on is ticked, the sentence above the signature ends "with the selected roof package and the add-ons you
+  ticked." With none ticked, or on a page with no add-ons, it is unchanged.
+- A job with no deposit says "Due at signing: $0.00" in the total line, not "Due at signing: No deposit".
