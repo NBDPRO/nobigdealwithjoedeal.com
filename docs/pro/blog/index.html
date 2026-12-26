@@ -8,8 +8,7 @@
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
 <style>
 :root{
   --navy:#1A3057;--navy-dark:#12223D;--orange:#BD5728;--orange-dark:#a14a22;
@@ -17,29 +16,12 @@
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
-body{font-family:'Montserrat',sans-serif;color:#1a1a1a;background:var(--off-white);-webkit-font-smoothing:antialiased;}
+body{font-family:'Barlow',sans-serif;color:#1a1a1a;background:var(--off-white);-webkit-font-smoothing:antialiased;}
 a{text-decoration:none;color:inherit;}
-.ann-bar{background:#BD5728;color:var(--white);text-align:center;font-size:.78rem;font-weight:700;letter-spacing:.08em;padding:9px 16px;text-transform:uppercase;}
-nav{position:sticky;top:0;z-index:1000;background:#0A0C0F;border-bottom:3px solid var(--orange);padding:0 5%;display:flex;align-items:center;justify-content:space-between;height:70px;}
-.nav-logo{display:flex;align-items:center;gap:10px;}
-.nav-logo img{height:42px;width:auto;border-radius:6px;}
-.nav-logo-text .brand{font-size:1rem;font-weight:800;color:var(--white);letter-spacing:.04em;}
-.nav-logo-text .sub{font-size:.7rem;color:rgba(255,255,255,.6);font-weight:500;}
-.nav-links{display:flex;align-items:center;gap:28px;list-style:none;}
-.nav-links a{color:rgba(255,255,255,.85);font-size:.8rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;transition:color .2s;}
-.nav-links a:hover{color:var(--orange);}
-.nav-cta{background:#BD5728!important;color:var(--white)!important;padding:10px 18px;border-radius:6px;font-weight:700!important;}
-.nav-cta:hover{background:#A14A22!important;}
-.hamburger{display:none;flex-direction:column;gap:6px;background:transparent;border:none;cursor:pointer;padding:10px;z-index:1001;}
-.hamburger span{display:block;width:26px;height:3px;background:#fff;border-radius:2px;transition:all .3s;box-shadow:0 1px 3px rgba(0,0,0,.3);}
-.mobile-nav{display:none;background:var(--navy-dark);padding:0 5%;}
-.mobile-nav.open{display:flex;flex-direction:column;}
-.mobile-nav .mnav-group{color:rgba(255,255,255,.5);font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:14px 0 4px;}
-.mobile-nav a{color:rgba(255,255,255,.85);padding:12px 0;font-size:.85rem;font-weight:600;border-bottom:1px solid rgba(255,255,255,.07);}
-.hero{background:var(--navy-dark);color:var(--white);padding:64px 5% 52px;}
+.hero{background:#0B1526;color:var(--white);padding:64px 5% 52px;}
 .hero-inner{max-width:1080px;margin:0 auto;}
 .hero .eyebrow{display:inline-block;background:rgba(189,87,40,.15);border:1px solid rgba(189,87,40,.4);color:var(--orange);font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:6px 14px;border-radius:20px;margin-bottom:18px;}
-.hero h1{font-family:'Bebas Neue',sans-serif;font-size:clamp(2.6rem,5.5vw,4.2rem);line-height:1.02;letter-spacing:.02em;margin-bottom:14px;}
+.hero h1{font-family:'Barlow Condensed',sans-serif;font-size:clamp(2.6rem,5.5vw,4.2rem);line-height:1.02;letter-spacing:.02em;margin-bottom:14px;}
 .hero h1 span{color:#BD5728;}
 .hero p{font-size:1.02rem;line-height:1.6;color:rgba(255,255,255,.82);max-width:620px;}
 .wrap{max-width:1080px;margin:0 auto;padding:48px 5% 72px;}
@@ -49,45 +31,42 @@ nav{position:sticky;top:0;z-index:1000;background:#0A0C0F;border-bottom:3px soli
 .post-card .pc-meta{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
 .post-card .pc-tag{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--orange);background:rgba(189,87,40,.1);padding:4px 10px;border-radius:6px;}
 .post-card .pc-date{font-size:.72rem;color:var(--gray);font-weight:600;}
-.post-card h2{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;line-height:1.08;letter-spacing:.02em;color:var(--navy-dark);margin-bottom:10px;}
+.post-card h2{font-family:'Barlow Condensed',sans-serif;font-size:1.5rem;line-height:1.08;letter-spacing:.02em;color:var(--navy-dark);margin-bottom:10px;}
 .post-card p{font-size:.9rem;line-height:1.6;color:#4a4a4a;flex:1;}
 .post-card .pc-read{margin-top:16px;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--orange);}
-footer{background:var(--navy-dark);color:rgba(255,255,255,.7);padding:40px 5% 28px;}
-.footer-inner{max-width:1080px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;}
-.footer-inner .f-brand{font-family:'Bebas Neue',sans-serif;font-size:1.4rem;letter-spacing:.04em;color:var(--white);}
-.footer-inner .f-brand span{color:var(--orange);}
-.footer-inner a{color:var(--orange);font-weight:700;font-size:.85rem;}
-.footer-bottom{max-width:1080px;margin:18px auto 0;font-size:.74rem;color:rgba(255,255,255,.45);border-top:1px solid rgba(255,255,255,.1);padding-top:16px;}
 @media(max-width:900px){.nav-links{display:none;}.hamburger{display:flex;}}
 </style>
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
-<div class="ann-bar">NBD PRO — the CRM a working roofer built to run his own company. Start free at /pro</div>
-<nav id="mainNav" class="nav">
-  <a href="/pro" class="nav-logo">
-    <img src="/assets/images/nbd-logo.png" alt="NBD Pro">
-    <div class="nav-logo-text">
-      <div class="brand">NBD PRO</div>
-      <div class="sub">Pro Resources</div>
-    </div>
-  </a>
-  <ul class="nav-links" id="navLinks">
-    <li><a href="/pro/blog">Blog</a></li>
-    <li><a href="/pro">About NBD Pro</a></li>
-    <li><a href="/pro/playbook">Free Playbook</a></li>
-    <li><a href="/pro/dashboard" class="nav-cta">Open NBD Pro &rarr;</a></li>
-  </ul>
-  <button class="hamburger" id="hamburger" aria-label="Open menu">
-    <span></span><span></span><span></span>
-  </button>
-</nav>
-<div class="mobile-nav" id="mobileNav">
-  <div class="mnav-group">NBD Pro</div>
-  <a href="/pro/blog">Blog</a>
-  <a href="/pro">About NBD Pro</a>
-  <a href="/pro/playbook">Free Playbook</a>
-  <a href="/pro/dashboard" style="color:var(--orange,#BD5728);font-weight:800;">Open NBD Pro &rarr;</a>
-</div>
+<!-- nbd:partial nav-pro cta_href="/pro/register" cta_attr="data-nph=start" cta_text="Start free" -->
+<header class="nph">
+  <nav class="nph-in" aria-label="NBD Pro">
+    <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+    <ul class="nph-links">
+      <li><a href="/pro/">Overview</a></li>
+      <li><a href="/pro/pricing">Pricing</a></li>
+      <li><a href="/pro/sandbox">Live demo</a></li>
+      <li><a href="/pro/how-to">How it works</a></li>
+      <li><a href="/pro/blog">Blog</a></li>
+      <li><a href="/pro/login">Log in</a></li>
+    </ul>
+    <a class="nph-cta" href="/pro/register" data-nph=start>Start free</a>
+    <details class="nph-menu">
+      <summary aria-label="Menu"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 7h18"/><path d="M4 13h18"/><path d="M4 19h18"/></svg></summary>
+      <ul>
+        <li><a href="/pro/">Overview</a></li>
+        <li><a href="/pro/pricing">Pricing</a></li>
+        <li><a href="/pro/sandbox">Live demo</a></li>
+        <li><a href="/pro/how-to">How it works</a></li>
+        <li><a href="/pro/blog">Blog</a></li>
+        <li><a href="/pro/login">Log in</a></li>
+      </ul>
+    </details>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro -->
+
 
 <header class="hero">
   <div class="hero-inner">
@@ -138,15 +117,22 @@ footer{background:var(--navy-dark);color:rgba(255,255,255,.7);padding:40px 5% 28
   </div>
 </main>
 
-<footer>
-  <div class="footer-inner">
-    <div class="f-brand">NBD <span>PRO</span></div>
-    <a href="/pro/dashboard">Open the App &rarr;</a>
-  </div>
-  <div class="footer-bottom">© 2026 NBD Pro · Pro resources for contractors, by Joe Deal. Shared by invitation — not affiliated with the No Big Deal Home Solutions homeowner brand.</div>
+<!-- nbd:partial footer-pro -->
+<footer class="npf">
+  <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <ul>
+    <li><a href="/pro/">Overview</a></li>
+    <li><a href="/pro/pricing">Pricing</a></li>
+    <li><a href="/pro/sandbox">Live demo</a></li>
+    <li><a href="/pro/how-to">How it works</a></li>
+    <li><a href="/pro/blog">Blog</a></li>
+    <li><a href="/pro/playbook" data-nbd-freeguide="v2">Free marketing playbook</a></li>
+    <li><a href="/pro/login">Log in</a></li>
+  </ul>
+  <p>Questions? <a href="mailto:info&#64;nobigdealwithjoedeal&#46;com">info&#64;nobigdealwithjoedeal&#46;com</a><a href="tel:+18594207382">(859) 420-7382</a></p>
+  <p>&copy; 2026 No Big Deal Home Solutions<a href="/pro/terms">Terms</a><a href="/privacy">Privacy</a></p>
 </footer>
+<!-- /nbd:partial footer-pro -->
 
-  <link rel="stylesheet" href="/assets/css/nbd-nav.css">
-  <script defer src="/assets/js/nbd-nav.js"></script>
 </body>
 </html>
