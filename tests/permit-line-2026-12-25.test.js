@@ -10,7 +10,7 @@
  *
  *   1. RULE       address → Ohio's line, Kentucky's line, or no state named
  *   2. BUILDER    presets, a typed address, a saved estimate
- *   3. TEMPLATES  all 18 templates that carry a permit
+ *   3. TEMPLATES  all 21 templates that carry a permit
  *
  * Run: node tests/permit-line-2026-12-25.test.js
  */
@@ -91,7 +91,7 @@ section('3. Every job template');
   const JT = W.NBDJobTemplates || W.JobTemplates;
   const withPermit = W.NBD_JOB_TEMPLATES.filter((t) => t.items.some((i) => i.code === 'PRM RES-OH'));
   const got = (t, addr) => permits(JT.resolveSelection([{ templateId: t.id, itemChoices: t.items.map(() => ({ include: true })) }], { tier: 'better', jobMode: 'cash', addr }).lines).join();
-  ok('18 templates carry a permit line', withPermit.length === 18, withPermit.length);
+  ok('21 templates carry a permit line', withPermit.length === 21, withPermit.length);
   ok('Kentucky job: Kentucky\'s line on all of them', withPermit.every((t) => got(t, KY) === ONLY_KY), withPermit.filter((t) => got(t, KY) !== ONLY_KY).map((t) => t.id + ' ' + got(t, KY)));
   ok('Ohio job: Ohio\'s line on all of them', withPermit.every((t) => got(t, OH) === ONLY_OH));
   ok('no customer yet: no state named', withPermit.every((t) => got(t, '') === NO_STATE));
@@ -106,14 +106,14 @@ section('4. The quote asks before it charges one (Joe, 2026-12-26)');
   const pick = (t) => [{ templateId: t.id, itemChoices: t.items.map(() => ({ include: true })) }];
   const run = (t, permit, extra) => JT.resolveSelection(pick(t), Object.assign({ tier: 'better', jobMode: 'cash', addr: OH }, permit === undefined ? {} : { permit }, extra));
   const bad = (f) => all.filter((t) => !f(t)).map((t) => t.id);
-  ok('all 18 ask', !bad((t) => run(t, null).permitAsk === true && run(t, null).permitNeeded === null).length, bad((t) => run(t, null).permitAsk));
+  ok('all 21 ask', !bad((t) => run(t, null).permitAsk === true && run(t, null).permitNeeded === null).length, bad((t) => run(t, null).permitAsk));
   ok('no permit line until it is a yes, and the same line as before on a yes', !bad((t) => !permits(run(t, null).lines).length && !permits(run(t, false).lines).length && permits(run(t, true).lines).join() === ONLY_OH && run(t, true).totals.total === run(t).totals.total).length);
   const pkgs = all.filter((t) => t.pricing === 'tierRates');
   const roof = pkgs.find((t) => t.id === 'jt_fr_asphalt_better');
   const big = { measurements: { rawSqft: 3000 }, county: 'hamilton-oh' };
   const fee = W.EstimateBuilderV2.PERMIT_COSTS['hamilton-oh'].cost;
   const yes = run(roof, true, big).perSq, no = run(roof, false, big).perSq;
-  ok('a roof package drops the county fee that rides inside its price', pkgs.length === 10 && Math.abs(yes.subtotal - no.subtotal - fee) < 0.005, [yes.subtotal, no.subtotal, fee]);
+  ok('a roof package drops the county fee that rides inside its price', pkgs.length === 11 && Math.abs(yes.subtotal - no.subtotal - fee) < 0.005, [yes.subtotal, no.subtotal, fee]);
   const plain = W.NBD_JOB_TEMPLATES.find((t) => !t.items.some((i) => i.code === 'PRM RES-OH') && t.pricing !== 'tierRates' && !t.items.some((i) => i.optional));
   ok('a job with no permit in it is not asked', plain && run(plain, null).permitAsk === false && run(plain, null).permitNeeded === null);
 
