@@ -3879,6 +3879,9 @@
     try {
       const editId = data.id;
       delete data.id;
+      // Quick Proposal asks about duplicates before the phone is turned around.
+      const dedupDone = data.dedupDone === true;
+      delete data.dedupDone;
 
       // LITE (trial-expired free): hard-cap new leads at the free-tier
       // allowance. 10 matches PLAN_LIMITS.free.leads in
@@ -3912,7 +3915,7 @@
       // dupe instead of creating a second one. Skipped if the dedup
       // module hasn't loaded yet (degrades gracefully).
       let _duplicateOf = null;
-      if ((!editId || editId.startsWith('d-')) && window.LeadDedup) {
+      if ((!editId || editId.startsWith('d-')) && window.LeadDedup && !dedupDone) {
         try {
           const result = await window.LeadDedup.checkAndPrompt(data, window._leads || []);
           if (!result.proceed) {

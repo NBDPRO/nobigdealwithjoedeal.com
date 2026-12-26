@@ -1,0 +1,141 @@
+/**
+ * tests/quick-proposal-2026-12-26.test.js — Quick Proposal (J-075).
+ *
+ * The picker finds job templates by plain words, the answers size them, and
+ * the job template's own paper travels on the quick quote so the phone screen
+ * and the emailed PDF are one document. Pins: every id and words swap still
+ * fits its template, what common sentences tick, the sizes, the paper (money
+ * foots, falls back when it does not, both views), and the ship-dark wiring.
+ *
+ * Money here is made up; no real rate belongs in this public repo.
+ * Zero deps. Run: node tests/quick-proposal-2026-12-26.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+let passed = 0, failed = 0;
+function ok(name, cond, detail) {
+  if (cond) { passed++; console.log('  ✓ ' + name); }
+  else { failed++; console.log('  ✗ ' + name + (detail !== undefined ? '\n      got: ' + JSON.stringify(detail) : '')); }
+}
+
+const L = require(path.join(ROOT, 'docs/pro/js/quick-proposal-logic.js'));
+const QQ = require(path.join(ROOT, 'functions/quick-quote-logic.js'));
+
+// The starter templates, as the browser loads them.
+const sb = { console }; sb.window = sb; sb.globalThis = sb;
+vm.createContext(sb);
+vm.runInContext(read('docs/pro/js/job-templates-data.js'), sb);
+const all = [];
+Object.keys(sb).forEach((k) => { const v = sb[k]; (Array.isArray(v) ? v : v && Array.isArray(v.templates) ? v.templates : []).forEach((t) => { if (t && /^jt_/.test(t.id || '')) all.push(t); }); });
+const byId = Object.fromEntries(all.map((t) => [t.id, t]));
+const template = (id) => byId[id];
+
+console.log('QUICK PROPOSAL — the picker');
+ok('the starter templates loaded', all.length > 50, all.length);
+ok('every job in the picker is a template', L.JOBS.every((j) => j.id === L.ROOF || byId[j.id]), L.JOBS.filter((j) => j.id !== L.ROOF && !byId[j.id]).map((j) => j.id));
+ok('every filter button lists known jobs', L.FILTERS.every((f) => f[1].every((id) => id === L.ROOF || byId[id])));
+ok('every words swap is found in its template', L.JOBS.every((j) => j.swap.every((s) => (byId[j.id].description || '').includes(s[0]))),
+  L.JOBS.filter((j) => j.swap.some((s) => !(byId[j.id].description || '').includes(s[0]))).map((j) => j.id));
+ok('every sized line exists in its template', L.JOBS.every((j) => j.q.every((q) => !q.scale || q.scale.every((i) => (byId[j.id].items || [])[i]))));
+
+const ticks = (s) => L.match(s).ticked.slice().sort().join();
+[
+  ['Two pipe boots are cracked and the gutters are sagging', 'jt_gr_hanger_resecure,jt_rr_pipe_boot_1'],
+  ['pipe boot leak', 'jt_rr_pipe_boot_1'],
+  ['needs a new roof', 'new_roof'],
+  ['new roof and new gutters with guards', 'jt_gi_k5_seamless_full,new_roof'],
+  ['new siding on two sides', 'jt_ex_siding_replace_elevation'],
+  ['a few shingles blew off', 'jt_rr_shingle_5'],
+  ['tree limb came down', 'jt_se_tree_impact'],
+  ['', ''], ['zzz qqq', ''],
+].forEach(([s, want]) => ok('"' + s + '" ticks ' + (want || 'nothing'), ticks(s) === want, ticks(s)));
+ok('a roof repair never adds a whole roof', !L.match('the roof has a cracked pipe boot').ticked.includes(L.ROOF));
+const h = L.heard('two pipe boots and a 24 square steep roof, new roof class 4', ['jt_rr_pipe_boot_1', L.ROOF]);
+ok('counts and sizes are heard in the sentence', h.jt_rr_pipe_boot_1.n === 2 && h[L.ROOF].sq === 24 && h[L.ROOF].steep === 1 && h[L.ROOF].pkg === 'best', h);
+ok('insurance and financing are heard', L.payHeard('insurance is paying') === 'insurance' && L.payHeard('they want to finance it') === 'finance' && L.payHeard('cash') === '');
+ok('a roof with no size cannot be priced yet', L.openQuestions(L.ROOF, {}).map((q) => q.k).join() === 'sq');
+
+console.log('QUICK PROPOSAL — sizes');
+const pick = (on, answers) => L.selection({ on, answers: answers || {}, template, gutterPerFoot: 10 });
+let s = pick(['jt_rr_pipe_boot_1'], { jt_rr_pipe_boot_1: { n: 2 } });
+ok('two boots: boot, shingles and labor double, the visit does not', JSON.stringify(s.picks[0].qty) === '{"1":2,"2":0.2,"3":1}', s.picks[0].qty);
+ok('two boots: the words say two, the name drops (Single)', /around two of your roof/.test(s.words.jt_rr_pipe_boot_1.text) && s.words.jt_rr_pipe_boot_1.name === 'Pipe Boot Replacement', s.words);
+s = pick(['jt_rr_pipe_boot_1']);
+ok('one boot keeps the template quantities and words', !Object.keys(s.picks[0].qty).length && !/\d/.test(s.words.jt_rr_pipe_boot_1.text || ''), s);
+s = pick([L.ROOF], { [L.ROOF]: { pkg: 'better', sq: 24, brand: 'tamko' } });
+ok('a roof carries its size, package and brand', s.measurements.rawSqft === 2400 && s.tier === 'better' && s.brand === 'tamko' && s.picks[0].id === 'jt_fr_asphalt_better', s);
+ok('a picked size is marked estimated, a typed one is not', s.estimated === true && pick([L.ROOF], { [L.ROOF]: { sq: 24, typed: true } }).estimated === false);
+const std = pick([L.ROOF], { [L.ROOF]: { pkg: 'good', sq: 20 } }).words.jt_fr_asphalt_good;
+ok('Standard never says it is the lowest price (Economy is)', std.text.length > 40 && !/budget/.test(std.text) && /budget/.test(byId.jt_fr_asphalt_good.description), std);
+ok('Economy and Beyond name no brand', !pick([L.ROOF], { [L.ROOF]: { pkg: 'economy', sq: 20 } }).brand && !pick([L.ROOF], { [L.ROOF]: { pkg: 'beyond', sq: 20 } }).brand);
+s = pick(['jt_gi_k5_seamless_full'], { jt_gi_k5_seamless_full: { ft: 200, typed: true } });
+ok('new gutters use the company per-foot price', JSON.stringify(s.picks[0].flat) === '{"1":10}', s.picks[0]);
+ok('a repair-only pick is a repair', L.workOf([byId.jt_rr_pipe_boot_1]).repairOnly === true && L.workOf([byId.jt_fr_asphalt_better]).workType === 'full_replacement');
+
+console.log('QUICK PROPOSAL — the paper: jobs and one total');
+const row = (o) => Object.assign({ qty: 1, unit: 'JOB', included: false, laborFor: '' }, o);
+const paper = () => ({ totalCents: 97500, tier: '', warranty: 'Written workmanship warranty.', scopes: [
+  { id: 'a', name: 'Pipe Boot Replacement (Single)', text: 'We replace the boot.' }, { id: 'b', name: 'Gutter Hanger Re-secure', text: 'We re-secure the gutter.' }],
+  rows: [row({ name: 'Mobilization / Setup', cents: 31300 }), row({ name: 'Detail Work', cents: 20700, laborFor: 'a' }), row({ name: 'Detail Work', cents: 35900, laborFor: 'b' }),
+    row({ name: 'Ridge cap', cents: 0, included: true })] });
+const alone = { a: 72500, b: 55000 };
+const lead = { name: 'Test Customer', address: '1 Sample St, Cincinnati, OH 45202', email: 'test@example.com' };
+const nbd = { lead, brand: QQ.brandFor(QQ.NBD_OWNER_UID, null), company: QQ.companyFor(QQ.NBD_OWNER_UID, null), number: 'Q1' };
+const model = (q) => QQ.buildModel(Object.assign({ lines: q.lines, intro: q.intro, paper: q.paper }, nbd));
+const quote = (p, est, al) => L.quoteFrom(p || paper(), {}, QQ, est === true, al || alone);
+const q = quote(), html = QQ.renderHtml(model(q)), mail = QQ.buildEmail(model(q));
+const sum = (a) => a.reduce((t, l) => t + l.cents, 0);
+ok('one line per job, by its plain name', q.lines.map((l) => l.text).join('|') === 'Pipe Boot Replacement|Gutter Hanger Re-secure', q.lines);
+ok('the job prices add up to the total, one trip charge spread over both', sum(q.lines) === 97500 && q.lines.every((l) => l.cents % 2500 === 0 && l.cents > 0), q.lines);
+ok('jobs that cost the same together as apart keep their own prices', L.splitTotal(127500, [72500, 55000]).join() === '72500,55000');
+let splits = 0;
+for (let i = 0; i < 4000; i++) {
+  const al = Array.from({ length: 1 + (i % 4) }, (_, k) => 2500 * (4 + ((i * 7 + k * 31) % 900))), all1 = al.reduce((x, y) => x + y, 0);
+  const total = Math.max(2500 * al.length, Math.round(all1 * (0.55 + (i % 40) / 100)) + (i % 3 ? 0 : i % 97));
+  const out = L.splitTotal(total, al);
+  if (out.reduce((x, y) => x + y, 0) !== total || !out.every((c) => Number.isInteger(c) && c >= 0)) splits++;
+}
+ok('any split adds up to the cent, never negative', splits === 0, splits);
+ok('the paper: Project Proposal, each job with words and price, one total', /Project Proposal/.test(html) && /We replace the boot/.test(html) && /We re-secure the gutter/.test(html) && q.lines.every((l) => html.includes(QQ.fmtCents(l.cents))) && /<span>Total<\/span><span>\$975\.00/.test(html));
+const inside = /Detail Work|Mobilization|labor|Unit Price|Qty|Included|\$313|\$207|\$359/i;
+ok('no setup, labor, quantity or unit price on the paper or in the email', !inside.test(html) && !inside.test(mail.text + mail.html), (html + mail.text).match(inside));
+ok('the company keeps every line, labor named for its job, footing to the total', /Pipe Boot Replacement labor/.test(JSON.stringify(q.breakdown)) && /Gutter Hanger Re-secure labor/.test(JSON.stringify(q.breakdown)) && !/Detail Work/.test(JSON.stringify(q.breakdown)) && sum(q.breakdown) === 97500, q.breakdown);
+const rec = QQ.toEstimateRecord(model(q), { paper: q.paper, breakdown: q.breakdown });
+ok('the breakdown is saved on the estimate and never reaches what the customer gets', rec.quickQuote.breakdown.length === 5 && !inside.test(QQ.renderHtml(QQ.buildModel(Object.assign(QQ.inputFromRecord(rec), nbd)))));
+ok('the server draws the same page from the saved record', QQ.renderHtml(QQ.buildModel(Object.assign(QQ.inputFromRecord(rec), nbd))) === html);
+ok('a later save from the Quick Quote editor keeps the paper and the breakdown', !Object.keys(QQ.updatePatch(QQ.toEstimateRecord(model(q), {}), '')).some((k) => /paper|breakdown/.test(k)));
+const edited = JSON.parse(JSON.stringify(q)); edited.lines[0].cents += 100;
+ok('a changed price drops the paper for the plain layout', model(edited).paper === null && !/Project Proposal/.test(QQ.renderHtml(model(edited))));
+const roof = { totalCents: 1500000, tier: 'Preferred', warranty: '', scopes: [{ id: 'jt_fr_asphalt_better', name: 'Roof', text: 'New roof.' }],
+  rows: [row({ name: 'Preferred roof system (25.3 SQ)', cents: 1500000 }), row({ name: 'GAF Timberline HDZ', cents: 0, included: true })] };
+ok('a roof says which shingle goes on', /Shingle: GAF Timberline HDZ\./.test(QQ.renderHtml(model(quote(roof)))));
+const unset = paper(); unset.rows[1].unset = true;
+ok('a line with no price stops the quote', quote(unset) === null);
+ok('a job with no price of its own stops the quote', quote(paper(), false, { a: 72500 }) === null);
+ok('a guessed size says so, a known one does not', /We measure before we order/.test(QQ.renderHtml(model(quote(paper(), true)))) && !/We measure before/.test(html));
+ok('a guessed size says what happens to the price', /send you a revised price, and we will order materials only after you approve/.test(QQ.renderHtml(model(quote(paper(), true)))));
+ok('the final-contract sentence sits under the acceptance box, above the signatures', /I accept the work above[\s\S]*sign the final contract\.[\s\S]*Customer signature/.test(html));
+const gaf = Object.assign({}, roof, { warranty: 'Written workmanship warranty. GAF System Plus warranty included \u2014 GAF\'s manufacturer warranty.' });
+ok('GAF System Plus reads "when the job meets GAF\'s requirements", once', (quote(gaf).paper.warranty.match(/when the job meets GAF's requirements/g) || []).length === 1);
+const kyT = model(q).totals;
+ok('a Kentucky insurance proposal gets no payment link', ['deposit', 'base', 'withOption'].every((c) => !QQ.paymentLinkPlan(kyT, {}, c, true).ok) && QQ.paymentLinkPlan(kyT, {}, 'base', false).ok);
+ok('no job name says Good, Better or Best', L.JOBS.every((j) => !/\b(good|better|best)\b/i.test(j.name || j.label || '')) && !/Good Tier|Better Tier|Best Tier/.test(JSON.stringify(pick([L.ROOF], { [L.ROOF]: { pkg: 'economy', sq: 20 } }).words)), pick([L.ROOF], { [L.ROOF]: { pkg: 'economy', sq: 20 } }).words);
+const nasty = paper(); nasty.scopes[0].name = '<img src=x onerror=alert(1)>'; nasty.scopes[1].text = '<b>x</b>';
+ok('template words are escaped', !/<img src=x|<b>x<\/b>/.test(QQ.renderHtml(model(quote(nasty)))));
+const bad = paper(); bad.scopes[0].text = 'We handle your insurance claim.';
+ok('the customer wording check reads the paper too', QQ.scanForbidden(QQ.customerText(model(quote(bad)))).length > 0);
+ok('another company never gets NBD\'s logo', !/nobigdeal/i.test(JSON.stringify(QQ.brandFor('other-tenant', { brand: {} }))), QQ.brandFor('other-tenant', { brand: {} }));
+
+console.log('QUICK PROPOSAL — ships off');
+const dark = read('docs/pro/js/dark-features.js'), dash = read('docs/pro/dashboard.html');
+ok('loaded only by the dark-features switch', /quickProposal/.test(dark) && /quick-proposal\.js/.test(dark) && !/quick-proposal/.test(dash));
+ok('the screen checks the switch and the viewer role before drawing its button', /NBDFlags\.enabled\(FLAG\)/.test(read('docs/pro/js/quick-proposal.js')) && /isViewer\(\)/.test(read('docs/pro/js/quick-proposal.js')));
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

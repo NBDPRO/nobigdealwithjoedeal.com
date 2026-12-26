@@ -1230,6 +1230,17 @@
     };
   }
 
+  // choice.flatPrice (quick proposal, 2026-12-26): the company's own all-in price
+  // per unit for this line. 0 = covered by another line's price, printed
+  // "Included" like a roof package's scope. The line keeps its cost.
+  function flatPrice(line, choice) {
+    const v = choice ? retailOrNull(choice.flatPrice) : null;
+    if (v == null) return;
+    line.fixedRetail = v;
+    line.costUnset = false;
+    if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
+  }
+
   function resolveSelection(selection, opts) {
     opts = opts || {};
     const sel = normalizeSelection(selection);
@@ -1316,6 +1327,7 @@
             line.includedInPackage = true;
             line.tags = (line.tags || []).concat('in-roof-package');
           }
+          if (!inPackage) flatPrice(line, choice);
           if (isUnpriced(line)) unpricedLines.push(line.name);
           lineItems.push(line);
           return;
@@ -1377,12 +1389,16 @@
           line.includedInPackage = true;
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
+        if (!inPackage) flatPrice(line, choice);
         if (SINGLETON_CODES[code]) {
           seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1 };
         }
         lineItems.push(line);
       });
     });
+
+    // The shop's own repair minimum (quick proposal): raises the floor, never lowers it.
+    if (Number(opts.minJobCharge) > 0) minJobCharge = Math.max(minJobCharge || 0, Number(opts.minJobCharge));
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);

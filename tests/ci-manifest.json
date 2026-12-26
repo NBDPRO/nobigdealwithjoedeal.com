@@ -26,6 +26,7 @@
     "ready-to-build-2026-12-17.test.js",
     "claim-timing-2026-12-17.test.js",
     "claim-evidence-log-2026-12-17.test.js",
+    "quick-proposal-2026-12-26.test.js",
     "call-customer-words-2026-12-17.test.js",
     "estimate-claim-version-2026-12-17.test.js",
     "crm-fix-followups-2026-12-18.test.js",
