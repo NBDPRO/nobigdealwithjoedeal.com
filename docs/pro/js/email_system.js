@@ -96,13 +96,12 @@ See you then!
     const nbd = this._isNbdBrand(), u = (window.auth && window.auth.currentUser) || window._user || {};
     if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
     if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
-    // No name on file: NBD → the owner; another company → '<their name> Team', never 'NBD'.
-    try {
-      const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
-      if (!isNbd) return b.legalName + ' Team';
-    } catch (e) {}
-    return 'Joe Deal, Owner';
+    // No name on file: NBD → the owner; another company → '<their name> Team',
+    // or just 'Team' when it never typed its name either. Never Joe.
+    if (nbd) return 'Joe Deal, Owner';
+    let b = null;
+    try { b = (window._msgBrand || window._brand)(); } catch (e) {}
+    return (((b && b.legalName) || '') + ' Team').trim();
   },
 
   // Resolve the tenant's brand fields for the email templates. Mirrors
