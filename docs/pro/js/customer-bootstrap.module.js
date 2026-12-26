@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=9';
+const QQ_SRC = '/pro/js/quick-quote.js?v=10';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -4241,8 +4241,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
     ? _cfg.tierLabel(_tierKey) : ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[_tierKey] || '';
-  const warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
+  let warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
     ? _cfg.tierWarrantyBlurb(_tierKey) : '';
+  // No GAF System Plus on a roof that is not GAF shingles (tenant-rules.js, 2026-12-22).
+  if (window.NBDTenantRules?.gafSystemPlusFits && !window.NBDTenantRules.gafSystemPlusFits([].concat(est.rows || [], est.lineItems || []))) warrantyBlurb = window.NBDTenantRules.withoutSystemPlus(warrantyBlurb);
   // TIER_DISPLAY when loaded, else the same facts by key (pinned equal to
   // TIER_LABOR_YEARS by tests/warranty-pledge-labor-years-2026-10-06.test.js).
   // Economy: the shingle maker's standard limited warranty, NO system
@@ -4365,7 +4367,7 @@ window.generateCertFromEstimate = async function(estimateId) {
     ${_certPledge ? `<div class="row"><span class="label">NBD Pledge</span><span class="value">${esc(_certPledge.replace(/^NBD Pledge:\s*/, ''))}</span></div>` : ''}
     <div class="row"><span class="label">Certificate #</span><span class="value">${esc(_certPfx)}-${esc(String(estimateId).slice(0,8).toUpperCase())}</span></div>
   </div>
-  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
+  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + (/\d+-year/i.test(_jobW.text) ? ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : '') : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
   <div class="footer">
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>
@@ -4432,19 +4434,14 @@ window.exportCustomerPDF = async function() {
       address: lead.address || '',
       phone: lead.phone || '',
       email: lead.email || '',
-      stage: lead.stage || '',
+      stage: _reportStageOk(lead.stage) ? lead.stage : '',
       createdAt: lead.createdAt || null
     };
 
+    // The customer's copy (2026-12-26): no job type, damage type, insurer, claim
+    // number or status, deductible, job value or crew. The customer page hides the same things
+    // (functions/portal.js "No claim details, no internal notes").
     const project = {
-      jobType:       lead.jobType || '',
-      damageType:    lead.damageType || lead.serviceType || '',
-      insCarrier:    lead.insCarrier || lead.insuranceCarrier || '',
-      claimNumber:   lead.claimNumber || '',
-      claimStatus:   lead.claimStatus || '',
-      deductible:    lead.deductibleOrOwedByHO || lead.deductible || '',
-      jobValue:      lead.jobValue || '',
-      crew:          lead.crew || '',
       scheduledDate: lead.scheduledDate || '',
       scopeOfWork:   lead.scopeOfWork || ''
     };
@@ -4454,7 +4451,8 @@ window.exportCustomerPDF = async function() {
     // ships rather than blocking on a partial Firestore outage.
     const timeline = await _gatherTimelineForReport(window._customerId, lead).catch(() => []);
 
-    const estimates = Array.isArray(window._customerEstimates) ? window._customerEstimates : [];
+    // Only what the customer signed, at the signed price, and never its notes.
+    const estimates = _reportSignedEstimates(window._customerEstimates);
 
     const slug = ((lead.lastName || '') + '-' + (lead.firstName || ''))
       .replace(/^-+|-+$/g, '').replace(/[^A-Za-z0-9]+/g, '-') || 'Customer';
@@ -4499,18 +4497,21 @@ async function _overlayCallText(leadId, docs) {
 // This paper is for the customer, so nothing the office wrote for itself goes
 // on it (2026-12-22): no notes, no to-dos or appointments (their titles and
 // notes are the rep's own words), and a call or text is a plain dated line
-// without what was said.
+// without what was said. Nor (2026-12-26) the lead source, a claim or office
+// stage, or an estimate the customer has not signed.
 async function _gatherTimelineForReport(leadId, lead) {
   const timeline = [];
 
   if (lead && Array.isArray(lead.stageHistory)) {
     const _shCtx = { uid: (window.auth && window.auth.currentUser && window.auth.currentUser.uid) || null };
     lead.stageHistory.forEach(h => {
+      if (!h || !_reportStageOk(h.to)) return;
       const r = _stageHistoryRow(h, _shCtx);   // CRM-001: `at` too; never "System"
+      const to = window.stageLabel(h.to) || h.to;
       timeline.push({
         time: r.time || new Date(0),
         timeUnknown: !r.timeKnown,
-        title: `Stage: ${(h.from && window.stageLabel(h.from)) || h.from || '?'} → ${(h.to && window.stageLabel(h.to)) || h.to || '?'}`,
+        title: _reportStageOk(h.from) ? `Stage: ${window.stageLabel(h.from) || h.from} → ${to}` : `Stage: ${to}`,
         desc:  '',
         type:  'stage'
       });
@@ -4520,7 +4521,7 @@ async function _gatherTimelineForReport(leadId, lead) {
     timeline.push({
       time: lead.createdAt?.toDate ? lead.createdAt.toDate() : new Date(lead.createdAt),
       title: 'Lead created',
-      desc:  `Source: ${lead.source || 'Unknown'}`,
+      desc:  '',
       type:  'stage'
     });
   }
@@ -4536,8 +4537,7 @@ async function _gatherTimelineForReport(leadId, lead) {
 
   try {
     const estDocs = await _getEstimateDocsForLead(leadId);
-    estDocs.forEach(d => {
-      const e = d.data();
+    _reportSignedEstimates(estDocs.map(d => d.data())).forEach(e => {
       if (!e.createdAt) return;
       const created = e.createdAt?.toDate ? e.createdAt.toDate() : new Date(e.createdAt);
       timeline.push({
@@ -4595,6 +4595,32 @@ async function _gatherTimelineForReport(leadId, lead) {
   } catch (_) { /* ignore */ }
 
   return _sortReportTimeline(timeline);
+}
+
+// The stages the Customer Report may name. Claim, deductible, financing,
+// collections and lost stages, and a company's own custom ones, are the
+// office's: a stage that is not listed here never prints.
+const _REPORT_STAGES = new Set(('new contacted inspected estimate_submitted estimate_sent_cash service_quoted service_approved '
+  + 'contract_signed job_created permit_pulled materials_ordered materials_delivered crew_scheduled install_in_progress '
+  + 'install_complete final_photos invoiced final_payment closed warranty_scheduled warranty_repaired').split(' '));
+function _reportStageOk(k) {
+  return _REPORT_STAGES.has(String(k || '').trim().toLowerCase().replace(/\s+/g, '_'));
+}
+
+// The estimates the customer signed, as the report prints them: name, day and
+// the price as signed (a later edit is not what they signed). Same signed rule
+// as functions/portal-after-signing.js estimateIsSigned. Notes, cost lines and
+// every unsigned estimate stay behind.
+function _reportSignedEstimates(list) {
+  const R = window.NBDCustomerEstimateRows || {};
+  return (Array.isArray(list) ? list : [])
+    .filter((e) => e && e.deleted !== true
+      && (e.signatureStatus === 'signed' || Number(e.signedPrice && e.signedPrice.totalCents) > 0))
+    .map((e) => {
+      const cents = typeof R.signedTotalCents === 'function' ? R.signedTotalCents(e) : Number(e.signedPrice && e.signedPrice.totalCents);
+      const price = cents > 0 ? cents / 100 : [e.grandTotal, e.total, e.amount].find((v) => v != null && v !== '');
+      return { title: e.title || e.name || '', createdAt: e.createdAt || null, grandTotal: price };
+    });
 }
 
 // An estimate's price, whichever shape saved it (V2 grandTotal, Classic total

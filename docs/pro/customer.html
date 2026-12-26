@@ -167,15 +167,9 @@ header {
   padding-top:env(safe-area-inset-top, 0px);
   height:calc(52px + env(safe-area-inset-top, 0px));
 }
-.logo { font-family:'Barlow Condensed',sans-serif; font-size:17px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; display:flex; align-items:center; gap:10px; }
-.logo span { color:var(--orange); }
-/* Same mark as dashboard.html/login.html — a theme-aware CSS badge, not the
-   illustrated marketing wordmark. That image is tuned for full-width public
-   pages; shrunk to a 52px header bar it read as a blank/illegible smear
-   (also its white-on-dark recolor from #1572 goes invisible on any theme
-   whose header isn't dark navy). This badge uses the same --orange /
-   --accent-fg contract every dashboard theme already guarantees. */
-.logo-mark { width:32px; height:32px; background:var(--orange); border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:'Barlow Condensed',sans-serif; font-size:13px; font-weight:800; color:var(--accent-fg); letter-spacing:.5px; flex-shrink:0; }
+/* The NBD Pro name (roof over NBD PRO), same mark as the dashboard: css/nbd-pro-chrome.css. */
+.logo { --nbdp-ink:var(--t); }
+[data-theme="presentation"] .logo { --nbdp-accent:#BD5728; }
 .back-btn {
   display:flex; align-items:center; gap:8px; padding:6px 12px;
   background:var(--s2); border:1px solid var(--br); border-radius:6px;
@@ -1652,7 +1646,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/quick-capture-view.css?v=2">
 <link rel="stylesheet" href="css/quick-capture-inbox-view.css?v=1">
 <link rel="stylesheet" href="css/job-templates-view.css?v=1">
-<link rel="stylesheet" href="css/my-skin.css?v=7">
+<link rel="stylesheet" href="css/my-skin.css?v=8">
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/customer">
 <link rel="stylesheet" href="css/photo-editor.css?v=7">
 <link rel="stylesheet" href="css/voice-intelligence.css?v=4">
@@ -1668,11 +1662,12 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
      so it wins over nbd-mobile.css's !important button sizes. -->
 <link rel="stylesheet" href="css/customer-phone-order.css?v=1">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
 <header>
-  <div class="logo"><div class="logo-mark">NBD</div>NBD <span>PRO</span></div>
+  <div class="logo nbdp nbdp--sm"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></div>
   <!-- Audit batch 8: Presentation Mode toggle. When ON, the customer
        page renders in light NBD brand instead of the rep's chosen
        dashboard theme. Useful when the rep is showing the homeowner
@@ -2966,7 +2961,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      html2pdf (~1.1 MB combined) no longer load at boot — they fetch via the
      `pdfexport` bundle on the first PDF export (exportCustomer* handlers +
      NBDDocViewer.handlePdf, which already load-then-runs the bundle). -->
-<script defer src="js/script-loader.js?v=428"></script>
+<script defer src="js/script-loader.js?v=434"></script>
 <script defer src="js/icons.js"></script>
 <!-- Canonical modal driver — window.nbdModal owns open/close + Esc/backdrop
      for every .modal-bg on this page (batch-4 modal consolidation). Loaded
@@ -2977,7 +2972,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Retail line-item derivation for the portal estimate export — pre-sweep V2
      docs persist the internal COST basis in rows[].rate/total; this maps them
      to customer prices (exportCustomerEstimate fails closed without it). -->
-<script defer src="js/customer-estimate-rows.js?v=15"></script>
+<script defer src="js/customer-estimate-rows.js?v=17"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule — the invoice, the
      contract / proposal pre-flight and company-profile.js's payment-terms
      defaults all read it. This page loads no estimate-config.js, so the
@@ -2995,7 +2990,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=17"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=77"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=79"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -3015,7 +3010,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-numbers.js?v=6"></script>
 <!-- Where it stands (2026-12-17): outcome, objection, next step on every lead. -->
 <script defer src="js/lead-disposition.js?v=1"></script>
-<script defer src="js/customer-tasks-ui.js?v=77"></script>
+<script defer src="js/customer-tasks-ui.js?v=79"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=3"></script>
 <script defer src="js/promise-ui.js?v=7"></script>
@@ -3034,7 +3029,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      load before the upload modules that call NBDCustomerDocs.refresh(). -->
 <script defer src="js/feature-flags.js?v=3"></script>
 <script defer src="js/doc-link-copy.js?v=1"></script>
-<script defer src="js/customer-documents.js?v=24"></script>
+<script defer src="js/customer-documents.js?v=25"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=9"></script>
 <script defer src="js/estimate-followups.js?v=4"></script>
@@ -3058,7 +3053,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=15"></script>
+<script defer src="js/nbd-doc-viewer.js?v=16"></script>
 <!-- Photo system Phase 2: client-side EXIF + heading-to-slope inference.
      Loaded BEFORE upload code so analyze() is available at upload time. -->
 <script defer src="js/photo-smart-ingest.js?v=2"></script>
@@ -3113,7 +3108,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      buttons on this page and by the kanban context menu on the
      dashboard. Loading on customer.html so _resolvePortalUrl can
      delegate to the shared module without a fallback. -->
-<script defer src="js/portal-link-helpers.js?v=12"></script>
+<script defer src="js/portal-link-helpers.js?v=13"></script>
 <!-- Wave 52: last-shared chip in the customer header. Mirrors the
      W44 kanban badge so both surfaces show the same cue. -->
 <script defer src="js/customer-last-shared-chip.js?v=2"></script>
@@ -3142,7 +3137,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/signed-image-url.js?v=1"></script>
 <!-- tenant-rules.js (2026-10-04): each company's own business rules — the
      deposit rule and the tier names / warranty sentences documents print. -->
-<script defer src="js/tenant-rules.js?v=5"></script>
+<script defer src="js/tenant-rules.js?v=7"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
@@ -3232,7 +3227,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- 2026-11-08: the builder (customer-photo-report-picker.js) is LAZY, the
      ScriptLoader 'photoreportpicker' bundle. This boot file registers it, and
      keeps the 📸 / 📋 entry-point stubs and the #photo-report deep link. -->
-<script defer src="js/customer-photo-report-lazy.js?v=4"></script>
+<script defer src="js/customer-photo-report-lazy.js?v=5"></script>
 
 <!-- Edit Customer Modal -->
 <div id="editCustomerModal" class="modal-bg" role="dialog" aria-modal="true" style="background:rgba(0,0,0,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);">
@@ -3405,7 +3400,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=8"></script>
+<script defer src="/pro/js/supplement-ui.js?v=9"></script>
 
 </body>
 </html>

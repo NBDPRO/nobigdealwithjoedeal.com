@@ -246,6 +246,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
   // The stored due date; the 7-day rule only when the invoice has none
   // (review round 4 R4-6-5: the PDF printed render time + 7).
   const due = storedDueText(inv.dueDate) || fmtDate(DR.invoiceDueDateMs(nowMs));
+  const noDate = noAsk || ask.kind === 'milestone';   // due on release, not on the invoice's date
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
@@ -256,10 +257,9 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     projectMeta: [
       { label: 'Document', value: CODES.invoice },
       { label: 'Invoice No.', value: number },
-      { label: 'Due', value: due },
-    ],
+    ].concat(noDate ? [] : [{ label: 'Due', value: due }]),
     summary: { headline: 'Invoice for your project.', body: inv.notes || null },
-    invoice: { number, date: fmtDate(nowMs), dueDate: due, status: paid > 0 ? 'partial' : 'due' },
+    invoice: { number, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
     lines, subtotal, tax, paymentsReceived: paid, total, balanceDue,
     // What the pay button charges, printed only when it is less than the balance (a deposit, Ohio's second payment).
     dueNow: payUrl && asked > 0 && asked < toCents(balanceDue) ? asked / 100 : null,
@@ -289,7 +289,7 @@ const METHOD_LABEL = { zelle: 'Zelle', check: 'Check', cash: 'Cash', stripe: 'Ca
  * Payload for print/templates/receipt.hbs — the payment that closed it out.
  * opts.settles === false: this invoice is paid but the JOB is not (a deposit
  * invoice, another invoice still owing — money-paper.js settlesJob). The
- * receipt then shows the payment only, never "paid in full" or a
+ * receipt then speaks of the invoice only, never "paid in full" or a
  * "contract total" (2026-12-22). Unset = the job is paid off.
  */
 function receiptPayload(inv, lead, id, nowMs, plate, opts) {
@@ -307,6 +307,7 @@ function receiptPayload(inv, lead, id, nowMs, plate, opts) {
   // The stored line names the earlier invoice by its database id: not on paper.
   const credits = (footed ? footed.credits : []).map((c) => ({ label: String(c.label).replace(/ \(invoice [^)]*\)$/, ''), amountAbs: c.amountAbs }));
   const contractC = totalC + credits.reduce((s, c) => s + toCents(c.amountAbs), 0);
+  const overC = Math.max(0, priorC + amountC - totalC);
   const ms = (t) => (t && typeof t.toMillis === 'function') ? t.toMillis() : (t instanceof Date ? t.getTime() : (Number(t) || nowMs));
   return {
     docNumber: id,
@@ -326,10 +327,12 @@ function receiptPayload(inv, lead, id, nowMs, plate, opts) {
       reference: last.reference || last.paymentIntentId || '—',
     },
     amount,
-    // A paid deposit is not the contract: no balance table for it.
-    contractTotal: jobPaid ? contractC / 100 || null : null,
+    contractTotal: contractC / 100 || null,
+    totalLabel: jobPaid ? 'Contract total' : 'Invoice total',
     credits,
     priorPayments: priorC / 100,
+    overpaid: overC / 100,
+    balanceLabel: jobPaid ? 'Balance remaining' : 'Balance remaining on this invoice',
     balanceRemaining: 0,
     appliedTo: (inv.invoiceNumber ? 'Invoice ' + inv.invoiceNumber : null) || inv.projectLine || null,
     photoPlate: plate || null,

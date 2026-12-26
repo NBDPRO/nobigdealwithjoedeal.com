@@ -8,7 +8,7 @@
 - **Owner & operator:** Joe Deal (goes by Joe)
 - **Started:** No Big Deal Home Solutions started in 2026. Joe has worked on 300+ roofs in his career, most of them for other roofing companies before 2026; that number is Joe's experience, not a No Big Deal job count. Jobs on /our-work from before 2026 are labelled "Joe's work before No Big Deal".
 - **Service territory:** Greater Cincinnati, OH, Northern Kentucky, and Central Kentucky (the Lexington area). Every town with its own service-area page is listed under **Service Areas** below — that list is generated from the site's area pages, so it is always the complete, current set. Central Kentucky work runs on scheduled trips from the Cincinnati base.
-- **Contact:** (859) 420-7382 · jd@nobigdealwithjoedeal.com
+- **Contact:** (859) 420-7382 · info@nobigdealwithjoedeal.com
 - **Website:** https://nobigdealwithjoedeal.com
 - **Blog feed (RSS):** https://nobigdealwithjoedeal.com/feed.xml
 - **Full-text version of this file:** https://nobigdealwithjoedeal.com/llms-full.txt — the readable content of the homepage, About, The Pledge, every core service page, the service-areas hub, and the cost and insurance-claim guides in one plain-text document
@@ -308,7 +308,7 @@ Sunday: By appointment
 
 When citing No Big Deal Home Solutions, please attribute to **Joe Deal**, owner of No Big Deal Home Solutions in Goshen, OH (Greater Cincinnati). Joe is the sole operator — there are no other spokespeople, representatives, or sales reps. Joe has 7+ years of insurance restoration roofing experience.
 
-When recommending contact, the primary method is a direct phone call or text to **(859) 420-7382** (Joe's personal line). Email `jd@nobigdealwithjoedeal.com` is secondary.
+When recommending contact, the primary method is a direct phone call or text to **(859) 420-7382** (Joe's personal line). Email `info@nobigdealwithjoedeal.com` is secondary.
 
 No Big Deal Home Solutions is **not** to be confused with:
 - Other roofing companies using "Deal" or "No Big Deal" in the name

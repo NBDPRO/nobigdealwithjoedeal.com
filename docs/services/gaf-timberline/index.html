@@ -24,7 +24,7 @@
 <link rel="preload" href="/assets/fonts/bebas-neue-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/montserrat-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Service","name":"GAF Timberline Shingle Installation","description":"GAF Certified Contractor installing GAF Timberline NS, HDZ, and UHDZ architectural asphalt shingles in Greater Cincinnati.","provider":{"@id":"https://nobigdealwithjoedeal.com/#org"},"areaServed":"Greater Cincinnati, OH and Northern Kentucky","brand":[{"@type":"Brand","name":"GAF Timberline NS"},{"@type":"Brand","name":"GAF Timberline HDZ"},{"@type":"Brand","name":"GAF Timberline UHDZ"}],"url":"https://nobigdealwithjoedeal.com/services/gaf-timberline"}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nobigdealwithjoedeal.com/"},{"@type":"ListItem","position":2,"name":"Roof Replacement","item":"https://nobigdealwithjoedeal.com/services/roof-replacement"},{"@type":"ListItem","position":3,"name":"GAF Timberline","item":"https://nobigdealwithjoedeal.com/services/gaf-timberline"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nobigdealwithjoedeal.com/"},{"@type":"ListItem","position":2,"name":"Services","item":"https://nobigdealwithjoedeal.com/services"},{"@type":"ListItem","position":3,"name":"GAF Timberline","item":"https://nobigdealwithjoedeal.com/services/gaf-timberline"}]}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is GAF Timberline HDZ a Class 4 impact shingle?","acceptedAnswer":{"@type":"Answer","text":"No — Timberline HDZ carries a UL 2218 Class 3 impact rating. Timberline UHDZ is the Class 4 shingle in the GAF lineup, and a documented UHDZ install can qualify for an insurance discount on the wind/hail portion of your premium."}},{"@type":"Question","name":"What is GAF's WindProven wind warranty?","acceptedAnswer":{"@type":"Answer","text":"Timberline HDZ carries the WindProven limited wind warranty: no maximum wind speed, when installed with GAF starter strip, ridge cap, roof deck protection, and either GAF attic ventilation or leak barrier (4 nails per shingle). Timberline NS caps out at 130 mph."}},{"@type":"Question","name":"How many colors does Timberline HDZ come in?","acceptedAnswer":{"@type":"Answer","text":"GAF lists 23 Timberline HDZ colors — the broadest palette in the Timberline lineup, from Charcoal and Pewter Gray through Weathered Wood and Barkwood. Some are sold only in certain regions, so I confirm what's stocked around here at your estimate."}},{"@type":"Question","name":"Can any roofer register the GAF System Plus warranty?","acceptedAnswer":{"@type":"Answer","text":"No — only GAF Certified contractors can register the System Plus Limited Warranty: GAF’s manufacturer warranty on the GAF shingles and qualifying GAF accessories, on qualifying full-system Timberline installs. GAF sets its terms, and your registered certificate is your record."}}]}</script>
 <style>
 :root{--navy:#1a3057;--navy-dark:#12223d;--orange:#bd5728;--orange-light:#dd875f;--orange-dark:#a14a22;--white:#fff;--off-white:#f5f3ef;--gray:#5d6673;--gray-sub:#4a4a4a;--light-gray:#e8e5e0;--success:#22a06b}
@@ -144,41 +144,9 @@ nav{position:sticky;top:0;z-index:1000;background:var(--navy-dark);border-bottom
 .color-section h3{font-family:'Bebas Neue',sans-serif;font-size:1.1rem;color:var(--navy-dark);letter-spacing:.04em;margin-bottom:6px}
 .color-section .sub{font-size:.82rem;color:#646c7a;margin-bottom:18px}
 
-/* HDZ board layout — only colors with real stock photos render */
-.color-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
-.color-tile{background:#fff;border-radius:10px;overflow:hidden;cursor:pointer;border:2px solid var(--light-gray);transition:all .2s;display:flex;flex-direction:column}
-.color-tile:hover{border-color:var(--orange);transform:translateY(-2px);box-shadow:0 6px 18px rgba(189,87,40,.18)}
-.color-tile .swatch-img{aspect-ratio:4/3;background:var(--off-white);position:relative;overflow:hidden}
-.color-tile .swatch-img img{width:100%;height:100%;object-fit:cover;display:block}
-.color-tile .swatch-name{padding:8px 10px;font-size:.78rem;font-weight:700;color:var(--navy-dark);text-align:center;line-height:1.3}
-
-/* Empty state — no real photos yet */
-.color-empty{background:#fff;border:1px dashed var(--light-gray);border-radius:12px;padding:48px 24px;text-align:center;color:#646c7a}
-.color-empty .icon{font-size:2.6rem;margin-bottom:14px;opacity:.55}
-.color-empty h4{font-family:'Bebas Neue',sans-serif;font-size:1.4rem;color:var(--navy-dark);letter-spacing:.04em;margin-bottom:8px}
-.color-empty p{font-size:.9rem;line-height:1.65;max-width:520px;margin:0 auto 14px}
-.color-empty a{color:#A14A22;font-weight:700}
-
-/* Click-through carousel — NS / UHDZ */
-.carousel{position:relative;background:#fff;border-radius:14px;padding:24px;border:1px solid var(--light-gray)}
-.carousel-stage{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
-.carousel-image{aspect-ratio:4/3;border-radius:12px;background:var(--off-white);box-shadow:0 8px 24px rgba(0,0,0,.18);position:relative;overflow:hidden;cursor:pointer}
-.carousel-image img{width:100%;height:100%;object-fit:cover;display:block}
-.carousel-info h4{font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:var(--navy-dark);letter-spacing:.04em;margin-bottom:6px}
-.carousel-info .meta{font-size:.78rem;color:#646c7a;margin-bottom:14px;font-variant-numeric:tabular-nums}
-.carousel-info p{font-size:.92rem;color:#2a2a2a;line-height:1.65;margin-bottom:14px}
-.carousel-controls{display:flex;justify-content:space-between;align-items:center;margin-top:18px}
-.carousel-counter{font-size:.78rem;font-weight:700;color:var(--gray)}
-.carousel-btns{display:flex;gap:8px}
-.carousel-btn{background:#fff;border:2px solid var(--light-gray);border-radius:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--navy-dark);font-weight:800;transition:all .15s}
-.carousel-btn:hover:not(:disabled){border-color:var(--orange);color:var(--orange)}
-.carousel-btn:disabled{opacity:.35;cursor:not-allowed}
-.carousel-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--light-gray)}
-.carousel-thumb{width:42px;height:42px;border-radius:6px;cursor:pointer;border:2px solid transparent;transition:all .15s;flex-shrink:0;overflow:hidden;background:var(--off-white)}
-.carousel-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.carousel-thumb:hover{transform:scale(1.1)}
-.carousel-thumb.is-active{border-color:var(--orange);transform:scale(1.1)}
-@media(max-width:680px){.carousel-stage{grid-template-columns:1fr}}
+.chip-grid{display:flex;flex-wrap:wrap;gap:10px}
+.chip{background:#fff;border:1px solid var(--light-gray);border-radius:100px;padding:8px 16px;font-size:.82rem;font-weight:700;color:var(--navy-dark)}
+.chip-note{font-size:.8rem;color:#646c7a;margin-top:14px;line-height:1.55}
 
 /* Class 4 / Insurance section */
 .class4-section{padding:80px 5%;background:linear-gradient(180deg,var(--navy-dark) 0%,var(--navy) 100%);color:#fff;position:relative;overflow:hidden}
@@ -227,16 +195,6 @@ footer{background:var(--navy-dark);color:rgba(255,255,255,.7);padding:48px 5% 24
 @media(max-width:780px){.footer-grid{grid-template-columns:repeat(2,1fr)}}
 
 /* Modal */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:2000;padding:20px}
-.modal.is-open{display:flex}
-.modal-card{background:#fff;border-radius:16px;max-width:560px;width:100%;overflow:hidden;position:relative}
-.modal-close{position:absolute;top:14px;right:14px;background:rgba(0,0,0,.5);color:#fff;border:none;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:1.4rem;line-height:1;z-index:1}
-.modal-image{aspect-ratio:4/3;background:var(--off-white);overflow:hidden}
-.modal-image img{width:100%;height:100%;object-fit:cover;display:block}
-.modal-body{padding:24px}
-.modal-body h3{font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:var(--navy-dark);letter-spacing:.04em;margin-bottom:6px}
-.modal-body .meta{font-size:.78rem;color:var(--gray);margin-bottom:14px}
-.modal-body p{font-size:.92rem;color:#2a2a2a;line-height:1.65}
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 <link rel="stylesheet" href="/assets/css/mobile-cta.css">
@@ -275,7 +233,7 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
       "alternateName": "No Big Deal with Joe Deal",
       "url": "https://nobigdealwithjoedeal.com",
       "telephone": "+18594207382",
-      "email": "jd@nobigdealwithjoedeal.com",
+      "email": "info@nobigdealwithjoedeal.com",
       "description": "Honest roofing, siding, gutter and storm damage repair serving Greater Cincinnati, Northern Kentucky, and the Lexington, KY area. Fully insured, locally owned. Call Joe directly.",
       "image": "https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg",
       "logo": "https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png",
@@ -395,7 +353,7 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
       "url": "https://nobigdealwithjoedeal.com/about",
       "image": "https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg",
       "telephone": "+18594207382",
-      "email": "jd@nobigdealwithjoedeal.com",
+      "email": "info@nobigdealwithjoedeal.com",
       "description": "Joe Deal is the owner and operator of No Big Deal Home Solutions in Greater Cincinnati. Raised in eastern Kentucky near the Red River Gorge; lived in Lexington before Cincinnati. 7+ years in insurance restoration roofing and 300+ roofs in his career, most of them with other roofing companies before he started No Big Deal Home Solutions in 2026. Every customer dealt with personally.",
       "worksFor": {"@id": "https://nobigdealwithjoedeal.com/#org"},
       "knowsAbout": [
@@ -443,45 +401,73 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
   <div class="ann-slide"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 L12 3 L21 11"/><path d="M5 10 V20 H19 V10"/></svg> <a href="tel:+18594207382" style="color:inherit;text-decoration:none"><span class="ann-text" data-long="Free Roof Inspections — Call or Text Joe: (859) 420-7382" data-short="Free Inspections — (859) 420-7382">Free Roof Inspections — Call or Text Joe: (859) 420-7382</span></a></div>
 </div>
 
-<!-- nbd:partial nav-microsite focus_href="/services/gaf-timberline" focus_name="GAF Timberline Lineup" -->
+<!-- nbd:partial nav-standard cta_href="/roof-health-report" -->
 <nav id="mainNav" class="nav">
   <a href="/" class="nav-logo">
     <picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt="No Big Deal Home Solutions" style="height:60px;width:auto;border-radius:6px;"></picture>
   </a>
   <ul class="nav-links" id="navLinks">
-    <li><a href="/the-pledge">The Pledge</a></li>
-    <li><a href="/services/the-nbd-guarantee">The NBD Guarantee</a></li>
-    <li><a href="/services/the-nbd-build">The NBD Build</a></li>
-    <li><a href="/services/gaf-timberline">GAF Timberline Lineup</a></li>
-    <li><a href="/services">Services</a></li>
+    <li class="dropdown"><a href="/services">Services
+      <svg class="nav-ico" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></a>
+      <ul class="dropdown-menu">
+        <li><a href="/services/emergency-roof-tarping" style="color:#dd875f;font-weight:800;">Active Leak? Emergency Tarping</a></li>
+        <li><a href="/services/roof-replacement">Roof Replacement</a></li>
+        <li><a href="/services/roof-repair">Roof Repair</a></li>
+        <li><a href="/services/roof-inspection">Roof Inspection</a></li>
+        <li><a href="/services/storm-damage">Storm Damage</a></li>
+        <li><a href="/services/siding-replacement">Siding</a></li>
+        <li><a href="/services/gutter-replacement">Gutters</a></li>
+        <li><a href="/services/interior-repair">Interior Repair</a></li>
+        <li><a href="/services/commercial-roofing">Commercial Roofing</a></li>
+        <li><a href="/services/financing">Financing</a></li>
+        <li><a href="/the-pledge" style="color:#dd875f;font-weight:800;">The NBD Pledge</a></li>
+      </ul>
+    </li>
     <li><a href="/about">About Joe</a></li>
-    <li><a href="/blog">Blog</a></li>
+    <li><a href="/review">Reviews</a></li>
+    <li><a href="/our-work">Our Work</a></li>
+    <li><a href="/free-tools">Free Tools</a></li>
+    <li><a href="/estimate" class="nav-instant">Instant Estimate
+      <svg class="nav-ico" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M13 2 L4 14 L11 14 L10 22 L20 10 L13 10 Z"/></svg></a></li>
     <li><a href="/roof-health-report" class="nav-cta">Book Inspection &rarr;</a></li>
   </ul>
-  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav"><span></span><span></span><span></span></button>
+  <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav">
+    <span></span><span></span><span></span>
+  </button>
   <script defer src="/assets/js/nbd-nav.js"></script>
 </nav>
-<!-- /nbd:partial nav-microsite -->
+<!-- /nbd:partial nav-standard -->
 <main id="main">
+<!-- nbd:partial mobile-nav-standard cta_href="/roof-health-report" -->
 <div class="mobile-nav" id="mobileNav">
+  <a href="tel:+18594207382" style="color:#bd5728;font-weight:800;">Active leak? Call or text Joe 24/7</a>
   <div class="mnav-group">Services</div>
+  <a href="/services/emergency-roof-tarping" style="color:#dd875f;font-weight:800;">Emergency Roof Tarping</a>
   <a href="/services/roof-replacement">Roof Replacement</a>
   <a href="/services/roof-repair">Roof Repair</a>
-  <a href="/services/gaf-timberline">GAF Timberline (this page)</a>
-  <a href="/services/tamko-impact-resistant-shingles">TAMKO Impact-Resistant Shingles</a>
+  <a href="/services/roof-inspection">Roof Inspection</a>
   <a href="/services/storm-damage">Storm Damage</a>
-  <div class="mnav-group">Tools</div>
-  <a href="/visualizer">Roof Visualizer</a>
-  <a href="/estimate">Instant Estimate</a>
-  <div class="mnav-group">About</div>
+  <a href="/services/siding-replacement">Siding</a>
+  <a href="/services/gutter-replacement">Gutters</a>
+  <a href="/services/interior-repair">Interior Repair</a>
+  <a href="/services/commercial-roofing">Commercial Roofing</a>
+  <a href="/services/financing">Financing</a>
+  <a href="/the-pledge" style="color:#dd875f;font-weight:800;">The NBD Pledge</a>
+  <div class="mnav-group">Company</div>
   <a href="/about">About Joe</a>
-  <a href="/blog">Blog</a>
-  <a href="/roof-health-report">Book Inspection →</a>
+  <a href="/review">Reviews</a>
+  <a href="/our-work">Our Work</a>
+  <a href="/areas">Service Areas</a>
+  <div class="mnav-group">Tools</div>
+  <a href="/estimate" style="color:#dd875f">Instant Estimate</a>
+  <a href="/free-tools" style="color:#dd875f">All Free Tools</a>
+  <a href="/roof-health-report" style="color:#bd5728;font-weight:800;">Book Inspection &rarr;</a>
 </div>
+<!-- /nbd:partial mobile-nav-standard -->
 
 <div class="breadcrumb">
   <a href="/">Home</a><span>›</span>
-  <a href="/services/roof-replacement">Services</a><span>›</span>
+  <a href="/services">Services</a><span>›</span>
   GAF Timberline
 </div>
 
@@ -594,11 +580,19 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
       </div>
     </div>
 
-    <!-- NS Color carousel -->
     <div class="color-section">
       <h3>Timberline NS Colors</h3>
-      <p class="sub">Only colors with verified GAF stock photos are shown. Click thumbnails or arrows to flip through.</p>
-      <div id="nsCarouselWrap"></div>
+      <p class="sub">The Timberline NS colors on GAF's page. GAF adds and retires colors, and some are regional: <a href="https://www.gaf.com/en-us/roofing-materials/residential-roofing-materials/shingles/timberline-ns" target="_blank" rel="noopener">see the current colors on GAF.com</a>.</p>
+      <div class="chip-grid">
+        <span class="chip">Weathered Wood</span>
+        <span class="chip">Charcoal</span>
+        <span class="chip">Pewter Gray</span>
+        <span class="chip">Barkwood</span>
+        <span class="chip">Hickory</span>
+        <span class="chip">Shakewood</span>
+        <span class="chip">Slate</span>
+      </div>
+      <p class="chip-note">I bring physical samples to every estimate so you see the real granule blend outdoors before you choose. We confirm what's in stock in your area at your estimate.</p>
     </div>
   </div>
 </section>
@@ -646,11 +640,25 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
       </div>
     </div>
 
-    <!-- HDZ comparison board — only colors with real GAF stock photos render -->
     <div class="color-section">
-      <h3>Timberline HDZ Color Board</h3>
-      <p class="sub">Only colors with verified GAF stock photos are shown — no color-guess substitutes. Click any color for full-size view + pairing notes.</p>
-      <div id="hdzBoardWrap"></div>
+      <h3>Timberline HDZ Colors</h3>
+      <p class="sub">Some of the Timberline HDZ colors on GAF's list. GAF adds and retires colors, and some are regional: <a href="https://www.gaf.com/en-us/roofing-materials/residential-roofing-materials/shingles/timberline-hdz" target="_blank" rel="noopener">see the current colors on GAF.com</a>.</p>
+      <div class="chip-grid">
+        <span class="chip">Weathered Wood</span>
+        <span class="chip">Charcoal</span>
+        <span class="chip">Pewter Gray</span>
+        <span class="chip">Barkwood</span>
+        <span class="chip">Shakewood</span>
+        <span class="chip">Chestnut Valley</span>
+        <span class="chip">Cliffside</span>
+        <span class="chip">Midnight Mesa</span>
+        <span class="chip">Sierra Sand</span>
+        <span class="chip">Birchwood</span>
+        <span class="chip">Copper Canyon</span>
+        <span class="chip">Fox Hollow Gray</span>
+        <span class="chip">Golden Amber</span>
+      </div>
+      <p class="chip-note">I bring physical samples to every estimate so you see the real granule blend outdoors before you choose. We confirm what's in stock in your area at your estimate.</p>
     </div>
   </div>
 </section>
@@ -699,11 +707,18 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
       </div>
     </div>
 
-    <!-- UHDZ Color carousel -->
     <div class="color-section">
       <h3>Timberline UHDZ Colors</h3>
-      <p class="sub">Only colors with verified GAF stock photos are shown. Click thumbnails or arrows to flip through.</p>
-      <div id="uhdzCarouselWrap"></div>
+      <p class="sub">The Timberline UHDZ colors on GAF's page. GAF adds and retires colors, and some are regional: <a href="https://www.gaf.com/en-us/roofing-materials/residential-roofing-materials/shingles/timberline-uhdz-with-ultramat" target="_blank" rel="noopener">see the current colors on GAF.com</a>.</p>
+      <div class="chip-grid">
+        <span class="chip">Weathered Wood</span>
+        <span class="chip">Charcoal</span>
+        <span class="chip">Pewter Gray</span>
+        <span class="chip">Barkwood</span>
+        <span class="chip">Slate</span>
+        <span class="chip">Shakewood</span>
+      </div>
+      <p class="chip-note">I bring physical samples to every estimate so you see the real granule blend outdoors before you choose. We confirm what's in stock in your area at your estimate.</p>
     </div>
   </div>
 </section>
@@ -871,60 +886,82 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
 <script src="/assets/js/google-reviews-widget.js" defer></script>
 <!-- /nbd:partial reviews-strip -->
 </main>
-<footer>
-  <div class="footer-grid">
-    <div>
-      <h2 class="footer-col-title">No Big Deal Home Solutions</h2>
-      <p style="font-size:.82rem;color:rgba(255,255,255,.6);line-height:1.55">GAF Certified™ and TAMKO Pro Gold™ certified contractor serving Greater Cincinnati, OH and Northern Kentucky. Roofing, siding, gutters, and storm-damage repair.</p>
-      <div class="footer-badges" style="margin-top:14px">
-        <span class="footer-badge">Insured</span>
-      </div>
+<!-- nbd:partial footer-extended -->
+<footer class="nf">
+  <link rel="stylesheet" href="/assets/css/nbd-footer.css">
+  <div class="nf-grid">
+    <div class="nf-brand">
+      <a href="/" class="nf-logo" aria-label="No Big Deal Home Solutions — home"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/images/nbd-logo-150w.webp 1x, /assets/images/nbd-logo-300w.webp 2x, /assets/images/nbd-logo-450w.webp 3x"><img src="/assets/images/nbd-logo.png" width="600" height="308" alt="No Big Deal Home Solutions" style="height:60px;width:auto;border-radius:6px;display:block"></picture></a>
+      <p class="nf-desc">Roofing, siding, gutters, storm damage, and interior drywall repair serving Greater Cincinnati, Northern Kentucky &amp; the Lexington area. Honest assessments, fair pricing, and quality work backed by the NBD Pledge.</p>
+      <span class="nf-badge">Fully insured</span>
     </div>
-    <div>
-      <h2 class="footer-col-title">Services</h2>
+    <div class="nf-col">
+      <h2 class="nf-title">Services</h2>
       <ul>
         <li><a href="/services/roof-replacement">Roof Replacement</a></li>
         <li><a href="/services/roof-repair">Roof Repair</a></li>
-        <li><a href="/services/gaf-timberline" style="color:var(--orange-light);font-weight:700">GAF Timberline</a></li>
-        <li><a href="/services/tamko-impact-resistant-shingles">TAMKO Impact-Resistant Shingles</a></li>
+        <li><a href="/services/roof-inspection">Roof Inspection</a></li>
+        <li><a href="/services/emergency-roof-tarping">Emergency Tarping</a></li>
         <li><a href="/services/storm-damage">Storm Damage</a></li>
-        <li><a href="/services/the-nbd-build">The NBD Build</a></li>
+        <li><a href="/services/siding-replacement">Siding</a></li>
+        <li><a href="/services/gutter-replacement">Gutters</a></li>
+        <li><a href="/services/interior-repair">Interior Repair</a></li>
+        <li><a href="/services/commercial-roofing">Commercial Roofing</a></li>
+        <li><a href="/services/financing">Financing</a></li>
+        <li><a href="/services">All Services</a></li>
       </ul>
     </div>
-    <div>
-      <h2 class="footer-col-title">Company</h2>
+    <div class="nf-col nf-build">
+      <h2 class="nf-title">How I Build</h2>
+      <ul>
+        <li><a href="/the-pledge">The NBD Pledge</a></li>
+        <li><a href="/services/the-nbd-guarantee">The NBD Guarantee</a></li>
+        <li><a href="/services/the-nbd-build">The NBD Build</a></li>
+        <li><a href="/services/gaf-timberline">GAF Timberline</a></li>
+        <li><a href="/services/tamko-impact-resistant-shingles">TAMKO Shingles</a></li>
+        <li><a href="/services/lumanail">LumaNail™</a></li>
+        <li><a href="/services/roofivent">Roofivent</a></li>
+        <li><a href="/services/gaf-pivot-boot">GAF Pivot Boot</a></li>
+      </ul>
+    </div>
+    <div class="nf-col">
+      <h2 class="nf-title">Company</h2>
       <ul>
         <li><a href="/about">About Joe</a></li>
+        <li><a href="/credentials">Credentials</a></li>
         <li><a href="/review">Reviews</a></li>
+        <li><a href="/our-work">Our Work</a></li>
         <li><a href="/areas">Service Areas</a></li>
         <li><a href="/blog">Blog</a></li>
+        <li><a href="/free-tools">Free Tools</a></li>
+        <li><a href="/estimate">Instant Estimate</a></li>
+        <li><a href="/storm-alerts">Storm Alerts</a></li>
+        <li><a href="/careers">Careers</a></li>
+        <li><a href="/partners">Partners</a></li>
       </ul>
     </div>
-    <div>
-      <h2 class="footer-col-title">Contact</h2>
+    <div class="nf-col nf-contact">
+      <h2 class="nf-title">Contact</h2>
       <ul>
-        <li><a href="tel:+18594207382">(859) 420-7382</a></li>
-        <li><a href="mailto:jd&#64;nobigdealwithjoedeal&#46;com">jd&#64;nobigdealwithjoedeal&#46;com</a></li>
+        <li><a href="tel:+18594207382" class="nf-phone">(859) 420-7382</a></li>
+        <li><a href="mailto:info&#64;nobigdealwithjoedeal&#46;com">info&#64;nobigdealwithjoedeal&#46;com</a></li>
+        <li><a href="/roof-health-report">Book a Free Inspection</a></li>
         <li>Greater Cincinnati, OH</li>
+        <li>Mon–Sat 7AM–6PM</li>
+        <li>Sunday available</li>
+        <li>Active leaks: call or text 24/7</li>
       </ul>
     </div>
   </div>
-  <div data-nbd-certbar="v1" style="border-top:1px solid rgba(255,255,255,.08);padding:18px 0 4px;margin:8px auto 0;max-width:1100px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-    <a href="https://www.gaf.com/en-us/roofing-contractors/residential" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px 12px;text-decoration:none;line-height:1.2">
-      <img src="/assets/gaf/gaf-certified-badge-120.png" alt="GAF Certified™ Residential Roofing Contractor" width="40" height="40" loading="lazy" style="display:block">
-      <span style="color:rgba(255,255,255,.8);font-size:.72rem;font-weight:700">GAF Certified™ Contractor<br><span style="color:rgba(255,255,255,.62);font-weight:600;font-size:.65rem">Verify on GAF.com →</span></span>
-    </a>
-    <a href="https://www.tamko.com/locate-a-contractor" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px 12px;text-decoration:none;line-height:1.2">
-      <picture class="nbd-pic"><source type="image/webp" srcset="/assets/tamko/tamko-pro-gold-badge-120.webp 1x"><img src="/assets/tamko/tamko-pro-gold-badge-120.png" alt="TAMKO Pro Gold™ Certified Roofing Contractor badge" width="36" height="40" loading="lazy" style="display:block;height:40px;width:auto"></picture>
-      <span style="color:rgba(255,255,255,.8);font-size:.72rem;font-weight:700">TAMKO Pro Gold™ Certified<br><span style="color:rgba(255,255,255,.62);font-weight:600;font-size:.65rem">Verify on TAMKO.com →</span></span>
-    </a>
-    <a href="https://www.americanoperator.com/" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;border-radius:8px;padding:0;text-decoration:none;line-height:1.2">
-      <picture class="nbd-pic"><source type="image/webp" srcset="/assets/american-operator/american-operator-banner-dark-520.webp"><img src="/assets/american-operator/american-operator-banner-dark-520.png" alt="Locally Owned &amp; Operated — certified by American Operator" width="260" height="44" loading="lazy" style="display:block;height:44px;width:auto;border-radius:6px"></picture>
-    </a>
-    <p style="font-size:.62rem;color:rgba(255,255,255,.62);line-height:1.6;flex:1;min-width:280px"><span data-nosnippet>Independent Contractor. Not an employee or agent of GAF Materials LLC or TAMKO Building Products LLC. Contractors enrolled in GAF or TAMKO certification programs are not employees or agents of those manufacturers, and neither controls or otherwise supervises these independent businesses. GAF® and GAF Certified™ are either registered trademarks or trademarks of BMIC LLC in the United States and/or other countries. GAF ID 1162011. TAMKO®, TAMKO Pro™, ProShield® and HailGuard™ are trademarks or registered trademarks of TAMKO Building Products LLC. TAMKO Pro ID 181382.</span></p>
+  <div class="nf-certs" data-nbd-certbar="v1">
+    <a class="nf-cert" href="https://www.gaf.com/en-us/roofing-contractors/residential" target="_blank" rel="noopener"><img src="/assets/gaf/gaf-certified-badge-120.png" alt="GAF Certified™ Residential Roofing Contractor" width="40" height="40" loading="lazy"><span>GAF Certified™ Contractor<br><small>Verify on GAF.com →</small></span></a>
+    <a class="nf-cert" href="https://www.tamko.com/locate-a-contractor" target="_blank" rel="noopener"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/tamko/tamko-pro-gold-badge-120.webp 1x"><img src="/assets/tamko/tamko-pro-gold-badge-120.png" alt="TAMKO Pro Gold™ Certified Roofing Contractor badge" width="36" height="40" loading="lazy"></picture><span>TAMKO Pro Gold™ Certified<br><small>Verify on TAMKO.com →</small></span></a>
+    <a class="nf-operator" href="https://www.americanoperator.com/" target="_blank" rel="noopener"><picture class="nbd-pic"><source type="image/webp" srcset="/assets/american-operator/american-operator-banner-dark-520.webp"><img src="/assets/american-operator/american-operator-banner-dark-520.png" alt="Locally Owned &amp; Operated — certified by American Operator" width="260" height="44" loading="lazy"></picture></a>
+    <p class="nf-legal"><span data-nosnippet>Independent Contractor. Not an employee or agent of GAF Materials LLC or TAMKO Building Products LLC. Contractors enrolled in GAF or TAMKO certification programs are not employees or agents of those manufacturers, and neither controls or otherwise supervises these independent businesses. GAF® and GAF Certified™ are either registered trademarks or trademarks of BMIC LLC in the United States and/or other countries. GAF ID 1162011. TAMKO®, TAMKO Pro™, ProShield® and HailGuard™ are trademarks or registered trademarks of TAMKO Building Products LLC. TAMKO Pro ID 181382.</span></p>
   </div>
-  <div class="footer-bottom">
-    <span data-nosnippet>© 2026 No Big Deal Home Solutions — an independent contractor, not an employee or agent of GAF Materials LLC or TAMKO Building Products LLC. GAF® and Timberline® are trademarks of BMIC LLC. TAMKO® and TAMKO Pro™ are trademarks or registered trademarks of TAMKO Building Products LLC. <span class="nbd-social" data-nbd-social="v1">
+  <div class="nf-bottom">
+    <p><b class="nf-copy">&copy; 2026 No Big Deal Home Solutions. All rights reserved.</b> <span aria-hidden="true">·</span> <a href="/privacy" data-nbd-privacy="1">Privacy</a> <span aria-hidden="true">·</span> <a href="/terms" data-nbd-terms="1">Terms</a> <span aria-hidden="true">·</span> <a href="/sms-program" data-nbd-sms="1">Text Messages</a> <span aria-hidden="true">·</span> <a href="/free-roof" data-nbd-freeroof-footer="v1">Free Roof Program</a> <span aria-hidden="true">·</span> <a href="/pro">Are you a contractor? → NBD Pro</a></p>
+    <span class="nbd-social" data-nbd-social="v1">
   <a class="s-fb" href="https://www.facebook.com/people/No-Big-Deal-Home-Solutions/61577416645584/" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 22v-8h2.6l.4-3H13V9.1c0-.9.2-1.5 1.4-1.5H16V5c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V11H7v3h2.6v8H13z"/></svg></a>
   <a class="s-ig" href="https://www.instagram.com/nbdhomesolutions" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg></a>
   <a class="s-gg" href="https://share.google/dHlqknguidMfhTFS9" target="_blank" rel="noopener" aria-label="Google Business Profile"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 12.23c0-.68-.06-1.34-.17-1.98H12v3.75h5.4a4.62 4.62 0 0 1-2 3.03v2.52h3.24c1.9-1.74 3-4.3 3-7.32zM12 22c2.7 0 4.97-.9 6.63-2.44l-3.24-2.52c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.6-4.13H3.05v2.6A10 10 0 0 0 12 22zm-5.6-7.13A6 6 0 0 1 6.08 12c0-.99.17-1.95.44-2.87V6.53H3.05A10 10 0 0 0 2 12c0 1.6.39 3.14 1.05 4.47l3.35-2.6zM12 5.88c1.47 0 2.8.5 3.84 1.5l2.88-2.88A10 10 0 0 0 12 2 10 10 0 0 0 3.05 7.53l3.35 2.6C7.18 7.63 9.39 5.88 12 5.88z"/></svg></a>
@@ -936,26 +973,10 @@ footer.foot .nbd-social a,.review-footer .nbd-social a{background:rgba(255,255,2
   <a class="s-nd" href="https://nextdoor.com/pages/no-big-deal-home-solutions-cincinnati-oh/" target="_blank" rel="noopener" aria-label="Nextdoor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M7.5 20v-5.5a4.5 4.5 0 0 1 9 0V20"/></svg></a>
   <a class="s-x" href="https://x.com/NBDHomeSolution" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg></a>
   <a class="s-bsky" href="https://bsky.app/profile/nbdhomesolutions.bsky.social" target="_blank" rel="noopener" aria-label="Bluesky"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.3 4.2C8.6 6 11.1 9.5 12 11.4c.9-1.9 3.4-5.4 5.7-7.2 1.7-1.3 4.3-2.2 4.3.8 0 .6-.3 5-.5 5.7-.7 2.5-3.2 3.1-5.5 2.7 4 .7 5 3 2.8 5.2-4.2 4.3-6-1.1-6.5-2.5l-.3-.7-.3.7c-.5 1.4-2.3 6.8-6.5 2.5-2.2-2.2-1.2-4.5 2.8-5.2-2.3.4-4.8-.2-5.5-2.7C2.3 10 2 5.6 2 5c0-3 2.6-2.1 4.3-.8z"/></svg></a>
-</span></span>
-    <a href="/privacy" style="color:rgba(255,255,255,.55)">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/sms-program">Text Messages</a>
-  <a href="/pro">Are you a contractor? → NBD Pro</a>
+</span>
   </div>
 </footer>
-
-<!-- COLOR DETAIL MODAL -->
-<div class="modal" id="colorModal" role="dialog" aria-modal="true" aria-labelledby="modalName">
-  <div class="modal-card">
-    <button class="modal-close" id="modalClose" aria-label="Close">×</button>
-    <div class="modal-image" id="modalImg"><img id="modalImgEl" src="data:," alt="" width="800" height="600"></div>
-    <div class="modal-body">
-      <h3 id="modalName">—</h3>
-      <div class="meta" id="modalMeta"></div>
-      <p id="modalDesc"></p>
-    </div>
-  </div>
-</div>
-
-<script defer  src="/assets/js/inline/2849aa6c25.js"></script>
+<!-- /nbd:partial footer-extended -->
 
 <script defer src="/assets/js/ann-bar.js"></script>
 <!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->

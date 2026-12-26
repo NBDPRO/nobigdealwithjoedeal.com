@@ -285,6 +285,12 @@
         during = [];
         after = [];
       }
+      // Photos with no phase on a lead where some have one. They used to be
+      // left out of the report without a word; they print in their own
+      // section at the end.
+      const other = hasPhases
+        ? photos.filter(p => !/before|during|after/.test(getPhase(p)))
+        : [];
 
       const name = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || 'Homeowner';
       const now = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -296,7 +302,7 @@
       // fallback for any case the server rejects.
       try {
         const ok = await _tryServerRenderPhotoReport(Object.assign({
-          lead, name, before, during, after,
+          lead, name, before, during, after, other, hasPhases,
           mode: reportMode,
           allPhotos: photos,
         }, build));
@@ -308,7 +314,7 @@
       // automatic report stops here rather than popping a window unasked.
       if (auto) return 'render-failed';
 
-      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode);
+      const html = buildReportHTML(lead, name, before, during, after, now, hasPhases, reportMode, other);
 
       // Route through the Universal Document Viewer so the user
       // can Print or Download PDF via the action bar instead of
@@ -599,9 +605,10 @@
     return out.slice(0, 8);
   }
 
-  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode) {
+  function buildReportHTML(lead, name, before, during, after, dateStr, hasPhases, mode, other) {
     const isAdjuster = mode === 'adjuster';
-    const allPhotos  = before.concat(during).concat(after);
+    other = other || [];
+    const allPhotos  = before.concat(during).concat(after).concat(other);
     // The brand-bar logo is an NBD-specific asset (/assets/images/nbd-logo.png)
     // and the brand shape exposes no tenant logo URL, so show it only for NBD;
     // a stranger tenant's brand-bar-name text carries their identity instead.
@@ -671,9 +678,10 @@
     const stats =
       '<div class="stat-grid">'
       + statCell(allPhotos.length, 'Total Photos', '')
-      + (before.length ? statCell(before.length, 'Before', isAdjuster ? 'pre-loss' : 'pre-project') : '')
+      + (hasPhases && before.length ? statCell(before.length, 'Before', isAdjuster ? 'pre-loss' : 'pre-project') : '')
       + (during.length ? statCell(during.length, 'During', 'in progress') : '')
       + (after.length  ? statCell(after.length,  'After',  'completed') : '')
+      + (other.length  ? statCell(other.length,  'Other',  '') : '')
       + (damagedCount  ? statCell(damagedCount,  'With damage', sevCounts.severe ? sevCounts.severe + ' severe' : '') : '')
       + '</div>';
 
@@ -1156,6 +1164,13 @@
     <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(after)}</div>
   </section>` : ''}
 
+  ${other.length > 0 ? `<section class="section">
+    <div class="section-eyebrow">Project Photos</div>
+    <h2 class="section-title">Other Photos<span class="section-count">${other.length} photo${other.length === 1 ? '' : 's'}</span></h2>
+    <p class="section-lead">${isAdjuster ? 'Photographic record of the property.' : 'Photos of your project.'}</p>
+    <div class="photo-grid${isAdjuster ? ' is-adjuster' : ''}">${photoGrid(other)}</div>
+  </section>` : ''}
+
 </main>
 
 <footer class="footer">
@@ -1486,7 +1501,13 @@
       window._functions = mod.getFunctions();
       window._httpsCallable = mod.httpsCallable;
     }
-    const { lead, name, before, during, after, mode, allPhotos } = opts;
+    const { lead, name, mode, allPhotos } = opts;
+    // No photo on the lead has a phase: `before` holds all of them (see
+    // generatePhotoReport). They are project photos, not Before photos.
+    const phased = opts.hasPhases !== false;
+    const before = phased ? opts.before : [];
+    const { during, after } = opts;
+    const other = phased ? opts.other : opts.before;
 
     if (opts.auto !== true && typeof showToast === 'function') showToast('Rendering photo report…', 'ok');
 
@@ -1539,6 +1560,7 @@
     const beforeShaped = shape(before);
     const duringShaped = shape(during);
     const afterShaped  = shape(after);
+    const otherShaped  = shape(other);
 
     // Resolve (or reuse) the report number BEFORE any brand read. This awaits
     // company-profile hydration as well as the filed-number lookup — see
@@ -1571,25 +1593,20 @@
     };
     const projectMeta = [
       { label: 'Report Date', value: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) },
-      { label: 'Total Photos', value: String((allPhotos || []).length) },
+      { label: 'Total Photos', value: '' }, // counted below, once the sections are settled
       { label: 'Report No.', value: reportNumber },
     ];
 
     const summary = mode === 'adjuster'
       ? {
           headline: 'Photographic evidence dossier',
-          body: 'Documentation of property condition before, during, and after work performed by ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName) + '. Photos tagged with location, damage type, and severity where applicable.',
+          body: !phased ? 'Photographic record of the property. Photos tagged with location, damage type, and severity where applicable.'
+            : 'Documentation of property condition before, during, and after work performed by ' + (isNbd ? 'No Big Deal Home Solutions' : _b.legalName) + '. Photos tagged with location, damage type, and severity where applicable.',
         }
       : {
           headline: 'The story of your project, in pictures',
-          body: 'A walkthrough of how the property looked before we started, the work as it happened, and the finished result.',
+          body: !phased ? 'Photos of your project.' : 'A walkthrough of how the property looked before we started, the work as it happened, and the finished result.',
         };
-
-    const stats = [
-      { label: 'Before', value: String(beforeShaped.length), sub: 'pre-work' },
-      { label: 'During', value: String(duringShaped.length), sub: 'in progress' },
-      { label: 'After',  value: String(afterShaped.length),  sub: 'completed' },
-    ];
 
     // ── D-6: the document as a function of options ────────────────
     const O = _reportOptions(mode, opts.options);
@@ -1602,10 +1619,12 @@
       before: 'Photographic documentation of property condition prior to work commencing.',
       during: 'Mid-project documentation of work in progress.',
       after:  'Final-condition documentation post-completion.',
+      other:  'Photographic record of the property.',
     } : {
       before: 'Photos of the property at the start of the project.',
       during: 'Photos taken while the crew was on the property.',
       after:  'The finished work — what the property looks like now.',
+      other:  'Photos of your project.',
     };
     const notes = opts.notes || {};
     const sectionNotes = notes.sections || {};
@@ -1613,21 +1632,34 @@
     const order = Array.isArray(opts.sectionOrder) && opts.sectionOrder.length
       ? opts.sectionOrder.filter((id) => defaultOrder.indexOf(id) >= 0)
       : defaultOrder;
-    const byId = { before: beforeShaped, during: duringShaped, after: afterShaped };
-    const TITLES = { before: 'Before', during: 'During', after: 'After' };
+    const byId = { before: beforeShaped, during: duringShaped, after: afterShaped, other: otherShaped };
+    const TITLES = { before: 'Before', during: 'During', after: 'After', other: phased ? 'Other Photos' : 'Project Photos' };
+    // With no phases at all, the heading and note the rep typed for the first
+    // section belong to the one section that prints.
+    const typedId = (id) => ((id === 'other' && !phased) ? order[0] : id);
 
-    const sections = order
+    const sections = order.concat('other')
       .filter((id) => (opts.disabledSections || []).indexOf(id) < 0)
       .map((id) => ({
         id,
-        title: (opts.sectionTitles && opts.sectionTitles[id]) || TITLES[id],
+        title: (opts.sectionTitles && opts.sectionTitles[typedId(id)]) || TITLES[id],
         blurb: SECTION_BLURBS[id],
-        note: sectionNotes[id] || '',
+        note: sectionNotes[typedId(id)] || '',
         photos: byId[id] || [],
       }))
       .filter((s) => s.photos.length);
 
     _numberSections(sections, O.numbering);
+
+    // Every count in the report is of the photos that print in it.
+    const printed = (id) => (sections.find((s) => s.id === id) || { photos: [] }).photos.length;
+    const total = sections.reduce((n, s) => n + s.photos.length, 0);
+    projectMeta[1].value = String(total);
+    const stats = !phased ? [{ label: 'Photos', value: String(total), sub: '' }] : [
+      { label: 'Before', value: String(printed('before')), sub: 'pre-work' },
+      { label: 'During', value: String(printed('during')), sub: 'in progress' },
+      { label: 'After',  value: String(printed('after')),  sub: 'completed' },
+    ].concat(printed('other') ? [{ label: 'Other', value: String(printed('other')), sub: '' }] : []);
 
     const toc = sections.map((s) => ({ title: s.title, count: s.photos.length }));
 
@@ -1640,8 +1672,11 @@
       { label: 'Carrier', value: lead.insCarrier || lead.insuranceCarrier || lead.carrier || '' }, // insCarrier is what the lead form writes
       { label: 'Date of Loss', value: lead.dateOfLoss || '' },
       { label: 'Damage Type', value: lead.damageType || '' },
-      { label: 'Photos', value: String((allPhotos || []).length) },
+      { label: 'Photos', value: String(total) },
     ].filter((r) => r.value);
+
+    // The cover photo: the first Before, then the first After, then any other.
+    const firstShot = beforeShaped[0] || (afterShaped[0] ? null : otherShaped[0]) || null;
 
     const payload = {
       // Cover (shared partial)
@@ -1659,10 +1694,10 @@
       // A 'minimal' cover is the same page without the hero image, so the
       // template never has to branch — the decision is made once, here.
       coverPhoto: O.cover === 'minimal' ? null : (opts.coverPhotoUrl
-        || (beforeShaped[0] && beforeShaped[0].url) || (afterShaped[0] && afterShaped[0].url) || null),
+        || (firstShot && firstShot.url) || (afterShaped[0] && afterShaped[0].url) || null),
       coverCaption: O.cover === 'minimal' ? null
         : (opts.coverCaption != null ? opts.coverCaption
-          : ((beforeShaped[0] && beforeShaped[0].location) || null)),
+          : ((firstShot && firstShot.location) || null)),
       docNumber: reportNumber,
       // Body
       summary,
