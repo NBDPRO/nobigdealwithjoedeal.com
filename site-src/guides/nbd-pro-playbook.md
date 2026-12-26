@@ -19,11 +19,11 @@ compliance:
   - Text templates name the business and include "Reply STOP to opt out". TCPA notes (consent, 8am-9pm, opt-out honored promptly, registered 10DLC sender) are general information, not legal advice.
   - Email advice follows CAN-SPAM (postal address, working unsubscribe honored within 10 business days, honest subject lines).
   - SEO advice follows Google Search Essentials and spam policies (no doorway pages, no scaled content, no bought links); no invented ranking-factor weights.
-  - Contact for NBD Pro is jd@nobigdealwithjoedeal.com and (859) 420-7382. Never the wrong number the old 2026-03 PDF printed.
+  - Contact for NBD Pro is info@nobigdealwithjoedeal.com and (859) 420-7382. Never the wrong number the old 2026-03 PDF printed.
 back_cover:
   headline: [Run it in, NBD Pro]
   body: NBD Pro is the CRM I run my own roofing company on. There is a free plan, and every price is published.
-  points: [{ icon: circle-check, label: "Free plan" }, { icon: tag, label: "Every price published" }, { icon: mail, label: "jd@nobigdealwithjoedeal.com" }]
+  points: [{ icon: circle-check, label: "Free plan" }, { icon: tag, label: "Every price published" }, { icon: mail, label: "info@nobigdealwithjoedeal.com" }]
   url: https://nobigdealwithjoedeal.com/pro/pricing
   qr_label: Scan for pricing
   qr_alt: the NBD Pro pricing page
@@ -408,6 +408,6 @@ Reading this changes nothing on its own. Here's where to start, today:
 
 Then come back next week for chapter 2.
 
-If you'd like a place to run all of this, NBD Pro has a free plan. It's the same software I use for my own roofing company, and every price is published at nobigdealwithjoedeal.com/pro/pricing. Questions? Email me at jd@nobigdealwithjoedeal.com or call (859) 420-7382.
+If you'd like a place to run all of this, NBD Pro has a free plan. It's the same software I use for my own roofing company, and every price is published at nobigdealwithjoedeal.com/pro/pricing. Questions? Email me at info@nobigdealwithjoedeal.com or call (859) 420-7382.
 
 Joe Deal, No Big Deal Home Solutions and NBD Pro
