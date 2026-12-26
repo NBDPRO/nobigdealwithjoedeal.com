@@ -388,7 +388,9 @@ TPLS.forEach(function (t, idx) {
       // estimate. Every other custom line needs a real quantity.
       if (it.adder === true) {
         if (!Number.isFinite(qty) || qty < 0) eCustom.push(label + ' adder qty must be >= 0 (got ' + c.qty + ')');
-        if (!(Number(c.fixedRetail) > 0)) eCustom.push(label + ' adder needs a fixedRetail price');
+        // ownPrice (2026-12-26): no price ships with it. The company sets its own, and a
+        // quote with the line on and no price can't be saved (isUnpriced), so it is never $0.
+        if (!(Number(c.fixedRetail) > 0) && c.ownPrice !== true) eCustom.push(label + ' adder needs a fixedRetail price');
       } else if (!Number.isFinite(qty) || qty <= 0) eCustom.push(label + ' custom qty must be > 0 (got ' + c.qty + ')');
       // 2026-08-18: this assertion is INVERTED from what it used to be.
       //

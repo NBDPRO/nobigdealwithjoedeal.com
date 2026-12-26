@@ -987,7 +987,7 @@ async function loadCustomerData(id) {
       const ASK = {
         inspection: 'set up a free roof inspection',
         question:   'answer your roofing questions on a quick 15-minute call',
-        adjuster:   'meet your insurance adjuster at the house',
+        adjuster:   'meet you at the house and go over the roof together',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
         interior:   'get you an interior repair estimate',
@@ -4040,7 +4040,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     const { jsPDF } = window.jspdf;
     // The drawing loads on first use: this page is at its script-size ceiling.
     if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
-      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=1');
+      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=2');
     }
     const pdf = new jsPDF('p', 'mm', 'letter');
     const lead = window._currentLead || {};

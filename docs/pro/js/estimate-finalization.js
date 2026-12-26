@@ -1150,6 +1150,46 @@ ${footer}
   // 2. RETAIL QUOTE FORMATTER
   // ═════════════════════════════════════════════════════════
 
+  // "Option 1 or Option 2" on a quote (2026-12-26). Each option with the whole
+  // total it makes, so the no-line-prices copy stays that way; beside package
+  // cards, where each package has its own total, the difference instead. null
+  // when there is nothing to choose, so every other quote prints as it did.
+  // The itemized insurance copy never calls this.
+  function optionRows(estimate, withPackages) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.find(o => o && o.picked);
+    if (!on || list.length < 2) return null;
+    const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    return {
+      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      rows: list.map(o => ({
+        name: 'Option ' + o.n + ': ' + o.name,
+        value: !withPackages ? 'Total ' + abs(o.totalCents)
+          : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
+        picked: !!o.picked,
+        // Beside package cards the value already says "In this estimate".
+        tag: !!o.picked && !withPackages
+      }))
+    };
+  }
+  function _optionsHtml(estimate, withPackages) {
+    const o = optionRows(estimate, withPackages);
+    if (!o) return '';
+    return `
+      <h2>Your Options</h2>
+      <table>
+        <tbody>
+          ${o.rows.map(r => `
+          <tr>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
+    `;
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1358,7 +1398,7 @@ ${footer}
       <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
       </ul>
-    `;
+    ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
       <h2>Acceptance</h2>
@@ -1726,6 +1766,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
+    optionRows,
     openInNewWindow,
 
     // Helpers (exposed for reuse)
