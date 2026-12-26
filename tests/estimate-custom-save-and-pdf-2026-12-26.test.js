@@ -11,6 +11,8 @@
  *      line's own total, whole descriptions, the real title, the number, how
  *      to reach the company and a place to accept. No cost, on any shape.
  *   D. Log Estimate: a title, "No package", room for a whole description.
+ *   E. A repair, service, financed or warranty customer opens on Cash, so the
+ *      quote never asks them for an insurance deductible.
  *
  * Zero deps. Run: node tests/estimate-custom-save-and-pdf-2026-12-26.test.js
  */
@@ -211,4 +213,34 @@ const logged = (rows, extra) => Object.assign({ id: 'abc123def456', title: 'Gara
   ok('the form starts on "No package", so a repair is not saved as a roof package', first.attrs.value === '' && first.text.trim() === 'No package', first.attrs);
 }
 
+// ── E. the customer's job type picks Cash or Insurance ─────────────────────
+{
+  const KY = '100 Example St, Florence, KY 41042';
+  const run = (over) => {
+    const b = builder(true), W = b.W;
+    Object.assign(W._leads[0], over);
+    if (over.address) b.V2.getState().customer.address = over.address;
+    b.V2.setJobMode('insurance');   // what every new estimate starts on
+    for (const [id, m] of [['v2jobCash', 'cash'], ['v2jobInsurance', 'insurance']]) W.document.getElementById(id).click = () => b.V2.setJobMode(m);
+    K.loadInVm(['docs/pro/js/ky-insurance-law.js', 'docs/pro/js/estimate-v3-wizard.js'], W);
+    const T = W.EstimateV3._test;
+    T.ui.step = 'job';
+    const skipped = T.maybeSkipJob();
+    b.V2.addCustomLine({ desc: 'Seal the wall joint', amount: '950' });
+    return { skipped, mode: b.V2.getState().jobMode, says: b.est().depositPlan.summary };
+  };
+  for (const jobType of ['repair', 'service', 'finance', 'warranty', 'cash']) {
+    const r = run({ jobType });
+    ok(jobType + ': opens on Cash and the terms are the cash ones', r.skipped && r.mode === 'cash' && r.says === 'No deposit. The full $950 is due on completion.', r);
+  }
+  const claim = { insCarrier: 'Sample Mutual', claimNumber: 'S-1' };
+  for (const [label, over] of [['insurance job', { jobType: 'insurance' }], ['repair paid by a claim', { jobType: 'service', fundingType: 'insurance_claim' }], ['no type, but a claim on file', claim]]) {
+    const r = run(over);
+    ok(label + ': still opens on Insurance', r.skipped && r.mode === 'insurance' && /deductible/.test(r.says), r);
+  }
+  const none = run({});
+  ok('no job type and no claim: the step with Cash / Insurance is shown, not skipped', none.skipped === false, none);
+  const held = run(Object.assign({ jobType: 'repair', address: KY }, claim));
+  ok('a Kentucky customer with a claim on file still owes nothing at signing', /^Nothing is due at signing/.test(held.says), held);
+}
 t.done();
