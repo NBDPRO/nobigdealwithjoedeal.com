@@ -539,50 +539,11 @@
     }
   };
 
-  // Re-open a generated document. Its HTML never had a public URL — fetch it
-  // through the authed getDocumentHtml callable and render it in the same
-  // sandboxed viewer the generator uses, first-party. Delegated (not inline)
-  // because the CSP sets script-src-attr 'none'.
+  // Opening a generated document: customer-doc-open.js, fetched on the first View (the page's script budget, 2026-12-26).
   async function viewGeneratedDoc(docId, btn) {
-    if (!docId || !window._customerId) return;
-    var label = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
-    try {
-      if (!window._functions || !window._httpsCallable) {
-        var mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-        window._functions = window._functions || mod.getFunctions();
-        window._httpsCallable = window._httpsCallable || mod.httpsCallable;
-      }
-      var fn = window._httpsCallable(window._functions, 'getDocumentHtml');
-      var res = await fn({ leadId: window._customerId, docId: docId });
-      var data = (res && res.data) || {};
-      if (!data.html) throw new Error('Document is empty');
-      // A printed copy of an unsigned contract-class document carries its id and short digest (flag docClauseSetV1;
-      // the generator answers '' when the flag is off, so the document opens exactly as before).
-      var viewHtml = data.html;
-      try {
-        var _row = (window._customerDocs || []).filter(function (d) { return d.id === docId; })[0];
-        if (_row && !_row.signed && window.NBDDocGen && typeof window.NBDDocGen.paperFooterForStored === 'function') {
-          viewHtml = (await window.NBDDocGen.paperFooterForStored(data.html, docId, _row.docType)) || data.html;
-        }
-      } catch (_) { viewHtml = data.html; }
-      if (window.NBDDocViewer && typeof window.NBDDocViewer.open === 'function') {
-        window.NBDDocViewer.open({
-          html: viewHtml,
-          title: data.typeName || 'Document',
-          filename: (data.filename || 'document').replace(/(\.(pdf|html?))?$/i, '.pdf')
-        });
-      } else {
-        throw new Error('Document viewer is not loaded');
-      }
-    } catch (e) {
-      console.warn('viewGeneratedDoc failed:', e && e.message);
-      if (typeof showToast === 'function') {
-        showToast('Could not open document: ' + ((e && e.message) || 'unknown'), 'error');
-      }
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = label || 'View'; }
-    }
+    if (!window.NBDDocOpen && window.ScriptLoader) await window.ScriptLoader.load('js/customer-doc-open.js?v=1').catch(function () {});
+    if (window.NBDDocOpen) return window.NBDDocOpen.view(docId, btn);
+    if (typeof showToast === 'function') showToast('Could not open document: check your signal and try again', 'error');
   }
 
   document.addEventListener('click', function (e) {

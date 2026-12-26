@@ -525,8 +525,10 @@
           flashStatus('Not saved to the customer');
           return;
         }
-      } else if (typeof window.showToast === 'function') {
-        window.showToast('No save handler wired for this document', 'error');
+      } else {
+        // onFile: opened from the customer's files with nothing new to save.
+        const filed = ctx.signPanelOpts.onFile;
+        window.showToast?.(filed ? '✓ Already saved on this customer' : 'Not saved: open this document from the customer to save it', filed ? 'success' : 'error');
         return;
       }
       dirty = false;
