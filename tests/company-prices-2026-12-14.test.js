@@ -266,7 +266,7 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
     vm.runInContext(CP_SRC, sb, { filename: 'company-prices.js' });
     const CP = win.NBDCompanyPrices;
     const TPLS = win.NBD_JOB_TEMPLATES;
-    const all = CP.linesFrom(TPLS);
+    const all = CP.linesFrom(TPLS).filter((l) => !l.floor);   // a job's smallest total is not a line (company-price-boxes-2026-12-26)
     const mism = all.filter((l) => {
       const t = TPLS.find((x) => x.id === l.templateId);
       const i = t.items.findIndex((it, ix) => CP.jtKey(t.id, ix) === l.key);

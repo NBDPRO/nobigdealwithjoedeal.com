@@ -6,7 +6,8 @@
  *   1. gutters on a home of two stories or more, per foot (Settings > Estimates)
  *   2. LP SmartSide siding, per square      (Job Templates > Company prices)
  *   3. taking old gutters down, per foot    (Job Templates > Company prices)
- * All three ship blank. Every figure below is invented.
+ * All three ship blank, and so does the smallest total for gutter removal on
+ * its own, a fourth box in the same list. Every company figure below is invented.
  *
  *   node tests/company-price-boxes-2026-12-26.test.js
  */
@@ -96,7 +97,29 @@ ok('LP: the crew, trip, trim and delivery are not charged again', !by(LP).items.
   ok('LP: old siding and house wrap use the prices the company already has', ls.find((l) => /^Remove existing siding/.test(l.name)).fixedRetail === 2 && ls.find((l) => /^House wrap/.test(l.name)).fixedRetail === 1);
 }
 
-console.log('\n4. Where the owner finds them');
+console.log('\n4. The smallest total for gutter removal on its own');
+{
+  const shipped = by(TEAR).minJobCharge, MIN = bare.JobTemplates.jtCostKey(TEAR, 9000);
+  const lineKey = bare.JobTemplates.jtCostKey(TEAR, by(TEAR).items.findIndex((x) => x.custom && x.custom.ownPrice));
+  const at = (retail, sel) => boot({ retail }).JobTemplates.resolveSelection(sel || [{ templateId: TEAR }], {});
+  ok('blank: the minimum the template ships with stays', shipped > 0 && at({}).minJobCharge === shipped);
+  ok('set: the company minimum is used, higher or lower', at({ [MIN]: 480 }).minJobCharge === 480 && at({ [MIN]: 120 }).minJobCharge === 120);
+  const total = (min, lf) => at({ [lineKey]: 3, [MIN]: min }, [{ templateId: TEAR, itemChoices: { 0: { include: false }, 1: { qty: lf } } }]).totals.total;
+  ok('a short run is billed the minimum', total(500, 50) === 500, total(500, 50));
+  ok('a long run is billed by the foot, the minimum adds nothing', total(480, 400) === total(1, 400) && total(480, 400) >= 1200, [total(480, 400), total(1, 400)]);
+  ok('it stays off every other template', T.filter((t) => t.ownMin).length === 1 && at({ [MIN]: 480 }, [{ templateId: LP }]).minJobCharge === (by(LP).minJobCharge == null ? null : by(LP).minJobCharge));
+  const other = T.find((t) => Number(t.minJobCharge) > 480 && !t.ownMin);
+  ok('sold with another job, the larger minimum still counts', at({ [MIN]: 480 }, [{ templateId: TEAR }, { templateId: other.id }]).minJobCharge === other.minJobCharge);
+  const w = boot({ retail: { [MIN]: 480 } });
+  ok('a copy of the template keeps the company minimum', w.JobTemplates.duplicate(TEAR).minJobCharge === 480 && by(TEAR).minJobCharge === shipped);
+  const re = new RegExp((/if \(!\/(\^jt-.*?\$)\/\.test\(k\)\)/.exec(read('docs/pro/js/catalog-costs.js')) || [])[1]);
+  ok('the company book saves it like any price, and no template line can share its key', re.test(MIN) && T.every((t) => t.items.length < 9000));
+  bare.NBDCompanyPrices.openEditor();
+  const html = bare._els.cpOverlay._b.innerHTML;
+  ok('its box shows blank, and says what blank means', html.includes('data-cp-key="' + MIN + '" data-cp-initial=""') && html.includes('$' + shipped + ' if you leave it blank') && html.includes('per job'));
+}
+
+console.log('\n5. Where the owner finds them');
 {
   bare.NBDCompanyPrices.openEditor();
   const html = bare._els.cpOverlay._b.innerHTML;

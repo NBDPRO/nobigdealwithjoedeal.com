@@ -368,7 +368,7 @@
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=24',
-      'js/job-templates.js?v=23',
+      'js/job-templates.js?v=24',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=56',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the

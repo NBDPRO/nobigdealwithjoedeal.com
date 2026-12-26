@@ -13,6 +13,7 @@
  *   it, and only its owner / company admins can change it. One read, already
  *   made and cached per tenant by catalog-costs.js on every estimate page, so
  *   pricing a line never costs a read of its own.
+ *   A template marked ownMin also keeps its smallest total there, as line MIN_SLOT.
  *   catalogCosts/{companyId}.priceSetup — { mode: 'preset' | 'own', at }.
  *
  * How a line is priced (job-templates.js customLineItem):
@@ -30,6 +31,7 @@
   if (window.NBDCompanyPrices && window.NBDCompanyPrices.__v === 1) return;
 
   const MAX_PRICE = 100000; // matches catalog-costs.js MAX_RETAIL
+  const MIN_SLOT = 9000;    // MUST equal job-templates.js
 
   // MUST equal job-templates.js jtCostKey and functions/job-template-cost-logic.js
   // jtKey (tests/company-prices-2026-12-14.test.js checks every default line).
@@ -78,6 +80,11 @@
           adder: !!it.adder
         });
       });
+      // The smallest total for the whole job, where the template lets the company set it.
+      if (t.ownMin && !presetOnly) {
+        out.push({ key: jtKey(t.id, MIN_SLOT), templateId: t.id, templateName: t.name || t.id,
+          name: 'Smallest total for this job', unit: 'JOB', preset: null, floor: Number(t.minJobCharge) || 0, ownPrice: true, adder: false });
+      }
     });
     return out;
   }
@@ -177,7 +184,7 @@
       }
       const has = Object.prototype.hasOwnProperty.call(vals, l.key) && vals[l.key] != null;
       const shown = has ? vals[l.key] : null;
-      const hint = l.preset != null ? 'Preset ' + money(l.preset) + ' ' + unitLabel(l.unit) : 'No preset price';
+      const hint = l.floor ? money(l.floor) + ' if you leave it blank' : l.preset != null ? 'Preset ' + money(l.preset) + ' ' + unitLabel(l.unit) : 'No preset price';
       html += '<div class="cp-row">' +
         '<div class="cp-name">' + esc(l.name) + (l.adder ? ' <span class="cp-tag">add-on</span>' : '') +
           '<div class="cp-hint">' + esc(hint) + '</div></div>';
@@ -187,11 +194,11 @@
           '<span class="cp-dollar" aria-hidden="true">$</span>' +
           '<input class="cp-input" id="' + esc(id) + '" type="text" inputmode="decimal" autocomplete="off"' +
           ' data-cp-key="' + esc(l.key) + '" data-cp-initial="' + esc(shown != null ? String(shown) : '') + '"' +
-          ' placeholder="' + esc(l.preset != null ? String(l.preset) : 'Set a price') + '"' +
+          ' placeholder="' + esc(l.floor ? String(l.floor) : l.preset != null ? String(l.preset) : 'Set a price') + '"' +
           ' value="' + esc(shown != null ? String(shown) : '') + '">' +
           '<span class="cp-unit">' + esc(unitLabel(l.unit)) + '</span></div>';
       } else {
-        const applies = shown != null ? shown : l.preset;
+        const applies = shown != null ? shown : (l.floor || l.preset);
         html += '<div class="cp-field cp-read">' + (applies != null ? esc(money(applies) + ' ' + unitLabel(l.unit)) : 'Not set') + '</div>';
       }
       html += '</div>';
