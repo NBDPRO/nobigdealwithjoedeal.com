@@ -61,6 +61,12 @@ const P = L.readText(PAPER);
   ok('a paper with remove and replace columns', same(two.lines.map((l) => [l.each, l.base, l.tax, l.total]), [[200, 20000, 600, 20600], [8000, 8000, 400, 8400]]), two.lines);
   const op = L.readText('DESCRIPTION QUANTITY UNIT PRICE TAX O&P RCV\n1. Valley metal 20.00 LF 5.00 2.00 20.40 122.40');
   ok('a paper with overhead and profit on each line', same([op.lines[0].base, op.lines[0].tax, op.lines[0].op, op.lines[0].total], [10000, 200, 2040, 12240]), op.lines);
+  const run = L.readText('DESCRIPTION QUANTITY UNIT PRICETAX RCV\n1. Valley metal 20.00 LF 5.00 2.00 102.00');
+  ok('column names that run together still name the tax', same([run.lines[0].tax, run.lines[0].op], [200, 0]), run.lines);
+  const bare = L.readText('DESCRIPTION QUANTITY RCV\n1. Valley metal 20.00 LF 5.00 2.00 102.00');
+  ok('one unnamed figure between the price and the total is read as tax', same([bare.lines[0].tax, bare.lines[0].op], [200, 0]), bare.lines);
+  const below = L.readText('DESCRIPTION QUANTITY UNIT PRICE O&P RCV\n1. Valley metal 20.00 LF 5.00 2.00 102.00\nOverhead 10.00\nProfit 10.00');
+  ok('overhead and profit printed under the lines are not also read on them', same([below.lines[0].tax, below.lines[0].op], [200, 0]), below.lines);
 
   const bad = L.readText(PAPER.replace('4. R&R Drip edge 150.00 LF 2.00 9.00 309.00 (0.00) 309.00', '4. R&R Drip edge 150.00 LF 2.00 9.00 999.00 (0.00) 999.00'));
   ok('figures that do not work out are left blank and marked, never guessed', bad.lines[3].check === true && bad.lines[3].total === null && bad.lines[3].qty === 150, bad.lines[3]);

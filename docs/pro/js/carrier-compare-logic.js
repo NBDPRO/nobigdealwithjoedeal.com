@@ -119,7 +119,8 @@
       const fit = (head.units === units ? 0 : 2) + (head.tax === !!tax ? 0 : 1) + (head.op === !!op ? 0 : 1);
       found.push({ each: cents(each), base: cents(v[at]) - cents(t) - cents(o), tax: cents(t), op: cents(o), total: cents(v[at]), fit: fit * 10 + units });
     }
-    found.sort((a, b) => a.fit - b.fit);
+    // Still a tie, with one figure between the price and the total: call it tax, which more papers print by the line.
+    found.sort((a, b) => a.fit - b.fit || (a.op ? 1 : 0) - (b.op ? 1 : 0));
     return found[0] || null;
   }
 
@@ -128,7 +129,7 @@
     const h = Object.assign({}, was);
     if (/\bunit price\b/i.test(line)) h.units = 1;
     if (/\bremove\b.*\breplace\b/i.test(line)) h.units = /\breset\b/i.test(line) ? 3 : 2;
-    if (/\btax\b|\btotal\b|\brcv\b/i.test(line)) { h.tax = /\btax\b/i.test(line); h.op = /\bo\s*&\s*p\b/i.test(line); }
+    if (/\btax\b|\btotal\b|\brcv\b/i.test(line)) { h.tax = /tax\b/i.test(line); h.op = /o\s*&\s*p\b/i.test(line); }   // names set close can run together: PRICETAX
     return h;
   }
 
@@ -166,6 +167,8 @@
       // Pasted lines with no numbers in front: words, quantity, unit and at least one price.
       if (q && q.index > 2 && /[a-z]{3}/i.test(body.slice(0, q.index)) && moneyOf(q[3]).length > 1) push(body.slice(0, q.index), num(q[1]), q[2], q[3]);
     });
+    // Overhead and profit in the summary are not also on the lines, so a lone figure there is tax.
+    if ((totals.overhead || totals.profit) && !lines.some((l) => l.tax && l.op)) lines.forEach((l) => { if (l.op) { l.tax = l.op; l.op = 0; } });
     return Object.assign({ lines, totals, skipped }, proof(lines, totals));
   }
 

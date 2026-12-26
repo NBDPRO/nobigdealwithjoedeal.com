@@ -20,7 +20,9 @@
 .cc-two div { min-width: 0; }
 .cc-two dt { font-size: 12px; color: var(--m); }
 .cc-two dd { margin: 0; font-size: 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.cc-dialog summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; }
+.cc-dialog summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-size: 14px; }
+.cc-dialog summary::after { content: '+'; font-size: 18px; }
+.cc-dialog details[open] > summary::after { content: '\2212'; }
 .cc-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 0; border-top: 1px solid var(--br); font-size: 14px; overflow-wrap: anywhere; }
 .cc-lab { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--m); min-width: 0; }
 .cc-f { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--br); border-radius: 8px; background: var(--s); color: var(--t); font: inherit; font-size: 16px; }
