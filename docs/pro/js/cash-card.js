@@ -23,6 +23,13 @@
  * link); a viewer, or an invoice with no customer, lands on Money instead.
  * Nothing here charges, sends or writes.
  *
+ * It always finishes (2026-12-26). One load has 10 seconds: numbers, or a
+ * message with Retry. It used to ask at most once a minute, so a data refresh
+ * inside that minute dropped the numbers and never asked again ("Checking your
+ * invoices…" for good), and a request that hung did the same. The last good
+ * numbers now stay up through a refresh and a failure, with the time they were
+ * checked, and only for the same account and company.
+ *
  * Loaded lazily (ScriptLoader bundle 'cashcard', kicked by today-home.js boot).
  */
 (function () {
@@ -32,7 +39,13 @@
   var html = { full: '', compact: '' };
   var model = null;
   var goalSynced = false;
-  var askedAt = 0;                     // last invoice load this card asked for
+  var LOAD_MS = 10000;                 // one load may take this long, then Retry is offered
+  var SLOW_MS = 1500;                  // a refresh slower than this says so beside the old numbers
+  // phase: idle | loading | ok | failed. A load starts on a trigger (first paint,
+  // a data refresh, another account, Retry), never because a paint found no rows:
+  // that looped, and the once-a-minute guard against it is what got stuck.
+  var load = { phase: 'idle', seq: 0, key: '', slow: false, again: false };
+  var good = null;                     // { key, invs, at }: the last confirmed rows
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -120,12 +133,19 @@
       ? '<a class="cc-btn cc-btn-primary" href="' + esc(href) + '">' + esc(label) + '</a>'
       : '<button type="button" class="cc-btn cc-btn-primary" data-cc="money">Open invoices</button>';
   }
-  function cardHtml(m, st, variant) {
+  function clock(ms) {
+    var d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+  }
+  var RETRY = '<button type="button" class="cc-btn" data-cc="retry">Retry</button>';
+  // old: null, or { at, failed } when the numbers are from before a refresh that is slow or failed
+  function cardHtml(m, st, variant, old) {
     var compact = variant === 'compact';
     var out = '<div class="cc-card' + (compact ? ' cc-compact' : '') + '" role="region" aria-label="Cash collected">';
     if (st !== 'ok') {
-      return out + '<div class="cc-hdr"><h3 class="cc-title">Cash</h3></div><p class="cc-note' + (st === 'failed' ? ' cc-warn' : '') + '" role="status">' +
-        (st === 'failed' ? 'Could not load your invoices, so these numbers are not shown. This is not $0.' : 'Checking your invoices…') + '</p></div>';
+      return out + '<div class="cc-hdr"><h3 class="cc-title">Cash</h3></div>' + (st === 'failed'
+        ? '<div class="cc-old"><p class="cc-note cc-warn" role="status">Could not load your invoices, so these numbers are not shown. This is not $0.</p>' + RETRY + '</div>'
+        : '<p class="cc-note" role="status">Checking your invoices…</p>') + '</div>';
     }
     var pctTxt = m.pct != null ? m.pct + '% of ' + money(m.goal) + ' goal' : '';
     out += '<div class="cc-hdr"><h3 class="cc-title">Cash collected</h3>' + (pctTxt ? '<span class="cc-aside">' + esc(pctTxt) + '</span>' : '') + '</div>';
@@ -136,32 +156,72 @@
     out += '<div class="cc-open"><span class="cc-open-txt">' + (m.open.count
       ? esc(m.open.count + (m.open.count === 1 ? ' open invoice · ' : ' open invoices · ') + money(m.open.total) + ' owed')
       : 'No open invoices') + '</span>' + collectBtn(m) + '</div>';
+    if (old) {
+      out += '<div class="cc-old"><p class="cc-note' + (old.failed ? ' cc-warn' : '') + '" role="status">' +
+        (old.failed ? 'Could not refresh. These numbers are from ' : 'Updating. These numbers are from ') + esc(clock(old.at)) + '.</p>' + (old.failed ? RETRY : '') + '</div>';
+    }
     if (!compact) out += '<p class="cc-fine">Collected = payments received, by the day they arrived.' + (m.pct == null ? ' Set a monthly goal in Settings to see progress.' : '') + '</p>';
     return out + '</div>';
   }
 
-  function state() {
-    var R = w.NBDRevenue;
-    if (!R || typeof R.cached !== 'function') return { st: 'checking', invs: null };
-    var invs = R.cached();
-    if (invs) return { st: 'ok', invs: invs };
-    var s = typeof R.status === 'function' ? R.status() : 'unknown';
-    if (s === 'failed') return { st: 'failed', invs: null };
-    // Ask once a minute at most: a read that stays unconfirmed must not loop.
-    if (typeof R.loadInvoices === 'function' && Date.now() - askedAt > 60000) {
-      askedAt = Date.now();
-      Promise.resolve(R.loadInvoices()).then(schedule, schedule);
-    }
-    return { st: 'checking', invs: null };
+  // Same three facts collected-revenue.js scopes its own read by.
+  function scopeKey() {
+    var c = w._userClaims || {};
+    return ((w._user && w._user.uid) || '') + '|' + (c.companyId || '') + '|' + (c.role || '');
   }
+  function later(ms, seq, fn) {
+    setTimeout(function () { if (load.seq === seq && load.phase === 'loading') { fn(); schedule(); } }, ms);
+  }
+  function startLoad(force) {
+    var seq = ++load.seq, R = w.NBDRevenue;
+    load.phase = 'loading'; load.key = scopeKey(); load.slow = false;
+    later(SLOW_MS, seq, function () { load.slow = true; });
+    later(LOAD_MS, seq, function () { load.phase = 'failed'; });
+    load.again = false;
+    if (!R || typeof R.loadInvoices !== 'function') return;
+    if (!force && typeof R.status === 'function' && R.status() === 'failed') { load.phase = 'failed'; return; }
+    // force: a hung read stays in flight inside NBDRevenue and would be handed back.
+    Promise.resolve(R.loadInvoices(force ? { force: true } : undefined)).then(function () {
+      // No rows yet can mean "not confirmed": NBDRevenue asks again by itself, so
+      // only its own 'failed' ends this load early.
+      if (load.seq === seq && load.phase === 'loading' && !R.cached() && typeof R.status === 'function' && R.status() === 'failed') load.phase = 'failed';
+      schedule();
+    }, function () {
+      if (load.seq === seq && load.phase === 'loading') load.phase = 'failed';
+      schedule();
+    });
+  }
+  /** { st: 'ok'|'checking'|'failed', invs, old } */
+  function state() {
+    var R = w.NBDRevenue, key = scopeKey();
+    var invs = R && typeof R.cached === 'function' ? R.cached() : null;
+    if (invs) {
+      if (!good || good.invs !== invs || good.key !== key) good = { key: key, invs: invs, at: Date.now() };
+      load.phase = 'ok';
+      return { st: 'ok', invs: invs, old: null };
+    }
+    // Rows gone since the last paint, or another account: ask. A failed load waits for a trigger.
+    if (load.phase === 'idle' || load.phase === 'ok' || load.key !== key) startLoad(load.again);
+    if (good && good.key !== key) good = null;
+    var bad = load.phase === 'failed';
+    if (good) return { st: 'ok', invs: good.invs, old: bad || load.slow ? { at: good.at, failed: bad } : null };
+    return { st: bad ? 'failed' : 'checking', invs: null, old: null };
+  }
+  function retry() { startLoad(true); schedule(); }
+  // The app reloaded, the layout changed or the connection is back: a load that failed gets another try.
+  function revive() { if (load.phase === 'failed') { load.phase = 'idle'; load.again = true; } schedule(); }
   function hosts() { return Array.prototype.slice.call(doc.querySelectorAll('[data-cash-slot]')); }
   function variantOf(el) { return el.getAttribute('data-cash-variant') === 'compact' ? 'compact' : 'full'; }
   function paintHost(el) {
     var h = html[variantOf(el)];
     if (el.__ccHtml === h && el.firstChild) return;
+    // A repaint must not drop a keyboard user off the button they just pressed.
+    var act = doc.activeElement, on = act && act.getAttribute && el.contains && el.contains(act) ? act.getAttribute('data-cc') : '';
     el.__ccHtml = h;
     el.innerHTML = h;
     el.hidden = !h;
+    var back = on && el.querySelector('[data-cc="' + on + '"]');
+    if (back) back.focus();
   }
   function render() {
     fillGoalInput();
@@ -169,8 +229,8 @@
     var s = state();
     var R = w.NBDRevenue;
     model = s.st === 'ok' ? summarize(s.invs, R, Date.now(), goal()) : null;
-    html.full = cardHtml(model, s.st, 'full');
-    html.compact = cardHtml(model, s.st, 'compact');
+    html.full = cardHtml(model, s.st, 'full', s.old);
+    html.compact = cardHtml(model, s.st, 'compact', s.old);
     hosts().forEach(paintHost);
   }
   var pending = 0;
@@ -204,6 +264,7 @@
     var t = ev.target && ev.target.closest ? ev.target.closest('[data-cc]') : null;
     if (!t) return;
     var a = t.getAttribute('data-cc');
+    if (a === 'retry') { ev.preventDefault(); retry(); return; }
     if (a === 'money') { ev.preventDefault(); if (typeof w.goTo === 'function') w.goTo('money'); return; }
     if (a === 'goal-save') {
       ev.preventDefault();
@@ -221,12 +282,13 @@
       saveGoal(null);
     }
   });
-  ['nbd:data-refreshed', 'nbd:invoices-loaded', 'nbd:invoices-settled', 'layoutchange', 'nbd:monthly-goal'].forEach(function (n) { w.addEventListener(n, schedule); });
+  ['nbd:invoices-loaded', 'nbd:invoices-settled', 'nbd:monthly-goal'].forEach(function (n) { w.addEventListener(n, schedule); });
+  ['nbd:data-refreshed', 'layoutchange', 'online'].forEach(function (n) { w.addEventListener(n, revive); });
   var refillQueued = false;
   function refill() {
     refillQueued = false;
     fillGoalInput();
-    if (!html.full) { schedule(); return; }
+    if (!html.full || load.phase === 'idle') { schedule(); return; }
     hosts().forEach(function (el) { if (!el.firstChild || el.__ccHtml !== html[variantOf(el)]) paintHost(el); });
   }
   try {
