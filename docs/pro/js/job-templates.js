@@ -293,8 +293,14 @@
   // holding every word come first; when none holds them all, the ones holding
   // the most words show, best first, so a word no template uses ("garage")
   // never empties the list.
+  //
+  // Best match first (2026-12-26): "roof replacement" listed pipe boots ahead
+  // of roof replacements, because the list kept the library's order. Words that
+  // name a category ("roof replacement", "gutter repair") put that category
+  // first, in library order. Then a word in the name counts most, then the
+  // category and job type, the tags, and last the description.
   function searchWords(q) {
-    return String(q || '').toLowerCase().split(/[^a-z0-9&/'-]+/).filter(Boolean);
+    return String(q || '').toLowerCase().replace(/\bre-roof/g, 'reroof').replace(/\bnew roof\b/g, 'roof replacement').replace(/\bnew gutters?\b/g, 'gutter systems').split(/[^a-z0-9&/'-]+/).filter(Boolean);
   }
   function wordHits(t, words) {
     const hay = [t.name, t.description, t.category, (t.tags || []).join(' ')]
@@ -305,6 +311,24 @@
     });
     return n;
   }
+  const tokens = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const flat = a => ' ' + a.join(' ').replace(/s\b/g, '') + ' ';
+  // "roof replacement" is in "Full Roof Replacement": the words name a category.
+  const names = (label, words) => words.length > 1 && flat(tokens(label)).indexOf(flat(words)) !== -1;
+  function matchScore(t, words, label) {
+    if (names(label, words)) return 1000;
+    const name = String(t.name || '').toLowerCase();
+    const nameT = tokens(name), sideT = tokens(label + ' ' + (t.jobType || '')), tagT = tokens((t.tags || []).join(' '));
+    let score = names(name, words) ? 20 : 0;
+    words.forEach(w => {
+      const one = w.length > 3 ? w.replace(/s$/, '') : w;
+      const is = x => x === w || x === one || x === one + 's';
+      score += nameT.some(is) ? 10 : nameT.some(x => x.indexOf(one) === 0) ? 8 : sideT.some(is) ? 8
+        : tagT.some(is) ? 6 : name.indexOf(one) !== -1 ? 4 : 1;
+      if (sideT.some(is)) score += 3;
+    });
+    return score;
+  }
   function search(q, filters) {
     filters = filters || {};
     const words = searchWords(q);
@@ -314,10 +338,13 @@
       return true;
     });
     if (!words.length) return pool;
-    const scored = pool.map((t, i) => ({ t, i, n: wordHits(t, words) })).filter(x => x.n > 0);
+    const cats = categories();
+    const labelOf = t => (cats[t.category] || {}).label || '';
+    const scored = pool.map((t, i) => ({ t, i, n: names(labelOf(t), words) ? words.length : wordHits(t, words) })).filter(x => x.n > 0);
     const all = scored.filter(x => x.n === words.length);
-    if (all.length) return all.map(x => x.t);
-    return scored.sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.t);
+    const hits = all.length ? all : scored;
+    hits.forEach(x => { x.s = matchScore(x.t, words, labelOf(x.t)); });
+    return hits.sort((a, b) => (b.n - a.n) || (b.s - a.s) || (a.i - b.i)).map(x => x.t);
   }
 
   // ═════════════════════════════════════════════════════════
