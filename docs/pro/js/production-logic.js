@@ -276,7 +276,7 @@
   }
 
   // ═══ material orders ═════════════════════════════════════════════════
-  const STORES = ['Gulf Eagle Supply', 'Home Depot', "Lowe's", 'Menards', 'ABC Supply', 'Other'];
+  const STORES = ['ABC Supply', 'SRS Distribution', 'QXO (Beacon)', 'Modern Builders Supply', 'Home Depot', "Lowe's", 'Menards', 'Other'];
   const ORDER_STATUS = ['planned', 'ordered', 'delivered', 'cancelled'];
 
   /** A materials list (materials-list.js buildList) → order items, quantities only — NO prices. */

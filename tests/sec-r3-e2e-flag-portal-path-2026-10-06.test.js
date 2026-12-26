@@ -134,8 +134,10 @@ console.log('R3-3 _isHomeownerUploadPath');
   const calls = src.match(/_refreshHomeownerPhotoUrls\([^;\n]*\)/g) || [];
   const callSites = calls.filter((c) => !/\(\s*docs\s*,/.test(c));
   ok('there is exactly one call site', callSites.length === 1);
-  ok('the call site passes tok.ownerUid and tok.leadId',
-    callSites.length === 1 && /,\s*tok\.ownerUid\s*,\s*tok\.leadId\s*\)$/.test(callSites[0]));
+  // 2026-12-22: the folder owner is the photo row's own userId (these rows are
+  // server-written); behaviour in tests/portal-customer-view-2026-12-22.test.js.
+  ok('the call site passes the row owner and tok.leadId',
+    callSites.length === 1 && /,\s*uid\s*,\s*tok\.leadId\s*\)$/.test(callSites[0]));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

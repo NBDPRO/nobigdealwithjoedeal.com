@@ -101,7 +101,7 @@ Seven writers set these fields directly instead of going through
 
 - the edit modal
 - the schedule planner
-- `deal-install-date`
+- `deal-install-date` (until 2026-12-22: a homeowner's deal date is now only a request, `deal-date-request.js`)
 - Stripe's `final_payment` advance
 - D2D
 - the portal bridge

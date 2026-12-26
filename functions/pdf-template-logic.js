@@ -413,7 +413,19 @@ function fillsUsed(fields) {
   return Object.keys(FILLS).filter((k) => used.has(k));
 }
 
+/** May someone in `team` use this template because its owner shared it? */
+function sharedWith(t, team) {
+  return !!(t && t.shared === true && typeof team === 'string' && team && t.companyId === team);
+}
+/** Sharing is for whoever runs the company: its owner, a company_admin or a manager. */
+function canShare(uid, claims, team) {
+  const role = (claims && claims.role) || '';
+  if (!team || role === 'viewer') return false;
+  return team === uid || role === 'company_admin' || role === 'manager';
+}
+
 module.exports = {
+  sharedWith, canShare,
   FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, CUSTOM_FILLS, CHECK_FILL, OPTIONAL_FILLS, SIGNER_ROLES, SECOND_SIGNER, MONEY_FILLS, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
   propertyAddress, formatToday, sanitizeTemplateFields, planFill, describeMissing,
   parseDollars, formatCents, readEntries, layoutParagraph, fillsUsed, signerOf, withCardFeeAddendum,
