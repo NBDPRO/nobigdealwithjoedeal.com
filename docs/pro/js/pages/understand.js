@@ -21,7 +21,7 @@ const DOMAINS = {
       'How to write a supplement that gets approved?',
       'What are common Xactimate line items adjusters miss?'
     ],
-    system: `You are an expert insurance claims consultant specializing in roofing. You help roofing contractors navigate the insurance claim process, write supplements, prepare for adjuster meetings, and maximize claim payouts -- all within legal and ethical bounds.
+    system: `You are an expert insurance claims consultant specializing in roofing. You help roofing contractors navigate the insurance claim process, write supplements, prepare for adjuster meetings, and document the full scope of the damage -- all within legal and ethical bounds.
 
 Key areas of expertise:
 - Ohio and Kentucky insurance law and regulations

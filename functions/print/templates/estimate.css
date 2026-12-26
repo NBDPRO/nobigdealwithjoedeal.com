@@ -22,3 +22,6 @@ main { display: contents; }
   break-after: avoid; page-break-after: avoid;
 }
 .doc-band-bottom { break-before: avoid; page-break-before: avoid; }
+
+/* Whole photo, never cropped: a tall phone photo can hold the damage at its edge. */
+.est-photos .photo-frame img { object-fit: contain; }
