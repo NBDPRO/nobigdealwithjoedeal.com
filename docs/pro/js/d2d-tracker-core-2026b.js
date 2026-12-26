@@ -231,13 +231,13 @@
   // neutral phrase rather than to the owner's.
   function _d2dCompany() {
     let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
+    try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
     // CRM audit 2026-11-06 (VW-F04): "no legal name" is not "NBD" — keyed on
     // the platform-tenant check, so an unconfigured tenant's prospect gets the
     // neutral phrase, never the owner's company.
     let isNbd;
     try { isNbd = (typeof window._isNbdPlatformTenant === 'function') ? !!window._isNbdPlatformTenant() : null; } catch (e) { isNbd = null; }
-    if (isNbd === null) isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    if (isNbd === null) isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     // 2026-10-15 (Twilio A2P reapply): NBD's texts spell the registered
     // brand out, the same name as functions/sms-functions.js NBD_D2D_COMPANY.
     if (isNbd) return 'No Big Deal Home Solutions';
@@ -251,7 +251,8 @@
       .replace(/\{company\}/g, (vars && vars.company) || _d2dCompany())
       .replace(/\{name\}/g, (vars && vars.name) || 'there')
       .replace(/\{rep\}/g, (vars && vars.rep) || '')
-      .replace(/\{address\}/g, (vars && vars.address) || '')
+      // No address on the knock: drop the space too ("stopped by  today", 2026-12-22).
+      .replace(/ ?\{address\}/g, (m) => (vars && vars.address ? m.replace('{address}', () => vars.address) : ''))
       .replace(/\{follow_up_date\}/g, (vars && vars.follow_up_date) || 'soon');
   }
 
@@ -1273,14 +1274,25 @@
   // Precise roof measurement (paid aerial report) — confirm + per-address guard
   // because each order bills a vendor $30–50 and there's no server-side dedup.
   function _measureKey(addr) { return 'nbd_d2d_measure_' + normalizeAddress(addr); }
-  function renderMeasurement(box, meas) {
+  // The company's own Preferred price per square, from Settings (2026-12-26). A
+  // company that never set one quotes at the built-in starting price, so that is
+  // its live price. If Settings can't be read, null: no figure beats an old one.
+  async function companyRatePerSq() {
+    if (window._companyProfileLoaded !== true && typeof window._loadCompanyProfile === 'function') {
+      try { await window._loadCompanyProfile(); } catch (_) {}
+    }
+    const pr = window._companyProfile && window._companyProfile.pricing;
+    const own = Number(pr && pr.tierRates && pr.tierRates.better);
+    if (own > 0) return own;
+    if (window._companyProfileLoaded !== true) return null;
+    const cfg = window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_RATES;
+    return Number(cfg && cfg.better) > 0 ? Number(cfg.better) : null;
+  }
+  function renderMeasurement(box, meas, ratePerSq) {
     if (!box) return;
     const rawSqft = Number(meas && meas.rawSqft) || 0;
     const sq = rawSqft > 0 ? (rawSqft * 1.17 / 100) : 0; // 1.17 waste factor → squares
-    // Better tier's $/SQ from estimate-config.js (was a literal 595 that
-    // outlived the 2026-10-02 repricing).
-    const _betterRate = (window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_RATES && window.NBD_ESTIMATE_CONFIG.TIER_RATES.better) || 660;
-    const est = sq > 0 ? Math.max(2500, Math.round((sq * _betterRate) / 25) * 25) : null;
+    const est = sq > 0 && ratePerSq > 0 ? Math.max(2500, Math.round((sq * ratePerSq) / 25) * 25) : null;
     const rows = [];
     if (sq > 0) rows.push(['Roof', sq.toFixed(1) + ' squares']);
     if (meas && meas.pitch) rows.push(['Pitch', esc(String(meas.pitch))]);
@@ -1302,7 +1314,7 @@
       try {
         const snap = await window.getDoc(window.doc(window._db, 'measurements', jobId));
         const d = (snap && snap.exists && snap.exists()) ? snap.data() : null;
-        if (d && d.status === 'ready' && d.measurements) { renderMeasurement(box, d.measurements); return; }
+        if (d && d.status === 'ready' && d.measurements) { renderMeasurement(box, d.measurements, await companyRatePerSq()); return; }
       } catch (_) {}
       if (tries < 120) setTimeout(tick, 5000); // ~10 min
     };

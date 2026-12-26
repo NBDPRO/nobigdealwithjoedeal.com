@@ -112,18 +112,7 @@
     // brand is loaded) — exactly how company-profile.js renders pre-auth.
     var p = _profile();
     var b = p && p.brand;
-    return !b || !b.legalName || b.legalName === NBD_LEGAL;
-  }
-
-  // The brand a customer paper may print (Lincoln, 2026-12-26). _brand() hands a
-  // company that never set its legal name NBD's whole identity, so its quotes
-  // carried NBD's Pledge, name, phone and signer. Such a company gets only what
-  // it set itself; `notPlatform` says the blank name is not NBD's. NBD, a named
-  // company and a page with nobody signed in get the brand they had.
-  function paperBrand(b) {
-    if (isPlatformTenant() || (b && b.legalName && b.legalName !== NBD_LEGAL)) return b;
-    var own = _w()._brandOverride, raw = (own && own()) || {};
-    return Object.assign({}, raw, { legalName: '', contact: raw.contact || {}, notPlatform: true });
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === NBD_LEGAL;
   }
 
   function _str(v, max) {
@@ -385,13 +374,19 @@
     [/\bATL\b|ATLAS|PINNACLE|STORMMASTER/, 'Atlas'], [/\bMAL\b|MALARKEY|HIGHLANDER/, 'Malarkey'], [/\bIKO\b|CAMBRIDGE/, 'IKO']
   ];
   function _shingle(items) {
-    var s = items.find(function (i) {
-      return SHINGLE_CODE.test(i.code) || (!/^RFG\s*(SYN|IWS|STRT|RIDG)/.test(i.code) && SHINGLE_NAME.test(i.name));
+    // "Tear off existing shingles" comes first on most estimates and has
+    // "shingles" in it: it hid the brand being installed (2026-12-22). So: a
+    // shingle catalog line, else a named shingle line (one with a brand first).
+    // Labor, tear-off, starter and cap lines are not the shingle, unless one
+    // line does both ("Remove and replace, GAF Timberline HDZ").
+    var keyOf = function (li) { return (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' '); };
+    var makerOf = function (li) { return (MAKERS.find(function (x) { return x[0].test(keyOf(li)); }) || [0, null])[1]; };
+    var named = items.filter(function (li) {
+      return !/^(LAB|DSP|PRM|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(li.code) && SHINGLE_NAME.test(li.name)
+        && !/STARTER|RIDGE|\bHIP\b/i.test(li.name) && (!/TEAR|REMOV|HAUL/i.test(li.name) || /INSTALL|REPLAC/i.test(li.name));
     });
-    if (!s) return null;
-    var key = (s.code + ' ' + s.name).toUpperCase().replace(/-/g, ' ');
-    var m = MAKERS.find(function (x) { return x[0].test(key); });
-    return { maker: m ? m[1] : null, name: s.name, hail: /HAIL/.test(key) };
+    var s = items.find(function (li) { return SHINGLE_CODE.test(li.code); }) || named.find(makerOf) || named[0];
+    return s ? { maker: makerOf(s), name: s.name, hail: /HAIL/.test(keyOf(s)) } : null;
   }
 
   // Can the tier sentence's "GAF System Plus" stand on this job (2026-12-22)?
@@ -518,7 +513,6 @@
     NBD_NOTES: NBD_NOTES,
     companyKey: companyKey,
     isPlatformTenant: isPlatformTenant,
-    paperBrand: paperBrand,
     tierOrder: tierOrder,
     PROPOSAL_ORDERS: PROPOSAL_ORDERS.slice(),
     proposalSettings: proposalSettings,

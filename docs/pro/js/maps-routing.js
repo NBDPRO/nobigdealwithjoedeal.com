@@ -2276,11 +2276,10 @@ function screenshotMap() {
 //   - a Flat drawing went as pitch 8 ('|| 8'), the steep band;
 //   - "Classic" (native confirm's Cancel) threw ReferenceError on
 //     updateEstCalc after opening the V2 template chooser instead.
-// Now draw-geom's estimateImport() builds both payloads (see its header for
-// the rules: Jo's decisions 2, 6 and 7), and an in-page chooser names both
-// builders, shows the numbers (flat beside sloped) and the per-structure
-// breakdown, and makes the rep acknowledge a missing or guessed roof area.
-// IMPORTANT (kept): `rawSqft` is the PITCHED area — the builders apply only
+// Now draw-geom's estimateImport() builds the payload (see its header for
+// the rules: Jo's decisions 2, 6 and 7), and an in-page review shows the
+// numbers (flat beside sloped) and the per-structure breakdown, and makes the rep acknowledge a missing or guessed roof area.
+// IMPORTANT (kept): `rawSqft` is the PITCHED area — the builder applies only
 // waste (estimate-logic-engine.js: 'rawSqft', // Actual roof area (pitch
 // applied)); sending the footprint under-counted every estimate by 12-41%.
 function _estimatePlan() {
@@ -2332,47 +2331,11 @@ function _sendToV2(imp) {
   _rememberImportCounts(imp.sentCounts);
 }
 
-async function _sendToClassic(imp) {
-  // Classic builder: `updateEstCalc` does raw × pitch × waste. The drawing
-  // already baked pitch (and per-facet pitch) into cr-pitched, so we pass
-  // pitched area AND pin the classic pitch selector to Flat (1.000×) so it
-  // isn't multiplied a second time. startNewEstimate() now opens the V2
-  // template chooser, so the classic form is opened with the classic entry
-  // point, AFTER the lazy 'estimates' bundle has loaded.
-  const addr = document.getElementById('drawSearch')?.value || '';
-  goTo('est');
-  try { if (window.ScriptLoader && window.ScriptLoader.loadBundle) await window.ScriptLoader.loadBundle('estimates'); }
-  catch (e) { showToast('Estimate builder did not load — try again', 'error'); return; }
-  if (typeof window.startNewEstimateOriginal !== 'function' || typeof window.updateEstCalc !== 'function') {
-    showToast('Classic builder unavailable — opening the Estimate Builder instead', 'warning');
-    _sendToV2(imp);
-    return;
-  }
-  window.startNewEstimateOriginal();
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-  const c = imp.classic;
-  set('estAddr', addr);
-  set('estRawSqft', c.rawSqft);
-  set('estPitch', '1.0|Flat');
-  set('estRidge', c.ridge);
-  set('estEave', c.eave);
-  set('estHip', c.hip);
-  // Drawn gutter feet price the classic gutter add-on (its only gutter line).
-  // Always set (2026-09-25, L2 review): startNewEstimateOriginal() does not
-  // clear estGutterLF, so a drawing with no gutters kept the previous
-  // drawing's feet — a $960.50 add-on at $8.50/LF on a job with none.
-  set('estGutterLF', c.gutterLF > 0 ? c.gutterLF : '');
-  const noteEl = document.getElementById('drawImportNote');
-  if (noteEl) {
-    noteEl.style.display = 'block';
-    noteEl.textContent = 'Pitched area imported from drawing tool. Pitch set to Flat so your '
-      + imp.drawnRise + '/12 drawing pitch is not applied twice.';
-  }
-  window.updateEstCalc();
-}
-
 // The in-page chooser (was a native confirm() whose OK/Cancel meant
 // V2/Classic, and which the installed app answers YES on its own).
+// 2026-12-26 (Joe): the Classic builder button is gone. That form priced a
+// drawn roof from the rates typed in the code, not the company's own prices
+// in Settings, so a drawing now goes to the Estimate Builder only.
 function _openEstimateChooser(plan) {
   const imp = plan.imp, t = plan.t;
   // Toasts stack ABOVE modals (--z-toast): on an iPhone "Gutter run
@@ -2471,22 +2434,20 @@ function _openEstimateChooser(plan) {
   const row = el('div', 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;');
   const btn = (label, cls, role) => { const b = el('button', 'min-height:44px;', label); b.type = 'button'; b.className = 'btn ' + cls; b.dataset.role = role; return b; };
   const cancel = btn('Cancel', 'btn-ghost', 'est-cancel');
-  const classic = btn('Classic builder', 'btn-ghost', 'est-classic');
   const v2 = btn('Estimate Builder (V2)', 'btn-orange', 'est-v2');
   v2.setAttribute('autofocus', '');
   if (!window.openEstimateV2Builder) v2.disabled = true;
-  row.appendChild(cancel); row.appendChild(classic); row.appendChild(v2);
+  row.appendChild(cancel); row.appendChild(v2);
   card.appendChild(row);
   bg.appendChild(card);
   document.body.appendChild(bg);
 
-  const gate = () => { const ok = !ack || ack.checked; v2.disabled = !ok || !window.openEstimateV2Builder; classic.disabled = !ok; };
+  const gate = () => { const ok = !ack || ack.checked; v2.disabled = !ok || !window.openEstimateV2Builder; };
   if (ack) ack.addEventListener('change', gate);
   gate();
   const close = () => { if (window.nbdModal) window.nbdModal.close(bg); bg.classList.remove('open'); setTimeout(() => bg.remove(), 300); };
   cancel.addEventListener('click', close);
   v2.addEventListener('click', () => { if (v2.disabled) return; close(); _sendToV2(imp); });
-  classic.addEventListener('click', () => { if (classic.disabled) return; close(); _sendToClassic(imp); });
   if (window.nbdModal) window.nbdModal.open(bg); else bg.classList.add('open');
 }
 
@@ -2983,7 +2944,7 @@ async function _mrDocBrand() {
   const NBD_LEGAL = 'No Big Deal Home Solutions';
   const isNbd = (TR && typeof TR.isPlatformTenant === 'function')
     ? TR.isPlatformTenant()
-    : (!b || !b.legalName || b.legalName === NBD_LEGAL);
+    : (!b || (!b.legalName && !b.notPlatform) || b.legalName === NBD_LEGAL);
   if (isNbd) return { isNbd: true };
   const c = (b && b.contact) || {};
   const legal = String((b && b.legalName) || '').trim();
@@ -3051,10 +3012,10 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;text
 </div>
 
 <h2>Scope of Work</h2>
-<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Remove existing roof covering (tear-off 1 layer)</span><span class="scope-qty">${sq}</span></div>
+<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Remove existing roof covering</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install synthetic underlayment over entire deck</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ice & water shield at eaves and valleys</span><span class="scope-qty">${eaveLF} LF + ${valleyLF} LF</span></div>
-<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install architectural shingles (GAF Timberline series)</span><span class="scope-qty">${sq}</span></div>
+<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install architectural shingles</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install starter strip at eaves</span><span class="scope-qty">${eaveLF} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install drip edge at eaves and rakes</span><span class="scope-qty">${(parseFloat(eaveLF) + parseFloat(rakeLF)).toFixed(0)} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ridge cap shingles</span><span class="scope-qty">${ridgeLF} LF</span></div>
@@ -3452,7 +3413,9 @@ function generateMaterialTakeoff() {
   }
   // Always add nails + pipe boots
   materials.push({ name: 'Roofing Nails (coil)', qty: Math.ceil(squares / 4), unit: 'box', note: '~4 sq per box' });
-  materials.push({ name: 'Pipe Boots', qty: M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
+  // The boots marked on the drawing; the default only when none are marked.
+  const pipesDrawn = getAccessoryCounts().pipe;
+  materials.push({ name: 'Pipe Boots', qty: pipesDrawn > 0 ? pipesDrawn : M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
 
   return { materials, squares, wasteInfo: sw };
 }
@@ -4709,7 +4672,7 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After conducting our own detailed field measurements at the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
 <h2>Measurement Comparison</h2>
 <table><thead><tr><th>Measurement</th><th style="text-align:right;">Report Value</th><th style="text-align:right;">Our Measurement</th><th style="text-align:right;">Difference</th></tr></thead><tbody>${diffRows}</tbody></table>
-<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool and verified against on-site inspection. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
+<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
 <p style="font-size:13px;line-height:1.6;margin-top:16px;">We kindly request that the scope be adjusted to reflect the accurate measurements documented above. We are available to meet with the adjuster on-site to verify these measurements if needed.</p>
 <div class="sig"><div><div class="sig-line">Contractor Signature</div></div><div><div class="sig-line">Date</div></div></div>
 <div class="foot"><span>${_mrFootFull(_t)}</span></div>

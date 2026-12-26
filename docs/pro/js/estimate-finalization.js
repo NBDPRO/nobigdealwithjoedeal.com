@@ -399,7 +399,6 @@
     try {
       b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
     } catch (_) { b = {}; }
-    if (window.NBDTenantRules && window.NBDTenantRules.paperBrand) b = window.NBDTenantRules.paperBrand(b);
     const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const colors  = b.colors  || {};
     const contact = b.contact || {};
@@ -860,7 +859,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escapeHtml(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escapeHtml(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escapeHtml(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(/^\d{4}-\d{2}-\d{2}$/.test(claim.dateOfLoss) ? fmtDate(claim.dateOfLoss) : claim.dateOfLoss || '—')}</div></div>
         <div class="field"><label>Deductible</label><div class="v">${claim.deductible ? fmtMoneyBig(claim.deductible) : '—'}</div></div>
         <div class="field"><label>Scope Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
       </div>
@@ -1311,7 +1310,7 @@ ${footer}
       <h2>Warranty</h2>
       <p style="font-size:12px;color:#444;">
         <strong>Materials:</strong> Manufacturer warranty per product (see scope details).<br>
-        ${_b.isNbd ? `<strong>NBD Pledge:</strong> for as long as you own the home, we'll come back and make it right.<br>
+        ${_b.isNbd ? `<strong>NBD Pledge:</strong> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.<br>
         <strong>Workmanship:</strong> Written labor warranty by package — 1 to 20 years; length and transferability are listed on each option above.<br>` : `<strong>Workmanship:</strong> Workmanship warranty terms as stated in your written agreement.<br>`}
         <strong>System Warranty:</strong> Available with ${escapeHtml(((estimate.lines || []).find(l => /warranty/i.test(l.name)) || {}).name || 'Better/Best tier upgrades')}.
       </p>

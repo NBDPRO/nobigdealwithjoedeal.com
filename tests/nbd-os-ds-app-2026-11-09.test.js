@@ -57,8 +57,8 @@ const dockBtn = (T, id) => T.document.querySelector('.os-bar .os-bar-btn[data-id
 console.log('\n1. the link-app list (pure)');
 G(() => {
   ok('Daily Success is a link app with its own page and the sidebar item that gates it',
-    J(WM.LINK_APPS) === J([{ id: 'daily-success', label: 'Daily Success', icon: '📅', nav: 'nav-daily', href: '/pro/daily-success/' }]), J(WM.LINK_APPS));
-  ok('linkApps: shown -> the app (no nav field leaks into the app)', J(WM.linkApps(() => true)) === J([{ id: 'daily-success', label: 'Daily Success', icon: '📅', href: '/pro/daily-success/' }]));
+    J(WM.LINK_APPS) === J([{ id: 'daily-success', label: 'Daily Success', ic: 'check', nav: 'nav-daily', href: '/pro/daily-success/' }]), J(WM.LINK_APPS));
+  ok('linkApps: shown -> the app (no nav field leaks into the app)', J(WM.linkApps(() => true)) === J([{ id: 'daily-success', label: 'Daily Success', ic: 'check', href: '/pro/daily-success/' }]));
   ok('linkApps: hidden, missing or no test -> none', J(WM.linkApps(() => false)) === '[]' && J(WM.linkApps()) === '[]' && J(WM.linkApps(() => 'yes')) === '[]');
   ok('the id is a valid OS app id (dock, icons and pins keep it)', /^[a-z][a-z0-9-]{0,31}$/.test(WM.LINK_APPS[0].id)
     && J(WM.normalizeState({ dock: ['daily-success'], icons: ['daily-success'], pins: ['daily-success'] }, ['daily-success']).dock) === J(['daily-success']));

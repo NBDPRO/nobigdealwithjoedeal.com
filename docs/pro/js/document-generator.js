@@ -80,7 +80,7 @@ window.NBDDocGen = {
     try { platform = typeof window !== 'undefined' && typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) { platform = false; }
     const base = platform ? this.COMPANY : Object.assign({}, this.COMPANY, { zelleEmail: '', zellePhone: '' });
     try {
-      const b = this._paperBrand();
+      const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
       // A signed-in company that never set a legal name is still another
       // company (notPlatform, company-profile.js): it takes the tenant
       // branch with blank fallbacks, never NBD's base (Lincoln, 2026-12-25).
@@ -668,7 +668,7 @@ window.NBDDocGen = {
    */
   _docPrefix() {
     try {
-      const b = this._paperBrand();
+      const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
       if (b && b.docPrefix) return b.docPrefix;
       // A non-NBD tenant that didn't set a docPrefix gets a DERIVED prefix —
       // never 'NBD' on another company's doc numbers (M1), and never '' (an
@@ -685,6 +685,8 @@ window.NBDDocGen = {
         return seal;
       }
     } catch (_) { /* ignore */ }
+    // A company with no name of its own never gets NBD's prefix (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return 'CUS'; } catch (_) {}
     return 'NBD';
   },
 
@@ -697,18 +699,10 @@ window.NBDDocGen = {
    */
   _nbdGate() {
     let b = null;
-    try { b = this._paperBrand(); }
+    try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
     const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { isNbd, brand: b };
-  },
-
-  // The active brand, or for another company with no name only what it set
-  // itself (tenant-rules.js paperBrand, 2026-12-26).
-  _paperBrand() {
-    const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
-    const TR = (typeof window !== 'undefined') && window.NBDTenantRules;
-    return (TR && TR.paperBrand) ? TR.paperBrand(b) : b;
   },
 
   /**
@@ -1050,7 +1044,9 @@ window.NBDDocGen = {
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
     const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
-    if (SERVER_TYPE_MAP[type] && !hasSigners) {
+    // A blank form to fill by hand: the server templates have no line to write
+    // an amount on, so it prints from the page (see getHTML).
+    if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
       try {
         const ok = await this._tryServerRender(SERVER_TYPE_MAP[type], type, data);
         if (ok) return;
@@ -1962,7 +1958,14 @@ window.NBDDocGen = {
         ? _profileSrc
         : (window.NBD_COMPANY_PROFILE_DEFAULTS || {});
     }
-    const html = template.call(this, data);
+    let html = template.call(this, data);
+    // A blank form (generateBlank): an amount nobody typed is a line to write
+    // on, the one totalPrice prints there, not "$0.00" (2026-12-22). The dark
+    // Balance Due / Amount Received bands go white: a pen does not show on them.
+    if (data._handFill && typeof html === 'string') {
+      html = html.replace(/>[^<]+</g, (t) => t.replace(/[+−-]?\$0(?:\.00)?(?![\d.,]*\d)/g, '$$__________'))
+        .replace('</head>', '<style>.inv-balance,.rct-paid{background:#fff!important;color:#12223D!important;border:2px solid #12223D;}</style></head>');
+    }
     // Strip CSS comments from every <style> block before the document leaves
     // here. printCSS() already strips its own, but the per-renderer blocks in
     // this file shipped theirs ("NBD DOCUMENT STANDARD (locked …)" and other
@@ -2036,6 +2039,7 @@ window.NBDDocGen = {
 
     // Build blank data with underline placeholders for hand-fill
     const blankData = {
+      _handFill: true,
       homeownerName: '________________________________',
       address: '________________________________',
       phone: '________________',
@@ -3110,7 +3114,9 @@ window.NBDDocGen = {
       // A roof that is not GAF shingles carries no GAF System Plus (tenant-rules.js, 2026-12-22).
       if (TR && typeof TR.gafSystemPlusFits === 'function' && data && (data.gafSystemPlus === false || !TR.gafSystemPlusFits(data.estimateLineItems))) warrantyText = TR.withoutSystemPlus(warrantyText);
       const work = yrs ? (yrs + '-Year Workmanship') : 'Workmanship';
-      const pledge = lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
+      // A proposal prints Joe's Dec 25 2026 estimate sentence; a contract keeps the Pledge promise.
+      const pledge = (opts && opts.estimate) ? 'NBD Pledge: ' + ((cfg && cfg.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
+        : lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
       if (opts && opts.v1) {
         // Clause set v1 (flag docClauseSetV1): WAR-6 is the one definition of the NBD Pledge, so the old broad sentence
         // does not print in this box. The tier, labor and manufacturer lines stay.
@@ -3341,7 +3347,7 @@ window.NBDDocGen = {
             ${this._jobWarrantyText(merged) === '' ? '' : `<!-- WARRANTY -->
             <div class="section">
               <div class="section-title">Warranty Coverage</div>
-              ${this.renderWarrantyFor(merged)}
+              ${this.renderWarrantyFor(merged, { estimate: true })}
             </div>`}
 
             <!-- PHOTOS -->
@@ -4238,6 +4244,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     .page{max-width:none;margin:0;box-shadow:none;border-radius:0;}
     h2{page-break-after:avoid;break-after:avoid;}
     .tl-row{page-break-inside:avoid;break-inside:avoid;}
+    .doc-ftr{margin-top:12px;padding:10px 36px 12px 36px;page-break-inside:avoid;break-inside:avoid;page-break-before:avoid;break-before:avoid;}
     @page{size:letter;margin:0.4in;}
   }
 </style></head>

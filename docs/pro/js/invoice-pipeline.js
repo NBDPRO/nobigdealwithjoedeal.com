@@ -1283,7 +1283,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     const b = brand || null;
     const c = (b && b.contact) || {};
     const platform = (typeof isPlatform === 'boolean') ? isPlatform : _platformTenant();
-    const nbdLooking = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const nbdLooking = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     // An NBD-looking brand carries NBD's deep-merged defaults (company-profile
     // _resolveBrand), so from any other identity it gets no Zelle line at all.
     if (nbdLooking && !platform) return '';
@@ -1749,7 +1749,10 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     if (credits.length) {
       rows.push({ kind: 'jobTotal', label: 'Job total', amount: jobC / 100 });
       credits.forEach(function (it) {
-        rows.push({ kind: 'credit', label: String(it.description || 'Less deposit paid'), amount: c(it.total) / 100 });
+        // Bills saved before 2026-12-22 carry the start of the database id here.
+        const label = String(it.description || 'Less deposit paid')
+          .replace(it.creditInvoiceId ? ' (invoice ' + String(it.creditInvoiceId).slice(0, 12) + ')' : '', '');
+        rows.push({ kind: 'credit', label: label, amount: c(it.total) / 100 });
       });
     }
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
@@ -1835,6 +1838,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   function isLiveInvoice(inv) {
     return !!inv && String(inv.status || '').toLowerCase() !== 'paid';
   }
+  // The number a customer knows an invoice by, or '' (never a database id).
+  function _jbNumber(inv) {
+    const filed = inv.paper && inv.paper.invoice && inv.paper.invoice.instanceId;
+    return String(inv.invoiceNumber || filed || inv.stripeInvoiceNumber || '').trim();
+  }
   /**
    * planJobInvoice(jobTotalCents, invoices, jobId, opts) — what billing this
    * job needs now (opts: jobInvoicesOf's).
@@ -1858,7 +1866,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const c = _jbCents(inv.total);
       if (!(c > 0)) return;
       const paid = String(inv.status || '').toLowerCase() === 'paid' || _jbCents(inv.amountPaid) >= c;
-      credits.push({ invoiceId: inv.id || null, label: paid ? 'Less deposit paid' : 'Less deposit invoiced', cents: c, paid: paid });
+      credits.push({ invoiceId: inv.id || null, number: _jbNumber(inv), label: paid ? 'Less deposit paid' : 'Less deposit invoiced', cents: c, paid: paid });
       creditCents += c;
     });
     if (totalC > 0 && creditCents >= totalC) {
@@ -1881,7 +1889,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       if (!c) return;
       creditC += c;
       items.push({
-        description: String(cr.label || 'Less deposit paid') + (cr.invoiceId ? ' (invoice ' + String(cr.invoiceId).slice(0, 12) + ')' : ''),
+        description: String(cr.label || 'Less deposit paid') + (cr.number ? ' (invoice ' + cr.number + ')' : ''),
         quantity: 1,
         unitPrice: -c / 100,
         total: -c / 100,
@@ -3377,7 +3385,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const _invoiceBrandName = () => {
         try {
           const b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
-          return b.displayName || b.legalName || 'No Big Deal Home Solutions';
+          return b.displayName || b.legalName || (b.notPlatform ? '' : 'No Big Deal Home Solutions');
         } catch (_) { return 'No Big Deal Home Solutions'; }
       };
 

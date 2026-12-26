@@ -59,6 +59,11 @@
     S.unbind.push(function () { el.removeEventListener(ev, fn, opts); });
   }
 
+  /** An app's icon: its drawing (css/nav-icons.css) or, for one with none, its text glyph. */
+  function appIc(a) {
+    return a && a.ic ? '<span class="os-ic" data-ic="' + esc(a.ic) + '"></span>' : esc(a && a.icon ? a.icon : '▣');
+  }
+
   // ── apps + saved state ──────────────────────────────────────
   function readApps() {
     return L.appsFromNav(L.readNav(doc).map(function (e) {
@@ -839,7 +844,7 @@
     var labelHtml = esc(appLabel(id));
     var a = appById(id);
     el.innerHTML = '<div class="os-win-bar" data-osw="bar">' +
-      '<span class="os-win-icon" aria-hidden="true">' + esc(a && a.icon ? a.icon : '▣') + '</span>' +
+      '<span class="os-win-icon" aria-hidden="true">' + appIc(a) + '</span>' +
       '<h2 class="os-win-title">' + labelHtml + '</h2>' +
       '<button type="button" class="os-win-btn os-win-deskbtn" data-osw="desk" aria-haspopup="menu" aria-label="Move ' + labelHtml + ' to another desk">⧉</button>' +
       '<div class="os-win-btns">' +
@@ -1242,7 +1247,7 @@
   function iconsHtml() {
     return WM.orderApps(S.apps, S.icons).map(function (a) {
       return '<button type="button" class="os-icon' + ringCls(a.id) + '" data-osapp="' + esc(a.id) + '" draggable="false"' + ringLabel(a.id, a.label) + '>' +
-        '<span class="os-icon-glyph" aria-hidden="true">' + esc(a.icon || '▣') + ringPill(a.id) + '</span>' +
+        '<span class="os-icon-glyph" aria-hidden="true">' + appIc(a) + ringPill(a.id) + '</span>' +
         '<span class="os-icon-label">' + esc(a.label) + '</span></button>';
     }).join('');
   }
@@ -1261,7 +1266,7 @@
       return '<button type="button" class="os-task' + (focused ? ' is-focus' : '') + (t.min ? ' is-min' : '') + (t.running ? ' is-running' : ' is-idle') +
         (t.pinned ? ' is-pinned' : '') + (t.running && !t.here ? ' is-elsewhere' : '') + '" data-ostask="' + esc(t.id) + '"' +
         ' aria-pressed="' + (focused ? 'true' : 'false') + '" aria-label="' + esc(appLabel(t.id) + state) + '">' +
-        '<span class="os-task-glyph" aria-hidden="true">' + esc(a && a.icon ? a.icon : '▣') + '</span>' +
+        '<span class="os-task-glyph" aria-hidden="true">' + appIc(a) + '</span>' +
         '<span class="os-task-label">' + esc(appLabel(t.id)) + '</span></button>';
     }).join('');
   }
@@ -1275,7 +1280,7 @@
     if (visits && list.length) visits += '<li class="os-start-group ui-eyebrow" aria-hidden="true">Apps</li>';
     return visits + list.map(function (a) {
       var pinned = S.pins.indexOf(a.id) !== -1;
-      return '<li class="os-start-row"><button type="button" class="os-start-app" data-osapp="' + esc(a.id) + '"><span aria-hidden="true">' + esc(a.icon || '▣') + '</span> ' + esc(a.label) + '</button>' +
+      return '<li class="os-start-row"><button type="button" class="os-start-app" data-osapp="' + esc(a.id) + '"><span aria-hidden="true">' + appIc(a) + '</span> ' + esc(a.label) + '</button>' +
         '<button type="button" class="os-start-pin' + (pinned ? ' is-on' : '') + '" data-ospin="' + esc(a.id) + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" aria-label="' + esc((pinned ? 'Unpin ' : 'Pin ') + a.label + ' to the taskbar') + '">📌</button></li>';
     }).join('');
   }
@@ -1716,7 +1721,7 @@
     var sel = S.editPick === a.id;
     return '<button type="button" class="os-p-icon' + (extraClass || '') + (sel ? ' is-picked' : '') + ringCls(a.id) + '" data-osp="app" data-id="' + esc(a.id) + '"' +
       (S.editing ? ' aria-pressed="' + (sel ? 'true' : 'false') + '"' : ringLabel(a.id, a.label)) + '>' +
-      '<span class="os-p-glyph" aria-hidden="true">' + esc(a.icon || '▣') + ringPill(a.id) + '</span>' +
+      '<span class="os-p-glyph" aria-hidden="true">' + appIc(a) + ringPill(a.id) + '</span>' +
       '<span class="os-p-label">' + esc(a.label) + '</span></button>';
   }
   function phonePaint() {
@@ -1784,7 +1789,7 @@
         var sel = S.editing && S.editPick;
         return '<button type="button" class="os-bar-btn' + (on ? ' is-on' : '') + (sel ? ' is-target' : '') + (S.editing ? '' : ringCls(a.id)) + '" data-osp="' + (S.editing ? 'dockslot' : 'app') + '" data-id="' + esc(a.id) + '" data-slot="' + String(i) + '"' +
           (on ? ' aria-current="page"' : '') + (S.editing ? '' : ringLabel(a.id, a.label)) + '>' +
-          '<span class="os-bar-glyph" aria-hidden="true">' + esc(a.icon || '▣') + (S.editing ? '' : ringPill(a.id)) + '</span><span class="os-bar-label">' + esc(a.label) + '</span></button>';
+          '<span class="os-bar-glyph" aria-hidden="true">' + appIc(a) + (S.editing ? '' : ringPill(a.id)) + '</span><span class="os-bar-label">' + esc(a.label) + '</span></button>';
       }).join('') +
       '<button type="button" class="os-bar-btn" data-osp="recents" aria-label="Recent apps" aria-haspopup="dialog">' +
         '<span class="os-bar-glyph" aria-hidden="true">❏</span><span class="os-bar-label">Recents</span></button>';
@@ -1840,7 +1845,7 @@
         var a = appById(id);
         return '<li class="os-sw-card" data-id="' + esc(id) + '">' +
           '<button type="button" class="os-sw-open" data-osp="swopen" data-id="' + esc(id) + '">' +
-            '<span class="os-sw-glyph" aria-hidden="true">' + esc(a && a.icon ? a.icon : '▣') + '</span>' +
+            '<span class="os-sw-glyph" aria-hidden="true">' + appIc(a) + '</span>' +
             '<span class="os-sw-name">' + esc(appLabel(id)) + '</span>' +
             (S.phoneOpen === id ? '<span class="ui-badge is-accent">Open</span>' : '') + '</button>' +
           '<button type="button" class="os-sw-x" data-osp="swremove" data-id="' + esc(id) + '" aria-label="Remove ' + esc(appLabel(id)) + ' from recents">✕</button></li>';
@@ -2038,13 +2043,13 @@
   /** The visit apps a list should show, filtered by a Start-menu search term. */
   function visitItems(term) {
     var n = unfiledCount();
-    var items = [{ kind: 'record', label: 'Record visit' }, { kind: 'recent', label: 'Recent visits', icon: '🕘' }];
-    if (n > 0) items.push({ kind: 'unfiled', label: 'Unfiled visits (' + String(n) + ')', icon: '📥' });
+    var items = [{ kind: 'record', label: 'Record visit' }, { kind: 'recent', label: 'Recent visits', ic: 'clock' }];
+    if (n > 0) items.push({ kind: 'unfiled', label: 'Unfiled visits (' + String(n) + ')', ic: 'inbox' });
     var q = String(term || '').trim().toLowerCase();
     return q ? items.filter(function (it) { return it.label.toLowerCase().indexOf(q) !== -1 || 'visit'.indexOf(q) === 0; }) : items;
   }
   function visitGlyph(it, cls) {
-    return it.kind === 'record' ? REC_GLYPH : '<span class="' + esc(cls) + '" aria-hidden="true">' + esc(it.icon) + '</span>';
+    return it.kind === 'record' ? REC_GLYPH : '<span class="' + esc(cls) + '" aria-hidden="true">' + appIc(it) + '</span>';
   }
   function visitTaskHtml() {
     var n = unfiledCount();
@@ -2067,7 +2072,7 @@
   function visitPhoneRowHtml() {
     return '<div class="os-p-visits" role="group" aria-label="Visits">' + visitItems('').map(function (it) {
       return '<button type="button" class="os-p-icon os-visit-icon' + (it.kind === 'record' ? ' is-rec' : '') + '"' + visitAttrs(it.kind) + '>' +
-        '<span class="os-p-glyph" aria-hidden="true">' + (it.kind === 'record' ? REC_GLYPH : esc(it.icon)) + '</span>' +
+        '<span class="os-p-glyph" aria-hidden="true">' + (it.kind === 'record' ? REC_GLYPH : appIc(it)) + '</span>' +
         '<span class="os-p-label">' + esc(it.label) + '</span></button>';
     }).join('') + '</div>';
   }

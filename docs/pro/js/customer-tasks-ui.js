@@ -792,14 +792,14 @@ window.copyBookingLink = function() {
   // M1 brand parity (customer-bootstrap.module.js pattern): NBD keeps
   // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's copy.
-  const _b = (window._brand && window._brand()) || {};
-  const signOff = _b.smsSignOff || ((!_b.legalName || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
   // The ask follows whichever visit type the rep picked in
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording
   // for any surface that sets _bookingUrl without a kind.
   const ask = window._bookingAsk || 'set up a free roof inspection';
-  const text = `Hey${name ? ' ' + name : ''}, this is ${signOff}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
+  const text = `Hey${name ? ' ' + name : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copyBookingBtn');
     if (btn) { btn.textContent = '✅ Copied!'; setTimeout(() => btn.textContent = '📋 Copy Booking Link', 2000); }
@@ -959,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=53');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -1075,7 +1075,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=53');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1128,7 +1128,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=53');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -3437,8 +3437,8 @@ async function loadNewPortalSections(leadId) {
 function setupContactTab(customerData) {
   // B-3c: contractor banner + contact links resolve from the active tenant.
   // NBD (default brand) keeps the exact hardcoded values — byte-identical.
-  const _b = (window._brand && window._brand()) || {};
-  const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   // M1: a non-NBD tenant that didn't set its own phone/email shows BLANK, never
   // NBD's number/address — window._brand() already blanks fields the tenant
   // didn't set, and these fallbacks no longer reach back to the NBD literals.

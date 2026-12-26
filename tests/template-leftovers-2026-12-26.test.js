@@ -138,7 +138,7 @@ section('5. A signed-in company with no legal name gets none of NBD\'s identity 
 {
   const NBD_UID = '1phDvAVXHSg82wDLegAbQFq14Ci1';
   const FILES = ['ky-insurance-law.js', 'deposit-rule.js', 'tenant-rules.js', 'company-profile.js', 'estimate-config.js', 'product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js',
-    'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js'];
+    'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js', 'email_system.js'];
   // The CRM page signed in as one company: the real brand resolver, with that
   // company's saved profile where company-profile.js keeps it on the device.
   const signedIn = async (uid, brand, rep) => {
@@ -159,10 +159,11 @@ section('5. A signed-in company with no legal name gets none of NBD\'s identity 
   const tiers = { recommended: 'better' }; TIERS.forEach((t, i) => { tiers[t] = { total: 10000 + i * 1000 }; });
   const est = { lines, tier: 'better', mode: 'cash', total: 12000, subtotal: 12000, priceMode: 'per-sq' };
   const opts = { tiers, customer: { name: 'Margaret Testworth', address: '1420 Birch Ridge Rd' }, estimate: { date: '2026-12-26', number: 'E1' } };
+  const emails = (w) => Object.keys(w.emailSystem.templates).map((k) => { const m = w.emailSystem.populateTemplate(k, { customerName: 'Margaret Testworth', address: '1420 Birch Ridge Rd', damageType: 'roof' }); return m.subject + ' ' + m.body; }).join('\n');
   const papers = (w) => {
     const doc = (type) => text(w.NBDDocGen.getHTML(type, { homeownerName: 'Margaret Testworth', address: '1420 Birch Ridge Rd', estimateLineItems: lines, lineItems: lines, warrantyTier: 'better' }));
     const q = w.EstimateFinalization.formatRetailQuote(est, opts);
-    return { 'on-screen quote': text(q.html || q), 'quote PDF': JSON.stringify(w.EstimateV2UI._test.buildEstimatePayload('retail-quote', est, opts)), 'color selection sheet': doc('material_selection'), 'warranty certificate': doc('warranty_certificate') };
+    return { 'on-screen quote': text(q.html || q), 'quote PDF': JSON.stringify(w.EstimateV2UI._test.buildEstimatePayload('retail-quote', est, opts)), 'color selection sheet': doc('material_selection'), 'warranty certificate': doc('warranty_certificate'), 'stage emails': emails(w) };
   };
   const phoneOnly = papers(await signedIn('blank1', { contact: { phone: '(513) 555-0199' } }, 'Pat Sample'));
   const empty = papers(await signedIn('blank2', null, 'Pat Sample'));
@@ -175,9 +176,6 @@ section('5. A signed-in company with no legal name gets none of NBD\'s identity 
   }
   ok('the company\'s own phone prints on its certificate, and its rep on the PDF', /\(513\) 555-0199/.test(phoneOnly['warranty certificate']) && /"preparedBy":\{"name":"Pat Sample"\}/.test(phoneOnly['quote PDF']));
   ok('the PDF warranty row makes no promise for it', !/"warranty":"[^"]*(Pledge|year)/i.test(empty['quote PDF']));
-
-  const TR = world(false).NBDTenantRules, same = { legalName: 'Oaks Roofing LLC' }, own = world(true).NBDTenantRules, nb = { legalName: 'No Big Deal Home Solutions' };
-  ok('NBD and a named company keep the very brand object they had', TR.paperBrand(same) === same && own.paperBrand(nb) === nb);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

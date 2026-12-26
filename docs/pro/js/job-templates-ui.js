@@ -739,6 +739,9 @@
   var WARRANTY_PACKAGE_LABELS = { standard: 'Standard · 5 yr', preferred: 'Preferred · 10 yr', elite: 'Elite · 20 yr' };
   function selectionHasSiding() {
     var JT = engine();
+    // The packages are NBD's own years: another company's paper does not print them (2026-12-22).
+    var TR = window.NBDTenantRules;
+    if (TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false) return false;
     if (!JT || typeof JT.warrantyKindOf !== 'function') return false;
     var kinds = state.selected.map(function (tid) { return JT.warrantyKindOf(getTpl(tid)); });
     return kinds.indexOf('siding') !== -1 && kinds.indexOf('roof') === -1;
@@ -2630,7 +2633,8 @@
     var b = brandCtx();
     if (b && (b.entityName || b.legalName || b.displayName)) return b.entityName || b.legalName || b.displayName;
     var cp = window._companyProfile;
-    return (cp && (cp.companyName || cp.name)) || 'No Big Deal Solutions LLC';
+    // Another company that has not named itself gets no name, never NBD's (Lincoln, 2026-12-26).
+    return (cp && (cp.companyName || cp.name)) || ((b && b.notPlatform) ? '' : 'No Big Deal Solutions LLC');
   }
 
   // Logo src for the proposal letterhead (white paper). Same rule as
@@ -2644,7 +2648,7 @@
   //   Any other company: its own logo as supplied, or none. Never NBD's.
   function paperLogo() {
     var b = brandCtx();
-    var isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    var isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     if (!isNbd) return b.logoUrl ? String(b.logoUrl) : '';
     if (typeof window.NBD_LOGO_DATA_URI === 'string' && window.NBD_LOGO_DATA_URI) return window.NBD_LOGO_DATA_URI;
     return '/assets/images/nbd-logo-light-bg.png';
@@ -2970,7 +2974,7 @@
       '</tbody></table>' +
       '<div class="jt-prop-tots">' + totsHtml + '</div>' +
       (warranty ? '<div class="jt-prop-warranty"><b>Workmanship warranty:</b> ' + esc(warranty) + '</div>' : '') +
-      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
+      '<div class="jt-prop-note">' + (companyName() ? 'Prepared with ' + esc(companyName()) + '. ' : '') + 'Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
       '</div>' +
       // Create bar (rep-facing, below the paper)
       '<div class="jt-createbar">' +
