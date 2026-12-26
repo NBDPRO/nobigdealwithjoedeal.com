@@ -1196,7 +1196,10 @@
       .v2-crew-line { display:grid; grid-template-columns:1fr 76px 84px; gap:8px; align-items:center; padding:3px 0; font-size:12px; color:var(--t,#e8eaf0); }
       .v2-crew-line input { width:100%; min-height:44px; box-sizing:border-box; background:var(--s2,#181c22); color:var(--t,#e8eaf0); border:1px solid var(--br,#2a2f35); border-radius:4px; padding:6px 8px; font:inherit; }
       .v2-crew-line .ui-money { text-align:right; }
-      .v2-crew summary { min-height:44px; display:flex; align-items:center; font-size:12px; color:var(--m,#888); cursor:pointer; }
+      .v2-crew summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--m,#888); cursor:pointer; }
+      .v2-crew summary::after { content:'+'; font-size:16px; }
+      .v2-crew details[open] summary::after { content:'−'; }
+      .v2-crew .v2-mbu-note { font-size:12px; margin:4px 0; }
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }

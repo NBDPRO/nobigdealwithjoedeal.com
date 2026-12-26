@@ -65,8 +65,8 @@
     if (!row || !subLines(C).length || box(subBox('base'))) return;
     const cell = (l) => '<div class="sf"><label for="' + subBox(l[0]) + '">' + l[1] + ' ($/' + l[2] + ')</label>'
       + '<input type="number" id="' + subBox(l[0]) + '" min="0" step="any" placeholder="Not set" inputmode="decimal"></div>';
-    let h = '<p class="meta-12-mb16">Hired crew, flat rates. Copy them from your sub agreement. Leave a line blank if you do not use it.</p>';
-    for (let i = 0; i < subLines(C).length; i += 3) h += '<div class="sf-row">' + subLines(C).slice(i, i + 3).map(cell).join('') + '</div>';
+    const h = '<p class="meta-12-mb16">Hired crew, flat rates. Copy them from your sub agreement. Leave a line blank if you do not use it.</p>'
+      + '<div class="sf-row">' + subLines(C).map(cell).join('') + '</div>';
     row.insertAdjacentHTML('afterend', h);
   }
   function fillCrew(C) {
