@@ -9,6 +9,8 @@
  *   3. The discount box says to change the package, not the price.
  *   4. What a flat-price line costs, so the low-margin warning works. On no paper.
  *   5. A homeowner never reads "insurance adjuster" when we ask to book a visit.
+ *   6. A repair, service, financed or warranty customer opens on Cash, so the
+ *      quote never asks them for an insurance deductible.
  *
  * Needs functions/ deps (handlebars) for the server PDF.
  * Run: node tests/estimate-leftovers-2026-12-26.test.js
@@ -229,5 +231,36 @@ let optDoc;
   ok('the customer page prints that name', /esc\(o\.publicLabel \|\| o\.label\)/.test(K.read('docs/pro/js/portal.js')));
   const ask = /const ASK = \{([\s\S]*?)\};/.exec(K.read('docs/pro/js/customer-bootstrap.module.js'))[1];
   ok('no booking text we send names one either', !/adjuster/i.test(ask.replace(/adjuster:/, '')) && /adjuster:\s+'[^']+'/.test(ask), ask);
+}
+
+// ── 6. the customer's job type picks Cash or Insurance ─────────────────────
+{
+  const KY = '100 Example St, Florence, KY 41042';
+  const run = (over) => {
+    const b = builder(), W = b.W;
+    Object.assign(W._leads[0], over);
+    if (over.address) b.st().customer.address = over.address;
+    b.V2.setJobMode('insurance');   // what every new estimate starts on
+    for (const [id, m] of [['v2jobCash', 'cash'], ['v2jobInsurance', 'insurance']]) W.document.getElementById(id).click = () => b.V2.setJobMode(m);
+    K.loadInVm(['docs/pro/js/ky-insurance-law.js', 'docs/pro/js/estimate-v3-wizard.js'], W);
+    const T = W.EstimateV3._test;
+    T.ui.step = 'job';
+    const skipped = T.maybeSkipJob();
+    b.V2.addCustomLine({ desc: 'Seal the wall joint', amount: '950' });
+    return { skipped, mode: b.st().jobMode, says: b.est().depositPlan.summary };
+  };
+  for (const jobType of ['repair', 'service', 'finance', 'warranty', 'cash']) {
+    const r = run({ jobType });
+    ok(jobType + ': opens on Cash and the terms are the cash ones', r.skipped && r.mode === 'cash' && r.says === 'No deposit. The full $950 is due on completion.', r);
+  }
+  const claim = { insCarrier: 'Sample Mutual', claimNumber: 'S-1' };
+  for (const [label, over] of [['insurance job', { jobType: 'insurance' }], ['repair paid by a claim', { jobType: 'service', fundingType: 'insurance_claim' }], ['no type, but a claim on file', claim]]) {
+    const r = run(over);
+    ok(label + ': still opens on Insurance', r.skipped && r.mode === 'insurance' && /deductible/.test(r.says), r);
+  }
+  const none = run({});
+  ok('no job type and no claim: the step with Cash / Insurance is shown, not skipped', none.skipped === false, none);
+  const held = run(Object.assign({ jobType: 'repair', address: KY }, claim));
+  ok('a Kentucky customer with a claim on file still owes nothing at signing', /^Nothing is due at signing/.test(held.says), held);
 }
 t.done();
