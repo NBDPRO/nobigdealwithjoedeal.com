@@ -65,7 +65,7 @@ const REQUIRED = {
   'compare-roofing-quotes-checklist': [
     '| Written labor warranty | In your estimate | In your estimate | In your estimate |', // 2026-12-21 Joe: no warranty lengths in marketing
     '| Transfers when you sell | No | Once, within 30 days of the sale | Fully |',
-    "It doesn't cover workmanship; that's what the written labor warranty is for.",
+    "It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract.",
     'UL 2218 Class 4',
     'Are you fully insured?',
     "I'll write a full report for $150",
