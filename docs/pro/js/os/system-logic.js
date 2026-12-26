@@ -167,15 +167,17 @@
       var label = String(e.label || '').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (!label) return;
       seen[e.id] = true;
-      out.push({ id: e.id, label: label, icon: String(e.icon || '').slice(0, 8) });
+      var app = { id: e.id, label: label, icon: String(e.icon || '').slice(0, 8) };
+      if (/^[a-z]{1,20}$/.test(String(e.ic || ''))) app.ic = e.ic;   // its drawing in css/nav-icons.css
+      out.push(app);
     });
     return out;
   }
 
   /**
-   * The sidebar's goTo entries as plain { id, label, icon, hidden } (browser
+   * The sidebar's goTo entries as plain { id, label, icon, ic, hidden } (browser
    * only, but takes the document so a test can pass a stand-in). The label is
-   * the item's own text: the emoji icon (.ni-icon) and live badges (.nbadge,
+   * the item's own text: the icon (.ni-icon, drawn by data-ic) and live badges (.nbadge,
    * counts) are not part of the name. Hidden = what role gating and the
    * sidebar customizer hide (class "dn", display:none, hidden); a COLLAPSED
    * nav section is not hidden, it's folded. Feed the result to appsFromNav.
@@ -200,7 +202,8 @@
       }
       var iconEl = n.querySelector ? n.querySelector('.ni-icon') : null;
       var hidden = navHidden(n);
-      out.push({ id: id, label: label || n.getAttribute('aria-label') || '', icon: iconEl ? String(iconEl.textContent || '').trim() : '', hidden: hidden });
+      out.push({ id: id, label: label || n.getAttribute('aria-label') || '', icon: iconEl ? String(iconEl.textContent || '').trim() : '',
+        ic: iconEl && iconEl.getAttribute ? iconEl.getAttribute('data-ic') || '' : '', hidden: hidden });
     }
     return out;
   }
