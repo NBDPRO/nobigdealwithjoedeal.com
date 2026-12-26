@@ -1810,7 +1810,7 @@ section('Signature integration PR 3b — "Use saved" reuse UI');
   assert('widget injects a "Use saved" button',
     /data-nbd-sig-action', 'use-saved'/.test(widget));
   assert('widget applies the saved PNG onto the pad',
-    /function applySavedToPad/.test(widget) && /drawImage\(img/.test(widget));
+    /function applySavedToPad/.test(widget) && /entry\.pad\.image = img;\s+try \{ entry\.pad\._redraw\(\)/.test(widget) && /drawImage\(this\.image/.test(widget));
 
   const viewer = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer.js'));
   assert('viewer carries savedSigs on context',
