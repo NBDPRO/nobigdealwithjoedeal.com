@@ -65,7 +65,7 @@
      style. Measured at 390 and 360 px: all four corners of every header
      button answer, the wordmark keeps its room. */
   header #nbd-whats-new-bell { margin-right: 3px !important; }
-  /* ...but the bell's width is the 🎁 glyph's, which differs by OS font: on
+  /* ...but the bell's width was a gift emoji's, which differs by OS font: on
      CI's Linux the narrower bell put its corner tap past that 3px again
      (passed on Windows, failed in the Pro demo walk). Stacking the bell above
      the pill makes its own 44px hit area win where the two overlap, for any
@@ -84,6 +84,16 @@
       linear-gradient(currentColor, currentColor) 0 2px / 18px 2px no-repeat,
       linear-gradient(currentColor, currentColor) 0 10px / 18px 2px no-repeat;
   }
+}
+/* The tray, three tools, the What's New bell and the avatar leave the NBD PRO mark 57px at 390 and 27px at 360
+   (measured 2026-12-26): up to 420px it is the roof over NBD alone, and it steps down once more at 370px. */
+@media (max-width: 420px) {
+  header .nbdp--app .nbdp-t { font-size: 15px !important; }
+  header .nbdp--app .nbdp-t b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+@media (max-width: 370px) {
+  header { padding-left: 8px; padding-right: 8px; }
+  header .nbdp--app .nbdp-t { font-size: 13px !important; }
 }
 /* Below 340px the tray covers the name's corner: hide the name cleanly rather than draw one over the other. */
 @media (max-width: 340px) {

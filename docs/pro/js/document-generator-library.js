@@ -521,9 +521,9 @@
         '<div class="lib-tier-price">' + esc(T.centsText(c)) + '</div>' +
         '<dl>' +
           (shingle ? '<dt>Shingles</dt><dd>' + esc(shingle) + '</dd>' : '') +
-          // NBD: the Pledge (a promise) and the package's WRITTEN labor
-          // warranty, as separate rows (Jo, 2026-10-06).
-          ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc(wl.pledge) + '</dd>' : '') +
+          // NBD: the Pledge line (Joe's Dec 25 2026 sentence) and the package's
+          // WRITTEN labor warranty, as separate rows.
+          ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc((window.NBD_ESTIMATE_CONFIG || {}).ESTIMATE_WARRANTY || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.') + '</dd>' : '') +
           (work ? '<dt>' + (tenant ? 'Workmanship' : 'Written labor warranty') + '</dt><dd>' + esc(work) + '</dd>' : '') +
           (mfg ? '<dt>Manufacturer warranty</dt><dd>' + esc(mfg) + '</dd>' : '') +
           (due ? '<dt>Payment</dt><dd>' + esc(due) + '</dd>' : '') +

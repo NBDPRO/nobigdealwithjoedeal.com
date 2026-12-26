@@ -71,7 +71,7 @@ async function report(estimates, over, withoutRows) {
   if (!sent) throw new Error('no report: ' + w.failed);
   const payload = JSON.stringify(sent); // before getHTML adds the company profile
   const html = w.NBDDocGen.getHTML(sent[0], sent[1]);
-  return { sent: payload, text: html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
+  return { sent: payload, html, text: html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') };
 }
 
 (async () => {
@@ -90,6 +90,8 @@ async function report(estimates, over, withoutRows) {
   ok('the timeline shows the same prices', /Estimate created \$14,850\.50/.test(r.text) && /Estimate created \$600/.test(r.text));
   ok('build day and scope', /Dec 10, 2026/.test(r.text) && /Tear off and replace/.test(r.text));
   ok('the job stages, without the claim stage it came from', /Stage: new → inspected/.test(r.text) && /Stage: contract_signed/.test(r.text) && /Stage materials_ordered/.test(r.text));
+
+  ok('the footer never splits over two pages when printed', /@media print\{[\s\S]*?\.doc-ftr\{[^}]*break-inside:avoid/.test(r.html));
 
   console.log('\nNothing signed, a lost job, and no estimate helper');
   const none = await report(UNSIGNED, { stage: 'lost' });

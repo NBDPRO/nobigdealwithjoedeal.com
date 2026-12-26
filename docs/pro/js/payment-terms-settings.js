@@ -157,7 +157,7 @@
   function isNbd() {
     var b = null;
     try { b = typeof W._brand === 'function' ? W._brand() : null; } catch (e) { b = null; }
-    return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   }
   function profile() { return (typeof W._legal === 'function' ? W._legal() : W._companyProfile) || {}; }
   function val(el) { return el.value !== undefined && el.value !== null ? el.value : (el.getAttribute('value') || ''); }

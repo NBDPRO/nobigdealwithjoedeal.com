@@ -36,7 +36,9 @@
   const DAY_MS = 86400000;
 
   const KIND_LABELS = { paid: 'Paid (receipt or invoice)', quote: 'Quote', contract: 'Contract price', price_sheet: 'Price sheet', portal_read: 'Read on my account portal', manual: 'Note (no paperwork)', api_account: 'Account price (API)', live_shelf: 'Shelf price today' };
-  const KIND_SHORT = { paid: 'Paid', quote: 'Quote', contract: 'Contract', price_sheet: 'Price sheet', portal_read: 'Portal', manual: 'Note', api_account: 'Account', live_shelf: 'Shelf' };
+  const KIND_SHORT = { paid: 'Paid', quote: 'Quote', contract: 'Contract', price_sheet: 'Price sheet', portal_read: 'Portal', manual: 'Note', api_account: 'Account', live_shelf: 'Shelf', portal_check: 'Checked' };
+  // What a supplier's site said in place of a price (2026-12-26). Never shown as zero.
+  const NO_PRICE = { call_branch: 'No price: call the branch', price_at_invoicing: 'No price: set at invoicing', price_not_shown: 'No price shown' };
   const LEVELS = {
     1: { text: 'Current', cls: 'is-success' },
     2: { text: 'Account price, this week', cls: 'is-info' },
@@ -44,7 +46,7 @@
     4: { text: 'Quote expired', cls: 'is-warn' },
     5: { text: 'Not confirmed', cls: 'is-danger' },
   };
-  const UNIT_WORDS = { BDL: 'bundle', RL: 'roll', BX: 'box', PC: 'piece', EA: 'each', SHT: 'sheet', SQ: 'square', LF: 'linear foot', SF: 'square foot', GAL: 'gallon', PAIL: 'pail', TUBE: 'tube', BAG: 'bag', CTN: 'carton', PLT: 'pallet', LB: 'pound' };
+  const UNIT_WORDS = { BDL: 'bundle', RL: 'roll', BX: 'box', PC: 'piece', EA: 'each', SHT: 'sheet', SQ: 'square', LF: 'linear foot', SF: 'square foot', GAL: 'gallon', PAIL: 'pail', TUBE: 'tube', BAG: 'bag', CTN: 'carton', PLT: 'pallet', LB: 'pound', KIT: 'kit', PNL: 'panel' };
   const PRICE_TYPES = { account: 'My account price', net: 'Net price', list: 'List price', promo: 'Sale or promo price' };
   const DOC_TYPES = { none: 'No document', receipt: 'Receipt', invoice: 'Invoice', quote: 'Quote', price_sheet: 'Price sheet', contract: 'Contract', portal: 'Account portal' };
 
@@ -91,6 +93,7 @@
       (p.verified ? ' <span class="ui-badge is-success">Confirmed</span>' : ' <span class="ui-badge is-warn">Not confirmed</span>');
   }
   function statedText(r) {
+    if (r.kind === 'portal_check') return esc(NO_PRICE[r.priceStatus] || NO_PRICE.price_not_shown);
     const per = r.per === 100 ? ' per 100 ' : r.per === 1000 ? ' per 1,000 ' : ' per ';
     return esc(money(r.priceMicros)) + esc(per) + esc(r.statedUnit ? unitWord(r.statedUnit) + (r.per > 1 ? 's' : '') : 'unit not stated');
   }
@@ -131,7 +134,7 @@
       return '<div class="prl-hrow' + (r.voided ? ' is-void' : '') + '">' +
         '<div class="prl-hmain"><span class="ui-money">' + statedText(r) + '</span>' + (perCatalog(offer, r) ? ' <span class="prl-dim">·</span> ' + perCatalog(offer, r) : '') + '</div>' +
         '<div class="prl-src">' + esc(r.observedOn || dateText(r.observedAtMs)) + ' · ' + esc(kind) + esc(loc) + esc(doc) + ' · as of ' + esc(ageText(r.observedAtMs)) + ' ' +
-        (r.voided ? '<span class="ui-badge is-danger">Voided</span>' + (r.voidReason ? ' <span class="prl-dim">' + esc(r.voidReason) + '</span>' : '') : levelBadge(r, offer.supplierId)) + '</div>' +
+        (r.voided ? '<span class="ui-badge is-danger">Voided</span>' + (r.voidReason ? ' <span class="prl-dim">' + esc(r.voidReason) + '</span>' : '') : r.kind === 'portal_check' ? '' : levelBadge(r, offer.supplierId)) + '</div>' +
         (r.note ? '<div class="prl-dim">' + esc(r.note) + '</div>' : '') +
         (canVoid && !r.voided ? '<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="voidRow" data-prl-id="' + esc(r.obsId) + '" data-prl-offer="' + esc(offer.id) + '">Void this row</button>' : '') +
         '</div>';
@@ -191,6 +194,8 @@
     no_cost_book: 'Open the Product Library once on the owner\'s device so your costs are saved, then try again.',
     below_one_cent: 'That cost rounds to less than one cent.',
     no_change: 'Your cost book already has this cost.',
+    code_elsewhere: 'Another product has this estimate code. Remove it from one of them first.',
+    needs_ratio: 'Set how many estimate units one product unit is, under Estimate codes below. Then new quotes can use this price.',
     changed: 'Something changed since this was shown. Look again.',
   };
   const centsText = (c) => (typeof c === 'number' ? (c < 0 ? '-' : '') + money(LG().centsToMicros(Math.abs(c))) : '');
@@ -204,14 +209,65 @@
 
   /** The approval panel's lines, built on this device with the same code the server runs again. */
   function buildCost(offer, row) {
+    const input = costInput(offer, row);
+    return Object.assign(LG().proposalLines(input), { quotes: buildQuotes(input) });
+  }
+  function costInput(offer, row) {
     const PLx = PL(), CC = w.NBDCatalogCosts;
     const acct = accountOf(offer.supplierId);
     const r = Object.assign({}, row, { catalogMicros: offer.latest && offer.latest.bestComparable ? offer.latest.bestComparable.catalogMicros : null });
-    return LG().proposalLines({
+    return {
       product: S.product || {}, offer, row: r, book: (CC && typeof CC.get === 'function') ? CC.get() : null,
       taxBps: PLx.compareSettings().taxBps, floorTenths: LG().marginFloorTenths(w._companyProfile || {}),
       nowMs: Date.now(), quoteValidDays: acct && acct.terms && acct.terms.quoteValidDays,
+    };
+  }
+
+  // ── The same price in new quotes (Joe, 2026-12-25) ──
+  const catItem = (code) => { const c = w.NBD_XACT_CATALOG; return (c && typeof c.find === 'function' && c.find(code)) || null; };
+  const sold = (code) => { const rs = w.NBDRoofSystems; return !(rs && typeof rs.offered === 'function') || rs.offered(code); };
+  /** The product's estimate codes that are still sold, each with the cost quotes use now and the new one. */
+  function buildQuotes(input) {
+    const links = S.links || [], cat = w.NBD_XACT_CATALOG, all = (cat && cat.items) || [];
+    const codes = LG().productEstimateCodes(input.product.id, links).filter((c) => catItem(c) && sold(c));
+    return LG().quoteLines(Object.assign({}, input, { links, codes: codes.map((code) => ({ code, unit: String(catItem(code).unit || '').toUpperCase() })) })).map((l) => {
+      const it = catItem(l.code);
+      return Object.assign(l, {
+        item: it, unit: String(it.unit || '').toUpperCase(),
+        // With no cost of the company's own yet, quotes use the starter figure (or the line this one borrows from).
+        wasCents: l.fromCents === null ? LG().microsToCents(LG().dollarsToMicros(Number(it.materialCost) || 0)) : l.fromCents,
+        // Lines that borrow this line's cost and have none of their own move with it.
+        also: all.filter((o) => sold(o.code) && ((o.costLike === l.code && !LG().quoteEntry(input.book, o.code)) || (o.composedOf || []).indexOf(l.code) !== -1)).map((o) => o.name),
+      });
     });
+  }
+  /** Is this change so large that a wrong ratio or pack size is the likelier reason? Then the person ticks it. */
+  const bigMove = (l) => { const t = LG().changeTenths(l.wasCents, l.toCents); return t === null || Math.abs(t) > 500; };
+  function quoteLineHtml(l, ticked) {
+    const can = !l.blocked, per = ' per ' + esc(l.unit), t = l.toCents === null ? null : LG().changeTenths(l.wasCents, l.toCents);
+    const head = '<strong>' + esc(l.item.name) + '</strong> <span class="prl-code-id">' + esc(l.code) + '</span>';
+    const EB = w.EstimateBuilderV2, set = (EB && typeof EB.lineItemSettings === 'function' && EB.lineItemSettings()) || {};
+    const mk = typeof set.materialMarkupPct === 'number' ? set.materialMarkupPct : 0.25;
+    const retail = (c) => esc(centsText(LG().quoteRetailCents(c, l.item.laborCost, mk)));
+    return '<div class="prl-hrow">' +
+      (can ? '<label class="prl-tick"><input type="checkbox" data-prl-change="quoteTick" value="' + esc(l.code) + '"' + (ticked ? ' checked' : '') + '> ' + head + '</label>' : head) +
+      '<div class="prl-hmain">Material in quotes ' + (can ? 'was ' : 'is ') + '<span class="ui-money">' + esc(centsText(l.wasCents)) + '</span>' +
+      (can ? ' · now <span class="ui-money">' + esc(centsText(l.toCents)) + '</span>' : '') + per + (can && t !== null ? ' · ' + (t > 0 ? '+' : '') + esc(LG().tenthsText(t)) : '') + '</div>' +
+      (can ? '<div class="prl-src">' + (l.item.fixedRetail != null ? 'This line has a fixed customer price, so only your margin moves.'
+        : 'Customer price ' + retail(l.wasCents) + ' → <strong>' + retail(l.toCents) + '</strong>' + per + ', before overhead and profit.') +
+        (bigMove(l) ? ' <span class="ui-badge is-warn">Big change: check the pack size and units, then tick it</span>' : '') + '</div>' : '') +
+      (can && l.also.length ? '<div class="prl-dim">Also changes: ' + esc(l.also.join(', ')) + '.</div>' : '') +
+      (l.blocked ? '<div class="prl-dim">' + esc(l.blocked === 'no_change' ? 'New quotes already use this price.' : (COST_REASONS[l.blocked] || 'This line can not be changed.')) + '</div>' : '') +
+      '</div>';
+  }
+  /** Why new quotes are not offered at all, or the lines. Nothing here is saved until Approve. */
+  function quotesHtml(c) {
+    const lines = c.built.quotes || [];
+    if (c.built.blocked) return '';
+    return '<h3 class="prl-h3">New quotes</h3>' +
+      (lines.length ? '<div class="prl-hint">Ticked lines use this price on every new quote priced line by line, and on insurance scopes. Per-square package prices stay as you set them, so there only your margin moves. Estimates you already saved, sent or had signed keep their prices.</div>' +
+        '<div class="prl-hist">' + lines.map((l) => quoteLineHtml(l, c.quoteTicks[l.code] === true)).join('') + '</div>'
+        : '<div class="prl-dim">No estimate line uses this product yet. Add one under Estimate codes below, and this price can go into new quotes.</div>');
   }
   function costLineHtml(l, ticked) {
     const g = l.guard, can = !l.blocked;
@@ -235,13 +291,14 @@
     const c = S.cost;
     if (!c || c.offerId !== offer.id) return '';
     if (c.loading) return '<div class="prl-form"><div class="prl-dim">Checking this price…</div></div>';
-    const built = c.built, can = built.lines.filter((l) => !l.blocked);
+    const built = c.built, can = built.lines.concat(built.quotes || []).filter((l) => !l.blocked);
     return '<div class="prl-form">' +
       '<h3 class="prl-h3">Update my cost</h3>' +
       '<div class="prl-hint">The new cost is this price per ' + esc(catalogUnitLabel(offer.pack && offer.pack.catalogUnit)) + (c.row && c.row.taxIncluded ? ' (tax included)' : ' with your sales tax added') +
-      '. Only the cost changes: no sell price, labor or estimate moves.</div>' +
+      '. No sell price or labor changes here.</div>' +
       (built.blocked && COST_REASONS[built.blocked] ? '<div class="prl-note">' + esc(COST_REASONS[built.blocked]) + '</div>' : '') +
       '<div class="prl-hist">' + built.lines.map((l) => costLineHtml(l, c.ticks[l.tier] === true)).join('') + '</div>' +
+      quotesHtml(c) +
       '<div class="prl-actions">' + (can.length ? '<button type="button" class="btn btn-orange prl-btn" data-prl-action="approveCost"' + (S.busy ? ' disabled' : '') + '>Approve</button>' : '') +
       '<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="cancelCost">Cancel</button></div>' +
       (S.error ? '<div class="prl-error" role="alert">' + esc(S.error) + '</div>' : '') +
@@ -348,6 +405,18 @@
         out.push('<div class="prl-src">' + esc(TIER_WORDS[t]) + ' cost updated from a supplier price ' + esc(ageText(a.atMs)) + ': ' +
           (typeof a.fromDollars === 'number' ? esc(money(LG().dollarsToMicros(a.fromDollars))) : 'not set') + ' → ' + esc(money(LG().dollarsToMicros(a.dollars))) +
           ' <button type="button" class="ui-btn-quiet prl-btn" data-prl-action="undoCost" data-prl-id="' + esc(t) + '" data-prl-audit="' + esc(a.auditId) + '">Undo</button></div>');
+      });
+    }
+    // New quotes on this price, while the cost book still holds it (2026-12-25).
+    const quoted = (S.link && S.link.quoted) || {}, CC = w.NBDCatalogCosts;
+    if (PL().canSave()) {
+      Object.keys(quoted).sort().forEach((code) => {
+        const a = quoted[code], own = LG().quoteEntry(CC && typeof CC.get === 'function' ? CC.get() : null, code);
+        if (!a || a.undo === true || typeof a.dollars !== 'number' || !own || own.material !== a.dollars) return;
+        const it = catItem(code);
+        out.push('<div class="prl-src">New quotes use this price for ' + esc(it ? it.name : code) + ' ' + esc('(' + ageText(a.atMs) + ')') + ': ' +
+          (typeof a.fromDollars === 'number' ? esc(money(LG().dollarsToMicros(a.fromDollars))) : 'starter cost') + ' → ' + esc(money(LG().dollarsToMicros(a.dollars))) +
+          ' <button type="button" class="ui-btn-quiet prl-btn" data-prl-action="undoQuote" data-prl-id="' + esc(code) + '" data-prl-audit="' + esc(a.auditId) + '">Undo</button></div>');
       });
     }
     return out.join('');
@@ -588,13 +657,14 @@
       const point = offer && offer.latest && offer.latest.bestComparable;
       if (!offer || !point) return;
       S.form = null; S.error = '';
-      S.cost = { offerId: id, loading: true, ticks: {} };
+      S.cost = { offerId: id, loading: true, ticks: {}, quoteTicks: {} };
       paint();
       const row = (await PL().observation(point.obsId)) || point;
       if (!S || !S.cost || S.cost.offerId !== id) return;
       S.cost.row = row; S.cost.obsId = point.obsId;
       S.cost.built = buildCost(offer, row);
       S.cost.built.lines.forEach((l) => { if (!l.blocked) S.cost.ticks[l.tier] = true; });
+      S.cost.built.quotes.forEach((l) => { if (!l.blocked && !bigMove(l)) S.cost.quoteTicks[l.code] = true; });
       S.cost.loading = false;
       paint();
     },
@@ -603,7 +673,8 @@
       const c = S.cost;
       if (!c || c.loading || S.busy) return;
       const lines = c.built.lines.filter((l) => !l.blocked && c.ticks[l.tier] === true);
-      if (!lines.length) { S.error = 'Tick at least one tier to update.'; paint(); return; }
+      const quotes = c.built.quotes.filter((l) => !l.blocked && c.quoteTicks[l.code] === true);
+      if (!lines.length && !quotes.length) { S.error = 'Tick at least one line to update.'; paint(); return; }
       const below = lines.some((l) => l.guard.belowFloor), above = lines.some((l) => l.guard.aboveSell);
       const ask = w.nbdConfirm || ((m) => Promise.resolve(w.confirm(m)));
       if (confirmed !== true && (below || above)) {
@@ -613,6 +684,7 @@
       S.busy = true; S.error = ''; paint();
       const r = await PL().approveCost({ productId: S.productId, offerId: c.offerId, obsId: c.obsId,
         lines: lines.map((l) => ({ tier: l.tier, fromCents: l.fromCents, toCents: l.toCents })),
+        quotes: quotes.map((l) => ({ code: l.code, unit: l.unit, fromCents: l.fromCents, toCents: l.toCents, laborDollars: Number(l.item.laborCost) || 0 })),
         confirmBelowFloor: below || confirmed === true, confirmAboveSell: above || confirmed === true });
       if (!S) return;
       S.busy = false;
@@ -624,7 +696,7 @@
       }
       if (!r.ok) { S.error = r.message || 'That did not go through. Try again.'; paint(); return; }
       S.cost = null;
-      toast('Cost updated. Your other devices pick it up the next time they load.', 'success');
+      toast((quotes.length ? 'Approved. New quotes use this price.' : 'Cost updated.') + ' Your other devices pick it up the next time they load.', 'success');
       await reload();
     },
     async undoCost(tier, el) {
@@ -636,6 +708,16 @@
       if (!S) return;
       if (!r.ok) { toast(r.message, 'error'); await reload(); return; }
       toast('Cost put back.', 'success');
+      await reload();
+    },
+    async undoQuote(code, el) {
+      const auditId = el && el.dataset.prlAudit;
+      if (!auditId) return;
+      const ask = w.nbdConfirm || ((m) => Promise.resolve(w.confirm(m)));
+      if (!(await ask('Have new quotes use the cost they had before for ' + code + '?')) || !S) return;
+      const r = await PL().undoQuoteCost(S.productId, code, auditId);
+      if (!S) return;
+      toast(r.ok ? 'New quotes use the earlier cost again.' : r.message, r.ok ? 'success' : 'error');
       await reload();
     },
     async openCost(productId, el) {
@@ -839,6 +921,7 @@
     document.addEventListener('change', function (ev) {
       const el = ev.target;
       if (S && el && el.dataset && el.dataset.prlChange === 'costTick' && S.cost) { S.cost.ticks[el.value] = el.checked === true; return; }
+      if (S && el && el.dataset && el.dataset.prlChange === 'quoteTick' && S.cost) { S.cost.quoteTicks[el.value] = el.checked === true; return; }
       if (S && el && el.dataset && el.dataset.prlChange === 'photo') {
         const file = el.files && el.files[0];
         const target = el.dataset.prlTarget, id = el.dataset.prlId;

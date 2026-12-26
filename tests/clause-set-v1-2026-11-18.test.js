@@ -16,6 +16,8 @@
  *      (Joe: exactly $2,000 is paid at completion; 50% only over $2,000). The one changed sentence is the
  *      printed payment-terms line ("Cash jobs of $2,000 or less ... Cash jobs over $2,000 ..."); the
  *      PDFs and work authorizations do not print it and are unchanged.
+ *      2026-12-25: the two proposal.* hashes re-recorded for Joe's warranty sentence. The one changed line is the
+ *      "NBD Pledge:" line; the six contract.* hashes hold, because contracts keep their own line.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

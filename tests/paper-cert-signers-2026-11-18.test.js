@@ -387,6 +387,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
 
   // ───────────────────────── 2. signable documents (Q51) ─────────────────────────
   section('2. flag OFF: the five documents are byte-identical (goldens recorded from origin/main)');
+  // 2026-12-25: warranty_certificate.* re-recorded for Joe's certificate line; only the "NBD Pledge:" line changed.
   const GOLD2 = JSON.parse(src('tests/fixtures/paper-cert-signers-golden.json'));
   const SIGN2 = [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Authorized NBD Representative', required: true }];
   const Q51 = ['supplement_request', 'inspectionInsurance', 'warranty_certificate', 'before_after_report', 'lien_waiver'];
