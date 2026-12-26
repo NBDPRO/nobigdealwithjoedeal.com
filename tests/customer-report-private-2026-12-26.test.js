@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Customer Report, the customer's copy (2026-12-26). The real export code in a
- * vm with a made-up customer: claim details, job value, crew, lead source,
+ * vm with a made-up customer: claim details, job and damage type, job value, crew, lead source,
  * office stages, estimate notes and unsigned estimates never print; the signed
  * estimate prints at its signed price. The footer carries no right-to-cancel
  * line, because the report is not an agreement.
@@ -31,7 +31,7 @@ function cut(a, z) {
 const at = (iso) => ({ toDate: () => new Date(iso), toMillis: () => Date.parse(iso) });
 const LEAD = {
   id: 'L1', firstName: 'Pat', lastName: 'Sample', address: '100 Example Lane, Testville, OH 45000',
-  stage: 'materials_ordered', source: 'SECRETSOURCE', jobType: 'insurance', damageType: 'Hail',
+  stage: 'materials_ordered', source: 'SECRETSOURCE', jobType: 'insurance', damageType: 'SECRETDAMAGE',
   insCarrier: 'SECRETCARRIER', claimNumber: 'SECRETCLAIM', claimStatus: 'SECRETSTATUS', deductibleOrOwedByHO: 2512, jobValue: 14999,
   crew: 'SECRETCREW', scheduledDate: '2026-12-10', scopeOfWork: 'Tear off and replace', createdAt: at('2026-11-02T15:00:00Z'),
   stageHistory: [['new', 'inspected'], ['inspected', 'claim_filed'], ['supplement_requested', 'supplement_approved'],
@@ -78,7 +78,8 @@ async function report(estimates, over, withoutRows) {
   const r = await report([SIGNED, ESIGNED, ...UNSIGNED]);
   console.log('\nWhat never prints');
   const leaks = (r.text + r.sent).match(/SECRET\w*/g) || [];
-  ok('no insurer, claim number or status, crew, lead source, note, unsigned estimate or custom stage', !leaks.length, [...new Set(leaks)].join(', '));
+  ok('no insurer, damage type, claim number or status, crew, lead source, note, unsigned estimate or custom stage', !leaks.length, [...new Set(leaks)].join(', '));
+  ok('no job type: it says how the job is paid', !/insurance|Job type|Damage type/i.test(r.text + r.sent));
   ok('no deductible and no job value', !/Deductible|Job value|2,?512|14,?999/i.test(r.text + r.sent));
   ok('no unsigned, re-priced or deleted price, in the list or the timeline', !/18,?900|17,?100|16,?100|15,?250/.test(r.text + r.sent));
   ok('no right-to-cancel line: this report is not an agreement', !/right to cancel|Residential Finance/i.test(r.text), (r.text.match(/.{0,40}right to cancel.{0,60}/i) || [])[0]);
@@ -87,7 +88,7 @@ async function report(estimates, over, withoutRows) {
   console.log('\nWhat still does');
   ok('the signed estimates, at the price signed', /Standard roof [^$]*\$14,850\.50/.test(r.text) && /Gutters [^$]*\$600/.test(r.text), r.text.slice(-500));
   ok('the timeline shows the same prices', /Estimate created \$14,850\.50/.test(r.text) && /Estimate created \$600/.test(r.text));
-  ok('job type, damage, build day and scope', /Insurance/.test(r.text) && /Hail/.test(r.text) && /Dec 10, 2026/.test(r.text) && /Tear off and replace/.test(r.text));
+  ok('build day and scope', /Dec 10, 2026/.test(r.text) && /Tear off and replace/.test(r.text));
   ok('the job stages, without the claim stage it came from', /Stage: new → inspected/.test(r.text) && /Stage: contract_signed/.test(r.text) && /Stage materials_ordered/.test(r.text));
 
   console.log('\nNothing signed, a lost job, and no estimate helper');

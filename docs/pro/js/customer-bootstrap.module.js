@@ -4438,12 +4438,10 @@ window.exportCustomerPDF = async function() {
       createdAt: lead.createdAt || null
     };
 
-    // The customer's copy (2026-12-26): no insurer, claim number, claim status,
-    // deductible, job value or crew. The customer page hides the same things
+    // The customer's copy (2026-12-26): no job type, damage type, insurer, claim
+    // number or status, deductible, job value or crew. The customer page hides the same things
     // (functions/portal.js "No claim details, no internal notes").
     const project = {
-      jobType:       lead.jobType || '',
-      damageType:    lead.damageType || lead.serviceType || '',
       scheduledDate: lead.scheduledDate || '',
       scopeOfWork:   lead.scopeOfWork || ''
     };
