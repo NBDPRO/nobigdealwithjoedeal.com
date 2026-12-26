@@ -2971,7 +2971,7 @@
       '</tbody></table>' +
       '<div class="jt-prop-tots">' + totsHtml + '</div>' +
       (warranty ? '<div class="jt-prop-warranty"><b>Workmanship warranty:</b> ' + esc(warranty) + '</div>' : '') +
-      '<div class="jt-prop-note">Prepared with ' + esc(companyName()) + '. Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
+      '<div class="jt-prop-note">' + (companyName() ? 'Prepared with ' + esc(companyName()) + '. ' : '') + 'Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
       '</div>' +
       // Create bar (rep-facing, below the paper)
       '<div class="jt-createbar">' +

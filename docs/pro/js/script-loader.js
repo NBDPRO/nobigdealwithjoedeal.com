@@ -235,8 +235,8 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=72',
-      'js/document-generator-templates.js?v=43',
+      'js/document-generator.js?v=73',
+      'js/document-generator-templates.js?v=44',
       'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
@@ -371,7 +371,7 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=52',
+      'js/job-templates-ui.js?v=53',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle

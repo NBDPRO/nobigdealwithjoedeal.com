@@ -115,5 +115,67 @@ ok('clauses: a named company still gets its own name', /Oaks Roofing LLC reserve
   ok(m + ': its clauses name no NBD as the contractor', a.indexOf('RENDER_ERROR') !== 0 && !hit, hit ? hit[0] : a.slice(0, 160));
 });
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-if (failed) process.exit(1);
+// ── Lincoln, 2026-12-26 recheck 2 (fixes 1-6) ────────────────────────────
+console.log('\nThe extended documents, the document prefix and the proposal note');
+// Every renderer below, for the company with no name and for NBD. The company's
+// copies carry none of NBD's names, its Pledge or its "Fully Insured" line;
+// NBD's still carry NBD's own.
+const NBD_ID = /\bNBD\b|No Big Deal|Fully Insured|Why Choose \?|Prepared with \./i;
+const PROBE = process.env.PROBE === '1';
+['renderWarrantyCertificate', 'renderCompanyIntro', 'renderWorkAuthorization', 'renderCertificateOfCompletion', 'renderPaymentAgreement', 'renderDoorHanger', 'renderThankYou'].forEach((m) => {
+  let a, n;
+  try { a = aDg[m](Object.assign({}, DATA, { companyProfile: aL })); } catch (e) { a = 'RENDER_ERROR: ' + e.message; }
+  try { n = nDg[m](Object.assign({}, DATA)); } catch (e) { n = 'RENDER_ERROR: ' + e.message; }
+  a = String(a).replace(/<!--[\s\S]*?-->/g, ''); n = String(n).replace(/<!--[\s\S]*?-->/g, ''); // source comments are not on the paper
+  const hit = String(a).match(/.{0,40}(\bNBD\b|No Big Deal|Fully Insured|Why Choose \?).{0,40}/i);
+  if (PROBE && hit) console.log('    ' + m + ': ' + hit[0]);
+  ok(m + ': none of NBD\'s names, Pledge or identifiers for that company', a.indexOf('RENDER_ERROR') !== 0 && !NBD_ID.test(a), hit ? hit[0] : a.slice(0, 120));
+  ok(m + ': NBD\'s own still names NBD', n.indexOf('RENDER_ERROR') !== 0 && /\bNBD\b|No Big Deal/.test(n));
+});
+// A named company: its own name on the same papers, never NBD's.
+const oDg = docgen(oaks);
+['renderWarrantyCertificate', 'renderPaymentAgreement'].forEach((m) => {
+  let o; try { o = String(oDg[m](Object.assign({}, DATA, { companyProfile: oaks._legal() }))).replace(/<!--[\s\S]*?-->/g, ''); } catch (e) { o = 'RENDER_ERROR: ' + e.message; }
+  ok(m + ': a named company gets its own name and none of NBD\'s', /Oaks Roofing LLC/.test(o) && !NBD_ID.test(o), (o.match(/.{0,40}(\bNBD\b|No Big Deal).{0,40}/) || [o.slice(0, 120)])[0]);
+});
+ok('document prefix: a named company derives its own', oDg._docPrefix() === 'ORL', oDg._docPrefix());
+const aPay = aDg.renderPaymentAgreement(Object.assign({}, DATA, { companyProfile: aL }));
+ok('payment agreement: checks and card payments name "the Contractor"', /payable to <strong>the Contractor<\/strong>/.test(aPay) && /secure link provided by the Contractor\./.test(aPay));
+ok('document prefix: CUS for that company, NBD for NBD', aDg._docPrefix() === 'CUS' && nDg._docPrefix() === 'NBD', aDg._docPrefix() + ' / ' + nDg._docPrefix());
+// The three party clauses say "the Contractor" (Lincoln's note: assert the wording, not only NBD's absence).
+ok('clauses: the new "the Contractor" wording is what prints', /The Contractor reserves the right/.test(aL.changeOrderClause) && /the Contractor's workmanship warranty/.test(aL.materialsWarrantyDisclaimer) && /^The Contractor's total liability/.test(aL.limitationOfLiability));
+// Fix 1: the Project Proposal note (job-templates-ui.js), its expression run for a blank and a set name.
+function propNote(name) {
+  const src = K.read('docs/pro/js/job-templates-ui.js');
+  const a = src.indexOf("'<div class=\"jt-prop-note\">'"), b = src.indexOf("</div>'", a) + 7;
+  return vm.runInNewContext(src.slice(a, b), { companyName: () => name, esc: (x) => String(x), validity: 'valid for 30 days' });
+}
+ok('proposal note: no "Prepared with ." when the company has no name', propNote('') === '<div class="jt-prop-note">Pricing reflects the selected scope and is valid for 30 days. Final invoice follows the signed agreement.</div>', propNote(''));
+ok('proposal note: a named company keeps "Prepared with <name>."', /^<div class="jt-prop-note">Prepared with No Big Deal Solutions LLC\. Pricing reflects/.test(propNote('No Big Deal Solutions LLC')));
+
+// Fix 6: a secure link minted before noticeNeutral existed. The real serveSecureDoc,
+// with a stub db and response: a company's old link reads neutral, NBD's old link
+// keeps NBD's sentence, and a named company's link keeps its own name.
+async function servedNotice(tok) {
+  delete process.env.NBD_OWNER_UID;
+  const S = require('../functions/doc-link-serve');
+  const doc = (p) => ({ get: async () => ({ exists: true, data: () => ({ userId: tok.ownerUid }) }), set: async () => {}, update: async () => {} });
+  let body = '';
+  const res = { status() { return this; }, set() { return this; }, send(b) { body = b; return this; }, redirect() {} };
+  await S.serveSecureDoc({ req: { method: 'GET', get: () => '' }, res, db: { doc }, token: 'tok_' + tok.companyId, sub: '',
+    tok: Object.assign({ leadId: 'L1', storagePath: 'pdf-renders/' + tok.ownerUid + '/est.pdf', expiresAt: Date.UTC(2027, 0, 2, 17) }, tok),
+    errPage: (c, m) => { body = 'ERR ' + c + ' ' + m; }, streamLeadPdf: async () => null, awaitBriefly: async () => {} });
+  return body;
+}
+
+(async () => {
+  const oldA = await servedNotice({ companyId: 'acme1', ownerUid: 'acme1' });
+  const oldN = await servedNotice({ companyId: OWNER, ownerUid: OWNER });
+  const named = await servedNotice({ companyId: 'oaks1', ownerUid: 'oaks1', noticeBrand: 'Oaks Roofing LLC', noticeRep: 'Sam' });
+  ok('old secure link of a company with no name: neutral sentence, no NBD and no Joe', /This is a private link to your estimate\. It(?:&#0?39;|')s tracked: your contractor/.test(oldA) && !/No Big Deal|Joe/.test(oldA), oldA.slice(0, 200));
+  ok('old secure link of NBD: NBD\'s own sentence', /your estimate from No Big Deal/.test(oldN), oldN.slice(0, 200));
+  ok('named company\'s link: keeps its own name', /your estimate from Oaks Roofing LLC/.test(named), named.slice(0, 200));
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  if (failed) process.exit(1);
+})();
+

@@ -685,6 +685,8 @@ window.NBDDocGen = {
         return seal;
       }
     } catch (_) { /* ignore */ }
+    // A company with no name of its own never gets NBD's prefix (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return 'CUS'; } catch (_) {}
     return 'NBD';
   },
 
