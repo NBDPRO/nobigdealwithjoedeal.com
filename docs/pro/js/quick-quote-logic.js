@@ -29,7 +29,10 @@
     email: 'info@nobigdealwithjoedeal.com',
     phone: '(859) 420-7382',
     website: 'nobigdealwithjoedeal.com',
-    signoff: 'Joe Deal, Owner'
+    signoff: 'Joe Deal, Owner', // the covering email only
+    // Who signs for the LLC on the paper: Managing Member, never "Owner"
+    // (document-generator.js NBD_REP_SIGNER, Joe 2026-12-19).
+    signer: 'Jonathan Deal, Managing Member'
   });
   var DEPOSIT_THRESHOLD_CENTS = 200000; // "over $2,000"
   var CARD_FEE_PCT = 3;
@@ -321,7 +324,9 @@
       email: _text(contact.email || p.email, 120),
       phone: _text(contact.phone || p.phone, 40),
       website: _text(contact.website || p.website, 120).replace(/^https?:\/\//i, ''),
-      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120)
+      signoff: _text(p.ownerName ? p.ownerName + ', Owner' : '', 120),
+      // The company's own signer and title (Company Profile); none set = its name alone.
+      signer: _text(brand.signerName ? [brand.signerName, brand.signerTitle].filter(Boolean).join(', ') : p.ownerName, 120)
     };
   }
 
@@ -478,12 +483,12 @@
     h.push('<h2>Payment terms</h2><div class="terms">' + _para(m.terms && m.terms.text));
     if (m.cardFeeNote) h.push('<p class="small">' + esc(m.cardFeeNote) + '</p>');
     h.push('</div>');
-    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signoff) + '</div><div class="small">' + esc(c.name) + '</div></div>');
+    h.push('<div class="signoff"><div>Thank you for the chance to earn your business.</div><div class="who">' + esc(c.signer) + '</div><div class="small">' + esc(c.name) + '</div></div>');
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the option' + (t.options.length > 1 ? 's' : '') + ' for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
     h.push('<div class="sig"><div>Customer signature</div><div style="flex:0 0 140px">Date</div></div>');
-    h.push('<div class="sig"><div>' + esc(c.signoff || c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
+    h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
     if (m.photos && m.photos.length) {
       h.push('<div class="photos"><h2>Photos</h2><div class="pgrid">');
       m.photos.forEach(function (p) {
