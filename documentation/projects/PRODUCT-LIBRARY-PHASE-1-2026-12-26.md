@@ -106,12 +106,12 @@ How it decides:
 
 ## Owed later
 
-- **A product only a supplier file knows has no screen until Phase 2.** Its items are
+- *(2026-12-26: built in [Phase 2](PRODUCT-LIBRARY-PHASE-2-2026-12-26.md).)* **A product only a supplier file knows has no screen until Phase 2.** Its items are
   linked to it, so they are not under "Unlinked items" either. Until then the import list is
   where such a file can be seen and undone.
 - **An item that exists with no pack size does not take one from a file.** Set it in Stores &
   prices.
-- The plan's 30 / 60 day freshness colors are Phase 2. Until then **Compare suppliers calls
+- The plan's 30 / 60 day freshness colors are on the Phase 2 screen. **Compare suppliers calls
   a site price old after 7 days**, as it always has, so a monthly sweep looks stale there
   for most of the month.
 - Joe's own import is the last step. It waits for his yes.

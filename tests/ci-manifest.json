@@ -1183,6 +1183,7 @@
     "customer-keyboard-actions.test.js",
     "customer-a11y-structure.test.js",
     "nav-contract.test.js",
+    "product-catalog-2026-12-26.test.js",
     "needs-attention-hygiene.test.js",
     "crm-list-view-default.test.js",
     "dup-review.test.js",
