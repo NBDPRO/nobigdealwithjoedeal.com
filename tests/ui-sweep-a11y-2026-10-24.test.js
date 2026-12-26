@@ -188,7 +188,7 @@ ok('customer card: the quick-note box shows keyboard focus (its inline outline:n
   const pr = read('docs/pro/pricing.html');
   ok('pricing: headline accent unchanged until the visual baselines are re-blessed (see pass 2)', pr.length > 0);
   const tm = read('docs/pro/terms.html');
-  ok('terms: the footer hours are readable (30% white was 2.7:1) and every privacy link is the dark orange on cream', /color:rgba\(255,255,255,\.62\);font-size:\.78rem;margin-top:8px">Mon/.test(tm) && (tm.match(/<a href="\/privacy" style="color:#A14A22;text-decoration:underline">Privacy Policy<\/a>/g) || []).length === 3 && !/style="color:var\(--orange\);text-decoration:none">Privacy Policy/.test(tm));
+  ok('terms: the shared Pro footer text is readable on navy and every privacy link is the dark orange on cream', /<footer class="npf">/.test(tm) && /\.npf p\{[^}]*color:rgba\(255,255,255,\.72\)/.test(read('docs/pro/css/nbd-pro-chrome.css')) && (tm.match(/<a href="\/privacy" style="color:#A14A22;text-decoration:underline">Privacy Policy<\/a>/g) || []).length === 3 && !/style="color:var\(--orange\);text-decoration:none">Privacy Policy/.test(tm));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

@@ -404,7 +404,7 @@ const certBarTargets = marketing.filter((f) => /^services\/[a-z0-9-]+-(oh|ky)\.h
   // escaping the wording check above only because it lacked the word
   // "contractor". Count the /pro/ links in every footer partial.
   const partialsDir = path.join(DOCS, '..', 'site-src', 'partials');
-  const extraDoors = fs.readdirSync(partialsDir).filter((p) => /^footer-.*\.html$/.test(p)).map((p) => [p, (read(path.join(partialsDir, p)).match(/href="\/pro\/?"/g) || []).length]).filter(([, n]) => n > 1);
+  const extraDoors = fs.readdirSync(partialsDir).filter((p) => /^footer-.*\.html$/.test(p) && p !== 'footer-pro.html' /* the NBD Pro pages' own footer */).map((p) => [p, (read(path.join(partialsDir, p)).match(/href="\/pro\/?"/g) || []).length]).filter(([, n]) => n > 1);
   ok('no footer partial carries more than one /pro link (one silent door, no second Pro menu item)', extraDoors.length === 0, JSON.stringify(extraDoors));
 }
 {

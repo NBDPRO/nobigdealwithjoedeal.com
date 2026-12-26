@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="nbd-original">
+<html lang="en" data-theme="nbd-original" class="nbdp-public">
 <head>
 <link rel="stylesheet" href="css/theme-system.css">
 <meta charset="UTF-8">
@@ -39,15 +39,15 @@
   --orange: #BD5728;
   --ob:     #dd875f;
   --og:     rgba(189,87,40,.18);
-  --bg:     #0A0C0F;
-  --s:      #111418;
-  --s2:     #181C22;
-  --s3:     #1E2229;
+  --bg:     #0B1526;
+  --s:      #0F1C33;
+  --s2:     #152642;
+  --s3:     #1B2F50;
   --br:     rgba(255,255,255,.07);
   --t:      #E8EAF0;
   /* Muted text was #6B7280 — ~4.0:1 on this near-black bg, under the 4.5:1
-     AA floor for the 10-13px copy it's used on. #7C8694 clears it. */
-  --m:      #7C8694;
+     AA floor for the 10-13px copy it's used on. #A6B0C2 clears it. */
+  --m:      #A6B0C2;
   --green:  #2ECC8A;
   --red:    #E05252;
   --rule:   rgba(255,255,255,.06);
@@ -100,32 +100,7 @@ main#main {
   margin-bottom: 48px;
 }
 
-.brand-badge {
-  background: var(--orange);
-  color: #fff;
-  font-family: 'Barlow Condensed', sans-serif;
-  font-weight: 900;
-  font-size: 18px;
-  padding: 8px 12px;
-  border-radius: 7px;
-  letter-spacing: .02em;
-}
 
-.brand-text .name {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-weight: 800;
-  font-size: 15px;
-  text-transform: uppercase;
-  letter-spacing: .08em;
-  color: var(--t);
-  line-height: 1;
-}
-.brand-text .sub {
-  font-size: 11px;
-  color: var(--m);
-  margin-top: 2px;
-  letter-spacing: .04em;
-}
 
 .left-headline {
   font-family: 'Barlow Condensed', sans-serif;
@@ -455,6 +430,7 @@ main#main {
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 <link rel="stylesheet" href="css/pro-public-contrast.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- a11y: skip link + main landmark. Hidden visually until focused. -->
@@ -463,13 +439,7 @@ main#main {
 
 <!-- LEFT PANEL -->
 <div class="left-panel">
-  <div class="brand-mark">
-    <div class="brand-badge">NBD</div>
-    <div class="brand-text">
-      <div class="name"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-      <div class="sub">Contractor Platform</div>
-    </div>
-  </div>
+  <div class="brand-mark"><a class="nbdp nbdp--lg" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a></div>
 
   <h1 class="left-headline">
     Built by a<br>roofer.<br><span>For roofers<br>who mean it.</span>
@@ -480,35 +450,35 @@ main#main {
 
   <div class="feat-list">
     <div class="feat-item">
-      <div class="feat-icon" aria-hidden="true">🔁</div>
+      <div class="feat-icon" aria-hidden="true"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg></div>
       <div class="feat-text">
         <div class="ft-title">A Pipeline That Moves Itself</div>
         <div class="ft-desc">Cards move forward when a meeting is booked, an estimate goes out, a contract is signed or a payment lands.</div>
       </div>
     </div>
     <div class="feat-item">
-      <div class="feat-icon" aria-hidden="true">📋</div>
+      <div class="feat-icon" aria-hidden="true"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3"/></svg></div>
       <div class="feat-text">
         <div class="ft-title">Estimates From the Driveway</div>
         <div class="ft-desc">A one-thumb estimate wizard with five packages, e-sign on the homeowner’s phone, and an alert when they open it.</div>
       </div>
     </div>
     <div class="feat-item">
-      <div class="feat-icon" aria-hidden="true">💵</div>
+      <div class="feat-icon" aria-hidden="true"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="6" width="19" height="12" rx="1.500"/><circle cx="12" cy="12" r="2.800"/></svg></div>
       <div class="feat-text">
         <div class="ft-title">Get Paid Without Chasing</div>
         <div class="ft-desc">Log a check, cash, Zelle or bank transfer, or send a card payment link. Deposits follow one rule.</div>
       </div>
     </div>
     <div class="feat-item">
-      <div class="feat-icon" aria-hidden="true">🏠</div>
+      <div class="feat-icon" aria-hidden="true"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></div>
       <div class="feat-text">
         <div class="ft-title">Homeowner Portal</div>
         <div class="ft-desc">One secure link: a 5-step tracker, their estimate, documents, photos and the balance due.</div>
       </div>
     </div>
     <div class="feat-item">
-      <div class="feat-icon" aria-hidden="true">🗺️</div>
+      <div class="feat-icon" aria-hidden="true"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></div>
       <div class="feat-text">
         <div class="ft-title">Storm &amp; Door-Knock Maps</div>
         <div class="ft-desc">Live weather alerts, hail history, territories and 16 door outcomes on one map.</div>

@@ -107,6 +107,27 @@ function checkPage(rel, html, footerBody) {
   return out;
 }
 
+// NBD Pro: public pages carry the shared Pro menu and footer, the tools share one bar, and the sign-in screens (split
+// screens with no menu) carry the same name mark. The dashboard, customer page and documents have their own shells.
+const PRO_PUBLIC = ['index', 'pricing', 'sandbox', 'how-to', 'playbook', 'terms', 'blog/index', 'blog/ai-search-contractors-geo', 'blog/competition-crusher-contractor-marketing', 'blog/contractor-review-system', 'blog/contractor-seo-90-day-fix', 'blog/google-maps-contractor-ranking'];
+const PRO_TOOLS = ['ai-tree', 'analytics', 'ask-joe', 'leaderboard', 'project-codex', 'understand'];
+const PRO_MARK_ONLY = ['login', 'register', 'stripe-success'];
+
+/** Everything wrong with one NBD Pro page. Pure, like checkPage. */
+function checkProPage(rel, html, role) {
+  const out = [];
+  const add = (kind, what) => out.push({ kind, page: rel, what });
+  if (!/href="\/pro\/css\/nbd-pro-chrome\.css/.test(html)) add('header', 'does not load the shared Pro header styles');
+  if (role === 'public' && !/<!-- nbd:partial nav-pro /.test(html)) add('header', 'not the shared NBD Pro menu');
+  if (role === 'public' && (!/<!-- nbd:partial footer-pro /.test(html) || (html.match(/<footer\b/g) || []).length !== 1)) add('footer', 'not the one shared NBD Pro footer');
+  if (role === 'tool' && !/<!-- nbd:partial nav-pro-tools /.test(html)) add('header', 'not the shared tool bar');
+  const marks = (html.match(/<a class="nbdp\b[^>]*>[\s\S]*?<\/a>/g) || []).map((m) => text(m).replace(/\s+/g, ' ').trim());
+  if (!marks.length || marks.some((m) => m !== 'NBD PRO')) add('logo', 'the NBD Pro name mark is missing or different');
+  if (/>\s*NBD\s*<\/(?:div|span)>/.test(strip(html))) add('logo', 'an old "NBD" tile beside the name');
+  if (/fonts\.googleapis\.com\/css2?\?[^"]*(?:Bebas|Montserrat)/.test(html) || /font-family:\s*'?(?:Bebas|Montserrat)/i.test(html)) add('fonts', 'homeowner lettering on a Pro page');
+  return out;
+}
+
 /** The footer without its one optional line (town, or service and town). */
 function footBody(f) { return f.replace(/\r/g, '').replace(/\n\s*<p class="nf-local">[\s\S]*?<\/p>/, '').trim(); }
 
@@ -119,7 +140,7 @@ function run() {
   const problems = [];
   const dir = path.join(ROOT, 'site-src', 'partials');
   const bodies = new Map();
-  for (const n of fs.readdirSync(dir).filter((x) => /^footer-.*\.html$/.test(x))) bodies.set(n, footBody(fs.readFileSync(path.join(dir, n), 'utf8')));
+  for (const n of fs.readdirSync(dir).filter((x) => /^footer-(?!pro\.).*\.html$/.test(x))) bodies.set(n, footBody(fs.readFileSync(path.join(dir, n), 'utf8')));
   const want = bodies.get('footer-extended.html');
   for (const [n, b] of bodies) if (b !== want) problems.push({ kind: 'footer', page: 'site-src/partials/' + n, what: 'differs from footer-extended.html' });
   const list = pages();
@@ -127,6 +148,9 @@ function run() {
   for (const p of list) {
     const html = fs.readFileSync(p.f, 'utf8');
     problems.push(...checkPage(p.rel, html, want));
+  }
+  for (const [names, role] of [[PRO_PUBLIC, 'public'], [PRO_TOOLS, 'tool'], [PRO_MARK_ONLY, 'mark']]) {
+    for (const n of names) { const rel = `pro/${n}.html`; problems.push(...checkProPage(rel, fs.readFileSync(path.join(DOCS, rel), 'utf8'), role)); }
   }
   // Outside links on every page, NBD Pro and the client sites included.
   for (const f of walk(DOCS, [])) {
@@ -141,7 +165,7 @@ function run() {
   const src = fs.readFileSync(path.join(DOCS, 'assets', 'js', 'inline', 'c00f1acac9.js'), 'utf8');
   const today = new Date().toISOString().slice(0, 10);
   const live = [...src.matchAll(/^\s*published:\s*"(\d{4}-\d{2}-\d{2})"/gm)].map((m) => m[1]).filter((d) => d <= today).sort().pop();
-  return { pages: list.length, problems, outside, newestPost: live };
+  return { pages: list.length, proPages: PRO_PUBLIC.length + PRO_TOOLS.length + PRO_MARK_ONLY.length, problems, outside, newestPost: live };
 }
 
 async function checkOutside(outside) {
@@ -171,11 +195,11 @@ async function main() {
   const r = run();
   const links = process.argv.includes('--links') ? await checkOutside(r.outside) : null;
   if (process.argv.includes('--json')) {
-    console.log(JSON.stringify({ pages: r.pages, newestPost: r.newestPost, problems: r.problems, outsideLinks: r.outside.size, ...(links || {}) }, null, 2));
+    console.log(JSON.stringify({ pages: r.pages, proPages: r.proPages, newestPost: r.newestPost, problems: r.problems, outsideLinks: r.outside.size, ...(links || {}) }, null, 2));
   } else {
     const by = {};
     for (const p of r.problems) (by[p.kind] = by[p.kind] || []).push(p);
-    console.log(`Site look: ${r.pages} homeowner pages read. Newest blog post: ${r.newestPost}.`);
+    console.log(`Site look: ${r.pages} homeowner pages and ${r.proPages} NBD Pro pages read. Newest blog post: ${r.newestPost}.`);
     for (const k of ['header', 'footer', 'logo', 'icons', 'fonts', 'placeholder', 'links', 'contact']) {
       const l = by[k] || [];
       console.log(`  ${l.length ? '✗' : '✓'} ${k}${l.length ? ': ' + l.length + ' to fix' : ''}`);
@@ -192,5 +216,5 @@ async function main() {
   if (r.problems.length || (links && links.dead.length)) process.exitCode = 1;
 }
 
-module.exports = { checkPage, footBody, run, checkOutside };
+module.exports = { checkPage, checkProPage, footBody, run, checkOutside };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(2); });

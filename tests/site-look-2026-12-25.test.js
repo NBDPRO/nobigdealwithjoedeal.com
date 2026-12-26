@@ -53,6 +53,17 @@ plant('a link that goes nowhere', 'links', '<main', '<a href="">Read more</a><ma
 plant('the old email', 'contact', '<main', '<p>jd@nobigdealwithjoedeal.com</p><main');
 ok('a plain ✓ is not an emoji', !kinds(good.replace('<main', '<p>✓ Insured</p><main')).includes('icons'));
 
+console.log('\nNBD Pro pages: one name, one menu, one footer');
+{
+  const good = read('docs/pro/pricing.html');
+  const kinds = (h, role) => L.checkProPage('pro/x.html', h, role).map((p) => p.kind).sort().join();
+  ok('the real pricing page is clean', kinds(good, 'public') === '', kinds(good, 'public'));
+  ok('an old NBD tile is caught', kinds(good.replace('<main', '<div class="logo-mark">NBD</div><main'), 'public') === 'logo');
+  ok('a different name mark is caught', kinds(good.replace('NBD <b>PRO</b>', 'NBDPRO'), 'public') === 'logo');
+  ok('a page with its own menu is caught', kinds(good.replace(/nbd:partial nav-pro /, 'x '), 'public') === 'header');
+  ok('a second footer is caught', kinds(good.replace('</body>', '<footer>x</footer></body>'), 'public') === 'footer');
+}
+
 console.log('\nThe blog opens on posts a visitor can read');
 {
   const grid = { innerHTML: '', querySelector: () => null };

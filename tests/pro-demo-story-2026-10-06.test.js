@@ -283,16 +283,16 @@ console.log('\nROUTES, LINKS, SEO');
     && /<meta name="description" content="[^"]{50,160}">/.test(HTML));
   ok('sitemap-pro.xml lists /pro/sandbox', /<loc>https:\/\/nobigdealwithjoedeal\.com\/pro\/sandbox<\/loc>/.test(read('docs/sitemap-pro.xml')));
   const idx = read('docs/pro/index.html');
-  ok('the landing\'s Try the sandbox button and footer link go to /pro/sandbox',
-    idx.includes('href="/pro/sandbox">Try the sandbox</a>') && idx.includes('<li><a href="/pro/sandbox">Sandbox</a></li>'));
+  ok('the landing\'s Try the sandbox button and its Live demo menu and footer links go to /pro/sandbox',
+    idx.includes('href="/pro/sandbox">Try the sandbox</a>') && (idx.match(/<li><a href="\/pro\/sandbox">Live demo<\/a><\/li>/g) || []).length === 3);
   const pages = [];
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'vendor') walk(p); } else if (/\.html$/.test(e.name)) pages.push(p); } })(path.join(ROOT, 'docs'));
   const stale = pages.filter((p) => /href="\/pro\/(demo|demo\.html|sandbox\.html)"/.test(fs.readFileSync(p, 'utf8')));
   ok('no published page links to /pro/demo or /pro/sandbox.html any more', stale.length === 0, stale.map((p) => path.relative(ROOT, p)).join(', '));
   ok('every asset the page references is absolute (bare-path pages break relative refs)',
     !/(src|href)="(?!https?:|\/|#|mailto:|tel:|data:)/.test(htmlNoComments));
-  ok('every stylesheet and script the page loads exists', (HTML.match(/(?:href|src)="(\/(?:pro|assets)\/[^"?]+)/g) || [])
-    .every((m) => fs.existsSync(path.join(ROOT, 'docs', m.replace(/^(?:href|src)="/, '')))));
+  ok('every stylesheet and script the page loads exists', (HTML.match(/<(?:link|script|img)\b[^>]*?(?:href|src)="(\/(?:pro|assets)\/[^"?]+)/g) || [])
+    .every((m) => fs.existsSync(path.join(ROOT, 'docs', m.replace(/^[\s\S]*?(?:href|src)="(?=\/(?:pro|assets)\/)/, '')))));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

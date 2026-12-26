@@ -53,7 +53,7 @@ const SHOW_DIFF = process.argv.includes('--diff');
 
 // Mirrors check-site-integrity.js: these trees are the CRM/admin app and
 // internal docs, not the marketing site this system governs.
-const SCAN_EXCLUDED_TOP_DIRS = new Set(['pro', 'admin', 'dev']);
+const SCAN_EXCLUDED_TOP_DIRS = new Set(['admin', 'dev']);
 
 // name repeated in the closing marker so a mismatched pair is a hard error,
 // and so `grep -c 'nbd:partial footer-standard'` is meaningful.

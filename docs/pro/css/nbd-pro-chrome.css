@@ -1,0 +1,74 @@
+/* NBD Pro name, header and footer (2026-12-25). One name mark, one menu bar and one footer on every public NBD Pro
+   page. The markup comes from site-src/partials/nav-pro.html and footer-pro.html (stamped by scripts/apply-partials.js);
+   sign-in, sign-up and the in-app tools use the .nbdp mark alone. !important is here because the older pages style bare
+   nav, ul, li and a. */
+.nbdp{display:inline-flex!important;flex-direction:column;align-items:stretch;gap:3px;width:max-content;flex:none;color:#fff!important;text-decoration:none!important;line-height:1;min-height:0;white-space:nowrap;-webkit-text-size-adjust:100%}
+.nbdp svg{display:block;width:0;min-width:100%;aspect-ratio:556/123;height:auto;max-width:none;margin:0;fill:#DD875F}
+.nbdp-t{display:block;font:800 23px/.86 'Barlow Condensed','Arial Narrow',sans-serif!important;letter-spacing:.05em;margin-right:-.05em;color:#fff;text-transform:none}
+.nbdp-t b{font-weight:800;color:#DD875F}
+.nbdp--lg .nbdp-t{font-size:38px!important}
+.nbdp--sm .nbdp-t{font-size:18px!important}
+.nbdp:focus-visible,.nph a:focus-visible,.nph summary:focus-visible,.npf a:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:3px}
+
+/* menu bar */
+header.nph{position:sticky!important;top:0;z-index:1000;display:block;height:auto;margin:0;padding:0!important;background:#0B1526!important;border:0;border-bottom:3px solid #BD5728!important;box-shadow:none;text-align:left}
+nav.nph-in{position:relative!important;display:flex!important;align-items:center;justify-content:space-between;gap:18px;box-sizing:border-box;width:100%;max-width:1200px;height:64px!important;margin:0 auto!important;padding:0 24px!important;background:none!important;border:0!important;box-shadow:none!important}
+.nph ul{list-style:none!important;margin:0!important;padding:0!important}
+.nph li{margin:0!important;padding:0!important}
+.nph-links{display:flex;align-items:center;gap:24px;margin-left:auto!important}
+.nph-links a{display:inline-flex;align-items:center;min-height:44px;font:600 15px/1 'Barlow',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:rgba(255,255,255,.86)!important;text-decoration:none!important;border:0!important;padding:0!important}
+.nph-links a:hover,.nph-links a[aria-current]{color:#DD875F!important}
+a.nph-cta{display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;height:44px;flex:none;padding:0 18px!important;border-radius:8px;background:#BD5728!important;color:#fff!important;font:700 15px/1 'Barlow',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;text-decoration:none!important;white-space:nowrap}
+a.nph-cta:hover{background:#A14A22!important}
+.nph-menu{display:none}
+@media(max-width:959px){
+  nav.nph-in{height:60px!important;padding:0 16px!important;gap:12px}
+  .nph-links{display:none}
+  a.nph-cta{margin-left:auto}
+  .nph-menu{display:block}
+  .nph-menu,.nph-menu[open]{background:none!important;border:0!important;margin:0!important;padding:0!important;border-radius:0!important}
+  .nph-menu summary::before,.nph-menu summary::after{content:none!important}
+  .nph-menu summary{background:none!important;border:0!important;padding:0!important;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:-10px;cursor:pointer;list-style:none}
+  .nph-menu summary::-webkit-details-marker{display:none}
+  .nph-menu summary svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round}
+  .nph-menu[open] summary svg path:nth-child(2){opacity:0}
+  .nph-menu ul{position:absolute;top:100%;left:0;right:0;margin-top:3px!important;max-height:calc(100vh - 63px);overflow-y:auto;background:#0B1526;border-bottom:3px solid #BD5728;box-shadow:0 18px 30px rgba(0,0,0,.4)}
+  .nph-menu a{display:flex;align-items:center;min-height:50px;padding:0 20px!important;border:0!important;border-top:1px solid rgba(255,255,255,.1)!important;font:600 17px/1 'Barlow',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#fff!important;text-decoration:none!important}
+}
+
+/* footer */
+footer.npf{display:block;margin:0;padding:40px 24px 32px!important;background:#0B1526!important;border:0;border-top:1px solid #233656!important;color:rgba(255,255,255,.78);text-align:center;font:400 15px/1.6 'Barlow',system-ui,sans-serif}
+.npf .nbdp{margin:0 auto 18px}
+.npf ul{display:flex!important;flex-wrap:wrap;justify-content:center;gap:0 22px;list-style:none!important;margin:0 0 10px!important;padding:0!important}
+.npf li{margin:0!important;padding:0!important}
+.npf ul a,.npf p a{display:inline-flex;align-items:center;min-height:40px;color:rgba(255,255,255,.86)!important;font:600 15px/1 'Barlow',system-ui,sans-serif!important;letter-spacing:0;text-transform:none;text-decoration:none!important}
+.npf a:hover{color:#DD875F!important}
+.npf p{margin:0!important;font-size:14px;color:rgba(255,255,255,.72)}
+.npf p a{font-size:14px!important;min-height:32px;margin:0 8px}
+
+/* the public NBD Pro pages that sit on a dark page color share /pro's navy */
+html.nbdp-public:root{--bg:#0B1526;--s:#0F1C33;--s1:#0F1C33;--s2:#152642;--s3:#1B2F50;--br:#233656;--bdr:#233656}
+
+/* the free playbook is an NBD Pro page on the homeowner guide layout: Pro lettering and Pro navy */
+body.g-page-pro .g-hero{background:#0B1526}
+body.g-page-pro,.g-page-pro .g-btn{font-family:'Barlow',system-ui,sans-serif}
+.g-page-pro .g-hero h1,.g-page-pro .g-toc-title,.g-page-pro .g-ch-title,.g-page-pro .g-chapter h3,.g-page-pro .g-panel h2,.g-page-pro .g-related-title{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;letter-spacing:.01em}
+.sx-note{margin:32px auto;color:#A6B0C2;font-size:14px;text-align:center}
+
+/* drawn icons, same set as the homeowner site (nbd-nav.css) */
+.nbd-ic{display:inline-block;width:1em;height:1em;flex-shrink:0;vertical-align:-.14em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bp-fi .nbd-ic,.feat-icon .nbd-ic{width:1.25em;height:1.25em;color:#DD875F}
+
+/* the bar on the in-app tools when they are opened on their own. Inside the dashboard (an iframe) the dashboard's own
+   menu is already on screen and these links would load a page that refuses framing, so it hides. */
+header.ntb{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:22px;box-sizing:border-box;width:auto;min-height:58px;height:auto;margin:0;padding:0 20px;background:#0B1526;border:0;border-bottom:1px solid #233656;text-align:left}
+html.nbd-embedded .ntb{display:none}
+.ntb-back,.ntb-links a{display:inline-flex;align-items:center;min-height:44px;font:600 14px/1 'Barlow',system-ui,sans-serif;color:rgba(255,255,255,.82);text-decoration:none;white-space:nowrap}
+.ntb-links{display:flex;align-items:center;gap:22px;margin-left:auto}
+.ntb-back:hover,.ntb-links a:hover{color:#DD875F}
+.ntb[data-here="ai-tree"] [data-tool="ai-tree"],.ntb[data-here="understand"] [data-tool="understand"],.ntb[data-here="project-codex"] [data-tool="project-codex"],.ntb[data-here="analytics"] [data-tool="analytics"],.ntb[data-here="ask-joe"] [data-tool="ask-joe"],.ntb[data-here="leaderboard"] [data-tool="leaderboard"]{color:#DD875F}
+@media(max-width:859px){
+  header.ntb{flex-wrap:wrap;gap:0 16px;padding:0 16px}
+  .ntb .nbdp{margin-left:auto}
+  .ntb-links{order:3;flex:0 0 calc(100% + 32px);margin:0 -16px;padding:0 16px;gap:22px;overflow-x:auto;border-top:1px solid #233656;scrollbar-width:none}
+}

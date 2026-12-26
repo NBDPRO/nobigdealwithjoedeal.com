@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="nbd-original">
+<html lang="en" data-theme="nbd-original" class="nbdp-public">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -17,7 +17,7 @@
 <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/pricing">
 <meta property="og:image" content="https://nobigdealwithjoedeal.com/assets/images/joe-hero.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
 <link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <!-- Audit #30: pricing page now joins the shared theme system. Hex values are
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/theme-system.css">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t, #f0f0f0);min-height:100vh;}
+body{font-family:'Barlow',sans-serif;background:var(--bg, #0B1526);color:var(--t, #f0f0f0);min-height:100vh;}
 .header{text-align:center;padding:60px 24px 40px;position:relative;}
 .header::after{content:'';position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:120px;height:4px;background:#BD5728;border-radius:2px;}
 .brand{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;letter-spacing:.2em;color:#dd875f;text-transform:uppercase;margin-bottom:12px;}
@@ -40,19 +40,18 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 @media(max-width:800px){.grid{grid-template-columns:1fr 1fr;}}
 @media(max-width:550px){.grid{grid-template-columns:1fr;}}
 
-.card{background:#111418;border:2px solid #1e2228;border-radius:14px;padding:32px 24px;display:flex;flex-direction:column;transition:all .2s;}
+.card{background:#0F1C33;border:2px solid #233656;border-radius:14px;padding:32px 24px;display:flex;flex-direction:column;transition:all .2s;}
 .card:hover{border-color:#BD5728;transform:translateY(-4px);}
 .card.popular{border-color:#BD5728;position:relative;}
 .card.popular::before{content:'FOR A CREW';position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#BD5728;color:#fff;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:800;letter-spacing:.15em;padding:4px 14px;border-radius:20px;}
 
-.tier-icon{font-size:32px;margin-bottom:12px;}
 .tier-name{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;}
 .tier-price{font-family:'Barlow Condensed',sans-serif;font-size:42px;font-weight:800;color:#BD5728;line-height:1;margin-bottom:4px;}
 .tier-price .mo{font-size:14px;color:#8b9bb4;font-weight:600;}
 .tier-desc{font-size:12px;color:#8b9bb4;margin-bottom:20px;line-height:1.4;}
 
 .features{list-style:none;flex:1;margin-bottom:24px;}
-.features li{font-size:12px;padding:6px 0;border-bottom:1px solid #1e2228;display:flex;align-items:center;gap:8px;color:#c7cad1;}
+.features li{font-size:12px;padding:6px 0;border-bottom:1px solid #233656;display:flex;align-items:center;gap:8px;color:#c7cad1;}
 .features li::before{content:'✓';color:#BD5728;font-weight:800;font-size:14px;}
 .features li.disabled{color:#8b9bb4;text-decoration:line-through;} /* was #555 — ~2.6:1, under AA */
 .features li.disabled::before{content:'—';color:#444;}
@@ -65,7 +64,7 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
 .faq{max-width:700px;margin:60px auto;padding:0 20px 60px;}
 .faq-title{font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:800;text-transform:uppercase;text-align:center;margin-bottom:24px;}
-.faq-item{border-bottom:1px solid #1e2228;padding:16px 0;}
+.faq-item{border-bottom:1px solid #233656;padding:16px 0;}
 /* a11y: .faq-q is a real <button> (keyboard operable) — reset the chrome. */
 .faq-q{font-size:14px;font-weight:700;color:#f0f0f0;cursor:pointer;display:block;width:100%;text-align:left;background:none;border:0;padding:0;font-family:'Barlow',sans-serif;}
 .faq-q:focus-visible{outline:2px solid #BD5728;outline-offset:4px;}
@@ -82,45 +81,45 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 .nbd-skip-link:focus { left:8px; outline:2px solid #000; }
 </style>
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
-<style>
-/* Public funnel nav. /pro/pricing.html is crawlable and sitemapped but shipped
-   with no navigation at all — its only site links were an 11px footer run led
-   by a dashboard link, which a logged-out prospect cannot use (that link was
-   removed from the footer 2026-10-04). Scoped to
-   .pro-nav* so it cannot collide with the page's existing .header/.brand. */
-.pro-nav{position:sticky;top:0;z-index:1000;background:var(--s,#111418);border-bottom:1px solid var(--br,rgba(255,255,255,.07));display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 5%}
-.pro-nav-logo{font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:2px;color:#E8EAF0;text-decoration:none;font-weight:800;flex-shrink:0}
-.pro-nav-logo span{color:var(--orange,#BD5728)}
-.pro-nav-links{display:flex;align-items:center;gap:22px;list-style:none;margin:0;padding:0}
-.pro-nav-links a{color:rgba(255,255,255,.82);text-decoration:none;font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-.pro-nav-links a:hover{color:#fff}
-.pro-nav-links a[aria-current="page"]{color:var(--orange,#BD5728)}
-.pro-nav-cta{background:#BD5728;color:#fff !important;padding:9px 18px;border-radius:5px}
-.pro-nav-cta:hover{background:#A14A22}
-@media(max-width:760px){.pro-nav-links li{display:none}.pro-nav-links li:nth-last-child(-n+2){display:block}.pro-nav{padding:10px 16px;gap:10px}}
-</style>
 <link rel="stylesheet" href="css/pro-public-contrast.css">
 <script defer src="/assets/js/ga-loader.js" data-gtag="https://www.googletagmanager.com/gtag/js?id=G-8PG7N9Q3DL"></script>
 <script defer src="/assets/js/inline/2a90205f1b.js"></script>
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- a11y: skip link + main landmark. Hidden visually until focused. -->
 <a href="#main" class="nbd-skip-link">Skip to main content</a>
-<nav class="pro-nav" aria-label="NBD Pro">
-<a href="/pro/" class="pro-nav-logo">NBD <span>PRO</span></a>
-<ul class="pro-nav-links">
-<li><a href="/pro/">Overview</a></li>
-<li><a href="/pro/pricing.html" aria-current="page">Pricing</a></li>
-<li><a href="/pro/sandbox">Live Demo</a></li>
-<li><a href="/pro/how-to">How It Works</a></li>
-<li><a href="/pro/login.html">Log In</a></li>
-<li><a href="/pro/register.html" class="pro-nav-cta">Start Free</a></li>
-</ul>
-</nav>
+<!-- nbd:partial nav-pro cta_href="/pro/register" cta_attr="data-nph=start" cta_text="Start free" -->
+<header class="nph">
+  <nav class="nph-in" aria-label="NBD Pro">
+    <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+    <ul class="nph-links">
+      <li><a href="/pro/">Overview</a></li>
+      <li><a href="/pro/pricing">Pricing</a></li>
+      <li><a href="/pro/sandbox">Live demo</a></li>
+      <li><a href="/pro/how-to">How it works</a></li>
+      <li><a href="/pro/blog">Blog</a></li>
+      <li><a href="/pro/login">Log in</a></li>
+    </ul>
+    <a class="nph-cta" href="/pro/register" data-nph=start>Start free</a>
+    <details class="nph-menu">
+      <summary aria-label="Menu"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 7h18"/><path d="M4 13h18"/><path d="M4 19h18"/></svg></summary>
+      <ul>
+        <li><a href="/pro/">Overview</a></li>
+        <li><a href="/pro/pricing">Pricing</a></li>
+        <li><a href="/pro/sandbox">Live demo</a></li>
+        <li><a href="/pro/how-to">How it works</a></li>
+        <li><a href="/pro/blog">Blog</a></li>
+        <li><a href="/pro/login">Log in</a></li>
+      </ul>
+    </details>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro -->
 <main id="main">
 
 <div class="header">
-  <div class="brand">NBD PRO</div>
+  <div class="brand">Pricing</div>
   <h1 class="headline">Contractor-Built.<br><span>Contractor-Priced.</span></h1>
   <div class="subhead">I built this because I couldn't justify paying $400–$500 a month for software designed by people who've never worked a roof. JobNimbus and AccuLynx still will not show you a price without a sales call — mine are all on this page, and every feature exists because I needed it in the field first.</div>
   <div class="north-star">EVERY PRICE PUBLISHED. NO SALES CALL.</div>
@@ -129,7 +128,6 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 <div class="grid">
   <!-- FREE -->
   <div class="card">
-    <div class="tier-icon" aria-hidden="true">🆓</div>
     <h2 class="tier-name">Free</h2>
     <div class="tier-price">$0 <span class="mo">forever</span></div>
     <div class="tier-desc">Kick the tires. No credit card, no pressure, no timer.</div>
@@ -146,7 +144,6 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
   <!-- STARTER -->
   <div class="card">
-    <div class="tier-icon" aria-hidden="true">🚀</div>
     <h2 class="tier-name">Starter</h2>
     <div class="tier-price">$99 <span class="mo">/mo</span></div>
     <div class="tier-desc">One user. The same tools I run NBD on every day.</div>
@@ -164,7 +161,6 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
   <!-- TEAM -->
   <div class="card">
-    <div class="tier-icon" aria-hidden="true">👥</div>
     <h2 class="tier-name">Team</h2>
     <div class="tier-price">$149 <span class="mo">/mo</span></div>
     <div class="tier-desc">Your first crew. Bring on two reps and keep the whole team in one pipeline.</div>
@@ -180,7 +176,6 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
   <!-- GROWTH -->
   <div class="card popular">
-    <div class="tier-icon" aria-hidden="true">📈</div>
     <h2 class="tier-name">Growth</h2>
     <div class="tier-price">$299 <span class="mo">/mo</span></div>
     <div class="tier-desc">Growing a crew. Real visibility into who's closing, who's burning gas, and where your pipeline actually stands.</div>
@@ -198,7 +193,6 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
   <!-- ENTERPRISE -->
   <div class="card">
-    <div class="tier-icon" aria-hidden="true">🏢</div>
     <h2 class="tier-name">Enterprise</h2>
     <div class="tier-price">Custom</div>
     <div class="tier-desc">Multiple locations or a big crew. Call me directly — we'll figure out what you need.</div>
@@ -254,10 +248,22 @@ body{font-family:'Barlow',sans-serif;background:var(--bg, #0A0C0F);color:var(--t
 
 </main>
 
-<div class="footer" role="contentinfo">
-  <a href="/pro/">NBD Pro Home</a> · <a href="/pro/playbook">Free Marketing Playbook</a> · <a href="/pro/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a><br>
-  No Big Deal Home Solutions · nobigdealwithjoedeal.com
-</div>
+<!-- nbd:partial footer-pro -->
+<footer class="npf">
+  <a class="nbdp" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <ul>
+    <li><a href="/pro/">Overview</a></li>
+    <li><a href="/pro/pricing">Pricing</a></li>
+    <li><a href="/pro/sandbox">Live demo</a></li>
+    <li><a href="/pro/how-to">How it works</a></li>
+    <li><a href="/pro/blog">Blog</a></li>
+    <li><a href="/pro/playbook" data-nbd-freeguide="v2">Free marketing playbook</a></li>
+    <li><a href="/pro/login">Log in</a></li>
+  </ul>
+  <p>Questions? <a href="mailto:info&#64;nobigdealwithjoedeal&#46;com">info&#64;nobigdealwithjoedeal&#46;com</a><a href="tel:+18594207382">(859) 420-7382</a></p>
+  <p>&copy; 2026 No Big Deal Home Solutions<a href="/pro/terms">Terms</a><a href="/privacy">Privacy</a></p>
+</footer>
+<!-- /nbd:partial footer-pro -->
 
 <!-- Shared toast provider. Must load BEFORE the page module so
      window.showToast exists when it reports errors. toast.js self-guards
