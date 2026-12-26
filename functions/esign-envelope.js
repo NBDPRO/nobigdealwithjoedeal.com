@@ -1349,17 +1349,27 @@ exports.submitEsignEnvelope = onRequest(
     // Job spine (2026-10-03): an envelope titled as the contract moves the
     // job to Contract Signed and stamps Contract Filed. Best-effort, never
     // throws — the signature is already recorded.
-    await spineAfterEsign(db, env, tok.envelopeId, evidence.typedName || signerName);
+    const spineOut = await spineAfterEsign(db, env, tok.envelopeId, evidence.typedName || signerName);
 
     // The estimate's contract is signed: retire its other open contract links and envelopes. Never throws.
     if (env.kind === 'estimate') {
       await IO.retireOtherOffers(db, { leadId: env.leadId, estimateId: env.estimateId, before: when, why: 'contract_signed', by: 'e-sign envelope', reason: 'signed on ' + tok.envelopeId, keepEnvelopeId: tok.envelopeId });
     }
 
+    // Switch signedCopyEmail (default off): a signer whose copy did not go out above gets it as a DRAFT for the rep, once.
+    let draftNote = '';
+    if (stored) {
+      try {
+        const SC = require('./signed-copy-draft');
+        const got = copies.filter((c) => c.emailed && c.attached).map((c) => c.signerId);
+        const signers = signersAfter.filter((s) => got.indexOf(s.id) === -1).map((s) => ({ name: s.typedName || s.name, email: s.email }));
+        if (signers.length) draftNote = SC.bellText(await SC.draftSignedCopy(db, { leadId: env.leadId, sourceId: 'env-' + tok.envelopeId, title: env.title, signers }));
+      } catch (e) { logger.warn('[submitEsignEnvelope] signed copy draft left out', { msg: e.message }); }
+    }
     await IO.notifyRep(db, env, {
       type: 'esign_completed',
       title: 'Document signed',
-      message: `${signersAfter.map((s) => s.typedName || s.name).filter(Boolean).join(' & ') || 'A homeowner'} signed ${env.title || 'a document'}.`,
+      message: `${signersAfter.map((s) => s.typedName || s.name).filter(Boolean).join(' & ') || 'A homeowner'} signed ${env.title || 'a document'}.${draftNote}`,
     });
 
     // A signer who gave an email and did NOT get their copy is something the rep must act on:
@@ -1377,7 +1387,15 @@ exports.submitEsignEnvelope = onRequest(
     // copyEmailed = THIS signer's copy went out WITH the PDF attached (a too-large
     // PDF sends an "ask your rep" email), so their page only promises what
     // actually arrives (2026-11-14).
-    res.status(200).json({ ok: true, complete: true, copyEmailed: copies.some((c) => c.emailed && c.attached && c.signerId === signer.id) });
+    // What the page may say comes next (functions/after-signing.js).
+    let after = {};
+    try {
+      await require('./await-briefly').awaitBriefly([require('./after-signing').afterSigning(db, {
+        leadId: env.leadId, spine: spineOut, isContract: !!(spineOut && spineOut.spine),
+        emailedTo: env.lastLinkEmailed === true ? signer.email : '',
+      }).then((a) => { after = a; })]);
+    } catch (e) { logger.warn('[submitEsignEnvelope] next steps left out', { msg: e.message }); }
+    res.status(200).json({ ok: true, complete: true, copyEmailed: copies.some((c) => c.emailed && c.attached && c.signerId === signer.id), ...after });
   }
 );
 
