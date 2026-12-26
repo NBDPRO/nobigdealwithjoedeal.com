@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=3';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=7';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -107,21 +107,34 @@
       options: rows(qq.options).concat(blankRows(qq.options && qq.options.length ? 0 : 1)),
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
-      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: QQ.termsEdited(qq.termsText),
+      intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
       number: qq.number || '', photos: photos
     };
   }
 
+  // Another company's own deposit rule (none set = no deposit) and no NBD card
+  // fee line. The server reads the same rule (tenant-ops-logic.js).
+  function tenantTerms(key) {
+    if (!key || key === QQ.NBD_OWNER_UID) return {};
+    var TR = window.NBDTenantRules;
+    return { depositConfig: (TR && typeof TR.depositConfig === 'function' && TR.depositConfig()) || { CASH_DEPOSIT_PCT: 0 }, cardFee: false };
+  }
+  // The brand with NBD's defaults already blanked (company-profile.js _brand).
+  function tenantProfile() {
+    var p = window._companyProfile || null;
+    return p && typeof window._brand === 'function' ? Object.assign({}, p, { brand: window._brand() }) : p;
+  }
+
   function inputForModel() {
     var s = state;
-    return {
+    return Object.assign({
       lines: s.lines, options: s.options, taxOn: s.taxOn, taxPct: s.taxPct,
       quoteDate: s.quoteDate, validThrough: s.validThrough, intro: s.intro,
       termsText: s.termsEdited ? s.termsText : '', kyInsurance: s.ky,
       lead: s.lead, number: s.number,
-      company: QQ.companyFor(tenantKey(), window._companyProfile || null),
+      company: QQ.companyFor(tenantKey(), tenantProfile()),
       photos: selectedPhotos().map(function (p) { return { src: p.url || '', caption: state.photos[p.id] || '' }; })
-    };
+    }, tenantTerms(tenantKey()));
   }
 
   function customerPhotos() {
@@ -283,7 +296,7 @@
       if (t.taxPct > 0) { rows.push(['Subtotal', QQ.fmtCents(t.baseSubtotalCents)]); rows.push(['Sales tax (' + t.taxPct + '%)', QQ.fmtCents(t.baseTaxCents)]); }
       rows.push(['Total', QQ.fmtCents(t.baseTotalCents)]);
       if (t.options.length) { rows.push(['Option(s)', QQ.fmtCents(t.optionTotalCents)]); rows.push(['Total with option', QQ.fmtCents(t.totalWithOptionCents)]); }
-      if (model.terms.kind === 'deposit50') rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
+      if (model.terms.depositCents > 0) rows.push(['Deposit to schedule', QQ.fmtCents(model.terms.depositCents)]);
       rows.forEach(function (r) {
         var row = el('div', 'qq-kv');
         row.appendChild(el('span', 'qq-k', r[0]));
@@ -299,6 +312,8 @@
       hits.forEach(function (h) { errs.push('Change "' + h.word + '": ' + h.hint + '.'); });
       errs.forEach(function (e) { warn.appendChild(el('div', 'ui-hint qq-warn', e)); });
       s.blocked = errs.length > 0;
+      // Not a blocker: the Ohio deposit limit could not be checked.
+      if (model.terms.warning) warn.appendChild(el('div', 'ui-hint qq-warn', model.terms.warning));
     }
   }
   function hasAnyRow() { return state.lines.some(function (l) { return String(l.text || '').trim() || String(l.price || '').trim(); }); }
@@ -335,9 +350,7 @@
       rec.leadId = window._customerId || null;
       rec.updatedAt = window.serverTimestamp();
       if (s.estId) {
-        // Replacing the quickQuote map also drops a payment link made for the
-        // old numbers; the server refuses a stale link anyway.
-        await window.updateDoc(ref, rec);
+        await window.updateDoc(ref, QQ.updatePatch(rec, s.savedMoney));
       } else {
         rec.userId = u.uid;
         var cid = (window._userClaims || {}).companyId;
@@ -346,7 +359,10 @@
         await window.setDoc(ref, rec);
         s.estId = ref.id;
       }
-      toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents), 'success');
+      var repriced = s.paidCents > 0 && QQ.moneyKey(rec) !== s.savedMoney;
+      s.savedMoney = QQ.moneyKey(rec);
+      toast('Quote saved: ' + QQ.fmtCents(model.totals.baseTotalCents)
+        + (repriced ? '. The customer already paid ' + QQ.fmtCents(s.paidCents) + ' on the earlier price.' : ''), repriced ? 'warn' : 'success');
       if (typeof window.loadEstimates === 'function') { try { window.loadEstimates(window._customerId); } catch (_) { /* list refresh is best-effort */ } }
       // "Save quote" closes the sheet so the toast and the refreshed list are
       // what the rep sees (J-006 SWP-020: it stayed open, looking unsaved).
@@ -500,7 +516,8 @@
     var d = QQ.defaultDates();
     var base = { lines: blankRows(3), options: blankRows(1), taxOn: false, taxPct: '', quoteDate: d.quoteDate, validThrough: d.validThrough, intro: '', termsText: '', termsEdited: false, number: '', photos: {} };
     var from = rec && rec.type === 'quick_quote' ? fromRecord(rec) : {};
-    state = Object.assign(base, from, { estId: (rec && rec.id) || null, lead: lead, ky: kyFor(lead) });
+    state = Object.assign(base, from, { estId: (rec && rec.id) || null, savedMoney: rec && rec.id ? QQ.moneyKey(rec) : null,
+      paidCents: (rec && rec.quickQuote && rec.quickQuote.paid && Number(rec.quickQuote.paid.amountCents)) || 0, lead: lead, ky: kyFor(lead) });
     if (!state.quoteDate) state.quoteDate = d.quoteDate;
     if (!state.validThrough) state.validThrough = d.validThrough;
     shell();

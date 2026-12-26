@@ -302,7 +302,8 @@ test.describe.serial('customer page at 412px, Jo\'s Android @shard2', () => {
 
   test('Files: an uploaded row keeps its name and its actions reachable; the toggle works by tap', async () => {
     await docRowChecks(page, W);
-    const share = page.locator('#docList [data-doc-homeowner-share]');
+    // Generated documents carry the toggle too (2026-12-22), so name the uploaded row.
+    const share = page.locator('#docList .doc-item', { hasText: 'signed-contract-scan' }).locator('[data-doc-homeowner-share]');
     await share.tap();
     await expect(share, 'a real tap flips the homeowner-share toggle').toHaveText('✓ Shared', { timeout: 10_000 });
   });

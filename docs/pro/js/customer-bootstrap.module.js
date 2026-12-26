@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=7';
+const QQ_SRC = '/pro/js/quick-quote.js?v=11';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -977,10 +977,10 @@ async function loadCustomerData(id) {
       const copyBtn = document.getElementById('copyBookingBtn');
       const kindSel = document.getElementById('bookingKindSelect');
 
-      // M1: NBD keeps 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its
+      // M1: NBD keeps 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its
       // own smsSignOff, or its legalName if unset — never NBD's sign-off.
-      const _bSms = (window._brand && window._brand()) || {};
-      const _signOff = _bSms.smsSignOff || ((!_bSms.legalName || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
+      const _bSms = (window._brand && (window._msgBrand || window._brand)()) || {};
+      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _bSms.legalName);
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
@@ -990,6 +990,7 @@ async function loadCustomerData(id) {
         adjuster:   'meet your insurance adjuster at the house',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
+        interior:   'get you an interior repair estimate',
         lexington:  'set up a free roof inspection'
       };
 
@@ -1007,7 +1008,7 @@ async function loadCustomerData(id) {
           // Audit CC: same defense as the call link above — phone may
           // arrive as a number from a CSV import.
           const cleanPhone = String(lead.phone).replace(/\D/g, '');
-          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}, this is ${_signOff}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
+          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}${_signOff ? ', this is ' + _signOff : ''}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
           smsBtn.href = `sms:${cleanPhone}?&body=${smsBody}`;
           smsBtn.style.display = '';
         }
@@ -2475,10 +2476,12 @@ window.shareEstimateViewLink = async function(estId) {
   // sheet straight to SMS/Messenger/email). Fall back to clipboard
   // copy for desktop. Final fallback: prompt() for legacy browsers.
   // iPadOS reports itself as a Mac: a Mac with touch points is an iPad (2026-11-25).
+  const _co = window._brand ? (window._msgBrand || window._brand)() : {};
+  const _shareFrom = _co.displayName || (_co.notPlatform ? '' : 'No Big Deal');   // no name set: no name (2026-12-22)
   if (navigator.share && (/Mobi|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
     try {
       await navigator.share({
-        title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'),
+        title: 'Your estimate' + (_shareFrom && ' from ' + _shareFrom),
         text: 'Here’s your estimate. Tap the link to review:',
         url,
       });
@@ -2489,7 +2492,7 @@ window.shareEstimateViewLink = async function(estId) {
       // copy box). One more tap on the confirm gives Safari a fresh gesture.
       const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
       if (e && e.name === 'NotAllowedError' && await ask('Your estimate link is ready. Share it now?')) {
-        try { await navigator.share({ title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
+        try { await navigator.share({ title: 'Your estimate' + (_shareFrom && ' from ' + _shareFrom), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
         catch (_) { /* cancelled: fall through to clipboard */ }
       }
       /* user cancelled; fall through to clipboard */
@@ -4241,8 +4244,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
     ? _cfg.tierLabel(_tierKey) : ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[_tierKey] || '';
-  const warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
+  let warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
     ? _cfg.tierWarrantyBlurb(_tierKey) : '';
+  // No GAF System Plus on a roof that is not GAF shingles (tenant-rules.js, 2026-12-22).
+  if (window.NBDTenantRules?.gafSystemPlusFits && !window.NBDTenantRules.gafSystemPlusFits([].concat(est.rows || [], est.lineItems || []))) warrantyBlurb = window.NBDTenantRules.withoutSystemPlus(warrantyBlurb);
   // TIER_DISPLAY when loaded, else the same facts by key (pinned equal to
   // TIER_LABOR_YEARS by tests/warranty-pledge-labor-years-2026-10-06.test.js).
   // Economy: the shingle maker's standard limited warranty, NO system
@@ -4365,7 +4370,7 @@ window.generateCertFromEstimate = async function(estimateId) {
     ${_certPledge ? `<div class="row"><span class="label">NBD Pledge</span><span class="value">${esc(_certPledge.replace(/^NBD Pledge:\s*/, ''))}</span></div>` : ''}
     <div class="row"><span class="label">Certificate #</span><span class="value">${esc(_certPfx)}-${esc(String(estimateId).slice(0,8).toUpperCase())}</span></div>
   </div>
-  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
+  <p style="font-size:12px;color:#666;line-height:1.7;margin:20px 0;">This certificate warrants that all work performed by ${esc(_coName || 'your contractor')} at the above property was completed using industry-standard materials and craftsmanship. ${_jobW ? esc(_jobW.text) + (/\d+-year/i.test(_jobW.text) ? ' Defects in the workmanship it covers, appearing within that period, will be repaired at no cost to you.' : '') : esc(_roofBody)}${_certPledge ? ' ' + esc(_certPledge) : ''}</p>
   <div class="footer">
     <div class="sig"><div class="sig-line">Contractor Signature</div></div>
     <div class="sig"><div class="sig-line">Date Issued: ${new Date().toLocaleDateString()}</div></div>

@@ -450,7 +450,7 @@
       });
       if (!reportId) return null;
       if (w.NBDDocViewer && typeof w.NBDDocViewer.open === 'function') {
-        w.NBDDocViewer.open({ html: html, title: 'Roof Health Report', filename: 'roof-health-report.html' });
+        w.NBDDocViewer.open({ html: html, title: 'Roof Health Report', filename: 'roof-health-report.pdf' });
       }
       // Nothing goes to the homeowner unless the rep says so: the share link
       // (and its email, when one is on file) is the rep's choice.

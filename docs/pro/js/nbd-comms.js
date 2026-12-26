@@ -1,68 +1,39 @@
 /**
- * nbd-comms.js — platform messaging with graceful handoff fallback
+ * nbd-comms.js: platform messaging with a graceful handoff fallback.
  *
- * Three modules call `window.NBDComms.sendEmail` / `sendSMS`:
- *   - invoice-pipeline.js (object-shape signature)
- *   - email_system.js     (positional + options-object signature)
- *   - d2d-tracker.js      (positional with knockId signature)
+ * Callers use `window.NBDComms.sendEmail` / `sendSMS` (object or positional
+ * arguments). They POST to the Cloud Functions (Resend + Twilio), which write
+ * email_log / sms_log; the client MUST NOT write those collections.
  *
- * Preferred path: POST to Cloud Functions sendEmail / sendSMS
- * (Resend + Twilio). Server writes email_log / sms_log with leadId+uid+date
- * so the Communication Log query works. Client MUST NOT write those
- * collections (Firestore rules: allow write: if false).
+ * Fallback: a mailto: / sms: handoff on an email network failure (status 0), a
+ * rate limit (429), the paid gate (402), an SMS 'provider_error', or
+ * { forceHandoff: true }.
  *
- * Fallback: mailto: / sms: protocol handoff when:
- *   - email: network failure / offline (status 0)
- *   - rate limit (429) / paid gate (402)
- *   - SMS: Twilio failed after the opt-out check passed (code 'provider_error')
- *   - caller passes { forceHandoff: true }
+ * SMS NEVER hands off on 401, 403 (opted out, or not allowed) or any other 5xx
+ * (e.g. 'optout_unverified'). A handoff pre-fills the text on the rep's phone,
+ * so it may only follow a server answer that came after the opt-out check,
+ * which functions/sms-functions.js runs before its paid gate and limiters.
  *
- * SMS NEVER hands off on 401, 403 (opted out — our register or Twilio's STOP
- * list — or not allowed), or any other 5xx (e.g. 503 'optout_unverified': the
- * opt-out register could not be read). A handoff pre-fills the text on the
- * rep's phone, so it is a text to that person and may only follow a server
- * answer that came after the opt-out check. functions/sms-functions.js runs
- * that check before its paid gate and every limiter, which is what makes the
- * 402/429 handoff safe.
- *
- * SMS offline (status 0 — no network, fetch rejected, or the 25s abort) goes
- * to the OFFLINE OUTBOX (sms-outbox.js, window.NBDSmsOutbox): the text is kept
- * in IndexedDB and replayed through the sendQueuedSMS endpoint (the sendSMS
- * handler with `queued` forced on — its own endpoint so an old deploy cannot
- * serve a replay as a live send) when the app is back online, where the
- * server re-checks opt-out, quiet hours, staleness and competing activity
- * before it goes. No handoff: offline, nobody knows
- * whether the number is still textable. Only when the outbox cannot store
- * anything on this device (no IndexedDB, e.g. private mode) — or the page
- * did not load it — does offline keep the pre-outbox handoff.
+ * SMS offline (status 0) goes to the OFFLINE OUTBOX (sms-outbox.js): stored in
+ * IndexedDB and replayed through sendQueuedSMS, where the server re-checks
+ * opt-out, quiet hours, staleness and competing activity. Only when the outbox
+ * cannot store anything on this device does offline keep the handoff.
  *
  * Returns { success, mode: 'platform'|'mailto'|'sms'|'queued', id?, sid?, error?, message? }.
- * Callers that mark invoices "sent" should treat mode:'platform' as delivered
- * and mode:'mailto'|'sms' as "rep initiated client handoff". mode:'queued' is
- * NEITHER: the text is stored on this device and has not gone anywhere — no
- * "sent" stamps, no "Text sent" toasts. A caller that stamps something when
- * the text really goes passes { source, sourceRef } and registers
- * NBDSmsOutbox.onSent(source, fn): the outbox keeps a durable receipt until
- * a handler applies it, whichever tab or page load the send happens in (the
- * 'nbd:sms-outbox-sent' window event is an in-tab notification only and
- * must not carry a stamp). success:false with mode:'platform' is a
- * REFUSAL the rep has already been told about; an SMS caller must not follow
- * it with its own sms: fallback or a re-send.
+ * 'platform' = delivered; 'mailto'|'sms' = the rep's own app opened; 'queued' =
+ * stored on this device and NOT sent: no "sent" stamps, no "Text sent" toasts.
+ * A caller that stamps something when the text really goes passes
+ * { source, sourceRef } and registers NBDSmsOutbox.onSent(source, fn).
+ * success:false with mode:'platform' is a REFUSAL the rep was already told
+ * about: never follow it with an sms: fallback or a re-send.
  *
- * EMAIL UNSUBSCRIBE (2026-09-22). Every sendEmail carries a `kind` saying what
- * the message IS. The server (functions/email-suppression.js) treats only
- * invoice / receipt / estimate / proposal / contract / portal_link / document /
- * appointment as transactional; no kind, or anything else, is COMMERCIAL and is
- * refused for an address that unsubscribed from this tenant:
- *   403 {code:'unsubscribed'}          — final. Toast, no mailto: handoff.
- *   503 {code:'suppression_unverified'} — the register could not be read.
- *                                        Nothing was sent; no handoff either.
- * Both come back as { success:false, mode:'platform' } like the SMS refusals.
+ * EMAIL UNSUBSCRIBE (2026-09-22). Every sendEmail carries a `kind`. The server
+ * (functions/email-suppression.js) treats only invoice / receipt / estimate /
+ * proposal / contract / portal_link / document / appointment as transactional;
+ * anything else is COMMERCIAL and refused for an address that unsubscribed
+ * (403 'unsubscribed', or 503 'suppression_unverified'), with no mailto: handoff.
  *
- * Also defines window.EmailDrip — stage-change toast (opt-in review, no auto-send).
- *
- * Loaded on dashboard.html + customer.html as a defer-script before
- * crm.js / email_system.js so window.NBDComms / window.EmailDrip exist early.
+ * Also defines window.EmailDrip: the stage-change toast (opt-in, no auto-send).
  */
 let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
 (function () {
@@ -156,6 +127,41 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       sourceRef: typeof o.sourceRef === 'string' ? o.sourceRef : null,
     };
   }
+
+  // A template blank still in the rep's words ("[pending]", "[their town]"):
+  // refused before it leaves (2026-12-22), the same words and rule as the
+  // Re-engage queue. Plain words only, so "[GAF HDZ]" or "[24x10]" is fine.
+  // mode 'platform' = final: no caller opens the mail or Messages app instead.
+  // 2026-12-25: also "[Homeowner Name]", a leftover {token}, and "undefined" /
+  // "NaN" where a value was missing. The box it was typed in stays open, with
+  // the blank selected.
+  const BLANK = /\[[A-Za-z][a-z' ]{2,60}\]|\[[^\]\d\n]{0,40}(?:Name|Address|Date|Link)\]/;
+  const LEFT = /\$?\{\{?[A-Za-z_][\w. ]{0,40}\}?\}|\bundefined\b|\$?\bNaN\b|\[object Object\]|\bInvalid Date\b/;
+  function _unfilled(text, built) {
+    const m = LEFT.exec(text) || (built ? /\[(?:pending|to be confirmed|link will be sent separately)\]/ : BLANK).exec(text);
+    if (!m) return null;
+    const blank = m[0], message = LEFT.test(blank) ? 'Not sent: it still says "' + blank + '".' : 'Fill in the parts in [brackets] first.';
+    if (window.showToast) window.showToast(message, 'error');
+    for (const b of document.querySelectorAll('textarea,input[type=text]')) {
+      const at = b.offsetParent ? b.value.indexOf(blank) : -1;
+      if (at >= 0) { b.focus(); b.setSelectionRange(at, at + blank.length); break; }
+    }
+    return { success: false, mode: 'platform', error: 'unfilled', message };
+  }
+  // The same check for words about to leave another way: the share sheet, or an
+  // sms: / mailto: link with the message already written in it.
+  function _unfinished(t) {
+    t = String(t || '');
+    if (/^(sms|mailto):/i.test(t)) {
+      t = t.split('?').slice(1).join('?');
+      try { t = decodeURIComponent(t); } catch (_) {}
+    }
+    return !!_unfilled(t);
+  }
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest && ev.target.closest('a[href^="sms:"],a[href^="mailto:"]');
+    if (a && _unfinished(a.getAttribute('href'))) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+  }, true);
 
   function _currentUser() {
     return window._user
@@ -403,6 +409,9 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   // ── NBDComms ────────────────────────────────────────────────────
   let _senderSeen = null; // peekEmailSender's answer, kept for this page
   window.NBDComms = {
+    /** true (and the rep is told) when a message, or a link's message, still has a blank in it. */
+    unfinished: _unfinished,
+
     /** kind for a stage-template email, or null (= commercial). */
     emailKindForStage(stage) {
       return Object.prototype.hasOwnProperty.call(STAGE_EMAIL_KINDS, stage) ? STAGE_EMAIL_KINDS[stage] : null;
@@ -442,6 +451,9 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         if (window.showToast) window.showToast('Email body is empty.', 'error');
         return { success: false, mode: 'mailto', error: 'no-body' };
       }
+      // html = a built document, not typed words: only a leftover token or a known fill-in stops it.
+      const blank = _unfilled(subject + '\n' + (html ? toMailtoBody(html.replace(/<style[^]*?<\/style>/g, '')) : body), html);
+      if (blank) return blank;
 
       if (!forceHandoff) {
         const plat = await _platformPost('sendEmail', {
@@ -520,6 +532,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const payload = { leadId: String(a.leadId), draftId: String(a.draftId) };
       if (typeof a.subject === 'string') payload.subject = a.subject;
       if (typeof a.body === 'string') payload.body = a.body;
+      const blank = _unfilled((payload.subject || '') + '\n' + (payload.body || ''));
+      if (blank) return Object.assign(blank, { message: '' }); // already said
       const plat = await _platformPost('sendEmail', payload);
       if (plat.ok) {
         if (window.showToast) window.showToast('Email sent', 'success');
@@ -556,6 +570,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         if (window.showToast) window.showToast('Message body is empty.', 'error');
         return { success: false, mode: 'sms', error: 'no-body' };
       }
+      const blank = _unfilled(body);
+      if (blank) return blank;
 
       if (!forceHandoff) {
         // Taken BEFORE the attempt: the outbox's replay is checked against

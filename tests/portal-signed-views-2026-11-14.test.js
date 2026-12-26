@@ -315,8 +315,9 @@ const sumLines = (lines) => Math.round((lines || []).reduce((s, l) => s + Number
     const rev = (await openEstimate('est-roof')).body.estimate;
     ok('a revision out for re-signature shows the revision ($16,200, both rows)', rev && rev.grandTotal === 16200 && rev.lines.length === 2, JSON.stringify(rev && { g: rev.grandTotal, n: rev.lines.length }));
 
-    // Never signed: as saved.
-    world({ 'estimates/est-g': gutters() });
+    // Never signed: as saved. (On a job already past signing the card shows no
+    // amount for it, and since 2026-12-22 neither does this page.)
+    world({ 'estimates/est-g': gutters() }, { stage: 'estimate_sent_cash' });
     const g = (await openEstimate('est-g')).body.estimate;
     ok('an unsigned estimate is shown as saved', g && g.grandTotal === 2300 && g.lines.length === 1);
   }
@@ -454,7 +455,7 @@ const sumLines = (lines) => Math.round((lines || []).reduce((s, l) => s + Number
     ok('job-templates-ui sendToCustomer stamps sharedWithHomeowner before handing out the link', stampAt !== -1 && linkAt !== -1 && stampAt < linkAt);
     const CB = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-bootstrap.module.js'), 'utf8').replace(/\r\n/g, '\n');
     const cStamp = CB.indexOf('sharedWithHomeowner: true');
-    const cShare = CB.indexOf("title: 'Your estimate from '");
+    const cShare = CB.indexOf("title: 'Your estimate'");
     ok('customer page: stamps sharedWithHomeowner before handing out the link', cStamp !== -1 && cShare !== -1 && cStamp < cShare);
     const cAt = CB.indexOf("console.warn('[estimate-share] could not stamp sharedWithHomeowner:'");
     const after = cAt === -1 ? '' : CB.slice(cAt, cAt + 400);

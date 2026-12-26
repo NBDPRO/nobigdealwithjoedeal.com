@@ -1,0 +1,20 @@
+/* The block after-signing.js adds to the "All done" notice on sign.html and esign.html. */
+/* The notice can now be taller than a phone: it scrolls, and stays centred while it fits. */
+.as-on { align-items: flex-start !important; overflow-y: auto; background: #f7f8fa; }
+.as-on > div { margin: auto; }
+.as-on h2:focus { outline: none; }
+.as { margin-top: 22px; text-align: left; }
+.as-title { margin: 0 0 8px; font-size: 16px; }
+.as-steps { margin: 0 0 20px; padding-left: 22px; font-size: 15px; line-height: 1.5; }
+.as-steps li { margin-bottom: 8px; }
+.as-btn {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 100%; min-height: 48px; margin-top: 10px; padding: 10px 16px;
+  border: 1px solid #12223D; border-radius: 10px; background: #fff; color: #12223D;
+  font-family: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.as-main { background: #BD5728; border-color: #BD5728; color: #fff; }
+.as-btn:focus-visible { outline: 3px solid #1a3057; outline-offset: 2px; }
+.as-bar { flex: 0 0 auto; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #e2e6ec; }
+.as-bar[hidden] { display: none; }
+.as-bar .as-btn { margin-top: 0; }
