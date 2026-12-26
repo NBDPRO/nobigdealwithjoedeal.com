@@ -3063,7 +3063,7 @@ exports.getEstimateForView = onRequest(
       const depositConfig = require('./tenant-ops-logic').depositConfigFor(qKey, qProfile);
       const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
         kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
-        lead: tokLead || {}, depositConfig, cardFee: !depositConfig,
+        lead: tokLead || {}, depositConfig, cardFee: qKey === PORTAL_NBD_OWNER_UID,
       }));
       const t = m.totals;
       const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
