@@ -604,9 +604,9 @@
       'js/canvasser-ui.js?v=1'
     ],
     closesweek: [
-      'css/closes-week.css?v=2',
-      'js/closes-week-logic.js?v=1',
-      'js/closes-week.js?v=3'
+      'css/closes-week.css?v=3',
+      'js/closes-week-logic.js?v=2',
+      'js/closes-week.js?v=4'
     ],
     // Next stop (2026-10-15): the next appointment, drive time, Navigate and a
     // checked "On my way", in every layout. Kicked by today-home.js at Home boot

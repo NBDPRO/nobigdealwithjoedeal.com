@@ -7,6 +7,7 @@
  *   C. the next action per row
  *   D. who is never listed; no phone / email on a row
  *   E. the CRM MCP tool closes_this_week (cos / marcus / frank, read-only)
+ *   G. stale deals (2026-12-26): their own list and total, four buttons, nothing done for you
  *   F. the Home card: actions only open things or make drafts; every layout
  *
  * Run: node tests/closes-week-2026-10-15.test.js
@@ -60,7 +61,7 @@ console.log('\nB. likelihood × projected value');
   ok('loan approved → +15%', m.loan.likelihoodPct === 80 && /loan approved/.test(m.loan.reason), m.loan.reason);
   ok('value is labelled projected in the row data', rows.every((r) => typeof r.projectedValue === 'number' && r.projectedValue > 0));
 
-  const quiet = CW.rank([lead('q30', { stage: 'negotiating', updatedAt: ago(40), createdAt: ago(60) }), lead('q14', { stage: 'negotiating', updatedAt: ago(20), createdAt: ago(60) }), lead('fresh', { stage: 'negotiating', updatedAt: ago(1) })], { nowMs: NOW });
+  const quiet = CW.rank([lead('q30', { stage: 'negotiating', lastContactedAt: ago(40), updatedAt: ago(40), createdAt: ago(60) }), lead('q14', { stage: 'negotiating', lastContactedAt: ago(20), updatedAt: ago(20), createdAt: ago(60) }), lead('fresh', { stage: 'negotiating', updatedAt: ago(1) })], { nowMs: NOW });
   const q = byId(quiet);
   ok('last touch: 30+ days −20%, 14–29 −10%, ≤3 days +5%', q.q30.likelihoodPct === 25 && q.q14.likelihoodPct === 35 && q.fresh.likelihoodPct === 50
     && /quiet 40 days/.test(q.q30.reason) && /touched 1 day ago/.test(q.fresh.reason), JSON.stringify(quiet.map((r) => [r.leadId, r.likelihoodPct, r.reason])));
@@ -170,9 +171,71 @@ console.log('\nF. the Home card');
     return ids.length >= 7 && ids.every((i) => covered[i] || i === 'FALLBACK');
   })(), [...read('docs/pro/js/layout-system.js').matchAll(/id: '([a-z-]+)', name:/g)].map((x) => x[1]).join());
   const sl = read('docs/pro/js/script-loader.js');
-  ok('lazy bundle "closesweek" (css + logic + card), no boot <script> tag', /closesweek: \[\s*'css\/closes-week\.css\?v=2',\s*'js\/closes-week-logic\.js\?v=1',\s*'js\/closes-week\.js\?v=3'\s*\]/.test(sl) && !/<script[^>]*closes-week/.test(dash));
+  ok('lazy bundle "closesweek" (css + logic + card), no boot <script> tag', /closesweek: \[\s*'css\/closes-week\.css\?v=3',\s*'js\/closes-week-logic\.js\?v=2',\s*'js\/closes-week\.js\?v=4'\s*\]/.test(sl) && !/<script[^>]*closes-week/.test(dash));
   ok('today-home.js kicks it at Home boot', /loadBundle\('closesweek'\)/.test(read('docs/pro/js/today-home.js')) && /today-home\.js\?v=(2[4-9]|[3-9]\d)(?!\d)/.test(dash));   /* >= 24: 25 since the Home boot hold (2026-10-26) */
 }
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+console.log('\nG. stale deals');
+(async () => {
+  const old = { stage: 'negotiating', createdAt: ago(90), stageStartedAt: ago(80) };
+  const rank = (l, o) => CW.rank([].concat(l), Object.assign({ nowMs: NOW }, o || {}));
+  const one = (x, o) => rank(lead('x', Object.assign({}, old, x)), o)[0];
+  ok('no reply, call or open for 30 days → stale, with the days', one({ lastContactedAt: ago(30) }).stale === true && one({ lastContactedAt: ago(30) }).quietDays === 30 && one({ lastContactedAt: ago(29) }).stale === false);
+  ['lastInboundAt', 'lastContactedAt', 'lastOutboundAt', 'lastViewedAt', 'lastPortalOpenAt', 'lastSharedAt', 'stageStartedAt'].forEach((k) =>
+    ok('...a recent ' + k + ' is word from someone', one({ [k]: ago(3) }).stale === false));
+  const edited = one({ updatedAt: ago(1), lastContactedAt: ago(45) });
+  ok('a price edited yesterday is not word: still stale, and it does not say "touched"', edited.stale === true && /quiet 45 days/.test(edited.reason) && !/touched/.test(edited.reason), edited.reason);
+  ok('an estimate built or opened this week is not stale', rank(lead('x', old), { estimates: [{ leadId: 'x', grandTotal: 9000, createdAt: ago(2) }] })[0].stale === false
+    && rank(lead('x', old), { views: [{ leadId: 'x', atMs: ago(2) }] })[0].stale === false);
+  ok('a follow-up date still ahead is a plan, a missed one is not', one({ followUp: '2026-10-20' }).stale === false && one({ followUp: '2026-10-01' }).stale === true);
+  ok('no dates at all: unknown, not stale', rank({ id: 'n', firstName: 'N', stage: 'negotiating', jobValue: 5000 })[0].stale === false);
+  ok('the company sets the days; junk falls back to 30', one({ lastContactedAt: ago(20) }, { staleDays: 14 }).stale === true && one({ lastContactedAt: ago(20) }, { staleDays: 'x' }).stale === false
+    && CW.staleDaysOf({ staleDeals: { days: 45 } }) === 45 && CW.staleDaysOf({ staleDeals: { days: 3 } }) === 30 && CW.staleDaysOf(null) === 30);
+  const mix = [lead('s1', Object.assign({}, old, { lastContactedAt: ago(50) })), lead('f1', { stage: 'negotiating', lastContactedAt: ago(2) }), lead('f2', { stage: 'loan_approved', lastContactedAt: ago(2) })]
+    .concat([1, 2, 3, 4].map((i) => lead('old' + i, Object.assign({}, old))));
+  const bot = L.closesThisWeek(mix, [], [], [], {}, NOW, 'America/New_York', { staleDeals: { days: 60 } });
+  ok('the bots still get every deal, labelled', bot.length === 7 && bot.find((r) => r.lead_id === 's1').stale === false && bot.find((r) => r.lead_id === 'old1').stale === true && bot.find((r) => r.lead_id === 'old1').quiet_days === 80);
+  ok('...from the company\'s own setting', /readDoc\('companyProfile\/' \+ company\)/.test(read('functions/agent-mcp.js').split("if (name === 'closes_this_week')")[1].slice(0, 1400)));
+
+  const saved = [], moved = [], snoozed = [], on = {};
+  let sheet = false;
+  const host = { hidden: false, firstChild: null, hasAttribute: () => false, set innerHTML(v) { this.h = v; this.firstChild = v; }, get innerHTML() { return this.h; } };
+  const win = { _leadsLoaded: true, _leads: mix, _userClaims: { role: 'owner', companyId: 'c1' }, _user: { uid: 'c1' }, _companyProfile: {}, _companyProfileLoaded: true, addEventListener() {}, _isNbdPlatformTenant: () => false, _brand: () => ({ displayName: 'Acme Roofing' }),
+    NBDClosesWeekLogic: { rank: (l, o) => CW.rank(l, Object.assign({}, o, { nowMs: NOW })), staleDaysOf: CW.staleDaysOf },
+    _saveCompanyProfile: (x) => { saved.push(x); win._companyProfile = x; return Promise.resolve(); }, moveCard: (...a) => { moved.push(a); }, showToast() {},
+    LeadSnooze: { prompt: (...a) => snoozed.push(a) }, NBDLostReason: { prompt: () => Promise.resolve(sheet) } };
+  win.window = win;
+  const doc = { addEventListener: (n, f) => { on[n] = f; }, querySelectorAll: () => [host], querySelector: () => null, getElementById: () => null, body: {} };
+  const c = { window: win, document: doc, location: {}, localStorage: { getItem: () => null }, setTimeout: () => 0, Promise, Math, JSON, Date, encodeURIComponent, String, Number, Array, Object, MutationObserver: function () { this.observe = () => {}; } };
+  vm.createContext(c);
+  vm.runInContext(read('docs/pro/js/closes-week.js'), c);
+  const [open, stale] = [host.h.split('<section class="cwk-stale"')[0], host.h.split('<section class="cwk-stale"')[1] || ''];
+  ok('two lists: what can close, and stale', /leadId|id=f1/.test(open) && /id=f2/.test(open) && !/id=s1|id=old/.test(open) && /Stale: 5</.test(stale) && /id=s1|id=old/.test(stale), host.h.slice(0, 300));
+  const usd = (n) => '$' + n.toLocaleString('en-US');
+  const all = CW.rank(mix, { nowMs: NOW }), tot = (f) => all.filter(f).reduce((s, r) => s + r.score, 0);
+  ok('...each with its own total', open.indexOf(usd(tot((r) => !r.stale)) + ' projected') !== -1 && stale.indexOf(usd(tot((r) => r.stale)) + ' projected') !== -1);
+  ok('a stale deal gets Call, Draft a check-in, Snooze and Mark lost', />Call</.test(stale) && />Draft a check-in</.test(stale) && />Snooze</.test(stale) && />Mark lost</.test(stale));
+  const draft = decodeURIComponent((stale.match(/href="(sms:[^"]+)"[^>]*data-ps-check="1"/) || [])[1] || '');
+  ok('the check-in is a draft in the rep\'s own messages app, in the company\'s name, through the ok-to-text check', /Acme Roofing/.test(draft) && /Checking in on your estimate/.test(draft) && !/claim|insurance|No Big Deal/i.test(draft), draft);
+  ok('three at first, the rest one tap away', (stale.match(/cwk-row-stale/g) || []).length === 3 && /Show all 5 stale/.test(stale));
+  const tap = async (attr, val) => { on.click({ target: { closest: (sel) => (sel === '[' + attr + ']' ? { getAttribute: () => val } : null) }, preventDefault() {} }); for (let i = 0; i < 4; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+  await tap('data-cwk-snooze', 's1');
+  ok('Snooze opens the until-when sheet', snoozed.length === 1 && snoozed[0][0] === 's1' && moved.length === 0);
+  await tap('data-cwk-lost', 's1');
+  ok('Mark lost asks why; closing the sheet changes nothing', moved.length === 0);
+  sheet = { key: 'price', note: '', fields: { lostReason: 'Price', lostReasonKey: 'price' } };
+  await tap('data-cwk-lost', 's1');
+  ok('...and a reason moves it the board\'s own way', JSON.stringify(moved) === JSON.stringify([['s1', 'lost', { lostReason: 'Price', lostReasonKey: 'price' }]]), JSON.stringify(moved));
+  on.change({ target: { getAttribute: (k) => (k === 'data-cwk-days' ? '1' : null), value: '60' } });
+  await new Promise((r) => setImmediate(r));
+  ok('the owner sets the days for the company, and the lists follow', JSON.stringify(saved) === '[{"staleDeals":{"days":60}}]' && /Stale: 4</.test(host.h), JSON.stringify(saved));
+  win._userClaims = { role: 'sales_rep', companyId: 'c1' }; win._user = { uid: 'rep' };
+  win.NBDClosesWeek.render();
+  ok('a rep sees the days but cannot change them', !/data-cwk-days/.test(host.h) && /in 60 days/.test(host.h));
+  win._userClaims = { role: 'viewer', companyId: 'c1' };
+  win.NBDClosesWeek.render();
+  ok('a viewer has no Snooze or Mark lost', !/data-cwk-snooze|data-cwk-lost/.test(host.h));
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})();

@@ -142,7 +142,7 @@ console.log('\n4. the widget: prev / next, Why this?, no timer, events re-pick')
     ok('before the bundle lands it says Loading…, never a fake card', /Loading/.test(text(card())));
     await tick();
     ok('home.js registered the oshomep1 bundle (stack-logic, then widgets-p1) and loaded it once',
-      J(T.W.ScriptLoader.bundles.oshomep1) === J(['js/os/stack-logic.js?v=1', 'js/os/widgets-p1.js?v=1']) && J(T.W.ScriptLoader.calls) === J(['oshomep1']), J(T.W.ScriptLoader.calls));
+      J(T.W.ScriptLoader.bundles.oshomep1) === J(['js/os/stack-logic.js?v=1', 'js/os/widgets-p1.js?v=2']) && J(T.W.ScriptLoader.calls) === J(['oshomep1']), J(T.W.ScriptLoader.calls));
     const pos = () => text(card().querySelector('.os-hw-stack-pos'));
     ok('13:05 with a 2:00 PM appointment: Up Next, card 1 of 4', /Up Next/.test(text(card().querySelector('.os-hw-stack-card'))) && pos() === '1 of 4', text(card()));
     ok('the focused appointment row leads and is marked', !!card().querySelector('.os-hw-row.is-focus'));

@@ -194,7 +194,7 @@ const TOOLS = {
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 12 } }, additionalProperties: false },
   },
   closes_this_week: {
-    description: 'What closes this week: open estimates and deals ranked by likelihood x projected value (job value, else the latest estimate total; customer-facing, never cost or margin), each with the plain reason and ONE next action (call, text draft, send the estimate again, check rate, book an inspection). Likelihood is a transparent heuristic (stage, days since last touch, estimate-opened alerts, prequal / deposit status, follow-up overdue), not AI. Read-only. No phone or email.',
+    description: 'What closes this week: open estimates and deals ranked by likelihood x projected value (job value, else the latest estimate total; customer-facing, never cost or margin), each with the plain reason and ONE next action (call, text draft, send the estimate again, check rate, book an inspection). Likelihood is a transparent heuristic (stage, days since last touch, estimate-opened alerts, prequal / deposit status, follow-up overdue), not AI. stale: true marks a deal nobody has heard from in the company\'s own number of days (30 unless set); it is a label, the deal is still open and still listed. Read-only. No phone or email.',
     inputSchema: { type: 'object', properties: {
       limit: { type: 'integer', minimum: 1, maximum: 50, description: 'How many rows (default 10).' },
     }, additionalProperties: false },
@@ -561,11 +561,12 @@ function isoDay(v, tz) { return dayOf(v, tz); }
 // (closes-week-logic.js, byte-identical to docs/pro/js/closes-week-logic.js),
 // shaped for a bot: lead id, name, stage, projected value, likelihood, reason,
 // next action. Never a phone or an email.
-function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz) {
+function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz, profile) {
   const a = args || {};
   const lim = Math.min(50, Math.max(1, Math.floor(Number(a.limit)) || 10));
-  const rows = require('./closes-week-logic').rank(activeLeads(leads), {
-    nowMs, tz, estimates: estimates || [], deals: deals || [], views: views || [], limit: lim,
+  const CW = require('./closes-week-logic');
+  const rows = CW.rank(activeLeads(leads), {
+    nowMs, tz, staleDays: CW.staleDaysOf(profile), estimates: estimates || [], deals: deals || [], views: views || [], limit: lim,
   });
   return rows.map((r) => ({
     lead_id: r.leadId,
@@ -574,6 +575,8 @@ function closesThisWeek(leads, estimates, deals, views, args, nowMs, tz) {
     projected_value: r.projectedValue,
     likelihood_pct: r.likelihoodPct,
     score: r.score,
+    stale: r.stale,
+    quiet_days: r.quietDays,
     reason: r.reason,
     next_action: r.nextAction.label,
   }));

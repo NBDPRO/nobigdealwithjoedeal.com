@@ -115,7 +115,7 @@
       var IP = W.InvoicePipeline, R = W.NBDRevenue, invs = R && typeof R.cached === 'function' ? R.cached() : null;
       if (IP && typeof IP.isDepositDraft === 'function' && Array.isArray(invs)) invs.forEach(function (i) { if (i && i.leadId && IP.isDepositDraft(i)) deposit.push(i.leadId); });
     } catch (e) { /* an optional signal */ }
-    return Lg.rank(leads, { nowMs: Date.now(), estimates: Array.isArray(W._estimates) ? W._estimates : [], views: views, depositDraftLeadIds: deposit });
+    return Lg.rank(leads, { nowMs: Date.now(), estimates: Array.isArray(W._estimates) ? W._estimates : [], views: views, depositDraftLeadIds: deposit, staleDays: typeof Lg.staleDaysOf === 'function' ? Lg.staleDaysOf(W._companyProfile) : 30 });
   }
   function centsOf(dollars) { var n = Number(dollars); return isFinite(n) && n > 0 ? Math.round(n * 100) : 0; }
   function closes(size, cfg, act, rec, k) {
@@ -125,8 +125,12 @@
     if (!rows.length) return h + '<p class="os-hw-empty">No open estimates or deals with a value right now</p>';
     var money = k.moneyOk(), P = W.NBDTodayPlan;
     var fmt = money && P && typeof P.fmtCents === 'function' ? P.fmtCents : null;
+    // stale deals are counted, not listed: the Home card has them with their buttons
+    var stale = rows.filter(function (r) { return r.stale; }).length;
+    rows = rows.filter(function (r) { return !r.stale; });
     var shown = rows.slice(0, size === 'l' ? 5 : 3);
-    h = title('Closes this week', ' <span class="os-hw-count">' + k.esc(String(rows.length) + ' open') + '</span>');
+    h = title('Closes this week', ' <span class="os-hw-count">' + k.esc([rows.length + ' open'].concat(stale ? [stale + ' stale'] : []).join(' · ')) + '</span>');
+    if (!rows.length) return h + '<p class="os-hw-empty">Nothing is close right now</p>';
     h += '<div class="os-hw-rows">' + shown.map(function (r) {
       var c = centsOf(r.projectedValue);
       var sub = [r.stageLabel, fmt && c ? fmt(c) + ' projected' : '', size === 'l' ? r.reason : ''].filter(Boolean).join(' · ');

@@ -343,10 +343,11 @@ async function runTool(name, args, key) {
       .then((s) => s.docs.map((d) => { const n = d.data() || {}; return { leadId: n.leadId, atMs: L.ms(n.createdAt) }; }))
       .catch(() => []);
     const leads = await companyLeads(company);
-    const [estimates, deals, views] = await Promise.all([
+    const [estimates, deals, views, profile] = await Promise.all([
       companyDocs('estimates', company, ['companyId', 'userId']), companyDealRooms(company, leads), viewsP,
+      readDoc('companyProfile/' + company).catch(() => null),
     ]);
-    return L.toolText({ customers: L.closesThisWeek(leads, estimates, deals, views, args, Date.now(), tz),
+    return L.toolText({ customers: L.closesThisWeek(leads, estimates, deals, views, args, Date.now(), tz, profile),
       note: 'projected_value is the job value (else the latest estimate total), customer-facing. likelihood_pct is a heuristic (stage, last touch, estimate opens, prequal / deposit, follow-up), not a forecast. Next actions are for the owner; nothing is sent.' });
   }
 

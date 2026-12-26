@@ -649,7 +649,7 @@
 
   // ── P1: the renderers in os/widgets-p1.js, a runtime ScriptLoader bundle ──
   var P1_BUNDLE = 'oshomep1';
-  var P1_FILES = ['js/os/stack-logic.js?v=1', 'js/os/widgets-p1.js?v=1'];
+  var P1_FILES = ['js/os/stack-logic.js?v=1', 'js/os/widgets-p1.js?v=2'];
   var p1State = '';   // '' not asked | 'asked' | 'failed'
   var mounted = [];   // live mounts, repainted when the bundle lands
   function ensureP1() {
