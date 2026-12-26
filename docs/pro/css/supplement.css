@@ -67,3 +67,23 @@
 .sx-th { padding: 8px 6px; font-weight: 600; }
 /* Why a line is on the supplement (2026-12-25) */
 .sx-kind { display: block; margin-top: 5px; max-width: 100%; min-height: 36px; padding: 6px 8px; background: #13171d; color: #cbd5e1; border: 1px solid #2a3344; border-radius: 5px; font: inherit; font-size: 12px; }
+/* The rest of the fixed inline styles, same values (2026-12-26): the customer page's
+   script limit was reached. What the script changes later stays inline. */
+#nbd-supplement-modal { position: fixed; inset: 0; z-index: 10015; background: rgba(10,12,15,0.92); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: flex-start; justify-content: center; padding: 20px; overflow-y: auto; }
+.sx-sheet { background: #0f1729; border: 1px solid #2a3344; border-radius: 14px; width: 100%; max-width: 900px; color: #e2e8f0; font: inherit; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+#nbd-sup-reason { width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #2a3344; background: #0a1424; color: inherit; font: inherit; font-size: 14px; box-sizing: border-box; }
+#nbd-sup-search { flex: 2; min-width: 200px; padding: 8px 10px; border-radius: 5px; border: 1px solid #2a3344; background: #13171d; color: inherit; font: inherit; font-size: 13px; box-sizing: border-box; }
+#nbd-sup-qty { width: 90px; padding: 8px 10px; border-radius: 5px; border: 1px solid #2a3344; background: #13171d; color: inherit; font: inherit; font-size: 13px; box-sizing: border-box; }
+#nbd-sup-search-results { margin-top: 8px; max-height: 200px; overflow-y: auto; border: 1px solid #2a3344; border-radius: 5px; }
+#nbd-sup-photo-picker { position: fixed; inset: 0; z-index: 10016; background: rgba(10,12,15,0.94); display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+.sx-pick { background: #0f1729; border: 1px solid #2a3344; border-radius: 12px; max-width: 640px; width: 100%; padding: 18px; color: #e2e8f0; }
+.sx-pick-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.sx-pick-hint { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+.sx-pick-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(90px,1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; }
+.sx-pick-bar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.sx-pick-no.sx-pick-no { padding: 9px 16px; background: transparent; border: 1px solid #2a3344; color: #94a3b8; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.sx-pick-yes.sx-pick-yes { padding: 9px 18px; background: var(--orange, #A14A22); border: none; color: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 700; }
+.sx-cell.sx-cell { position: relative; padding: 0; border: 2px solid #2a3344; border-radius: 6px; background: none; cursor: pointer; overflow: hidden; aspect-ratio: 1; }
+.sx-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nbd-sup-pick.nbd-sup-pick { display: block; width: 100%; text-align: left; padding: 8px 10px; background: transparent; border: none; border-bottom: 1px solid #1a2540; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.nbd-sup-trigger.nbd-sup-trigger, .nbd-cc-trigger.nbd-cc-trigger { margin-left: 6px; padding: 4px 10px; background: transparent; color: var(--orange, #A14A22); border: 1px solid var(--orange, #A14A22); border-radius: 5px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; letter-spacing: 0.04em; text-transform: uppercase; -webkit-tap-highlight-color: transparent; }
