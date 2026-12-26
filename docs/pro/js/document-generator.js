@@ -1044,7 +1044,9 @@ window.NBDDocGen = {
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
     const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
-    if (SERVER_TYPE_MAP[type] && !hasSigners) {
+    // A blank form to fill by hand: the server templates have no line to write
+    // an amount on, so it prints from the page (see getHTML).
+    if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
       try {
         const ok = await this._tryServerRender(SERVER_TYPE_MAP[type], type, data);
         if (ok) return;
@@ -1956,7 +1958,14 @@ window.NBDDocGen = {
         ? _profileSrc
         : (window.NBD_COMPANY_PROFILE_DEFAULTS || {});
     }
-    const html = template.call(this, data);
+    let html = template.call(this, data);
+    // A blank form (generateBlank): an amount nobody typed is a line to write
+    // on, the one totalPrice prints there, not "$0.00" (2026-12-22). The dark
+    // Balance Due / Amount Received bands go white: a pen does not show on them.
+    if (data._handFill && typeof html === 'string') {
+      html = html.replace(/>[^<]+</g, (t) => t.replace(/[+−-]?\$0(?:\.00)?(?![\d.,]*\d)/g, '$$__________'))
+        .replace('</head>', '<style>.inv-balance,.rct-paid{background:#fff!important;color:#12223D!important;border:2px solid #12223D;}</style></head>');
+    }
     // Strip CSS comments from every <style> block before the document leaves
     // here. printCSS() already strips its own, but the per-renderer blocks in
     // this file shipped theirs ("NBD DOCUMENT STANDARD (locked …)" and other
@@ -2030,6 +2039,7 @@ window.NBDDocGen = {
 
     // Build blank data with underline placeholders for hand-fill
     const blankData = {
+      _handFill: true,
       homeownerName: '________________________________',
       address: '________________________________',
       phone: '________________',
