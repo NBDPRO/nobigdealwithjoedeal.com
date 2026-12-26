@@ -10,6 +10,7 @@
     "the step environment before touching the test."
   ],
   "node": [
+    "carrier-compare-2026-12-26.test.js",
     "template-sweep-pdfpage-2026-12-22.test.js",
     "template-sweep-documents-2026-12-22.test.js",
     "template-sweep-invoices-2026-12-22.test.js",
