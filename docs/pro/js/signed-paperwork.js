@@ -165,7 +165,7 @@
     }
   }
 
-  const field = (label, name, value, extra) => '<label class="pr-field">' + label + '<input type="text" data-pw="' + name + '" value="' + esc(value) + '" ' + (extra || '') + '></label>';
+  const field = (label, name, value, extra, wide) => '<label class="pr-field' + (wide ? ' pr-field-wide' : '') + '">' + label + '<input type="text" data-pw="' + name + '" value="' + esc(value) + '" ' + (extra || '') + '></label>';
   const area = (label, name, value, rows) => '<label class="pr-field">' + label + '<textarea data-pw="' + name + '" rows="' + rows + '" maxlength="4000">' + esc(value) + '</textarea></label>';
   const btn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || 'btn-ghost pr-small') + '" data-pw-act="' + act + '" ' + (extra || '') + '>' + label + '</button>';
 
@@ -180,7 +180,7 @@
       + '<div class="pr-muted">Saved work shows on the job sheet under Send to sub. No prices go on it.</div></div>';
   }
   function lineHtml(x, i) {
-    const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra);
+    const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra, k === 'name');
     return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"') + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
       + f('Supplier, if not the order\'s', 'store', x.store, 'list="pwSuppliers" maxlength="80"') + btn('drop', 'Remove', '', 'data-pw-i="' + i + '" aria-label="Remove ' + esc(x.name || 'this line') + '"')
       + '<div class="pr-warn" data-pw-warn="' + i + '">' + esc(warnOf(x)) + '</div></div>';
