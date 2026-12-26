@@ -1094,7 +1094,8 @@
 
     const permitKey = input.city || input.county || '';
     const permitInfo = s.permits[permitKey];
-    addOnsCents.permit = _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
+    // noPermit: the rep said this job's town needs none (Joe, 2026-12-26). Unanswered charges as before.
+    addOnsCents.permit = input.noPermit === true ? 0 : _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
     // The company dump fee is one trailer load; 3+ tear-off layers need a
     // second load (dumpLoadsFor). A fee typed on this estimate is the whole
     // job's fee and stays as typed.

@@ -99,4 +99,41 @@ section('3. Every job template');
   ok('two templates on one Kentucky job: one permit', permits(two.lines).length === 1, permits(two.lines));
 }
 
-done();
+section('4. The quote asks before it charges one (Joe, 2026-12-26)');
+(async () => {
+  const JT = W.NBDJobTemplates || W.JobTemplates;
+  const all = W.NBD_JOB_TEMPLATES.filter((t) => t.items.some((i) => i.code === 'PRM RES-OH'));
+  const pick = (t) => [{ templateId: t.id, itemChoices: t.items.map(() => ({ include: true })) }];
+  const run = (t, permit, extra) => JT.resolveSelection(pick(t), Object.assign({ tier: 'better', jobMode: 'cash', addr: OH }, permit === undefined ? {} : { permit }, extra));
+  const bad = (f) => all.filter((t) => !f(t)).map((t) => t.id);
+  ok('all 18 ask', !bad((t) => run(t, null).permitAsk === true && run(t, null).permitNeeded === null).length, bad((t) => run(t, null).permitAsk));
+  ok('no permit line until it is a yes, and the same line as before on a yes', !bad((t) => !permits(run(t, null).lines).length && !permits(run(t, false).lines).length && permits(run(t, true).lines).join() === ONLY_OH && run(t, true).totals.total === run(t).totals.total).length);
+  const pkgs = all.filter((t) => t.pricing === 'tierRates');
+  const roof = pkgs.find((t) => t.id === 'jt_fr_asphalt_better');
+  const big = { measurements: { rawSqft: 3000 }, county: 'hamilton-oh' };
+  const fee = W.EstimateBuilderV2.PERMIT_COSTS['hamilton-oh'].cost;
+  const yes = run(roof, true, big).perSq, no = run(roof, false, big).perSq;
+  ok('a roof package drops the county fee that rides inside its price', pkgs.length === 10 && Math.abs(yes.subtotal - no.subtotal - fee) < 0.005, [yes.subtotal, no.subtotal, fee]);
+  const plain = W.NBD_JOB_TEMPLATES.find((t) => !t.items.some((i) => i.code === 'PRM RES-OH') && t.pricing !== 'tierRates' && !t.items.some((i) => i.optional));
+  ok('a job with no permit in it is not asked', plain && run(plain, null).permitAsk === false && run(plain, null).permitNeeded === null);
+
+  const saved = [];
+  W._saveEstimate = async (p) => { saved.push(p); return 'e' + saved.length; };
+  const save = async (permit) => { try { await JT.createEstimate(pick(roof), { tier: 'better', jobMode: 'cash', addr: OH, permit, allowUnpriced: true, allowBelowFloor: true }); return 'saved'; } catch (e) { return e.permitUnanswered ? 'asked' : String(e.message); } };
+  ok('not answered: it is not saved', await save(null) === 'asked' && await save(undefined) === 'asked' && !saved.length);
+  const did = [await save(true), await save(false)];
+  ok('answered: saved with the answer', did.join() === 'saved,saved' && saved[0].permitNeeded === true && saved[1].permitNeeded === false, did);
+  await JT.createEstimate(pick(plain), { jobMode: 'cash', permit: null, allowUnpriced: true, allowBelowFloor: true });
+  ok('a job with no permit saves nothing about one', saved.length === 3 && !('permitNeeded' in saved[2]));
+
+  const UI = W.EstimateV2UI, st = UI.getState();
+  Object.assign(st, { scope: [{ code: 'PRM RES-OH' }], permitNeeded: null, mode: 'per-sq', jobMode: 'cash', county: 'hamilton-oh' });
+  st.measurements = Object.assign({}, st.measurements, { rawSqft: 3000, pitch: 6 });
+  const price = () => UI._test.effectiveEstimate().subtotal;
+  JT.insertIntoV2(pick(roof), { permit: false });
+  const without = price();
+  ok('put into an open estimate on a no: the permit line goes, the answer stays', !st.scope.some((s) => /^PRM RES/.test(s.code)) && st.permitNeeded === false && UI._test.buildSavePayload(UI._test.effectiveEstimate(), st).permitNeeded === false);
+  JT.insertIntoV2(pick(roof), { permit: true });
+  ok('on a yes: one permit line, and the per-square price carries the county fee', st.scope.filter((s) => /^PRM RES/.test(s.code)).length === 1 && UI._test.effectiveEstimate().priceMode === 'per-sq' && Math.abs(price() - without - fee) < 0.005, [without, price(), fee]);
+  done();
+})().catch((e) => { console.log('  ✗ crashed: ' + e.stack); process.exit(1); });

@@ -416,6 +416,9 @@
     // (the total drops by the tax). Saved with the estimate and reopened.
     ohpInPrices: false,
     noSalesTax: false,
+    // Does this job's town need a permit? Answered on the job template screen
+    // (2026-12-26); false takes the permit out of the per-square price.
+    permitNeeded: null,
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -500,7 +503,7 @@
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
-    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax,
+    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
@@ -3011,6 +3014,10 @@
     }
     // Roof Care Plan: replacement work anywhere in the job makes it a
     // replacement (no member discount); repair work marks an unmarked job.
+    if (typeof opts.permit === 'boolean') {
+      state.permitNeeded = opts.permit;
+      if (!opts.permit) state.scope = state.scope.filter((s) => !/^PRM RES-/.test(s.code));
+    }
     if (opts.workKind === 'replacement') state.workKind = 'replacement';
     else if (opts.workKind === 'repair' && (wasEmpty || !state.workKind)) state.workKind = 'repair';
     if (added || skipped) {
@@ -3062,7 +3069,8 @@
       // Margin floor: this estimate's own per-square raise, by tier (or none).
       rateAddPerSq:     _floorRateAdd(),
       // This estimate's "No sales tax" choice (2026-12-17; false = as before).
-      noSalesTax:       state.noSalesTax === true
+      noSalesTax:       state.noSalesTax === true,
+      noPermit:         state.permitNeeded === false
     };
   }
 
@@ -4846,6 +4854,7 @@
       validThrough: state.validThrough,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
+      permitNeeded: state.permitNeeded,
       workKind: state.workKind,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
@@ -4989,7 +4998,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6502,6 +6511,7 @@
       ohpInPrices:       state.ohpInPrices === true,
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
+      ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
       // Timestamp handled by _saveEstimate (serverTimestamp)
@@ -6762,6 +6772,7 @@
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
+    state.permitNeeded = typeof doc.permitNeeded === 'boolean' ? doc.permitNeeded : null;
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
