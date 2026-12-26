@@ -978,6 +978,21 @@
       // join, so they keep the old row-level append.
       const actions = el.querySelector('.nbd-est-actions');
       (actions || el).appendChild(btn);
+      // The owner's private look at the carrier's estimate beside this one (carrier-compare.js, lazy).
+      const est = (window._customerEstimates || []).find(x => x.id === estId) || {};
+      if (_isApprover() && (est.mode || est.jobMode) === 'insurance') {
+        const cmp = btn.cloneNode();
+        cmp.className = 'nbd-cc-trigger';
+        cmp.textContent = 'Carrier compare';
+        cmp.title = 'Only the owner sees this';
+        cmp.onclick = async (e) => {
+          e.stopPropagation();
+          await window.ScriptLoader.load('/pro/js/carrier-compare.js?v=1');
+          if (window.NBDCarrierCompare) window.NBDCarrierCompare.open(est);
+          else _toast('That did not load. Check your connection and tap again.', 'error');
+        };
+        (actions || el).appendChild(cmp);
+      }
     });
   }
 

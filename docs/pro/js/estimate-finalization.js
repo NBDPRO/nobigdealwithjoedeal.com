@@ -856,7 +856,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escapeHtml(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escapeHtml(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escapeHtml(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escapeHtml(/^\d{4}-\d{2}-\d{2}$/.test(claim.dateOfLoss) ? fmtDate(claim.dateOfLoss) : claim.dateOfLoss || '—')}</div></div>
         <div class="field"><label>Deductible</label><div class="v">${claim.deductible ? fmtMoneyBig(claim.deductible) : '—'}</div></div>
         <div class="field"><label>Scope Prepared By</label><div class="v">${escapeHtml(est.preparedBy || (_b.isNbd ? 'Joe Deal — NBD' : _b.seal))}</div></div>
       </div>
