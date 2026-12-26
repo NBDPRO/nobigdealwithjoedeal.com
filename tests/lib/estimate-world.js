@@ -45,10 +45,11 @@ function world(platform) {
   });
   ['tenant-rules.js', 'estimate-config.js', 'product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js',
     'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'customer-estimate-rows.js', 'deposit-rule.js',
-    'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'job-templates-data.js', 'job-templates.js', 'job-templates-ui.js',
+    'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'job-templates-data.js', 'job-templates-shared.js', 'job-templates.js', 'job-templates-ui.js',
     'materials-list.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), box, { filename: f }));
   if (platform === false) win.NBDTenantRules.isPlatformTenant = () => false;
   win.click = (action, id) => (listeners.click || []).forEach((f) => f({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id } }) }, preventDefault() {}, stopPropagation() {} }));
+  win.fire = (type, ev) => (listeners[type] || []).forEach((f) => f(ev));
   win.input = (target) => (listeners.input || []).forEach((f) => f({ target }));
   return win;
 }
