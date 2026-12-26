@@ -783,6 +783,7 @@ Campaign folders (each has its own STATUS / BUG-LOG / CLEANUP):
 - [MATERIALS-LIST-COVERAGE-2026-12-25](audit/MATERIALS-LIST-COVERAGE-2026-12-25.md) — how the materials list turns squares and feet into bundles and rolls, brand by brand, with the makers' figures; Gulfeagle off the list
 - [SITE-LOOK-SCAN-2026-12-25](audit/SITE-LOOK-SCAN-2026-12-25.md) — every page checked for mismatched headers, footers, logos, icons and leftovers; one header and footer everywhere, and the check to rerun (J-064)
 - [QUICKMEASURE-IMPORT-2026-12-25](audit/QUICKMEASURE-IMPORT-2026-12-25.md) — the QuickMeasure PDF button in the builder and on Job Templates, and which waste an estimate prices at
+- [CREW-PROFIT-2026-12-25](audit/CREW-PROFIT-2026-12-25.md) — profit per crew day for the company's own crew and profit after the sub for a hired one, beside the builder's margin, and where the private rates live
 - [COMPANY-TEMPLATES-2026-12-25](audit/COMPANY-TEMPLATES-2026-12-25.md) — job templates the owner shares with the team, with undo, and saved estimates that keep their template lines
 - [SUPPLIER-PRICE-TO-QUOTES-2026-12-25](audit/SUPPLIER-PRICE-TO-QUOTES-2026-12-25.md) — an approved supplier price now goes onto the linked estimate codes, so new quotes use it; saved and signed estimates keep their totals
 - [ROOF-BRAND-PICKER-2026-12-22](audit/ROOF-BRAND-PICKER-2026-12-22.md) — GAF or TAMKO on templates and estimates: every place a brand was fixed, the one lineup file, the maker warranty terms checked, what is still open (J-059)

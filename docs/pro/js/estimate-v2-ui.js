@@ -488,7 +488,11 @@
     // A discount the rep is thinking about, in cents before tax (2026-12-17).
     // A what-if for the internal line under the total: it never changes the
     // price, is never saved, and no customer document reads it.
-    discountWhatIfCents: null
+    discountWhatIfCents: null,
+    // Who does the work and what they are paid (2026-12-25, margin-floor.js
+    // crewPlan), for the internal profit line. Saved and reopened; it prices
+    // nothing and no customer document reads it.
+    crewPlan: {}
   };
 
   // The per-estimate half of `state` as it stands at page load — what "a new
@@ -508,6 +512,7 @@
     floorPerSq: state.floorPerSq,
     optionalLines: state.optionalLines, ohpOn: state.ohpOn,
     discountWhatIfCents: state.discountWhatIfCents,
+    crewPlan: state.crewPlan,
   });
 
   // ── Job Template estimates reopened here (review 2026-09-25) ───────
@@ -1184,6 +1189,17 @@
       .v2-mbu-row { display:flex; justify-content:space-between; gap:8px; color:var(--t,#e8eaf0); }
       .v2-mbu-total { font-weight:700; border-top:1px solid var(--br,#2a2f35); margin-top:2px; padding-top:2px; }
       .v2-mbu-note { color:var(--m,#888); }
+      /* Who does the work and what they are paid (2026-12-25, margin-floor.js crewPanelHtml). Internal. */
+      .v2-crew { margin-top:12px; }
+      .v2-crew-row { display:flex; gap:8px; }
+      .v2-crew-row .v2-field { flex:1; min-width:0; }
+      .v2-crew-line { display:grid; grid-template-columns:1fr 76px 84px; gap:8px; align-items:center; padding:3px 0; font-size:12px; color:var(--t,#e8eaf0); }
+      .v2-crew-line input { width:100%; min-height:44px; box-sizing:border-box; background:var(--s2,#181c22); color:var(--t,#e8eaf0); border:1px solid var(--br,#2a2f35); border-radius:4px; padding:6px 8px; font:inherit; }
+      .v2-crew-line .ui-money { text-align:right; }
+      .v2-crew summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--m,#888); cursor:pointer; }
+      .v2-crew summary::after { content:'+'; font-size:16px; }
+      .v2-crew details[open] summary::after { content:'−'; }
+      .v2-crew .v2-mbu-note { font-size:12px; margin:4px 0; }
       /* Deposit line (2026-09-25, deposit-rule.js) — left-aligned prose so a
          two-line insurance sentence stays readable at 360px. */
       .v2-deposit:empty { display:none; }
@@ -1673,6 +1689,7 @@
             <div class="v2-deposit" id="v2deposit" aria-live="polite"></div>
             <div class="v2-rollup" id="v2rollup"></div>
           </div>
+          <div class="v2-crew" id="v2crew" hidden></div>
 
           <div class="v2-field v2-disc" id="v2discountField">
             <label for="v2discountWhatIf">Thinking about a discount? (internal, never on the quote)</label>
@@ -2118,6 +2135,7 @@
         saveDraftDebounced();
         return;
       }
+      if (el.dataset.crew) { _crewTyped(el.dataset.crew, el.value); return; }
       if (el.dataset.state) {
         const key = el.dataset.state;
         // Only the keys we explicitly support — defense against a
@@ -4387,6 +4405,7 @@
       rollupEl.innerHTML = '';
       renderDepositLine(null);
       renderDiscountImpact(null);
+      _renderCrew(null);
       return;
     }
 
@@ -4498,6 +4517,7 @@
     if (ivBtn) ivBtn.hidden = !_canSeeCosts();
     if (!_canSeeCosts()) {
       rollupEl.innerHTML = taxDisplay.replace(/^<br>/, '') + '<br>' + _marginLineHtml(estimate);
+      _renderCrew(null);
       return;
     }
     rollupEl.innerHTML = `
@@ -4506,8 +4526,10 @@
       OH+Profit: <strong>$${Math.round(estimate.overhead + estimate.profit).toLocaleString()}</strong>
       ${taxDisplay}
       <br>${_marginLineHtml(estimate)}
+      <div id="v2crewLine"></div>
       ${_marginBuildupHtml(estimate)}
     `;
+    _renderCrew(estimate);
   }
 
   // The cost build-up (2026-12-16, js/margin-floor.js quoteView): every cost
@@ -4521,6 +4543,47 @@
     const MF = window.NBDMarginFloor;
     if (!MF || typeof MF.quoteView !== 'function' || !estimate) return '';
     try { return MF.quotePanelHtml(MF.quoteView(estimate)); } catch (_) { return ''; }
+  }
+
+  // Profit after the crew (2026-12-25, js/margin-floor.js crewView): the line
+  // under the margin and the boxes under the total. The owner and a company
+  // admin only: it draws from their branch of the rollup, and _renderCrew(null)
+  // empties it for anyone else.
+  let _crewEst = null;
+  function _crewView(estimate) {
+    const m = state.measurements, ctx = (estimate && estimate.context) || {};
+    return window.NBDMarginFloor.crewView(estimate, state.crewPlan, {
+      sq: Number(ctx.sq) || (Number(m.rawSqft) || 0) * (Number(m.waste) || 1) / 100, pitch: m.pitch, stories: m.stories,
+      layers: m.tearOffLayers, cutUp: m.cutUpRoof, pipes: m.pipes, chimneys: m.chimneys,
+    });
+  }
+  function _renderCrew(estimate) {
+    const MF = window.NBDMarginFloor, box = document.getElementById('v2crew');
+    _crewEst = (estimate && MF && typeof MF.crewView === 'function' && _canSeeCosts()) ? estimate : null;
+    if (!box) return;
+    box.hidden = !_crewEst;
+    if (!_crewEst) { box.innerHTML = ''; return; }
+    if (!box.contains(document.activeElement)) box.innerHTML = MF.crewPanelHtml(_crewView(_crewEst));
+    _paintCrew();
+  }
+  // The figures only, so a box being typed in keeps its focus.
+  function _paintCrew() {
+    const v = _crewView(_crewEst), line = document.getElementById('v2crewLine');
+    if (line) line.innerHTML = window.NBDMarginFloor.crewLineHtml(v);
+    if (v.sub) v.sub.rows.forEach((r) => {
+      const amt = document.querySelector('[data-crew-amt="' + r.key + '"]'), q = document.getElementById('v2crewQ_' + r.key);
+      if (amt) amt.textContent = '$' + (r.cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (q) q.placeholder = r.auto;
+    });
+  }
+  function _crewTyped(key, value) {
+    if (!_crewEst) return;
+    const p = Object.assign({}, state.crewPlan, { qty: Object.assign({}, state.crewPlan.qty) });
+    if (key.indexOf('qty.') === 0) { if (value === '') delete p.qty[key.slice(4)]; else p.qty[key.slice(4)] = value; } else p[key] = value;
+    state.crewPlan = p;
+    if (key === 'kind') document.getElementById('v2crew').innerHTML = window.NBDMarginFloor.crewPanelHtml(_crewView(_crewEst));
+    _paintCrew();
+    saveDraftDebounced();
   }
 
   // The rollup's margin line (2026-11-17). Margin is measured BEFORE sales tax
@@ -4825,6 +4888,7 @@
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
       workKind: state.workKind,
+      crewPlan: state.crewPlan,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
       upgradeLog: state.upgradeLog,
@@ -4967,7 +5031,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6490,6 +6554,8 @@
       memberDiscount: estimate.memberDiscount ? Object.assign({}, estimate.memberDiscount) : null,
       // Margin floor: the private under-floor confirm, or null. Internal only.
       floorConfirm: (state.floorConfirm && typeof state.floorConfirm === 'object') ? Object.assign({}, state.floorConfirm) : null,
+      // Who does the work (internal): null until the owner has picked.
+      crewPlan: (state.crewPlan && state.crewPlan.kind && window.NBDMarginFloor && window.NBDMarginFloor.crewPlan) ? window.NBDMarginFloor.crewPlan(state.crewPlan) : null,
       floorMarkupPct: _floorPctOrNull(state.floorMarkupPct),
       floorProfitPct: _floorPctOrNull(state.floorProfitPct),
       floorPerSq: _floorPerSqOrNull(state.floorPerSq),
@@ -6855,6 +6921,7 @@
     state.minJobCharge = _savedMinJobCharge(doc, state.passThru);
     // The under-floor confirm belongs to the doc, never to the previous session.
     state.floorConfirm = (doc.floorConfirm && typeof doc.floorConfirm === 'object') ? Object.assign({}, doc.floorConfirm) : null;
+    state.crewPlan = (doc.crewPlan && typeof doc.crewPlan === 'object') ? JSON.parse(JSON.stringify(doc.crewPlan)) : {};
     // The per-estimate floor raise, so an edit after reopening keeps it.
     state.floorMarkupPct = _floorPctOrNull(doc.floorMarkupPct);
     state.floorProfitPct = _floorPctOrNull(doc.floorProfitPct);
@@ -9046,6 +9113,7 @@
       importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
+      crewView: _crewView, renderCrew: _renderCrew, crewTyped: _crewTyped,   // tests/crew-profit-2026-12-25.test.js
       marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js
       discountImpactHtml: _discountImpactHtml,   // tests/discount-impact-2026-12-17.test.js
       discountInputCents: _discountInputCents,
