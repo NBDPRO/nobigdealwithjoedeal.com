@@ -1043,6 +1043,7 @@
     "quick-quote-fee-off-job-2026-12-21.test.js",
     "thumbtack-backfill-price-2026-12-15.test.js",
     "customer-output-no-op-no-hours-2026-12-14.test.js",
+    "customer-report-private-2026-12-26.test.js",
     "crm-email-send-2026-12-14.test.js",
     "crm-lead-email-2026-12-14.test.js",
     "crm-log-estimate-lines-2026-12-14.test.js",
