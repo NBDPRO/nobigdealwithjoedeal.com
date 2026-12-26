@@ -206,9 +206,10 @@
       var dlg = document.createElement('dialog');
       dlg.setAttribute('aria-label', 'Statement for which job?');
       dlg.style.cssText = 'border:0;border-radius:12px;padding:20px;width:min(360px,92vw);background:var(--s,#fff);color:var(--t,#14181F)';
-      dlg.innerHTML = '<div style="font-weight:700;margin-bottom:12px">Statement for which job?</div>' + groups.map(function (g, i) {
-        return '<button type="button" class="btn btn-ghost" data-i="' + i + '" style="display:block;width:100%;min-height:44px;margin-bottom:8px">' + esc(g.title || 'Job ' + (i + 1)) + '</button>';
-      }).join('') + '<button type="button" class="btn btn-ghost" style="width:100%;min-height:44px">Cancel</button>';
+      dlg.innerHTML = '<strong>Statement for which job?</strong>' + groups.map(function (g, i) {
+        return '<button type="button" class="btn btn-ghost" data-i="' + i + '">' + esc(g.title || 'Job ' + (i + 1)) + '</button>';
+      }).join('') + '<button type="button" class="btn btn-ghost">Cancel</button>';
+      dlg.querySelectorAll('button').forEach(function (b) { b.style.cssText = 'display:block;width:100%;min-height:44px;margin-top:10px'; });
       dlg.addEventListener('click', function (ev) {
         var b = ev.target.closest('button');
         if (b) dlg.close(b.getAttribute('data-i') || '');
