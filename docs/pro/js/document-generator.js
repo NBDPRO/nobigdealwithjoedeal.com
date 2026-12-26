@@ -4239,6 +4239,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     .page{max-width:none;margin:0;box-shadow:none;border-radius:0;}
     h2{page-break-after:avoid;break-after:avoid;}
     .tl-row{page-break-inside:avoid;break-inside:avoid;}
+    .doc-ftr{margin-top:12px;padding:10px 36px 12px 36px;page-break-inside:avoid;break-inside:avoid;page-break-before:avoid;break-before:avoid;}
     @page{size:letter;margin:0.4in;}
   }
 </style></head>
