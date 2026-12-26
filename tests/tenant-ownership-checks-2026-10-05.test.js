@@ -327,9 +327,13 @@ function body(src, name) {
     ok('deal accept passes the owner to stampLeadCancelBy',
       /CW\.stampLeadCancelBy\(db, info\.leadId, cancelBy, logger, \{ ownerUid: info\.ownerUid, companyId: info\.companyId \}[,)]/.test(strip('deal-acceptance.js')));
     ok('e-sign envelope passes the owner',
-      /CW\.stampLeadCancelBy\(db, env\.leadId, cancelBy, logger, \{ ownerUid: env\.ownerUid, companyId: env\.companyId \}[,)]/.test(strip('esign-envelope.js')));
+      /CW\.stampLeadCancelBy\(db, env\.leadId, cancelBy, logger, \{ ownerUid: customerUid, companyId: env\.companyId \}[,)]/.test(strip('esign-envelope.js')));
+    // The owner is the token's own, except for a link a customer merge moved to another rep's customer: signedCustomerOwner hands back the
+    // kept customer's owner only when the merge trail vouches for it. Where customerUid comes from is pinned by behaviour, not text
+    // (customer-merge-keeps-paths-2026-12-17.test.js section 28 signs a moved link through the real handler). The e-sign stamp above is
+    // the same: esign-io.js customerOwnerOf, pinned by section 29 through the real submitEsignEnvelope.
     ok('remote signing passes the owner',
-      /CW\.stampLeadCancelBy\(db, info\.leadId, cancelBy, logger, \{ ownerUid: info\.ownerUid \}[,)]/.test(strip('remote-signing.js')));
+      /CW\.stampLeadCancelBy\(db, info\.leadId, cancelBy, logger, \{ ownerUid: customerUid \}[,)]/.test(strip('remote-signing.js')));
     const sub = body(strip('deal-acceptance.js'), 'exports.submitDealAcceptance');
     ok('submitDealAcceptance carries the token\'s companyId into info (spine + cancelBy)', /ownerUid: t\.ownerUid, companyId: t\.companyId \|\| null/.test(sub));
   }

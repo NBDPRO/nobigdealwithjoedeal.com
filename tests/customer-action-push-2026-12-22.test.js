@@ -255,6 +255,48 @@ const PNG = 'data:image/png;base64,' + 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
   vm.runInContext(fs.readFileSync(path.join(H.ROOT, 'docs/pro/firebase-messaging-sw.js'), 'utf8'), sb);
   ok('opens the customer', sb.getClickUrl({ type: 'customerAction', leadId: LEAD }) === '/pro/customer.html?id=' + LEAD, sb.getClickUrl({ type: 'customerAction', leadId: LEAD }));
 
+  console.log('\n9. A link a customer merge moved: the kept customer\'s rep, even when the first rep has left the company');
+  const GONE = 'gone1';
+  const moved = { ownerUid: GONE, mergedFromLeadId: 'dup-1', companyId: CO };
+  const movedWorld = (extra) => world(Object.assign({
+    ['portal_tokens/' + TOK]: Object.assign({ leadId: LEAD, mintedBy: GONE, expiresAt: later(), uses: 0, maxUses: 100 }, moved),
+    'customer_merges/m1': { keepId: LEAD, dupId: 'dup-1', companyId: CO, dupOwnerUid: GONE, status: 'done' },
+  }, extra || {}));
+  const keptOnly = (name) => ok(name, r.statusCode === 200 && W.pushes.length === 1 && W.pushes[0].uid === OWNER && bells().length > 0 && bells().every((b) => b.userId === OWNER), r.statusCode + seen());
+  for (const [name, h, body, extra, stage] of [
+    ['message', PORTAL.sendPortalMessage, MSG],
+    ['callback', PORTAL.requestCallback, { token: TOK, slot: 'today' }],
+    ['photo', PORTAL.uploadHomeownerPhoto, { token: TOK, dataUrl: PNG }],
+    ['warranty', PORTAL.reportWarrantyClaim, { token: TOK, issueDescription: 'made up' }],
+    ['rating', PORTAL.submitCustomerRating, { token: TOK, stars: 5 }, paidJob, 'closed'],
+  ]) {
+    movedWorld(extra); if (stage) W.docs['leads/' + LEAD].stage = stage;
+    r = await post(h, body);
+    keptOnly('moved portal link, ' + name + ': the kept rep is pushed');
+  }
+  const movedEnv = Object.assign({}, env, moved, { sourcePath: env.sourcePath.replace(OWNER, GONE) });
+  movedWorld({ 'esign_envelopes/env1': movedEnv, 'esign_tokens/ESIGNTOKEN0000000000AB': { envelopeId: 'env1', signerId: 's1', status: 'pending', expiresAt: later() } });
+  W.objects[movedEnv.sourcePath] = { meta: {}, body: '%PDF-1.7 made up' };
+  r = await post(ESIGN.getEsignEnvelope, { token: 'ESIGNTOKEN0000000000AB' });
+  keptOnly('moved e-sign link, opened: the kept rep is told');
+  W.pushes = [];
+  r = await post(ESIGN.declineEsignEnvelope, { token: 'ESIGNTOKEN0000000000AB', reason: 'made up' });
+  keptOnly('moved e-sign link, declined: the kept rep is pushed');
+  signWorld(); Object.assign(W.docs['doc_sign_tokens/SIGNTOKEN00000000000A'], moved);
+  r = await post(REMOTE.submitSignature, { token: 'SIGNTOKEN00000000000A', signedHtml: html(true) });
+  keptOnly('moved contract link, signed: the kept rep is pushed');
+  movedWorld({ 'estimates/est-1': { leadId: LEAD, userId: GONE, companyId: CO, sharedWithHomeowner: true, sentAt: Timestamp.fromMillis(Date.now()), grandTotal: 1000, total: 1000 } });
+  r = await post(PORTAL.getEstimateForView, { token: TOK, estimateId: 'est-1' });
+  keptOnly('moved portal link, estimate opened: the kept rep is told');
+  movedWorld({ 'reports/report-1': { html: '<p>made up</p>' },
+    'report_share_tokens/REPORTTOKEN000000000A': Object.assign({ kind: 'report', reportId: 'report-1', leadId: LEAD, customerName: 'Tess Harlow', status: 'active', expiresAt: later() }, moved) });
+  r = mkRes(); await REPORT.getSharedReport(mkReq({ path: '/report/REPORTTOKEN000000000A' }), r); await flush();
+  keptOnly('moved report link, opened: the kept rep is told');
+  // The stamp alone proves nothing: with no company on the link and no merge on record, nobody is pushed.
+  movedWorld(); delete W.docs['portal_tokens/' + TOK].companyId; delete W.docs['customer_merges/m1'];
+  await post(PORTAL.sendPortalMessage, MSG);
+  ok('a merge stamp nothing vouches for: the kept rep is not pushed', !W.pushes.some((p) => p.uid === OWNER), seen());
+
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');
   if (fails.length) { fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
   process.exit(0);

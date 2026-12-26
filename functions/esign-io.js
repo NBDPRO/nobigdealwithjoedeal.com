@@ -22,6 +22,7 @@ const { secretOr } = require('./integrations/_shared');
 const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const MessagingControls = require('./messaging-controls');
 const ESL = require('./esign-logic');
+const PO = require('./path-owner');
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
@@ -240,23 +241,35 @@ async function syncEstimate(db, envelopeId, env, event, extra) {
   }
 }
 
+/**
+ * Whose customer this envelope is NOW, for the bell and the cancel-by stamp. An envelope a customer merge moved onto another rep's
+ * customer keeps the first rep's uid as ownerUid (the files sit under it), so the alert must not follow it: the kept customer's
+ * owner is told (path-owner.js keptCustomerOwner: only when the envelope's company or the merge trail vouches for the stamp). Any
+ * other envelope, and any lead that cannot be read, keeps ownerUid, as always. Never throws.
+ */
+async function customerOwnerOf(db, env) {
+  try { return await PO.keptCustomerOwner(db, env, env.leadId); }
+  catch (e) { logger.warn('[esign] could not resolve the kept customer\'s owner — the envelope\'s own owner is used', { leadId: env && env.leadId, err: e && e.message }); return env.ownerUid; }
+}
+
 // The bell rows below that a SIGNER caused: these also reach the rep's phone
 // (customer-action-push.js). The rest (expired, reminders, copies) stay bells.
 const SIGNER_PUSH = { esign_signer_signed: 'signed', esign_completed: 'signed', esign_attention: 'signed_problem', esign_declined: 'declined' };
 
 /** Bell notification for the rep. Never throws. */
 async function notifyRep(db, env, n) {
+  const customerUid = await customerOwnerOf(db, env);
   try {
     await db.collection('notifications').add(Object.assign({
-      userId: env.ownerUid, leadId: env.leadId || null, priority: 'high', read: false,
+      userId: customerUid, leadId: env.leadId || null, priority: 'high', read: false,
       createdAt: FieldValue.serverTimestamp(),
     }, n));
   } catch (e) { logger.warn('[esign] notify failed', { err: e && e.message }); }
   if (!SIGNER_PUSH[n.type]) return;
-  try { await require('./customer-action-push').pushCustomerAction(db, { kind: SIGNER_PUSH[n.type], leadId: env.leadId, ownerUid: env.ownerUid }); } catch (_) { /* the bell above stands */ }
+  try { await require('./customer-action-push').pushCustomerAction(db, { kind: SIGNER_PUSH[n.type], leadId: env.leadId, ownerUid: customerUid }); } catch (_) { /* the bell above stands */ }
 }
 
 module.exports = {
   RESEND_API_KEY, EMAIL_FROM, SIGN_URL_BASE, TTL_DAYS,
-  mintToken, sha256, inEmulator, sendMail, revokeLiveTokens, retireEnvelope, retireOtherOffers, mintSignerLink, emailLink, syncEstimate, notifyRep,
+  mintToken, sha256, inEmulator, sendMail, revokeLiveTokens, retireEnvelope, retireOtherOffers, mintSignerLink, emailLink, syncEstimate, notifyRep, customerOwnerOf,
 };

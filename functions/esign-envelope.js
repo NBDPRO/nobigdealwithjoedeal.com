@@ -964,7 +964,7 @@ exports.getEsignEnvelope = onRequest(
     // The same "they opened it" alert the other signing link sends (one per lead per 6h).
     try {
       await require('./await-briefly').awaitBriefly([require('./estimate-view-alert').recordEstimateView(db, {
-        leadId: env.leadId || '', ownerUid: env.ownerUid || null, source: 'remote_sign', customerName: signer.name || '', what: env.title || '',
+        leadId: env.leadId || '', ownerUid: env.ownerUid || null, mergedFromLeadId: env.mergedFromLeadId, companyId: env.companyId, source: 'remote_sign', customerName: signer.name || '', what: env.title || '',
       })]);
     } catch (_) { /* the page is served either way */ }
 
@@ -1339,7 +1339,11 @@ exports.submitEsignEnvelope = onRequest(
         audit: FieldValue.arrayUnion({ event: 'signed', at: when, ip, ua, stored, signerId: (last && last.id) || signer.id }),
       }, { merge: true });
     } catch (e) { logger.error('[submitEsignEnvelope] envelope stamp failed', { err: e.message }); }
-    if (cancelBy) await CW.stampLeadCancelBy(db, env.leadId, cancelBy, logger, { ownerUid: env.ownerUid, companyId: env.companyId }, CW.staleLeadPatch(cxl, 'esign'));
+    if (cancelBy) {
+      // A moved envelope keeps its first rep's uid; the stamp's guard wants the lead's own owner or company (see IO.customerOwnerOf).
+      const customerUid = await IO.customerOwnerOf(db, env);
+      await CW.stampLeadCancelBy(db, env.leadId, cancelBy, logger, { ownerUid: customerUid, companyId: env.companyId }, CW.staleLeadPatch(cxl, 'esign'));
+    }
 
     await IO.syncEstimate(db, tok.envelopeId, env, 'completed', {
       signerName: (signersAfter[0] && signersAfter[0].name) || null,

@@ -743,7 +743,7 @@ exports.getSharedReport = onRequest(
       // (iMessage fetches the link the moment Jo texts it) is not an open.
       if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
         pendingWrites.push(EVA.recordEstimateView(db, {
-          leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
+          leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'review_link',
           what: tok.docLabel || tok.filename || '',
         }).catch(() => {}));
       }
@@ -778,7 +778,7 @@ exports.getSharedReport = onRequest(
     // "They opened it", as for a PDF above.
     if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
       pendingWrites.push(EVA.recordEstimateView(db, {
-        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'review_link',
         title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
       }).catch(() => {}));
     }

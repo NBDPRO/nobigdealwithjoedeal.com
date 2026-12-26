@@ -580,6 +580,11 @@ async function _refreshHomeownerPhotoUrls(docs, nowMs, ownerUid, leadId) {
   return fresh;
 }
 
+// The three fields of a link that say whose customer it is NOW, for path-owner.js keptOwnerForRequest. The action handlers that
+// reserve a quota slot in a transaction hand back only a few of the token's fields; this rides along as its own `link` so that
+// `tok.companyId` keeps meaning what it always did (sendPortalMessage reads it as the thread's tenant key).
+const _linkOf = (data) => ({ ownerUid: data.ownerUid, mergedFromLeadId: data.mergedFromLeadId, companyId: data.companyId });
+
 // 2026-10-08 (review R3 item 3): the homeowner action endpoints below used to
 // check only expiry. Both readers apply the ONE full link check
 // (portal-authz.js portalTokenRefusal + portalLinkRefusal): expiry,
@@ -700,7 +705,7 @@ exports.getHomeownerPortalView = onRequest(
     // limit(50) caps the gallery — generous for a real project,
     // tight enough that a misclick can't dump 500 photos to the
     // homeowner page in one fetch.
-    const [leadSnap, repSnap, estSnap, photoSnap, docSnap, envSnap, invSnap] = await Promise.all([
+    const [leadSnap, repSnap, estSnap, ownPhotoSnap, docSnap, envSnap, invSnap] = await Promise.all([
       db.doc(`leads/${tok.leadId}`).get(),
       db.doc(`users/${tok.ownerUid}`).get(),
       db.collection('estimates')
@@ -747,6 +752,33 @@ exports.getHomeownerPortalView = onRequest(
     }
     const tenant = portalTenant(tok, lead);
     const rep = repSnap.exists ? repSnap.data() : {};
+
+    // The rep the page SHOWS (Joe, 2026-12-25): the "your rep" card, the booking link, the Google review link and the {rep} first name in the copy are
+    // the KEPT customer's rep's on a link a customer merge moved onto another rep's customer, so the homeowner is shown the rep who now owns the
+    // job and the callback, message and rating they send there go to. path-owner.js keptRepForRequest: the link's own rep unless the merge's stamp is
+    // believed (the link's company, or the merge trail) AND the kept rep is somebody in that company; any doubt, or a record that cannot be read,
+    // keeps the link's own rep, exactly as before. The company block (name, logo, colors, contact), the tenant key and the review-link rule's tenant
+    // stay with the link: only WHO is shown moves.
+    const shownRep = await PO.shownRepDoc(db, await PO.keptRepForRequest(db, req, tok, tok.leadId, lead), tok.ownerUid, rep);
+
+    // The gallery above is the LINK OWNER's own photos (userId == tok.ownerUid: a lead id another tenant re-creates must not lend its
+    // photos). A link a customer merge moved onto ANOTHER rep's customer keeps its first rep's uid, so on its own the page showed that rep's
+    // photos and dropped the kept customer's: when path-owner.js keptCustomerOwner believes the merge's stamp (the link's company, or the
+    // merge trail), the kept customer's owner's shared photos are added. The tenant key and every storage path stay with the link's
+    // owner on purpose. What the homeowner does on the page (callback, message, upload, rating) is told to the kept customer's owner
+    // instead (path-owner.js keptOwnerForRequest, at each of those handlers), and the card above shows that rep (keptRepForRequest).
+    const keptOwnerUid = await PO.keptOwnerForRequest(db, req, tok, tok.leadId, lead);
+    let keptPhotoDocs = [];
+    if (typeof keptOwnerUid === 'string' && keptOwnerUid && keptOwnerUid !== tok.ownerUid) {
+      try {
+        keptPhotoDocs = (await db.collection('photos')
+          .where('leadId', '==', tok.leadId).where('userId', '==', keptOwnerUid).where('sharedWithHomeowner', '==', true)
+          .limit(50).get()).docs;
+      } catch (e) {
+        logger.warn('portal kept-owner photos read failed', { leadId: tok.leadId, err: e && e.message });   // the link owner's photos still render
+      }
+    }
+    const photoSnap = { docs: ownPhotoSnap.docs.concat(keptPhotoDocs) };
 
     // Multi-tenant branding: resolve the tenant's legal name from its
     // companyProfile so a non-NBD rep's homeowner sees THEIR company name,
@@ -917,7 +949,7 @@ exports.getHomeownerPortalView = onRequest(
     const tenantInvoices = _tenantInvoices(invSnap.docs, tenant);
     const hp = resolveHomeownerProgress(lead, {
       invoices: tenantInvoices,
-      repName: rep.displayName || lead.repName || '',
+      repName: shownRep.displayName || lead.repName || '',
     });
     const progress = {
       // [{key, label, state: done|current|upcoming|skipped}] — labels come
@@ -1169,7 +1201,7 @@ exports.getHomeownerPortalView = onRequest(
 
     let _today = null;
     try {
-      _today = await PortalToday.loadToday(db, lead, { tenant, repName: rep.displayName || lead.repName || '' });
+      _today = await PortalToday.loadToday(db, lead, { tenant, repName: shownRep.displayName || lead.repName || '' });
     } catch (e) {
       logger.warn('portal today card failed', { err: e && e.message });
     }
@@ -1216,17 +1248,17 @@ exports.getHomeownerPortalView = onRequest(
         openWarrantyClaimId: lead.openWarrantyClaimId || null,
       } : null,
       rep: {
-        displayName:    rep.displayName || lead.repName || 'Your Rep',
-        calcomUsername: rep.calcomUsername || null,
-        calcomEventSlug: rep.calcomEventSlug || 'roof-inspection',
+        displayName:    shownRep.displayName || lead.repName || 'Your Rep',
+        calcomUsername: shownRep.calcomUsername || null,
+        calcomEventSlug: shownRep.calcomEventSlug || 'roof-inspection',
         // Optional per-visit-type slugs ({ adjuster, estimate, gutters, ... }).
         // booking-events.js on the client resolves these; absent, every kind
         // collapses to calcomEventSlug above, so a tenant that never set them
         // behaves exactly as before.
-        calcomEventSlugs: (rep.calcomEventSlugs && typeof rep.calcomEventSlugs === 'object')
-          ? rep.calcomEventSlugs
+        calcomEventSlugs: (shownRep.calcomEventSlugs && typeof shownRep.calcomEventSlugs === 'object')
+          ? shownRep.calcomEventSlugs
           : null,
-        phone: rep.phone || null
+        phone: shownRep.phone || null
       },
       company: {
         // register.js writes the company under `company` (not `companyName`),
@@ -1296,8 +1328,8 @@ exports.getHomeownerPortalView = onRequest(
         depositPlan: _pricePending ? null : safeDepositPlan(latestPriced),
         createdAt: latest.createdAt?.toDate?.()?.toISOString() || null
       } : null,
-      bookingUrl: rep.calcomUsername
-        ? ('https://cal.com/' + rep.calcomUsername + '/' + (rep.calcomEventSlug || 'roof-inspection'))
+      bookingUrl: shownRep.calcomUsername
+        ? ('https://cal.com/' + shownRep.calcomUsername + '/' + (shownRep.calcomEventSlug || 'roof-inspection'))
         : null,
       // Project photos the rep flipped to sharedWithHomeowner.
       // We only emit the responsive variant URLs (`urls`) so the
@@ -1358,7 +1390,7 @@ exports.getHomeownerPortalView = onRequest(
       //      step; was "final photos taken" until 2026-10-03)
       //   2. lead.customerRating is unset (not already rated)
       // We emit both bits so the client can render correctly without
-      // a second round-trip. If rep.googleReviewUrl is set on the
+      // a second round-trip. If shownRep.googleReviewUrl is set on the
       // user doc, we also surface it so 4-5★ raters get nudged to
       // leave a public review on Google.
       rating: {
@@ -1375,7 +1407,7 @@ exports.getHomeownerPortalView = onRequest(
         // 2026-10-15 (Joe): the card links STRAIGHT to the review page for
         // everyone, before and without a rating (no review gating). NBD's own
         // link for NBD; another company's rep link only if Google's (portalReviewUrl).
-        googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(rep.googleReviewUrl, _portalIsNbd, _approvedTenant),
+        googleReviewUrl: (isQuietBackfill(lead) || backfillBlocksRating(lead, tenantInvoices, paidInFullFor)) ? null : portalReviewUrl(shownRep.googleReviewUrl, _portalIsNbd, _approvedTenant),
       },
     };
 
@@ -1410,7 +1442,7 @@ exports.getHomeownerPortalView = onRequest(
       // estimate_viewed alert, throttled per lead per 6h across every open
       // path (functions/estimate-view-alert.js). Fire-and-forget.
       pendingWrites.push(EVA.recordEstimateView(db, {
-        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'portal',
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'portal',
         alert: !!(lead.sharedDocId || lead.lastSharedAt),
       }).catch(() => {}));
     }
@@ -1645,7 +1677,7 @@ exports.uploadHomeownerPhoto = onRequest(
           [uploadsField]: FieldValue.increment(1),
           lastUploadAt: FieldValue.serverTimestamp(),
         });
-        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur };
+        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur, link: _linkOf(data) };
       });
     } catch (err) {
       if (err && err._http) {
@@ -1687,11 +1719,14 @@ exports.uploadHomeownerPhoto = onRequest(
         expires: expiresAt,
       });
 
-      // Photo doc — rep owns it (userId = ownerUid) so the existing
-      // photo queries on the rep dashboard surface it. companyId is the
-      // owner's tenant key (claims.companyId || uid — the Phase-1.5
-      // rule) so company-scoped team reads see homeowner uploads too;
-      // best-effort, the uid fallback matches the solo convention.
+      // Photo doc — rep owns it (userId = the rep whose customer this is now:
+      // the link's ownerUid, or the kept customer's owner for a link a merge
+      // moved) so the existing photo queries on the rep dashboard surface it.
+      // companyId is the link owner's tenant key (claims.companyId || uid — the
+      // Phase-1.5 rule) so company-scoped team reads see homeowner uploads too;
+      // best-effort, the uid fallback matches the solo convention. The storage
+      // path above and this tenant key stay with the link's own uid.
+      const repUid = await PO.keptOwnerForRequest(db, req, tok.link, tok.leadId);
       let ownerCompanyId = tok.ownerUid;
       try {
         const ownerUser = await require('firebase-admin/auth').getAuth().getUser(tok.ownerUid);
@@ -1701,7 +1736,7 @@ exports.uploadHomeownerPhoto = onRequest(
       } catch (_) { /* deleted owner → uid fallback */ }
       const photoRef = await db.collection('photos').add({
         leadId: tok.leadId,
-        userId: tok.ownerUid,
+        userId: repUid,
         companyId: ownerCompanyId,
         source: 'homeowner',
         url,
@@ -1749,7 +1784,7 @@ exports.uploadHomeownerPhoto = onRequest(
       // high-priority "homeowner uploaded a photo" signal.
       try {
         await db.collection('notifications').add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'homeowner_upload',
           leadId: tok.leadId,
           photoId: photoRef.id,
@@ -1762,7 +1797,7 @@ exports.uploadHomeownerPhoto = onRequest(
       } catch (notifErr) {
         logger.warn('[uploadHomeownerPhoto] notification create failed', { msg: notifErr.message });
       }
-      await require('./customer-action-push').pushCustomerAction(db, { kind: 'photo', leadId: tok.leadId, ownerUid: tok.ownerUid });
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'photo', leadId: tok.leadId, ownerUid: repUid });
 
       res.status(200).json({
         ok: true,
@@ -1853,7 +1888,7 @@ exports.requestCallback = onRequest(
           [callbacksField]: FieldValue.increment(1),
           lastCallbackAt: FieldValue.serverTimestamp(),
         });
-        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur };
+        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur, link: _linkOf(data) };
       });
     } catch (err) {
       if (err && err._http) {
@@ -1938,10 +1973,12 @@ exports.requestCallback = onRequest(
         createdAt: FieldValue.serverTimestamp(),
       });
 
-      // Activity log entry — surfaces on the customer page timeline.
+      // Activity log entry — surfaces on the customer page timeline. Told to the rep whose customer this is now (a link a merge moved
+      // to another rep's customer keeps its first rep's ownerUid: path-owner.js keptOwnerForRequest), as is the bell below.
+      const repUid = await PO.keptOwnerForRequest(db, req, tok.link, tok.leadId);
       try {
         await db.collection(`leads/${tok.leadId}/activity`).add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'callback_request',
           label: 'Callback requested',
           slot,
@@ -1977,7 +2014,7 @@ exports.requestCallback = onRequest(
       // Server-side notification doc (future bell-stream wiring).
       try {
         await db.collection('notifications').add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'homeowner_callback',
           leadId: tok.leadId,
           taskId: taskRef.id,
@@ -1990,7 +2027,7 @@ exports.requestCallback = onRequest(
       } catch (notifErr) {
         logger.warn('[requestCallback] notification create failed', { msg: notifErr.message });
       }
-      await require('./customer-action-push').pushCustomerAction(db, { kind: 'callback', leadId: tok.leadId, ownerUid: tok.ownerUid, when: label });
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'callback', leadId: tok.leadId, ownerUid: repUid, when: label });
 
       res.status(200).json({
         ok: true,
@@ -2058,7 +2095,7 @@ exports.reportWarrantyClaim = onRequest(
       const link = await _readPortalLink(db, token);
       if (link.refusal) { res.status(link.refusal.status).json({ error: link.refusal.error, code: link.refusal.code }); return; }
       const data = link.tok;
-      tok = { ownerUid: data.ownerUid, leadId: data.leadId };
+      tok = { ownerUid: data.ownerUid, leadId: data.leadId, link: _linkOf(data), lead: link.lead };
     } catch (err) {
       logger.error('[reportWarrantyClaim] token lookup failed', { msg: err.message });
       res.status(500).json({ error: 'Could not save your report. Try again.' });
@@ -2097,9 +2134,11 @@ exports.reportWarrantyClaim = onRequest(
         createdAt: FieldValue.serverTimestamp(),
       });
 
+      // The rep whose customer this is now (path-owner.js keptOwnerForRequest; the lead is already in hand).
+      const repUid = await PO.keptOwnerForRequest(db, req, tok.link, tok.leadId, tok.lead);
       try {
         await db.collection(`leads/${tok.leadId}/activity`).add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'warranty_claim_reported',
           label: 'Homeowner reported a warranty issue',
           note: safeDesc,
@@ -2118,7 +2157,7 @@ exports.reportWarrantyClaim = onRequest(
 
       try {
         await db.collection('notifications').add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'homeowner_warranty_claim',
           leadId: tok.leadId,
           taskId: taskRef.id,
@@ -2131,7 +2170,7 @@ exports.reportWarrantyClaim = onRequest(
       } catch (notifErr) {
         logger.warn('[reportWarrantyClaim] notification create failed', { msg: notifErr.message });
       }
-      await require('./customer-action-push').pushCustomerAction(db, { kind: 'warranty', leadId: tok.leadId, ownerUid: tok.ownerUid });
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'warranty', leadId: tok.leadId, ownerUid: repUid });
 
       res.status(200).json({ ok: true });
     } catch (err) {
@@ -2270,10 +2309,14 @@ exports.submitCustomerRating = onRequest(
 
     try {
 
+      // The rep whose customer this is now (path-owner.js keptOwnerForRequest; the lead the rating was stamped on is in hand). The
+      // review link below is the one the page offers: the SHOWN rep's (keptRepForRequest), the kept customer's rep when the merge's stamp is believed.
+      const repUid = await PO.keptOwnerForRequest(db, req, tok, tok.leadId, ratedLead);
+
       // Activity log for the customer page timeline.
       try {
         await db.collection(`leads/${tok.leadId}/activity`).add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'customer_rating',
           label: starsNum + '-star rating from homeowner',
           stars: starsNum,
@@ -2312,7 +2355,7 @@ exports.submitCustomerRating = onRequest(
           ? `⭐ ${starsNum}-star rating from homeowner`
           : `⚠️ ${starsNum}-star rating — recovery needed`;
         await db.collection('notifications').add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'customer_rating',
           leadId: tok.leadId,
           title: notifTitle,
@@ -2325,7 +2368,7 @@ exports.submitCustomerRating = onRequest(
       } catch (notifErr) {
         logger.warn('[submitCustomerRating] notification create failed', { msg: notifErr.message });
       }
-      await require('./customer-action-push').pushCustomerAction(db, { kind: 'rating', leadId: tok.leadId, ownerUid: tok.ownerUid, stars: starsNum });
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'rating', leadId: tok.leadId, ownerUid: repUid, stars: starsNum });
 
       // Return the Google review URL so the portal can offer the public
       // review. Resolve from the rep's user doc — same field surfaced in
@@ -2340,8 +2383,8 @@ exports.submitCustomerRating = onRequest(
       // (Google's review policy; FTC 16 CFR 465.7 review suppression).
       let googleReviewUrl = null;
       try {
-        const repSnap = await db.doc(`users/${tok.ownerUid}`).get();
-        const raw = repSnap.exists ? (repSnap.data() || {}).googleReviewUrl : null;
+        const shown = await PO.shownRepDoc(db, await PO.keptRepForRequest(db, req, tok, tok.leadId, ratedLead), tok.ownerUid, null);
+        const raw = shown.googleReviewUrl || null;
         // The view's rule exactly (reviewTenantKey). portalTenant() is an object, so String() of it
         // never matched NBD and read review_ask_tenants/[object Object] (security review, 2026-11-27).
         const t0 = reviewTenantKey(tok, ratedLead || {});
@@ -2430,7 +2473,7 @@ exports.sendPortalMessage = onRequest(
           [msgsField]: FieldValue.increment(1),
           lastMessageAt: FieldValue.serverTimestamp(),
         });
-        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur };
+        return { ownerUid: data.ownerUid, leadId: data.leadId, todayCount: cur, link: _linkOf(data) };
       });
     } catch (err) {
       if (err && err._http) {
@@ -2463,9 +2506,12 @@ exports.sendPortalMessage = onRequest(
         }
       }
 
+      // The thread's owner field, the timeline row and the bell go to the rep whose customer this is now (path-owner.js
+      // keptOwnerForRequest). The tenant key above stays what it was.
+      const repUid = await PO.keptOwnerForRequest(db, req, tok.link, tok.leadId);
       const msgRef = await db.collection(`leads/${tok.leadId}/portal_messages`).add({
         leadId: tok.leadId,
-        ownerUid: tok.ownerUid,
+        ownerUid: repUid,
         companyId: msgCompanyId,
         source: 'homeowner',
         text: safeText,
@@ -2477,7 +2523,7 @@ exports.sendPortalMessage = onRequest(
       // Activity log entry — surfaces on the customer page timeline.
       try {
         await db.collection(`leads/${tok.leadId}/activity`).add({
-          userId: tok.ownerUid,
+          userId: repUid,
           companyId: msgCompanyId,
           type: 'portal_message_in',
           label: 'Message from homeowner',
@@ -2509,7 +2555,7 @@ exports.sendPortalMessage = onRequest(
       // Server-side notification doc.
       try {
         await db.collection('notifications').add({
-          userId: tok.ownerUid,
+          userId: repUid,
           type: 'portal_message',
           leadId: tok.leadId,
           messageId: msgRef.id,
@@ -2520,7 +2566,7 @@ exports.sendPortalMessage = onRequest(
           createdAt: FieldValue.serverTimestamp(),
         });
       } catch (_) { /* non-critical */ }
-      await require('./customer-action-push').pushCustomerAction(db, { kind: 'message', leadId: tok.leadId, ownerUid: tok.ownerUid });
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'message', leadId: tok.leadId, ownerUid: repUid });
 
       res.status(200).json({
         ok: true,
@@ -2783,7 +2829,7 @@ exports.getEstimateForView = onRequest(
     // bell + briefing + Lead Intelligence score (W135 hot signals).
     try {
       if (!isPreviewTok) await db.collection(`leads/${tok.leadId}/activity`).add({
-        userId: tok.ownerUid,
+        userId: await PO.keptOwnerForRequest(db, req, tok, tok.leadId, tokLead),   // the rep whose customer this is now
         type: 'estimate_viewed',
         label: 'Homeowner viewed estimate',
         estimateId,
@@ -2795,7 +2841,7 @@ exports.getEstimateForView = onRequest(
     }
     // The same "they opened it" alert every other page sends (one per lead per 6h).
     if (!isPreviewTok) {
-      await awaitBriefly([EVA.recordEstimateView(db, { leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link' })]);
+      await awaitBriefly([EVA.recordEstimateView(db, { leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, mergedFromLeadId: tok.mergedFromLeadId, companyId: tok.companyId, source: 'review_link' })]);
     }
 
     // Return a redacted view of the estimate. We strip internal

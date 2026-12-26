@@ -122,8 +122,10 @@ async function applyBeacon(db, { token, viewId, kind, seconds, ua, nowMs }) {
 
 /** "<Name> is viewing their estimate right now": 2 h cooldown per lead, one rolling bell row. */
 async function readingNow(db, { tok, lead, nowMs, push }) {
-  const ownerUid = tok.ownerUid;
   const leadId = String(tok.leadId);
+  // The bell and the push are for the rep whose customer this is now (Joe, 2026-12-25; path-owner.js keptRepForRequest): the kept customer's rep on a
+  // link a merge moved, the link's own owner on any doubt. The view row keeps the link's own uid (the beacon's agreement check reads it).
+  const ownerUid = await PO.keptRepForRequest(db, null, tok, leadId, lead);
   const ref = db.collection('notifications').doc(FV.freshViewNotifId(ownerUid, leadId));
   const claimed = await db.runTransaction(async (tx) => {
     const prev = await tx.get(ref);

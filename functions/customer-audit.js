@@ -35,6 +35,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 
 const { httpRateLimit } = require('./integrations/upstash-ratelimit');
 const { freshViewNotifId, shouldNotify, buildFreshViewNotif } = require('./fresh-view-logic');
+const PO = require('./path-owner');
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -201,7 +202,9 @@ exports.recordCustomerEvent = onRequest({
   try {
     await db.collection('customerAuditEvents').add({
       leadId:     tok.leadId,
-      ownerUid:   tok.ownerUid,
+      // The rep whose customer this is now: a link a merge moved to another rep's customer keeps its first rep's ownerUid, and this
+      // field is who reads the visit (firestore.rules) and who onEstimateViewedStrike pushes to (path-owner.js keptOwnerForRequest).
+      ownerUid:   await PO.keptOwnerForRequest(db, req, tok, tok.leadId),
       tokenId:    token,
       type:       type,
       resourceId: verifiedResourceId,

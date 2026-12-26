@@ -19,6 +19,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const L = require('./doc-link-logic');
 const EVA = require('./estimate-view-alert');
+const PO = require('./path-owner');
 
 const isAlreadyExists = (e) => !!e && (e.code === 6 || /already exists/i.test(String(e.message || '')));
 
@@ -57,8 +58,11 @@ async function runSweep({ db, nowMs, live }) {
           createdAt: FieldValue.serverTimestamp(), keyId: 'doc-tracker',
         });
         out.filed++;
+        // The bell is for the rep whose customer this is now (Joe, 2026-12-25; path-owner.js keptRepForRequest): the kept customer's rep on a link a
+        // merge moved, the link's own owner on any doubt. The Agent inbox row above carries only the company, so it is the same for every rep.
+        const bellUid = await PO.keptRepForRequest(db, null, tok, tok.leadId, lead);
         await db.doc('notifications/doclink_fu_' + id).set({
-          userId: tok.ownerUid, companyId: tok.companyId, type: 'agent_inbox', priority: 'normal', leadId: tok.leadId,
+          userId: bellUid, companyId: tok.companyId, type: 'agent_inbox', priority: 'normal', leadId: tok.leadId,
           title: '📄 ' + c.title, message: 'Check your Agent inbox. Nothing was sent to the customer.', read: false, dismissed: false,
           createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true }).catch((e) => logger.warn('[docLinkFollowup] bell failed', { msg: e && e.message }));

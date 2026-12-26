@@ -578,7 +578,7 @@ const sends = (db) => [...db.store.entries()].filter(([p]) => p.startsWith('revi
     const portalSrc = strip(fs.readFileSync(path.join(FN, 'portal.js'), 'utf8'));
     ok('the portal view and the rating response pass the approved tenant to portalReviewUrl, which uses companyReviewLink',
       /function portalReviewUrl\([^)]*\)\s*\{[^}]*companyReviewLink\(/.test(portalSrc)
-      && portalSrc.includes('portalReviewUrl(rep.googleReviewUrl, _portalIsNbd, _approvedTenant)') && portalSrc.includes('portalReviewUrl(raw, isNbd, approved)'));
+      && portalSrc.includes('portalReviewUrl(shownRep.googleReviewUrl, _portalIsNbd, _approvedTenant)') && portalSrc.includes('portalReviewUrl(raw, isNbd, approved)'));
     ok('the agent review sprint resolves the link through companyReviewLink', /companyReviewLink\(/.test(strip(fs.readFileSync(path.join(FN, 'agent-mcp.js'), 'utf8'))));
   }
 
