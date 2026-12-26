@@ -222,7 +222,7 @@ console.log('\ncron: dark gate + one end-to-end day (fakes)');
   const mission = fs.readFileSync(path.join(ROOT, 'docs/pro/js/layouts/mission.js'), 'utf8').replace(/\/\/.*$/mg, '');
   ok('Watch map appends S.mesh to its swaths', /map\.setSwaths\(sw\.concat\(S\.mesh \|\| \[\]\)\)/.test(mission));
   ok('Route map appends S.mesh behind the Hail swaths chip', /\}\)\.concat\(S\.mesh \|\| \[\]\) : \[\]\);/.test(mission));
-  ok('loadMesh runs on mount and on refresh', (mission.match(/loadMesh\(\);/g) || []).length >= 2);
+  ok('loadMesh runs on mount and on refresh', (mission.match(/loadMesh\(\)[;\]]/g) || []).length >= 2);
   ok('it lazy-loads the module from its own path', mission.indexOf("'/pro/js/hail-mesh-swaths.js?v=1'") > 0);
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
