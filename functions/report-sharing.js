@@ -775,6 +775,13 @@ exports.getSharedReport = onRequest(
     }
     if (!html) { errPage(404, 'This report has no content to display.'); return; }
 
+    // "They opened it", as for a PDF above.
+    if (tok.leadId && !DV.isPreviewBot(req.get('user-agent'))) {
+      pendingWrites.push(EVA.recordEstimateView(db, {
+        leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link',
+        title: 'Report opened 👀', body: (tok.customerName || 'Your customer') + ' opened the report you sent.',
+      }).catch(() => {}));
+    }
     await awaitBriefly(pendingWrites);
     res.status(200)
       .set('Content-Type', 'text/html; charset=utf-8')

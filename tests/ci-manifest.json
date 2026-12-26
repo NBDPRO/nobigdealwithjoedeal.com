@@ -282,6 +282,7 @@
     "review-r6-money-texting-2026-10-07.test.js",
     "portal-after-signing-2026-10-07.test.js",
     "portal-link-checks-2026-10-08.test.js",
+    "customer-action-push-2026-12-22.test.js",
     "customer-pipeline-order-warranty-reasons-2026-09-28.test.js",
     "next-stage-never-lost-2026-09-28.test.js",
     "analytics-stage-labels-2026-09-28.test.js",
@@ -776,6 +777,7 @@
     "estimate-tier-parts-2026-12-21.test.js",
     "roof-systems-2026-12-22.test.js",
     "whole-roof-counts-2026-12-25.test.js",
+    "quickmeasure-import-2026-12-25.test.js",
     "estimate-v3-wizard-2026-10-02.test.js",
     "close-flow-2026-10-03.test.js",
     "ios-add-lead-selects-2026-11-25.test.js",
@@ -1028,6 +1030,7 @@
     "outbound-template-banned-phrases-2026-10-19.test.js",
     "messaging-senders-guarded-2026-10-19.test.js",
     "quick-quote-2026-12-14.test.js",
+    "audit-customer-page-bugs-2026-12-22.test.js",
     "pay-link-close-2026-12-22.test.js",
     "quick-quote-paid-2026-12-14.test.js",
     "quick-quote-fee-off-job-2026-12-21.test.js",
@@ -1534,7 +1537,8 @@
     "jt-roof-pricing-2026-12-19.test.js",
     "jt-package-tier-pitch-2026-12-21.test.js",
     "roof-health-photos-2026-12-16.test.js",
-    "jt-package-joe-calls-2026-12-21.test.js"
+    "jt-package-joe-calls-2026-12-21.test.js",
+    "review-count-size-2026-12-22.test.js"
   ],
   "smoke": {
     "team-roles.test.js": [
