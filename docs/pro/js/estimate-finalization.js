@@ -222,12 +222,15 @@
       </div>`;
   }
 
-  function fmtCodeRefs(refs) {
+  // `state` is the house's: an Ohio or Kentucky scope cites that state's code
+  // and no other. With no state read, every cite prints, as before.
+  function fmtCodeRefs(refs, state) {
     if (!refs || !Object.keys(refs).length) return '';
     const parts = [];
-    if (refs.oh)   parts.push(`OH ${refs.oh}`);
-    if (refs.ky)   parts.push(`KY ${refs.ky}`);
-    if (refs.irc)  parts.push(`IRC ${refs.irc}`);
+    const one = state === 'OH' || state === 'KY';
+    if (refs.oh && state !== 'KY') parts.push(`OH ${refs.oh}`);
+    if (refs.ky && state !== 'OH') parts.push(`KY ${refs.ky}`);
+    if (refs.irc && !one) parts.push(`IRC ${refs.irc}`);
     if (refs.nrca) parts.push(`NRCA`);
     if (refs.ul)   parts.push(`UL ${refs.ul}`);
     if (refs.osha) parts.push(`OSHA ${refs.osha}`);
@@ -867,7 +870,12 @@
     let scopeTables = '';
     let scopeGrand = 0;
     const J = window.NBDJurisdiction;
-    const inKentucky = !!(J && J.stateFromAddress && J.stateFromAddress(customer.address) === 'KY');
+    const houseState = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
+    const inKentucky = houseState === 'KY';
+    // The eave ice & water items say Ohio's code requires them. Kentucky's does
+    // not (Formal Interpretation 2021-1), so a Kentucky scope says what it is.
+    const reasonOf = (line) => (inKentucky && /^Required at the eaves by Ohio's residential code/.test(line.reason || ''))
+      ? 'Ice and water shield at the eaves and valleys.' : line.reason;
     categorySections(groups).forEach(catDef => {
       const lines = catDef.lines;
 
@@ -875,7 +883,7 @@
       const rows = lines.map(line => {
         catSubtotal += lineRetailTotal(line, markup);
         const reason = line.reason
-          ? `<div class="reason">${escapeHtml(line.reason)}</div>`
+          ? `<div class="reason">${escapeHtml(reasonOf(line))}</div>`
           : '';
         // Per-line rep note (V2 builder overrides.note → line.repNote).
         // Distinct styling from the catalog reason so the adjuster can
@@ -883,7 +891,7 @@
         const repNote = line.repNote
           ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(line.repNote)}</div>`
           : '';
-        const codeRefs = fmtCodeRefs(line.codeRefs);
+        const codeRefs = fmtCodeRefs(line.codeRefs, houseState);
         const codeRefsHtml = codeRefs
           ? `<div class="code-refs">${escapeHtml(codeRefs)}</div>`
           : '';
@@ -1032,7 +1040,9 @@
     `;
 
     // Code-required items summary (if any)
-    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length);
+    // Only lines the house's own state has a section for.
+    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length &&
+      (houseState === 'OH' ? l.codeRefs.oh : inKentucky ? l.codeRefs.ky : true));
     const codeSummary = codeRequired.length ? `
       <h2>Building Code Justification Summary</h2>
       <table>
@@ -1040,9 +1050,9 @@
         <tbody>
           ${codeRequired.map(l => `
             <tr>
-              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs))}</td>
+              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs, houseState))}</td>
               <td>${escapeHtml(l.name || '')}</td>
-              <td style="font-size:10px;color:#555;">${escapeHtml(l.reason || '')}</td>
+              <td style="font-size:10px;color:#555;">${escapeHtml(reasonOf(l) || '')}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -1055,7 +1065,7 @@
       <h2>Photo Documentation Required</h2>
       <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code${insurance ? ' or adjuster review' : ''}:</p>
       <ul style="font-size:11px;color:#555;margin-left:20px;">
-        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs) || 'documentation')}</li>`).join('')}
+        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs, houseState) || 'documentation')}</li>`).join('')}
       </ul>
     ` : '';
 
