@@ -16,11 +16,27 @@
   // product/warranty names only, NEVER an installer-certification claim.
   function resolveDocManufacturer(lineItems) {
     const items = Array.isArray(lineItems) ? lineItems : [];
-    const shingle = items.find(function (li) {
+    const named = items.filter(function (li) {
       const s = String((li && (li.code || li.name)) || '').toUpperCase();
       return /RFG\s*240|RFG\s*ARM|SHINGLE|TIMBERLINE|TAMKO|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/.test(s);
     });
-    const key = String((shingle && (shingle.code + ' ' + (shingle.name || ''))) || '').toUpperCase();
+    // The first such line was often the tear-off, the starter or the
+    // underlayment, and it printed as the "Shingle line" the homeowner signs
+    // (2026-12-26). A line that names a shingle and an accessory still counts,
+    // after a line that is only the shingle.
+    const part = function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return /^RFG\s*(SYN|IWS|STRT|RIDG|HIP)/i.test(li.code || '') || /STARTER|\bRIDGE\b|\bHIP\b|UNDERLAY|SYNTHETIC GUARD|MOISTURE GUARD|\bICE\b/.test(n);
+    };
+    const roof = named.filter(function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return !/TEAR|REMOV|HAUL/.test(n) || /INSTALL|REPLAC/.test(n);
+    });
+    const shingle = roof.find(function (li) { return !part(li); })
+      || roof.find(function (li) { return !/^RFG/i.test(li.code || '') && /TIMBERLINE|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/i.test(li.name || ''); });
+    // No shingle named: the maker of its parts, as before, and no product name.
+    const from = shingle || roof[0];
+    const key = String((from && (from.code + ' ' + (from.name || ''))) || '').toUpperCase();
     let manufacturer = 'GAF';
     let warranty = 'the GAF Timberline limited manufacturer shingle warranty';
     if (/TAMKO/.test(key)) {

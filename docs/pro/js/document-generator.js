@@ -677,8 +677,8 @@ window.NBDDocGen = {
       // _deriveCustPrefix / onboarding.js deriveSeal / functions/customer-id.js
       // deriveCustPrefix (same pattern as _custIdSalt), so a later
       // reserveCompanyPrefix stamps the SAME prefix — no doc renumbering.
-      if (b && b.legalName && b.legalName !== this.COMPANY.name) {
-        const words = String(b.legalName).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+      if (b && (b.notPlatform || (b.legalName && b.legalName !== this.COMPANY.name))) {
+        const words = String(b.legalName || b.displayName || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
         let seal = words.map(function (w) { return w[0]; }).join('').slice(0, 4);
         if (seal.length < 2 && words[0]) seal = words[0].slice(0, 3);
         if (!seal || seal === 'NBD') seal = 'CUS';

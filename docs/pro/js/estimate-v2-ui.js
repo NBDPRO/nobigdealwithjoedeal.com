@@ -4070,7 +4070,7 @@
 
     const tiers = triTierTotals(estimate);
     const BLURB = {
-      economy: 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 1) + '-year labor warranty.',
+      economy: (window.NBDTenantRules && window.NBDTenantRules.isPlatformTenant() === false) ? 'A new roof for less.' : 'A new roof for less — ' + ((typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS.economy) || 1) + '-year labor warranty.',
       good: 'Solid protection that fits the budget.',
       better: 'Our most popular package — the sweet spot.',
       best: 'Top-of-the-line materials and warranty.',
@@ -5951,6 +5951,12 @@
       const _LY = (typeof window !== 'undefined' && window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_LABOR_YEARS)
         || { economy: 1, good: 5, better: 10, best: 20, beyond: 20 };
       const _ly = (k) => _LY[k] + (_LY[k] === 1 ? ' year' : ' years') + ' (written)';
+      // NBD's labor years and yearly inspection are NBD's. Another company's cards
+      // print its own warranty words, or no labor line (2026-12-26).
+      const _trOwn = window.NBDTenantRules;
+      const _notNbd = !!_trOwn && _trOwn.isPlatformTenant() === false;
+      const _labor = (k, note) => (_notNbd ? [_trOwn.ownWarrantyText && _trOwn.ownWarrantyText(k)].filter(Boolean) : ['Labor warranty: ' + _ly(k) + note]);
+      const _visit = _notNbd ? [] : ['Annual courtesy inspection'];
       // GAF System Plus (Jo, 2026-10-05: "System Plus is Standard and up"):
       // included in Standard/Preferred/Elite, never a separate line. A GAF
       // certification is NBD's, so the bullet prints for the platform tenant
@@ -5964,17 +5970,17 @@
       const _card = (key, laborNote, last) => {
         const c = (_rsc && _rsc.tierCard({ tier: key, lines: estimate.lines, selected: key === _onJob, shingleName: _shLine && _shLine.name, brand: _v2OtherCardsBrand(_onJob) }))
           || { subtitle: 'Architectural shingle', before: ['Shingles as listed in the scope'], after: [] };
-        return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(['Labor warranty: ' + _ly(key) + laborNote], c.after, [last]));
+        return buildTier(key, _v2TierLabel(key), c.subtitle, c.before.concat(_labor(key, laborNote), c.after, last));
       };
       const _eco = _rsc && _rsc.isPlatform();   // NBD names no line on Economy (roof-systems.js)
       tierList = [
         buildTier('economy', _v2TierLabel('economy'), (_eco ? 'Economy shingles' : 'Economy-grade architectural shingle') + ' · standard install',
-          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing', 'Labor warranty: ' + _ly('economy'), "Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included']),
+          [_eco ? _rsc.ECONOMY_NAME : 'Economy-grade architectural shingle (never a 3-tab)', _rsc ? _rsc.ventText('economy', estimate.lines, _onJob === 'economy') : 'Standard ridge vent + flashing'].concat(_labor('economy', ''), ["Shingle manufacturer's standard limited warranty — no system warranty", 'Full tear-off included'])),
         _card('good', ', non-transferable', 'Full tear-off included'),
         _card('better', ', transferable to 1 subsequent owner', 'Full tear-off included'),
-        _card('best', ', fully transferable', 'Annual courtesy inspection'),
+        _card('best', ', fully transferable', _visit),
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
-          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
+          ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], _labor('beyond', ', fully transferable'), _visit)),
       ].filter(Boolean);
       // "Packages to show" and the order (Settings, tenant-rules.js presentTiers): the
       // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).

@@ -97,11 +97,11 @@ See you then!
     if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
     if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
     // No name on file: NBD → the owner; another company → '<their name> Team',
-    // or just 'Team' when it never typed its name either. Never Joe.
+    // or 'Your project team' when it never typed its name either. Never Joe.
     if (nbd) return 'Joe Deal, Owner';
     let b = null;
     try { b = (window._msgBrand || window._brand)(); } catch (e) {}
-    return (((b && b.legalName) || '') + ' Team').trim();
+    return b && b.legalName ? b.legalName + ' Team' : 'Your project team';
   },
 
   // Resolve the tenant's brand fields for the email templates. Mirrors
