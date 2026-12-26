@@ -13,7 +13,7 @@ the photos, then makes the PDF. Nothing is sent to the customer or filed.
   the customer, invoices, estimates and jobs itself. The page sends only the
   certificate's wording and which photos to use.
 - Each part is the paper it already was: `receipt.hbs`, `warranty.hbs` and
-  `photoReport.hbs`, unchanged. A wording change there reaches the packet by itself.
+  `photoReport.hbs`. A wording change there reaches the packet by itself.
 - The certificate's words come from `warranty-cert.js` `_wcForPacket`, for the
   estimate that was paid for, read as signed.
 - `docs/pro/js/job-packet.js` and `docs/pro/css/job-packet.css` load on the tap.
@@ -29,6 +29,22 @@ several jobs, or a company with no name set. The rep gets the reason in one sent
 The claim, the carrier, the job type, the damage type, an unsigned price, or a
 payment processor's id. The install date is never guessed. An estimate that names no
 package gets no certificate, and neither does one with no warranty.
+
+## The warranty page (Lincoln's check, 2026-12-26)
+
+These rules live in `tenant-rules.js`, `warranty-cert.js` and `warranty.hbs`, so the
+certificate made on its own follows them too:
+
+- A system warranty is "subject to registration with" its maker. Nothing in NBD Pro
+  records that a job was registered, so nothing says it was.
+- The manufacturer line follows the roof the customer signed for. Tear-off, starter and
+  ridge lines don't count. A roof that is part shingle, part rubber or metal says which
+  part the system warranty covers. A roof with no shingles is never called shingles.
+- Beyond names TAMKO HailGuard only when the estimate lists it. The 20 years stay.
+- Preferred says "one subsequent owner within 30 days of sale" everywhere on the page.
+- Another company prints only its own warranty words, on every package and job type.
+  The server refuses NBD's words for anyone else.
+- "Recorded on file" prints only for a certificate that is on file.
 
 ## Known limits
 
