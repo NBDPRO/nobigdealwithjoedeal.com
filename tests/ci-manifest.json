@@ -785,6 +785,7 @@
     "roof-systems-2026-12-22.test.js",
     "whole-roof-counts-2026-12-25.test.js",
     "quickmeasure-import-2026-12-25.test.js",
+    "company-templates-2026-12-25.test.js",
     "estimate-v3-wizard-2026-10-02.test.js",
     "close-flow-2026-10-03.test.js",
     "ios-add-lead-selects-2026-11-25.test.js",
