@@ -502,6 +502,12 @@ console.log('\nV2 PAYLOAD — the server-rendered Retail Quote prints its cents'
   ok('rendered: the Estimate tile prints $6,988.13 (got ' + (tileM && tileM[1]) + ')', !!tileM && tileM[1] === '$6,988.13');
   ok('rendered: Tax prints $488.13 (got ' + (taxM && taxM[1]) + ')', !!taxM && taxM[1] === '$488.13');
   ok('rendered: a whole-dollar Subtotal keeps the house style, $6,500 (got ' + (subM && subM[1]) + ')', !!subM && subM[1] === '$6,500');
+  // The photos picked on the estimate reach the downloaded PDF too, not only the screen (2026-12-22).
+  const picked = T.buildEstimatePayload('retail-quote', upgEst, Object.assign({}, metaNoTiers, { photos: [{ id: 'a', url: 'https://photos.example/a.jpg?x=1&y="><b>' }, { id: 'b', url: 'javascript:alert(1)' }, null] }));
+  const pickedTree = require('./lib/src-kit').parseTags('<div>' + tpl(Object.assign({ company: { footerName: 'NBD Co', seal: 'Estimate' } }, picked)) + '</div>');
+  ok('rendered: a picked photo prints once, its address stays an address, and a bad one is dropped',
+    pickedTree.$$('.est-photos img').length === 1 && pickedTree.$$('.est-photos b').length === 0);
+  ok('rendered: no photos picked, no photo section', html.indexOf('est-photos') === -1 && html.indexOf('Photo Documentation') === -1);
   // The Customer Total copy lists the work by name (Joe, 2026-12-09): no unit price and no line total on it.
   // The cents rule for a unit price is checked on the itemized server copy (the Internal View) instead.
   const rqCells = require('./lib/src-kit').parseTags('<div>' + html + '</div>').$$('table.estimate-lines tbody td').map((c) => c.text.replace(/\s+/g, ' ').trim());
