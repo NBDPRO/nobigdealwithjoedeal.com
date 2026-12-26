@@ -190,13 +190,13 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
   console.log('\n5. the customer page');
   {
     // The real store's View, with the server's answer, the generator and the viewer faked around it.
-    const open = async (row, answer, gen) => {
+    const open = async (row, answer, gen, noSignal) => {
       const seen = { opened: null, bundles: [], clicks: null };
       const strip = { parseFromString: (h) => ({ querySelectorAll: () => [], createElement: () => ({ style: {} }), documentElement: { outerHTML: h.replace(/data-nbd-sig=/g, 'x=') } }) };
       const win = {
         _customerId: 'L1', _customerDocs: [row], _functions: {}, _httpsCallable: () => async () => ({ data: Object.assign({ html: HTML, typeName: 'Change Order', filename: 'c.pdf' }, answer) }),
-        NBDDocViewer: { open: (v) => { seen.opened = v; } }, showToast() {},
-        ScriptLoader: { loadBundle: async (b) => { seen.bundles.push(b); win.NBDDocGen = gen; } },
+        NBDDocViewer: { open: (v) => { seen.opened = v; } }, showToast(m) { seen.toast = m; },
+        ScriptLoader: { loadBundle: async (b) => { seen.bundles.push(b); win.NBDDocGen = gen; }, load: async (f) => { if (noSignal) throw new Error('offline'); vm.runInNewContext(src('docs/pro/' + f.split('?')[0]), win); } },
         document: { addEventListener: (t, f) => { if (t === 'click' && !seen.clicks) seen.clicks = f; }, getElementById: () => null },
         console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, DOMParser: function () { return strip; },
       };
@@ -218,6 +218,8 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     ok('signed by the link a moment ago: the same', !c.opened.onSave && !/data-nbd-sig=/.test(c.opened.html));
     const d = await open(ROW, {}, undefined);
     ok('the generator did not load: opened to read, with no pad to lose a signature on', !d.opened.onSave && !/data-nbd-sig=/.test(d.opened.html));
+    const f = await open(ROW, {}, gen, true);
+    ok('no signal: says so', !f.opened && /Could not open document/.test(f.toast || ''), f);
     const e = await open(Object.assign({}, ROW, { signed: true, status: 'signed', signedSaveFailed: true }), {}, gen);
     ok('signature received but its copy was not saved: a new link can be sent, no pad', e.opened.onSendForSignature === 1 && !e.opened.onSave && !/data-nbd-sig=/.test(e.opened.html), e);
   }
