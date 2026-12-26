@@ -365,7 +365,8 @@
     // Phone search: compare digits to digits so "(513) 555" matches
     // 5135550100 however either side is formatted. 3-digit minimum so a
     // single digit doesn't light up the whole cache.
-    const qDigits = q.replace(/\D/g, '');
+    // Phone-shaped searches only: the digits in an email are not a phone number.
+    const qDigits = /^[\d\s().+\-]+$/.test(q) ? q.replace(/\D/g, '') : '';
     const qLower = q.toLowerCase();
     // MiniSearch ranks (0 = best) when lead-search.js is loaded: prefix +
     // fuzzy over name, address, claim, phone, email and notes.
