@@ -15,7 +15,7 @@ faq_chapter: Questions homeowners ask
 howto_chapter: From the claim to a finished roof
 howto_name: From a storm to a finished roof, step by step
 compliance:
-  - The homeowner files and owns the claim. NBD documents the damage and meets the adjuster; NBD never negotiates with the carrier, never acts as a public adjuster, never promises coverage or approval.
+  - The homeowner files and owns the claim. NBD documents the damage and, if the homeowner asks, is at the home to point it out; NBD never negotiates with the carrier, never acts as a public adjuster, never promises coverage or approval.
   - Approved lines (Wording Rules) used verbatim.
   - Kentucky facts verified against KRS 367.620-.628 (as amended by 2025 HB 233 and 2026 SB 153), opened 2026-10-16. Nothing due at signing on NBD's Kentucky insurance jobs.
   - Ohio facts verified against ORC 1345.21-.23 (home solicitation, 3 business days) and ORC 4722.01/4722.04 (10% down payment cap on home construction service contracts over $25,000), opened 2026-10-16. Where a rule's reach is a legal question, the guide says "ask us / check your contract".
@@ -33,7 +33,7 @@ A hailstorm or a wind storm leaves a lot of people knocking on doors and a lot o
 :::
 
 > [!NOTE] Who this is from
-> I'm Joe Deal, owner of No Big Deal Home Solutions, a roofing, siding and gutter company in Greater Cincinnati and Northern Kentucky. I document storm damage and meet adjusters every season. I'm not an insurance company, a lawyer or a public adjuster. This is general information, not legal advice.
+> I'm Joe Deal, owner of No Big Deal Home Solutions, a roofing, siding and gutter company in Greater Cincinnati and Northern Kentucky. I document storm damage every season. I'm not an insurance company, a lawyer or a public adjuster. This is general information, not legal advice.
 
 ## If water is coming in
 
@@ -72,7 +72,7 @@ My inspection is free and takes 45 to 60 minutes. I get on the roof myself and p
 If there's real storm damage and you decide to file, you call your insurance company or file online. The claim is yours. You decide whether to file, you talk to your insurer, and you decide what to do with the result.
 
 > [!NOTE] What I do, and what I don't
-> I document the damage and meet the adjuster. The claim stays yours, and what it pays is between you and your insurer. I don't speak for you to your insurance company, and I'm not a public adjuster.
+> I document the damage. The claim stays yours, and what it pays is between you and your insurer. I don't speak for you to your insurance company, and I'm not a public adjuster.
 
 ## The adjuster visit
 
@@ -83,7 +83,7 @@ Your insurer sends an adjuster to look at the damage. A typical roof visit takes
 - looks at siding, windows and screens on the side the storm came from
 - measures the roof and takes photos
 
-You can be there, and you can ask your contractor to be there too. I'm glad to meet the adjuster on the roof so the damage I photographed gets seen. The adjuster writes up the insurer's estimate, and it usually arrives days to a few weeks later.
+You can be there. The adjuster writes up the insurer's estimate, and it usually arrives days to a few weeks later.
 
 ## Reading the insurer's estimate
 
@@ -143,7 +143,7 @@ Most contractors are honest. The ones who aren't tend to show up right after a s
 
 1. **Inspection:** free, with photos, so you know what you're dealing with.
 2. **You decide and you file,** if it's worth it.
-3. **Adjuster visit:** I meet the adjuster on the roof if you want me there.
+3. **Adjuster visit:** Your insurer's adjuster inspects the damage and writes up their estimate.
 4. **Read the estimate together:** RCV, depreciation, ACV, deductible and what's included.
 5. **Pick your package** and get a written, itemized contract with your cancellation rights and payment schedule.
 6. **The work:** most roofs are done in a day, with a magnetic nail sweep and full cleanup.
