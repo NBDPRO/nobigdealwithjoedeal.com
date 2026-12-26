@@ -543,7 +543,7 @@
   A({ code:'RFG KICK', name:'Kickout Flashing (Diverter)', sub:'flashing', cat:'roofing', unit:'EA', mat:8.50, lab:28,
       desc:'Kickout diverter at lower roof/wall termination.', tier:'any',
       oh:'RCO R905.2.8.3', ky:'KRC R903.2.1', irc:'IRC R905.2.8.3',
-      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall and into the gutter.',
+      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall, onto the roof or into the gutter.',
       tags:['flashing','kickout','diverter','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG CORNR', name:'Corner Flashing Custom', sub:'flashing', cat:'roofing', unit:'LF', mat:4.85, lab:5.85,
       tier:'better', reason:'Custom-bent corner flashing for unique roof-to-wall conditions.',
@@ -1220,7 +1220,7 @@
       tags:['code-upgrade','decking','wind-resistant'] });
   A({ code:'CUP KICK', name:'Kickout Flashing at Roof/Wall Junction (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:8.50, lab:28,
       tier:'any', oh:'RCO R905.2.8.3', ky:'KRC R903.2.1', irc:'IRC R905.2.8.3',
-      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall and into the gutter.',
+      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall, onto the roof or into the gutter.',
       tags:['code-upgrade','kickout','flashing','required','rco-r9052'], insuranceDefault:true });
   A({ code:'CUP RB', name:'Radiant Barrier Decking', sub:'code-upgrade', cat:'code-upgrade', unit:'SF', mat:0.45, lab:0.15,
       tier:'best', reason:'Radiant barrier decking reduces cooling load.',
