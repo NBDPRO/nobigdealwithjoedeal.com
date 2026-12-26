@@ -11,6 +11,7 @@
  *                      how many known doors fall in each (equal width when
  *                      there is nothing to balance on)
  *   knockStats         door counts + hit rate per turf from logged knocks
+ *   reportsThrough     how current a storm-report answer is
  *   timelineWindow /
  *   reportsUpTo        storm timeline playback over the storm reports
  *   doorScript         the door-knock script (fixed, claim-safe wording)
@@ -253,6 +254,22 @@
     items = items.filter(function (i) { return i.ms >= start; }).sort(function (a, b) { return a.ms - b.ms; });
     return { start: items[0].ms, end: end, items: items };
   }
+  /** Was the newest storm in this window within `hours` of now? */
+  function isRecent(win, nowMs, hours) {
+    return !!(win && win.end && win.items.length && nowMs - win.end <= hours * 3600000);
+  }
+  /**
+   * How current is this answer from /api/storm-report? ms; null = the part that
+   * holds today did not load; undefined = it does not say (sample data).
+   * A server from before `reportsThrough` stopped at 00:00 UTC of the day it read.
+   */
+  function reportsThrough(j) {
+    if (!j) return null;
+    if (j.reportsThrough !== undefined) return num(j.reportsThrough);
+    var at = num(j.fetchedAt);
+    if (at == null) return undefined;
+    return at > 0 ? Math.floor(at / 86400000) * 86400000 : null;
+  }
   /** Items at or before the cursor (ms), for a scrubber / play button. */
   function reportsUpTo(win, cursorMs) {
     return (win && win.items || []).filter(function (i) { return i.ms <= cursorMs; });
@@ -372,7 +389,7 @@
     HOT: HOT, haversineMi: haversineMi, pointInRing: pointInRing, inAnyRing: inAnyRing, parseMs: parseMs,
     customersInPath: customersInPath, hailAtPoint: hailAtPoint,
     clipBand: clipBand, ringAreaSqMi: ringAreaSqMi, splitTurfs: splitTurfs, knockStats: knockStats,
-    timelineWindow: timelineWindow, reportsUpTo: reportsUpTo,
+    timelineWindow: timelineWindow, isRecent: isRecent, reportsThrough: reportsThrough, reportsUpTo: reportsUpTo,
     doorScript: doorScript, turfSheetText: turfSheetText, centerOf: centerOf, leadCenter: leadCenter, leadPoint: leadPoint,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

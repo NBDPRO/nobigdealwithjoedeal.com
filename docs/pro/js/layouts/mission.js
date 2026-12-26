@@ -48,6 +48,9 @@
   var REPORTS_MS = 10 * 60 * 1000;
   var MATRIX_RETRY_MS = 60 * 1000;   // a failed drive-time matrix ask is asked again after this long (route-drive.js's own retry window)
   var MAX_PINS = 500;
+  var RECENT_H = 72;                 // a storm this fresh is played on the timeline (hailAtPoint's own limit)
+  var OLD_MS = 90 * 60 * 1000;       // reports that stop longer ago than this say so
+  var REFRESH_MS = 20 * 1000;        // the Refresh button never stays busy longer
 
   // mapLoading: a MV.create() is in flight. It (not mapSeq, which only ever
   // grows) is the guard, and unmount resets it, so a remount builds a new map.
@@ -60,7 +63,7 @@
       tab: 'watch', sel: null, menu: false,
       warnings: [], warnState: 'loading', warnAt: 0,
       mesh: [],
-      reports: [], reportState: 'loading', win: { start: null, end: null, items: [] }, cursor: null, playing: false,
+      reports: [], reportState: 'loading', through: undefined, reportsAt: 0, busy: false, win: { start: null, end: null, items: [] }, cursor: null, playing: false,
       turfN: 3, reps: {}, sheet: false,
       knocks: [], knockState: 'idle',
       route: { mode: 'time', layers: { jobs: false, leads: false, swaths: true, roofage: false }, extra: [], sel: null, peek: null, omw: null, real: null, matrix: null },
@@ -131,18 +134,57 @@
 
   function loadReports() {
     if (W._leadsLoaded !== true) { S.reportState = 'loading'; render(); return Promise.resolve(); }
+    S.reportsAt = Date.now();
     var c = ML.leadCenter(leads());
-    if (!c) { S.reportState = 'none'; S.reports = []; render(); return Promise.resolve(); }
+    if (!c) { S.reportState = 'nocoords'; S.reports = []; render(); return Promise.resolve(); }
     var url = '/api/storm-report?lat=' + c.lat.toFixed(3) + '&lon=' + c.lng.toFixed(3);
     return fetch(url, { headers: { accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!mounted) return;
-      if (!j) { S.reportState = 'fail'; render(); return; }
+      // empty: the server's own "I could not look it up", which used to read as "no storms"
+      if (!j || j.empty === true) { reportsFailed(); render(); return; }
+      var atEnd = S.cursor == null || S.cursor >= S.win.end;
       S.reports = Array.isArray(j.events) ? j.events : [];
+      S.through = ML.reportsThrough(j);
       S.win = ML.timelineWindow(S.reports, 12);
       S.reportState = S.win.items.length ? 'ok' : 'none';
-      if (S.cursor == null || S.cursor > S.win.end || S.cursor < (S.win.start || 0)) S.cursor = S.win.end;
+      // a rep watching the newest moment keeps watching it when a newer report lands
+      if (atEnd || S.cursor > S.win.end || S.cursor < (S.win.start || 0)) S.cursor = S.win.end;
       render();
-    }, function () { if (mounted) { S.reportState = 'fail'; render(); } });
+    }, function () { if (mounted) { reportsFailed(); render(); } });
+  }
+  // Like warnFailed: the last good reports stay up, but no longer as the latest word.
+  function reportsFailed() { S.reportState = (S.reportState === 'ok' || S.reportState === 'none' || S.reportState === 'stale') ? 'stale' : 'fail'; }
+  function reportsOld() { return S.reportState === 'stale' || S.through === null || (S.through > 0 && Date.now() - S.through > OLD_MS); }
+  function stormIsRecent() { return ML.isRecent(S.win, Date.now(), RECENT_H); }
+  /** The reports to draw: a fresh storm, or the one Canvass is cutting its turfs from. */
+  function shownReports() {
+    if (!stormIsRecent() && !(S.tab === 'canvass' && !S.warnings.length)) return [];
+    return ML.reportsUpTo(S.win, S.cursor == null ? Infinity : S.cursor);
+  }
+  /** Everything on this screen, not only the weather. Says what did not come back. */
+  function refreshAll() {
+    if (S.busy) return;
+    var mine = S;
+    S.busy = true;
+    render();
+    var people = typeof W.loadLeads === 'function' ? Promise.resolve().then(function () { return W.loadLeads(); }).then(function () { return !W._loadLeadsLastError; }, function () { return false; }) : Promise.resolve(true);
+    var limit = new Promise(function (r) { setTimeout(function () { r('slow'); }, REFRESH_MS); });
+    var all = Promise.all([people, loadWarnings(), loadReports(), loadMesh()]);
+    Promise.race([all, limit]).then(function (r) {
+      if (!mounted || S !== mine) return;
+      S.busy = false;
+      render();
+      var bad = [];
+      if (r === 'slow') bad.push('some of it is taking too long');
+      else {
+        if (r[0] === false) bad.push('your customers');
+        if (S.warnState === 'fail' || S.warnState === 'stale') bad.push('storm warnings');
+        if (S.reportState === 'fail' || S.reportState === 'stale') bad.push('storm reports');
+      }
+      if (r === 'slow') toast('Still refreshing: ' + bad[0] + '.', 'info');
+      else if (bad.length) toast('Could not refresh ' + bad.join(' or ') + '. What is shown is from before.', 'error');
+      else toast('Customers, cash and weather are up to date.', 'success');
+    });
   }
 
   function loadKnocks() {
@@ -174,6 +216,14 @@
     try { if (W.NBDStormTime && W.NBDStormTime.whenTextEt) return W.NBDStormTime.whenTextEt(new Date(ms).toISOString()); } catch (e) {}
     return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
+  /** "May 17", with the year when it is not this one. */
+  function dayText(ms) {
+    if (!ms) return '';
+    var d = new Date(ms), o = { month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+    return d.toLocaleDateString([], o);
+  }
+  function asOf(ms) { return new Date(ms).toDateString() === new Date().toDateString() ? timeOnly(ms) : dayText(ms) + ', ' + timeOnly(ms); }
   function timeOnly(ms) { return ms ? new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; }
   function untilText(iso) {
     var t = Date.parse(iso || '');
@@ -264,7 +314,7 @@
       others++;
       pins.push({ id: 'L:' + l.id, lat: pt.lat, lng: pt.lng, kind: 'lead', color: 'muted', title: K.leadName(l) });
     });
-    ML.reportsUpTo(S.win, S.cursor == null ? Infinity : S.cursor).forEach(function (r, i) {
+    shownReports().forEach(function (r, i) {
       var col = r.type === 'tornado' ? 'red' : r.type === 'hail' ? hailClass(r.magnitude || 0) : 'blue';
       pins.push({ id: 'R:' + i, lat: r.lat, lng: r.lon, kind: 'dot', color: col, size: r.type === 'hail' && r.magnitude ? 4 + r.magnitude * 3 : 5,
         title: (r.type === 'hail' ? (r.magnitude ? r.magnitude + '" hail' : 'Hail') : r.type === 'tornado' ? 'Tornado' : 'Wind report') + (r.city ? ' · ' + r.city : '') });
@@ -622,11 +672,23 @@
     }).join('');
     return '<div class="mc-top"><div class="mc-title">Mission Control</div><nav class="mc-tabs" aria-label="Mission Control screens">' + tabs + '</nav>' +
       statusChip() + K.syncDot() +
-      '<div class="mc-top-end"><button type="button" class="mc-btn" data-mc="refresh">Refresh</button>' +
+      '<div class="mc-top-end"><button type="button" class="mc-btn" data-mc="refresh"' + (S.busy ? ' disabled aria-busy="true">Refreshing...' : '>Refresh') + '</button>' +
       '<button type="button" class="mc-btn mc-menu" data-mc="menu" aria-haspopup="true" aria-expanded="' + (S.menu ? 'true' : 'false') + '">Menu</button></div>' +
       // The way out, like Crew's: the app's pages, plus stepping out of the war room.
       (S.menu ? '<div class="mc-sheet-menu" role="menu">' + K.menuItems('mc') +
         '<button type="button" role="menuitem" class="mc-back" data-mc="back">Leave Mission Control</button></div>' : '') + '</div>';
+  }
+  /** What is known about storms that already happened, and how current that is. */
+  function reportsText() {
+    if (S.reportState === 'loading') return 'Checking storm reports...';
+    if (S.reportState === 'nocoords') return 'None to show until a customer has a map location.';
+    if (S.reportState === 'fail') return 'Storm reports could not load, so this is not an all-clear. Try Refresh.';
+    var t = !S.win.items.length ? 'None on file near your customers.'
+      : stormIsRecent() ? 'Latest near your customers: ' + asOf(S.win.end) + '.'
+      : 'None near your customers in the last 3 days. The last one was ' + dayText(S.win.end) + '.';
+    if (S.through === null) return t + ' Today\'s reports could not load, so a newer storm may be missing.';
+    if (reportsOld()) return t + (S.through ? ' These run through ' + asOf(S.through) + '; anything newer is not here yet.' : ' They could not refresh, so a newer storm may be missing.');
+    return t + (S.through ? ' Current to ' + asOf(S.through) + '.' : '');
   }
   function alertRail() {
     var h = '<h2 class="mc-h">Alerts</h2>';
@@ -640,6 +702,7 @@
         '<div class="mc-alert-sub">' + (w.hailIn ? 'Hail up to ' + esc(fmtIn(w.hailIn)) + ' · ' : '') + esc(untilText(w.expires)) + '</div>' +
         '<div class="mc-alert-n">' + (w.rings && w.rings.length ? n + ' customer address' + (n === 1 ? '' : 'es') + ' inside' : 'County-wide warning (no polygon)') + '</div></div>';
     });
+    h += '<h3 class="mc-h2">Storm reports</h3><p class="mc-note">' + esc(reportsText()) + '</p>';
     if (W.NBDStormMode && !W.NBDStormMode.isEnabled()) h += '<p class="mc-note">Storm Mode is off, so nothing switches by itself. Turn it on in Settings > Appearance to be offered this screen when a warning fires.</p>';
     return h;
   }
@@ -679,7 +742,13 @@
     var lines = [];
     if (hail.warnedIn !== null) lines.push(hail.warnedIn > 0 ? 'Active warning over this address: hail up to ' + fmtIn(hail.warnedIn) + ' (National Weather Service).' : 'Active warning over this address: damaging wind.');
     if (hail.report) lines.push('Nearest hail report: ' + fmtIn(hail.report.inches) + ', about ' + hail.report.miles + ' mi away, ' + whenText(hail.report.ms) + '.');
-    if (!lines.length) lines.push(pt ? 'No hail reported within 3 miles in the last 3 days.' : 'This customer has no map location yet.');
+    if (!pt) lines.push('This customer has no map location yet.');
+    else if (S.reportState === 'loading') lines.push('Checking storm reports...');
+    else if (S.reportState === 'fail') lines.push('Storm reports could not load, so nothing is known about hail here yet. Try Refresh.');
+    else {
+      if (!hail.report) lines.push('No hail reported within 3 miles in the last 3 days.');
+      if (reportsOld()) lines.push(S.through ? 'Reports run through ' + asOf(S.through) + '; anything newer is not here yet.' : 'The newest reports could not load, so this may be missing some.');
+    }
     var next = ML.nextActionText(l.id, l._stageKey || l.stage, plan());
     return '<h2 class="mc-h">Customer</h2>' +
       '<div class="mc-cust"><div class="mc-cust-name">' + esc(item.name) + '</div><div class="mc-cust-addr">' + esc(item.address) + '</div></div>' +
@@ -695,9 +764,9 @@
   function canvassPanel() {
     var t = turfs();
     var h = '<h2 class="mc-h">Turfs</h2>';
-    if (!t.list.length) return h + '<p class="mc-note">Turfs are cut from an active warning or, failing that, from recent hail reports of 1" or more. There is nothing to cut right now.</p>';
+    if (!t.list.length) return h + '<p class="mc-note">Turfs are cut from an active warning or, failing that, from the last hail reports of 1" or more. There is nothing to cut right now.</p>';
     var stats = ML.knockStats(S.knocks, t.list);
-    h += '<p class="mc-note">Area from ' + (t.from === 'warning' ? 'the active warning' : 'recent hail reports') + '. ' +
+    h += '<p class="mc-note">Area from ' + (t.from === 'warning' ? 'the active warning' : 'hail reports on ' + dayText(S.win.end)) + '. ' +
       (S.knockState === 'ok' && stats.overall.knocks ? 'Your recent knocks: ' + stats.overall.knocks + ', ' + stats.overall.rate + '% became a lead or appointment.' : S.knockState === 'loading' ? 'Loading your door knocks...' : 'No door knocks logged yet to base a hit rate on.') + '</p>';
     h += '<div class="mc-stepper" role="group" aria-label="Number of turfs"><button type="button" class="mc-btn" data-mc="turfs" data-d="-1" aria-label="Fewer turfs">-</button><span>' + S.turfN + ' turfs</span><button type="button" class="mc-btn" data-mc="turfs" data-d="1" aria-label="More turfs">+</button></div>';
     h += '<ul class="mc-list">';
@@ -720,7 +789,7 @@
     var best = 0;
     S.warnings.forEach(function (w) { if (w.hailIn > best) best = w.hailIn; });
     var win = S.win;
-    var lines = ML.doorScript({ company: companyName(), hailIn: best || null, whenLabel: !best && win.end ? 'on ' + new Date(win.end).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '' });
+    var lines = ML.doorScript({ company: companyName(), hailIn: best || null, whenLabel: !best && win.end ? 'on ' + dayText(win.end) : '' });
     var h = '<h2 class="mc-h">Door-knock script</h2><ol class="mc-script">';
     lines.forEach(function (ln) { h += '<li><span class="mc-label">' + esc(ln.label) + '</span><p class="mc-line">' + esc(ln.text) + '</p></li>'; });
     h += '</ol>';
@@ -738,16 +807,16 @@
   }
   function timeline() {
     var w = S.win;
-    if (S.reportState === 'loading') return '<div class="mc-tl"><span class="mc-label">Storm timeline</span><span class="mc-note">Loading storm reports...</span></div>';
-    if (S.reportState === 'fail') return '<div class="mc-tl"><span class="mc-label">Storm timeline</span><span class="mc-note">Storm reports are unavailable right now.</span></div>';
-    if (S.reportState === 'none' || !w.items.length) return '<div class="mc-tl"><span class="mc-label">Storm timeline</span><span class="mc-note">No storm reports near your customers.</span></div>';
+    // Only with a storm to play. The words about reports (none, old, could not
+    // load) are in the Alerts panel; Day route draws no reports at all.
+    if (S.tab === 'route' || !stormIsRecent()) { S.playing = false; return ''; }
     return '<div class="mc-tl"><button type="button" class="mc-btn mc-play" data-mc="play" aria-label="' + (S.playing ? 'Pause' : 'Play') + ' storm timeline">' + (S.playing ? 'Pause' : 'Play') + '</button>' +
       '<input type="range" class="mc-scrub" data-mc-scrub="1" min="' + w.start + '" max="' + w.end + '" step="60000" value="' + (S.cursor == null ? w.end : S.cursor) + '" aria-label="Storm timeline position">' +
       '<span class="mc-tl-label">' + esc(tlLabel()) + '</span></div>';
   }
   function tlLabel() {
     var w = S.win, c = S.cursor == null ? w.end : S.cursor;
-    return timeOnly(c) + ' · ' + ML.reportsUpTo(w, c).length + ' of ' + w.items.length + ' reports · last storm ' + new Date(w.end).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return timeOnly(c) + ' · ' + ML.reportsUpTo(w, c).length + ' of ' + w.items.length + ' reports · last storm ' + dayText(w.end);
   }
 
   var built = false;
@@ -843,7 +912,7 @@
     if (a === 'addstop') { var aid = t.getAttribute('data-id'); if (aid && S.route.extra.indexOf(aid) === -1) S.route.extra.push(aid); S.route.peek = null; render(); return; }
     if (a === 'omw') { onMyWay(t.getAttribute('data-key')); return; }
     if (a === 'pick') { selectLead(t.getAttribute('data-id')); return; }
-    if (a === 'refresh') { loadWarnings(); loadReports(); loadMesh(); toast('Refreshing the storm feed', 'info'); return; }
+    if (a === 'refresh') { refreshAll(); return; }
     if (a === 'back') { switchBack(); return; }
     if (a === 'play') {
       if (S.playing) { stopPlay(); render(); return; }
@@ -946,7 +1015,7 @@
     unbind.push(K.bind(rootEl, {}, function (id) { var l = leadById(id); return l ? K.fromLead(l) : { id: id }; }));
     var refresh = function () {
       if (S.warnState === 'loading' || S.warnState === 'nocoords') loadWarnings();
-      if ((S.reportState === 'loading' || S.reportState === 'none') && W._leadsLoaded === true && ML.leadCenter(leads())) loadReports();
+      if ((S.reportState === 'loading' || S.reportState === 'nocoords') && W._leadsLoaded === true && ML.leadCenter(leads())) loadReports();
       render();
     };
     ['nbd:data-refreshed', 'nbd:attention-loaded'].forEach(function (n) { W.addEventListener(n, refresh); });
@@ -958,7 +1027,19 @@
     } catch (e) {}
     if (savedTab && savedTab !== 'watch') goTab(savedTab); else render();
     loadWarnings(); loadReports(); loadMesh();
-    timers.push(setInterval(function () { if (!doc.hidden) loadWarnings(); }, POLL_MS));
+    timers.push(setInterval(function () {
+      if (doc.hidden) return;
+      loadWarnings();
+      if (S.reportState === 'fail' || S.reportState === 'stale') loadReports();   // a failed read does not wait the full 10 minutes
+    }, POLL_MS));
+    // Back to a tab that sat in the background: polls stop there, so look now.
+    var back = function () {
+      if (doc.hidden || !mounted) return;
+      if (Date.now() - S.warnAt > POLL_MS) loadWarnings();
+      if (Date.now() - S.reportsAt > REPORTS_MS) loadReports();
+    };
+    doc.addEventListener('visibilitychange', back);
+    unbind.push(function () { doc.removeEventListener('visibilitychange', back); });
     timers.push(setInterval(function () { if (!doc.hidden) loadReports(); }, REPORTS_MS));
     timers.push(setInterval(tick, 700));
   }

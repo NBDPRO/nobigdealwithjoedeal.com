@@ -14,6 +14,8 @@
  *   7. wording: the script and every string in the layout go through the
  *      claim-wording filter (with a control that it can fail)
  *   8. registry + lazy assets, and the draft hand-off sends nothing
+ *  10. honest weather (2026-12-26): how old the reports are, "could not load" is
+ *      never "no storms", the timeline only with a storm to play, Refresh is everything
  *   9. the map stays where the rep put it (2026-12-26), on the real mission.js
  *
  * Run: node tests/layout-mission-2026-10-12.test.js
@@ -221,6 +223,78 @@ console.log('\n8. registry, lazy assets, nothing is sent');
   await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
   ok('leaving Day route clears the line', m.map.routes.length === 0);
   m.unmount();
+
+  console.log('\n10. honest weather');
+  {
+    const NOW = Date.parse('2027-04-14T21:30:00Z'), H = 3600000, iso = (ms) => new Date(ms).toISOString();
+    const hail = (ago, mag) => ({ type: 'hail', magnitude: mag || 1.5, lat: 39.11, lon: -84.5, date: iso(NOW - ago * H), city: 'Mason' });
+    const feed = (events, x) => Object.assign({ events, fetchedAt: NOW - 5 * 60000, reportsThrough: NOW - 5 * 60000 }, x || {});
+    const open = async (reports, x) => mission(Object.assign({ now: NOW, leads: [L('A', 39.1, -84.5)], reports: typeof reports === 'function' ? reports : () => reports }, x || {}));
+    const customer = (m) => m.click({ 'data-mc': 'pick', 'data-id': 'A' });
+    const dots = (m) => m.map.pins.filter((p) => p.kind === 'dot').length;
+
+    let m = await open(feed([hail(2), hail(3)]));
+    ok('a storm today: the timeline plays it, its reports are on the map', /data-mc="play"/.test(m.slot('tl')) && dots(m) === 2);
+    ok('...and the panel says when it was and how current that is', /Latest near your customers: .*Current to /.test(m.slot('left')), m.slot('left').slice(-400));
+    m.unmount();
+
+    m = await open(feed([hail(24 * 40), hail(24 * 40 + 1)]));
+    ok('nothing for 40 days: no timeline, no old reports on the map', m.slot('tl') === '' && dots(m) === 0);
+    ok('...the last one is given its date, never called recent', /None near your customers in the last 3 days\. The last one was Mar \d+\./.test(m.slot('left')), m.slot('left').slice(-400));
+    await m.click({ 'data-mc': 'tab', 'data-to': 'canvass' });
+    ok('Canvass still cuts turfs from it, and says the date', /Area from hail reports on Mar \d+\./.test(m.slot('left')) && dots(m) === 2, m.slot('left').slice(0, 300));
+    m.unmount();
+    m = await open(feed([hail(24 * 400)]));
+    ok('a storm from another year carries the year', /The last one was .*2026\./.test(m.slot('left')), m.slot('left').slice(-300));
+    m.unmount();
+
+    for (const [name, r] of [['the request failed', null], ['the server could not look it up (empty:true)', feed([], { empty: true, reportsThrough: null })]]) {
+      m = await open(r);
+      const w = m.slot('left');
+      await customer(m);
+      ok(name + ': "could not load", not "none"', /could not load, so this is not an all-clear/.test(w) && !/None on file/.test(w), w.slice(-300));
+      ok('...and the customer is not told there was no hail', /nothing is known about hail here yet/.test(m.slot('left')) && !/No hail reported/.test(m.slot('left')));
+      m.unmount();
+    }
+    let down = false;
+    m = await open(() => (down ? null : feed([hail(2)])));
+    down = true; await m.tick(10 * 60 * 1000);
+    ok('a later failure keeps the last reports up and says they are old', dots(m) === 1 && /These run through .*; anything newer is not here yet/.test(m.slot('left')), m.slot('left').slice(-300));
+    await customer(m);
+    ok('...on the customer too', /Reports run through /.test(m.slot('left')));
+    down = false; const asks = m.w._fetched.length;
+    await m.tick(2 * 60 * 1000);
+    ok('a failed read is tried again in 2 minutes, not 10', m.w._fetched.length === asks + 1 && !/Reports run through/.test(m.slot('left')));
+    m.unmount();
+
+    m = await open(feed([], { partial: true, reportsThrough: null }));
+    ok('the part that holds today is missing: it says a newer storm may be missing', /Today&#39;s reports could not load/.test(m.slot('left')) && !/Current to/.test(m.slot('left')));
+    m.unmount();
+    const old = feed([hail(48)]); delete old.reportsThrough;
+    ok('a server from before the storm feed fix is read for what it was: current to 00:00 UTC', ML.reportsThrough(old) === Date.parse('2027-04-14T00:00:00Z'));
+    m = await open(old);
+    ok('...so the screen says where it stops', /These run through /.test(m.slot('left')), m.slot('left').slice(-300));
+    m.unmount();
+    m = await open([hail(2)]);
+    ok('sample data that does not say how current it is: no claim either way', !/Current to|run through|could not/.test(m.slot('left')));
+    m.unmount();
+
+    let extra = [];
+    m = await open(() => feed(extra.concat([hail(2)])));
+    extra = [hail(-0.1)];
+    await m.tick(10 * 60 * 1000);
+    ok('a newer report shows up without touching the timeline', dots(m) === 2, dots(m));
+    m.unmount();
+
+    let loads = 0, sky = [];
+    m = await open(feed([hail(2)]), { warnings: () => sky, win: { loadLeads: () => { loads++; return Promise.resolve(); } } });
+    await m.click({ 'data-mc': 'refresh' });
+    ok('Refresh reloads the customers (which reloads cash) with the weather, and says so', loads === 1 && /Customers, cash and weather are up to date/.test((m.w.toasts.pop() || [])[0]) && />Refresh</.test(m.slot('top')), JSON.stringify(m.w.toasts));
+    sky = null;
+    await m.click({ 'data-mc': 'refresh' });
+    ok('...and names what did not come back', /Could not refresh storm warnings\. What is shown is from before/.test((m.w.toasts.pop() || [])[0]), JSON.stringify(m.w.toasts));
+    m.unmount();
+  }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
