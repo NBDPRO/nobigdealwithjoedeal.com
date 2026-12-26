@@ -399,7 +399,8 @@
     try {
       b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
     } catch (_) { b = {}; }
-    const isNbd = !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    if (window.NBDTenantRules && window.NBDTenantRules.paperBrand) b = window.NBDTenantRules.paperBrand(b);
+    const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const colors  = b.colors  || {};
     const contact = b.contact || {};
     return {
@@ -408,7 +409,7 @@
       accent:      isNbd ? NBD_ACCENT : (colors.accent || NBD_ACCENT),
       // Legal / display names (callers gate the NBD-specific header literal).
       name:        isNbd ? 'No Big Deal Home Solutions' : (b.legalName),
-      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || 'No Big Deal'),
+      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || (b.notPlatform ? '' : 'No Big Deal')),
       tagline:     b.tagline || '',
       // Contact — only used when a caller falls back to brand contact.
       phone:       contact.phone   || '',

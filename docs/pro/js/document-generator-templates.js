@@ -544,6 +544,8 @@
   // same way it neutralizes the legal text — and these fallbacks follow suit,
   // so the financing / services / value blocks are simply left out.
   function isNbdDoc() {
+    const TR = (typeof window !== 'undefined') && window.NBDTenantRules;
+    if (TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false) return false; // 2026-12-26
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
   // The company profile a renderer should read: the caller's explicit copy,
@@ -2916,13 +2918,13 @@
     // Resolve the signature seal from the active tenant's brand (brand.seal).
     // NBD → 'NBD' (byte-identical); a tenant → its own seal (e.g. Oaks → 'ORC').
     try {
-      const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
+      const _b = DG._paperBrand ? DG._paperBrand() : (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
       // Only NBD (or no brand) falls back to 'NBD'. A non-NBD tenant whose seal
       // is unset (blanked to '' by _resolveBrand) must render a BLANK seal, not
       // 'Authorized NBD Representative' (review M1 — '' is falsy, so a plain
       // `|| 'NBD'` would re-leak NBD onto the tenant's signed docs).
       SEAL = (_b && _b.seal) ? _b.seal
-           : (_b && _b.legalName && _b.legalName !== 'No Big Deal Home Solutions') ? ''
+           : (_b && (_b.notPlatform || (_b.legalName && _b.legalName !== 'No Big Deal Home Solutions'))) ? ''
            : 'NBD';
       // Document faces from brand.fonts.docDisplay/docBody. A fallback STACK is
       // always appended — neither Montserrat nor Lato is a system font, and a

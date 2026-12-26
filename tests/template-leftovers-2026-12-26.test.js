@@ -134,6 +134,52 @@ section('4. Messages from a company or a rep with no name on file');
   ok('door-knock email: a named rep reads as before', mail('Oak Roofing LLC', 'Pat') === 'subject=Oak Roofing LLC — General Follow-up&body=Hi Margaret! Pat from Oak Roofing LLC checking in.');
 }
 
+section('5. A signed-in company with no legal name gets none of NBD\'s identity (Lincoln, 2026-12-26)');
+{
+  const NBD_UID = '1phDvAVXHSg82wDLegAbQFq14Ci1';
+  const FILES = ['ky-insurance-law.js', 'deposit-rule.js', 'tenant-rules.js', 'company-profile.js', 'estimate-config.js', 'product-data.js', 'roofivent-catalog.js', 'estimate-labor-catalog.js', 'estimate-builder-v2.js',
+    'roof-systems.js', 'estimate-catalog-xactimate.js', 'estimate-logic-engine.js', 'customer-estimate-rows.js', 'estimate-scope-standard.js', 'estimate-finalization.js', 'estimate-v2-ui.js', 'document-generator.js', 'document-generator-templates.js', 'document-generator-library.js'];
+  // The CRM page signed in as one company: the real brand resolver, with that
+  // company's saved profile where company-profile.js keeps it on the device.
+  const signedIn = async (uid, brand, rep) => {
+    const store = brand ? { ['nbd_company_profile_v1:' + uid]: JSON.stringify({ brand }) } : {};
+    const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, appendChild(c) { return c; }, setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, closest() { return null; }, focus() {}, remove() {} });
+    const ls = { getItem: (k) => (k in store ? store[k] : null), setItem(k, v) { store[k] = String(v); }, removeItem(k) { delete store[k]; } };
+    const document = { head: el(), body: el(), createElement: el, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} };
+    const win = { document, localStorage: ls, sessionStorage: ls, location: { origin: 'https://example.test', hostname: 'example.test', href: '' }, showToast() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, _estimates: [], _leads: [],
+      _user: { uid, displayName: rep }, _userClaims: { user_id: uid, companyId: uid }, db: {}, doc: (d, c, i) => ({ path: c + '/' + i }), getDoc: async () => ({ exists: () => false, data: () => null, metadata: {} }) };
+    win.auth = { currentUser: win._user }; win.window = win;
+    const sb = vm.createContext({ window: win, document, localStorage: ls, sessionStorage: ls, location: win.location, navigator: { userAgent: 'node' }, console: { log() {}, warn() {}, error() {}, info() {}, debug() {} }, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Date, Math, JSON, Promise, Intl, CSS: { escape: String }, CustomEvent: function () {} });
+    FILES.forEach((f) => vm.runInContext(js(f), sb, { filename: f }));
+    await win._loadCompanyProfile();
+    return win;
+  };
+  const NBDS = /No Big Deal|\bNBD\b|Joe Deal|Jonathan Deal|420\D?7382|nobigdealwithjoedeal|1162011|181382|\d+[- ]years?\b[^.]{0,20}(labor|written)|labor warranty|annual (courtesy )?inspection/i;
+  const lines = [{ code: 'RFG 240-GAF-HDZ', name: 'GAF Timberline HDZ', category: 'roofing', quantity: 20, unit: 'SQ', materialTotal: 1, laborTotal: 1 }];
+  const tiers = { recommended: 'better' }; TIERS.forEach((t, i) => { tiers[t] = { total: 10000 + i * 1000 }; });
+  const est = { lines, tier: 'better', mode: 'cash', total: 12000, subtotal: 12000, priceMode: 'per-sq' };
+  const opts = { tiers, customer: { name: 'Margaret Testworth', address: '1420 Birch Ridge Rd' }, estimate: { date: '2026-12-26', number: 'E1' } };
+  const papers = (w) => {
+    const doc = (type) => text(w.NBDDocGen.getHTML(type, { homeownerName: 'Margaret Testworth', address: '1420 Birch Ridge Rd', estimateLineItems: lines, lineItems: lines, warrantyTier: 'better' }));
+    const q = w.EstimateFinalization.formatRetailQuote(est, opts);
+    return { 'on-screen quote': text(q.html || q), 'quote PDF': JSON.stringify(w.EstimateV2UI._test.buildEstimatePayload('retail-quote', est, opts)), 'color selection sheet': doc('material_selection'), 'warranty certificate': doc('warranty_certificate') };
+  };
+  const phoneOnly = papers(await signedIn('blank1', { contact: { phone: '(513) 555-0199' } }, 'Pat Sample'));
+  const empty = papers(await signedIn('blank2', null, 'Pat Sample'));
+  const named = papers(await signedIn('oaks1', { legalName: 'Oaks Roofing LLC', contact: { phone: '(513) 555-0100' } }, 'Pat Oaks'));
+  const nbd = papers(await signedIn(NBD_UID, null, 'Joe Deal'));
+  for (const k of Object.keys(nbd)) {
+    ok(k + ': no name set, nothing of NBD\'s', !NBDS.test(phoneOnly[k]) && !NBDS.test(empty[k]) && empty[k].length > 300, (phoneOnly[k].match(new RegExp('.{40}(' + NBDS.source + ').{40}', 'i')) || [''])[0]);
+    ok(k + ': a named company, nothing of NBD\'s', !NBDS.test(named[k]) && (k === 'quote PDF' || /Oaks Roofing LLC/.test(named[k])), (named[k].match(new RegExp('.{40}(' + NBDS.source + ').{40}', 'i')) || [''])[0]);
+    ok(k + ': NBD\'s own still carries NBD\'s identity', NBDS.test(nbd[k]));
+  }
+  ok('the company\'s own phone prints on its certificate, and its rep on the PDF', /\(513\) 555-0199/.test(phoneOnly['warranty certificate']) && /"preparedBy":\{"name":"Pat Sample"\}/.test(phoneOnly['quote PDF']));
+  ok('the PDF warranty row makes no promise for it', !/"warranty":"[^"]*(Pledge|year)/i.test(empty['quote PDF']));
+
+  const TR = world(false).NBDTenantRules, same = { legalName: 'Oaks Roofing LLC' }, own = world(true).NBDTenantRules, nb = { legalName: 'No Big Deal Home Solutions' };
+  ok('NBD and a named company keep the very brand object they had', TR.paperBrand(same) === same && own.paperBrand(nb) === nb);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -80,16 +80,19 @@ window.NBDDocGen = {
     try { platform = typeof window !== 'undefined' && typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true; } catch (_) { platform = false; }
     const base = platform ? this.COMPANY : Object.assign({}, this.COMPANY, { zelleEmail: '', zellePhone: '' });
     try {
-      const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
-      if (b && b.legalName) {
-        const isNbd = b.legalName === base.name;
+      const b = this._paperBrand();
+      // A signed-in company that never set a legal name is still another
+      // company (notPlatform, company-profile.js): it takes the tenant
+      // branch with blank fallbacks, never NBD's base (Lincoln, 2026-12-25).
+      if (b && (b.legalName || b.notPlatform)) {
+        const isNbd = !b.notPlatform && b.legalName === base.name;
         const c = b.colors || {};
         const contact = b.contact || {};
         const fb = isNbd
           ? base
           : { phone: '', email: '', website: '', tagline: '', address: '', zelleEmail: '', zellePhone: '' };
         return {
-          name:    b.legalName,
+          name:    b.legalName || b.displayName || '',
           phone:   contact.phone   || fb.phone,
           email:   contact.email   || fb.email,
           // Where Zelle goes. A tenant that set none gets '' and the
@@ -665,7 +668,7 @@ window.NBDDocGen = {
    */
   _docPrefix() {
     try {
-      const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
+      const b = this._paperBrand();
       if (b && b.docPrefix) return b.docPrefix;
       // A non-NBD tenant that didn't set a docPrefix gets a DERIVED prefix —
       // never 'NBD' on another company's doc numbers (M1), and never '' (an
@@ -674,8 +677,8 @@ window.NBDDocGen = {
       // _deriveCustPrefix / onboarding.js deriveSeal / functions/customer-id.js
       // deriveCustPrefix (same pattern as _custIdSalt), so a later
       // reserveCompanyPrefix stamps the SAME prefix — no doc renumbering.
-      if (b && b.legalName && b.legalName !== this.COMPANY.name) {
-        const words = String(b.legalName).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+      if (b && (b.notPlatform || (b.legalName && b.legalName !== this.COMPANY.name))) {
+        const words = String(b.legalName || b.displayName || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
         let seal = words.map(function (w) { return w[0]; }).join('').slice(0, 4);
         if (seal.length < 2 && words[0]) seal = words[0].slice(0, 3);
         if (!seal || seal === 'NBD') seal = 'CUS';
@@ -694,10 +697,18 @@ window.NBDDocGen = {
    */
   _nbdGate() {
     let b = null;
-    try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
+    try { b = this._paperBrand(); }
     catch (_) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { isNbd, brand: b };
+  },
+
+  // The active brand, or for another company with no name only what it set
+  // itself (tenant-rules.js paperBrand, 2026-12-26).
+  _paperBrand() {
+    const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
+    const TR = (typeof window !== 'undefined') && window.NBDTenantRules;
+    return (TR && TR.paperBrand) ? TR.paperBrand(b) : b;
   },
 
   /**

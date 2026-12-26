@@ -115,6 +115,17 @@
     return !b || !b.legalName || b.legalName === NBD_LEGAL;
   }
 
+  // The brand a customer paper may print (Lincoln, 2026-12-26). _brand() hands a
+  // company that never set its legal name NBD's whole identity, so its quotes
+  // carried NBD's Pledge, name, phone and signer. Such a company gets only what
+  // it set itself; `notPlatform` says the blank name is not NBD's. NBD, a named
+  // company and a page with nobody signed in get the brand they had.
+  function paperBrand(b) {
+    if (isPlatformTenant() || (b && b.legalName && b.legalName !== NBD_LEGAL)) return b;
+    var own = _w()._brandOverride, raw = (own && own()) || {};
+    return Object.assign({}, raw, { legalName: '', contact: raw.contact || {}, notPlatform: true });
+  }
+
   function _str(v, max) {
     return (typeof v === 'string') ? v.trim().slice(0, max || 200) : '';
   }
@@ -507,6 +518,7 @@
     NBD_NOTES: NBD_NOTES,
     companyKey: companyKey,
     isPlatformTenant: isPlatformTenant,
+    paperBrand: paperBrand,
     tierOrder: tierOrder,
     PROPOSAL_ORDERS: PROPOSAL_ORDERS.slice(),
     proposalSettings: proposalSettings,
