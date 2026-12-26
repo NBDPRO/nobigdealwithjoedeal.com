@@ -115,6 +115,17 @@ then stop, with the transcript kept.
 A do-not-record customer is never offered. If the unique match *is* a
 do-not-record customer, the capture is purged instead (`do_not_record_match`).
 
+Update 2026-12-20 (Joe: "Skip hidden customers in the chips"): an **archived**
+(hidden) customer is never offered either, and does not make a live same-name
+customer ambiguous, in every signal above (the calendar by id and by name, the
+said name, GPS). The do-not-record check is the exception that still sees them:
+`rankSuggestions` runs the name matcher and the GPS rule once over every
+customer that is not deleted (`includeArchived: true`) to find a do-not-record
+match, and once over the live customers for the chips, so an archived
+do-not-record customer is still purged. The phone drops a stored chip for a
+customer archived since. Details and tests:
+[the dedup note](../qa/crm-dedup-2026-12-15/DEDUP-AND-NBD-0181.md).
+
 The phone merges the server's chips (first, with evidence) with its own
 (`mergeChips`), minus customers the person said "Not these" to. "Not these"
 goes through the callable so the server remembers `rejectedLeadIds`.

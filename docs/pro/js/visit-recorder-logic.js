@@ -184,6 +184,17 @@
     return String(n || l.address || '').trim();
   }
   function isDoNotRecord(lead) { return !!(lead && lead.doNotRecord === true); }
+  /**
+   * Ids (as strings) of the customers that must never be offered as a chip: archived (hidden) cards (Joe, 2026-12-20).
+   * An archived card normally sits in window._archivedLeads, not with the live ones in `leads`; one can still be in
+   * `leads` (the customer page that is open can be an archived card), so both are read. Only `archived === true` hides.
+   */
+  function hiddenIdsOf(leads, archivedLeads) {
+    var out = {};
+    (Array.isArray(archivedLeads) ? archivedLeads : []).forEach(function (l) { if (l && l.id != null) out[String(l.id)] = true; });
+    (Array.isArray(leads) ? leads : []).forEach(function (l) { if (l && l.id != null && l.archived === true) out[String(l.id)] = true; });
+    return out;
+  }
   function byId(leads, id) {
     var list = Array.isArray(leads) ? leads : [];
     for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].id) === String(id)) return list[i];
@@ -196,19 +207,21 @@
    *   2. an appointment within +-60 min of when recording STARTED
    *   3. the most recently opened customers
    * Nothing here is a decision: each chip says why it is offered and a person
-   * taps it. A customer marked do-not-record is never offered.
+   * taps it. A customer marked do-not-record is never offered, nor an archived
+   * (hidden) one, and a hidden card does not make a live same-name card ambiguous.
    *
    * @param {object} o { startedAtMs, preLeadId, appointments[], recentIds[], leads[] }
    */
   function suggest(o) {
     o = o || {};
     var leads = Array.isArray(o.leads) ? o.leads : [];
+    var hidden = hiddenIdsOf(leads);
     var started = Number(o.startedAtMs) || 0;
     var out = [];
     var used = {};
     function push(lead, leadId, kind, evidence) {
       var id = String(leadId || '');
-      if (!id || used[id]) return;
+      if (!id || used[id] || hidden[id]) return;
       // A customer we cannot find in memory has no name and no do-not-record flag we
       // could check: only the one the recording was started from is offered blind
       // (and attach() re-checks it against the lead doc before filing anything).
@@ -227,10 +240,11 @@
       var d = ms - started;
       if (Math.abs(d) > APPT_WINDOW_MS) return null;
       var lead = a.leadId ? byId(leads, a.leadId) : null;
+      if (lead && hidden[String(lead.id)]) lead = null;
       var how = '';
       if (!lead) {
         var nm = String(a.attendeeName || a.title || '').trim().toLowerCase();
-        var hits = nm ? leads.filter(function (l) { return leadName(l).toLowerCase() === nm; }) : [];
+        var hits = nm ? leads.filter(function (l) { return !hidden[String(l.id)] && leadName(l).toLowerCase() === nm; }) : [];
         if (hits.length === 1) { lead = hits[0]; how = ' (matched by name)'; }
       }
       if (!lead) return null;
@@ -398,16 +412,19 @@
   /**
    * The chips for "Who was this?": the server's ranked suggestions (with the
    * evidence it computed) first, then the phone's own, one per customer, never a
-   * customer the server was told "not these" about, never do-not-record.
+   * customer the server was told "not these" about, never do-not-record, never an
+   * archived (hidden) customer: a chip the server stored before the customer was
+   * archived (or before that rule shipped) is dropped here (Joe, 2026-12-20).
    */
-  function mergeChips(serverDoc, localChips, leads) {
+  function mergeChips(serverDoc, localChips, leads, archivedLeads) {
     var out = [];
     var used = {};
     var rejected = {};
+    var hidden = hiddenIdsOf(leads, archivedLeads);
     ((serverDoc && serverDoc.rejectedLeadIds) || []).forEach(function (id) { rejected[String(id)] = true; });
     function push(c) {
       var id = String(c.leadId || '');
-      if (!id || used[id] || rejected[id]) return;
+      if (!id || used[id] || rejected[id] || hidden[id]) return;
       var lead = byId(leads, id);
       if (lead && isDoNotRecord(lead)) return;
       used[id] = true;
@@ -559,7 +576,7 @@
     backoffMs: backoffMs, nextTryAt: nextTryAt,
     orderChunks: orderChunks,
     toMs: toMs, formatClock: formatClock, capState: capState, sizeCapState: sizeCapState, recoveredDurationSec: recoveredDurationSec,
-    leadName: leadName, isDoNotRecord: isDoNotRecord,
+    leadName: leadName, isDoNotRecord: isDoNotRecord, hiddenIdsOf: hiddenIdsOf,
     suggest: suggest, appointmentIdFor: appointmentIdFor,
     consentPlan: consentPlan, startGate: startGate, attachGate: attachGate,
     docFromRow: docFromRow, badge: badge, partLabel: partLabel,

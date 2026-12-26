@@ -280,6 +280,74 @@ function boot(core, extra) {
     ok('openRecent: the Recent visits sheet on its own lists EVERY recent visit, attached or not', t.title() === 'Recent visits' && /Ann Reyes/.test(t.text()) && (() => { let n = 0; t.card().walk((x) => { if (x.className === 'nbd-vr-item') n++; }); return n === 3; })());
   }
 
+  console.log('\nVISIT RECORDER UI - hidden (archived) customers are never offered (Joe, 2026-12-20: "Skip hidden customers in the chips")');
+  {
+    // A visit the server already ranked BEFORE the customer was archived (or before this rule shipped) still carries that
+    // customer as a stored chip. The phone drops it: the Archived list is window._archivedLeads.
+    const chipsOf = (t) => { const out = []; t.card().walk((n) => { if (n.className === 'nbd-vr-chip') out.push(n.textContent); }); return out; };
+    const sugg = (leadId, name) => ({ leadId, name, evidence: 'Matched by what was said: their name said in the recording.' });
+    const mk = (suggestions) => makeCore({
+      local: { v1: { id: 'v1', leadId: null, status: 'uploaded', docSynced: true, startedAtMs: NOW } },
+      server: { v1: { status: 'uploaded', pipelineStatus: 'ready', suggestions } },
+    });
+    // only an archived customer was suggested
+    let core = mk([sugg('LA', 'Quinn Archer')]);
+    let t = boot(core, { leads: [{ id: 'L1', name: 'Ann Reyes' }, { id: 'L2', name: 'Bob Stone' }] });
+    t.sandbox._archivedLeads = [{ id: 'LA', name: 'Quinn Archer', archived: true }];
+    t.UI.showWho(core.R.local.v1, ''); await settle();
+    ok('Who was this: a stored chip for an ARCHIVED customer is not shown', chipsOf(t).length === 0 && !/Quinn Archer/.test(t.text()), t.text());
+    ok('...the screen says there is no likely match and still offers Search customer and Save unattached (nothing is lost)', /No likely match\. Search for the customer, or save it unattached\./.test(t.text()) && !!t.button('Search customer') && !!t.button('Save unattached'), t.text());
+    ok('...and there is no "Not these" button (there is nothing to dismiss)', !t.button('Not these'));
+    t.button('Save unattached').click(); await settle();
+    ok('...Save unattached works as ever: the sheet closes, nothing was attached', core.calls.attach.length === 0 && t.scrim() === null, J(core.calls.attach));
+    // control: the same suggestion, customer NOT archived
+    core = mk([sugg('LA', 'Quinn Archer')]);
+    t = boot(core, { leads: [{ id: 'L1', name: 'Ann Reyes' }, { id: 'LA', name: 'Quinn Archer' }] });
+    t.UI.showWho(core.R.local.v1, ''); await settle();
+    ok('control: the same chip for a LIVE customer is shown, with "Not these"', chipsOf(t).length === 1 && /Quinn Archer/.test(chipsOf(t)[0]) && !!t.button('Not these'), t.text());
+    // an archived chip beside a live one
+    core = mk([sugg('LA', 'Quinn Archer'), sugg('L2', 'Bob Stone')]);
+    t = boot(core, { leads: [{ id: 'L1', name: 'Ann Reyes' }, { id: 'L2', name: 'Bob Stone' }] });
+    t.sandbox._archivedLeads = [{ id: 'LA', name: 'Quinn Archer' }];
+    t.UI.showWho(core.R.local.v1, ''); await settle();
+    ok('an archived chip beside a live one: only the live customer is a chip', chipsOf(t).length === 1 && /Bob Stone/.test(chipsOf(t)[0]) && !/Quinn Archer/.test(t.text()), J(chipsOf(t)));
+    chipsOf(t); t.card().walk((n) => { if (n.className === 'nbd-vr-chip' && /Bob Stone/.test(n.textContent)) n.click(); }); await settle();
+    ok('...and tapping the live one attaches to it', core.calls.attach.length === 1 && core.calls.attach[0][1] === 'L2', J(core.calls.attach));
+    // the customer page that is open can be an archived card (opened from the Archived list)
+    core = mk([sugg('LA', 'Quinn Archer')]);
+    t = boot(core, { leads: [{ id: 'L1', name: 'Ann Reyes' }] });
+    t.sandbox._currentLead = { id: 'LA', name: 'Quinn Archer', archived: true };
+    t.UI.showWho(core.R.local.v1, ''); await settle();
+    ok('an archived customer page open on the phone: its stored chip is not shown either', chipsOf(t).length === 0 && /No likely match/.test(t.text()), t.text());
+    // before anything loads (no Archived list at all) nothing changes: the chip is shown as before
+    core = mk([sugg('LA', 'Quinn Archer')]);
+    t = boot(core, { leads: [] });
+    t.UI.showWho(core.R.local.v1, ''); await settle();
+    ok('control: with no customer list loaded on the phone the stored chip is shown as before', chipsOf(t).length === 1, t.text());
+  }
+  {
+    // the Unfiled visits sheet's "Looks like X" line reads the same stored chips
+    const day = 86400e3;
+    const row = (suggestions) => ({ id: 'u9', status: 'uploaded', pipelineStatus: 'ready', leadId: null, startedAtMs: NOW - 2 * day, durationSec: 30, suggestions });
+    const sg = (leadId, name) => ({ leadId, name, evidence: 'said in the recording' });
+    const looks = (t) => { const out = []; t.card().walk((n) => { if (/^Looks like /.test(n.textContent) && n.children.length === 0) out.push(n.textContent); }); return out; };
+    let core = makeCore({ server: { u9: row([sg('LA', 'Quinn Archer')]) } });
+    let t = boot(core);
+    t.sandbox._archivedLeads = [{ id: 'LA', name: 'Quinn Archer' }];
+    t.UI.openUnfiled(); await settle();
+    ok('setup: the unfiled visit is listed with its Attach button', t.buttons('Attach').length === 1, t.text());
+    ok('Unfiled visits: "Looks like" does not name an ARCHIVED customer', looks(t).length === 0 && !/Quinn Archer/.test(t.text()), t.text());
+    core = makeCore({ server: { u9: row([sg('LA', 'Quinn Archer'), sg('L2', 'Bob Stone')]) } });
+    t = boot(core);
+    t.sandbox._archivedLeads = [{ id: 'LA', name: 'Quinn Archer' }];
+    t.UI.openUnfiled(); await settle();
+    ok('...with a live second suggestion, "Looks like" names that one', looks(t).length === 1 && /Looks like Bob Stone/.test(looks(t)[0]) && !/Quinn Archer/.test(t.text()), J(looks(t)));
+    core = makeCore({ server: { u9: row([sg('L2', 'Bob Stone')]) } });
+    t = boot(core);
+    t.UI.openUnfiled(); await settle();
+    ok('control: a live customer is named as before, with its evidence', looks(t).length === 1 && /Looks like Bob Stone - said in the recording/.test(looks(t)[0]), J(looks(t)));
+  }
+
   console.log('\nVISIT RECORDER UI - start and stop');
   {
     const core = makeCore({ cfg: { consentMode: 'one_party', reminder: false, known: true, stale: true } });

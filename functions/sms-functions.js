@@ -1928,10 +1928,16 @@ exports.incomingSMS = onRequest(
       const candidates = [];
       for (const [id, d] of docsById) {
         const data = d.data();
+        // Jo, 2026-12-20: an archived card is one no rep sees, so a reply never lands on it (a
+        // returning customer has the archived card AND a fresh one on this phone). It stays a
+        // candidate on purpose: pickLeadForInbound lets it carry its company's thread in the
+        // cross-company decision (the reply-hijack guard) and skips it only as the card to file
+        // on. Only archived cards on the phone: the text takes the no-match path (unmatched_sms).
         candidates.push({
           id,
           companyId: data.companyId || null,
           userId: data.userId || null,
+          archived: data.archived === true,
           firstOutboundAt: null,
           lastOutboundAt: null,
           // an inbound text used to move lastContactedAt; it now moves lastInboundAt, so route recency reads both

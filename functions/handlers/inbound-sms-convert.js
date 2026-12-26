@@ -80,15 +80,19 @@ exports.convertUnmatchedSms = onCall(
     // converting a second text from the same sender. Scope to the caller's
     // company so we never graft the draft onto another tenant's lead. Two
     // equality filters need no composite index (single-field index merge).
+    // An archived card is never the target (Jo, 2026-12-20: a card no rep sees):
+    // read a few and take the first that is not archived, so a phone with only
+    // an archived card gets a new card from the text, as a phone with none does.
     let leadId = null;
     let deduped = false;
     if (pd) {
       const dup = await db.collection('leads')
         .where('companyId', '==', companyId)
         .where('phoneDigits', '==', pd)
-        .limit(1)
+        .limit(10)
         .get();
-      if (!dup.empty) { leadId = dup.docs[0].id; deduped = true; }
+      const live = dup.docs.find((d) => (d.data() || {}).archived !== true);
+      if (live) { leadId = live.id; deduped = true; }
     }
 
     let lead;

@@ -474,6 +474,9 @@ function sanitizeVisitNotes(raw) {
 // ── suggestions ─────────────────────────────────────────────────────────
 const leadLabel = (l) => (str(l.name || l.customerName) || (str(l.firstName) + ' ' + str(l.lastName)).trim() || str(l.address) || 'Customer').trim();
 const isDnr = (l) => !!(l && l.doNotRecord === true);
+// A hidden (archived) card: it is never offered as a chip (Joe, 2026-12-20), but it is still a customer for the
+// do-not-record checks, which see every card that is not deleted.
+const isHidden = (l) => !!(l && l.archived === true);
 const numOrNull = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 function toMs(v) {
   if (v == null) return null;
@@ -529,13 +532,21 @@ function gpsCandidate(fix, leads) {
  * Ambiguity is a refusal: two customers matching a name gives NO said-chip.
  * A do-not-record customer is never offered (the caller purges on a unique
  * match instead; see `dnrMatch`).
+ * An ARCHIVED (hidden) customer is never offered either (Joe, 2026-12-20: "Skip
+ * hidden customers in the chips"), and does not make a live same-name customer
+ * ambiguous: every signal below runs over the live cards only. The do-not-record
+ * check is the one reader that must still see archived cards (a do-not-record
+ * customer whose card was archived is still do-not-record), so it runs its own
+ * pass over every card that is not deleted: `live` is that set, `offer` the chips'.
  *
  * @returns {{ suggestions: object[], dnrMatch: object|null, autoAttach: false }}
  */
 function rankSuggestions({ capture, transcript, callerFacts, leads, appointments, nowMs }) {
   const cap = capture || {};
-  const live = (Array.isArray(leads) ? leads : []).filter((l) => l && l.id && l.deleted !== true);
-  const byId = new Map(live.map((l) => [String(l.id), l]));
+  const live = (Array.isArray(leads) ? leads : []).filter((l) => l && l.id && l.deleted !== true);   // every card that is not deleted: the do-not-record checks
+  const offer = live.filter((l) => !isHidden(l));                                                   // the cards a person may be offered
+  const allById = new Map(live.map((l) => [String(l.id), l]));
+  const byId = new Map(offer.map((l) => [String(l.id), l]));
   const cand = new Map();
   const add = (lead, signal, score, evidence) => {
     const id = String(lead.id);
@@ -559,7 +570,7 @@ function rankSuggestions({ capture, transcript, callerFacts, leads, appointments
     let how = '';
     if (!lead) {
       const nm = str(a.attendeeName || a.title).trim().toLowerCase();
-      const hits = nm ? live.filter((l) => leadLabel(l).toLowerCase() === nm) : [];
+      const hits = nm ? offer.filter((l) => leadLabel(l).toLowerCase() === nm) : [];
       if (hits.length === 1) { lead = hits[0]; how = ' (matched by name)'; }
     }
     if (!lead) return;
@@ -576,31 +587,43 @@ function rankSuggestions({ capture, transcript, callerFacts, leads, appointments
     add(n.lead, 'appointment', n.pinned ? 95 : apptScore + closeness, 'On your calendar at ' + clockOf(n.ms) + ', ' + rel + n.how + (apptLeads.size > 1 ? ' (one of ' + apptLeads.size + ' that hour)' : '') + '.');
   });
 
-  // 2. who was named: the call matcher, unchanged, over EVERY customer so a
-  // do-not-record name still counts as "named" (and is then purged, not offered).
+  // 2. who was named: the call matcher, run twice over the same customers, and the difference is the point.
+  //   a) the do-not-record check: over EVERY card that is not deleted, archived ones included (includeArchived: true), so
+  //      a do-not-record name is "named" and the recording is purged, not offered. A do-not-record customer whose card
+  //      was archived is still do-not-record (a review caught the matcher's hidden-card skip turning this purge off).
+  //   b) the chip: over the live cards only (Joe, 2026-12-20), so an archived customer is not offered and a live
+  //      same-name card is not made ambiguous by its archived twin.
   let dnrMatch = null;
+  let saidAll = null;
+  try {
+    saidAll = L.suggestLeadForCall({ leadId: null, contactName: '', summary: '', transcript: str(transcript), callerFacts: callerFacts || null }, live, { includeArchived: true });
+  } catch (_) { saidAll = null; }
+  if (saidAll && saidAll.leadId && allById.has(String(saidAll.leadId))) {
+    const lead = allById.get(String(saidAll.leadId));
+    if (isDnr(lead)) dnrMatch = { leadId: String(lead.id), name: leadLabel(lead), why: saidAll.why };
+  }
   let said = null;
   try {
-    said = L.suggestLeadForCall({ leadId: null, contactName: '', summary: '', transcript: str(transcript), callerFacts: callerFacts || null }, live);
+    said = L.suggestLeadForCall({ leadId: null, contactName: '', summary: '', transcript: str(transcript), callerFacts: callerFacts || null }, offer, { includeArchived: false });
   } catch (_) { said = null; }
   if (said && said.leadId && byId.has(String(said.leadId))) {
     const lead = byId.get(String(said.leadId));
-    if (isDnr(lead)) dnrMatch = { leadId: String(lead.id), name: leadLabel(lead), why: said.why };
-    else {
+    if (!isDnr(lead)) {
       const disagrees = apptLeads.size > 0 && !apptLeads.has(String(lead.id));
       const why = str(said.why).replace(/said on the call/i, 'said in the recording');
       add(lead, 'said', disagrees ? 95 : 85, 'Matched by what was said: ' + why + '.');
     }
   }
 
-  // 3. GPS: one mapped customer here (never the only evidence offered as certain)
-  const g = gpsCandidate({ lat: cap.lat, lng: cap.lng, accuracyM: cap.accuracyM }, live);
-  if (g) {
-    if (isDnr(g.lead)) dnrMatch = dnrMatch || { leadId: String(g.lead.id), name: leadLabel(g.lead), why: 'GPS' };
-    else {
-      add(g.lead, 'gps', 70, 'About ' + g.distanceM + ' m from ' + (str(g.lead.address).split(',')[0] || leadLabel(g.lead)) +
-        (g.accuracyM != null ? ' (GPS accuracy ' + Math.round(g.accuracyM) + ' m)' : '') + '. Only customers with a map pin were checked.');
-    }
+  // 3. GPS: one mapped customer here (never the only evidence offered as certain). Two passes, as above: the do-not-record
+  // check sees every card that is not deleted, the chip only the live ones.
+  const fix = { lat: cap.lat, lng: cap.lng, accuracyM: cap.accuracyM };
+  const gAll = gpsCandidate(fix, live);
+  if (gAll && isDnr(gAll.lead)) dnrMatch = dnrMatch || { leadId: String(gAll.lead.id), name: leadLabel(gAll.lead), why: 'GPS' };
+  const g = gpsCandidate(fix, offer);
+  if (g && !isDnr(g.lead)) {
+    add(g.lead, 'gps', 70, 'About ' + g.distanceM + ' m from ' + (str(g.lead.address).split(',')[0] || leadLabel(g.lead)) +
+      (g.accuracyM != null ? ' (GPS accuracy ' + Math.round(g.accuracyM) + ' m)' : '') + '. Only customers with a map pin were checked.');
   }
 
   // 4. recency only breaks ties between customers already on the list (never

@@ -308,7 +308,7 @@ async function extract(call) {
 
 const LEAD_MATCH_FIELDS = [
   'companyId', 'firstName', 'lastName', 'name', 'address', 'street', 'city', 'town', 'state', 'zip',
-  'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'phone2', 'source', 'stage', 'claimNumber', 'deleted', 'isDeleted', 'deletedAt',
+  'phone', 'phoneDigits', 'altPhone', 'altPhoneDigits', 'phone2', 'source', 'stage', 'claimNumber', 'deleted', 'isDeleted', 'deletedAt', 'archived',
 ];
 
 // Tenant guard #1: the query itself is scoped to the company.
@@ -537,6 +537,7 @@ exports.thursdayRecordingRetry = onSchedule(
 
 exports._test = { notifyAll, extract, hydrateInto, alertProcessingFailure, retryRecordings }; // test seam (tests/ping-volume-2026-10-13.test.js): the quiet-hours hold
 exports._test.processCall = (ref, data) => processCall(ref, data); // tests/thursday-kill-switch-2026-11-25.test.js (processCall is defined below)
+exports._test.loadCompanyLeads = (companyId) => loadCompanyLeads(companyId); // tests/archived-hidden-readers-calls-2026-12-20.test.js (the production select list)
 
 // ── Processing trigger ──────────────────────────────────────────────────────
 

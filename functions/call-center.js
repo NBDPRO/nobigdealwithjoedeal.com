@@ -1281,7 +1281,7 @@ async function gatherSweep({ db, nowMs }) {
   if (nofile.length) {
     const leads = [];
     const ls = await db.collection('leads').where('userId', '==', OWNER).get();
-    ls.forEach((d) => { const v = d.data() || {}; leads.push({ id: d.id, firstName: v.firstName, lastName: v.lastName, address: v.address, deleted: v.deleted, source: v.source }); });
+    ls.forEach((d) => { const v = d.data() || {}; leads.push({ id: d.id, firstName: v.firstName, lastName: v.lastName, address: v.address, deleted: v.deleted, archived: v.archived, source: v.source }); });
     const byId = new Map(calls.map((c) => [c.id, c]));
     for (const it of nofile) {
       const s = L.suggestLeadForCall(byId.get(it.callId), leads);
@@ -1492,7 +1492,7 @@ async function refileNumber({ db, call, leadId, uid, nowMs, noted }) {
   for (const [f, v] of [['userId', call.userId], ['companyId', call.companyId]]) {
     if (!v) continue;
     (await db.collection('leads').where(f, '==', v).where('phoneDigits', '==', digits).get())
-      .forEach((d) => { if ((d.data() || {}).deleted !== true) onLeads.add(d.id); });
+      .forEach((d) => { const row = d.data() || {}; if (row.deleted !== true && row.archived !== true) onLeads.add(d.id); });
   }
   if (onLeads.size >= L.PROXY_MIN_LEADS) return Object.assign(out, { proxy: true });
   const mine = (v) => v && !v.leadId && v.userId === call.userId && (v.companyId || null) === (call.companyId || null);
