@@ -733,7 +733,7 @@ async function pushUrgent({ db, d, call, notes, leadName, nowMs, feed }) {
 // The stored "Looks like X" for a call on no customer (L.suggestLeadForCall:
 // exactly one lead matches, or nothing). suggestCheckedAtMs marks it done.
 function suggestionPatch(call, leads, nowMs) {
-  const s = L.suggestLeadForCall(Object.assign({}, call, { leadId: null }), leads);
+  const s = L.suggestLeadForCall(Object.assign({}, call, { leadId: null }), leads, { bySound: true });
   return { suggestedLeadId: s ? s.leadId : null, suggestedLeadName: s ? s.name : null, suggestedWhy: s ? s.why : null, suggestCheckedAtMs: nowMs, suggestRulesV: L.SUGGEST_RULES_VERSION };
 }
 const SUGGEST_BACKFILL_PER_RUN = 100;
@@ -1296,7 +1296,7 @@ async function gatherSweep({ db, nowMs }) {
     ls.forEach((d) => { const v = d.data() || {}; leads.push({ id: d.id, firstName: v.firstName, lastName: v.lastName, address: v.address, deleted: v.deleted, source: v.source }); });
     const byId = new Map(calls.map((c) => [c.id, c]));
     for (const it of nofile) {
-      const s = L.suggestLeadForCall(byId.get(it.callId), leads);
+      const s = L.suggestLeadForCall(byId.get(it.callId), leads, { bySound: true });
       if (s) it.suggest = s;
     }
   }

@@ -857,11 +857,13 @@ const THUMBTACK_SAID_RE = /\bthumb\s*tack\b/i;
 // re-checked by the backfill (call-center.js backfillSuggestions).
 const SUGGEST_RULES_VERSION = 4; // 4: a different last name rules out the initial rule; names that sound alike, 2026-12-26
 const leadLabel = (l) => ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.address || 'Customer';
-function suggestLeadForCall(call, leads) {
+// opts.bySound: only the Call Center's "Looks like X" asks for the sound-alike rule. Visit capture
+// runs this matcher as its do-not-record check, where a match deletes the recording: spelled names only.
+function suggestLeadForCall(call, leads, opts) {
   if (!call || call.leadId) return null;
   const live = (leads || []).filter((l) => l && l.id && l.deleted !== true);
   // The facts tier runs only when the rules above find no single lead.
-  return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live) || suggestBySound(call, live);
+  return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live) || (opts && opts.bySound === true ? suggestBySound(call, live) : null);
 }
 /** How a name word sounds, roughly: consonants only, c/k/q and s/z alike ("Catherine" and "Kathryn" are both "ktrn"). */
 function soundKey(w) {

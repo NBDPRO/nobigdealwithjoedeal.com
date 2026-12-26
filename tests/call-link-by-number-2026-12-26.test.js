@@ -144,7 +144,7 @@ const left = (db, id) => db.docs.get(C(id)).leadId === null;
 
   console.log('\n7. "Looks like X"');
   const TT = (id, f, l, extra) => Object.assign({ id, firstName: f, lastName: l, source: 'Thumbtack' }, extra);
-  const sug = (c, leads) => L.suggestLeadForCall(Object.assign({ leadId: null, contactName: '', summary: '', transcript: '' }, c), leads);
+  const sug = (c, leads) => L.suggestLeadForCall(Object.assign({ leadId: null, contactName: '', summary: '', transcript: '' }, c), leads, { bySound: true });
   const chen = [TT('t1', 'John', 'Chen')];
   ok('the phone says "John Carter", the lead is John Chen → no guess', sug({ contactName: 'John Carter' }, chen) === null);
   ok('…"John C" is still him, and so is a lead known only as "John C"', !!sug({ contactName: 'John C roof' }, chen) && !!sug({ contactName: 'John Carter' }, [TT('t2', 'John', 'C')]));
@@ -156,6 +156,7 @@ const left = (db, id) => db.docs.get(C(id)).leadId === null;
     && sug({ callerFacts: { name: 'Catherine Marsh' } }, [kat, { id: 'k2', firstName: 'Katherine', lastName: 'Marsh', source: 'Website' }]) === null
     && sug({ callerFacts: { name: 'Catherine Marsh' } }, [Object.assign({}, kat, { source: 'Website' })]) === null);
   ok('…nor on a first name alone, or a different last name', sug({ callerFacts: { name: 'Catherine' } }, [kat]) === null && sug({ callerFacts: { name: 'Catherine Moss' } }, [kat]) === null);
+  ok('…and only the Call Center asks for it: visit capture deletes a recording on a do-not-record match', L.suggestLeadForCall({ leadId: null, callerFacts: { name: 'Catherine Marsh' } }, [kat]) === null);
   ok('older checks are redone', L.SUGGEST_RULES_VERSION >= 4);
 
   console.log('\n8. The trigger and the one-off script');

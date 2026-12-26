@@ -607,7 +607,8 @@ What changed:
    customer.
 3. "Looks like X" (`SUGGEST_RULES_VERSION` 4): the Thumbtack first-name-and-initial
    rule no longer fires when the phone holds a different last name, and a Thumbtack
-   lead whose whole name sounds like the caller's is suggested. The re-check now
+   lead whose whole name sounds like the caller's is suggested (Call Center only:
+   visit capture uses the same matcher to delete do-not-record audio). The re-check now
    reads the newest 1,000 noted calls (it read 500 in no order).
 4. The 57 older calls are not touched by the trigger. `scripts/link-waiting-calls.js`
    links them, a dry run by default; `--apply` needs Joe's OK for that run.
