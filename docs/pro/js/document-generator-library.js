@@ -495,6 +495,8 @@
       var work = tenant ? ((wl && wl.workmanship) || '') : warranty(t);
       var mfg = wl ? String(wl.manufacturer).replace(/^Manufacturer warranty:\s*/, '') : '';
       var due = '';
+      // NBD's Economy names no shingle line (Joe, 2026-12-22).
+      var shingle = (t === 'economy' && !tenant) ? 'Economy shingles, three colors to pick from' : TIER_SHINGLE[t];
       if (R && typeof R.fromEstimate === 'function') {
         try {
           var plan = R.fromEstimate({ mode: insurance ? 'insurance' : '', claim: { deductible: d.deductible } },
@@ -513,7 +515,7 @@
         (t === quoted ? '<div class="lib-tier-flag">As quoted</div>' : '') +
         '<div class="lib-tier-price">' + esc(T.centsText(c)) + '</div>' +
         '<dl>' +
-          (TIER_SHINGLE[t] ? '<dt>Shingles</dt><dd>' + esc(TIER_SHINGLE[t]) + '</dd>' : '') +
+          (shingle ? '<dt>Shingles</dt><dd>' + esc(shingle) + '</dd>' : '') +
           // NBD: the Pledge line (Joe's Dec 25 2026 sentence) and the package's
           // WRITTEN labor warranty, as separate rows.
           ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc((window.NBD_ESTIMATE_CONFIG || {}).ESTIMATE_WARRANTY || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.') + '</dd>' : '') +

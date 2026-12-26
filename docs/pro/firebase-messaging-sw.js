@@ -228,6 +228,10 @@ function getClickUrl(data = {}) {
     case 'yardSignPickup':
       return `${baseUrl}dashboard.html#/signs`;
 
+    case 'customerAction':
+      // Something the customer did (functions/customer-action-push.js).
+      return data.leadId ? `${baseUrl}customer.html?id=${encodeURIComponent(data.leadId)}` : `${baseUrl}dashboard.html`;
+
     case 'missedCall':
       // The call's own Call Center card (call-watch-logic.js callCardUrl).
       return /^\/pro\/dashboard\.html[?#]/.test(String(data.clickUrl || '')) ? data.clickUrl : `${baseUrl}dashboard.html#/calls`;

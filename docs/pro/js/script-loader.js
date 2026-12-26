@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=70',
+      'js/document-generator.js?v=71',
       'js/document-generator-templates.js?v=42',
-      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=51',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -302,7 +302,7 @@
       // only "DEAL / Home Solutions" — a different letterhead from every
       // Templates document. Same cache key as the docgen bundle.
       'js/nbd-logo-asset.js?v=3',
-      'js/product-data.js?v=6',
+      'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=7',
       'js/product-library.js?v=27',
@@ -324,7 +324,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=7',
+      'js/estimate-catalog-xactimate.js?v=8',
       'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -352,7 +352,7 @@
       'js/estimate-finalization.js?v=34',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=131',
+      'js/estimate-v2-ui.js?v=132',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=15',

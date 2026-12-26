@@ -355,6 +355,7 @@ exports.submitReferral = onRequest(
     } catch (e) {
       logger.warn('[submitReferral] notification write failed', { err: e.message });
     }
+    await require('./customer-action-push').pushCustomerAction(db, { kind: 'referral', leadId: newLeadId, ownerUid, sourceLeadId: sourceLead.id });
 
     return ok(res, { ok: true, leadId: newLeadId });
   }
