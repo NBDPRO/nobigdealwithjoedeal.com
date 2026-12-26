@@ -224,7 +224,7 @@
     // (functions/print/templates/estimate.hbs), so the two papers agree.
     y += 6;
     type(9, [60, 60, 60]);
-    var accept = pdf.splitTextToSize('By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance.', wide);
+    var accept = pdf.splitTextToSize('By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance. Work will begin only after the homeowner and the contractor sign the final contract.', wide);
     room(8 + accept.length * LINE_H + 20);
     type(11, P.primary, true); pdf.text('Acceptance', LEFT, y); y += 6;
     type(9, [60, 60, 60]);

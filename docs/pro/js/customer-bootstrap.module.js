@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=10';
+const QQ_SRC = '/pro/js/quick-quote.js?v=11';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -979,8 +979,8 @@ async function loadCustomerData(id) {
 
       // M1: NBD keeps 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its
       // own smsSignOff, or its legalName if unset — never NBD's sign-off.
-      const _bSms = (window._brand && window._brand()) || {};
-      const _signOff = _bSms.smsSignOff || ((!_bSms.legalName || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
+      const _bSms = (window._brand && (window._msgBrand || window._brand)()) || {};
+      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
@@ -990,6 +990,7 @@ async function loadCustomerData(id) {
         adjuster:   'meet your insurance adjuster at the house',
         estimate:   'walk you through your estimate',
         gutters:    'get you a gutters and siding estimate',
+        interior:   'get you an interior repair estimate',
         lexington:  'set up a free roof inspection'
       };
 
@@ -1007,7 +1008,7 @@ async function loadCustomerData(id) {
           // Audit CC: same defense as the call link above — phone may
           // arrive as a number from a CSV import.
           const cleanPhone = String(lead.phone).replace(/\D/g, '');
-          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}, this is ${_signOff}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
+          const smsBody = encodeURIComponent(`Hey${custName ? ' ' + custName : ''}${_signOff ? ', this is ' + _signOff : ''}! I'd love to ${window._bookingAsk} at your convenience. Pick a time that works for you here: ${opt.url}`);
           smsBtn.href = `sms:${cleanPhone}?&body=${smsBody}`;
           smsBtn.style.display = '';
         }
@@ -2358,6 +2359,14 @@ async function loadEstimates(leadId) {
 // up tokens.
 // Already in front of the customer: shared before, sent for signature, or a
 // status past draft. Anything else is a Draft as far as the homeowner knows.
+// Share-sheet title: NBD keeps "No Big Deal"; another company that has not
+// named itself gets a plain title, never NBD's name (Lincoln, 2026-12-25).
+function _estShareTitle() {
+  let b = null;
+  try { b = (window._brand && (window._msgBrand || window._brand)()) || null; } catch (_) { b = null; }
+  const name = (b && b.displayName) || ((b && b.notPlatform) ? '' : 'No Big Deal');
+  return name ? 'Your estimate from ' + name : 'Your estimate';
+}
 function _estimateAlreadyOut(est) {
   const e = est || {};
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
@@ -2478,7 +2487,7 @@ window.shareEstimateViewLink = async function(estId) {
   if (navigator.share && (/Mobi|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
     try {
       await navigator.share({
-        title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'),
+        title: _estShareTitle(),
         text: 'Here’s your estimate. Tap the link to review:',
         url,
       });
@@ -2489,7 +2498,7 @@ window.shareEstimateViewLink = async function(estId) {
       // copy box). One more tap on the confirm gives Safari a fresh gesture.
       const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
       if (e && e.name === 'NotAllowedError' && await ask('Your estimate link is ready. Share it now?')) {
-        try { await navigator.share({ title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
+        try { await navigator.share({ title: _estShareTitle(), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
         catch (_) { /* cancelled: fall through to clipboard */ }
       }
       /* user cancelled; fall through to clipboard */
@@ -4144,8 +4153,9 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _certNbd = !(_TRc && typeof _TRc.isPlatformTenant === 'function' && _TRc.isPlatformTenant() === false);
   const _certOwnW = (!_certNbd && typeof _TRc.ownWarrantyText === 'function') ? (_TRc.ownWarrantyText(_tierKey) || '') : '';
   const _certPledge = !_certNbd ? ''
-    : ((_TRc && typeof _TRc.pledgeLine === 'function' && _TRc.pledgeLine()) || (_cfg && _cfg.PLEDGE_PROMISE)
-      || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.');
+    // Joe, 2026-12-25; same text as warranty-cert.js. No package on a gutter or repair job.
+    : (_jobW ? 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.'
+      : 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.');
   const _roofPeriod = !_certNbd ? (_certOwnW ? 'As stated below' : '')
     : (_tierYears ? _tierYears + '-Year Written Workmanship (Labor)' : 'Written Workmanship (Labor) — see your estimate');
   const _roofBody = !_certNbd ? _certOwnW

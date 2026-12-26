@@ -79,7 +79,7 @@
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
   function signOff() {
     var b = null;
-    try { b = typeof w._brand === 'function' ? w._brand() : null; } catch (_) {}
+    try { b = typeof w._brand === 'function' ? (w._msgBrand || w._brand)() : null; } catch (_) {}
     var p = w._companyProfile;
     var co = p && typeof p === 'object' ? String(p.companyName || p.name || '') : '';
     return String((b && (b.smsSignOff || b.legalName)) || co || '').slice(0, 60);
