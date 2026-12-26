@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=44'
+      'js/close-board.js?v=45'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=5'
+      'js/decision-engine.js?v=6'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -327,8 +327,8 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=10',
-      'js/estimate-logic-engine.js?v=14',
+      'js/estimate-catalog-xactimate.js?v=12',
+      'js/estimate-logic-engine.js?v=15',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -352,18 +352,18 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=37',
+      'js/estimate-finalization.js?v=38',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=140',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=17',
+      'js/estimate-v3-wizard.js?v=18',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=11',
-      'js/supplement-ui.js?v=11',
+      'js/estimate-supplement.js?v=12',
+      'js/supplement-ui.js?v=12',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -748,8 +748,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=11`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=11`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=12`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=12`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body
