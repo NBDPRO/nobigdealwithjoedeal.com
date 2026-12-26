@@ -179,11 +179,11 @@
     } catch (e) { warn('recordHdReceipts', e); return Object.assign(out, refusal(e)); }
   }
 
-  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 at most. */
-  async function allOffers() {
+  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 unless a caller asks for more. */
+  async function allOffers(max) {
     if (!ready() || !w.limit) return [];
     try {
-      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(2000)));
+      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(max || 2000)));
       return snap.docs.map(withId);
     } catch (e) { warn('allOffers', e); return []; }
   }
@@ -243,10 +243,60 @@
     } catch (e) { warn('importRows', e); return Object.assign(out, refusal(e)); }
   }
 
+  // ── A file of several suppliers' prices (2026-12-26, J-073) ──────────
+  const SWEEP_CHUNK = 100;
+  async function listOf(name, max) {
+    if (!ready() || !w.limit) return [];
+    try { return (await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), name), w.limit(max)))).docs.map(withId); }
+    catch (e) { warn(name, e); return []; }
+  }
+  /** Products only a supplier file knows. Owner, admin and manager (rules). */
+  const catalogProducts = () => listOf('canonicalProducts', 5000);
+  /** The multi-supplier files imported so far. Owner and company admins (rules). */
+  const priceImports = () => listOf('priceImports', 100);
+
+  /**
+   * Save a confirmed multi-supplier file: NBDPriceSweep.payload's suppliers, then its
+   * items 100 a call. file: { sha256, fileName, rows, taxIncluded }. Every step can be
+   * sent twice, so after a failure the same call carries on. Never throws.
+   */
+  async function sweepSave(file, send, onProgress) {
+    const out = { ok: true, importId: null, written: 0, duplicates: 0, rejected: 0, reasons: {} };
+    if (!enabled() || !canSave()) return Object.assign(out, { ok: false, message: 'Only the owner or an admin can import prices.' });
+    for (const a of send.accounts) { const r = await saveAccount(a); if (!r.ok) return Object.assign(out, r); }
+    const open = await save('importStart', file);
+    if (!open.ok) return Object.assign(out, open);
+    out.importId = open.id;
+    for (let k = 0; k < send.items.length; k += SWEEP_CHUNK) {
+      const r = await save('importRows', { importId: open.id, items: send.items.slice(k, k + SWEEP_CHUNK) });
+      if (!r.ok) return Object.assign(out, r);
+      const t = r.result || {};
+      out.written += t.written || 0; out.duplicates += t.duplicates || 0; out.rejected += t.rejected || 0;
+      Object.keys(t.reasons || {}).forEach((x) => { out.reasons[x] = (out.reasons[x] || 0) + t.reasons[x]; });
+      if (typeof onProgress === 'function') { try { onProgress(Math.min(k + SWEEP_CHUNK, send.items.length), send.items.length); } catch (_) { /* a screen gone */ } }
+    }
+    const done = await save('importFinish', { importId: open.id });
+    if (!done.ok) return Object.assign(out, done);
+    return Object.assign(out, { ok: true }, done.result || {});
+  }
+  /** Take an import back. A big one needs several calls. confirmLater: yes, although a newer file was imported. */
+  async function sweepUndo(importId, confirmLater) {
+    for (let i = 0; i < 20; i++) {
+      const r = await save('importUndo', { importId, confirmLater: confirmLater === true });
+      if (!r.ok || !(r.result && r.result.more)) return r;
+    }
+    return { ok: false, message: 'That is taking a while. Press Undo again to finish.' };
+  }
+
   // ── Slice 4: approve a supplier price into the cost book ──────────────
 
   /** Show an approved (or undone) cost on this device: its copy of the book, and the product. */
-  function applyHere(productId, applied) {
+  function applyHere(productId, applied, quoted) {
+    (quoted || []).forEach((q) => {
+      if (!q || !q.code) return;
+      const entry = typeof q.dollars === 'number' ? { materialCost: q.dollars, laborCost: q.laborDollars } : null;
+      try { if (w.NBDCatalogCosts && typeof w.NBDCatalogCosts.noteQuoteCost === 'function') w.NBDCatalogCosts.noteQuoteCost(q.code, entry); } catch (e) { warn('noteQuoteCost', e); }
+    });
     (applied || []).forEach((a) => {
       if (!a || !a.tier) return;
       const dollars = typeof a.dollars === 'number' ? a.dollars : null;
@@ -258,13 +308,14 @@
   /**
    * Approve one supplier price into the cost book, the ticked tiers at once.
    * data: { productId, offerId, obsId, lines: [{ tier, fromCents, toCents }],
+   * quotes: [{ code, unit, fromCents, toCents, laborDollars }] (the estimate codes new quotes price from),
    * confirmBelowFloor, confirmAboveSell, note }. The server rebuilds every line and
    * writes all of them or none. On success this device shows the new cost at once.
    */
   async function approveCost(data) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can update a cost.' };
     const r = await save('approveCost', data);
-    if (r.ok) { applyHere(data.productId, r.applied); markApplied(data.productId, r.applied); }
+    if (r.ok) { applyHere(data.productId, r.applied, r.quoted); markApplied(data.productId, r.applied); }
     return r;
   }
   /** Undo the last approved change on one tier, while the cost book still holds it. */
@@ -272,6 +323,14 @@
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can undo a cost change.' };
     const r = await save('undoCost', { productId, tier, auditId });
     if (r.ok) { applyHere(productId, r.applied); markApplied(productId, r.applied); }
+    return r;
+  }
+
+  /** Undo the last approval on one estimate code, so new quotes use the cost they had before. */
+  async function undoQuoteCost(productId, code, auditId) {
+    if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can undo a cost change.' };
+    const r = await save('undoQuoteCost', { productId, code, auditId });
+    if (r.ok) applyHere(productId, [], r.quoted);
     return r;
   }
 
@@ -476,8 +535,9 @@
     suppliers, offersFor, history, unlinked, allOffers, seenMarks, compareSettings,
     setEstimateCodes, resetEstimateCodes, setCodeRatio,
     saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, record, recordHdReceipts, importRows, markSeen,
-    approveCost, undoCost, productLinks, syncApplied, observation,
+    approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
     savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
     readDocument, priceDocs, removeDocument, documentUrl,
+    catalogProducts, priceImports, sweepSave, sweepUndo,
   };
 })();

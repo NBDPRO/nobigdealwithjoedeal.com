@@ -112,7 +112,7 @@
     // brand is loaded) — exactly how company-profile.js renders pre-auth.
     var p = _profile();
     var b = p && p.brand;
-    return !b || !b.legalName || b.legalName === NBD_LEGAL;
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === NBD_LEGAL;
   }
 
   function _str(v, max) {

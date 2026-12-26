@@ -94,7 +94,7 @@ ok('customer is filled from the record', model.customer.name === 'Test Customer'
 ok('company is No Big Deal Solutions LLC', model.company.name === 'No Big Deal Solutions LLC' && model.company.email === 'info@nobigdealwithjoedeal.com');
 ok('the default quote passes its own wording check', QQ.scanForbidden(QQ.customerText(model)).length === 0, QQ.scanForbidden(QQ.customerText(model)));
 const html = QQ.renderHtml(model);
-['No Big Deal Solutions LLC', 'info@nobigdealwithjoedeal.com', '(859) 420-7382', 'nobigdealwithjoedeal.com', 'Joe Deal, Owner',
+['No Big Deal Solutions LLC', 'info@nobigdealwithjoedeal.com', '(859) 420-7382', 'nobigdealwithjoedeal.com', 'by Jonathan Deal, Managing Member, No Big Deal Solutions LLC',
   'Customer signature', 'Total with option', '$1,350.00', '$1,525.00', 'NBD-TEST'].forEach((s) => ok('PDF shows ' + s, html.indexOf(s) !== -1));
 ok('PDF has two acceptance checkboxes', (html.match(/class="box"/g) || []).length >= 2);
 ok('PDF has no tax line when tax is off', !/Sales tax/.test(html));

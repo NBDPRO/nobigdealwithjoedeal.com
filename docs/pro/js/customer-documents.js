@@ -987,7 +987,7 @@
       var first = String(lead.firstName || '').trim().split(/\s+/)[0] || '';
       var text = window.NBDDocLinkCopy.secureReviewMessage({
         firstName: first, from: EF ? EF.fromLine(window._user, brand) : '', url: link.shareUrl, hasCode: !!link.passwordRequired,
-        expiresAtMs: link.expiresAt, brand: link.noticeBrand || '', rep: link.noticeRep || ''
+        expiresAtMs: link.expiresAt, brand: link.noticeBrand || '', rep: link.noticeRep || '', neutral: link.noticeNeutral === true
       });
       if (btn) { btn.disabled = false; btn.textContent = label; }
       return await _shareReview(docId, { text: text, link: link }, btn);

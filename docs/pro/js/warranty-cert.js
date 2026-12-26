@@ -149,6 +149,11 @@ function _wcTierDesc(tier) {
   return d;
 }
 
+// The NBD Pledge line on a certificate (Joe, 2026-12-25), in place of the estimate's
+// "spelled out clearly in your estimate". A gutter or repair job has no package.
+const WC_PLEDGE = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
+const WC_PLEDGE_JOB = 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.';
+
 // The two warranty lines (2026-10-06): workmanship (NBD: the NBD Pledge;
 // another company: its own sentence or none) and the manufacturer warranty the
 // job actually bought. tenant-rules.js builds both; without it, the honest
@@ -156,13 +161,14 @@ function _wcTierDesc(tier) {
 function _wcLines(tier, isNbd) {
   const TR = window.NBDTenantRules;
   if (TR && typeof TR.warrantyLines === 'function') {
-    return TR.warrantyLines({ tier, isNbd, lineItems: _wcCurrentJob.lineItems, extendedWarranty: _wcCurrentJob.extendedWarranty, listed: _wcCurrentJob.listed });
+    const l = TR.warrantyLines({ tier, isNbd, lineItems: _wcCurrentJob.lineItems, extendedWarranty: _wcCurrentJob.extendedWarranty, listed: _wcCurrentJob.listed });
+    return Object.assign(l, { pledge: l.pledge ? WC_PLEDGE : null });
   }
   const eco = tier === 'economy';
   const own = isNbd ? '' : _wcOwnWorkmanship(tier);
   const _y = WC_LABOR_YEARS[tier] || WC_LABOR_YEARS.standard;
   return {
-    pledge: isNbd ? ((window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.') : null,
+    pledge: isNbd ? WC_PLEDGE : null,
     workmanship: isNbd ? ('Written workmanship (labor) warranty: ' + _y + (_y === 1 ? ' year' : ' years') + ' from the installation date') : (own || null),
     isPledge: isNbd,
     maker: (tier === 'beyond' && isNbd) ? 'TAMKO' : null,
@@ -178,7 +184,7 @@ function _wcJobLines(isNbd, fx) {
   const base = _wcLines('standard', isNbd);
   const text = String((isNbd ? fx && fx.jobText : _wcOwnWorkmanship('workmanship')) || '').replace(/\.\s*$/, '');
   return {
-    pledge: base.pledge,
+    pledge: base.pledge ? WC_PLEDGE_JOB : null,
     workmanship: text ? (isNbd ? 'Written workmanship (labor) warranty: ' : '') + text : null,
     isPledge: base.isPledge,
     maker: null,
@@ -275,7 +281,7 @@ function updateCertPreview() {
   // verbatim for NBD (byte-identical), swap the tenant's seal/legal name in
   // otherwise so the wizard preview matches the de-branded cert it generates.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const raw = _wcTierDesc(tier);
   // Another company never inherits NBD's lifetime terms (2026-10-06): its own
   // configured workmanship sentence, or nothing.
@@ -351,7 +357,7 @@ function _wcForPacket(lead, est) {
   const b = (window._brand && window._brand()) || null, TR = window.NBDTenantRules;
   // Who the company is comes from the sign-in when that is known: a company with no name set is not NBD.
   const isNbd = (TR && typeof TR.isPlatformTenant === 'function' && TR.companyKey()) ? TR.isPlatformTenant() === true
-    : (!b || !b.legalName || b.legalName === 'No Big Deal Home Solutions');
+    : (!b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions');
   const was = _wcCurrentJob;
   let t;
   try {
@@ -406,7 +412,7 @@ async function generateWarrantyCertPDF() {
   // a stranger tenant substitutes its own identity so the warranty cert never
   // advertises NBD / Joe Deal / Cincinnati / (859) to another company's homeowner.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const _bc = (_b && _b.contact) || {};
   // CRM audit 2026-11-06 (ED-F20): another company's certificate used NBD's
   // orange. Its accent comes from the tenant brand; NBD keeps the exact literals.
@@ -658,7 +664,7 @@ async function _tryServerRender(payload) {
   // (859) 420-7382". NBD keeps the exact literals → byte-identical. Mirrors
   // customer-photo-report-generator.js.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const _bc = (_b && _b.contact) || {};
   // Certificate-number prefix. ASYNC resolver: _custIdPrefix() answers NBD for
   // EVERY tenant until company-profile hydration completes, and this string is

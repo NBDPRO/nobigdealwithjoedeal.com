@@ -48,7 +48,7 @@ const photos = (n) => Array.from({ length: n }, (_, i) => ({ url: photoUrl(i), p
   caption: ['Old roof before we started', 'Hail damage, claim ZX-4477-A', 'Approved by Example Mutual', 'Finished roof from above', 'New ridge and vents', '', 'Front of the house'][i], location: ['Front slope', 'Back slope', '', '', 'Ridge', '', ''][i] }));
 const nbdWarranty = () => ({ installDate: '2026-10-01', work: 'Roof replacement', tier: 'preferred', tierLabel: 'Preferred — NBD Pledge · 10-Year Labor Warranty (Transferable to One Owner)',
   tierTerms: 'NBD will return and correct any labor-related defect at no charge for 10 years from the installation date (written workmanship warranty). Transferable to one subsequent owner within 30 days of sale.',
-  isPreferred: true, laborYears: 10, pledgeLine: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.',
+  isPreferred: true, laborYears: 10, pledgeLine: 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.',
   workmanshipLine: 'Written workmanship (labor) warranty: 10 years from the installation date', manufacturerLine: 'Manufacturer warranty: per manufacturer — see your estimate' });
 const otherWarranty = () => ({ installDate: '2026-10-01', work: 'Roof replacement', tier: 'preferred', tierLabel: 'Preferred', tierTerms: 'We fix any labor defect for 3 years.', workmanshipLine: 'Written workmanship (labor) warranty: We fix any labor defect for 3 years.', manufacturerLine: 'Manufacturer warranty: per manufacturer — see your estimate' });
 

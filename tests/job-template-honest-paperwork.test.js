@@ -808,7 +808,7 @@ function throughPreflight(env, type, est) {
       ok('roofing template ' + id + ': server PDF payload identical', JSON.stringify(a.pdf) === JSON.stringify(b.pdf)
         && JSON.stringify(a.pdfSingle) === JSON.stringify(b.pdfSingle));
       ok('roofing template ' + id + ': still the roofing tier wording (Pledge + written labor years)', /Written labor warranty by package/.test(workLine(a.retail) || '')
-        && /^NBD Pledge: for as long as you own the home, we'll come back and make it right\. Written labor warranty by package/.test(a.pdf.terms.warranty || ''));
+        && /^NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate\. Written labor warranty by package/.test(a.pdf.terms.warranty || ''));
       ok('plain V2 estimate: save payload gains no job-type keys',
         !('warrantyKind' in V2.buildSavePayload(b.est, b.state)) && !('sourceTemplates' in V2.buildSavePayload(b.est, b.state)));
     }

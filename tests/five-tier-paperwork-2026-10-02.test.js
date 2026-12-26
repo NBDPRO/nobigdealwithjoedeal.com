@@ -294,7 +294,7 @@ async function printSection() {
 
   const std = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'standard', tierLabel: 'Standard', tierLabelLong: 'Standard', tierTerms: 'x' })));
   // 2026-10-06: the workmanship line is the NBD Pledge, printed apart from the manufacturer line.
-  ok('warranty.hbs Standard: the NBD Pledge promise as its own line, never "lifetime"', /NBD Pledge: for as long as you own the home, we'll come back and make it right\./.test(std) && !/lifetime/i.test(std), std.slice(0, 600));
+  ok('warranty.hbs Standard: the NBD Pledge line on its own, never "lifetime"', std.includes('NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.') && !/lifetime/i.test(std), std.slice(0, 600));
 
   // The layout chrome's seal: render-pdf.js swaps "Lifetime Pledge" on Economy.
   const ecoDoc = await RENDER.buildDocHtml('warranty', Object.assign({}, base, { tier: 'economy', isEconomy: true, tierLabel: 'E', tierLabelLong: 'E', tierTerms: 'x' }), null);

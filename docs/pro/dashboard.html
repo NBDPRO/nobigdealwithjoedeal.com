@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=64" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=65" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=441"></script>
+<script src="js/script-loader.js?v=442"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,13 +162,14 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=89"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=90"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
 <link rel="stylesheet" href="css/dashboard-app.css?v=39">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
+<link rel="stylesheet" href="css/nav-icons.css?v=1">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
 <link rel="stylesheet" media="print" data-late-css href="css/rep-os.css?v=1">
@@ -237,7 +238,7 @@
 <link rel="stylesheet" href="css/dashboard-nav.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dashboard-bootstrap-view.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=11">
-<link rel="stylesheet" href="css/production.css?v=2">
+<link rel="stylesheet" href="css/production.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/ask-joe-actions.css?v=1">
 <link rel="stylesheet" href="css/game-card.css?v=5">
 <link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=31">
@@ -795,12 +796,12 @@
 <nav class="sidebar">
   
   <!-- TIER 1: PRIMARY WORKFLOW -->
-  <div class="ni active" role="button" tabindex="0" data-action="goTo" data-target="home" id="nav-home"><span class="ni-icon">🏠</span>Today</div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="dash" id="nav-dash"><span class="ni-icon">📊</span>Dashboard</div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="crm"  id="nav-crm"><span class="ni-icon">👥</span>Pipeline <span class="nbadge" id="leadBadge">0</span><span class="health-indicator" id="crmHealthBadge" title="CRM connection status"></span></div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="schedule" id="nav-schedule"><span class="ni-icon">🗓️</span>Schedule</div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="prospects" id="nav-prospects"><span class="ni-icon">👀</span>Prospects <span class="nbadge dn" id="prospectsNavBadge">0</span></div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="est"  id="nav-est"><span class="ni-icon">📋</span>Estimates</div>
+  <div class="ni active" role="button" tabindex="0" data-action="goTo" data-target="home" id="nav-home"><span class="ni-icon" data-ic="home"></span>Today</div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="dash" id="nav-dash"><span class="ni-icon" data-ic="chart"></span>Dashboard</div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="crm"  id="nav-crm"><span class="ni-icon" data-ic="people"></span>Pipeline <span class="nbadge" id="leadBadge">0</span><span class="health-indicator" id="crmHealthBadge" title="CRM connection status"></span></div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="schedule" id="nav-schedule"><span class="ni-icon" data-ic="calendar"></span>Schedule</div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="prospects" id="nav-prospects"><span class="ni-icon" data-ic="eye"></span>Prospects <span class="nbadge dn" id="prospectsNavBadge">0</span></div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="est"  id="nav-est"><span class="ni-icon" data-ic="doc"></span>Estimates</div>
 
   <div class="nav-divider"></div>
 
@@ -811,16 +812,16 @@
       <span class="nav-section-toggle open" id="toggle-tools">▶</span>
     </div>
     <div class="nav-section-content open" id="section-tools">
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="d2d" id="nav-d2d"><span class="ni-icon">🚪</span>Door-to-Door</div>
-      <div class="ni" role="button" tabindex="0" data-action="call" data-fn="goToD2DFromMaps" id="nav-map"><span class="ni-icon">🗺️</span>Maps & Pins</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="photos" id="nav-photos"><span class="ni-icon">📸</span>Photos</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="docs" id="nav-docs"><span class="ni-icon">📁</span>Templates</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="products" id="nav-products"><span class="ni-icon">📦</span>Products</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="job-templates" id="nav-job-templates"><span class="ni-icon">🧰</span>Job Templates</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="draw" id="nav-draw"><span class="ni-icon">✏️</span>Drawing</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="training" id="nav-training"><span class="ni-icon">🎯</span>Sales Training</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="academy" id="nav-academy"><span class="ni-icon">🎓</span>Real Deal Academy</div>
-      <a class="ni" href="/pro/roof-rep.html" id="nav-roofrep"><span class="ni-icon">🎮</span>Roof Rep</a>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="d2d" id="nav-d2d"><span class="ni-icon" data-ic="door"></span>Door-to-Door</div>
+      <div class="ni" role="button" tabindex="0" data-action="call" data-fn="goToD2DFromMaps" id="nav-map"><span class="ni-icon" data-ic="map"></span>Maps & Pins</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="photos" id="nav-photos"><span class="ni-icon" data-ic="camera"></span>Photos</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="docs" id="nav-docs"><span class="ni-icon" data-ic="folder"></span>Templates</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="products" id="nav-products"><span class="ni-icon" data-ic="box"></span>Products</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="job-templates" id="nav-job-templates"><span class="ni-icon" data-ic="toolbox"></span>Job Templates</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="draw" id="nav-draw"><span class="ni-icon" data-ic="pencil"></span>Drawing</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="training" id="nav-training"><span class="ni-icon" data-ic="target"></span>Sales Training</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="academy" id="nav-academy"><span class="ni-icon" data-ic="cap"></span>Real Deal Academy</div>
+      <a class="ni" href="/pro/roof-rep.html" id="nav-roofrep"><span class="ni-icon" data-ic="game"></span>Roof Rep</a>
     </div>
   </div>
 
@@ -831,30 +832,30 @@
       <span class="nav-section-toggle open" id="toggle-insights">▶</span>
     </div>
     <div class="nav-section-content open" id="section-insights">
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="board" id="nav-board"><span class="ni-icon">🏆</span>Leaderboard</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="reports" id="nav-reports"><span class="ni-icon">📈</span>Reports</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="weekreview" id="nav-weekreview"><span class="ni-icon">🗓️</span>Sunday Review</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="expenses" id="nav-expenses"><span class="ni-icon">🧾</span>Expenses</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="money" id="nav-money"><span class="ni-icon">💵</span>Money</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="refrewards" id="nav-refrewards"><span class="ni-icon">🎁</span>Referrals</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="signs" id="nav-signs"><span class="ni-icon">🪧</span>Yard Signs</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="winback" id="nav-winback"><span class="ni-icon">🤝</span>Past Customers</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="board" id="nav-board"><span class="ni-icon" data-ic="trophy"></span>Leaderboard</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="reports" id="nav-reports"><span class="ni-icon" data-ic="trend"></span>Reports</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="weekreview" id="nav-weekreview"><span class="ni-icon" data-ic="review"></span>Sunday Review</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="expenses" id="nav-expenses"><span class="ni-icon" data-ic="receipt"></span>Expenses</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="money" id="nav-money"><span class="ni-icon" data-ic="cash"></span>Money</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="refrewards" id="nav-refrewards"><span class="ni-icon" data-ic="gift"></span>Referrals</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="signs" id="nav-signs"><span class="ni-icon" data-ic="sign"></span>Yard Signs</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="winback" id="nav-winback"><span class="ni-icon" data-ic="returning"></span>Past Customers</div>
       <!-- Roof Care Plan members (2026-10-05): hidden until care-plan-crm.js confirms the plan is on (CARE_PLAN_MODE) for the platform tenant's owner. -->
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="careplan" id="nav-careplan" data-careplan-nav hidden><span class="ni-icon">🛡</span>Care Plan</div>
-      <div class="ni" role="button" tabindex="0" data-action="windowOpen" data-target="/pro/daily-success/" id="nav-daily"><span class="ni-icon">📅</span>Success Tracker</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="storm" id="nav-storm"><span class="ni-icon">⛈️</span>Storm Watch</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="closeboard" id="nav-closeboard"><span class="ni-icon">📋</span>Close Board</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="repos" id="nav-repos"><span class="ni-icon">🧠</span>Rep OS</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="talk-tank" id="nav-talk-tank"><span class="ni-icon">🎙️</span>Talk Tank</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="calls" id="nav-calls"><span class="ni-icon">📞</span>Call Center<span class="nbadge dn" id="callsNavBadge"></span></div>
-      <a class="ni" href="/pro/social.html" id="nav-social"><span class="ni-icon">📣</span>Social Studio</a>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="careplan" id="nav-careplan" data-careplan-nav hidden><span class="ni-icon" data-ic="shield"></span>Care Plan</div>
+      <div class="ni" role="button" tabindex="0" data-action="windowOpen" data-target="/pro/daily-success/" id="nav-daily"><span class="ni-icon" data-ic="check"></span>Success Tracker</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="storm" id="nav-storm"><span class="ni-icon" data-ic="storm"></span>Storm Watch</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="closeboard" id="nav-closeboard"><span class="ni-icon" data-ic="board"></span>Close Board</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="repos" id="nav-repos"><span class="ni-icon" data-ic="layers"></span>Rep OS</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="talk-tank" id="nav-talk-tank"><span class="ni-icon" data-ic="mic"></span>Talk Tank</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="calls" id="nav-calls"><span class="ni-icon" data-ic="phone"></span>Call Center<span class="nbadge dn" id="callsNavBadge"></span></div>
+      <a class="ni" href="/pro/social.html" id="nav-social"><span class="ni-icon" data-ic="megaphone"></span>Social Studio</a>
     </div>
   </div>
 
   <div class="nav-divider"></div>
 
   <!-- TIER 4: SYSTEM (Always Visible) -->
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="joe" id="nav-joe"><span class="ni-icon">🤖</span>Ask Joe AI <span class="nbadge" style="background:var(--green);margin-left:auto;font-size:8px;padding:1px 5px;">AI</span></div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="joe" id="nav-joe"><span class="ni-icon" data-ic="spark"></span>Ask Joe AI <span class="nbadge" style="background:var(--green);margin-left:auto;font-size:8px;padding:1px 5px;">AI</span></div>
 
   <!-- AI TOOLS (Collapsible — matches TOOLS + INSIGHTS pattern) -->
   <div class="nav-section" style="margin-top:4px;">
@@ -863,19 +864,19 @@
       <span class="nav-section-toggle open" id="toggle-ai-tools">▶</span>
     </div>
     <div class="nav-section-content open" id="section-ai-tools">
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="aitree" id="nav-aitree"><span class="ni-icon">⚡</span>Decision Engine</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="understand" id="nav-understand"><span class="ni-icon">🔬</span>Deep Dive</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="projectcodex" id="nav-projectcodex"><span class="ni-icon">📋</span>Project Intel</div>
-      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="aiusage" id="nav-aiusage"><span class="ni-icon">📊</span>AI Usage</div>
-      <div class="ni dn" role="button" tabindex="0" data-action="module" data-target="NBDAgentInbox.open" id="nav-agentinbox"><span class="ni-icon">📥</span>Agent inbox</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="aitree" id="nav-aitree"><span class="ni-icon" data-ic="bolt"></span>Decision Engine</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="understand" id="nav-understand"><span class="ni-icon" data-ic="search"></span>Deep Dive</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="projectcodex" id="nav-projectcodex"><span class="ni-icon" data-ic="clipboard"></span>Project Intel</div>
+      <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="aiusage" id="nav-aiusage"><span class="ni-icon" data-ic="gauge"></span>AI Usage</div>
+      <div class="ni dn" role="button" tabindex="0" data-action="module" data-target="NBDAgentInbox.open" id="nav-agentinbox"><span class="ni-icon" data-ic="inbox"></span>Agent inbox</div>
       <!-- Messaging Control Center (2026-10-19, flag messagingControlCenter): revealed by js/messaging-nav.js for owner/admin only. -->
-      <div class="ni dn" role="button" tabindex="0" data-action="goTo" data-target="messaging" id="nav-messaging"><span class="ni-icon">📡</span>Messaging</div>
+      <div class="ni dn" role="button" tabindex="0" data-action="goTo" data-target="messaging" id="nav-messaging"><span class="ni-icon" data-ic="chat"></span>Messaging</div>
     </div>
   </div>
 
-  <div class="ni" role="button" tabindex="0" data-action="windowOpen" data-target="how-to.html" id="nav-howto" title="Step-by-step instructions"><span class="ni-icon">📖</span>How To</div>
-  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="settings" id="nav-settings"><span class="ni-icon">⚙️</span>Settings</div>
-  <div class="ni dn" role="button" tabindex="0" data-action="goTo" data-target="admin" id="nav-admin"><span class="ni-icon">🛡️</span>Team Manager</div>
+  <div class="ni" role="button" tabindex="0" data-action="windowOpen" data-target="how-to.html" id="nav-howto" title="Step-by-step instructions"><span class="ni-icon" data-ic="book"></span>How To</div>
+  <div class="ni" role="button" tabindex="0" data-action="goTo" data-target="settings" id="nav-settings"><span class="ni-icon" data-ic="gear"></span>Settings</div>
+  <div class="ni dn" role="button" tabindex="0" data-action="goTo" data-target="admin" id="nav-admin"><span class="ni-icon" data-ic="badge"></span>Team Manager</div>
 
 </nav>
 
@@ -4398,21 +4399,21 @@
             </div>
             <div class="sf-row">
               <div class="sf"><label>Letterhead Address (one line, optional)</label>
-                <input type="text" id="cp_businessAddress" placeholder="123 Main St, Goshen OH 45122"></div>
+                <input type="text" id="cp_businessAddress" placeholder="Street, city, state ZIP"></div>
               <div class="sf"><label>License # (shown in footer disclaimer)</label>
-                <input type="text" id="cp_businessLicense" placeholder="OH-HIC-12345 / KY-CON-98765"></div>
+                <input type="text" id="cp_businessLicense" placeholder="Your license or registration numbers"></div>
             </div>
           </div>
         </div>
 
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">Edit the boilerplate that ships on every contract, AOB, work-auth, and payment agreement.</div><div class="panel-title">Legal Text</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">Edit the boilerplate that ships on every contract, work-auth, and payment agreement.</div><div class="panel-title">Legal Text</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Cancellation Window (short phrase used inline)</label>
                 <input type="text" id="cp_cancellationWindowText" placeholder="three (3) business days"></div>
               <div class="sf"><label>State Statute Reference</label>
-                <input type="text" id="cp_cancellationStatute" placeholder="Kentucky Revised Statutes § 367.390"></div>
+                <input type="text" id="cp_cancellationStatute" placeholder="The cancellation law for your state"></div>
             </div>
             <div class="sf"><label>Cancellation / Rescission Rights — Contract clause</label>
               <textarea id="cp_cancellationContractClause" rows="3"></textarea></div>
@@ -4470,7 +4471,7 @@
           <div class="panel-hdr"><div><div class="panel-label">Three tiers shown on every Financing Options document.</div><div class="panel-title">Financing</div></div></div>
           <div class="panel-body">
             <div class="sf"><label>Financing Partner Name</label>
-              <input type="text" id="cp_financePartner" placeholder="Acorn Finance"></div>
+              <input type="text" id="cp_financePartner" placeholder="Your financing partner, if any"></div>
             <div class="sf-row" style="margin-top:8px;">
               <div class="sf" style="flex:0 0 80px;"><label>APR % (Tier 1)</label>
                 <input type="number" id="cp_tier0_apr" placeholder="0" step="0.01" min="0" max="99"></div>
@@ -4577,7 +4578,7 @@
               <div class="sf"><label>Code Cycle</label>
                 <input type="text" id="cp_codeCycle" placeholder="2021 International Building Code (IBC)"></div>
               <div class="sf"><label>Jurisdictional Code</label>
-                <input type="text" id="cp_codeJurisdiction" placeholder="Kentucky Building Code (KBC)"></div>
+                <input type="text" id="cp_codeJurisdiction" placeholder="Your local building code"></div>
             </div>
           </div>
         </div>
@@ -5005,7 +5006,7 @@
         <div class="panel mb-md">
           <div class="panel-hdr"><div><div class="panel-label">Platform</div><div class="panel-title">Ask Joe AI Usage</div></div></div>
           <div class="panel-body">
-            <p class="meta-12-mb14">Anthropic API charges pass through directly to your key. We don't mark up AI calls.</p>
+            <p class="meta-12-mb14">Ask Joe AI runs through the NBD server. No API key is needed.</p>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
               <div class="ui-panel" style="padding:12px;text-align:center;">
                 <div style="font-size:9px;color:var(--m);text-transform:uppercase;letter-spacing:.1em;">This Month</div>
@@ -6469,7 +6470,7 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=22"></script>
-<script defer src="js/dashboard-ui.js?v=22"></script>
+<script defer src="js/dashboard-ui.js?v=23"></script>
 <script defer src="js/dashboard-actions.js?v=44"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
@@ -6613,16 +6614,16 @@
   <!-- Field tools: the views Jo opens from a roof or a driveway, pinned at the top (phone audit 2026-10-07 #7 — they sat mid-list at items 6, 16, 19 and 23 of 37). They can also go on the tab bar: Customize tab bar, at the bottom of this drawer. -->
   <div class="mm-section mm-section-field">Field</div>
   <div class="mm-item" data-action="mobileNav" data-target="calls" data-close-more>
-    <span class="mm-item-icon">📞</span>Call Center
+    <span class="mm-item-icon" data-ic="phone"></span>Call Center
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="schedule" data-close-more>
-    <span class="mm-item-icon">🗓️</span>Schedule
+    <span class="mm-item-icon" data-ic="calendar"></span>Schedule
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="closeboard" data-close-more>
-    <span class="mm-item-icon">📋</span>Close Board
+    <span class="mm-item-icon" data-ic="board"></span>Close Board
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="d2d" data-close-more>
-    <span class="mm-item-icon">🚪</span>Door-to-Door
+    <span class="mm-item-icon" data-ic="door"></span>Door-to-Door
   </div>
 
   <div class="mm-section">Sell</div>
@@ -6633,114 +6634,114 @@
        phone had no way to open. tests/e2e/phone-dashnav.spec.js pins sidebar
        parity so the next sidebar-only view fails CI instead. -->
   <div class="mm-item" data-action="mobileNav" data-target="home" data-close-more>
-    <span class="mm-item-icon">🏠</span>Today
+    <span class="mm-item-icon" data-ic="home"></span>Today
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="crm" data-close-more>
-    <span class="mm-item-icon">👥</span>Pipeline
+    <span class="mm-item-icon" data-ic="people"></span>Pipeline
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="prospects" data-close-more>
-    <span class="mm-item-icon">👀</span>Prospects
+    <span class="mm-item-icon" data-ic="eye"></span>Prospects
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="est" data-close-more>
-    <span class="mm-item-icon">📋</span>Estimate Builder
+    <span class="mm-item-icon" data-ic="doc"></span>Estimate Builder
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="winback" data-close-more>
-    <span class="mm-item-icon">🤝</span>Past Customers
+    <span class="mm-item-icon" data-ic="returning"></span>Past Customers
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="refrewards" data-close-more>
-    <span class="mm-item-icon">🎁</span>Referrals
+    <span class="mm-item-icon" data-ic="gift"></span>Referrals
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="signs" data-close-more>
-    <span class="mm-item-icon">🪧</span>Yard Signs
+    <span class="mm-item-icon" data-ic="sign"></span>Yard Signs
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="talk-tank" data-close-more>
-    <span class="mm-item-icon">🎙️</span>Talk Tank
+    <span class="mm-item-icon" data-ic="mic"></span>Talk Tank
   </div>
 
   <div class="mm-section">Money &amp; numbers</div>
   <div class="mm-item" data-action="mobileNav" data-target="money" data-close-more>
-    <span class="mm-item-icon">💵</span>Money
+    <span class="mm-item-icon" data-ic="cash"></span>Money
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="expenses" data-close-more>
-    <span class="mm-item-icon">🧾</span>Expenses
+    <span class="mm-item-icon" data-ic="receipt"></span>Expenses
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="reports" data-close-more>
-    <span class="mm-item-icon">📈</span>Reports
+    <span class="mm-item-icon" data-ic="trend"></span>Reports
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="dash" data-close-more>
-    <span class="mm-item-icon">📊</span>Dashboard (KPIs)
+    <span class="mm-item-icon" data-ic="chart"></span>Dashboard (KPIs)
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="weekreview" data-close-more>
-    <span class="mm-item-icon">🗓️</span>Sunday Review
+    <span class="mm-item-icon" data-ic="review"></span>Sunday Review
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="board" data-close-more>
-    <span class="mm-item-icon">🏆</span>Leaderboard
+    <span class="mm-item-icon" data-ic="trophy"></span>Leaderboard
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="careplan" data-close-more data-careplan-nav hidden>
-    <span class="mm-item-icon">🛡</span>Care Plan
+    <span class="mm-item-icon" data-ic="shield"></span>Care Plan
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="aiusage" data-close-more>
-    <span class="mm-item-icon">💰</span>API Analytics
+    <span class="mm-item-icon" data-ic="gauge"></span>API Analytics
   </div>
 
   <div class="mm-section">Tools</div>
   <div class="mm-item" data-action="mobileNav" data-target="map" data-close-more>
-    <span class="mm-item-icon">🗺️</span>Maps &amp; Pins
+    <span class="mm-item-icon" data-ic="map"></span>Maps &amp; Pins
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="photos" data-close-more>
-    <span class="mm-item-icon">📸</span>Damage Photos
+    <span class="mm-item-icon" data-ic="camera"></span>Damage Photos
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="docs" data-close-more>
-    <span class="mm-item-icon">📁</span>Templates
+    <span class="mm-item-icon" data-ic="folder"></span>Templates
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="products" data-close-more>
-    <span class="mm-item-icon">📦</span>Products
+    <span class="mm-item-icon" data-ic="box"></span>Products
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="job-templates" data-close-more>
-    <span class="mm-item-icon">🧰</span>Job Templates
+    <span class="mm-item-icon" data-ic="toolbox"></span>Job Templates
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="draw" data-close-more>
-    <span class="mm-item-icon">✏️</span>Drawing Tool
+    <span class="mm-item-icon" data-ic="pencil"></span>Drawing Tool
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="storm" data-close-more>
-    <span class="mm-item-icon">⛈️</span>Storm Center
+    <span class="mm-item-icon" data-ic="storm"></span>Storm Center
   </div>
 
   <div class="mm-section">Learn &amp; grow</div>
   <div class="mm-item" data-action="mobileNav" data-target="training" data-close-more>
-    <span class="mm-item-icon">🎯</span>Sales Training
+    <span class="mm-item-icon" data-ic="target"></span>Sales Training
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="academy" data-close-more>
-    <span class="mm-item-icon">🎓</span>Real Deal Academy
+    <span class="mm-item-icon" data-ic="cap"></span>Real Deal Academy
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="repos" data-close-more>
-    <span class="mm-item-icon">🧠</span>Rep OS
+    <span class="mm-item-icon" data-ic="layers"></span>Rep OS
   </div>
   <div class="mm-item" data-action="call" data-fn="openDailyProgramFromMore">
-    <span class="mm-item-icon">📅</span>Daily Program
+    <span class="mm-item-icon" data-ic="check"></span>Daily Program
   </div>
   <a class="mm-item" href="/pro/social.html" id="mm-social">
-    <span class="mm-item-icon">📣</span>Social Studio
+    <span class="mm-item-icon" data-ic="megaphone"></span>Social Studio
   </a>
   <a class="mm-item" href="/pro/roof-rep.html" id="mm-roofrep">
-    <span class="mm-item-icon">🎮</span>Roof Rep
+    <span class="mm-item-icon" data-ic="game"></span>Roof Rep
   </a>
 
   <div class="mm-section">System</div>
   <div class="mm-item" data-action="mobileNav" data-target="joe" data-close-more>
-    <span class="mm-item-icon">🤖</span>Ask Joe AI
+    <span class="mm-item-icon" data-ic="spark"></span>Ask Joe AI
   </div>
   <div class="mm-item" data-action="module" data-target="NBDQuickCaptureInbox.open" data-fallback-toast="Capture inbox is still loading. Try again in a moment." data-close-more id="mm-captureinbox">
-    <span class="mm-item-icon">🎙️</span>Capture inbox
+    <span class="mm-item-icon" data-ic="wave"></span>Capture inbox
   </div>
   <div class="mm-item dn" data-action="module" data-target="NBDAgentInbox.open" id="mm-agentinbox">
-    <span class="mm-item-icon">📥</span>Agent inbox
+    <span class="mm-item-icon" data-ic="inbox"></span>Agent inbox
   </div>
   <div class="mm-item dn" data-action="mobileNav" data-target="messaging" data-close-more id="mm-messaging">
-    <span class="mm-item-icon">📡</span>Messaging
+    <span class="mm-item-icon" data-ic="chat"></span>Messaging
   </div>
   <div class="mm-item" data-action="mobileNav" data-target="settings" data-close-more>
-    <span class="mm-item-icon">⚙️</span>Settings
+    <span class="mm-item-icon" data-ic="gear"></span>Settings
   </div>
 </div>
 
@@ -7451,7 +7452,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=64"></script>
+<script defer src="js/crm-portal-bridge.js?v=65"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7493,7 +7494,7 @@
      flag is on, so a boot with the flags off ships none of them. -->
 <script defer src="js/dark-features.js?v=28"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
-<script defer src="js/lead-snooze.js?v=6"></script>
+<script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
 <!-- Wave 42: portal-link helpers feed the kanban card menu's Copy/Text Portal
      Link items. LAZY (2026-11-08): the menu, kanban-context-menu.js, is the
@@ -7504,7 +7505,7 @@
 <script defer src="js/portal-link-helpers.js?v=13"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
-<script defer src="js/templates-library.js?v=5"></script>
+<script defer src="js/templates-library.js?v=6"></script>
 <script defer src="js/smart-followup.js?v=8"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=3"></script>
@@ -7541,12 +7542,12 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=13"></script>
+<script defer src="js/layout-system.js?v=14"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
 <script defer src="js/icons.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=29"></script>
+<script defer src="js/nbd-comms.js?v=30"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=3"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
@@ -7560,7 +7561,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=54"></script>
+<script defer src="js/invoice-pipeline.js?v=55"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7590,8 +7591,8 @@
 <script defer src="js/google-calendar-ui.js?v=8"></script>
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
-<script defer src="js/production-logic.js?v=4"></script>
-<script defer src="js/production.js?v=14"></script>
+<script defer src="js/production-logic.js?v=5"></script>
+<script defer src="js/production.js?v=20"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7602,7 +7603,7 @@
 <script defer src="js/voicemail.js?v=8"></script>
 <!-- estimate-config.js MUST load before estimates.js + estimate-builder-v2.js;
      it exposes window.NBD_ESTIMATE_CONFIG which both engines read. -->
-<script defer src="js/estimate-config.js?v=11"></script>
+<script defer src="js/estimate-config.js?v=12"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule every quote, contract,
      invoice, Job Template and Close Board deal reads. Eager and small; after
      estimate-config (its thresholds) and before company-profile.js (whose
@@ -7612,7 +7613,7 @@
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
      the Close Board deal room all read it. -->
-<script defer src="js/ky-insurance-law.js?v=11"></script>
+<script defer src="js/ky-insurance-law.js?v=12"></script>
 <script defer src="js/job-classification.js?v=1"></script>
 <!-- LAZY: estimates.js + the rest of the estimate engine load via ScriptLoader's
      `estimates` bundle (PR 2c). estimate-config stays eager (prerequisite read
@@ -7622,15 +7623,15 @@
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
 <script defer src="js/ai.js?v=14"></script>
-<script defer src="js/review-engine.js?v=13"></script>
+<script defer src="js/review-engine.js?v=14"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=17"></script>
+<script defer src="js/company-profile.js?v=19"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
      estimate-config.js and deposit-rule.js ask it first. -->
-<script defer src="js/tenant-rules.js?v=7"></script>
+<script defer src="js/tenant-rules.js?v=9"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
@@ -7699,7 +7700,7 @@
 <!-- (theme-overlays/sounds/achievements/gx ride the lazy `theme` bundle — see
      the note at the theme-engine slot above.) -->
 <script src="js/dashboard-sw-bootstrap.js?v=60"></script>
-<script defer src="js/mobile-nav-customizer.js?v=7"></script>
+<script defer src="js/mobile-nav-customizer.js?v=8"></script>
 <script defer src="js/connection-status-btn.js?v=5"></script>
 <!-- admin-manager must load eagerly — it gates the #nav-admin visibility
      based on the user's claims. Lazy-loading would hide the nav entry
@@ -7753,7 +7754,7 @@
 <script defer src="js/alert-health-banner.js?v=4"></script>
 <!-- W157: What's New / discoverability bell — surfaces recently-
      shipped tools so they don't sit invisible behind hotkeys. -->
-<script defer src="js/whats-new.js?v=3"></script>
+<script defer src="js/whats-new.js?v=4"></script>
 <!-- Feature flags (F9) — window.NBDFlags for kill switches + gradual rollout -->
 <script defer src="js/feature-flags.js?v=3"></script>
 <!-- Stage B slice 1: flag-gated shadow server aggregates (no UI reads) -->
