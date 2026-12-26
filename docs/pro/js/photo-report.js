@@ -30,9 +30,9 @@
     try { if (typeof window._brand === 'function') return window._brand() || {}; } catch (e) { /* fall through */ }
     return {};
   }
-  function _isNbdBrand(b) { return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions'; }
+  function _isNbdBrand(b) { return !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions'; }
   const BRAND = {
-    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || 'No Big Deal Home Solutions'); },
+    get name()    { const b = _brandRaw(); return _isNbdBrand(b) ? 'No Big Deal Home Solutions'    : (b.legalName || ''); },
     // Non-NBD branch falls back to '' (NOT the NBD literal): _resolveBrand()
     // blanks an unset tenant contact field to '', so `|| NBD-literal` would
     // re-leak Joe's number/email/site onto a stranger's report. NBD unchanged.
@@ -1575,7 +1575,7 @@
     // (859) 420-7382". NBD keeps the exact literals → byte-identical. Mirrors
     // customer-photo-report-generator.js.
     const _b = (window._brand && window._brand()) || null;
-    const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
     const _bc = (_b && _b.contact) || {};
 
     // Cover-page payload (shared partial)
