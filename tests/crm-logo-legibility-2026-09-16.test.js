@@ -54,12 +54,12 @@ const customerHtml = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'customer.ht
 
 ok('customer.html header does NOT use the illustrated wordmark image',
   !/<img[^>]*class="logo-img"[^>]*src="\/assets\/images\/nbd-logo\.png"/.test(customerHtml));
-ok('customer.html defines a .logo-mark badge (same pattern as dashboard.html/login.html)',
-  /\.logo-mark\s*\{[^}]*background:\s*var\(--orange\)/.test(customerHtml));
-ok('.logo-mark uses --accent-fg for guaranteed contrast across all themes (not a hardcoded color)',
-  /\.logo-mark\s*\{[^}]*color:\s*var\(--accent-fg\)/.test(customerHtml));
-ok('the header markup actually renders the badge, not just defines unused CSS',
-  /<div class="logo"><div class="logo-mark">NBD<\/div>/.test(customerHtml));
+// 2026-12-25 (Joe picked "Roof over the name"): the badge gave way to the shared drawn mark, crisp at any size.
+ok('customer.html loads the shared name mark styles', /<link rel="stylesheet" href="\/pro\/css\/nbd-pro-chrome\.css\?v=\d+">/.test(customerHtml));
+ok('the header draws the mark (roof over NBD PRO)',
+  /<header>\s*<div class="logo nbdp nbdp--sm"><svg [\s\S]*?<\/svg><span class="nbdp-t">NBD <b>PRO<\/b><\/span><\/div>/.test(customerHtml));
+ok('its letters follow the page ink, and Presentation mode gets the darker orange on its light bar',
+  /\.logo \{ --nbdp-ink:var\(--t\); \}\s*\[data-theme="presentation"\] \.logo \{ --nbdp-accent:#BD5728; \}/.test(customerHtml));
 ok('the old .logo-img rule was removed, not left as dead CSS',
   !/\.logo-img\s*\{/.test(customerHtml));
 

@@ -351,9 +351,9 @@ header{flex-shrink:0;background:rgba(10,12,15,.97);-webkit-backdrop-filter:blur(
    2026-07 so mobile can shrink the mark + tighten the gap in lockstep;
    min-width:0 lets it shrink instead of shoving the wordmark off-square). */
 .brand-wrap{display:flex;align-items:center;gap:10px;min-width:0;}
-.logo{font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;}
-.logo span{color:var(--orange-on-header, var(--orange));}
-.logo-mark{width:36px;height:36px;background:var(--orange);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:800;color:var(--accent-fg);letter-spacing:.5px;flex-shrink:0;}
+/* The NBD Pro name (roof over NBD PRO) is drawn by css/nbd-pro-chrome.css; the header only hands it the theme's colors. */
+#nbd-loader{--nbdp-ink:var(--t);--nbdp-accent:var(--orange);}
+.logo{--nbdp-ink:var(--t);--nbdp-accent:var(--orange-on-header, var(--orange));}
 .hbadge{font-family:'Barlow Condensed',sans-serif;font-size:9px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:var(--orange);border:1px solid var(--orange);padding:2px 7px;border-radius:2px;margin-left:8px;}
 .hright{display:flex;align-items:center;gap:10px;}
 .upill{display:flex;align-items:center;gap:7px;background:var(--s2);border:1px solid var(--br);border-radius:20px;padding:4px 11px 4px 5px;cursor:pointer;}
@@ -415,7 +415,7 @@ header{flex-shrink:0;background:rgba(10,12,15,.97);-webkit-backdrop-filter:blur(
    palette yet: the bar is dark in both. Deliberately NOT the whole header —
    .upill and the bell / recent dropdowns inside it sit on palette surfaces
    (--s2 / --s) and must keep reading palette tokens. */
-:root[data-mode="light"] header .logo{ color:#e8eaf0; }
+:root[data-mode="light"] header .logo{ --nbdp-ink:#e8eaf0; }
 :root[data-mode="light"] header .hdr-tool{ color:#9ca3af; }
 :root[data-mode="light"] header .so{ color:#9ca3af; } /* Sign Out: the muted token is a dark slate in light mode, 1.5:1 on the dark bar (visual audit 2026-10-19) */
 :root[data-mode="light"] header .hdr-tool:hover{ color:#e8eaf0; background:rgba(232,234,240,.08); }
@@ -4396,15 +4396,7 @@ body {
      the black bar to 48px + inset, padding-top pushes content clear of
      the Dynamic Island, height:auto lets it grow if content is taller. */
   header{padding:env(safe-area-inset-top, 0px) 12px 0;height:auto;min-height:calc(48px + env(safe-area-inset-top, 0px));}
-  .logo{font-size:14px;}
-  /* Header collision fix (2026-07): the header drops to 48px and the
-     wordmark to 14px on mobile, but the mark stayed 36×36 with a fixed
-     10px gap — a 36px square crammed into a 48px bar beside shrunk text
-     overlapped the wordmark. Shrink the mark + gap in lockstep, and let
-     the wordmark ellipsis rather than push the mark off its square. */
   .brand-wrap{gap:7px;min-width:0;flex:0 1 auto;}
-  .logo-mark{width:30px;height:30px;font-size:12px;}
-  .logo{overflow:hidden;text-overflow:ellipsis;}
   .hbadge{display:none;}
   .uname{display:none;}
   .so{display:none;}
@@ -5652,20 +5644,6 @@ body {
   .view :is(.deleted-drawer-close, .w-card-remove){ min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
   /* The 24px desktop floor above names these by id; on a phone the 44px floor wins. */
   #view-money .btn, #view-crm .btn-sm:not(.k-card *){ min-height:44px; }
-}
-
-/* Phone header: the wordmark ellipsised to "NBD …" beside a mark that already says NBD (visual sweep 2026-10-25).
-   The mark carries NBD; the wordmark keeps only PRO, so the pair reads "[NBD] PRO". The full text stays in the DOM
-   for assistive tech. */
-@media (max-width:480px){
-  .logo{font-size:0;letter-spacing:0;}
-  .logo span{font-size:14px;letter-spacing:.06em;}
-}
-/* Under 380 px the header's five tools leave the wordmark no room and "PRO" clipped to "PR" (audit row 12,
-   re-measured 2026-10-25 at 360; 390 still fits and keeps the wordmark the visual audit measures). The mark alone
-   carries the brand there; the text stays in the DOM. */
-@media (max-width:380px){
-  .logo span{font-size:0;}
 }
 
 /* 320 px sweep (2026-10-25): the Reports header's third button and the Photos job cards' View button ran off the
