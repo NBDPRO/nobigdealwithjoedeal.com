@@ -5091,7 +5091,9 @@
     // repName fell back to 'NBD Home Solutions' — so a tenant rep with no
     // display name introduced himself as the platform owner's company.
     const _co = _d2dCompany();
-    const repName = state.currentRep?.name || window._user?.displayName || _co;
+    // The company name in its place read "Oaks Roofing from Oaks Roofing", so
+    // use the text message's words (2026-12-26).
+    const repName = state.currentRep?.name || window._user?.displayName || 'your local roofer';
     const tmpl = SMS_TEMPLATES[templateKey] || SMS_TEMPLATES[knock.disposition] || SMS_TEMPLATES.follow_up;
     const body = _fillTemplate(tmpl.body, {
       company: _co,
@@ -5100,7 +5102,7 @@
       address: knock.address || '',
     });
     // Subject was hardcoded "NBD Home Solutions — <label>" unconditionally.
-    window.open(`mailto:${knock.email}?subject=${encodeURIComponent(_co + ' — ' + tmpl.label)}&body=${encodeURIComponent(body)}`, '_blank');
+    window.open(`mailto:${knock.email}?subject=${encodeURIComponent((_co === 'our team' ? '' : _co + ' — ') + tmpl.label)}&body=${encodeURIComponent(body)}`, '_blank');
   }
 
   // ============================================================================

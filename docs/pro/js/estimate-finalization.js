@@ -68,6 +68,12 @@
     beyond:  'TAMKO HailGuard'
   };
   function _tierCardSub(key, lines) {
+    // Another company: its own warranty words, or none. NBD's labor years
+    // printed on every company's cards (2026-12-26).
+    const own = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    if (own && typeof own.isPlatformTenant === 'function' && !own.isPlatformTenant()) {
+      return [_TIER_MATERIAL[key] || 'Custom Scope', own.warrantyBlurbOverride(key)].filter(Boolean).join(' · ');
+    }
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
