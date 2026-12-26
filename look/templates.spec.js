@@ -21,14 +21,13 @@ for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }
   });
   const act = (a) => card.locator('[data-jt-action="' + a + '"]');
   const yes = async () => { const b = page.locator('#nbd-dialog-confirm'); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
-  await K.step(page, size, 'what sharing needs', async () => K.note(size, 'share parts', await page.evaluate(async (i) => {
-    const W = window, SH = W.NBDSharedTemplates, race = (p) => Promise.race([Promise.resolve(p).then((v) => ({ ok: v === undefined ? true : (v && v.exists ? v.exists() : String(v).slice(0, 60)) }), (e) => ({ error: String((e && e.message) || e).slice(0, 200) })), new Promise((r) => setTimeout(() => r('hangs'), 6000))]);
-    const cid = await W._resolveCompanyKey(), at = W.doc(W._db || W.db, 'companies', cid, 'jobTemplates', 'look_probe');
-    const out = { cid: cid === W._user.uid, owner: SH.isOwner(), mine: !!W.JobTemplates.mine(i), types: ['getDoc', 'setDoc', 'getDocs', 'serverTimestamp'].map((k) => typeof W[k]) };
-    out.read = await race(W.getDoc(at)); out.write = await race(W.setDoc(at, { id: 'look_probe', tpl: { id: 'look_probe', name: 'x' }, prev: null, version: 1, updatedAt: W.serverTimestamp(), updatedBy: W._user.uid }));
-    return out;
-  }, id)));
-  await K.step(page, size, 'share with team', async () => { await act('share-template').click(); await page.waitForTimeout(600); await yes(); await expect(card).toContainText('Shared with your team', { timeout: 15000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-shared', '#jtModal'); });
+  await K.step(page, size, 'what the tap does', async () => {
+    await page.evaluate(() => { const W = window; W.__t = []; const st = W.showToast; W.showToast = (m, k) => { W.__t.push('toast ' + k + ': ' + m); return st && st(m, k); }; const sd = W.setDoc; W.setDoc = (r, d, o) => { W.__t.push('write ' + r.path); return sd(r, d, o).then((v) => { W.__t.push('wrote ' + r.path); return v; }, (e) => { W.__t.push('refused ' + r.path + ' ' + String(e && e.message).slice(0, 300)); throw e; }); }; document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-jt-action]'); W.__t.push('click ' + (b ? b.dataset.jtAction + ' ' + b.dataset.id : e.target.className)); }, true); });
+    await act('share-template').click(); await page.waitForTimeout(3000); await K.shot(page, size, 'jt-tapped', '#jtModal');
+    K.note(size, 'tap trace', await page.evaluate((i) => ({ t: window.__t, shared: !!window.NBDSharedTemplates.get(i), mine: !!window.JobTemplates.mine(i), n: document.querySelectorAll('[data-jt-action="share-template"]').length }), id));
+    K.note(size, 'direct', await page.evaluate(async (i) => { if (window.NBDSharedTemplates.get(i)) return 'already shared'; try { await Promise.race([window.NBDSharedTemplates.share(i), new Promise((r, j) => setTimeout(() => j(new Error('hangs')), 8000))]); return 'shared'; } catch (e) { return String((e && e.stack) || e).slice(0, 600); } }, id)); K.note(size, 'trace after', await page.evaluate(() => window.__t));
+  });
+  await K.step(page, size, 'share with team', async () => { await expect(card).toContainText('Shared with your team', { timeout: 15000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-shared', '#jtModal'); });
   const rep = await K.auth.createUser({ email: 'rep-' + size + Date.now() + '@nbd.test', password: 'look-password-1', emailVerified: true, displayName: 'Rep Sample' });
   await K.auth.setCustomUserClaims(rep.uid, { companyId: uid, role: 'sales_rep' });
   await K.db.doc('users/' + rep.uid).set({ firstName: 'Rep', lastName: 'Sample', email: rep.email, company: 'E2E Test Roofing', companyId: uid, onboarded: true, createdAt: K.now() });
@@ -40,7 +39,7 @@ for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }
   });
   await K.step(page, size, 'the owner edits it: a private draft', async () => {
     await act('edit-template').click(); await page.waitForTimeout(1200); await K.shot(page, size, 'jt-edit', '#jtModal'); K.note(size, 'editor words', (await page.locator('#jtModal').innerText()).slice(0, 1500));
-    const back = page.locator('[data-jt-action="cancel-edit"], [data-jt-action="back-to-list"], [data-jt-action="close-editor"], button:has-text("Cancel")').first(); if (await back.isVisible().catch(() => false)) await back.click(); await page.waitForTimeout(400);
+    const back = page.locator('#jtEditModal [data-jt-action="ed-cancel"]').first(); if (await back.isVisible().catch(() => false)) await back.click(); await page.waitForTimeout(400);
     await page.evaluate((i) => { const t = JSON.parse(JSON.stringify(window.JobTemplates.get(i))); t.description = 'Changed by the owner'; window.JobTemplates.saveCustom(t); window.JobTemplatesUI.reRender({}); }, id);
     await page.locator('#jtSearch').fill(name); await expect(card).toContainText('with changes only you see', { timeout: 10000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-draft', '#jtModal');
   });

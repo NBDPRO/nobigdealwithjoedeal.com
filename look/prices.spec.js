@@ -7,6 +7,7 @@ for (const [size, opts] of K.SIZES) test('prices ' + size, async ({ browser }) =
   const uid = await K.ownerUid(), pid = size === 'phone' ? 'flash_003' : 'under_005';
   await K.db.doc('feature_flags/_default').set({ supplierPricing: true });
   await K.db.doc('companyProfile/' + uid).set({ pricing: { supplierCompare: { purchaseTaxPct: 7 } } }, { merge: true });
+  await K.db.doc('catalogCosts/' + uid).set({ companyId: uid, costs: { [pid]: { cost: { good: 9.5, better: 9.5, best: 9.5 } } }, updatedAt: K.now() }, { merge: true });
   await loginAs(page, K.creds); K.watch(page, size); await K.started(page);
   const body = page.locator('#prlOverlay');
   await K.step(page, size, 'the product library has Stores & prices', async () => {
