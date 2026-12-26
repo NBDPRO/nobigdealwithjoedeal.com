@@ -36,6 +36,6 @@ for (const [size, opts] of K.SIZES) test('prices ' + size, async ({ browser }) =
     const ask = page.locator('button', { hasText: /approve anyway|yes|continue|^ok$|confirm/i }).last(); if (await ask.isVisible().catch(() => false)) { await K.shot(page, size, 'pr-ask'); await ask.click(); }
     await expect(page.locator('[data-prl-action="approveCost"]')).toHaveCount(0, { timeout: 30000 }); await K.shot(page, size, 'pr-approved', '#prlOverlay'); const b = (await K.db.doc('catalogCosts/' + uid).get()).data() || {}; K.note(size, 'cost book codes', Object.keys(b.xactCosts || {}));
   });
-  await K.step(page, size, 'undo for quotes is there', async () => { const u = page.locator('[data-prl-action="undoQuote"]').first(); await u.scrollIntoViewIfNeeded(); await K.shot(page, size, 'pr-undo', '#prlOverlay'); await u.click(); await page.waitForTimeout(2500); await K.shot(page, size, 'pr-undone', '#prlOverlay'); });
+  await K.step(page, size, 'undo for quotes is there', async () => { const u = page.locator('[data-prl-action="undoQuote"]').first(); await u.scrollIntoViewIfNeeded(); await K.shot(page, size, 'pr-undo', '#prlOverlay'); await u.click(); await page.locator('#nbd-dialog-confirm').click(); await page.waitForTimeout(2500); K.note(size, 'codes after undo', JSON.stringify((((await K.db.doc('catalogCosts/' + uid).get()).data()) || {}).xactCosts || {}).slice(0, 400)); await K.shot(page, size, 'pr-undone', '#prlOverlay'); });
   await ctx.close();
 });

@@ -1,0 +1,130 @@
+diff --git a/docs/pro/js/job-templates-shared.js b/docs/pro/js/job-templates-shared.js
+index ae3d1fbb2..22e135a48 100644
+--- a/docs/pro/js/job-templates-shared.js
++++ b/docs/pro/js/job-templates-shared.js
+@@ -30,7 +30,7 @@
+   const KEY = 'nbd_company_job_templates_v1';   // nbd_* is cleared at sign-out
+   const REFRESH_MS = 2 * 60 * 1000;
+   let S = { cid: '', owner: false, docs: {} };
+-  let checkedAt = 0, pulling = null;
++  let checkedAt = 0, pulling = null, misses = 0;
+ 
+   try {
+     const saved = JSON.parse(W.localStorage.getItem(KEY) || 'null');
+@@ -62,6 +62,13 @@
+     return !!uid() && !viewer && (named || cid) === uid();
+   }
+ 
++  /** No answer from the server: ask again soon, three times, not in two minutes. */
++  function again() {
++    if (misses >= 3) { misses = 0; return; }
++    misses++;
++    W.setTimeout(() => refresh(true), misses * 4000);
++  }
++
+   /** Pull the company's templates. Resolves true when something changed. */
+   function refresh(force) {
+     if (pulling) return pulling;
+@@ -70,19 +77,21 @@
+     checkedAt = Date.now();
+     pulling = (async () => {
+       const cid = await companyKey();
+-      if (!cid) return false;
++      if (!cid) { again(); return false; }
+       const snap = await W.getDocs(W.collection(W._db || W.db, 'companies', cid, 'jobTemplates'));
+-      const docs = {};
++      const docs = {}, fromDevice = !!(snap.metadata && snap.metadata.fromCache);
+       snap.forEach((d) => {
+         const x = d.data() || {};
+         docs[d.id] = { tpl: x.tpl || null, prev: x.prev || null, version: Number(x.version) || 0 };
+       });
++      if (fromDevice) again(); else misses = 0;
++      if (fromDevice && !Object.keys(docs).length) return false;   // no connection yet, not "none shared"
+       const next = { cid, owner: await ownerOf(cid), docs };
+       const changed = JSON.stringify(next) !== JSON.stringify(S);
+       S = next; persist();
+       if (changed) repaint();
+       return changed;
+-    })().catch((e) => { console.warn('[SharedTemplates] not loaded:', (e && e.message) || e); return false; })
++    })().catch((e) => { console.warn('[SharedTemplates] not loaded:', (e && e.message) || e); again(); return false; })
+       .then((r) => { pulling = null; return r; });
+     return pulling;
+   }
+diff --git a/docs/pro/js/job-templates-ui.js b/docs/pro/js/job-templates-ui.js
+index 101056200..ba8a63b47 100644
+--- a/docs/pro/js/job-templates-ui.js
++++ b/docs/pro/js/job-templates-ui.js
+@@ -4081,6 +4081,9 @@
+ 
+       // ── Library search (re-render + restore caret, PL pattern) ──
+       if (action === 'search') {
++        // Leaving the box fires "change" with the same words, between a press on a card
++        // and its release. A redraw there takes the pressed button away and the tap is lost.
++        if (ev.type === 'change' && (el.value || '') === state.search) return;
+         state.search = el.value || '';
+         if (paintSearchResults(el)) return;
+         reRender();
+diff --git a/docs/pro/js/script-loader.js b/docs/pro/js/script-loader.js
+index 0513baed9..7724f62aa 100644
+--- a/docs/pro/js/script-loader.js
++++ b/docs/pro/js/script-loader.js
+@@ -368,10 +368,10 @@
+       // entity-resolver.js (the lead search/quick-create picker) must load
+       // before job-templates-ui.js, which calls it from paintModal.
+       'js/job-templates-data.js?v=17',
+-      'js/job-templates-shared.js?v=1',
++      'js/job-templates-shared.js?v=2',
+       'js/job-templates.js?v=23',
+       'js/entity-resolver.js?v=2',
+-      'js/job-templates-ui.js?v=50',
++      'js/job-templates-ui.js?v=51',
+       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
+       // pure pricing core that reads it, then Settings → Upgrade prices,
+       // which needs both. The Estimates settings tab loads this bundle
+diff --git a/tests/company-templates-2026-12-25.test.js b/tests/company-templates-2026-12-25.test.js
+index 948e7c9e7..7a880df85 100644
+--- a/tests/company-templates-2026-12-25.test.js
++++ b/tests/company-templates-2026-12-25.test.js
+@@ -134,6 +134,30 @@ const PATH = 'companies/owner1/jobTemplates/';
+     ok('the button shares it', db[PATH + BUILT.id].tpl.name === 'Next' && owner.toasts.some((t) => /^Shared\./.test(t)), owner.toasts);
+   }
+ 
++  console.log('\n6. The first tap after a search, and a first read that fails');
++  {
++    // Leaving the search box fires "change" between the press and the release. A redraw
++    // then takes the pressed button away, and the browser drops the tap.
++    owner.JobTemplatesUI.openPicker({});
++    const cards2 = { innerHTML: '' }, host = { id: 'jtModalBody', querySelector: (q) => (q === '.jt-results' ? cards2 : null) };
++    const box = { id: 'jtSearch', value: 'gutter', dataset: { jtAction: 'search' }, closest: (q) => (q === '#jtModalBody' ? host : null) };
++    owner.fire('input', { type: 'input', target: box }); const drew = cards2.innerHTML; cards2.innerHTML = 'same cards';
++    owner.fire('change', { type: 'change', target: box });
++    ok('leaving the search box redraws nothing', /jt-card/.test(drew) && cards2.innerHTML === 'same cards', cards2.innerHTML.slice(0, 60));
++    box.value = 'ridge'; owner.fire('change', { type: 'change', target: box });
++    ok('words that arrive with the change still search', cards2.innerHTML !== 'same cards');
++
++    const late = login('rep3', { role: 'sales_rep' }), read = late.getDocs; let tries = 0;
++    const waits = []; late.setTimeout = (f, ms) => { waits.push(ms); setImmediate(f); return 1; };
++    const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((f) => setImmediate(f)); };
++    late.getDocs = async (c) => { if (++tries === 1) throw new Error('client is offline'); if (tries === 2) return { metadata: { fromCache: true }, forEach: () => {} }; return read(c); };
++    await late.NBDSharedTemplates.refresh(true); await settle();
++    ok('a failed read, then an empty one from the device, are tried again', !!late.NBDSharedTemplates.get(BUILT.id) && tries === 3, tries);
++    late.getDocs = async () => { tries++; throw new Error('client is offline'); }; tries = 0;
++    await late.NBDSharedTemplates.refresh(true); await settle();
++    ok('it stops after a few tries, and keeps what it had', tries === 4 && !!late.NBDSharedTemplates.get(BUILT.id), tries);
++  }
++
+   console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
+   if (fails.length) { fails.forEach((f) => console.log('  FAIL ' + f)); process.exit(1); }
+ })().catch((e) => { console.error(e); process.exit(1); });
+diff --git a/tests/lib/estimate-world.js b/tests/lib/estimate-world.js
+index 187d770de..f0a86f103 100644
+--- a/tests/lib/estimate-world.js
++++ b/tests/lib/estimate-world.js
+@@ -49,6 +49,7 @@ function world(platform) {
+     'materials-list.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), box, { filename: f }));
+   if (platform === false) win.NBDTenantRules.isPlatformTenant = () => false;
+   win.click = (action, id) => (listeners.click || []).forEach((f) => f({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id } }) }, preventDefault() {}, stopPropagation() {} }));
++  win.fire = (type, ev) => (listeners[type] || []).forEach((f) => f(ev));
+   win.input = (target) => (listeners.input || []).forEach((f) => f({ target }));
+   return win;
+ }
