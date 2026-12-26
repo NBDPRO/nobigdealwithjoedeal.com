@@ -723,6 +723,9 @@ async function buildDocHtml(templateKey, payload, companyId, extraCss) {
   const html = layoutCompiled({
     title:           tmplCfg.docType,
     docType:         tmplCfg.docType,
+    // Smaller letterhead type for a very long name, so three lines of it do
+    // not push the cover off page 1 (brandBandTop.hbs, design-system.css).
+    longName:        String(company.footerName || '').length > 70,
     // The NBD Pledge is NBD's own promise on every NBD job, every tier, and
     // never a "lifetime" warranty (Jo, 2026-10-06): NBD's chrome stamps
     // "NBD Pledge"; another company's certificate never stamps it.

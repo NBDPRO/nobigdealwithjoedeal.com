@@ -374,34 +374,32 @@
   ];
   var OTHER_ROOF_CODE = /^RFG\s*(METAL|CEDAR|TILE|SLATE|TPO|EPDM|PVC|MOD|ROLLED)/;
   var OTHER_ROOF_NAME = /STANDING SEAM|METAL (?:PANEL|ROOF)|SCREW-DOWN|CORRUGATED|CEDAR|(?:TILE|SLATE|ROLLED|RUBBER|PVC) (?:ROOF|MEMBRANE)|\bTPO\b|\bEPDM\b|MODIFIED BITUMEN|MOD-?BIT/i;
-  var NOT_THE_ROOF = /TEAR|REMOV|STARTER|RIDGE|\bHIP\b|UNDERLAY|HAUL/i;
-  // → { shingle: { maker, name } | null, hail, other, mixed } (Lincoln, 2026-12-26).
-  // A catalog code says what a line is. A line known only by its name counts
-  // only when it isn't a tear-off, an accessory or another kind of roof: "Tear
-  // off GAF shingles" on a rubber roof used to print GAF System Plus. shingle
-  // is null when the estimate names none (a guess would print a warranty
-  // nobody bought).
-  function _roof(items) {
-    var other = false;
-    var on = items.filter(function (i) {
-      if (SHINGLE_CODE.test(i.code)) return true;
-      if (OTHER_ROOF_CODE.test(i.code)) { other = true; return false; }
-      if (/^(RFG\s*(SYN|IWS|STRT|RIDG|HIP)|(LAB|DSP|PRM|WAR|GTR|EQP|SVC)\b)/.test(i.code) || NOT_THE_ROOF.test(i.name)) return false;
-      if (OTHER_ROOF_NAME.test(i.name)) { other = true; return false; }
-      return SHINGLE_NAME.test(i.name);
-    }).map(function (i) {
-      var key = (i.code + ' ' + i.name).toUpperCase().replace(/-/g, ' ');
-      var m = MAKERS.find(function (x) { return x[0].test(key); });
-      return { maker: m ? m[1] : null, name: i.name, hail: !!m && m[1] === 'TAMKO' && /HAIL/.test(key) };
-    });
-    var sh = on.find(function (s) { return s.maker; }) || on[0] || null;
-    return { shingle: sh, other: other, hail: on.some(function (s) { return s.hail; }),
-      mixed: !!sh && (other || on.some(function (s) { return s.maker && s.maker !== sh.maker; })) };
-  }
-  // For a certificate: { kind: 'shingle' | 'other' | '' (names no covering), hailGuard }.
+  // What the roof is made of (Lincoln, 2026-12-26). A catalog code says what a
+  // line is. A line known only by its name counts when it isn't labor, a starter
+  // or cap, or a tear-off ("Remove and replace, GAF Timberline HDZ" is both, and
+  // counts): "Tear off GAF shingles" on a rubber roof printed GAF System Plus.
+  // sh is null when no line names a shingle: a guess would print a warranty
+  // nobody bought. other: a covering that is not shingles.
   function roofOf(lineItems) {
-    var r = _roof(_items(lineItems));
-    return { kind: r.shingle ? 'shingle' : (r.other ? 'other' : ''), hailGuard: r.hail };
+    var r = { sh: null }, on = [];
+    _items(lineItems).forEach(function (li) {
+      var code = li.code, name = li.name;
+      if (!SHINGLE_CODE.test(code)) {
+        if (/^(LAB|DSP|PRM|CUP|WAR|GTR|EQP|SPC|SVC|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(code) || /STARTER|RIDGE|\bHIP\b/i.test(name) || (/TEAR|REMOV|HAUL/i.test(name) && !/INSTALL|REPLAC/i.test(name))) return;
+        if (OTHER_ROOF_CODE.test(code) || (!/^RFG/.test(code) && OTHER_ROOF_NAME.test(name))) { r.other = true; return; }
+        if (!SHINGLE_NAME.test(name)) return;
+      }
+      var key = (code + ' ' + name).toUpperCase().replace(/-/g, ' '), m = MAKERS.find(function (x) { return x[0].test(key); });
+      if (/TAMKO.*HAIL/.test(key)) r.hail = true;
+      on.push({ maker: m ? m[1] : null, name: name });
+    });
+    on.forEach(function (s) {
+      if (!r.sh || !r.sh.maker) r.sh = s;
+      if (s.maker === 'GAF') r.gaf = true;
+      if (s.maker && s.maker !== r.sh.maker) r.mixed = true;
+    });
+    if (r.other) r.mixed = true;
+    return r;
   }
 
   // Can the tier sentence's "GAF System Plus" stand on this job (2026-12-22)?
@@ -409,18 +407,8 @@
   // shingles. false only when a line names a roof that is not GAF shingles;
   // lines that name no roof at all (one "Roofing system" line) stay as before.
   function gafSystemPlusFits(lineItems) {
-    var gaf = false, other = false;
-    _items(lineItems).forEach(function (li) {
-      var catalog = /^(RFG|LAB|DSP|PRM|CUP|WAR|JT|GTR|MAT|EQP|SPC|SVC)\b/.test(li.code);
-      var text = (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' ');
-      var maker = null;
-      for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(text)) maker = MAKERS[j][1];
-      if (catalog ? OTHER_ROOF_CODE.test(li.code) : (OTHER_ROOF_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) other = true;
-      else if (catalog ? SHINGLE_CODE.test(li.code) : (maker && SHINGLE_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) {
-        if (maker === 'GAF') gaf = true; else other = true;
-      }
-    });
-    return gaf || !other;
+    var r = roofOf(lineItems);
+    return !!r.gaf || !(r.other || (r.sh && r.sh.maker));
   }
   // NBD's tier sentence / short line without its System Plus part. Another
   // company's own words are never touched.
@@ -450,7 +438,7 @@
     var nbd = (typeof opts.isNbd === 'boolean') ? opts.isNbd : isPlatformTenant();
     var tier = _tierKey(opts.tier);
     var items = _items(opts.lineItems);
-    var roof = _roof(items), sh = roof.shingle;
+    var roof = roofOf(opts.lineItems), sh = roof.sh;
     var maker = sh && sh.maker;
     var codes = items.map(function (i) { return i.code; }).join();
     var cfg = _cfg();
@@ -470,10 +458,9 @@
     } else if (maker) {
       base = maker + '’s standard limited warranty on the ' + (sh.name || 'shingles') + ' (manufacturer terms apply)';
     }
-    var system = / System /.test(base);
     var ext = _extended(items, opts.extendedWarranty).filter(function (x) {
       // System Plus sold as its own line follows the package's rule: GAF shingles, never Economy or Beyond, and named once.
-      if (/SYSTEM PLUS/i.test(x) && (maker !== 'GAF' || system || tier === 'economy' || tier === 'beyond')) return false;
+      if (/SYSTEM PLUS/i.test(x) && (maker !== 'GAF' || / System /.test(base) || /economy|beyond/.test(tier))) return false;
       return !base || base.indexOf(x) === -1;
     });
     if (ext.length) base += (base ? '; plus ' : '') + ext.join(', ') + ' (extended manufacturer warranty sold on this job)';
@@ -491,7 +478,7 @@
     opts = opts || {};
     var nbd = (typeof opts.isNbd === 'boolean') ? opts.isNbd : isPlatformTenant();
     var tier = _tierKey(opts.tier);
-    var roof = _roof(_items(opts.lineItems)), sh = roof.shingle;
+    var roof = roofOf(opts.lineItems), sh = roof.sh;
     return {
       pledge: nbd ? pledgeLine() : null,
       workmanship: ownWarrantyText(tier) || (nbd ? laborLine(tier) : null),

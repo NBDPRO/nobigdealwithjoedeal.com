@@ -34,8 +34,8 @@ var WC_TIER_DESCS = WC_TIER_DESCS || {
 // certificate with no roof named keeps the package's rule.
 function _wcRoof() {
   var TR = window.NBDTenantRules;
-  var r = (TR && typeof TR.roofOf === 'function') ? TR.roofOf(_wcCurrentJob.lineItems) : { kind: '', hailGuard: false };
-  return { other: r.kind === 'other', hail: r.hailGuard || (!r.kind && !_wcCurrentJob.listed) };
+  var r = (TR && typeof TR.roofOf === 'function') ? TR.roofOf(_wcCurrentJob.lineItems) : {};
+  return { other: !r.sh && !!r.other, hail: !!r.hail || (!r.sh && !r.other && !_wcCurrentJob.listed) };
 }
 
 // Per-cert-tier wording flags, shared by the server payload and the legacy
