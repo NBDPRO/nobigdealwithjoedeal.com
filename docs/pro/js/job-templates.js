@@ -10,7 +10,7 @@
  * their scope only; materialCost/laborCost come from the tenant's own book at
  * catalogCosts/{companyId}.jtCosts via window.NBDCatalogCosts.jobItem(), keyed
  * by the 'jt-<slug>-<index>' this file already computed for the V2 catalog
- * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal); template
+ * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal; one the owner shares moves to job-templates-shared.js); template
  * COSTS are company-scoped (a buy price is tenant-wide money policy a
  * sales_rep must not rewrite for everyone). A tenant with no book gets an
  * explicit 0 flagged costUnset — never an omitted key, see customLineItem.
@@ -323,6 +323,14 @@
     };
     const customById = {};
     customs.forEach(t => { if (t && t.id) customById[t.id] = t; });
+    // The company's shared templates (job-templates-shared.js, 2026-12-25): the
+    // owner's own copy is a draft over the shared one, anyone else's is set aside.
+    const shared = window.NBDSharedTemplates;
+    if (shared) shared.all().forEach(t => {
+      if (!t || !t.id) return;
+      if (!customById[t.id]) customs.push(t);
+      if (!customById[t.id] || !shared.isOwner()) customById[t.id] = t;
+    });
     const merged = [];
     const seen = {};
     defaults().forEach(t => {
@@ -331,7 +339,7 @@
       merged.push(withUsage(customById[t.id] || t));
     });
     customs.forEach(t => {
-      if (t && t.id && !seen[t.id]) merged.push(withUsage(t));
+      if (t && t.id && !seen[t.id]) merged.push(withUsage(customById[t.id]));
     });
     return merged;
   }
@@ -339,6 +347,11 @@
   function get(id) {
     if (!id) return null;
     return list().find(t => t.id === id) || null;
+  }
+
+  // This login's own saved copy, or null. For the owner it is the draft.
+  function mine(id) {
+    return loadCustoms().find(t => t && t.id === id) || null;
   }
 
   function categories() {
@@ -460,6 +473,8 @@
 
   function saveCustom(tpl) {
     if (!tpl || typeof tpl !== 'object' || !(tpl.name || tpl.id)) return null;
+    // Only the owner edits a shared template (Joe, 2026-12-25); others Duplicate it.
+    if (tpl.id && window.NBDSharedTemplates && !window.NBDSharedTemplates.canEdit(tpl.id)) return null;
     const customs = loadCustoms();
     const now = new Date().toISOString();
     const clean = JSON.parse(JSON.stringify(tpl)); // detach from caller/defaults
@@ -645,7 +660,7 @@
     // entirely. Removing a shadow restores the default under the same id,
     // and its usage history still belongs to that template.
     try {
-      if (!defaults().some(d => d && d.id === id)) {
+      if (!get(id)) {
         const usage = loadUsage();
         if (usage[id]) { delete usage[id]; persistUsage(usage); }
       }
@@ -2264,6 +2279,7 @@
 
     list,
     get,
+    mine,
     categories,
     search,
 
@@ -2323,6 +2339,7 @@
   // when the SDK isn't ready, so a standalone/offline load is a no-op).
   try {
     hydrateFromCloud();
+    if (window.NBDSharedTemplates) window.NBDSharedTemplates.refresh();
   } catch (e) {
     console.error('[JobTemplates] cloud hydrate failed:', e);
   }
