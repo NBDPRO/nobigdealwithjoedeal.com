@@ -21,6 +21,13 @@ for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }
   });
   const act = (a) => card.locator('[data-jt-action="' + a + '"]');
   const yes = async () => { const b = page.locator('#nbd-dialog-confirm'); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
+  await K.step(page, size, 'what sharing needs', async () => K.note(size, 'share parts', await page.evaluate(async (i) => {
+    const W = window, SH = W.NBDSharedTemplates, race = (p) => Promise.race([Promise.resolve(p).then((v) => ({ ok: v === undefined ? true : (v && v.exists ? v.exists() : String(v).slice(0, 60)) }), (e) => ({ error: String((e && e.message) || e).slice(0, 200) })), new Promise((r) => setTimeout(() => r('hangs'), 6000))]);
+    const cid = await W._resolveCompanyKey(), at = W.doc(W._db || W.db, 'companies', cid, 'jobTemplates', 'look_probe');
+    const out = { cid: cid === W._user.uid, owner: SH.isOwner(), mine: !!W.JobTemplates.mine(i), types: ['getDoc', 'setDoc', 'getDocs', 'serverTimestamp'].map((k) => typeof W[k]) };
+    out.read = await race(W.getDoc(at)); out.write = await race(W.setDoc(at, { id: 'look_probe', tpl: { id: 'look_probe', name: 'x' }, prev: null, version: 1, updatedAt: W.serverTimestamp(), updatedBy: W._user.uid }));
+    return out;
+  }, id)));
   await K.step(page, size, 'share with team', async () => { await act('share-template').click(); await page.waitForTimeout(600); await yes(); await expect(card).toContainText('Shared with your team', { timeout: 15000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-shared', '#jtModal'); });
   const rep = await K.auth.createUser({ email: 'rep-' + size + Date.now() + '@nbd.test', password: 'look-password-1', emailVerified: true, displayName: 'Rep Sample' });
   await K.auth.setCustomUserClaims(rep.uid, { companyId: uid, role: 'sales_rep' });
