@@ -871,8 +871,9 @@
     const houseState = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
     const inKentucky = houseState === 'KY';
     // The eave ice & water items say Ohio's code requires them. Kentucky's does
-    // not (Formal Interpretation 2021-1), so a Kentucky scope says what it is.
-    const reasonOf = (line) => (inKentucky && /^Required at the eaves by Ohio's residential code/.test(line.reason || ''))
+    // not (Formal Interpretation 2021-1), so any scope but an Ohio one says what
+    // the item is.
+    const reasonOf = (line) => (houseState !== 'OH' && /^Required at the eaves by Ohio's residential code/.test(line.reason || ''))
       ? 'Ice and water shield at the eaves and valleys.' : line.reason;
     categorySections(groups).forEach(catDef => {
       const lines = catDef.lines;
@@ -896,7 +897,7 @@
         const photoFlag = line.requiresPhoto
           ? `<span class="photo-req">PHOTO REQ</span>`
           : '';
-        const codeFlag = (line.codeRefs && houseState && line.codeRefs[inKentucky ? 'ky' : 'oh'] && /required/i.test(line.reason || ''))
+        const codeFlag = (line.codeRefs && (houseState === 'OH' || houseState === 'KY') && line.codeRefs[inKentucky ? 'ky' : 'oh'] && /required/i.test(line.reason || ''))
           ? `<span class="code-req">CODE</span>`
           : '';
 

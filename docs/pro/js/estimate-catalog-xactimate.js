@@ -386,7 +386,7 @@
       reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['underlayment','ice-water','membrane','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG IWS-HT', name:'Ice & Water Shield High-Temp', sub:'underlayment', cat:'roofing', unit:'SQ', mat:110, lab:22,
-      tier:'best', 
+      tier:'best',
       reason:'High-temp ice & water shield for valleys and penetrations on metal roof systems.',
       tags:['underlayment','ice-water','high-temp','metal'] });
   A({ code:'RFG IWS-FC', name:'Full-Coverage Self-Adhered Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:125, lab:25,
@@ -425,16 +425,16 @@
       reason:'Architectural ridge cap for use with compatible field shingles.',
       tags:['ridge','cap','architectural'], insuranceDefault:true });
   A({ code:'RFG RIDG-PRE', name:'Premium Designer Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Premium hip/ridge matches designer shingle field.',
+      tier:'best', reason:'Premium hip/ridge cap for use with compatible designer shingles.',
       tags:['ridge','cap','designer','premium'] });
   A({ code:'RFG RIDG-IMP', name:'Impact-Rated Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.50, lab:1.85,
-      tier:'best', reason:'Impact-rated ridge cap matches Class 4 impact field shingles.',
+      tier:'best', reason:'Impact-rated ridge cap for use with compatible Class 4 impact field shingles.',
       tags:['ridge','cap','impact','class4'] });
   A({ code:'RFG HIPC', name:'Hip Cap Shingles', sub:'hip', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       tier:'any', reason:'Hip cap required at hip junctions.',
       tags:['hip','cap'] });
   A({ code:'RFG HIPC-PRE', name:'Hip Cap Shingles Designer', sub:'hip', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Designer hip cap matches luxury shingle field.',
+      tier:'best', reason:'Designer hip cap for use with compatible luxury shingles.',
       tags:['hip','cap','designer'] });
 
   // ═════════════════════════════════════════════════════════
@@ -666,7 +666,7 @@
       tier:'best', reason:'Tongue & groove plywood for enhanced seam strength.',
       tags:['decking','plywood','tongue-groove','t&g'] });
   A({ code:'RFG BRD', name:'Board Decking Replacement (1x6 Pine)', sub:'decking', cat:'roofing', unit:'LF', mat:2.25, lab:1.85,
-      tier:'any', reason:'Board decking replacement matching existing construction.',
+      tier:'any', reason:'Board decking replacement.',
       tags:['decking','board','pine','legacy'] });
   A({ code:'RFG STRUCT', name:'Structural Repair (Rafter/Truss)', sub:'decking', cat:'roofing', unit:'HR', mat:15, lab:85,
       desc:'Sistering or replacing damaged rafter / truss member.', tier:'any',
@@ -935,7 +935,7 @@
       reason:'Two-story installation labor adder for equipment handling and fall protection.',
       tags:['labor','adder','two-story'] });
   A({ code:'LAB ADR-SS', name:'Steep Slope Labor Adder 8/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:25,
-      tier:'any', 
+      tier:'any',
       reason:'Steep slope labor adder (8/12 pitch or greater) for safety harness and reduced crew productivity.',
       tags:['labor','adder','steep-slope','safety'] });
   A({ code:'LAB ADR-VS', name:'Very Steep Slope Labor Adder 12/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:45,
@@ -1044,7 +1044,7 @@
       reason:'Commercial building permit required for commercial roofing.',
       tags:['permits','commercial'] });
   A({ code:'PRM HIS', name:'Historic District Permit Surcharge', sub:'permits', cat:'permits', unit:'JOB', mat:225, lab:85,
-      tier:'any', reason:'Historic district review surcharge for approved material matching.',
+      tier:'any', reason:'Historic district review surcharge for approved materials.',
       tags:['permits','historic','surcharge'] });
   A({ code:'PRM HOA', name:'HOA Architectural Review Fee', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       tier:'any', reason:'HOA architectural review fee and documentation submission.',
@@ -1239,7 +1239,7 @@
       tier:'best', reason:'Chimney cap prevents rain/snow entry.',
       tags:['specialty','chimney','cap','stainless'] });
   A({ code:'SPC CHM-CR', name:'Chimney Crown Repair', sub:'specialty', cat:'specialty', unit:'EA', mat:185, lab:385,
-      tier:'any', oh:'RCO R1003.9.1', 
+      tier:'any', oh:'RCO R1003.9.1',
       reason:'Chimney crown repair.',
       tags:['specialty','chimney','crown','repair'] });
   A({ code:'SPC SNW-G', name:'Snow Guards (Pad-Style, per LF)', sub:'specialty', cat:'specialty', unit:'LF', mat:18, lab:12,

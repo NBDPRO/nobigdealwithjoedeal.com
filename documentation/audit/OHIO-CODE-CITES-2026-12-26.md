@@ -55,5 +55,8 @@ high-temp underlayment and membrane, parapet caps, the engineering letter, and b
 - The scope's terms name only the house's own code.
 - The insurance discount promises and "matching" sentences on eight shingle lines are off.
 - The commercial permit line cites OBC 105, which the state numbers without an R.
+- Second look, same day: a house in a third state gets no CODE mark, only an Ohio scope says Ohio requires the eave ice
+  and water, five more "matching" sentences are reworded, and the Asphalt Reroof Best Tier template no longer mentions an
+  insurance discount.
 
 Guard: `tests/ohio-code-cites-2026-12-26.test.js` allows only the sections that were read.
