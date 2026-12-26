@@ -930,6 +930,15 @@
     'materialsWarrantyDisclaimer', 'limitationOfLiability'
   ];
 
+  const _NO_NAME_PARTY = {
+    changeOrderClause:
+      'Any changes to the original scope of work must be documented in writing and signed by both parties before work proceeds. All change orders will specify: description of work, cost adjustments, and timeline impacts. The Contractor reserves the right to adjust pricing and completion dates based on scope changes.',
+    materialsWarrantyDisclaimer:
+      "Material warranties are provided by manufacturers and are separate from the Contractor's workmanship warranty. See warranty section below.",
+    limitationOfLiability:
+      "The Contractor's total liability shall not exceed the contract price. This proposal is valid for 30 days from date of issue."
+  };
+
   function _resolveLegal() {
     const profile = window._companyProfile || NBD_COMPANY_PROFILE_DEFAULTS;
     const brand = profile.brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
@@ -938,18 +947,18 @@
     // Once the identity is known, only the NBD platform tenant keeps them; before sign-in nothing changes.
     if (_isNbdBrand(brand) && !_knownNonPlatform()) return profile; // NBD / pre-auth → untouched (byte-identical)
     const D = NBD_COMPANY_PROFILE_DEFAULTS;
-    const tenantName = (brand && brand.legalName) || '';
+    // The merged legal name of a company that never set its own is NBD's (#3693's finding, 2026-12-26).
+    const tenantName = (brand && brand.legalName && brand.legalName !== D.brand.legalName) ? brand.legalName : '';
     const out = Object.assign({}, profile);
     // Jurisdiction neutralization — only where the tenant kept the NBD default.
     Object.keys(_NEUTRAL_LEGAL).forEach(function (k) {
       if (out[k] === D[k]) out[k] = _NEUTRAL_LEGAL[k];
     });
     // Party-name substitution — only where the tenant kept the NBD default.
-    if (tenantName) {
-      _PARTY_NAME_CLAUSES.forEach(function (k) {
-        if (out[k] === D[k]) out[k] = String(D[k]).replace(/\bNBD\b/g, tenantName);
-      });
-    }
+    // No name of its own: the clause names "the Contractor", the contract's own word for that party.
+    _PARTY_NAME_CLAUSES.forEach(function (k) {
+      if (out[k] === D[k]) out[k] = tenantName ? String(D[k]).replace(/\bNBD\b/g, tenantName) : _NO_NAME_PARTY[k];
+    });
     // NBD's MARKETING defaults (2026-10-04, tenant-ready): the Acorn Finance
     // partnership, NBD's six services, its value props ("Lifetime workmanship
     // warranty on every tier") and its tagline are NBD's own claims. A tenant

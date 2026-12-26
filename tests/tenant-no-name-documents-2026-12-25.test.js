@@ -97,5 +97,23 @@ const ESL = require('../functions/esign-logic');
 ok('signing email: a company with no name and no rep is not given NBD\'s name', ESL.senderName('', 'acme1') === '');
 ok('signing email: NBD keeps its name', ESL.senderName('', OWNER) === 'No Big Deal Home Solutions');
 
+// ── #3693's finding, 2026-12-26 ──────────────────────────────────────────
+console.log('\nThe contract and proposal clauses that name the contractor');
+// _legal() swapped "NBD" in three clauses for the merged legal name, which for a
+// company with no name of its own is NBD's: "No Big Deal Home Solutions reserves
+// the right to adjust pricing" on its contract and proposal.
+const PARTY = ['changeOrderClause', 'materialsWarrantyDisclaimer', 'limitationOfLiability'];
+const aL = acme._legal(), nL = nbd._legal(), D0 = nbd.NBD_COMPANY_PROFILE_DEFAULTS;
+ok('clauses: that company\'s name NBD nowhere, by either name', PARTY.every((k) => !/No Big Deal|\bNBD\b/.test(aL[k])), PARTY.map((k) => aL[k]).join(' | '));
+ok('clauses: NBD\'s own three clauses are unchanged', PARTY.every((k) => nL[k] === D0[k]));
+const oaks = profileWin({ _user: { uid: 'oaks1' }, _userClaims: { companyId: 'oaks1' } });
+oaks._companyProfile = Object.assign({}, oaks.NBD_COMPANY_PROFILE_DEFAULTS, { brand: Object.assign({}, oaks.NBD_COMPANY_PROFILE_DEFAULTS.brand, { legalName: 'Oaks Roofing LLC' }) });
+ok('clauses: a named company still gets its own name', /Oaks Roofing LLC reserves the right/.test(oaks._legal().changeOrderClause), oaks._legal().changeOrderClause);
+['renderProposal', 'renderContract'].forEach((m) => {
+  let a; try { a = aDg[m](Object.assign({}, DATA, { companyProfile: aL })); } catch (e) { a = 'RENDER_ERROR: ' + e.message; }
+    const hit = String(a).match(/(No Big Deal Home Solutions|NBD)('s)? (reserves the right|workmanship warranty|total liability)/);
+  ok(m + ': its clauses name no NBD as the contractor', a.indexOf('RENDER_ERROR') !== 0 && !hit, hit ? hit[0] : a.slice(0, 160));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
