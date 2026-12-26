@@ -18,7 +18,7 @@ const PAPER = [[[30, 'MADE UP INSURANCE']], [[30, 'Main Roof']], [[30, 'DESCRIPT
   [[30, 'Line Item Totals: MADE_UP'], [400, '237.50'], [450, '8,617.50'], [510, '1,936.67'], [560, '6,680.83']], [[30, 'Overhead'], [450, '861.75']], [[30, 'Profit'], [450, '861.75']], [[30, 'Replacement Cost Value'], [450, '$10,341.00']], [[30, 'Less Depreciation'], [450, '(1,936.67)']], [[30, 'Actual Cash Value'], [450, '$8,404.33']]];
 for (const [size, opts] of K.SIZES) test('carrier ' + size, async ({ browser }) => {
   test.setTimeout(240000);
-  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL, bypassCSP: false }, opts)), page = await ctx.newPage();
+  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)), page = await ctx.newPage();
   const uid = await K.ownerUid();
   const s = await K.seed(uid, { lead: { jobType: 'insurance', insCarrier: 'Made Up Mutual', claimNumber: 'TEST-1' }, est: { mode: 'insurance', overhead: 760, profit: 760, tax: 0, taxRate: 0, subtotal: 9120, grandTotal: 9125,
     rows: [K.row('LAB TO1', 'Tear Off 1 Layer Comp Shingles', 25, 'SQ', 1250), K.row('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', 30, 'SQ', 4000), K.row('LAB INST-SH', 'Install Shingles (Labor Only)', 25, 'SQ', 1000), K.row('RFG IWS', 'Ice & Water Shield (Eave Protection)', 6, 'SQ', 400), K.row('RFG SYN', 'Synthetic Underlayment Standard', 28, 'SQ', 650), K.row('RFG DRPE-AL', 'Drip Edge Aluminum (F-Style)', 150, 'LF', 300)] } });

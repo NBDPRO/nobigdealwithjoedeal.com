@@ -1,0 +1,21 @@
+# Puts the pictures from the look runs on their own branch, so they can be read with git. Runs none of the drafts' code.
+name: Keep look pictures
+on:
+  push:
+    branches: ['claude/project-thread-o24yxt-look']
+    paths: ['pics.txt', '.github/workflows/pics.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir /tmp/p && for r in $(cat pics.txt); do gh run download "$r" -D "/tmp/p/$r" || echo "none in $r"; done
+          git config user.name "look pictures" && git config user.email "noreply@users.noreply.github.com"
+          git checkout --orphan claude/project-thread-o24yxt-pics-${{ github.run_id }} && git rm -rfq . && cp -r /tmp/p/* . && git add -A && git commit -qm "Pictures of made-up data from the look runs" && git push -q origin HEAD

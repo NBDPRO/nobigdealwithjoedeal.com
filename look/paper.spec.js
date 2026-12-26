@@ -9,9 +9,10 @@ for (const [size, opts] of K.SIZES) test('paper ' + size, async ({ browser }) =>
   await page.addInitScript(() => { try { localStorage.setItem('nbd-onboarding-complete', '1'); } catch (e) { /* none */ } });
   await K.db.doc('companyProfile/' + uid).set({ materialSupplier: '' }, { merge: true });
   const est = { userId: uid, companyId: uid, sq: 27.6, pl: '9/12', stories: 2, tearOffLayers: 1, grandTotal: 9120, subtotal: 9120, tax: 0, taxRate: 0, mode: 'cash',
-    rows: [K.row('LAB TO1', 'Tear Off 1 Layer Comp Shingles', 24, 'SQ', 1250), K.row('RFG TK-HAILGUARD', 'TAMKO HailGuard', 27.6, 'SQ', 4000), K.row('LAB INST-SH', 'Install Shingles (Labor Only)', 27.6, 'SQ', 1000), K.row('RFG IWS', 'Ice & Water Shield (Eave Protection)', 6, 'SQ', 400), K.row('RFG SYN', 'Synthetic Underlayment Standard', 27, 'SQ', 650), K.row('RFG DRPE-AL', 'Drip Edge Aluminum (F-Style)', 150, 'LF', 300)] };
-  est.signedPrice = { at, totalCents: 912000, fields: JSON.parse(JSON.stringify(CER.signedPriceSnapshot(est))), fingerprint: CER.pricedFingerprint(est) };
+    rows: [K.row('LAB TO1', 'Tear Off 1 Layer Comp Shingles', 24, 'SQ', 1250), K.row('RFG 240-TAMKO-HAIL', 'TAMKO HailGuard (Class 4, tested beyond)', 27.6, 'SQ', 4000), K.row('LAB INST-SH', 'Install Shingles (Labor Only)', 27.6, 'SQ', 1000), K.row('RFG IWS', 'Ice & Water Shield (Eave Protection)', 6, 'SQ', 400), K.row('RFG SYN', 'Synthetic Underlayment Standard', 27, 'SQ', 650), K.row('RFG DRPE-AL', 'Drip Edge Aluminum (F-Style)', 150, 'LF', 300)] };
   const s = await K.seed(uid, { lead: { stage: 'contract_signed', jobColorChoice: 'Made Up Grey', accessNotes: 'Gate code 0000, dog in the yard' }, est });
+  const whole = (await K.db.doc('estimates/' + s.estId).get()).data();
+  await K.db.doc('estimates/' + s.estId).update({ signedPrice: { at, totalCents: 912000, fields: JSON.parse(JSON.stringify(CER.signedPriceSnapshot(whole))), fingerprint: CER.pricedFingerprint(whole) } });
   await loginAs(page, K.creds); K.watch(page, size);
   await K.step(page, size, 'the company supplier in Settings', async () => {
     await page.waitForFunction(() => window.goTo && window.switchSettingsTab, null, { timeout: 40000 });

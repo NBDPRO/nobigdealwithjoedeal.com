@@ -4,6 +4,7 @@ name: Look at drafts
 on:
   push:
     branches: ['claude/project-thread-o24yxt-look']
+    paths: ['look/**', '.github/workflows/look.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,7 +19,7 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { name: crew, ref: claude/project-thread-o24yxt-crewday }
+          - { name: carrier, ref: claude/project-thread-o24yxt-carrier }
           - { name: paper, ref: claude/project-thread-o24yxt-signedpaper }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
