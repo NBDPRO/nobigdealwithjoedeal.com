@@ -61,6 +61,9 @@ console.log('\nNBD Pro pages: one name, one menu, one footer');
   ok('an old NBD tile is caught', kinds(good.replace('<main', '<div class="logo-mark">NBD</div><main'), 'public') === 'logo');
   ok('a different name mark is caught', kinds(good.replace('NBD <b>PRO</b>', 'NBDPRO'), 'public') === 'logo');
   ok('a page with its own menu is caught', kinds(good.replace(/nbd:partial nav-pro /, 'x '), 'public') === 'header');
+  const dash = read('docs/pro/dashboard.html');
+  ok('the dashboard carries the name mark', kinds(dash, 'app') === '', kinds(dash, 'app'));
+  ok('the old orange tile coming back to the dashboard is caught', kinds(dash.replace('<div class="brand-wrap">', '<div class="brand-wrap"><div class="logo-mark">NBD</div>'), 'app') === 'logo');
   ok('a second footer is caught', kinds(good.replace('</body>', '<footer>x</footer></body>'), 'public') === 'footer');
 }
 

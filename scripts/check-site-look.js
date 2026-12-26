@@ -112,6 +112,8 @@ function checkPage(rel, html, footerBody) {
 const PRO_PUBLIC = ['index', 'pricing', 'sandbox', 'how-to', 'playbook', 'terms', 'blog/index', 'blog/ai-search-contractors-geo', 'blog/competition-crusher-contractor-marketing', 'blog/contractor-review-system', 'blog/contractor-seo-90-day-fix', 'blog/google-maps-contractor-ranking'];
 const PRO_TOOLS = ['ai-tree', 'analytics', 'ask-joe', 'leaderboard', 'project-codex', 'understand'];
 const PRO_MARK_ONLY = ['login', 'register', 'stripe-success'];
+// Signed-in screens with their own header: they carry the name mark and nothing else of the shared chrome.
+const PRO_APP = ['dashboard', 'customer', 'onboarding', 'ai-tool-finder', 'daily-success/index'];
 
 /** Everything wrong with one NBD Pro page. Pure, like checkPage. */
 function checkProPage(rel, html, role) {
@@ -121,10 +123,13 @@ function checkProPage(rel, html, role) {
   if (role === 'public' && !/<!-- nbd:partial nav-pro /.test(html)) add('header', 'not the shared NBD Pro menu');
   if (role === 'public' && (!/<!-- nbd:partial footer-pro /.test(html) || (html.match(/<footer\b/g) || []).length !== 1)) add('footer', 'not the one shared NBD Pro footer');
   if (role === 'tool' && !/<!-- nbd:partial nav-pro-tools /.test(html)) add('header', 'not the shared tool bar');
-  const marks = (html.match(/<a class="nbdp\b[^>]*>[\s\S]*?<\/a>/g) || []).map((m) => text(m).replace(/\s+/g, ' ').trim());
+  const marks = (html.match(/<(a|div) (?:href="[^"]*" )?class="(?:[\w-]+ )?nbdp\b[^>]*>[\s\S]*?<\/\1>/g) || []).map((m) => text(m).replace(/\s+/g, ' ').trim());
   if (!marks.length || marks.some((m) => m !== 'NBD PRO')) add('logo', 'the NBD Pro name mark is missing or different');
-  if (/>\s*NBD\s*<\/(?:div|span)>/.test(strip(html))) add('logo', 'an old "NBD" tile beside the name');
-  if (/fonts\.googleapis\.com\/css2?\?[^"]*(?:Bebas|Montserrat)/.test(html) || /font-family:\s*'?(?:Bebas|Montserrat)/i.test(html)) add('fonts', 'homeowner lettering on a Pro page');
+  // The app keeps a hidden older menu and a company seal that also read NBD, so there only the header's tile counts.
+  const tile = role === 'app' ? /<div class="(?:logo-mark|brand-badge|logo-seal)">/ : />\s*NBD\s*<\/(?:div|span)>/;
+  if (tile.test(strip(html))) add('logo', 'an old "NBD" tile beside the name');
+  // The dashboard's and Daily Success's optional themes ship their own lettering.
+  if (role !== 'app' && (/fonts\.googleapis\.com\/css2?\?[^"]*(?:Bebas|Montserrat)/.test(html) || /font-family:\s*'?(?:Bebas|Montserrat)/i.test(html))) add('fonts', 'homeowner lettering on a Pro page');
   return out;
 }
 
@@ -149,7 +154,7 @@ function run() {
     const html = fs.readFileSync(p.f, 'utf8');
     problems.push(...checkPage(p.rel, html, want));
   }
-  for (const [names, role] of [[PRO_PUBLIC, 'public'], [PRO_TOOLS, 'tool'], [PRO_MARK_ONLY, 'mark']]) {
+  for (const [names, role] of [[PRO_PUBLIC, 'public'], [PRO_TOOLS, 'tool'], [PRO_MARK_ONLY, 'mark'], [PRO_APP, 'app']]) {
     for (const n of names) { const rel = `pro/${n}.html`; problems.push(...checkProPage(rel, fs.readFileSync(path.join(DOCS, rel), 'utf8'), role)); }
   }
   // Outside links on every page, NBD Pro and the client sites included.
@@ -165,7 +170,7 @@ function run() {
   const src = fs.readFileSync(path.join(DOCS, 'assets', 'js', 'inline', 'c00f1acac9.js'), 'utf8');
   const today = new Date().toISOString().slice(0, 10);
   const live = [...src.matchAll(/^\s*published:\s*"(\d{4}-\d{2}-\d{2})"/gm)].map((m) => m[1]).filter((d) => d <= today).sort().pop();
-  return { pages: list.length, proPages: PRO_PUBLIC.length + PRO_TOOLS.length + PRO_MARK_ONLY.length, problems, outside, newestPost: live };
+  return { pages: list.length, proPages: PRO_PUBLIC.length + PRO_TOOLS.length + PRO_MARK_ONLY.length + PRO_APP.length, problems, outside, newestPost: live };
 }
 
 async function checkOutside(outside) {

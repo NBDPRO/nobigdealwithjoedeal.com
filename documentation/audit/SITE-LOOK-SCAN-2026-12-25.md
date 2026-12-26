@@ -39,4 +39,23 @@ sessions cannot reach most outside sites. It replaced lychee, which logged about
 
 - GAF Timberline NS is listed as UL 2218 Class 3. GAF's own NS page does not state a class (its HDZ page does). With Lincoln.
 - X, YouTube and TikTok have no posts yet. Joe, 2026-12-25: keep all 11 icons in the footer.
-- NBD Pro: six versions of the name, five backgrounds, different top bars in the tools. Next.
+- On a device in light mode Today turns cream while the customer page and the tools stay navy: ThemeEngine gives
+  `nbd-original` a light version, and only the dashboard loads the engine. Its own change.
+- `/admin/vault` still shows the old round NBD seal; left alone on purpose.
+
+## NBD Pro
+
+Joe, 2026-12-25: "Roof over the name", picked from three styles.
+
+| Found | Now |
+|---|---|
+| Six versions of the name | One drawn mark, `.nbdp` in `docs/pro/css/nbd-pro-chrome.css`: public pages, sign-in, tools, dashboard, customer page, setup, Daily Success, tool finder. Themes color it through `--nbdp-ink` and `--nbdp-accent` |
+| Different menus and footers on the public pages | `nav-pro` and `footer-pro` partials |
+| Five page backgrounds and two headline fonts on the public pages | One navy, Barlow Condensed headlines |
+| Six tools with six top bars | `nav-pro-tools` partial, titles on the left |
+| On a phone the dashboard's "PRO" was cut to "PR", and under the tray button at 320px | The mark steps down at 480px, shows the roof over NBD at 380px, and is hidden under 340px |
+
+`check-site-look.js` reads these 26 screens too.
+
+Two first readings were wrong and are corrected here: the New Estimate button does not wrap on the live site, and the
+public pages used two headline fonts, not three. Both came from a test copy that could not load Google Fonts.

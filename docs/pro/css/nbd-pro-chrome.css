@@ -2,12 +2,18 @@
    page. The markup comes from site-src/partials/nav-pro.html and footer-pro.html (stamped by scripts/apply-partials.js);
    sign-in, sign-up and the in-app tools use the .nbdp mark alone. !important is here because the older pages style bare
    nav, ul, li and a. */
-.nbdp{display:inline-flex!important;flex-direction:column;align-items:stretch;gap:3px;width:max-content;flex:none;color:#fff!important;text-decoration:none!important;line-height:1;min-height:0;white-space:nowrap;-webkit-text-size-adjust:100%}
-.nbdp svg{display:block;width:0;min-width:100%;aspect-ratio:556/123;height:auto;max-width:none;margin:0;fill:#DD875F}
-.nbdp-t{display:block;font:800 23px/.86 'Barlow Condensed','Arial Narrow',sans-serif!important;letter-spacing:.05em;margin-right:-.05em;color:#fff;text-transform:none}
-.nbdp-t b{font-weight:800;color:#DD875F}
+.nbdp{display:inline-flex!important;flex-direction:column;align-items:stretch;gap:3px;width:max-content;flex:none;color:var(--nbdp-ink,#fff)!important;text-decoration:none!important;line-height:1;min-height:0;white-space:nowrap;-webkit-text-size-adjust:100%}
+.nbdp svg{display:block;width:0;min-width:100%;aspect-ratio:556/123;height:auto;max-width:none;margin:0;fill:var(--nbdp-accent,#DD875F)}
+.nbdp-t{display:block;font:800 23px/.86 'Barlow Condensed','Arial Narrow',sans-serif!important;letter-spacing:.05em;margin-right:-.05em;color:inherit;text-transform:none}
+.nbdp-t b{font-weight:800;color:var(--nbdp-accent,#DD875F)}
 .nbdp--lg .nbdp-t{font-size:38px!important}
 .nbdp--sm .nbdp-t{font-size:18px!important}
+/* inside the app: a phone's header has little room beside its tools, so the mark steps down, then shows the roof over NBD alone */
+@media(max-width:480px){.nbdp--app .nbdp-t{font-size:16px!important}}
+@media(max-width:380px){
+  .nbdp--app .nbdp-t{font-size:15px!important}
+  .nbdp--app .nbdp-t b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+}
 .nbdp:focus-visible,.nph a:focus-visible,.nph summary:focus-visible,.npf a:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:3px}
 
 /* menu bar */
