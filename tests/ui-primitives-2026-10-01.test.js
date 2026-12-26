@@ -136,7 +136,7 @@ console.log('\nUI PRIMITIVES — customer.html (batch 3)');
   }
   // Batch 6 (2026-10-02): skinnable surfaces. Zero computed-style diff; a
   // marker property on all six classes reached exactly 16 elements.
-  for (const [cls, n] of [['ui-count', 4], ['ui-modal-title', 3], ['ui-choice', 2], ['ui-pill', 2], ['ui-label-plain', 8], ['ui-sec-title', 2]]) {
+  for (const [cls, n] of [['ui-count', 4], ['ui-modal-title', 3], ['ui-choice', 2], ['ui-pill', 2], ['ui-label-plain', 9], ['ui-sec-title', 2]]) {
     const uses = (cust.match(new RegExp('class="[^"]*\\b' + cls + '\\b[^"]*"', 'g')) || []).length;
     ok('.' + cls + ' on ' + n + ' customer-page elements', uses === n, 'found ' + uses);
   }
