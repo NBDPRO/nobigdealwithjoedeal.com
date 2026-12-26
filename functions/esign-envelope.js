@@ -961,6 +961,12 @@ exports.getEsignEnvelope = onRequest(
     if (env.status === 'sent') patch.status = 'viewed';
     db.doc(`esign_envelopes/${tok.envelopeId}`).set(patch, { merge: true }).catch(() => {});
     if (env.status === 'sent') IO.syncEstimate(db, tok.envelopeId, env, 'viewed').catch(() => {});
+    // The same "they opened it" alert the other signing link sends (one per lead per 6h).
+    try {
+      await require('./await-briefly').awaitBriefly([require('./estimate-view-alert').recordEstimateView(db, {
+        leadId: env.leadId || '', ownerUid: env.ownerUid || null, mergedFromLeadId: env.mergedFromLeadId, companyId: env.companyId, source: 'remote_sign', customerName: signer.name || '', what: env.title || '',
+      })]);
+    } catch (_) { /* the page is served either way */ }
 
     res.status(200).json(Object.assign(publicEnvelope(env, signer), {
       pdf: buf.toString('base64'),

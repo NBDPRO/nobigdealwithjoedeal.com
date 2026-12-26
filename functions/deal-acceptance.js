@@ -842,6 +842,7 @@ exports.submitDealAcceptance = onRequest(
         createdAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { logger.warn('[submitDealAcceptance] notify failed', { msg: e.message }); }
+    try { await require('./customer-action-push').pushCustomerAction(db, { kind: 'deal_accepted', leadId: info.leadId, ownerUid: info.ownerUid, name: info.customerName }); } catch (_) { /* the bell above stands */ }
 
     // The homeowner's install date → leads/{id}.scheduledDate, ONLY when the
     // lead has none (never over a date Jo typed). Best-effort like the bell:

@@ -252,14 +252,21 @@ async function customerOwnerOf(db, env) {
   catch (e) { logger.warn('[esign] could not resolve the kept customer\'s owner — the envelope\'s own owner is used', { leadId: env && env.leadId, err: e && e.message }); return env.ownerUid; }
 }
 
+// The bell rows below that a SIGNER caused: these also reach the rep's phone
+// (customer-action-push.js). The rest (expired, reminders, copies) stay bells.
+const SIGNER_PUSH = { esign_signer_signed: 'signed', esign_completed: 'signed', esign_attention: 'signed_problem', esign_declined: 'declined' };
+
 /** Bell notification for the rep. Never throws. */
 async function notifyRep(db, env, n) {
+  const customerUid = await customerOwnerOf(db, env);
   try {
     await db.collection('notifications').add(Object.assign({
-      userId: await customerOwnerOf(db, env), leadId: env.leadId || null, priority: 'high', read: false,
+      userId: customerUid, leadId: env.leadId || null, priority: 'high', read: false,
       createdAt: FieldValue.serverTimestamp(),
     }, n));
   } catch (e) { logger.warn('[esign] notify failed', { err: e && e.message }); }
+  if (!SIGNER_PUSH[n.type]) return;
+  try { await require('./customer-action-push').pushCustomerAction(db, { kind: SIGNER_PUSH[n.type], leadId: env.leadId, ownerUid: customerUid }); } catch (_) { /* the bell above stands */ }
 }
 
 module.exports = {

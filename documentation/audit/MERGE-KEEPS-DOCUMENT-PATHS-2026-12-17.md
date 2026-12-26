@@ -1075,6 +1075,12 @@ left behind, `keptDealTarget` takes the customer the deal's estimate names (the 
 merge trail only. No read is added for a customer nobody merged (section 11 still pins it). Section 18 runs every mix of room company, estimate company,
 kept rep and old or new merge: the first link lands on the kept customer at $16,000, the second answers 410.
 
+**Merging main in (2026-12-25/26).** #3624 (one live contract per estimate) and #3633 (phone pushes when a customer acts) landed on the same
+code. Section 19 shows an acceptance on a merged customer closes that estimate's other open contracts only. #3633's pushes were called with the
+link's first rep, so once that rep had left the company nobody's phone was told, although the bell reached the kept rep; and its three new
+"they opened it" alerts (estimate page, e-sign page, HTML report) did not pass the merge stamp, so a moved link's open was not recorded at all.
+Each now passes the kept rep, or the stamp. `tests/customer-action-push-2026-12-22.test.js` section 9: 10 of 11 checks failed before.
+
 **Limits.**
 - **Cross-rep merges from before 2026-12-20** left the other rep's unstamped estimate on the duplicate. The deal lands on the kept customer,
   but that estimate is not priced, locked or billed, and the kept rep gets the "price was not locked" bell (pinned). It is not reached across

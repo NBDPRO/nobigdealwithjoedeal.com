@@ -139,7 +139,7 @@ Module._load = function (req, parent, isMain) {
   if (req === 'firebase-admin/app') return { initializeApp: () => ({}), getApps: () => [{}] };
   let file = ''; try { file = Module._resolveFilename(req, parent, isMain); } catch (_) { /* a stubbed package */ }
   if (file === RATE) return { httpRateLimit: async () => true, enforceRateLimit: async () => {}, clientIp: () => '203.0.113.9' };
-  if (file === PUSH) return { sendCustomNotification: async (uid) => { pushes.push(uid); } };
+  if (file === PUSH) return { isNotificationEnabled: async () => true, sendCustomNotification: async (uid, t, b, data) => { pushes.push(uid); if (data && data.kind === 'deal_accepted') accPushes.push(uid + ' ' + data.leadId); } };
   return realLoad.apply(this, arguments);
 };
 const { logger } = require(require.resolve('firebase-functions/v2', { paths: [FN] }));
@@ -200,11 +200,13 @@ const kept = (id) => get('leads/' + (id || 'keepL'));
 /** Everything an accepted package puts on the customer. */
 const landed = (id) => { const l = kept(id); return { date: l.scheduledDate, cancelBy: /^\d{4}-\d\d-\d\d$/.test(l.cancelBy || ''), tier: l.acceptedTier, value: l.jobValue, stage: l.stage }; };
 const ALL = J({ date: DATE, cancelBy: true, tier: 'best', value: 16000, stage: 'contract_signed' });
-const bellIs = (uid, leadId) => { const b = bells('deal_accepted'); return b.length === 1 && b[0].userId === uid && b[0].leadId === leadId; };
+const accPushes = []; // the phone push of an acceptance (customer-action-push.js): it goes where the bell goes
+const bellIs = (uid, leadId) => accPushes[accPushes.length - 1] === uid + ' ' + leadId && bellOnly(uid, leadId);
+const bellOnly = (uid, leadId) => { const b = bells('deal_accepted'); return b.length === 1 && b[0].userId === uid && b[0].leadId === leadId; };
 
 // Recorded by running section 11 on the functions as they were BEFORE this change (f41a14ca43a).
 const CONTROL = {
-  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1', 'esign_envelopes?', 'doc_sign_tokens?'],
+  acceptReads: ['deal_accept_tokens/<token>', 'deal_rooms/DEALROOM01', 'estimates/E1', 'estimates/E1', 'estimates/E1', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'invoices?', 'companyProfile/companyCo1', 'job_events/dupL__deal_accepted__deal_DEALROOM01', 'leads/dupL', 'leads/dupL/tasks/stage-contract_signed-create_job', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'leads/dupL', 'deal_rooms/DEALROOM01', 'estimates/E1', 'companyProfile/companyCo1', 'invoices?', 'invoices/depdraft_dupL_job', 'leads/dupL/tasks/stage-contract_signed-collect_deposit', 'leads/dupL/tasks/review-deposit-depdraft_dupL_job', 'leads/dupL', 'companyProfile/companyCo1', 'esign_envelopes?', 'doc_sign_tokens?'],
   acceptWrites: [
     ['deal_accept_tokens/<token>', 'acceptedAt,status'],
     ['deal_rooms/DEALROOM01', 'acceptedAt,acceptedEvidence,acceptedFinancing,acceptedPrice,acceptedSignature,acceptedTier,acceptedVia,scheduledInstallDate,status'],
@@ -411,7 +413,7 @@ async function section(title, fn) {
       ok(n + ', the kept customer is in Trash: accepted, nothing written on him but what a deleted customer always got', r.code === 200 && !kept().acceptedTier && !kept().scheduledDate && kept().stage === 'estimate_sent_cash' && bells('deal_accepted')[0].userId === REPB);
     }
     w = await world(); await merge('keepL', 'dupL'); failReads.add('leads/keepL'); r = await accept(w);
-    ok('the kept customer cannot be read at all: the acceptance is recorded and the link\'s own rep is told', r.code === 200 && room().status === 'accepted' && tok(w).status === 'accepted' && bellIs(REPB, 'keepL'), r.code + J(r.body));
+    ok('the kept customer cannot be read at all: the acceptance is recorded and the link\'s own rep is told', r.code === 200 && room().status === 'accepted' && tok(w).status === 'accepted' && bellOnly(REPB, 'keepL'), r.code + J(r.body));
   });
 
   await section('8. a deal with no estimate of its own', async () => {
