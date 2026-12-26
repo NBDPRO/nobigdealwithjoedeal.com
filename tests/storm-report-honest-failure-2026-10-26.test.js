@@ -194,7 +194,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     const back = await callServer(handler);
     ok('IEM back: the same cell is fetched fresh (no poisoned cache hit)', iem2.calls === 5 && back.body.cached === false, { calls: iem2.calls, cached: back.body.cached });
     ok('IEM back: the real events are returned', back.body.counts.total === 5 && !back.body.empty && !back.body.partial, back.body.counts);
-    ok('IEM back: a complete report is cached once, with the public max-age', sets.length === 1 && sets[0].path === CACHE_PATH && back.headers['Cache-Control'] === 'public, max-age=3600', { sets: sets.length, h: back.headers });
+    ok('IEM back: a complete report is cached once, with the public max-age', sets.length === 1 && sets[0].path === CACHE_PATH && back.headers['Cache-Control'] === 'public, max-age=300', { sets: sets.length, h: back.headers });
     ok('the cached doc keeps the shape it always had (no failure fields)', sets[0] && sets[0].value.data && !('failedYears' in sets[0].value.data) && !('partial' in sets[0].value.data), sets[0] && Object.keys(sets[0].value.data));
 
     // 3. A fresh cache hit still short-circuits IEM.
