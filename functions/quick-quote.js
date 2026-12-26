@@ -26,6 +26,8 @@
 'use strict';
 
 const QQ = require('./quick-quote-logic');
+const RepEmail = require('./rep-email-html');
+const TenantOps = require('./tenant-ops-logic');
 
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
 const NBD_REPLY_TO = 'jd@nobigdealwithjoedeal.com';
@@ -127,6 +129,10 @@ function modelFor(ctx, photos) {
   input.kyInsurance = ctx.kyInsurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
+  input.lead = ctx.lead;
+  // Another company's own deposit rule, and no NBD card fee line.
+  input.depositConfig = TenantOps.depositConfigFor(ctx.tenantKey, ctx.profile);
+  input.cardFee = !input.depositConfig;
   input.photos = photos || [];
   return QQ.buildModel(input);
 }
@@ -301,7 +307,7 @@ async function actionSend(deps, decoded, body) {
     from: sender.from,
     to,
     subject,
-    html: deps.SendGuard.plainTextToHtml(text),
+    html: RepEmail.render(text, await RepEmail.brandFor(deps.db, ctx.tenantKey)),
     text,
     attachments: [{ filename: pdfName(model), content: rendered.pdf.toString('base64') }],
   };
@@ -405,7 +411,6 @@ exports.quickQuote = onRequest({
     // Another tenant sends as its brand on the platform address (tenant-ops-logic.js).
     tenantSender: async (tenantKey) => {
       if (!tenantKey || tenantKey === NBD_OWNER) return null;
-      const TenantOps = require('./tenant-ops-logic');
       const base = process.env.EMAIL_FROM || 'noreply@nobigdealwithjoedeal.com';
       try { const s = await db.doc(`companyProfile/${tenantKey}`).get(); return TenantOps.senderFor(tenantKey, s.exists ? s.data() : null, base); } catch (_) { return { from: base, replyTo: null }; }
     },

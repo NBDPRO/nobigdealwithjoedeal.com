@@ -26,6 +26,7 @@
 'use strict';
 
 const KyLaw = require('./ky-insurance-law');
+const { latinize } = require('./pdf-latin');
 
 let _pdfLib = null;
 function pdfLib() {
@@ -50,7 +51,7 @@ function hexRgb(h) {
 const GREY = [0.35, 0.37, 0.42];
 
 function winAnsi(s) {
-  return String(s == null ? '' : s)
+  return latinize(s)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ]/g, '');

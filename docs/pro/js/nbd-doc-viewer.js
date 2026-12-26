@@ -51,6 +51,7 @@
   // (installed once) calls this with the parsed reply payload.
   let pendingFinalizeResolver = null;
   let messageListenerInstalled = false;
+  let framePrinting = false;  // the document's frame said its print window opened
 
   // ─── HTML escape helper ──────────────────────────────────
   const esc = (s) => String(s == null ? '' : s)
@@ -70,6 +71,8 @@
       if (!e.data || typeof e.data !== 'object') return;
       if (e.data.__nbdv === 'print') { try { window.focus(); } catch(_){} try { window.print(); } catch(_){} }
     });
+    // Tells the viewer the print window did open (handlePrint).
+    window.addEventListener('beforeprint', function(){ try { window.parent.postMessage({ __nbdv: 'printing' }, '*'); } catch(_){} });
   })();</script>`;
   function wrapWithPrintListener(html) {
     if (typeof html !== 'string' || !html.length) return html || '';
@@ -372,7 +375,7 @@
   // replaces the window.prompt below.
   async function openSignPanel() {
     const ctx = currentContext;
-    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=7');
+    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=8');
     if (!window.NBDSignLinkPanel) flashStatus('Could not open the signing panel');
     else if (currentContext === ctx) await window.NBDSignLinkPanel.openFor(ctx, currentOverlay);
   }
@@ -415,6 +418,7 @@
     messageListenerInstalled = true;
     window.addEventListener('message', function (e) {
       if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.__nbdv === 'printing') { framePrinting = true; return; }
       if (e.data.__nbd_sig !== 'finalized') return;
       if (!pendingFinalizeResolver) return;
       const resolve = pendingFinalizeResolver;
@@ -574,6 +578,7 @@
     // iframe.contentWindow.print() directly. Instead post a message
     // to the listener we injected into the iframe HTML, which calls
     // window.print() from inside the sandbox.
+    framePrinting = false;
     try {
       iframe.contentWindow.postMessage({ __nbdv: 'print' }, '*');
     } catch (e) {
@@ -584,8 +589,10 @@
     if (currentContext && typeof currentContext.html === 'string') {
       // The primary postMessage above usually wins. This is a safety
       // net — after 800ms, if the print dialog hasn't appeared, try
-      // the new-window fallback.
-      setTimeout(() => {
+      // the new-window fallback. The dialog holds this page's timers up, so
+      // give the frame's word a moment to be read before going by it.
+      setTimeout(() => setTimeout(() => {
+        if (framePrinting) return;
         try {
           const win = window.open('', '_blank');
           if (win && !win.closed) {
@@ -595,7 +602,7 @@
             setTimeout(() => { try { win.print(); } catch (e) {} }, 400);
           }
         } catch (e) { /* blocked popup; user can use PDF instead */ }
-      }, 800);
+      }, 100), 800);
     }
   }
 

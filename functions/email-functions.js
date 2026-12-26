@@ -20,6 +20,7 @@ const { enforceRateLimit, httpRateLimit } = require('./rate-limit');
 const { resendRejected, resendErrorMessage } = require('./resend-guard');
 const Suppression = require('./email-suppression');
 const SendGuard = require('./email-send-guard');
+const RepEmail = require('./rep-email-html');
 const MessagingControls = require('./messaging-controls'); // the ONE customer kill switch + canary (2026-10-19)
 
 // Secrets
@@ -154,7 +155,7 @@ const DRY_TEMPLATES = {
           <strong>Location:</strong> {address}</p>
        <p>I'll conduct a thorough assessment and provide recommendations. The inspection typically takes 30-45 minutes.</p>
        <p>See you then!</p>
-       <p>Joe Deal<br>No Big Deal Home Solutions</p>`
+       <p>Joe Deal, Owner<br>No Big Deal Home Solutions</p>`
     )
   },
   claimFiled: {
@@ -231,14 +232,14 @@ const DRY_TEMPLATES = {
     )
   },
   referralCode: {
-    subject: 'Your Referral Code — Earn $100!',
+    subject: 'Know someone who needs a roofer?',
     html: BRANDED_EMAIL_TEMPLATE(
-      'Refer & Earn',
-      `<h2>Share No Big Deal & Get Rewarded</h2>
+      'Refer a Neighbor',
+      `<h2>Know Someone Who Needs a Roofer?</h2>
        <p>Hi {customerName},</p>
-       <p>We appreciate your business! Want to earn $100?</p>
+       <p>We appreciate your business! If a friend or neighbor needs roofing, siding or gutter work, we would be glad to help.</p>
        <p><strong>Your referral code:</strong> <code style="background:#f0f0f0;padding:8px 12px;border-radius:4px;">{referralCode}</code></p>
-       <p>Share this code with friends and family. For every referred job that is paid in full, you'll receive a $100 bonus!</p>
+       <p>Share this code with friends and family so we know you sent them.</p>
        <p>Thank you for recommending us!</p>`
     )
   }
@@ -613,10 +614,13 @@ exports.sendEmail = onRequest(
       // javascript:/data: URLs); a plain body is escaped — it used to be
       // interpolated raw into <p>…</p>. replyTo only when it is the caller's
       // own verified address (security batch 2026-10-03).
-      const contentHtml = html
+      // A plain message goes out in the company's phone-friendly layout, with a
+      // plain-text copy (2026-12-26, rep-email-html.js).
+      const plain = html ? RepEmail.textFromHtml(html) : String(body);
+      const contentHtml = plain === null
         ? SendGuard.sanitizeEmailHtml(html)
-        : SendGuard.plainTextToHtml(body);
-      const bodyHtml = Suppression.applyFooter(unsubGate, contentHtml, null).html;
+        : RepEmail.render(plain, await RepEmail.brandFor(db, tenantKey));
+      const { html: bodyHtml, text: bodyText } = Suppression.applyFooter(unsubGate, contentHtml, plain);
       // Homeowner emails show the CONTRACTOR (2026-10-04, tenant-ready): a
       // company other than NBD sends as "<its brand name>" on the platform's
       // verified address, with its business email as Reply-To — so the
@@ -631,6 +635,7 @@ exports.sendEmail = onRequest(
         subject,
         html: bodyHtml,
       };
+      if (bodyText) message.text = bodyText;
       const safeReply = SendGuard.safeReplyTo(replyTo, decoded);
       if (sender.replyTo) message.reply_to = sender.replyTo;
       else if (safeReply) message.reply_to = safeReply;
@@ -725,10 +730,10 @@ async function handleDraftSend(req, res, decoded, b) {
     buildMessage: async (p) => {
       resend = new Resend(RESEND_API_KEY.value());
       const fromEmail = secretOr(EMAIL_FROM, 'noreply@nobigdealwithjoedeal.com');
-      const contentHtml = SendGuard.plainTextToHtml(p.body);
-      const bodyHtml = Suppression.applyFooter(p.unsubGate, contentHtml, null).html;
+      const contentHtml = RepEmail.render(p.body, await RepEmail.brandFor(db, p.tenantKey));
+      const { html: bodyHtml, text: bodyText } = Suppression.applyFooter(p.unsubGate, contentHtml, String(p.body));
       const sender = await tenantSenderFor(db, p.tenantKey, fromEmail);
-      const message = { from: sender.from, to: p.to, subject: p.subject, html: bodyHtml };
+      const message = { from: sender.from, to: p.to, subject: p.subject, html: bodyHtml, text: bodyText };
       if (sender.replyTo) message.reply_to = sender.replyTo;
       if (p.unsubGate && p.unsubGate.headers) message.headers = p.unsubGate.headers;
       if (p.unsubGate && p.unsubGate.tags) message.tags = p.unsubGate.tags;

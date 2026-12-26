@@ -1039,7 +1039,9 @@ window.NBDDocGen = {
     // render so renderSignatureBlock can emit them and
     // _injectSignatureAssets can wire the widget.
     const hasSigners = Array.isArray(data.signers) && data.signers.length > 0;
-    if (SERVER_TYPE_MAP[type] && !hasSigners) {
+    // A blank form to fill by hand: the server templates have no line to write
+    // an amount on, so it prints from the page (see getHTML).
+    if (SERVER_TYPE_MAP[type] && !hasSigners && !data._handFill) {
       try {
         const ok = await this._tryServerRender(SERVER_TYPE_MAP[type], type, data);
         if (ok) return;
@@ -1693,6 +1695,8 @@ window.NBDDocGen = {
       email: _pbNbd ? 'info@nobigdealwithjoedeal.com' : (_pbCo.email || ''),
     };
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    // A date box hands over "2026-12-22"; print "December 22, 2026", same day.
+    const day = (v) => this._longDateText(v);
 
     // ── Per-template payload shaping ──
     if (template === 'invoice') {
@@ -1706,8 +1710,8 @@ window.NBDDocGen = {
         // to the cent drifts off the quote (2026-12-22).
         lineTotal:   this._lineTotalCents(i) / 100,
       }));
-      const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-      const tax = Number(data.tax || (subtotal * (data.taxRate || 0)));
+      const subtotal = lines.reduce((s, l) => s + Math.round(l.lineTotal * 100), 0) / 100;
+      const tax = Math.round(Number(data.tax || (subtotal * (data.taxRate || 0))) * 100) / 100;
       const paymentsReceived = Number(data.paymentsReceived || 0);
       // doc-preflight's quote rounding / job-minimum row (2026-10-05); 0 for
       // every other caller. Same row shape as estimate.hbs.
@@ -1721,14 +1725,14 @@ window.NBDDocGen = {
       // Blank due date → the ONE invoice due-date rule (deposit-rule.js
       // INVOICE_DUE_DAYS, 7 days), not "Upon receipt".
       const _drInv = window.NBDDepositRule;
-      const dueStr = data.dueDate || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
+      const dueStr = day(data.dueDate) || new Date(_drInv ? _drInv.invoiceDueDateMs(Date.now()) : Date.now() + 7 * 86400000)
         .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       return {
         coverTagline: 'Final billing<br>for your project.',
         coverSub:     'Itemized invoice with payment detail and remaining balance. Pay online, by check, or by ACH.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Invoice Date', value: data.invoiceDate || todayStr },
+          { label: 'Invoice Date', value: day(data.invoiceDate) || todayStr },
           { label: 'Invoice No.',  value: data.invoiceNumber || this._seededDocNumber('INV', [data.leadId, fullName, data.invoiceDate || todayStr]) },
           { label: 'Due',          value: dueStr },
         ],
@@ -1737,7 +1741,7 @@ window.NBDDocGen = {
           body: data.notes || null,
         },
         invoice: {
-          number: data.invoiceNumber, date: data.invoiceDate || todayStr, dueDate: dueStr, status: data.status || 'due',
+          number: data.invoiceNumber, date: day(data.invoiceDate) || todayStr, dueDate: dueStr, status: data.status || 'due',
         },
         lines, subtotal, tax, ...roundingRow, paymentsReceived, total, balanceDue,
         notes: data.notes || null,
@@ -1782,11 +1786,11 @@ window.NBDDocGen = {
         coverSub:     'A complete agreement covering scope, price, schedule, payment terms, and warranty. Both parties sign at the foot.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Contract Date', value: data.contractDate || todayStr },
+          { label: 'Contract Date', value: day(data.contractDate) || todayStr },
           { label: 'Contract No.',  value: data.contractNumber || this._seededDocNumber('CT', [data.leadId, fullName, data.contractDate || todayStr]) },
-          { label: 'Start',         value: data.startDate || 'Upon execution' },
+          { label: 'Start',         value: day(data.startDate) || 'Upon execution' },
         ],
-        contract: { number: data.contractNumber, date: data.contractDate || todayStr, startDate: data.startDate, completionDate: data.completionDate },
+        contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
@@ -1869,14 +1873,14 @@ window.NBDDocGen = {
         coverSub:     'Amends the original contract referenced below. Work and pricing here are added to (or removed from) the previously agreed scope.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'CO Date',         value: data.changeOrderDate || todayStr },
+          { label: 'CO Date',         value: day(data.changeOrderDate) || todayStr },
           { label: 'CO No.',          value: data.changeOrderNumber || this._seededDocNumber('CO', [data.leadId, fullName, data.changeOrderDate || todayStr, data.originalContractNumber]) },
           { label: 'Original Contract', value: data.originalContractNumber || '—' },
         ],
         changeOrder: {
           number: data.changeOrderNumber,
           originalContractNumber: data.originalContractNumber,
-          originalDate: data.originalContractDate,
+          originalDate: day(data.originalContractDate),
         },
         description: data.changesDescription || data.description || 'Additional work identified during project execution.',
         itemsAdded, itemsRemoved,
@@ -1891,18 +1895,21 @@ window.NBDDocGen = {
       const contractTotal = Number(data.contractTotal || 0);
       const priorPayments = Number(data.priorPayments || 0);
       const balanceRemaining = contractTotal ? Math.max(0, Math.round((contractTotal - priorPayments - amount) * 100) / 100) : null;
+      // Same rule as renderReceipt: a known contract total decides, else the
+      // rep's "settles the job in full" box.
+      const paidInFull = contractTotal ? balanceRemaining === 0 : data.paidInFull === true;
       return {
-        coverTagline: 'Payment<br>received.',
+        coverTagline: paidInFull ? 'Paid<br>in full.' : 'Payment<br>received.',
         coverSub:     'A record of payment posted to your project. Keep it with your project documents for warranty and tax purposes.',
         preparedFor, preparedBy,
         projectMeta: [
-          { label: 'Receipt Date', value: data.paymentDate || todayStr },
+          { label: 'Receipt Date', value: day(data.paymentDate) || todayStr },
           { label: 'Receipt No.',  value: data.receiptNumber || this._seededDocNumber('RCT', [data.leadId, fullName, data.paymentDate || todayStr, amount]) },
           { label: 'Amount',       value: '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
         ],
         payment: {
           number: data.receiptNumber,
-          date:   data.paymentDate || todayStr,
+          date:   day(data.paymentDate) || todayStr,
           method: data.paymentMethod || 'Check',
           reference: data.paymentReference || data.checkNumber || '—',
         },
@@ -1946,7 +1953,14 @@ window.NBDDocGen = {
         ? _profileSrc
         : (window.NBD_COMPANY_PROFILE_DEFAULTS || {});
     }
-    const html = template.call(this, data);
+    let html = template.call(this, data);
+    // A blank form (generateBlank): an amount nobody typed is a line to write
+    // on, the one totalPrice prints there, not "$0.00" (2026-12-22). The dark
+    // Balance Due / Amount Received bands go white: a pen does not show on them.
+    if (data._handFill && typeof html === 'string') {
+      html = html.replace(/>[^<]+</g, (t) => t.replace(/[+−-]?\$0(?:\.00)?(?![\d.,]*\d)/g, '$$__________'))
+        .replace('</head>', '<style>.inv-balance,.rct-paid{background:#fff!important;color:#12223D!important;border:2px solid #12223D;}</style></head>');
+    }
     // Strip CSS comments from every <style> block before the document leaves
     // here. printCSS() already strips its own, but the per-renderer blocks in
     // this file shipped theirs ("NBD DOCUMENT STANDARD (locked …)" and other
@@ -2020,6 +2034,7 @@ window.NBDDocGen = {
 
     // Build blank data with underline placeholders for hand-fill
     const blankData = {
+      _handFill: true,
       homeownerName: '________________________________',
       address: '________________________________',
       phone: '________________',
@@ -2841,8 +2856,10 @@ window.NBDDocGen = {
    */
   renderHeader(data = {}) {
     const L = this._letterhead(data);
-    const address = data.address || L.address;
-    // Escape: `address` originates from public lead intake and this header is
+    // The COMPANY's address. data.address is the customer's property, and it
+    // printed here as if it were ours (2026-12-22).
+    const address = L.address;
+    // Escape: `address` is free text and this header is
     // rendered into an <iframe srcdoc> (allow-scripts) by NBDDocViewer — an
     // unescaped value is stored XSS. Matches the escaped sibling at the
     // proposal title row (this._escHtml(merged.address)).
@@ -3084,11 +3101,13 @@ window.NBDDocGen = {
       const yrs = (cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[tier] && cfg.TIER_DISPLAY[tier].warranty && cfg.TIER_DISPLAY[tier].warranty.workmanshipYears)
         || (cfg && cfg.TIER_LABOR_YEARS && cfg.TIER_LABOR_YEARS[tier])
         || ({ economy: 1, good: 5, better: 10, best: 20, beyond: 20 })[tier] || 0;
-      const warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
+      let warrantyText = (cfg && typeof cfg.tierWarrantyText === 'function')
         ? cfg.tierWarrantyText(tier)
         : (tier === 'economy'
           ? '1-year written workmanship (labor) warranty; does not transfer on sale of property; the shingle manufacturer\'s standard limited warranty applies; no system warranty.'
           : (yrs ? yrs + '-year written workmanship (labor) warranty.' : 'Written workmanship (labor) warranty per your package — see your estimate.'));
+      // A roof that is not GAF shingles carries no GAF System Plus (tenant-rules.js, 2026-12-22).
+      if (TR && typeof TR.gafSystemPlusFits === 'function' && data && (data.gafSystemPlus === false || !TR.gafSystemPlusFits(data.estimateLineItems))) warrantyText = TR.withoutSystemPlus(warrantyText);
       const work = yrs ? (yrs + '-Year Workmanship') : 'Workmanship';
       const pledge = lines.pledge || (cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.';
       if (opts && opts.v1) {
@@ -4150,7 +4169,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     }).join('');
 
     const serviceArea = esc(cp.serviceArea || '');
-    const disclaimer = cp.cancellationProposalShort ? esc(cp.cancellationProposalShort) : '';
+    // No right-to-cancel line in the footer: this report is not an agreement.
     const customerRowsFinal = customerRowsHtml || `<tr><td class="kv-k">Customer</td><td class="kv-v">${esc(fullName)}</td></tr>`;
 
     return `<!DOCTYPE html>
@@ -4201,7 +4220,6 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 
   .doc-ftr{margin-top:24px;padding:14px 36px 18px 36px;background:linear-gradient(180deg,${C.colors.secondary} 0%,${C.colors.primary} 100%);color:rgba(255,255,255,.92);border-top:4px solid ${C.colors.accent};text-align:center;font:600 10px/1.5 Barlow,sans-serif;letter-spacing:.04em;}
   .doc-ftr .ftr-brand{display:block;font:800 11px/1.2 Barlow,sans-serif;color:#fff;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px;}
-  .doc-ftr .ftr-disc{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-top:6px;line-height:1.4;font-style:italic;}
   /* Credential badge row — same markup/asset lookup as affiliateRow() in
      document-generator-templates.js (window.NBD_BADGE_ASSETS), re-skinned
      to this template's palette since it doesn't share a stylesheet. */
@@ -4271,7 +4289,6 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   <div class="doc-ftr">
     <span class="ftr-brand">${L.name}</span>
     <span>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
-    ${disclaimer ? `<span class="ftr-disc">${disclaimer}</span>` : ''}
   </div>
 </div>
 </body></html>`;

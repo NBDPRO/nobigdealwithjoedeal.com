@@ -790,16 +790,16 @@ window.copyBookingLink = function() {
   if (!url) { showToast('No booking link configured', 'error'); return; }
   const name = window._bookingCustomerName;
   // M1 brand parity (customer-bootstrap.module.js pattern): NBD keeps
-  // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
+  // 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's copy.
-  const _b = (window._brand && window._brand()) || {};
-  const signOff = _b.smsSignOff || ((!_b.legalName || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _b.legalName);
   // The ask follows whichever visit type the rep picked in
   // #bookingKindSelect (set alongside _bookingUrl in
   // customer-bootstrap.module.js); falls back to the inspection wording
   // for any surface that sets _bookingUrl without a kind.
   const ask = window._bookingAsk || 'set up a free roof inspection';
-  const text = `Hey${name ? ' ' + name : ''}, this is ${signOff}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
+  const text = `Hey${name ? ' ' + name : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to ${ask} at your convenience. Pick a time that works for you here: ${url}`;
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.getElementById('copyBookingBtn');
     if (btn) { btn.textContent = '✅ Copied!'; setTimeout(() => btn.textContent = '📋 Copy Booking Link', 2000); }
@@ -959,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -1077,7 +1077,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1130,7 +1130,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=50');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1269,9 +1269,12 @@ window.loadInvoices = async function(leadId) {
     // Offered on an ordinary invoice with no money on it; voidInvoiceUI re-checks everything.
     const voidable = (inv) => canVoid && inv.deleted !== true && inv.source !== 'backfill' && inv.source !== 'stripe'
       && !['paid', 'void', 'cancelled', 'sending'].includes(String(inv.status || ''))
-      && !inv.stripePaymentLink && !inv.stripeHostedUrl && !inv.achPending
+      && (!inv.stripePaymentLink || /^plink_/.test(String(inv.stripeInvoiceId || ''))) && !inv.stripeHostedUrl && !inv.achPending
       && !(Array.isArray(inv.supplementIds) && inv.supplementIds.length)
       && paidCentsOf(inv) === 0 && !(parseFloat(inv.amountPaid) > 0);
+    // Open an unpaid invoice of our own: its screen has Send and the pay link (2026-12-22).
+    const openable = (inv, bal) => bal > 0 && inv.deleted !== true && !['paid', 'void', 'voided', 'cancelled', 'canceled'].includes(String(inv.status || ''))
+      && !['external', 'stripe', 'backfill'].includes(String(inv.source || ''));
     // Record payment (2026-10-03): money in on this job, invoice or not —
     // the only way to log a check / Zelle / cash on a job with no invoice.
     const recordBtn = '<button type="button" class="btn btn-orange ipx-rp-open" data-rp-open'
@@ -1418,7 +1421,8 @@ window.loadInvoices = async function(leadId) {
       // ky-insurance-law.js payUrlUnlessHeld reads both and returns '' while
       // the Kentucky insurance hold applies (KRS 367.626). FAIL CLOSED: no
       // jurisdiction module or no lead on the page → no Pay button.
-      const safePayUrl = (_J && typeof _J.payUrlUnlessHeld === 'function' && _payLead)
+      // A link that was used up or switched off (payLinkClosedId) is not offered.
+      const safePayUrl = (_J && typeof _J.payUrlUnlessHeld === 'function' && _payLead && !(inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId))
         ? (_J.payUrlUnlessHeld(_payLead, inv, new Date(), _J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {}))) || null) : null;
       // Invoices are stamped `createdAt`; fall back to a legacy `date` if any
       // old doc carried one. Guard against an unparseable value so a single bad
@@ -1445,6 +1449,9 @@ window.loadInvoices = async function(leadId) {
             ${depDraft ? `
               <button type="button" class="doc-btn" data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
                       title="Open the draft, check it, then Send">Review &amp; send</button>
+            ` : openable(inv, bal) ? `
+              <button type="button" class="doc-btn" data-open-invoice data-action="NBDCustomerInvoices.review" data-arg="${esc(inv.id)}"
+                      title="Open it to send it, or to make or copy its pay link">Open invoice</button>
             ` : ''}
             ${safeStatus !== 'paid' && safePayUrl ? `
               <a href="${esc(safePayUrl)}" target="_blank" rel="noopener noreferrer" class="doc-btn">Pay</a>
@@ -3433,8 +3440,8 @@ async function loadNewPortalSections(leadId) {
 function setupContactTab(customerData) {
   // B-3c: contractor banner + contact links resolve from the active tenant.
   // NBD (default brand) keeps the exact hardcoded values — byte-identical.
-  const _b = (window._brand && window._brand()) || {};
-  const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
+  const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   // M1: a non-NBD tenant that didn't set its own phone/email shows BLANK, never
   // NBD's number/address — window._brand() already blanks fields the tenant
   // didn't set, and these fallbacks no longer reach back to the NBD literals.

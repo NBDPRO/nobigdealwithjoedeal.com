@@ -812,13 +812,13 @@ const queue = buckets[RUN_BUCKET];
 if (!queue.length) die('RUNNER ERROR: bucket "' + RUN_BUCKET + '" is empty — refusing to report success over zero suites.');
 
 const PER_SUITE_TIMEOUT_MS = 60000;    // slowest measured suite is 18.7s
-// CI: the job cap is 14 min (ci.yml 'Unit suites (manifest)'), so fail with a report at 11, not a kill.
+// CI: the job cap is 14 min (ci.yml 'Unit suites (manifest)'), so fail with a report at 13, not a kill.
 // A local run has no job cap, and a Windows machine spawns ~1,100 node processes much
 // slower than CI (2026-11-17: 762 of 1,050 suites in 8 min, none hanging), so
 // it gets 40 min. NBD_TEST_BUDGET_MIN overrides either.
 const BUCKET_BUDGET_MS = (Number(process.env.NBD_TEST_BUDGET_MIN) > 0
   ? Number(process.env.NBD_TEST_BUDGET_MIN)
-  : (process.env.GITHUB_ACTIONS ? 11 : 40)) * 60000;   // Raised from 8 min 2026-11-18: normal runs took ~6.5 min and one queue run timed out at 8.9 min as suites were added
+  : (process.env.GITHUB_ACTIONS ? 13 : 40)) * 60000;   // Raised from 8 min 2026-11-18: normal runs took ~6.5 min and one queue run timed out at 8.9 min as suites were added; from 11 on 2026-12-26 (1,534 suites, two runs stopped 4 and 9 short)
 const MAX_BUFFER = 32 * 1024 * 1024;   // default 1 MiB turns a chatty PASS into ENOBUFS
 
 const gh = !!process.env.GITHUB_ACTIONS;

@@ -1055,7 +1055,8 @@ if (customPick) {
   TPLS.forEach(function (t) {
     if (!t || !Array.isArray(t.items) || !t.items.some(function (x) { return x && x.custom; })) return;
     let res;
-    try { res = JT.resolveSelection([{ templateId: t.id }], smokeOpts(t)); } catch (e) { return; }
+    // Every line ticked: an optional line starts unticked since 2026-12-22.
+    try { res = JT.resolveSelection([{ templateId: t.id, itemChoices: t.items.map(function () { return { include: true }; }) }], smokeOpts(t)); } catch (e) { return; }
     (res.lines || []).forEach(function (l) {
       if (!l || !/^JT /.test(String(l.code))) return;
       nJtLines++;

@@ -256,7 +256,7 @@ function baseWorld(extraDocs) {
     [`portal_tokens/${T.wrongLead}`]: tok({ companyId: 'coB', ownerUid: 'uB' }),
     // revokedAt stamped (defence in depth: revoke also moves expiry back).
     [`portal_tokens/${T.revoked}`]: tok({ revokedAt: { __ms: NOW - 1000 } }),
-    [`leads/${LEAD}/documents/doc-1`]: { name: 'Contract', generated: true, htmlPath: `documents/u1/${LEAD}/contract.html` },
+    [`leads/${LEAD}/documents/doc-1`]: { name: 'Contract', type: 'contract', sharedWithHomeowner: true, htmlPath: `documents/u1/${LEAD}/contract.html` },
   }, extraDocs || {});
 }
 const docsUnder = (prefix) => Object.keys(W.docs).filter((k) => k.startsWith(prefix));
