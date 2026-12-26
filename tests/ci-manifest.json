@@ -1033,6 +1033,7 @@
     "quick-quote-2026-12-14.test.js",
     "quick-quote-reopen-terms-2026-12-22.test.js",
     "deal-page-2026-12-22.test.js",
+    "quote-questions-2026-12-22.test.js",
     "audit-customer-page-bugs-2026-12-22.test.js",
     "pay-link-close-2026-12-22.test.js",
     "quick-quote-paid-2026-12-14.test.js",

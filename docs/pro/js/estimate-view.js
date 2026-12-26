@@ -472,6 +472,17 @@
 
     root.innerHTML = html;
 
+    // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
+    // above Print and Back. The same thread as the project page's messages.
+    var _qq = window.NBDQuoteQuestion;
+    var _cta = root.querySelector('.ev-cta-row');
+    if (_qq && _cta) {
+      _cta.parentNode.insertBefore(_qq.build({
+        url: FUNCTIONS_BASE + '/sendPortalMessage', link: { token: token, estimateId: estimateId },
+        note: 'This does not change your estimate.', className: 'ev-ask', rowClass: 'ev-cta-row', ghostClass: 'ghost',
+      }), _cta);
+    }
+
     // ev-brand-logo error → hide (CSP-blocked/404 tenant logos must not
     // paint the broken-image icon). Property listener, not inline attr (CSP).
     var _bl = root.querySelector('.ev-brand-logo');

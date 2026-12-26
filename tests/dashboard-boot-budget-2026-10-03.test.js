@@ -581,6 +581,9 @@ CUSTOMER_CEILING.localScripts += 1;
 // merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
 // shipped with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
+// +0.5 KB customer page, deliberate (2026-12-22, customer portal sweep, questions on a quote): the thread names the quote a
+// question is about, and says when the customer has no project page. 338 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): see the dashboard line. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 768;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
