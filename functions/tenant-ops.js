@@ -208,6 +208,8 @@ const PRICE_LEDGER_EXPORT = [
   ['price_offers', 'priceOffers'],
   ['price_observations', 'priceObservations'],
   ['price_audit', 'priceAudit'],
+  ['price_products', 'canonicalProducts'],
+  ['price_imports', 'priceImports'],
 ];
 async function collectPriceLedger(db, companyId, truncated) {
   const out = {};
