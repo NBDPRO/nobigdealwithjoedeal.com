@@ -609,7 +609,7 @@
   // tenant's reps introduce their own company.
   function _stormCompany() {
     let b = null;
-    try { b = typeof window._brand === 'function' ? window._brand() : null; } catch (e) { b = null; }
+    try { b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; } catch (e) { b = null; }
     let isNbd;
     try { isNbd = (typeof window._isNbdPlatformTenant === 'function') ? !!window._isNbdPlatformTenant() : null; } catch (e) { isNbd = null; }
     if (isNbd === null) isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';

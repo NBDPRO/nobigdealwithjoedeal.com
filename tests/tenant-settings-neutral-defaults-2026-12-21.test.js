@@ -94,8 +94,8 @@ function profileWorld(ident) {
 }
 const OWNER = '1phDvAVXHSg82wDLegAbQFq14Ci1';
 const nbdDefaults = profileWorld().NBD_COMPANY_PROFILE_DEFAULTS;
-const nbdHasPledge = JSON.stringify(nbdDefaults.valueProps || []).indexOf('20 years') !== -1;
-ok('control: NBD defaults carry the "up to 20 years" Pledge', nbdHasPledge);
+const nbdHasPledge = JSON.stringify(nbdDefaults.valueProps || []).indexOf('NBD Pledge') !== -1;
+ok('control: NBD defaults carry the NBD Pledge line', nbdHasPledge);
 const stranger = profileWorld({ _user: { uid: 'acme1' }, _userClaims: { companyId: 'acme1' } })._legal();
 ok('a signed-in company with no legal name gets no NBD value props or services', Array.isArray(stranger.valueProps) && stranger.valueProps.length === 0 && Array.isArray(stranger.services) && stranger.services.length === 0);
 ok('...nor NBD\'s Kentucky cancellation statute', stranger.cancellationStatute === '');

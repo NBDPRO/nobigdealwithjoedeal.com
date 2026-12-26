@@ -220,7 +220,10 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
   // A company that is not NBD and has no legal name gets the neutral notice, never NBD's name (Lincoln, 2026-12-26).
   const noticeKey = String(lead.companyId || lead.userId || uid || '');
   const repFirst = () => String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
-  if (noticeKey && noticeKey !== NBD_OWNER_UID) { extra.noticeNeutral = true; extra.noticeRep = repFirst(); }
+  // NBD's own rep on a lead with no company id is still NBD.
+  const { isNbdCompany } = require('./zelle-contact');
+  const isNbd = isNbdCompany(noticeKey) || isNbdCompany((request.auth.token || {}).companyId || uid);
+  if (noticeKey && !isNbd) { extra.noticeNeutral = true; extra.noticeRep = repFirst(); }
   try {
     const key = lead.companyId || lead.userId || uid;
     const cp = await db.doc(`companyProfile/${key}`).get();

@@ -168,7 +168,7 @@
       { icon: '⛈️', name: 'Storm Damage',    desc: 'Damage inspection, photo documentation and a detailed repair estimate for your claim' }
     ],
     valueProps: [
-      { icon: '🛡️', title: 'Warranty Protection',  desc: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.' },
+      { icon: '🛡️', title: 'Warranty Protection',  desc: 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.' },
       { icon: '📋',  title: 'Storm Damage Documentation', desc: 'We document the damage and give you a detailed repair estimate. You manage your claim, and we can meet your adjuster after you file.' },
       { icon: '⭐',  title: '5-Star Service',        desc: 'Exceptional service from first contact through final walkthrough and beyond.' },
       { icon: '💰',  title: 'Flexible Financing',    desc: 'Affordable monthly payments through our partnership with Acorn Finance.' }
@@ -1177,4 +1177,19 @@
   // consumer or a provisioning check see exactly which brand fields the tenant
   // has actually set, with no NBD defaults mixed in (review M1).
   window._brandOverride = function () { return _brandOverrideRaw; };
+
+  // The brand a rep's text or email may print (2026-12-22). _brand() hands a
+  // signed-in company that never set its name NBD's whole identity, so its
+  // homeowners got "Joe from No Big Deal Roofing", NBD's phone and NBD's
+  // calendar. Such a company gets only what it set itself, and `notPlatform`
+  // tells a caller that the blank name is not NBD's. NBD, a named company and
+  // a page whose claims have not loaded get the full brand as is.
+  window._msgBrand = function () {
+    const cl = window._userClaims || {}, raw = (window._companyProfile || {}).brand || NBD_COMPANY_PROFILE_DEFAULTS.brand;
+    // _brand() drops NBD's name as soon as someone is signed in; a rep's message waits for the claims.
+    if (!(cl.user_id || cl.companyId) && _isNbdBrand(raw)) return raw;
+    const b = _resolveBrand();
+    if (!_isNbdBrand(b) || _isNbdPlatformTenant()) return b;
+    return Object.assign({ contact: {} }, _brandOverrideRaw, { legalName: '', notPlatform: true });
+  };
 })();

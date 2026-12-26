@@ -592,7 +592,7 @@
     const vp = cpDefaults().valueProps;
     if (Array.isArray(vp) && vp.length) return vp;
     return [
-      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: for as long as you own the home, we\'ll come back and make it right. Written labor warranty up to 20 years, by package, plus the manufacturer warranty for the package you choose and any extended manufacturer warranty you buy.'},
+      {icon:'🛡️',title:'Warranty Protection',desc:'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.'},
       {icon:'📋',title:'Storm Damage Documentation',desc:'We inspect and photograph the damage and give you a detailed repair estimate. You manage your claim with your insurer, and we can meet your adjuster after you file.'},
       {icon:'⭐',title:'5-Star Service',desc:'Exceptional service from first contact through final walkthrough and beyond.'},
       {icon:'💰',title:'Flexible Financing',desc:'Affordable monthly payments through our financing marketplace partner.'}
@@ -678,8 +678,7 @@
     const _TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
     const _lines = (_TR && typeof _TR.warrantyLines === 'function')
       ? _TR.warrantyLines({ tier: d.warrantyTier, isNbd: _nbd, lineItems: d.estimateLineItems, extendedWarranty: d.extendedWarranty })
-      : { pledge: _nbd ? ((cfg && cfg.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.') : null,
-          workmanship: _nbd ? ((cfg && typeof cfg.laborWarrantyLine === 'function' && cfg.laborWarrantyLine(d.warrantyTier)) || 'Written workmanship (labor) warranty per your package — see your estimate') : null,
+      : { workmanship: _nbd ? ((cfg && typeof cfg.laborWarrantyLine === 'function' && cfg.laborWarrantyLine(d.warrantyTier)) || 'Written workmanship (labor) warranty per your package — see your estimate') : null,
           manufacturer: 'Manufacturer warranty: ' + (w.systemWarranty === false ? 'the shingle manufacturer’s standard limited warranty on the shingles; no system warranty' : (w.hailWarranty ? 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)'
             // GAF System Plus (Standard and up, 2026-10-05): NBD only, GAF roof only.
             : ((_nbd && w.systemPlus && resolveDocManufacturer(d.estimateLineItems).manufacturer === 'GAF'
@@ -702,9 +701,9 @@
     else if (isTransferable) warrantyText += ' This coverage is fully transferable and follows the property through all subsequent owners.';
     // Another company: its own sentence (escaped), never NBD's terms.
     if (!_nbd) warrantyText = _ownW ? esc(_ownW) : '';
-    // NBD's Pledge — a promise on every NBD job, printed apart from the
-    // written terms and never called a "lifetime warranty" (Jo, 2026-10-06).
-    const _pledge = _nbd ? (_lines.pledge || '') : '';
+    // The NBD Pledge line on a certificate (Joe, 2026-12-25; same text as
+    // warranty-cert.js WC_PLEDGE), printed apart from the written terms.
+    const _pledge = _nbd ? 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.' : '';
     // The shingle on the estimate, for the details grid's Shingles row (the
     // manufacturer warranty itself is _mfgLine above, 2026-10-06).
     const _mfgRes2 = resolveDocManufacturer(d.estimateLineItems);

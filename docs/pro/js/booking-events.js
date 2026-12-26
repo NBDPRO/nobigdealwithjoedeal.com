@@ -104,7 +104,7 @@
     if (ctx && typeof ctx.isNbd === 'boolean') return ctx.isNbd;
     if (ctx && ctx.companyName) return ctx.companyName === NBD_LEGAL_NAME;
     try {
-      var b = (typeof window._brand === 'function') ? (window._brand() || null) : null;
+      var b = (typeof window._brand === 'function') ? ((window._msgBrand || window._brand)() || null) : null;
       return !b || (!b.legalName && !b.notPlatform) || b.legalName === NBD_LEGAL_NAME;
     } catch (e) {
       return true; /* same fall-through the existing helper uses */

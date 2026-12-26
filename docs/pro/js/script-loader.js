@@ -69,7 +69,7 @@
     // Academy / training — never loaded unless the user enters an
     // academy or training tab. Biggest single lazy win (~150KB).
     academy: [
-      'js/academy-insurance-tree-data.js?v=4',
+      'js/academy-insurance-tree-data.js?v=5',
       'js/academy-insurance-tree.js?v=2',
       'js/academy-retail-tree.js?v=1',
       'js/academy-courses.js?v=1',
@@ -141,8 +141,8 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=11',
-      'js/price-ledger.js?v=10',
+      'js/price-logic.js?v=12',
+      'js/price-ledger.js?v=11',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
       // Receipt sorter queue (2026-10-18): inert until the receiptSorterQueue flag is on.
@@ -210,7 +210,7 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7',
+      'js/rep-report-generator.js?v=8',
       // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
       'js/seven-basics-logic.js?v=1',
       'js/reports-basics.js?v=1'
@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=73',
-      'js/document-generator-templates.js?v=44',
-      'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator.js?v=75',
+      'js/document-generator-templates.js?v=45',
+      'js/document-generator-library.js?v=31', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -304,7 +304,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=8',
+      'js/catalog-costs.js?v=9',
       'js/product-library.js?v=27',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -312,12 +312,15 @@
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=11',
-      'css/price-ledger.css?v=5',
-      'js/price-ledger.js?v=10',
-      'js/price-offers-ui.js?v=10',
+      'js/price-logic.js?v=12',
+      'css/price-ledger.css?v=6',
+      'js/price-ledger.js?v=11',
+      'js/price-offers-ui.js?v=11',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
-      'js/price-import.js?v=4',
+      'js/price-import.js?v=5',
+      // A file of several suppliers' prices (2026-12-26): what it means, and its preview.
+      'js/price-sweep.js?v=1',
+      'js/price-sweep-ui.js?v=1',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
       'js/estimate-builder-v2.js?v=19',
@@ -331,7 +334,7 @@
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=5',
+      'js/margin-floor.js?v=6',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -349,10 +352,10 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=35',
+      'js/estimate-finalization.js?v=36',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=136',
+      'js/estimate-v2-ui.js?v=137',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=17',
@@ -571,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=6',
-      'js/tenant-account-ui.js?v=31',
+      'js/tenant-account-ui.js?v=32',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
@@ -614,7 +617,7 @@
       'js/layouts/routeplan.js?v=2',
       // Real road times (2026-10-16): routeDrive callable; the estimate stays the fallback.
       'js/route-drive.js?v=2',
-      'js/next-stop.js?v=2'
+      'js/next-stop.js?v=3'
     ],
     // Cash collected (2026-10-15): this week / this month against the monthly
     // goal, open invoices and a Collect button, in the five layouts that showed
