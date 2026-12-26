@@ -95,10 +95,13 @@
     if (code === 'internal' || code === 'unknown' || !code) message = 'That did not go through. Try again.';
     return { ok: false, code, reason: reason || null, message };
   }
+  /** Tell an open screen (the product catalog) that what it shows may be out of date. */
+  function changed() { try { w.dispatchEvent(new CustomEvent('nbd:prices-changed')); } catch (_) { /* no DOM events: nothing to redraw */ } }
   async function save(op, data) {
     try {
       const fn = await callable('priceLedgerSave');
       const res = await fn({ op, data });
+      changed();
       return Object.assign({ ok: true }, (res && res.data) || {});
     } catch (e) { warn(op, e); return refusal(e); }
   }
@@ -109,6 +112,8 @@
   const verifyPack = (offerId, pack) => save('verifyPack', pack ? { offerId, pack } : { offerId });
   const archiveOffer = (offerId, active) => save('archiveOffer', { offerId, active: active === true });
   const voidObservation = (obsId, reason) => save('voidObservation', { obsId, reason });
+  /** Ask for a new look at these items' prices, or take the flag off. Owner, admin or manager. */
+  const flagRecheck = (offerIds, on, reason) => save('flagRecheck', { offerIds, on: on === true, reason: reason || '' });
 
   /**
    * Record typed prices. Each row carries `priceText` (what the person typed) or
@@ -131,6 +136,7 @@
       const res = await fn({ rows: send });
       const data = (res && res.data) || {};
       (data.results || []).forEach((r, k) => { out[map[k]] = Object.assign({}, r, { i: map[k] }); });
+      changed();
       return { ok: true, results: out, written: data.written || 0, duplicates: data.duplicates || 0, rejected: (data.rejected || 0) + (list.length - send.length), needsUnit: data.needsUnit || 0 };
     } catch (e) { warn('record', e); return Object.assign(refusal(e), { results: out, written: 0 }); }
   }
@@ -534,7 +540,7 @@
     FLAG, enabled, role, canSave, canRecord, companyKey,
     suppliers, offersFor, history, unlinked, allOffers, seenMarks, compareSettings,
     setEstimateCodes, resetEstimateCodes, setCodeRatio,
-    saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, record, recordHdReceipts, importRows, markSeen,
+    saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, flagRecheck, record, recordHdReceipts, importRows, markSeen,
     approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
     savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
     readDocument, priceDocs, removeDocument, documentUrl,

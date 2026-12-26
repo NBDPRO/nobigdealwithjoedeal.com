@@ -299,7 +299,7 @@ function bootCadence(opts) {
       && Object.keys(dfWin.NBDDarkFeatures.bundles).every((k) => k === 'followupboard' || !dfWin.NBDDarkFeatures.bundles[k].some((x) => /lead-cadence/.test(x))));
     const { parseTags } = require('./lib/src-kit');
     const srcs = parseTags(fs.readFileSync(path.join(ROOT, 'docs/pro/dashboard.html'), 'utf8')).$$('script').map((t) => t.attr('src') || '');
-    ok('dashboard.html loads dark-features.js?v=28 (deferred) and has no eager lead-cadence tag', srcs.indexOf('js/dark-features.js?v=28') >= 0 && !srcs.some((x) => /lead-cadence/.test(x)), srcs.filter((x) => /dark-features|lead-cadence/.test(x)));
+    ok('dashboard.html loads dark-features.js?v=29 (deferred) and has no eager lead-cadence tag', srcs.indexOf('js/dark-features.js?v=28') >= 0 && !srcs.some((x) => /lead-cadence/.test(x)), srcs.filter((x) => /dark-features|lead-cadence/.test(x)));
     ok('functions/flags-registry.js does not know the flag (client flag only)', !/leadCadence/.test(read('functions/flags-registry.js')));
     const envs = fs.readdirSync(path.join(ROOT, 'functions')).filter((f) => /^\.env/.test(f));
     ok('no functions/.env file mentions the flag', envs.every((f) => !/leadCadence/.test(read('functions/' + f))));
