@@ -50,4 +50,10 @@ Product Library and nothing else.
 - Timberline NS and UHDZ have no product in the published library. Add one in the
   Product Library and put its code under Estimate codes, and its price reaches quotes.
 
+## Tried in the browser (phone and desktop, made-up data)
+
+Supplier, item, pack size and price, then Update my cost: the cost and the quote code both land in the company's cost
+book, and Undo takes the quote code out again. A company whose cost book is still empty is told to save its costs first,
+so nothing can be approved until one cost is in.
+
 Test: `tests/price-change-quotes-2026-12.test.js`.
