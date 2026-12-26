@@ -51,6 +51,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     if (!J || typeof J.resolveTimeZone !== 'function') return undefined;
     try { return J.resolveTimeZone(typeof window._legal === 'function' ? window._legal() : (window._companyProfile || {})); } catch (_) { return undefined; }
   }
+  function _dueDateText(inv) {
+    const v = inv && inv.dueDate;
+    const d = v ? new Date(v.toDate ? v.toDate() : v) : null;
+    return d && !isNaN(d.getTime()) ? d.toLocaleDateString() : 'No due date';
+  }
   // THE overdue rule (ky-insurance-law.js invoiceOverdue). Without the module
   // nothing is called overdue rather than guessing with a second rule.
   function _overdueNow(inv, now) {
@@ -370,6 +375,11 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     return window._db;
   }
 
+  /** This invoice's pay link was used up or switched off (functions/pay-link-close.js, ach-payments.js). */
+  function payLinkClosed(inv) {
+    return !!(inv && inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId);
+  }
+
   /**
    * The pay link a HOMEOWNER may be given for this invoice (2026-10-03):
    * ky-insurance-law.js payUrlUnlessHeld — stripePaymentLink OR
@@ -381,7 +391,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   async function _homeownerPayUrl(invoice, deps) {
     const J = (deps && deps.J) || (typeof window !== 'undefined' ? window.NBDJurisdiction : null);
     if (!J || typeof J.payUrlUnlessHeld !== 'function' || typeof J.payUrlOf !== 'function') return '';
-    if (!invoice || !J.payUrlOf(invoice) || nothingDueYet(invoice)) return '';
+    if (!invoice || payLinkClosed(invoice) || !J.payUrlOf(invoice) || nothingDueYet(invoice)) return '';
     let lead = null;
     if (invoice.leadId) {
       try {
@@ -2685,15 +2695,70 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     window.addEventListener('nbd:sms-outbox-ready', _registerInvoiceSmsReceipts, { once: true });
   }
 
+  // true only when the text really reached the clipboard: the async API, then
+  // the legacy execCommand copy (portal-link-helpers.js copyForLead's layers).
+  async function _copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* fall through */ }
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (_) { return false; }
+  }
+
+  /**
+   * The customer's portal link, on the clipboard (2026-12-22). Nothing is
+   * sent: the rep pastes it into a message. The portal never lists a draft, so
+   * a draft leaves 'draft' here (after the copy worked) and the link shows it.
+   */
+  async function _copyInvoicePortalLink(db, invRef, invoiceId) {
+    const P = window.PortalLinkHelpers;
+    const snap = await window.getDoc(invRef);
+    if (!snap.exists()) throw new Error('Invoice not found');
+    const invoice = snap.data();
+    const heldWhy = sendHeldReason(invoice);
+    if (heldWhy) throw new Error(heldWhy);
+    if (!invoice.leadId) throw new Error('This invoice is not on a customer, so there is no portal to share.');
+    if (!P || typeof P.resolveUrl !== 'function') throw new Error('The portal link could not load. Reload and try again.');
+    const leadId = String(invoice.leadId);
+    const url = await P.resolveUrl(leadId);
+    if (!(await _copyText(url))) {
+      const shown = typeof window.nbdPrompt === 'function' ? await window.nbdPrompt('Copy this portal link:', url) : null;
+      if (shown == null) throw new Error('The portal link was not copied.');
+    }
+    if (typeof P.recordShare === 'function') P.recordShare(leadId, 'copy');
+    if (invoice.status !== 'draft') return { copied: true, nowOnPortal: false };
+    // Both or neither: the customer record lists the invoice only when the portal shows it.
+    const patch = _sentPatch(invoice, 'draft', new Date());
+    if (window.writeBatch) {
+      const batch = window.writeBatch(db);
+      batch.update(window.doc(db, 'leads', leadId), { invoices: window.arrayUnion(invoiceId), updatedAt: new Date() });
+      batch.update(invRef, patch);
+      await batch.commit();
+    } else await window.updateDoc(invRef, patch);
+    return { copied: true, nowOnPortal: true };
+  }
+
   /**
    * Send invoice to customer
    * @param {string} invoiceId
-   * @param {string} method - 'email' | 'sms' | 'portal'
+   * @param {string} method - 'email' | 'sms' | 'portal' ('portal' copies the
+   *   customer's portal link and sends nothing: → { copied: true, nowOnPortal })
    * @returns {Promise<void|{queued: true, id: string|null}>} `{queued:true}` when
    *   the SMS went to the offline outbox — the invoice is NOT marked sent.
    */
   async function sendInvoice(invoiceId, method) {
     const db = getDb();
+    if (method === 'portal') return _copyInvoicePortalLink(db, window.doc(db, 'invoices', invoiceId), invoiceId);
     // What the invoice was before this send (see _priorStatusOf): restored
     // when the send ends without delivering, kept when it delivers anything
     // but a draft.
@@ -2707,6 +2772,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
 
       const invoice = invSnap.data();
       priorStatus = _priorStatusOf(invoice);
+      const due = dueNowOf(invoice);
 
       // ── Idempotency guard ──────────────────────────────────
       // Refuse to re-send an invoice that's already been sent. Without
@@ -2794,10 +2860,14 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // Kentucky hold. A failed re-mint sends NO link rather than a stale one.
       const balanceSend = isPartPaid(invoice);
       let linkSource = invoice;
+      // The amount named in the message is the amount the link charges: the
+      // server's own figure when it just made the link, else the same rule.
+      let dueCents = due.chargeCents;
       if (balanceSend && invoice.stripePaymentLink) {
         try {
           const minted = await generateStripePaymentLink(invoiceId);
-          linkSource = Object.assign({}, invoice, { stripePaymentLink: (minted && minted.url) || null });
+          linkSource = Object.assign({}, invoice, { stripePaymentLink: (minted && minted.url) || null, stripeInvoiceId: (minted && minted.paymentLinkId) || null });
+          if (minted && Number(minted.chargedCents) > 0) dueCents = Math.round(Number(minted.chargedCents));
         } catch (regenErr) {
           console.warn('sendInvoice: balance link re-mint failed — sending without a link', regenErr && regenErr.message);
           linkSource = Object.assign({}, invoice, { stripePaymentLink: null, stripeHostedUrl: null });
@@ -2807,6 +2877,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // '' while the Kentucky insurance hold applies (_homeownerPayUrl).
       const payUrl = await _homeownerPayUrl(Object.assign({ id: invoiceId }, linkSource));
       const balanceText = balanceSend ? formatCurrency(invoice.balanceDue) : '';
+      // Less than the balance is due now (rest of the deposit, Ohio's second payment).
+      const partText = (balanceSend && dueCents > 0 && dueCents < toCents(invoice.balanceDue)) ? formatCurrency(dueCents / 100) : '';
       // Zelle: (859) 420-7382 or jd@ for NBD (never info@), held like the link.
       const zelle = await _homeownerZelle(Object.assign({ id: invoiceId }, invoice));
 
@@ -2814,14 +2886,14 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // Build invoice HTML
         // ACH is offered only on the NBD platform account (functions/stripe.js);
         // no other tenant's message claims a bank option.
-        const invoiceHtml = buildInvoiceHtml(invoice, { payUrl, zelle, payByBank: _platformTenant(), invoiceId });
+        const invoiceHtml = buildInvoiceHtml(invoice, { payUrl, zelle, payByBank: _platformTenant(), invoiceId, dueNowCents: dueCents });
 
         // Send via NBDComms
         if (window.NBDComms?.sendEmail) {
           const emailResult = await window.NBDComms.sendEmail({
             to: invoice.customerEmail || '',
             subject: balanceSend
-              ? `Balance due ${balanceText} — Invoice ${nbdInvoiceNumberOf(invoice) || invoiceId} from ${_invoiceCompany()}`
+              ? `${partText ? 'Payment due ' + partText : 'Balance due ' + balanceText} — Invoice ${nbdInvoiceNumberOf(invoice) || invoiceId} from ${_invoiceCompany()}`
               : `Invoice ${nbdInvoiceNumberOf(invoice) || invoiceId} from ${_invoiceCompany()}`,
             html: invoiceHtml,
             leadId: invoice.leadId || null,
@@ -2843,7 +2915,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // now the normal case for a tenant) the customer got "Payment link: "
         // with nothing after it.
         const opener = balanceSend
-          ? `Thank you for your payment — your ${_invoiceCompany()} invoice has a remaining balance of ${balanceText}.`
+          ? (partText
+            ? `Thank you for your payment. Your ${_invoiceCompany()} invoice has a payment of ${partText} due now.`
+            : `Thank you for your payment — your ${_invoiceCompany()} invoice has a remaining balance of ${balanceText}.`)
           : `Your ${_invoiceCompany()} invoice is ready.`;
         // Bank payment (ACH) is on the same link — lower fees (2026-10-04).
         // NBD platform tenant only: ACH is requested only on its links.
@@ -2890,24 +2964,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           throw new Error('SMS service not available');
         }
 
-      } else if (method === 'portal') {
-        // Update lead + mark invoice sent atomically — if the lead
-        // write fails the invoice should NOT show as sent. Otherwise
-        // the customer record claims the invoice is delivered while
-        // the invoice itself is still draft and never reached them.
-        if (invoice.leadId && window.writeBatch) {
-          const batch = window.writeBatch(db);
-          batch.update(window.doc(db, 'leads', invoice.leadId), {
-            invoices: window.arrayUnion(invoiceId),
-            updatedAt: new Date()
-          });
-          batch.update(invRef, _sentPatch(invoice, priorStatus, new Date()));
-          await batch.commit();
-          return;
-        }
       }
 
-      // Email/SMS branches (and portal-without-lead): mark invoice sent
+      // Email/SMS branches: mark invoice sent
       // only after the outbound side-effect above resolved. A draft becomes
       // 'sent'; a paid (partial, overdue, void) invoice keeps its status and
       // only gets lastSentAt.
@@ -3263,7 +3322,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
               <div class="ipx-k">Invoice Details</div>
               <div class="ipx-stack4">
                 <div><strong>Date:</strong> ${new Date(inv.createdAt?.toDate?.() || inv.createdAt).toLocaleDateString()}</div>
-                <div><strong>Due Date:</strong> ${new Date(inv.dueDate?.toDate?.() || inv.dueDate).toLocaleDateString()}</div>
+                <div><strong>Due Date:</strong> ${_dueDateText(inv)}</div>
                 <div><strong>Status:</strong> ${_esc((inv.status||'').toString().toUpperCase())}</div>
               </div>
             </div>
@@ -3334,6 +3393,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           </div>
 
           ${achPendingText(inv) ? `<div data-ip-ach-pending class="ipx-note">🏦 ${_esc(achPendingText(inv))}</div>` : ''}
+          ${(payLinkClosed(inv) && inv.payLinkClosedReason === 'bank_payment_failed' && inv.status !== 'paid') ? '<div data-ip-bank-failed class="ipx-note">🏦 The bank payment did not go through, so this is still owed. Its pay link cannot be used again: tap Create Payment Link, then send them the new one.</div>' : ''}
           ${paymentHistoryHtml(invoiceId, inv)}
 
           <div class="ipx-toolbar">
@@ -3345,7 +3405,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             ${_payUrl ? `<button type="button" class="btn btn-ghost" data-ip-action="copyStripeLink" data-ip-id="${_esc(_payUrl)}">Copy Payment Link</button>` : ''}
             ${(inv.status === 'sending' && _isOwnerSide() && !_lockIsFresh(inv)) ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseSendLock" data-ip-id="${_escJs(invoiceId)}">Release send lock</button>` : ''}
             ${(inv.ohioHold === true && inv.milestoneReleased !== true && inv.status !== 'paid') ? `<button type="button" class="btn btn-ghost" data-ip-action="releaseMilestone" data-ip-id="${_escJs(invoiceId)}">Materials delivered / work begun — release next payment</button>` : ''}
-            ${(!inv.stripePaymentLink && inv.status !== 'paid' && inv.kyInsuranceHold) ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}">Create Payment Link</button>` : ''}
+            ${((payLinkClosed(inv) && inv.status !== 'draft' && dueNowOf(inv).chargeCents > 0) || (!inv.stripePaymentLink && inv.kyInsuranceHold)) && inv.status !== 'paid' ? `<button type="button" class="btn btn-ghost" data-ip-action="createPayLink" data-ip-id="${_escJs(invoiceId)}">Create Payment Link</button>` : ''}
             ${(!inv.stripePaymentLink && inv.status !== 'paid' && !inv.emergencyServices) ? `<button type="button" class="btn btn-ghost" data-ip-action="markEmergency" data-ip-id="${_escJs(invoiceId)}">Emergency tarp / repair invoice</button>` : ''}
           </div>
           ${connectStripeNoteHtml(inv, _canCollect)}
@@ -3422,7 +3482,6 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       `;
 
       invoices.forEach(inv => {
-        const dueDate = new Date(inv.dueDate?.toDate?.() || inv.dueDate);
         // Only an owed invoice can be overdue — a void/draft/cancelled row is not.
         // THE overdue rule (ky-insurance-law.js invoiceOverdue — the server's
         // task, Money and Today's plan agree): the tenant-zone day after the
@@ -3435,7 +3494,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
             <td class="ipx-td10 ipx-fs12 ipx-b">${escHtml(inv.id.slice(0, 8))}</td>
             <td class="ipx-td10 ipx-fs12">${escHtml(invoiceCustomerName(inv) || '—')}${isDepositDraft(inv) ? '<br>' + depositDraftChipHtml(inv) : ''}${inv.source === 'stripe' ? '<br>' + stripeSourceHtml(inv) : ''}</td>
             <td class="ipx-td10 ipx-r ipx-fs12 ipx-b">${formatCurrency(inv.total)}</td>
-            <td class="ipx-td10 ipx-r ipx-fs12">${dueDate.toLocaleDateString()}</td>
+            <td class="ipx-td10 ipx-r ipx-fs12">${_dueDateText(inv)}</td>
             <td class="ipx-td10">
               <span style="background:${statusBg};color:#fff;padding:3px 8px;border-radius:3px;font-size:10px;font-weight:700;text-transform:uppercase;">${escHtml(inv.status)}</span>
             </td>
@@ -3518,16 +3577,16 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         </tr>`;
     }).join('');
     // "Due now" (ho-money audit M6): the amount Pay Online charges — the rest
-    // of the deposit while it is unmet, else the balance (the rows
-    // paymentSummaryRows prints, the rule functions/invoice-charge.js
-    // charges). It becomes the ONE emphasised row; "Total owed" read as the
-    // ask while the link charged the deposit. Only beside a way to pay: no
+    // of the deposit while it is unmet, Ohio's released second payment, else
+    // the balance (dueNow, the rule functions/invoice-charge.js charges). It
+    // becomes the ONE emphasised row; "Total owed" read as the ask while the
+    // link charged the deposit. Only beside a way to pay: no
     // link and no Zelle — e.g. the Kentucky insurance hold, which blanks
     // both — prints no "Due now" (nothing may be demanded inside the hold).
     // The amount is dueNowOf (2026-12-22): the rest of the deposit, the released
     // Ohio payment, else the balance; $0.00 while the next one is not released.
     const _pay = paymentSummaryRows(invoice);
-    const _dueNow = _due.chargeCents / 100;
+    const _dueNow = ((opts && opts.dueNowCents != null) ? opts.dueNowCents : _due.chargeCents) / 100;
     const _showDueNow = _due.kind === 'scheduled' || (!!(_safeUrl(_payUrl) || _zelle) && _dueNow > 0);
     const _num = nbdInvoiceNumberOf(invoice) || String((opts && opts.invoiceId) || '');
     const _issuedMs = _tsMs(invoice.createdAt);
@@ -3904,7 +3963,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         <div class="ipx-col8">
           <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="email">📧 Send via Email</button>
           <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="sms">💬 Send via SMS</button>
-          <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="portal">🌐 Share Customer Portal Link</button>
+          <button type="button" class="nbd-send-method btn btn-ghost ipx-choice" data-method="portal">🌐 Copy Customer Portal Link</button>
         </div>
         <button id="nbd-send-cancel" type="button" class="btn btn-ghost ipx-btn-full">Cancel</button>
       </div>
@@ -3920,9 +3979,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         const method = btn.dataset.method;
         closeModal();
         try {
-          showToast(`Sending invoice via ${method}...`, 'info');
+          if (method !== 'portal') showToast(`Sending invoice via ${method}...`, 'info');
           const sent = await sendInvoice(invoiceId, method);
-          if (sent && sent.queued) {
+          if (sent && sent.copied) {
+            showToast('Portal link copied. Nothing was sent: paste it into a text or email.'
+              + (sent.nowOnPortal ? ' This invoice now shows on their portal.' : ''), 'success');
+          } else if (sent && sent.queued) {
             // Stored in the offline outbox — nothing has reached the customer.
             showToast('You\'re offline — the invoice text is queued (see Pending texts). The invoice stays unsent until the text goes.', 'info');
           } else {
@@ -4895,6 +4957,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     receiptKeyOf,
     findReceiptPayment,
     nbdInvoiceNumberOf,
+    payLinkClosed,
+    copyText: _copyText,
     receiptDetailsOf,
     buildReceiptEmail,
     markReceiptSent,
@@ -5018,25 +5082,6 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   if (_NBD_IP_DELEGATE_BOUND) return;
   _NBD_IP_DELEGATE_BOUND = true;
-  // true only when the text really reached the clipboard: the async API, then
-  // the legacy execCommand copy (portal-link-helpers.js copyForLead's layers).
-  async function _copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* fall through */ }
-    }
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      return !!ok;
-    } catch (_) { return false; }
-  }
   // Deposited-to select on a payment-history row (flag depositedToField).
   document.addEventListener('change', function (ev) {
     const t = ev.target && ev.target.closest && ev.target.closest('select[data-ip-deposit]');
@@ -5116,7 +5161,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
           // Toast only once the copy has really happened (review R4 F6); a
           // failed copy shows the link so the rep can still send it.
           if (!id) break;
-          _copyText(id).then(function (copied) {
+          IP.copyText(id).then(function (copied) {
             if (typeof showToast !== 'function') return;
             if (copied) showToast('Payment link copied!', 'success');
             else showToast('Couldn\'t copy — payment link: ' + id, 'info');
