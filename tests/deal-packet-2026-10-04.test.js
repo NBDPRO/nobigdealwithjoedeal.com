@@ -177,7 +177,7 @@ const tokUrl = (p) => 'https://firebasestorage.googleapis.com/v0/b/nobigdeal-pro
     const paper = CB.generatePageHTML(baseDeal({ packet: 'paperwork', packetPhotoIds: ['ph_dmg01'], scopeSummary: ['Tear off'] }));
     ok('paperwork page: body data-packet="paperwork"', /<body data-packet="paperwork">/.test(paper));
     ok('paperwork page: no photos marker, no scope, no reviews', paper.indexOf('nbd:deal-photos') === -1 && !/What's Included/.test(paper) && !/Why Homeowners Choose Us/.test(paper));
-    ok('paperwork page: tiers, terms (deposit / warranty) and the signature', /data-deal-tier="good"/.test(paper) && /tier-warranty/.test(paper) && /id="sigCanvas"/.test(paper) && /ACCEPT &amp; SCHEDULE|ACCEPT & SCHEDULE/.test(paper));
+    ok('paperwork page: tiers, terms (deposit / warranty) and the signature', /data-deal-tier="good"/.test(paper) && /tier-warranty/.test(paper) && /id="sigCanvas"/.test(paper) && /ACCEPT &amp; SIGN|ACCEPT & SIGN/.test(paper));
     const legacy = CB.generatePageHTML(baseDeal({}));
     ok('a deal saved before packets renders as full (the default)', /<body data-packet="full">/.test(legacy));
   });

@@ -699,7 +699,7 @@
   A({ code:'RFG NAIL-LUMA', name:'LumaNails Ring-Shank Fasteners', sub:'fasteners', cat:'roofing', unit:'SQ', mat:7.50, lab:0,
       desc:'LumaNails premium ring-shank roofing nails. One box covers about 10 SQ of installation.',
       tier:'best',
-      reason:'LumaNails engineered ring-shank fasteners with enhanced pullout resistance. Joe\'s preferred fastener for Best-tier systems.',
+      reason:'LumaNails engineered ring-shank fasteners with enhanced pullout resistance.',
       tags:['fasteners','lumanails','ring-shank','best-tier','premium'],
       packaging: { unit: 'Box', coverage: 10, coverageUnit: 'SQ', costPerBox: 75 } });
   A({ code:'RFG NAIL-SS', name:'Stainless Steel Roofing Nails', sub:'fasteners', cat:'roofing', unit:'SQ', mat:18, lab:0,

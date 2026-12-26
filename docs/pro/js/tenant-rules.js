@@ -374,13 +374,48 @@
     [/\bATL\b|ATLAS|PINNACLE|STORMMASTER/, 'Atlas'], [/\bMAL\b|MALARKEY|HIGHLANDER/, 'Malarkey'], [/\bIKO\b|CAMBRIDGE/, 'IKO']
   ];
   function _shingle(items) {
-    var s = items.find(function (i) {
-      return SHINGLE_CODE.test(i.code) || (!/^RFG\s*(SYN|IWS|STRT|RIDG)/.test(i.code) && SHINGLE_NAME.test(i.name));
+    // "Tear off existing shingles" comes first on most estimates and has
+    // "shingles" in it: it hid the brand being installed (2026-12-22). So: a
+    // shingle catalog line, else a named shingle line (one with a brand first).
+    // Labor, tear-off, starter and cap lines are not the shingle, unless one
+    // line does both ("Remove and replace, GAF Timberline HDZ").
+    var keyOf = function (li) { return (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' '); };
+    var makerOf = function (li) { return (MAKERS.find(function (x) { return x[0].test(keyOf(li)); }) || [0, null])[1]; };
+    var named = items.filter(function (li) {
+      return !/^(LAB|DSP|PRM|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(li.code) && SHINGLE_NAME.test(li.name)
+        && !/STARTER|RIDGE|\bHIP\b/i.test(li.name) && (!/TEAR|REMOV|HAUL/i.test(li.name) || /INSTALL|REPLAC/i.test(li.name));
     });
-    if (!s) return null;
-    var key = (s.code + ' ' + s.name).toUpperCase().replace(/-/g, ' ');
-    var m = MAKERS.find(function (x) { return x[0].test(key); });
-    return { maker: m ? m[1] : null, name: s.name, hail: /HAIL/.test(key) };
+    var s = items.find(function (li) { return SHINGLE_CODE.test(li.code); }) || named.find(makerOf) || named[0];
+    return s ? { maker: makerOf(s), name: s.name, hail: /HAIL/.test(keyOf(s)) } : null;
+  }
+
+  // Can the tier sentence's "GAF System Plus" stand on this job (2026-12-22)?
+  // It printed on metal, TPO, mod-bit and cedar roofs and on other makers'
+  // shingles. false only when a line names a roof that is not GAF shingles;
+  // lines that name no roof at all (one "Roofing system" line) stay as before.
+  var OTHER_ROOF_CODE = /^RFG\s*(METAL|CEDAR|TILE|SLATE|TPO|EPDM|PVC|MOD|ROLLED)/;
+  var OTHER_ROOF_NAME = /STANDING SEAM|METAL (?:PANEL|ROOF)|SCREW-DOWN|CORRUGATED|CEDAR|(?:TILE|SLATE|ROLLED) ROOF|\bTPO\b|\bEPDM\b|MODIFIED BITUMEN|MOD-?BIT/i;
+  var NOT_THE_ROOF = /TEAR|REMOV|STARTER|RIDGE|\bHIP\b|UNDERLAY|HAUL/i;
+  function gafSystemPlusFits(lineItems) {
+    var gaf = false, other = false;
+    _items(lineItems).forEach(function (li) {
+      var catalog = /^(RFG|LAB|DSP|PRM|CUP|WAR|JT|GTR|MAT|EQP|SPC|SVC)\b/.test(li.code);
+      var text = (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' ');
+      var maker = null;
+      for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(text)) maker = MAKERS[j][1];
+      // A template's own line (JT …) has no maker's code: its name says what roof it is, tear-off in it or not.
+      if (catalog ? (OTHER_ROOF_CODE.test(li.code) || (/^JT\b/.test(li.code) && OTHER_ROOF_NAME.test(li.name))) : (OTHER_ROOF_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) other = true;
+      else if (catalog ? SHINGLE_CODE.test(li.code) : (maker && SHINGLE_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) {
+        if (maker === 'GAF') gaf = true; else other = true;
+      }
+    });
+    return gaf || !other;
+  }
+  // NBD's tier sentence / short line without its System Plus part. Another
+  // company's own words are never touched.
+  function withoutSystemPlus(text) {
+    if (!isPlatformTenant()) return text;
+    return String(text == null ? '' : text).replace(/;\s*GAF System Plus[^;.]*/g, '').replace(/\s*\+\s*GAF System Plus/g, '');
   }
 
   // Extended manufacturer warranties SOLD on this job: the estimate's WAR
@@ -499,6 +534,8 @@
     MFG_UNKNOWN: MFG_UNKNOWN,
     ownWarrantyText: ownWarrantyText,
     manufacturerWarranty: manufacturerWarranty,
+    gafSystemPlusFits: gafSystemPlusFits,
+    withoutSystemPlus: withoutSystemPlus,
     warrantyLines: warrantyLines
   };
 

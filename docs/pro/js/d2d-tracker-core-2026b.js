@@ -231,7 +231,7 @@
   // neutral phrase rather than to the owner's.
   function _d2dCompany() {
     let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
+    try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
     // CRM audit 2026-11-06 (VW-F04): "no legal name" is not "NBD" — keyed on
     // the platform-tenant check, so an unconfigured tenant's prospect gets the
     // neutral phrase, never the owner's company.
@@ -251,7 +251,8 @@
       .replace(/\{company\}/g, (vars && vars.company) || _d2dCompany())
       .replace(/\{name\}/g, (vars && vars.name) || 'there')
       .replace(/\{rep\}/g, (vars && vars.rep) || '')
-      .replace(/\{address\}/g, (vars && vars.address) || '')
+      // No address on the knock: drop the space too ("stopped by  today", 2026-12-22).
+      .replace(/ ?\{address\}/g, (m) => (vars && vars.address ? m.replace('{address}', () => vars.address) : ''))
       .replace(/\{follow_up_date\}/g, (vars && vars.follow_up_date) || 'soon');
   }
 
@@ -5099,6 +5100,7 @@
       rep: repName,
       address: knock.address || '',
     });
+    if (window.NBDComms?.unfinished?.(body)) return;
     // Subject was hardcoded "NBD Home Solutions — <label>" unconditionally.
     window.open(`mailto:${knock.email}?subject=${encodeURIComponent(_co + ' — ' + tmpl.label)}&body=${encodeURIComponent(body)}`, '_blank');
   }

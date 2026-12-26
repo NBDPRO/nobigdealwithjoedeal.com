@@ -39,6 +39,16 @@ const by = (id) => T.find((t) => t.id === id);
 const lines = (JT, id, opts) => JT.resolveSelection([{ templateId: id }], opts || {});
 const unpriced = (r) => r.lines.filter((l) => l.costUnset && l.fixedRetail == null).map((l) => l.name);
 
+console.log('\n0. No GAF warranty on a roof that is not GAF shingles (Lincoln, T-1)');
+{
+  const fits = require('../docs/pro/js/tenant-rules.js').gafSystemPlusFits;
+  const roofLines = (id) => bare.JobTemplates.resolveSelection([{ templateId: id }], {}).lines.map((l) => ({ code: l.code, name: l.name }));
+  ok('the rubber roof template promises no GAF System Plus', fits(roofLines('jt_sp_epdm_flat_full')) === false, roofLines('jt_sp_epdm_flat_full'));
+  ok('its own line is judged by its name, "tear-off" in it or not', fits([{ code: 'JT X-0', name: 'EPDM rubber roof, 60 mil, with tear-off and insulation' }]) === false);
+  ok('the garage reroof and a GAF reroof keep it', ['jt_fr_garage', 'jt_fr_asphalt_better'].every((id) => fits(roofLines(id)) === true));
+  ok('a template line that is no roof changes nothing', fits([{ code: 'JT X-1', name: 'Carpentry hours' }]) === true);
+}
+
 console.log('\n1. The seven are in the library, with nothing private in them');
 ok('all seven load', NEW.every(by), NEW.filter((id) => !by(id)));
 ok('the interior category has a label', bare.JobTemplates.categories().interior.label === 'Interior Repairs');
