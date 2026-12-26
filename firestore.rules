@@ -4912,7 +4912,8 @@ service cloud.firestore {
     // forge the homeowner's acceptance, signature or evidence.
     function dealAcceptanceKeys() {
       return ['acceptedTier', 'acceptedPrice', 'acceptedFinancing',
-              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence'];
+              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence',
+              'acceptedAddOns', 'acceptedColor'];
     }
     function dealAcceptanceIntact() {
       return (!dealIsClosed(resource.data) || dealIsClosed(request.resource.data))

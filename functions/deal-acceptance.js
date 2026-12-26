@@ -237,7 +237,7 @@ exports.createDealAcceptToken = onCall(
     // back to the deal's fields.
     const claimCo = request.auth.token && typeof request.auth.token.companyId === 'string' ? request.auth.token.companyId : '';
     const ownerCompanyId = deal.userId === uid ? (claimCo || uid) : (deal.companyId || deal.userId);
-    const { token, expiresAt, ttlDays } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid });
+    const { token, expiresAt, ttlDays, choices } = await mintDealLink(db, { uid, dealId, deal, ownerCompanyId, mintedBy: uid });
 
     logger.info('[createDealAcceptToken] minted', { dealId, ttlDays });
     // integrations/sms.a2pApproved (default false): while the Twilio number is
@@ -249,7 +249,7 @@ exports.createDealAcceptToken = onCall(
       a2pApproved = ESL.smsA2pApproved(s.exists ? s.data() : null)
         && await require('./messaging-controls').a2pServerTextsAllowed(db, s.exists ? s.data() : null);
     } catch (_) { /* default: phone */ }
-    return { token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved };
+    return Object.assign({ token, acceptUrl: DEAL_URL_BASE + token, expiresAt: expiresAt.toMillis(), ttlDays, a2pApproved }, choices ? { choices } : {});
   }
 );
 
@@ -464,6 +464,22 @@ async function mintDealLink(db, o) {
   const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
   const token = mintToken();
 
+  // Add-ons and colors the rep offers on this page (deal-choices.js), frozen
+  // with every total worked out from the estimate this link is issued at.
+  let choices = null;
+  if (deal.choices) {
+    try {
+      const depositConfig = dealEstimate
+        ? await require('./deal-accepted-tier').tenantDepositConfig(db, { get: (ref) => ref.get() }, leadDocData, dealEstimate) : undefined;
+      choices = require('./deal-choices').forLink({
+        choices: deal.choices, est: dealEstimate, lead: leadDocData, leadId, estimateId, ownerUid: deal.userId, deal, tierPrices, depositConfig,
+      });
+    } catch (e) {
+      logger.error('[createDealAcceptToken] add-ons and colors skipped', { dealId, msg: e && e.message });
+      choices = { choicesV1: null, report: { addOns: 0, colors: 0, blocked: 'error' } };
+    }
+  }
+
   const tokenDoc = {
     dealId,
     ownerUid: deal.userId,
@@ -476,6 +492,7 @@ async function mintDealLink(db, o) {
     tierPrices,
     estimateId,
     estimateFingerprint,
+    ...(choices && choices.choicesV1 ? { choicesV1: choices.choicesV1 } : {}),
     status: 'pending',
     mintedBy: o.mintedBy || uid,
     mintedAt: FieldValue.serverTimestamp(),
@@ -485,7 +502,7 @@ async function mintDealLink(db, o) {
   const tokenRef = db.doc(`deal_accept_tokens/${token}`);
   if (o.save) await o.save(tokenRef, tokenDoc, expiresAt);
   else await tokenRef.set(tokenDoc);
-  return { token, expiresAt, ttlDays };
+  return Object.assign({ token, expiresAt, ttlDays }, choices ? { choices: choices.report } : {});
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -643,6 +660,8 @@ exports.getDealRoom = onRequest(
       // "Ask a question" / "Request a change": only where there is a customer to file it on.
       + (tok.leadId ? `<meta name="nbd-quote-question" content="${escAttr(QUESTION_PATH)}"><script src="/pro/js/quote-question.js?v=1" defer></script>` : '')
       + `<script>window.__NBD_DEAL_TOKEN=${JSON.stringify(token)};window.__NBD_DEAL_SUBMIT_URL=${JSON.stringify(SUBMIT_PATH)};</script>`
+      // Add-ons and colors offered on this link (a data block, not a script).
+      + (tok.choicesV1 ? require('./deal-choices').pageBlock(tok.choicesV1) : '')
       // NBD deals only: the Thursday card marker + script (empty otherwise).
       + (withThursday ? ThursdayGate.DEAL_ROOM_INJECT : '');
     html = html.includes('</head>') ? html.replace('</head>', inject + '</head>') : inject + html;
@@ -687,6 +706,12 @@ exports.submitDealAcceptance = onRequest(
     // The CURRENT price the homeowner confirmed after a stale-price refusal
     // (R6-2-5) — a number or null; the server compares it with its own.
     const confirmPrice = (b.confirmPrice != null && Number.isFinite(Number(b.confirmPrice))) ? Number(b.confirmPrice) : null;
+
+    // Add-ons and color ticked on the page: ids and a name only. The prices are
+    // the server's (deal-choices.js).
+    const hasPicks = b.color != null || (b.addOns != null && !(Array.isArray(b.addOns) && !b.addOns.length));
+    const picks = hasPicks ? require('./deal-choices').readPicks(b) : { ids: [], color: '', shownTotalCents: null };
+    if (!picks) { res.status(400).json({ error: 'Those choices could not be read. Refresh the page and try again.' }); return; }
 
     // Charset-validate the token BEFORE it becomes a Firestore doc-path segment
     // — a '/' would otherwise make db.doc() throw an uncaught 500. Mirrors
@@ -759,7 +784,7 @@ exports.submitDealAcceptance = onRequest(
         // Built fresh on EVERY attempt (review 2, item 10): a contention retry re-runs this callback, and a field
         // set on an earlier attempt (priceChangedFrom) must not survive into the one that commits.
         const evidence = Object.assign({}, baseEvidence);
-        if (t.status === 'accepted') return repeatOrDone(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence);
+        if (t.status === 'accepted') return repeatOrDone(await tx.get(db.doc(`deal_rooms/${t.dealId}`)), tier, baseEvidence, picks);
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
           const e = new Error('exp'); e._http = 410; e._msg = 'This deal link has expired.'; throw e;
         }
@@ -796,9 +821,11 @@ exports.submitDealAcceptance = onRequest(
           e._msg = 'That package isn’t available on this estimate. Choose the package your estimate shows, or ask your rep for an updated page.';
           throw e;
         }
+        // Add-ons are priced again here, from the estimate as it stands now.
+        const chosen = hasPicks ? await checkPicks(db, tx, t, dealRoomSnap.data() || {}, { picks, tier, price, est: offerEst }) : null;
         // A STALE price is refused (review R6-2-5) — staleDealPrice below.
         const accepted = await staleDealPrice(db, tx, t, dealRoomSnap.data() || {}, tier, price, confirmPrice);
-        const acceptedPrice = accepted.price;
+        const acceptedPrice = chosen && chosen.addOns.length ? chosen.price : accepted.price;
         if (accepted.changedFrom != null) evidence.priceChangedFrom = accepted.changedFrom;
         // The page digest comes from the token (finding 5): what the homeowner was last served, else
         // the page as minted, else null with the reason. No Storage read happens after this commits.
@@ -816,6 +843,11 @@ exports.submitDealAcceptance = onRequest(
         evidence.pageChangedSinceMint = !!(served && minted && served !== minted);
         evidence.pagePath = t.htmlPath || null;
         evidence.pageArchivePath = t.pageArchivePath || null;
+        // What was picked, as the page worded and priced it when they signed.
+        const extras = chosen ? {
+          acceptedAddOns: chosen.addOns, acceptedColor: chosen.color || null,
+        } : {};
+        if (chosen) evidence.picks = { addOns: chosen.addOns.map((a) => ({ id: a.id, name: a.name, detail: a.detail, cents: a.cents })), color: chosen.color || null, colorLine: chosen.colorLine, packagePrice: price, total: acceptedPrice };
         tx.update(tokRef, { status: 'accepted', acceptedAt: FieldValue.serverTimestamp() });
         // update(), not set(merge) — the existence check above means this must
         // modify an existing doc, never create one.
@@ -829,12 +861,14 @@ exports.submitDealAcceptance = onRequest(
           acceptedAt: FieldValue.serverTimestamp(),
           acceptedVia: 'remote',
           acceptedEvidence: evidence,
+          ...extras,
         });
         return {
           dealId: t.dealId, ownerUid: t.ownerUid, companyId: t.companyId || null, leadId: t.leadId || null,
           customerName: t.customerName || '', price: acceptedPrice, htmlPath: t.htmlPath || null,
           clauseRefs: t.clauseSetV1 && Array.isArray(t.clauseSetV1.refs) ? t.clauseSetV1.refs : null,
           linkExpiry: { expiresAt: t.expiresAt || null, timeZone: t.timeZone || null },
+          ...(chosen ? { addOns: chosen.addOns, color: chosen.color, colorLine: chosen.colorLine } : {}),
         };
       });
     } catch (err) {
@@ -882,6 +916,13 @@ exports.submitDealAcceptance = onRequest(
       leadFill = await DDR.noteRequestedInstallDate(db, info, scheduledDate, { logger });
     } catch (e) { logger.warn('[submitDealAcceptance] date request note failed', { msg: e && e.message }); }
 
+    // The color they picked → the job (deal-choices.js colorForLead). One the
+    // rep already has on file stays, and the alert says so. Best-effort.
+    let colorKept = null;
+    if (info.color) colorKept = await applyPickedColor(db, info);
+    const picked = (info.color || (info.addOns && info.addOns.length)) ? require('./deal-choices').repLine(info.addOns, info.color)
+      + (colorKept ? ' You already have ' + colorKept + ' on file, so that was kept. Check which one they want.' : '') : '';
+
     // Token is burned AND the deal is recorded — both committed together
     // above. Notification is genuinely best-effort: a missing bell doesn't
     // desync any state, so it stays outside the transaction.
@@ -893,6 +934,7 @@ exports.submitDealAcceptance = onRequest(
         title: 'Deal accepted! 🎉',
         message: (info.customerName || 'A customer') + ' accepted the ' + tier.toUpperCase() + ' package'
           + (info.price ? ' ($' + Number(info.price).toLocaleString('en-US') + ')' : '') + '.'
+          + picked
           + (askedFor ? ' They asked for ' + askedFor + '. Set the date when you schedule it.' : ''),
         priority: 'high',
         read: false,
@@ -903,7 +945,12 @@ exports.submitDealAcceptance = onRequest(
 
     // The accepted package → the estimate + job value when the rep had not
     // chosen a tier, else recorded beside it (deal-accepted-tier.js). Best-effort.
-    await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    let applied = await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+    if (info.addOns && info.addOns.length) {
+      if (applied === 'error') applied = await require('./deal-accepted-tier').applyAcceptedTier(db, info, tier, info.price, { logger });
+      // On another package they wait with it for the rep's "Use it" (recorded-differs).
+      if (applied !== 'addons-applied' && applied !== 'recorded-differs') await tellAddOnsNotApplied(db, info);
+    }
 
     // Job spine (2026-10-03): the homeowner accepted and signed → the job
     // moves to Contract Signed (Service Approved on a repair), forward only.
@@ -930,10 +977,63 @@ const LINK_USED_MSG = 'This deal has already been accepted.';
  * recorded twice; anything else gets the 409. Asked before the link's expiry,
  * which may pass between the two tries.
  */
-function repeatOrDone(roomSnap, tier, evidence) {
+function repeatOrDone(roomSnap, tier, evidence, picks) {
   const room = roomSnap && roomSnap.exists ? (roomSnap.data() || {}) : {};
-  if (room.acceptedTier === tier && room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256) return { repeat: true };
+  if (room.acceptedTier === tier && room.acceptedEvidence && room.acceptedEvidence.signatureSha256 === evidence.signatureSha256
+    && (!(room.acceptedAddOns || room.acceptedColor || (picks && (picks.ids.length || picks.color))) || require('./deal-choices').samePicks(room, picks || { ids: [], color: '' }))) return { repeat: true };
   throw alreadyDone(LINK_USED_MSG);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Add-ons and colors picked on the page (2026-12-25). Rules: deal-choices.js.
+// ═══════════════════════════════════════════════════════════════
+/** Inside submitDealAcceptance's transaction (reads only). Throws the 409 / 400, or → { addOns, color, colorLine, price }. */
+async function checkPicks(db, tx, t, room, o) {
+  const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+  const c = { choicesV1: t.choicesV1, picks: o.picks, tier: o.tier, price: o.price, deal: room };
+  if (o.picks.ids.length) {
+    const DAT = require('./deal-accepted-tier');
+    const ls = okId(t.leadId) ? await tx.get(db.doc(`leads/${t.leadId}`)) : null;
+    c.lead = ls && ls.exists ? (ls.data() || {}) : null;
+    // The acceptance is written to the deal room's estimate: it must still be
+    // the one this link was issued for.
+    c.est = room.estimateId === t.estimateId ? o.est : null;
+    Object.assign(c, { leadId: t.leadId, estimateId: t.estimateId, ownerUid: t.ownerUid });
+    c.fingerprintMoved = !c.est || !t.estimateFingerprint || require('./customer-estimate-rows').pricedFingerprint(c.est) !== t.estimateFingerprint;
+    if (c.est) c.depositConfig = await DAT.tenantDepositConfig(db, tx, c.lead, c.est);
+  }
+  const r = require('./deal-choices').check(c);
+  if (r.ok) return r;
+  const e = new Error(r.code); e._http = r.code === 'choices_changed' ? 409 : 400; e._msg = r.message; e._json = { error: r.message, code: r.code };
+  throw e;
+}
+
+/** The picked color onto the lead → the color already on file when that one was kept, else null. Never throws. */
+async function applyPickedColor(db, info) {
+  if (!info.leadId) return null;
+  try {
+    return await db.runTransaction(async (tx) => {
+      const ref = db.doc(`leads/${info.leadId}`);
+      const s = await tx.get(ref);
+      const lead = s.exists ? (s.data() || {}) : null;
+      if (!lead || lead.deleted === true || !CW.leadBelongsTo(lead, { ownerUid: info.ownerUid, companyId: info.companyId })) return null;
+      const r = require('./deal-choices').colorForLead(lead, info.color);
+      if (r.patch) tx.update(ref, Object.assign({}, r.patch, { updatedAt: FieldValue.serverTimestamp() }));
+      return r.kept;
+    });
+  } catch (e) { logger.warn('[submitDealAcceptance] color not saved on the customer', { msg: e && e.message }); return null; }
+}
+
+/** The add-ons were signed for but could not be put on the estimate: say so, never leave it quiet. */
+async function tellAddOnsNotApplied(db, info) {
+  try {
+    await db.collection('notifications').add({
+      userId: info.ownerUid, type: 'deal_accepted', leadId: info.leadId, title: 'Add the add-ons by hand',
+      message: (info.customerName || 'A customer') + ' picked add-ons online, but they could not be put on the estimate.'
+        + require('./deal-choices').repLine(info.addOns, '') + ' Add them in the estimate builder before you invoice.',
+      priority: 'high', read: false, createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) { logger.error('[submitDealAcceptance] add-ons not applied and the alert failed', { dealId: info.dealId, msg: e && e.message }); }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1179,6 +1279,14 @@ async function recordDealCancelWindow(db, info, when) {
       write: (html) => file.save(Buffer.from(restampValidUntil(html, info.linkExpiry), 'utf8'), { contentType: 'text/html', resumable: false }),
       when, logger, label: '[submitDealAcceptance]',
     });
+  }
+  // The add-ons and color go into the page on file too: it is the signed record.
+  if (info.htmlPath && (info.color || (info.addOns && info.addOns.length))) {
+    try {
+      const file = getStorage().bucket().file(info.htmlPath);
+      const [buf] = await file.download();
+      await file.save(Buffer.from(require('./deal-choices').recordBlock(buf.toString('utf8'), info), 'utf8'), { contentType: 'text/html', resumable: false });
+    } catch (e) { logger.warn('[submitDealAcceptance] picks not written to the page on file', { msg: e && e.message }); }
   }
   const cancelBy = rec.cancelBy;
   try { await db.doc(`deal_rooms/${info.dealId}`).update(Object.assign({ cancelBy }, CW.staleRecordPatch(rec))); }
