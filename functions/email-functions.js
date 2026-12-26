@@ -231,14 +231,14 @@ const DRY_TEMPLATES = {
     )
   },
   referralCode: {
-    subject: 'Your Referral Code — Earn $100!',
+    subject: 'Know someone who needs a roofer?',
     html: BRANDED_EMAIL_TEMPLATE(
-      'Refer & Earn',
-      `<h2>Share No Big Deal & Get Rewarded</h2>
+      'Refer a Neighbor',
+      `<h2>Know Someone Who Needs a Roofer?</h2>
        <p>Hi {customerName},</p>
-       <p>We appreciate your business! Want to earn $100?</p>
+       <p>We appreciate your business! If a friend or neighbor needs roofing, siding or gutter work, we would be glad to help.</p>
        <p><strong>Your referral code:</strong> <code style="background:#f0f0f0;padding:8px 12px;border-radius:4px;">{referralCode}</code></p>
-       <p>Share this code with friends and family. For every referred job that is paid in full, you'll receive a $100 bonus!</p>
+       <p>Share this code with friends and family so we know you sent them.</p>
        <p>Thank you for recommending us!</p>`
     )
   }
