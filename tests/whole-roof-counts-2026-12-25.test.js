@@ -188,6 +188,7 @@ console.log('\n8. On the paper and on the screen');
     w.JobTemplatesUI.openPreconfirm();
     w.click('set-jobmode', mode);
     [['rawSqft', 2400], ['eaveLf', 180], ['eaveOverhangIn', overhang]].forEach(([k, v]) => w.input({ dataset: { jtMeas: k }, value: String(v) }));
+    w.click('set-permit', 'no'); // the quote asks first (Joe, 2026-12-26)
     w.click('go-preview');
     const html = body(), paper = html.split('jt-createbar');
     w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_storm_claim' }, checked: false });
