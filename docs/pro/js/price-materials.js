@@ -157,7 +157,7 @@ var microsText = function (m) { var L = w.NBDPriceLogic; return L ? L.microsToTe
     M.open = function (est, lead) {
       var out = open.apply(this, arguments);
       current = null;
-      enrich(est, lead).catch(function (e) { console.warn('[price-materials] supplier prices:', (e && e.message) || e); });
+      Promise.resolve(out).then(function () { return enrich(est, lead); }).catch(function (e) { console.warn('[price-materials] supplier prices:', (e && e.message) || e); });
       return out;
     };
     M.__supplierPricing = true;
