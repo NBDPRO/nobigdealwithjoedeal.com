@@ -36,7 +36,9 @@
   const DAY_MS = 86400000;
 
   const KIND_LABELS = { paid: 'Paid (receipt or invoice)', quote: 'Quote', contract: 'Contract price', price_sheet: 'Price sheet', portal_read: 'Read on my account portal', manual: 'Note (no paperwork)', api_account: 'Account price (API)', live_shelf: 'Shelf price today' };
-  const KIND_SHORT = { paid: 'Paid', quote: 'Quote', contract: 'Contract', price_sheet: 'Price sheet', portal_read: 'Portal', manual: 'Note', api_account: 'Account', live_shelf: 'Shelf' };
+  const KIND_SHORT = { paid: 'Paid', quote: 'Quote', contract: 'Contract', price_sheet: 'Price sheet', portal_read: 'Portal', manual: 'Note', api_account: 'Account', live_shelf: 'Shelf', portal_check: 'Checked' };
+  // What a supplier's site said in place of a price (2026-12-26). Never shown as zero.
+  const NO_PRICE = { call_branch: 'No price: call the branch', price_at_invoicing: 'No price: set at invoicing', price_not_shown: 'No price shown' };
   const LEVELS = {
     1: { text: 'Current', cls: 'is-success' },
     2: { text: 'Account price, this week', cls: 'is-info' },
@@ -44,7 +46,7 @@
     4: { text: 'Quote expired', cls: 'is-warn' },
     5: { text: 'Not confirmed', cls: 'is-danger' },
   };
-  const UNIT_WORDS = { BDL: 'bundle', RL: 'roll', BX: 'box', PC: 'piece', EA: 'each', SHT: 'sheet', SQ: 'square', LF: 'linear foot', SF: 'square foot', GAL: 'gallon', PAIL: 'pail', TUBE: 'tube', BAG: 'bag', CTN: 'carton', PLT: 'pallet', LB: 'pound' };
+  const UNIT_WORDS = { BDL: 'bundle', RL: 'roll', BX: 'box', PC: 'piece', EA: 'each', SHT: 'sheet', SQ: 'square', LF: 'linear foot', SF: 'square foot', GAL: 'gallon', PAIL: 'pail', TUBE: 'tube', BAG: 'bag', CTN: 'carton', PLT: 'pallet', LB: 'pound', KIT: 'kit', PNL: 'panel' };
   const PRICE_TYPES = { account: 'My account price', net: 'Net price', list: 'List price', promo: 'Sale or promo price' };
   const DOC_TYPES = { none: 'No document', receipt: 'Receipt', invoice: 'Invoice', quote: 'Quote', price_sheet: 'Price sheet', contract: 'Contract', portal: 'Account portal' };
 
@@ -91,6 +93,7 @@
       (p.verified ? ' <span class="ui-badge is-success">Confirmed</span>' : ' <span class="ui-badge is-warn">Not confirmed</span>');
   }
   function statedText(r) {
+    if (r.kind === 'portal_check') return esc(NO_PRICE[r.priceStatus] || NO_PRICE.price_not_shown);
     const per = r.per === 100 ? ' per 100 ' : r.per === 1000 ? ' per 1,000 ' : ' per ';
     return esc(money(r.priceMicros)) + esc(per) + esc(r.statedUnit ? unitWord(r.statedUnit) + (r.per > 1 ? 's' : '') : 'unit not stated');
   }
@@ -131,7 +134,7 @@
       return '<div class="prl-hrow' + (r.voided ? ' is-void' : '') + '">' +
         '<div class="prl-hmain"><span class="ui-money">' + statedText(r) + '</span>' + (perCatalog(offer, r) ? ' <span class="prl-dim">·</span> ' + perCatalog(offer, r) : '') + '</div>' +
         '<div class="prl-src">' + esc(r.observedOn || dateText(r.observedAtMs)) + ' · ' + esc(kind) + esc(loc) + esc(doc) + ' · as of ' + esc(ageText(r.observedAtMs)) + ' ' +
-        (r.voided ? '<span class="ui-badge is-danger">Voided</span>' + (r.voidReason ? ' <span class="prl-dim">' + esc(r.voidReason) + '</span>' : '') : levelBadge(r, offer.supplierId)) + '</div>' +
+        (r.voided ? '<span class="ui-badge is-danger">Voided</span>' + (r.voidReason ? ' <span class="prl-dim">' + esc(r.voidReason) + '</span>' : '') : r.kind === 'portal_check' ? '' : levelBadge(r, offer.supplierId)) + '</div>' +
         (r.note ? '<div class="prl-dim">' + esc(r.note) + '</div>' : '') +
         (canVoid && !r.voided ? '<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="voidRow" data-prl-id="' + esc(r.obsId) + '" data-prl-offer="' + esc(offer.id) + '">Void this row</button>' : '') +
         '</div>';
