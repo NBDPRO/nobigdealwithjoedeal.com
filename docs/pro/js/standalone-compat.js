@@ -52,7 +52,7 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
   `;
   document.head.appendChild(style);
 
-  function createModal(msg, { type = 'alert', defaultVal = '' } = {}) {
+  function createModal(msg, { type = 'alert', defaultVal = '', confirmText = 'OK', cancelText = 'Cancel' } = {}) {
     return new Promise((resolve) => {
       const overlay = document.createElement('div');
       overlay.className = 'sa-overlay';
@@ -106,7 +106,7 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
         cancelBtn.id = 'nbd-dialog-cancel';
         cancelBtn.setAttribute('data-testid', 'nbd-dialog-cancel');
         cancelBtn.className = 'sa-btn sa-btn-cancel';
-        cancelBtn.textContent = 'Cancel';
+        cancelBtn.textContent = cancelText;
         const no = () => close(type === 'confirm' ? false : null);
         cancelBtn.addEventListener('click', no);
         cancelBtn.addEventListener('touchend', (e) => { e.preventDefault(); no(); });
@@ -117,7 +117,7 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
       okBtn.id = 'nbd-dialog-confirm';
       okBtn.setAttribute('data-testid', 'nbd-dialog-confirm');
       okBtn.className = 'sa-btn sa-btn-ok';
-      okBtn.textContent = 'OK';
+      okBtn.textContent = confirmText;
       const yes = () => close(type === 'prompt' ? input.value : type === 'confirm' ? true : undefined);
       okBtn.addEventListener('click', yes);
       okBtn.addEventListener('touchend', (e) => { e.preventDefault(); yes(); });
@@ -211,8 +211,9 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
   nbdAlert = function(msg) {
     return createModal(msg, { type: 'alert' });
   };
-  window.nbdConfirm = function(msg) {
-    return createModal(msg, { type: 'confirm' });
+  // labels: { confirmText, cancelText } when OK / Cancel would not say what each does.
+  window.nbdConfirm = function(msg, labels) {
+    return createModal(msg, Object.assign({}, labels, { type: 'confirm' }));
   };
   window.nbdPrompt = function(msg, defaultVal) {
     return createModal(msg, { type: 'prompt', defaultVal: defaultVal || '' });

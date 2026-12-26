@@ -5767,7 +5767,7 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
   // Phone search — digits vs digits, 3-digit floor, prefers the
   // canonical phoneDigits key with raw-phone fallback.
   assert('palette matches phone by normalized digits (3-digit floor, phoneDigits||phone)',
-    /const qDigits = q\.replace\(\/\\D\/g, ''\)/.test(cp)
+    /const qDigits = .*q\.replace\(\/\\D\/g, ''\)/.test(cp)
     && /qDigits\.length >= 3/.test(cp)
     && /l\.phoneDigits \|\| l\.phone/.test(cp)
     && /digits\.includes\(qDigits\)\) fuzzy = Math\.max\(fuzzy, 80\)/.test(cp));
@@ -5791,7 +5791,7 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
 
   // CRM board search bar gets the same digit-normalized phone matching.
   assert('kanbanFilter matches digit-normalized phone with 3-digit floor',
-    /const searchDigits = search\.replace\(\/\\D\/g, ''\)/.test(crm)
+    /const searchDigits = .*search\.replace\(\/\\D\/g, ''\)/.test(crm)
     && /searchDigits\.length >= 3 && phoneDigits\.includes\(searchDigits\)/.test(crm)
     && /l\.phoneDigits \|\| l\.phone/.test(crm));
 

@@ -494,6 +494,7 @@ async function main() {
         updateDoc: async (ref, patch) => { writes.push({ path: ref.path, patch }); if (db[ref.path]) Object.assign(db[ref.path], patch); },
         loadEstimates: async () => {},
         _estValue: (e) => CER.estimateValue(e),
+        _usd: (n) => '$' + n.toLocaleString('en-US'),
         _canStampJobValue: (v) => Number.isFinite(v) && v > 0,
         normalizeStage: (x) => x, S: { NEW: 'new' }, _estimateBumpToContacted: async () => {},
         console: { warn() {}, error() {}, log() {} },

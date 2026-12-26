@@ -1712,7 +1712,7 @@
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
-              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.label) + '</a>'
+              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.publicLabel || o.label) + '</a>'
             ).join('') +
           '</details>'
         : '';
