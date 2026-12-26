@@ -166,17 +166,41 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     await h.opts.onPersistFinalized('<html>signed</html>', [SIGNED[0]]);
     ok('a signature drawn after it was locked is refused out loud', log.uploads.length === 1 && log.toasts.some((t) => /already saved and locked/.test(t[0])), log.toasts);
   }
-  const gen = src('docs/pro/js/document-generator.js');
-  const opf = gen.slice(gen.indexOf('onPersistFinalized: async (signedHtml'));
-  ok('a document just generated goes through the same one-time save', /_once\.run\(signedSigners, \(signers\) => this\._fileSignedCopy\(/.test(opf.slice(0, 1500)));
 
   console.log('\n4. the customer page');
-  const cd = src('docs/pro/js/customer-documents.js');
-  const view = cd.slice(cd.indexOf('async function viewGeneratedDoc'), cd.indexOf("closest('[data-doc-view]')"));
-  ok('View loads the generator and hands its hooks to the viewer', /loadBundle\('docgen'\)/.test(view) && /storedDocHooks\(window\._customerId, _row, data\.html\)/.test(view) && /sign && sign\.opts/.test(view));
-  ok('a signed document, or one that cannot be saved from here, opens with its pads closed', /if \(pads && \(locked \|\| !sign\)\) viewHtml = closePads\(viewHtml\);/.test(view) && /signature-widget\.js/.test(cd.slice(cd.indexOf('function closePads'))));
-  const v = src('docs/pro/js/nbd-doc-viewer.js');
-  ok('the viewer no longer says "No save handler wired"', !/No save handler wired/.test(v) && /Already saved on this customer/.test(v));
+  {
+    // The real store's View, with the server's answer, the generator and the viewer faked around it.
+    const open = async (row, answer, gen) => {
+      const seen = { opened: null, bundles: [], clicks: null };
+      const strip = { parseFromString: (h) => ({ querySelectorAll: () => [], createElement: () => ({ style: {} }), documentElement: { outerHTML: h.replace(/data-nbd-sig=/g, 'x=') } }) };
+      const win = {
+        _customerId: 'L1', _customerDocs: [row], _functions: {}, _httpsCallable: () => async () => ({ data: Object.assign({ html: HTML, typeName: 'Change Order', filename: 'c.pdf' }, answer) }),
+        NBDDocViewer: { open: (v) => { seen.opened = v; } }, showToast() {},
+        ScriptLoader: { loadBundle: async (b) => { seen.bundles.push(b); win.NBDDocGen = gen; } },
+        document: { addEventListener: (t, f) => { if (t === 'click' && !seen.clicks) seen.clicks = f; }, getElementById: () => null },
+        console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, DOMParser: function () { return strip; },
+      };
+      win.window = win;
+      vm.runInNewContext(src('docs/pro/js/customer-documents.js'), win);
+      win._customerDocs = [row];
+      const btn = { textContent: 'View', getAttribute: () => row.id };
+      seen.clicks({ target: { closest: (s) => (s === '[data-doc-view]' ? btn : null) }, preventDefault() {} });
+      for (let i = 0; i < 20 && !seen.opened; i++) await new Promise((r) => setTimeout(r, 5));
+      return seen;
+    };
+    const hooks = () => ({ opts: { onSave: 1, onPersistFinalized: 1, onSendForSignature: 1, savedSigs: {} }, opened() {} });
+    const gen = { storedDocHooks: async () => hooks() };
+    const a = await open(ROW, {}, gen);
+    ok('unsigned: the generator is fetched and its save and send reach the viewer', a.bundles.join() === 'docgen' && a.opened.onSave === 1 && a.opened.onSendForSignature === 1 && /data-nbd-sig=/.test(a.opened.html), a);
+    const b = await open(Object.assign({}, ROW, { signed: true, status: 'signed' }), {}, gen);
+    ok('signed: no live pad, nothing to save', !b.opened.onSave && !/data-nbd-sig=/.test(b.opened.html) && b.bundles.length === 0, b);
+    const c = await open(ROW, { signedAt: 1 }, gen);
+    ok('signed by the link a moment ago: the same', !c.opened.onSave && !/data-nbd-sig=/.test(c.opened.html));
+    const d = await open(ROW, {}, undefined);
+    ok('the generator did not load: opened to read, with no pad to lose a signature on', !d.opened.onSave && !/data-nbd-sig=/.test(d.opened.html));
+    const e = await open(Object.assign({}, ROW, { signed: true, status: 'signed', signedSaveFailed: true }), {}, gen);
+    ok('signature received but its copy was not saved: a new link can be sent, no pad', e.opened.onSendForSignature === 1 && !e.opened.onSave && !/data-nbd-sig=/.test(e.opened.html), e);
+  }
 
   console.log('\n' + (failed ? '✗' : '✓') + ' signature kept: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
