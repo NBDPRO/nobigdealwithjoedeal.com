@@ -32,45 +32,24 @@ section('Push-1: public lead forms use submitPublicLead');
   }
 }
 
-section('Quick Measure import: modal markup + wiring + V2 apply path');
+section('QuickMeasure import: every button opens the one on-demand reader');
 {
-  // The parser (handleQMFile → renderQMPreview → applyQMData) shipped
-  // WITHOUT its modal, so the button threw a null-lookup on every click
-  // (QA wiring audit). The markup now exists; these pin the full contract.
-  const dash = read(path.join(ROOT, 'docs/pro/dashboard.html'));
+  // 2026-12-25: the reader and its dialog left tools.js / dashboard.html for
+  // js/quickmeasure-import.js. Behaviour is in tests/quickmeasure-import-2026-12-25.test.js.
   const tools = read(path.join(PRO_JS, 'tools.js'));
-
-  // 1. Every id the parser reaches for must exist in the markup.
-  for (const id of ['qmImportModal', 'qmDropZone', 'qmFileInput', 'qmStatus',
-                    'qmStatusText', 'qmPreview', 'qmPreviewGrid', 'qmApplyBtn']) {
-    assert('dashboard.html defines #' + id, new RegExp('id="' + id + '"').test(dash));
-  }
-  // 2. Modal buttons dispatch CSP-safely and resolve: openQMImportModal is
-  //    allowlisted; close/apply are registered on the call registry.
-  assert('modal ✕ + Apply dispatch via data-action="call"',
-    /data-action="call" data-fn="closeQMImportModal"/.test(dash)
-    && /data-action="call" data-fn="applyQMData"/.test(dash));
-  assert('close + apply registered on __NBD_CALL_REGISTRY',
-    /Object\.assign\(window\.__NBD_CALL_REGISTRY, \{\s*closeQMImportModal: closeQMImportModal,\s*applyQMData: applyQMData\s*\}\)/.test(tools));
-  assert('drop zone opens the file picker via the clickProxy delegate',
-    /id="qmDropZone" data-action="clickProxy" data-target="qmFileInput"/.test(dash));
-  // 3. Drag/drop + file input are bound imperatively (dashboard.html has no
-  //    change/dragover delegate) and only once.
-  assert('_qmWireDropZone binds drop + change once (idempotent)',
-    /function _qmWireDropZone\(\)[\s\S]{0,900}dataset\.qmWired !== '1'[\s\S]{0,900}addEventListener\('drop'[\s\S]{0,600}addEventListener\('change'/.test(tools));
-  assert('openQMImportModal wires the zone on open', /_qmWireDropZone\(\);/.test(tools));
-  // 4. Guards survive: a page without the modal must not crash (the legacy twin, retired 2026-09-02, was that page).
-  assert('openQMImportModal still guards a missing modal with a toast',
-    /const modal = document\.getElementById\('qmImportModal'\);\s*if \(!modal\)/.test(tools)
-    && /Quick Measure import isn\\?'t available on this page/.test(tools));
-  // 5. V2 is the live builder — imports must land there, not only classic.
-  assert('applyQMData maps QM fields to V2 measurement state',
-    /function _qmToV2Measurements\(d\)[\s\S]{0,700}rawSqft: num\(d\.roofArea\)[\s\S]{0,400}ridgeLf: num\(d\.ridges\)/.test(tools));
-  assert('applyQMData pushes into an OPEN V2 builder',
-    /EstimateV2UI\.applyImportedMeasurements === 'function'[\s\S]{0,200}applyImportedMeasurements\(v2Meas\)/.test(tools));
-  assert('applyQMData opens V2 with the import staged when no builder is open',
-    /openEstimateV2Builder\(\{ importMeasurements: v2Meas \}\)/.test(tools));
+  const qm = read(path.join(PRO_JS, 'quickmeasure-import.js'));
   const v2 = read(path.join(PRO_JS, 'estimate-v2-ui.js'));
+  const jt = read(path.join(PRO_JS, 'job-templates-ui.js'));
+  for (const id of ['qmDropZone', 'qmFileInput', 'qmStatus', 'qmStatusText', 'qmPreview', 'qmPreviewGrid', 'qmApplyBtn', 'qmClose']) {
+    assert('the reader builds #' + id, new RegExp('id="' + id + '"').test(qm));
+  }
+  assert('no inline handlers in the dialog', !/ on(click|change|drop)=/.test(qm));
+  assert('dashboard.html no longer carries the dialog', !/id="qmImportModal"/.test(read(path.join(ROOT, 'docs/pro/dashboard.html'))));
+  for (const [name, src] of [['the classic button', tools], ['the builder', v2], ['Job Templates', jt]]) {
+    assert(name + ' loads it on first tap', /ScriptLoader\.load\('js\/quickmeasure-import\.js\?v=\d+'\)/.test(src));
+  }
+  assert('the builder has the button', /data-action="import-quickmeasure"/.test(v2) && /case 'import-quickmeasure':/.test(v2));
+  assert('Job Templates has the button', /data-jt-action="import-qm"/.test(jt) && /case 'import-qm':/.test(jt));
   assert('V2 exposes applyImportedMeasurements + re-renders',
     /applyImportedMeasurements: \(imp\) => \{ applyImportedMeasurements\(imp \|\| \{\}\); render\(\); \}/.test(v2));
 }
