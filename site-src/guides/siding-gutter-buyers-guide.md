@@ -93,7 +93,7 @@ Two warranties usually apply: the manufacturer's on the material, and the contra
 | Gutter guards only | Yes, in your estimate |
 | Repairs | When it's written on your invoice |
 
-The manufacturer's warranty on siding or gutter material is set by the manufacturer, and its terms (and any registration it needs) are in their documents. Your contract and warranty certificate are the final word on your job.
+The manufacturer's warranty on siding or gutter material is set by the manufacturer, and its terms (and any registration it needs) are in their documents. Each labor warranty term is written on your contract and warranty certificate, and they're the final word on your job.
 
 > [!PLEDGE] The NBD Pledge
 > Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.

@@ -64,7 +64,7 @@ Here's how ours compares by package, so you know what to ask other roofers:
 | The NBD Pledge | Yes | Yes | Yes |
 :::
 
-GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship; that's what the written labor warranty is for. The GAF Timberline UHDZ shingle on our Elite package is UL 2218 Class 4 impact-rated.
+GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship; that's what the written labor warranty is for, and its term is written on your contract. The GAF Timberline UHDZ shingle on our Elite package is UL 2218 Class 4 impact-rated.
 
 > [!PLEDGE] The NBD Pledge
 > Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
