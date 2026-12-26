@@ -46,6 +46,7 @@ const FEATURES = {
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
   qualifyLeads: ['qualifyleads', 'docs/pro/js/lead-qualify.js'], // 2026-12-21 (J-045): the four first-call questions and the lead sort
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
+  productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -86,7 +87,7 @@ console.log('\nDARK FEATURES: the loader');
   w.flags.followUpBoard = true;
   w.dispatch('nbd:flags-loaded');
   ok('a flag turned on later loads its bundle on the next flags read', w.loads.slice(2).join() === 'followupboard', w.loads);
-  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 12);
+  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 13);
 }
 {
   const w = run(makeWindow({ flags: { bulkCloseStaleLeads: true }, loaded: true }));
@@ -142,9 +143,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   ok('control: script-loader.js itself does not carry the seven bundles (it is a blocking script at its byte ceiling)', !ctx.window.ScriptLoader.bundles.followupboard && !ctx.window.ScriptLoader.bundles.reputation);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
   const B = ctx.window.ScriptLoader && ctx.window.ScriptLoader.bundles;
-  ok('dark-features.js registers exactly twelve bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 12);
+  ok('dark-features.js registers exactly thirteen bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 13);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
-  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 12);
+  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 13);
   const base = (s) => String(s).split('?')[0];
   Object.keys(FEATURES).forEach((flag) => {
     const [bundle, file] = FEATURES[flag];
@@ -155,7 +156,10 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-17: the Touch cadence logic and section (flag leadCadence) join at the end of the bundle.
   const order = ['js/estimate-follow-board.js', 'js/follow-up-board-logic.js', 'js/follow-up-board.js', 'js/opp-approval-logic.js', 'js/opp-approval.js', 'js/lead-cadence-logic.js', 'js/lead-cadence.js'];
   ok('followupboard loads the estimate board, then the logic, then the screen, then the Thumbtack logic and cards, then the touch cadence logic and section, in that order', fub.join() === order.join(), fub);
-  ok('no feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  // 2026-12-26: productcatalog brings its own sheet, first, so a page with the flag off never fetches it.
+  const pc = (B.productcatalog || []).map(base);
+  ok('productcatalog loads its sheet, then the logic, then the screen', pc.join() === 'css/product-catalog.css,js/product-catalog-logic.js,js/product-catalog.js', pc);
+  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');
