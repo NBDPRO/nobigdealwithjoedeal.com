@@ -136,12 +136,6 @@
     return { choices: { v: 1, addOns, colors, colorLine }, error: null };
   }
 
-  /** What a signed deal's customer picked, one line ('' when nothing). */
-  function pickedLine(deal) {
-    const a = Array.isArray(deal && deal.acceptedAddOns) ? deal.acceptedAddOns : [];
-    return [a.length ? 'Add-ons: ' + a.map((x) => x.name).join(', ') : '', deal && deal.acceptedColor ? 'Color: ' + deal.acceptedColor : ''].filter(Boolean).join(' · ');
-  }
-
   // ═══ the sheet ═════════════════════════════════════════════════════════
   const S = { deal: null, est: null, offers: [], onSave: null };
   const newId = () => 'own_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -260,7 +254,7 @@
     dlg.showModal();
   }
 
-  const API = { MAX_ADD_ONS, why, centsOf, pricedTiers, blockedFor, libraryOffers, libraryAddOn, lineFor, splitColors, build, pickedLine, open };
+  const API = { MAX_ADD_ONS, why, centsOf, pricedTiers, blockedFor, libraryOffers, libraryAddOn, lineFor, splitColors, build, open };
   if (root) root.NBDDealChoices = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : null);

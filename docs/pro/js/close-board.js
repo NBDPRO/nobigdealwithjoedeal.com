@@ -1603,7 +1603,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
       // The server says when the add-ons could not go on this link.
       const blocked = res && res.data && res.data.choices && res.data.choices.blocked;
-      if (blocked && window.showToast) window.showToast('The link is ready without add-ons. ' + ((window.NBDDealChoices && window.NBDDealChoices.why(blocked)) || ''), 'warning');
+      if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
         // This link's own last day, so the board and the page name the same one.
@@ -1850,12 +1850,30 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     `).join('');
   }
 
-  // What the homeowner picked online, on a signed deal (deal-choices.js).
-  function _pickedLine(d) { return window.NBDDealChoices ? window.NBDDealChoices.pickedLine(d) : ''; }
-  function editChoices(dealId) {
+  // What the homeowner picked online, on a signed deal.
+  function _pickedLine(d) {
+    const a = Array.isArray(d && d.acceptedAddOns) ? d.acceptedAddOns : [];
+    return [a.length ? 'Add-ons: ' + a.map((x) => x.name).join(', ') : '', d && d.acceptedColor ? 'Color: ' + d.acceptedColor : ''].filter(Boolean).join(' · ');
+  }
+  // The add-ons & color sheet, fetched on the first tap. The two upgrade files
+  // are the estimates bundle's; the loader runs each file once.
+  let _choicesLoad = null;
+  function _loadChoices() {
+    if (window.NBDDealChoices) return Promise.resolve(window.NBDDealChoices);
+    if (!window.ScriptLoader) return Promise.reject(new Error('no loader'));
+    if (!_choicesLoad) {
+      _choicesLoad = Promise.all(['css/deal-choices.css?v=1', 'js/upgrade-library.js?v=2', 'js/upgrade-pricing.js?v=3', 'js/shingle-colors.js?v=1', 'js/deal-choices.js?v=1']
+        .map((f) => window.ScriptLoader.load(f))).then(() => window.NBDDealChoices);
+      _choicesLoad.catch(() => { _choicesLoad = null; });
+    }
+    return _choicesLoad;
+  }
+  async function editChoices(dealId) {
+    const C = await _loadChoices().catch(() => null);
+    if (!C) { if (window.showToast) window.showToast('Add-ons did not load. Check your connection and tap again.', 'error'); return; }
     const deal = _findDeal(dealId);
-    if (!deal || _isClosedDeal(deal) || !window.NBDDealChoices) return;
-    window.NBDDealChoices.open(deal, (choices) => {
+    if (!deal || _isClosedDeal(deal)) return;
+    C.open(deal, (choices) => {
       const had = !!deal.acceptUrl;
       updateDeal(dealId, { choices });
       if (window.showToast) window.showToast(had ? 'Saved. Send the link again so the customer sees the change.' : 'Saved. The customer sees it on the link you send.', 'success');

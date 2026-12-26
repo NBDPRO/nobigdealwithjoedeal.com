@@ -99,13 +99,6 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      // Add-ons & color the customer picks on the deal page (2026-12-25). The
-      // two upgrade files are the estimates bundle's; the loader runs them once.
-      'css/deal-choices.css?v=1',
-      'js/upgrade-library.js?v=2',
-      'js/upgrade-pricing.js?v=3',
-      'js/shingle-colors.js?v=1',
-      'js/deal-choices.js?v=1',
       'js/close-board.js?v=43'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
