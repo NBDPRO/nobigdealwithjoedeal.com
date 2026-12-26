@@ -413,7 +413,7 @@
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=14',
-      'js/photo-report.js?v=9'
+      'js/photo-report.js?v=10'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -455,7 +455,7 @@
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
-      'js/warranty-cert.js?v=12'
+      'js/warranty-cert.js?v=13'
     ],
     // Theme engine cluster (2026-08-07). The 189-theme engine (162 KB) + its
     // four cosmetic companions were eager on every boot; they are a Settings/

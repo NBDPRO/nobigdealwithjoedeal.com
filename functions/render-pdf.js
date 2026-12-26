@@ -80,6 +80,7 @@ const TEMPLATES = {
   contract:   { file: 'contract.hbs',   docType: 'Project Contract',     seal: 'Contract' },
   changeOrder:{ file: 'changeOrder.hbs',docType: 'Change Order',         seal: 'Change Order' },
   receipt:    { file: 'receipt.hbs',    docType: 'Payment Receipt',      seal: 'Receipt' },
+  packet:     { file: 'packet.hbs',     docType: 'Paid Job Packet',      seal: 'Paid in Full' }, // data.packet only (job-packet.js)
   // photoReport:{ file: 'photoReport.hbs',docType: 'Photo Report',     seal: 'Photo Report' },
 };
 
@@ -806,6 +807,18 @@ async function htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef, n
   }
 }
 
+/** Who may make a packet, and everything on it (job-packet.js prepare). */
+async function preparePacket(ask, request, companyId) {
+  if (!ask || typeof ask !== 'object') throw new HttpsError('invalid-argument', 'packet required');
+  const db = getFirestore(), { uid, token } = request.auth, claims = token || {};
+  const guard = require('./tenant-guard');
+  if (await guard.isGhost(uid, claims, db)) throw new HttpsError('permission-denied', guard.GHOST_MESSAGE);
+  return require('./job-packet').prepare(ask, {
+    db, uid, token: claims, companyId, company: await resolveDocCompany(companyId), bucketName: getStorage().bucket().name,
+    mayOpen: require('./document-view')._isAuthorized, HttpsError,
+  });
+}
+
 exports.renderPdf = onCall(
   {
     region: 'us-central1',
@@ -854,7 +867,7 @@ exports.renderPdf = onCall(
     if (!templateKey || !TEMPLATES[templateKey]) {
       throw new HttpsError('invalid-argument', 'Unknown template');
     }
-    const payload = data.payload && typeof data.payload === 'object' ? data.payload : {};
+    let payload = data.payload && typeof data.payload === 'object' ? data.payload : {};
     const filename = (typeof data.filename === 'string' ? data.filename : '')
       .trim()
       .replace(/[^A-Za-z0-9_\-\.]/g, '_')
@@ -876,6 +889,10 @@ exports.renderPdf = onCall(
     const EP = wantsPages ? require('./estimate-pages') : null;
     const own = EP ? await EP.prepare(data.pages, companyId, await resolveDocCompany(companyId), { db: getFirestore(), bucket: getStorage().bucket(), HttpsError }) : null;
     if (own && own.plan.line) payload.coverTagline = own.plan.line;
+    // The paid-job packet (job-packet.js): it reads the customer, the invoices and the payments itself.
+    const packet = templateKey === 'packet' ? await preparePacket(data.packet, request, companyId) : null;
+    if (packet && !packet.parts) return { ok: true, packet: packet.facts };
+    if (packet) payload = packet.cover;
     // The company's own photo page already holds the photos picked: print them once.
     if (own && own.plan.before.concat(own.plan.after).some((p) => p.type === 'photos')) payload.photos = [];
     const { html, company, docNumber: docNumberForChrome } = await buildDocHtml(templateKey, payload, companyId);
@@ -892,7 +909,11 @@ exports.renderPdf = onCall(
     try {
       const stageRef = { stage };
       try {
-        pdfBuffer = !own ? await htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) : await EP.build(own, {
+        if (packet) pdfBuffer = await require('./job-packet').build(packet, {
+          doc: async (key, body, css) => htmlToPdf((await buildDocHtml(key, body, companyId, css)).html, company, tmplCfg, docNumberForChrome, stageRef, false),
+          pdfLib: require('pdf-lib'),
+        });
+        else pdfBuffer = !own ? await htmlToPdf(html, company, tmplCfg, docNumberForChrome, stageRef) : await EP.build(own, {
           renderEstimate: async (css) => htmlToPdf(css ? (await buildDocHtml(templateKey, payload, companyId, css)).html : html, company, tmplCfg, docNumberForChrome, stageRef, false),
           renderHtml: (page) => htmlToPdf(page, company, tmplCfg, docNumberForChrome, stageRef, false),
           pdfLib: require('pdf-lib'),

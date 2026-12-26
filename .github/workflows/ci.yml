@@ -1498,6 +1498,19 @@ jobs:
           name: estimate-pages-pdf
           path: tests/estimate-pages-pdf/
           retention-days: 7
+      # The paid-job packet (2026-12-26): the receipt, the certificate and the photos in one
+      # PDF, made from the rep's own dialog on a phone and a desktop. Kept a week; all made up.
+      - name: Print the paid-job packet
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/job-packet-pdf" node job-packet-real-pdf-2026-12-26.test.js
+      - name: Keep the printed packets
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: job-packet-pdf
+          path: tests/job-packet-pdf/
+          retention-days: 7
       # Page one of all eight server PDFs (2026-12-22): render-pdf.js on real Handlebars and
       # the function's own Chromium, read back page by page. It rides in this job because it
       # needs the same two installs. The PDFs are kept a week; everything in them is made up.

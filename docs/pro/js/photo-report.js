@@ -1869,6 +1869,7 @@
   // the first thing on a page to touch it.
   window.__NBD_CALL_REGISTRY = window.__NBD_CALL_REGISTRY || Object.create(null);
   window.__NBD_CALL_REGISTRY._photoReportOptions = _reportOptions;
+  window.__NBD_CALL_REGISTRY._photoReportImageUrl = _reportImageUrl; // job-packet.js
   window._numberReportSections = _numberSections;
   window._photoReportDateLabel = _dateLabel;
   window._photoReportTimestampMs = _photoTimestampMs;

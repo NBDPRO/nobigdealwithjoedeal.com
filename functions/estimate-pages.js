@@ -121,12 +121,17 @@ async function build(prepared, deps) {
   await Promise.all(list.map(async (p) => { files[p.id] = pages[p.id].pdf || await renderHtml(pages[p.id].html); }));
 
   const order = (files.cover ? ['cover'] : []).concat(plan.before.map((p) => p.id), 'estimate', plan.after.map((p) => p.id));
+  return join(order.map((id) => ({ bytes: files[id], own: !!(pages[id] && pages[id].pdf) })), pdfLib);
+}
+
+/** [{ bytes, own }] in order → one PDF Buffer. own = the company's own PDF, left exactly as it is. */
+async function join(parts, pdfLib) {
   const { PDFDocument, StandardFonts, rgb } = pdfLib;
   const out = await PDFDocument.create(), mine = [];
-  for (const id of order) {
-    const src = await PDFDocument.load(files[id], { ignoreEncryption: true });
+  for (const part of parts) {
+    const src = await PDFDocument.load(part.bytes, { ignoreEncryption: true });
     const copied = await out.copyPages(src, src.getPageIndices());
-    copied.forEach((page) => { out.addPage(page); mine.push(!(pages[id] && pages[id].pdf)); });
+    copied.forEach((page) => { out.addPage(page); mine.push(!part.own); });
   }
   // One run of page numbers across everything, where the estimate prints its own.
   const font = await out.embedFont(StandardFonts.Helvetica), size = 7.5, right = 18 * 72 / 25.4;
@@ -138,4 +143,4 @@ async function build(prepared, deps) {
   return Buffer.from(await out.save());
 }
 
-module.exports = { prepare, build, photoAllowed, PART_CSS };
+module.exports = { prepare, build, join, photoAllowed, PART_CSS };
