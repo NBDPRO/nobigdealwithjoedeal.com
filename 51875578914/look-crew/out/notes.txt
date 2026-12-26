@@ -1,0 +1,45 @@
+{"size":"phone","what":"crew rates saved","data":true}
+{"size":"phone","what":"settings fit","data":{"off":[],"boxes":24}}
+{"size":"phone","what":"ok rates in Settings"}
+{"size":"phone","what":"total","data":"$15,925"}
+{"size":"phone","what":"ok an estimate with a roof on it"}
+{"size":"phone","what":"fit cw-pick","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39"]}}
+{"size":"phone","what":"cw-pick","data":{"line":"Profit after the crew: pick who does the work below.","total":"$15,925"}}
+{"size":"phone","what":"ok nothing picked yet"}
+{"size":"phone","what":"fit cw-own","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39","v2crewPeople 179x37","v2crewDays 179x37"]}}
+{"size":"phone","what":"cw-own","data":{"line":"Profit per crew day: $4,791 ($9,582 after paying the crew $510)","total":"$15,925"}}
+{"size":"phone","what":"ok my own crew by the day"}
+{"size":"phone","what":"fit cw-sub","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39","v2crewFlat 179x37","v2crewDays 179x37"]}}
+{"size":"phone","what":"cw-sub","data":{"line":"Profit after the sub: $9,587 (60.2%, sub paid $505)\nProfit per day: $4,793","total":"$15,925"}}
+{"size":"phone","what":"fit cw-sub-typed","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39","v2crewFlat 179x37","v2crewDays 179x37"]}}
+{"size":"phone","what":"cw-sub-typed","data":{"line":"Profit after the sub: $9,534 (59.9%, sub paid $558)\nProfit per day: $4,767","total":"$15,925"}}
+{"size":"phone","what":"fit cw-sub-more","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39","v2crewFlat 179x37","v2crewDays 179x37"]}}
+{"size":"phone","what":"cw-sub-more","data":{"line":"Profit after the sub: $9,534 (59.9%, sub paid $558)\nProfit per day: $4,767","total":"$15,925"}}
+{"size":"phone","what":"ok a hired crew at flat rates"}
+{"size":"phone","what":"fit cw-flat","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 366x39","v2crewFlat 179x37","v2crewDays 179x37"]}}
+{"size":"phone","what":"cw-flat","data":{"line":"Profit after the sub: $9,192 (57.7%, sub paid $900)\nProfit per day: $4,596","total":"$15,925"}}
+{"size":"phone","what":"ok one flat price"}
+{"size":"phone","what":"saved crewPlan","data":{"kind":"sub","people":3,"days":2,"flat":900,"qty":{"base":31}}}
+{"size":"phone","what":"ok saved, and it is there on reopening"}
+{"size":"desk","what":"crew rates saved","data":null}
+{"size":"desk","what":"FAILED rates in Settings","data":"expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: null"}
+{"size":"desk","what":"total","data":"$15,925"}
+{"size":"desk","what":"ok an estimate with a roof on it"}
+{"size":"desk","what":"fit cw-pick","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36"]}}
+{"size":"desk","what":"cw-pick","data":{"line":"Profit after the crew: pick who does the work below.","total":"$15,925"}}
+{"size":"desk","what":"ok nothing picked yet"}
+{"size":"desk","what":"fit cw-own","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36","v2crewPeople 160x34","v2crewDays 160x34"]}}
+{"size":"desk","what":"cw-own","data":{"line":"Profit per crew day: $4,791 ($9,582 after paying the crew $510)","total":"$15,925"}}
+{"size":"desk","what":"ok my own crew by the day"}
+{"size":"desk","what":"fit cw-sub","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36","v2crewFlat 160x34","v2crewDays 160x34"]}}
+{"size":"desk","what":"cw-sub","data":{"line":"Profit after the sub: $9,587 (60.2%, sub paid $505)\nProfit per day: $4,793","total":"$15,925"}}
+{"size":"desk","what":"fit cw-sub-typed","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36","v2crewFlat 160x34","v2crewDays 160x34"]}}
+{"size":"desk","what":"cw-sub-typed","data":{"line":"Profit after the sub: $9,534 (59.9%, sub paid $558)\nProfit per day: $4,767","total":"$15,925"}}
+{"size":"desk","what":"fit cw-sub-more","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36","v2crewFlat 160x34","v2crewDays 160x34"]}}
+{"size":"desk","what":"cw-sub-more","data":{"line":"Profit after the sub: $9,534 (59.9%, sub paid $558)\nProfit per day: $4,767","total":"$15,925"}}
+{"size":"desk","what":"ok a hired crew at flat rates"}
+{"size":"desk","what":"fit cw-flat","data":{"pageWide":0,"inner":0,"off":[],"small":["Pick oneMy own crew, by the da 327x36","v2crewFlat 160x34","v2crewDays 160x34"]}}
+{"size":"desk","what":"cw-flat","data":{"line":"Profit after the sub: $9,192 (57.7%, sub paid $900)\nProfit per day: $4,596","total":"$15,925"}}
+{"size":"desk","what":"ok one flat price"}
+{"size":"desk","what":"saved crewPlan","data":{"kind":"sub","people":3,"days":2,"flat":900,"qty":{"base":31}}}
+{"size":"desk","what":"ok saved, and it is there on reopening"}

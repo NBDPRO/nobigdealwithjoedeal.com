@@ -1,0 +1,769 @@
+[33m[1m⚠  emulators:[22m[39m You are not currently authenticated so some features may not work correctly. Please run [1mfirebase login[22m to authenticate the CLI.
+[36m[1mi  emulators:[22m[39m Starting emulators: auth, functions, firestore, hosting, storage
+[33m[1m⚠  functions:[22m[39m The following emulators are not running, calls to these services from the Functions emulator will affect production: [1mapphosting, database, pubsub, dataconnect[22m
+[33m[1m⚠  functions:[22m[39m Unable to fetch project Admin SDK configuration, Admin SDK behavior in Cloud Functions emulator may be incorrect.
+[33m[1m⚠ [22m[39m It appears you are running in a CI environment. You can avoid downloading the Firestore Emulator repeatedly by caching the /home/runner/.cache/firebase/emulators directory.
+[36m[1mi  firestore:[22m[39m downloading cloud-firestore-emulator-v1.22.0.jar...
+
+[36m[1mi  firestore:[22m[39m Firestore Emulator logging to [1mfirestore-debug.log[22m
+[32m[1m✔  firestore:[22m[39m Firestore Emulator was started in standard edition.
+[32m[1m✔  firestore:[22m[39m Firestore Emulator UI websocket is running on 9150.
+[33m[1m⚠ [22m[39m It appears you are running in a CI environment. You can avoid downloading the Storage Emulator repeatedly by caching the /home/runner/.cache/firebase/emulators directory.
+[36m[1mi  storage:[22m[39m downloading cloud-storage-rules-runtime-v1.1.3.jar...
+
+[33m[1m⚠  hosting:[22m[39m Could not fetch web app configuration and there is no cached configuration on this machine. Check your internet connection and make sure you are authenticated. To continue, you must call firebase.initializeApp({...}) in your code before using Firebase.
+[36m[1mi  hosting[nobigdeal-pro]:[22m[39m Serving hosting files from: [1mdocs[22m
+[32m[1m✔  hosting[nobigdeal-pro]:[22m[39m Local server: [4m[1mhttp://127.0.0.1:5000[22m[24m
+[36m[1mi  functions:[22m[39m Watching "/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions" for Cloud Functions...
+[33m[1m⚠ [22m[39m [1m[33mfunctions: [39m[22mpackage.json indicates an outdated version of firebase-functions. Please upgrade using [1mnpm install --save firebase-functions@latest[22m in your functions directory.
+[32m[1m✔  functions:[22m[39m Using node@22 from host.
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+Serving at port 8635
+
+{"severity":"INFO","message":"email_functions_loaded"}
+
+{"severity":"INFO","message":"sms_functions_loaded"}
+
+{"severity":"INFO","message":"verify_functions_loaded"}
+
+[32m[1m✔  functions:[22m[39m Loaded functions definitions from source: claudeProxy, publicVisualizerAI, publicFunnelAI, adminAI, signImageUrl, analyzeRoofPhoto, submitPublicLead, uploadPublicLeadPhoto, updatePublicLeadIntake, validateAccessCode, onNewLead, onAppointmentReminder, onFollowUpDue, onYardSignPickupDue, onAfterInstallDay, onClaimStageChange, sendEmail, leadAlertWatchdog, leadGatewayProbe, cronDeadman, mailFeed, sendSMS, sendQueuedSMS, sendD2DSMS, incomingSMS, onPortalMessageDraft, onAiDraftApproved, twilioSmsWebhook, twilioSmsStatus, twilioVoiceWebhook, twilioVoiceDialStatus, esignReminderSweep, docLinkFollowupSweep, tenantSmsInbound, pdfRenderRetention, createCheckoutSession, stripeWebhook, createCustomerPortalSession, getSubscriptionStatus, createStripePaymentLink, invoiceWebhook, stripeLedgerReconcile, carePlanPublic, carePlanWebhook, invoiceOverdueSweep, googleCalendarReconcile, dailyFirestoreBackup, firestoreBackupRetention, backupFreshnessCron, weeklyVendorConfigExport, sendVerificationCode, verifyCode, notifyNewLead, auditInvoices, saveFunnelProgress, runAbandonRecovery, dailyLeadDigest, leadFollowUpSweep, stormPoller, monthlyMarketingReport, weeklyDigest, dormantLeadNudge, quickQuote, anniversaryAutoTouch, reviewRequestNudge, reviewAskAutoSweep, reviewAskTenantSweep, reviewAskTextStatus, morningBrief, promiseCleanup, callRetention, awayModeTick, callCenterIngest, callCenterTranscribe, callCenterSweep, callWatch, companyDocExpiryWatch, subPaperworkWatch,
+[32m[1m✔  functions[us-central1-claudeProxy]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy).
+[32m[1m✔  functions[us-central1-publicVisualizerAI]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/publicVisualizerAI).
+[32m[1m✔  functions[us-central1-publicFunnelAI]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/publicFunnelAI).
+[32m[1m✔  functions[us-central1-adminAI]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/adminAI).
+[32m[1m✔  functions[us-central1-signImageUrl]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/signImageUrl).
+[32m[1m✔  functions[us-central1-analyzeRoofPhoto]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/analyzeRoofPhoto).
+[32m[1m✔  functions[us-central1-submitPublicLead]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitPublicLead).
+[32m[1m✔  functions[us-central1-uploadPublicLeadPhoto]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/uploadPublicLeadPhoto).
+[32m[1m✔  functions[us-central1-updatePublicLeadIntake]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/updatePublicLeadIntake).
+[32m[1m✔  functions[us-central1-validateAccessCode]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/validateAccessCode).
+[32m[1m✔  functions[us-central1-onNewLead]:[22m[39m [1mfirestore[22m function initialized.
+[36m[1mi  functions[us-central1-onAppointmentReminder]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-onFollowUpDue]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-onYardSignPickupDue]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-onAfterInstallDay]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-onClaimStageChange]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-sendEmail]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendEmail).
+[36m[1mi  functions[us-central1-leadAlertWatchdog]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-leadGatewayProbe]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-cronDeadman]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-mailFeed]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-sendSMS]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendSMS).
+[32m[1m✔  functions[us-central1-sendQueuedSMS]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendQueuedSMS).
+[32m[1m✔  functions[us-central1-sendD2DSMS]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendD2DSMS).
+[32m[1m✔  functions[us-central1-incomingSMS]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/incomingSMS).
+[32m[1m✔  functions[us-central1-onPortalMessageDraft]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onAiDraftApproved]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-twilioSmsWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/twilioSmsWebhook).
+[32m[1m✔  functions[us-central1-twilioSmsStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/twilioSmsStatus).
+[32m[1m✔  functions[us-central1-twilioVoiceWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/twilioVoiceWebhook).
+[32m[1m✔  functions[us-central1-twilioVoiceDialStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/twilioVoiceDialStatus).
+[36m[1mi  functions[us-central1-esignReminderSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-docLinkFollowupSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-tenantSmsInbound]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/tenantSmsInbound).
+[36m[1mi  functions[us-central1-pdfRenderRetention]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-createCheckoutSession]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createCheckoutSession).
+[32m[1m✔  functions[us-central1-stripeWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/stripeWebhook).
+[32m[1m✔  functions[us-central1-createCustomerPortalSession]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createCustomerPortalSession).
+[32m[1m✔  functions[us-central1-getSubscriptionStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getSubscriptionStatus).
+[32m[1m✔  functions[us-central1-createStripePaymentLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createStripePaymentLink).
+[32m[1m✔  functions[us-central1-invoiceWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/invoiceWebhook).
+[36m[1mi  functions[us-central1-stripeLedgerReconcile]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-carePlanPublic]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/carePlanPublic).
+[32m[1m✔  functions[us-central1-carePlanWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/carePlanWebhook).
+[36m[1mi  functions[us-central1-invoiceOverdueSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-googleCalendarReconcile]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-dailyFirestoreBackup]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-firestoreBackupRetention]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-backupFreshnessCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-weeklyVendorConfigExport]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-sendVerificationCode]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendVerificationCode).
+[32m[1m✔  functions[us-central1-verifyCode]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/verifyCode).
+[32m[1m✔  functions[us-central1-notifyNewLead]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/notifyNewLead).
+[32m[1m✔  functions[us-central1-auditInvoices]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-saveFunnelProgress]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/saveFunnelProgress).
+[36m[1mi  functions[us-central1-runAbandonRecovery]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-dailyLeadDigest]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-leadFollowUpSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-stormPoller]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-monthlyMarketingReport]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-weeklyDigest]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-dormantLeadNudge]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-quickQuote]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/quickQuote).
+[36m[1mi  functions[us-central1-anniversaryAutoTouch]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-reviewRequestNudge]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-reviewAskAutoSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-reviewAskTenantSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-reviewAskTextStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reviewAskTextStatus).
+[36m[1mi  functions[us-central1-morningBrief]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-promiseCleanup]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-callRetention]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-awayModeTick]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-callCenterIngest]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-callCenterTranscribe]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-callCenterSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-callWatch]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-companyDocExpiryWatch]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-subPaperworkWatch]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-ownerWeeklyDigest]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-officePlanner]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-leaderboardAggregate]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-messagingWatch]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-visitCaptureSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-visitBinSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-textInboxIngest]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-textInboxNotes]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-visualizerImageGen]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/visualizerImageGen).
+[36m[1mi  functions[us-central1-socialPublisher]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-reelCleanup]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-priceRetailRefresh]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-onEstimateViewedStrike]:[22m[39m [1mfirestore[22m function initialized.
+[36m[1mi  functions[us-central1-healthDigestCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-monthlyOverheadAlertCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-resolveAddress]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/resolveAddress).
+[32m[1m✔  functions[us-central1-reverifyCompanyKnocks]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reverifyCompanyKnocks).
+[32m[1m✔  functions[us-central1-attachStormProof]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/attachStormProof).
+[32m[1m✔  functions[us-central1-getAdminAnalytics]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getAdminAnalytics).
+[32m[1m✔  functions[us-central1-rotateAccessCodes]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/rotateAccessCodes).
+[32m[1m✔  functions[us-central1-createTeamMember]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createTeamMember).
+[32m[1m✔  functions[us-central1-updateUserRole]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/updateUserRole).
+[32m[1m✔  functions[us-central1-deactivateUser]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/deactivateUser).
+[32m[1m✔  functions[us-central1-removeMember]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/removeMember).
+[32m[1m✔  functions[us-central1-transferCompanyOwnership]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/transferCompanyOwnership).
+[32m[1m✔  functions[us-central1-listTeamMembers]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/listTeamMembers).
+[32m[1m✔  functions[us-central1-getAiTextingStats]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getAiTextingStats).
+[32m[1m✔  functions[us-central1-getAiUsageAnalytics]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getAiUsageAnalytics).
+[32m[1m✔  functions[us-central1-getAdjusterTacticBoard]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getAdjusterTacticBoard).
+[32m[1m✔  functions[us-central1-createConnectAccount]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createConnectAccount).
+[32m[1m✔  functions[us-central1-createConnectOnboardingLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createConnectOnboardingLink).
+[32m[1m✔  functions[us-central1-getConnectStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getConnectStatus).
+[32m[1m✔  functions[us-central1-createConnectDashboardLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createConnectDashboardLink).
+[32m[1m✔  functions[us-central1-stripeConnectWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/stripeConnectWebhook).
+[32m[1m✔  functions[us-central1-previewAiPersona]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/previewAiPersona).
+[32m[1m✔  functions[us-central1-convertUnmatchedSms]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/convertUnmatchedSms).
+[32m[1m✔  functions[us-central1-onRepSignup]:[22m[39m [1mproviders/cloud.auth/eventTypes/user.beforeCreate[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/onRepSignup).
+[32m[1m✔  functions[us-central1-activateInvitedRep]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/activateInvitedRep).
+[32m[1m✔  functions[us-central1-provisionE2ETestUser]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/provisionE2ETestUser).
+[32m[1m✔  functions[us-central1-cleanupE2ETestData]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/cleanupE2ETestData).
+[32m[1m✔  functions[us-central1-mintOwnerClaims]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/mintOwnerClaims).
+[32m[1m✔  functions[us-central1-revokeMySessions]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/revokeMySessions).
+[32m[1m✔  functions[us-central1-backfillAnalytics]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/backfillAnalytics).
+[32m[1m✔  functions[us-central1-integrationStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/integrationStatus).
+[32m[1m✔  functions[us-central1-integrationAvailability]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/integrationAvailability).
+[32m[1m✔  functions[us-central1-flagStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/flagStatus).
+[32m[1m✔  functions[us-central1-createCompany]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createCompany).
+[32m[1m✔  functions[us-central1-reserveCompanyPrefix]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reserveCompanyPrefix).
+[32m[1m✔  functions[us-central1-claimInvite]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/claimInvite).
+[32m[1m✔  functions[us-central1-teamInviteEmail]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-createTeamInvite]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createTeamInvite).
+[32m[1m✔  functions[us-central1-assignSeats]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/assignSeats).
+[32m[1m✔  functions[us-central1-setCompanySeatCount]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/setCompanySeatCount).
+[32m[1m✔  functions[us-central1-getPublicSiteConfig]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getPublicSiteConfig).
+[32m[1m✔  functions[us-central1-setSiteSlug]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/setSiteSlug).
+[32m[1m✔  functions[us-central1-publishTenantSite]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/publishTenantSite).
+[32m[1m✔  functions[us-central1-cspReport]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/cspReport).
+[32m[1m✔  functions[us-central1-clientError]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/clientError).
+[32m[1m✔  functions[us-central1-stormReport]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/stormReport).
+[32m[1m✔  functions[us-central1-stormReportEmail]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-guideCopyEmail]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-stormTipsAdmin]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/stormTipsAdmin).
+[36m[1mi  functions[us-central1-stormTipsSweep]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-leadAlertContact]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertEstimate]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertInspect]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertFreeRoof]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertStorm]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertCalcom]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadAlertEstimateFinished]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeEstimateUpdate]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeContact]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeEstimate]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeInspect]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeFreeRoof]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeStorm]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeGuideCopy]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-leadBridgeThumbtack]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_users]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_leads]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_companies]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_company_members]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_access_codes]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-audit_subscriptions]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-voiceConsumer]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-slack_onLeadWon]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-slack_onAdminGrantAttempt]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-slack_onStormAlert]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-requestMeasurement]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/requestMeasurement).
+[32m[1m✔  functions[us-central1-measurementWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/measurementWebhook).
+[32m[1m✔  functions[us-central1-measureNewWebLead]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-publicRoofMeasure]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/publicRoofMeasure).
+[32m[1m✔  functions[us-central1-autoMeasureOnStage]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-autoMeasureOnAppointment]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-lookupParcel]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/lookupParcel).
+[32m[1m✔  functions[us-central1-getHailHistory]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getHailHistory).
+[32m[1m✔  functions[us-central1-calcomWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/calcomWebhook).
+[36m[1mi  functions[us-central1-hailMatchCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-meshHailCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-auditLogRetentionCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-exportMyData]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/exportMyData).
+[32m[1m✔  functions[us-central1-requestAccountErasure]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/requestAccountErasure).
+[32m[1m✔  functions[us-central1-confirmAccountErasure]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/confirmAccountErasure).
+[32m[1m✔  functions[us-central1-registerDeviceFingerprint]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/registerDeviceFingerprint).
+[36m[1mi  functions[us-central1-emailQueueWorker]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-transcribeVoiceMemo]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/transcribeVoiceMemo).
+[32m[1m✔  functions[us-central1-onAudioUploaded]:[22m[39m [1mstorage[22m function initialized.
+[36m[1mi  functions[us-central1-recordingRetentionCron]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-dictate]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/dictate).
+[32m[1m✔  functions[us-central1-stormBriefing_onAlertSent]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-thumbtackWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/thumbtackWebhook).
+[32m[1m✔  functions[us-central1-thursdayWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/thursdayWebhook).
+[36m[1mi  functions[us-central1-thursdayRecordingRetry]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-thursdayCallProcess]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-thursdayCallerLookup]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/thursdayCallerLookup).
+[32m[1m✔  functions[us-central1-getThursdayRecording]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getThursdayRecording).
+[32m[1m✔  functions[us-central1-thursdayCallAction]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/thursdayCallAction).
+[32m[1m✔  functions[us-central1-createPortalToken]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createPortalToken).
+[32m[1m✔  functions[us-central1-revokePortalToken]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/revokePortalToken).
+[32m[1m✔  functions[us-central1-getHomeownerPortalView]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getHomeownerPortalView).
+[32m[1m✔  functions[us-central1-getPortalDocumentHtml]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getPortalDocumentHtml).
+[32m[1m✔  functions[us-central1-uploadHomeownerPhoto]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/uploadHomeownerPhoto).
+[32m[1m✔  functions[us-central1-requestCallback]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/requestCallback).
+[32m[1m✔  functions[us-central1-reportWarrantyClaim]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reportWarrantyClaim).
+[32m[1m✔  functions[us-central1-submitCustomerRating]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitCustomerRating).
+[32m[1m✔  functions[us-central1-sendPortalMessage]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendPortalMessage).
+[32m[1m✔  functions[us-central1-replyToPortalMessage]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/replyToPortalMessage).
+[32m[1m✔  functions[us-central1-getPortalMessages]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getPortalMessages).
+[32m[1m✔  functions[us-central1-getEstimateForView]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getEstimateForView).
+[32m[1m✔  functions[us-central1-createSignRequest]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createSignRequest).
+[32m[1m✔  functions[us-central1-getSignDocument]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getSignDocument).
+[32m[1m✔  functions[us-central1-submitSignature]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitSignature).
+[32m[1m✔  functions[us-central1-recordInPersonSignature]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/recordInPersonSignature).
+[32m[1m✔  functions[us-central1-recordAtticOverride]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/recordAtticOverride).
+[32m[1m✔  functions[us-central1-attestWetSigned]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/attestWetSigned).
+[32m[1m✔  functions[us-central1-createEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createEsignEnvelope).
+[32m[1m✔  functions[us-central1-saveEsignFields]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/saveEsignFields).
+[32m[1m✔  functions[us-central1-getEsignEnvelopeForOwner]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getEsignEnvelopeForOwner).
+[32m[1m✔  functions[us-central1-sendEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendEsignEnvelope).
+[32m[1m✔  functions[us-central1-sendEstimateEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/sendEstimateEnvelope).
+[32m[1m✔  functions[us-central1-voidEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/voidEsignEnvelope).
+[32m[1m✔  functions[us-central1-getEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getEsignEnvelope).
+[32m[1m✔  functions[us-central1-submitEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitEsignEnvelope).
+[32m[1m✔  functions[us-central1-declineEsignEnvelope]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/declineEsignEnvelope).
+[32m[1m✔  functions[us-central1-createPdfTemplate]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createPdfTemplate).
+[32m[1m✔  functions[us-central1-savePdfTemplate]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/savePdfTemplate).
+[32m[1m✔  functions[us-central1-listPdfTemplates]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/listPdfTemplates).
+[32m[1m✔  functions[us-central1-getPdfTemplateForOwner]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getPdfTemplateForOwner).
+[32m[1m✔  functions[us-central1-fillPdfTemplate]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/fillPdfTemplate).
+[32m[1m✔  functions[us-central1-createDealAcceptToken]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createDealAcceptToken).
+[32m[1m✔  functions[us-central1-getDealRoom]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDealRoom).
+[32m[1m✔  functions[us-central1-submitDealAcceptance]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitDealAcceptance).
+[32m[1m✔  functions[us-central1-getDealPhoto]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDealPhoto).
+[32m[1m✔  functions[us-central1-dealRoomReadPing]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/dealRoomReadPing).
+[32m[1m✔  functions[us-central1-useAcceptedTier]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/useAcceptedTier).
+[32m[1m✔  functions[us-central1-dealPrequalStarted]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/dealPrequalStarted).
+[32m[1m✔  functions[us-central1-createEstimateReviewLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createEstimateReviewLink).
+[32m[1m✔  functions[us-central1-recordEstimateShared]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/recordEstimateShared).
+[32m[1m✔  functions[us-central1-freshEstimateLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/freshEstimateLink).
+[32m[1m✔  functions[us-central1-revokeDocumentLink]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/revokeDocumentLink).
+[32m[1m✔  functions[us-central1-docLinkPing]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/docLinkPing).
+[32m[1m✔  functions[us-central1-fileLeadTextDraft]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/fileLeadTextDraft).
+[32m[1m✔  functions[us-central1-oppShortlistFile]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/oppShortlistFile).
+[32m[1m✔  functions[us-central1-oppDraftFile]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/oppDraftFile).
+[32m[1m✔  functions[us-central1-oppDraftList]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/oppDraftList).
+[32m[1m✔  functions[us-central1-oppDraftDecide]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/oppDraftDecide).
+[32m[1m✔  functions[us-central1-crmMcp]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/crmMcp).
+[32m[1m✔  functions[us-central1-createAgentKey]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createAgentKey).
+[32m[1m✔  functions[us-central1-listAgentKeys]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/listAgentKeys).
+[32m[1m✔  functions[us-central1-revokeAgentKey]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/revokeAgentKey).
+[32m[1m✔  functions[us-central1-saveAgentBot]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/saveAgentBot).
+[32m[1m✔  functions[us-central1-deleteAgentBot]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/deleteAgentBot).
+[32m[1m✔  functions[us-central1-saveAgentSettings]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/saveAgentSettings).
+[32m[1m✔  functions[us-central1-agentDraftAction]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/agentDraftAction).
+[32m[1m✔  functions[us-central1-fileStormDrafts]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/fileStormDrafts).
+[32m[1m✔  functions[us-central1-listStormOutreach]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/listStormOutreach).
+[32m[1m✔  functions[us-central1-fileStormOutreachDrafts]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/fileStormOutreachDrafts).
+[32m[1m✔  functions[us-central1-createReportShareToken]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createReportShareToken).
+[32m[1m✔  functions[us-central1-getSharedReport]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getSharedReport).
+[32m[1m✔  functions[us-central1-alertRecipients]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/alertRecipients).
+[32m[1m✔  functions[us-central1-confirmAlertRecipient]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/confirmAlertRecipient).
+[32m[1m✔  functions[us-central1-createCalendarFeedToken]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createCalendarFeedToken).
+[32m[1m✔  functions[us-central1-getCalendarFeed]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getCalendarFeed).
+[32m[1m✔  functions[us-central1-healthShortcutIngest]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/healthShortcutIngest).
+[32m[1m✔  functions[us-central1-healthShortcutManage]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/healthShortcutManage).
+[32m[1m✔  functions[us-central1-emailUnsubscribe]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/emailUnsubscribe).
+[32m[1m✔  functions[us-central1-markEmailUnsubscribed]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/markEmailUnsubscribed).
+[32m[1m✔  functions[us-central1-manageSmsCompliance]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/manageSmsCompliance).
+[32m[1m✔  functions[us-central1-textSender]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/textSender).
+[36m[1mi  functions[us-central1-textSenderMonthlyFees]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-manageMessagingControls]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/manageMessagingControls).
+[32m[1m✔  functions[us-central1-createSupplementInvoice]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/createSupplementInvoice).
+[32m[1m✔  functions[us-central1-reversePayment]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reversePayment).
+[32m[1m✔  functions[us-central1-removeDuplicateStripeEntry]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/removeDuplicateStripeEntry).
+[32m[1m✔  functions[us-central1-checkCustomerMatch]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/checkCustomerMatch).
+[32m[1m✔  functions[us-central1-mergeCustomers]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/mergeCustomers).
+[32m[1m✔  functions[us-central1-phoneTextAction]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/phoneTextAction).
+[32m[1m✔  functions[us-central1-resendWebhook]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/resendWebhook).
+[32m[1m✔  functions[us-central1-getDocumentHtml]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDocumentHtml).
+[32m[1m✔  functions[us-central1-getDocumentPdfUrl]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDocumentPdfUrl).
+[32m[1m✔  functions[us-central1-onLeadDeleted]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-stripeLedgerSync]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/stripeLedgerSync).
+[32m[1m✔  functions[us-central1-assignStripeTransaction]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/assignStripeTransaction).
+[32m[1m✔  functions[us-central1-getStripeOverview]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getStripeOverview).
+[32m[1m✔  functions[us-central1-carePlanAdmin]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/carePlanAdmin).
+[32m[1m✔  functions[us-central1-moneyPaperOnInvoice]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-finalInvoiceOnInstall]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-jobsMirrorOnLead]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-jobsOnJobWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-tasksStampOwner]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-setupGoogleCalendar]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/setupGoogleCalendar).
+[32m[1m✔  functions[us-central1-getGoogleCalendarStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getGoogleCalendarStatus).
+[32m[1m✔  functions[us-central1-getBusyTimes]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getBusyTimes).
+[32m[1m✔  functions[us-central1-onLeadCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onJobCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onYardSignCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onKnockCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onLeadEventCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onOrderCalendarWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-getJobWeather]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getJobWeather).
+[32m[1m✔  functions[us-central1-runMigrations]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/runMigrations).
+[36m[1mi  functions[us-central1-migrationsTick]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-onPhotoUploaded]:[22m[39m [1mstorage[22m function initialized.
+[32m[1m✔  functions[us-central1-onKnockCreated]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-shareSSR]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/shareSSR).
+[32m[1m✔  functions[us-central1-portalMomentOnLead]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-portalMomentOnBooking]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-stormTagOnLeadCreate]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-estimateEmail]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-renderPdf]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/renderPdf).
+[36m[1mi  functions[us-central1-enforceLapsedSeats]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[us-central1-resumeMemberStorageMoves]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-setReviewAskProfile]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/setReviewAskProfile).
+[32m[1m✔  functions[us-central1-manageReviewAskTenant]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/manageReviewAskTenant).
+[32m[1m✔  functions[us-central1-leadBrief]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/leadBrief).
+[32m[1m✔  functions[us-central1-callBrief]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callBrief).
+[32m[1m✔  functions[us-central1-callBriefDecide]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callBriefDecide).
+[32m[1m✔  functions[us-central1-coachLine]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/coachLine).
+[32m[1m✔  functions[us-central1-workoutCoachRead]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/workoutCoachRead).
+[32m[1m✔  functions[us-central1-callTranscribeNow]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callTranscribeNow).
+[32m[1m✔  functions[us-central1-callBriefAuto]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-manageAway]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/manageAway).
+[32m[1m✔  functions[us-central1-messagingCenter]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/messagingCenter).
+[32m[1m✔  functions[us-central1-callCenterAction]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callCenterAction).
+[32m[1m✔  functions[us-central1-onCallTaskWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-callPromisesList]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callPromisesList).
+[32m[1m✔  functions[us-central1-callTaggedMatch]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callTaggedMatch).
+[32m[1m✔  functions[us-central1-callPipelineHealth]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/callPipelineHealth).
+[32m[1m✔  functions[us-central1-onVisitCaptureWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-attachVisitCapture]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/attachVisitCapture).
+[32m[1m✔  functions[us-central1-visitCaptureAdmin]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/visitCaptureAdmin).
+[32m[1m✔  functions[us-central1-getGameCard]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getGameCard).
+[32m[1m✔  functions[us-central1-submitReferral]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitReferral).
+[32m[1m✔  functions[us-central1-referralLinkOpened]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/referralLinkOpened).
+[32m[1m✔  functions[us-central1-onReferralLeadWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-onReferralJobWrite]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-getGoogleReviews]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/getGoogleReviews).
+[36m[1mi  functions[us-central1-syncGbpReviews]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[us-central1-socialEligibleJobs]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/socialEligibleJobs).
+[32m[1m✔  functions[us-central1-socialDraftFromJob]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/socialDraftFromJob).
+[32m[1m✔  functions[us-central1-socialPlanWeeks]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/socialPlanWeeks).
+[32m[1m✔  functions[us-central1-socialApprovePost]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/socialApprovePost).
+[32m[1m✔  functions[us-central1-socialMedia]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/socialMedia).
+[32m[1m✔  functions[us-central1-reelStartUpload]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelStartUpload).
+[32m[1m✔  functions[us-central1-reelJobMedia]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelJobMedia).
+[32m[1m✔  functions[us-central1-reelCreate]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelCreate).
+[32m[1m✔  functions[us-central1-reelConfirmPrivacy]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelConfirmPrivacy).
+[32m[1m✔  functions[us-central1-reelApplyBlur]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelApplyBlur).
+[32m[1m✔  functions[us-central1-reelRetry]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelRetry).
+[32m[1m✔  functions[us-central1-reelToPosts]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelToPosts).
+[32m[1m✔  functions[us-central1-reelAiImagePost]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/reelAiImagePost).
+[32m[1m✔  functions[us-central1-reelRenderWorker]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-reelIngestUpload]:[22m[39m [1mstorage[22m function initialized.
+[32m[1m✔  functions[us-central1-skinQuotaFinalize]:[22m[39m [1mstorage[22m function initialized.
+[32m[1m✔  functions[us-central1-skinQuotaDeleted]:[22m[39m [1mstorage[22m function initialized.
+[32m[1m✔  functions[us-central1-analyzePhotoVision]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/analyzePhotoVision).
+[32m[1m✔  functions[us-central1-onPhotoCreatedClassify]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-extractReceiptData]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/extractReceiptData).
+[32m[1m✔  functions[us-central1-submitInboxReceipt]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/submitInboxReceipt).
+[32m[1m✔  functions[us-central1-onInboxReceiptDropped]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-priceLedgerSave]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/priceLedgerSave).
+[32m[1m✔  functions[us-central1-priceLedgerRecord]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/priceLedgerRecord).
+[32m[1m✔  functions[us-central1-priceDocRead]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/priceDocRead).
+[32m[1m✔  functions[us-central1-priceCheckRetail]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/priceCheckRetail).
+[32m[1m✔  functions[us-central1-trackUsage]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/trackUsage).
+[32m[1m✔  functions[us-central1-recordCustomerEvent]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/recordCustomerEvent).
+[32m[1m✔  functions[us-central1-meterLeadCreate]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-adminListTenants]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/adminListTenants).
+[32m[1m✔  functions[us-central1-onCompanyCreated]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-exportCompanyData]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/exportCompanyData).
+[32m[1m✔  functions[us-central1-uploadCompanyLogo]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/uploadCompanyLogo).
+[32m[1m✔  functions[us-central1-tenantLogo]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/tenantLogo).
+[32m[1m✔  functions[us-central1-onGuideLeadCreated]:[22m[39m [1mfirestore[22m function initialized.
+[32m[1m✔  functions[us-central1-adminListProProspects]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/adminListProProspects).
+[32m[1m✔  functions[us-central1-routeDrive]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/nobigdeal-pro/us-central1/routeDrive).
+[36m[1mi [22m[39m Running script: [1mnode ./e2e/fixtures/seed-emulator.js && PLAYWRIGHT_BASE_URL=http://127.0.0.1:5000 PLAYWRIGHT_TEST_USER_EMAIL=playwright-e2e@nbd.test PLAYWRIGHT_TEST_USER_PASSWORD=nbd-e2e-password-1 npx playwright test --config=playwright.config.js --project=chromium --workers=1 --retries=0 zz-look.spec.js[22m
+(node:3298) MetadataLookupWarning: received unexpected error = All promises were rejected code = 404, ENOTFOUND
+(Use `node --trace-warnings ...` to show where the warning was created)
+[seed-emulator] Seeded playwright-e2e@nbd.test (uid Qck7Du0NA5LuNYRM8sxTdcjuIjbD) with an active growth tenant.
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_users"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_users" in 139.865597ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+
+Running 2 tests using 1 worker
+
+[1/2] [chromium] › e2e/zz-look.spec.js:4:37 › choices phone
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_companies"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_companies" in 137.2743ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[chromium] › e2e/zz-look.spec.js:4:37 › choices phone
+(node:3357) MetadataLookupWarning: received unexpected error = All promises were rejected code = 404, ENOTFOUND
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onCompanyCreated"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onCompanyCreated" in 132.996892ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_subscriptions"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_subscriptions" in 194.61772ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret SLACK_WEBHOOK_URL@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret INSTANTROOFER_API_KEY@latest
+[36m[1mi  functions:[22m[39m Trying to access secret SOLAR_API_KEY@latest
+[36m[1mi  functions:[22m[39m Trying to access secret REGRID_API_TOKEN@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 18.117246ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 8.091666ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-integrationAvailability"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-integrationAvailability" in 45.502581ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-claimInvite"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-claimInvite" in 168.217153ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onNewLead"
+[90m> [39m {"severity":"INFO","message":"[Push] No assigned rep for lead: ZFUzvbXCGc7WUv7mJEee"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-onNewLead" in 11.135283ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 114.026126ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 135.335372ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+LOOK {"size":"phone","what":"deal","data":{"id":"dr_my3qlf5abcu2fg","leadId":"ZFUzvbXCGc7WUv7mJEee","estimateId":"Js1AXnh6I1sci0xcLJ9B"}}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-meterLeadCreate"
+[36m[1mi  functions:[22m[39m Finished "us-central1-meterLeadCreate" in 7.486313ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 6.703521ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-stormTagOnLeadCreate"
+[36m[1mi  functions:[22m[39m Finished "us-central1-stormTagOnLeadCreate" in 6.410296ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 6.416085ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret RESEND_API_KEY@latest
+[36m[1mi  functions:[22m[39m Trying to access secret EMAIL_FROM@latest
+[36m[1mi  functions:[22m[39m Trying to access secret TWILIO_ACCOUNT_SID@latest
+[36m[1mi  functions:[22m[39m Trying to access secret TWILIO_AUTH_TOKEN@latest
+[36m[1mi  functions:[22m[39m Trying to access secret TWILIO_PHONE_NUMBER@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-leadAlertCalcom"
+[36m[1mi  functions:[22m[39m Finished "us-central1-leadAlertCalcom" in 6.26824ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret SLACK_WEBHOOK_URL@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 6.087195ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret INSTANTROOFER_API_KEY@latest
+[36m[1mi  functions:[22m[39m Trying to access secret SOLAR_API_KEY@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-measureNewWebLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-measureNewWebLead" in 6.653484ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.33342ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+LOOK {"size":"phone","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"phone","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"phone","what":"ok a deal on the Close Board"}
+
+LOOK {"size":"phone","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"phone","what":"colors offered","data":23}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralJobWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralJobWrite" in 11.050546ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+LOOK {"size":"phone","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"phone","what":"ok offer add-ons and colors"}
+
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret GROQ_API_KEY@latest
+[36m[1mi  functions:[22m[39m Trying to access secret ANTHROPIC_API_KEY@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsOnJobWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsOnJobWrite" in 177.506529ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onAudioUploaded"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onAudioUploaded" in 7.312003ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-createDealAcceptToken"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[90m> [39m {"dealId":"dr_my3qlf5abcu2fg","msg":"No such object: nobigdeal-pro.appspot.com/deal_rooms/Qck7Du0NA5LuNYRM8sxTdcjuIjbD/dr_my3qlf5abcu2fg.html","severity":"WARNING","message":"[createDealAcceptToken] page unreadable at mint"}
+[90m> [39m {"dealId":"dr_my3qlf5abcu2fg","ttlDays":14,"severity":"INFO","message":"[createDealAcceptToken] minted"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-createDealAcceptToken" in 287.034737ms
+LOOK {"size":"phone","what":"link made","data":true}
+
+LOOK {"size":"phone","what":"ok make the link"}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onJobCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onJobCalendarWrite" in 10.178113ms
+[hosting] Rewriting /deal/632YN5FPAV82AN5VWXQXQKSX to http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDealRoom for local Function us-central1/getDealRoom
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 29.326834ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-getDealRoom"
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onClaimStageChange"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onClaimStageChange" in 7.56315ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 13.846493ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 4.819577ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Trying to access secret INSTANTROOFER_API_KEY@latest
+[31m[1m⬢  functions:[22m[39m Unable to access secret environment variables from Google Cloud Secret Manager. Make sure the credential used for the Functions Emulator have access or provide override values in /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/.secret.local:
+	FirebaseError: Failed to authenticate, have you run [1mfirebase login[22m?
+[90m> [39m {"token":"632YN5","err":"No such object: nobigdeal-pro.appspot.com/deal_rooms/Qck7Du0NA5LuNYRM8sxTdcjuIjbD/dr_my3qlf5abcu2fg.html","severity":"ERROR","message":"Error: [getDealRoom] html fetch failed\n    at entryFromArgs (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/logger/index.js:120:13)\n    at Object.error (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/logger/index.js:109:8)\n    at /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/deal-acceptance.js:615:14\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/common/providers/https.js:604:4\n    at async runFunction (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/tests/node_modules/firebase-tools/lib/emulator/functionsEmulatorRuntime.js:400:9)\n    at async runHTTPS (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/tests/node_modules/firebase-tools/lib/emulator/functionsEmulatorRuntime.js:425:5)\n    at async /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/tests/node_modules/firebase-tools/lib/emulator/functionsEmulatorRuntime.js:592:21"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-getDealRoom" in 226.417473ms
+LOOK {"size":"phone customer","what":"http 500","data":"http://127.0.0.1:5000/deal/632YN5FPAV82AN5VWXQXQKSX"}
+
+LOOK {"size":"phone customer","what":"console error","data":"Failed to load resource: the server responded with a status of 500 (Internal Server Error)"}
+
+[90m> [39m {"severity":"INFO","message":"[Push] No FCM tokens for user: Qck7Du0NA5LuNYRM8sxTdcjuIjbD"}
+LOOK {"size":"phone","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-autoMeasureOnStage"
+[36m[1mi  functions:[22m[39m Finished "us-central1-autoMeasureOnStage" in 6.227338ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 2.823605ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-finalInvoiceOnInstall"
+[36m[1mi  functions:[22m[39m Finished "us-central1-finalInvoiceOnInstall" in 6.363054ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 5.700915ms
+[36m[1mi [22m[39m [36m[1mfunctions: [22m[39mLoaded environment variables from functions/.env.nobigdeal-pro, functions/.env.local
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-portalMomentOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-portalMomentOnLead" in 60.294799ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 10.690805ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.373311ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 17.031094ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onClaimStageChange"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onClaimStageChange" in 4.362108ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 9.305212ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 2.365545ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-autoMeasureOnStage"
+[36m[1mi  functions:[22m[39m Finished "us-central1-autoMeasureOnStage" in 2.865657ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 2.723862ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-finalInvoiceOnInstall"
+[36m[1mi  functions:[22m[39m Finished "us-central1-finalInvoiceOnInstall" in 3.386719ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 4.206803ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-portalMomentOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-portalMomentOnLead" in 3.2163ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.218305ms
+LOOK {"size":"phone","what":"FAILED the customer page","data":"locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices') to be visible\n"}
+
+LOOK {"size":"phone","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+
+LOOK {"size":"phone","what":"FAILED sign and accept","data":"locator.scrollIntoViewIfNeeded: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#sigCanvas')\n"}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-integrationAvailability"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-integrationAvailability" in 4.400565ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-claimInvite"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-claimInvite" in 43.783257ms
+LOOK {"size":"phone","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"phone","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n1\nACTIVE DEALS\n1\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample71102\n4202 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 1m ago · Expires Jan 9, 2027"}
+
+LOOK {"size":"phone","what":"ok the board says what they picked"}
+
+[2/2] [chromium] › e2e/zz-look.spec.js:4:37 › choices desk
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onNewLead"
+[90m> [39m {"severity":"INFO","message":"[Push] No assigned rep for lead: xG7DykJwv39lPm7GpwHP"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-onNewLead" in 3.492221ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 18.165801ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 12.900951ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-meterLeadCreate"
+[36m[1mi  functions:[22m[39m Finished "us-central1-meterLeadCreate" in 3.801179ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 4.544377ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-stormTagOnLeadCreate"
+[36m[1mi  functions:[22m[39m Finished "us-central1-stormTagOnLeadCreate" in 4.03848ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 3.269483ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-leadAlertCalcom"
+[36m[1mi  functions:[22m[39m Finished "us-central1-leadAlertCalcom" in 4.553311ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 4.715958ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-measureNewWebLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-measureNewWebLead" in 4.313793ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralJobWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralJobWrite" in 7.118599ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsOnJobWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsOnJobWrite" in 25.713367ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onJobCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onJobCalendarWrite" in 3.272817ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 8.132157ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onClaimStageChange"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onClaimStageChange" in 2.837327ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 23.595723ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 6.244392ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-autoMeasureOnStage"
+[36m[1mi  functions:[22m[39m Finished "us-central1-autoMeasureOnStage" in 9.837361ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 5.09292ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-finalInvoiceOnInstall"
+[36m[1mi  functions:[22m[39m Finished "us-central1-finalInvoiceOnInstall" in 7.883771ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 6.138397ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-portalMomentOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-portalMomentOnLead" in 3.579733ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.755402ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.739407ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-integrationAvailability"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-integrationAvailability" in 5.522262ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-claimInvite"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-claimInvite" in 34.818226ms
+[chromium] › e2e/zz-look.spec.js:4:37 › choices desk
+LOOK {"size":"desk","what":"deal","data":{"id":"dr_my3qnezg4003lj","leadId":"xG7DykJwv39lPm7GpwHP","estimateId":"sqEm2LPb0pcyEag8OIDD"}}
+
+LOOK {"size":"desk","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+
+LOOK {"size":"desk","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"desk","what":"ok a deal on the Close Board"}
+
+LOOK {"size":"desk","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"desk","what":"colors offered","data":23}
+
+LOOK {"size":"desk","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+LOOK {"size":"desk","what":"ok offer add-ons and colors"}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onAudioUploaded"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onAudioUploaded" in 2.61225ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-createDealAcceptToken"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[90m> [39m {"dealId":"dr_my3qnezg4003lj","msg":"No such object: nobigdeal-pro.appspot.com/deal_rooms/Qck7Du0NA5LuNYRM8sxTdcjuIjbD/dr_my3qnezg4003lj.html","severity":"WARNING","message":"[createDealAcceptToken] page unreadable at mint"}
+[90m> [39m {"dealId":"dr_my3qnezg4003lj","ttlDays":14,"severity":"INFO","message":"[createDealAcceptToken] minted"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-createDealAcceptToken" in 92.402012ms
+LOOK {"size":"desk","what":"link made","data":true}
+
+LOOK {"size":"desk","what":"ok make the link"}
+
+[hosting] Rewriting /deal/LZ97LTV8LG6LADQ2978WYHLH to http://127.0.0.1:5001/nobigdeal-pro/us-central1/getDealRoom for local Function us-central1/getDealRoom
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-getDealRoom"
+[90m> [39m {"token":"LZ97LT","err":"No such object: nobigdeal-pro.appspot.com/deal_rooms/Qck7Du0NA5LuNYRM8sxTdcjuIjbD/dr_my3qnezg4003lj.html","severity":"ERROR","message":"Error: [getDealRoom] html fetch failed\n    at entryFromArgs (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/logger/index.js:120:13)\n    at Object.error (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/logger/index.js:109:8)\n    at Object.counted [as error] (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/integrations/heartbeat.js:175:19)\n    at /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/deal-acceptance.js:615:14\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/functions/node_modules/firebase-functions/lib/common/providers/https.js:604:4\n    at async runFunction (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/tests/node_modules/firebase-tools/lib/emulator/functionsEmulatorRuntime.js:400:9)\n    at async runHTTPS (/home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.com/repo/tests/node_modules/firebase-tools/lib/emulator/functionsEmulatorRuntime.js:425:5)\n    at async /home/runner/work/nobigdealwithjoedeal.com/nobigdealwithjoedeal.
+[36m[1mi  functions:[22m[39m Finished "us-central1-getDealRoom" in 41.899374ms
+LOOK {"size":"desk customer","what":"http 500","data":"http://127.0.0.1:5000/deal/LZ97LTV8LG6LADQ2978WYHLH"}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-jobsMirrorOnLead"
+LOOK {"size":"desk customer","what":"console error","data":"Failed to load resource: the server responded with a status of 500 (Internal Server Error)"}
+
+[36m[1mi  functions:[22m[39m Finished "us-central1-jobsMirrorOnLead" in 22.279471ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onClaimStageChange"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onClaimStageChange" in 5.517796ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-audit_leads"
+[36m[1mi  functions:[22m[39m Finished "us-central1-audit_leads" in 19.248239ms
+[90m> [39m {"severity":"INFO","message":"[Push] No FCM tokens for user: Qck7Du0NA5LuNYRM8sxTdcjuIjbD"}
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onReferralLeadWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onReferralLeadWrite" in 6.081567ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-autoMeasureOnStage"
+[36m[1mi  functions:[22m[39m Finished "us-central1-autoMeasureOnStage" in 3.151734ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-onLeadCalendarWrite"
+[36m[1mi  functions:[22m[39m Finished "us-central1-onLeadCalendarWrite" in 6.382202ms
+LOOK {"size":"desk","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-finalInvoiceOnInstall"
+[36m[1mi  functions:[22m[39m Finished "us-central1-finalInvoiceOnInstall" in 2.800451ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onLeadWon"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onLeadWon" in 3.190103ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-portalMomentOnLead"
+[36m[1mi  functions:[22m[39m Finished "us-central1-portalMomentOnLead" in 3.246143ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-slack_onAdminGrantAttempt"
+[36m[1mi  functions:[22m[39m Finished "us-central1-slack_onAdminGrantAttempt" in 2.169874ms
+LOOK {"size":"desk","what":"FAILED the customer page","data":"locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices') to be visible\n"}
+
+LOOK {"size":"desk","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+
+LOOK {"size":"desk","what":"FAILED sign and accept","data":"locator.scrollIntoViewIfNeeded: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#sigCanvas')\n"}
+
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-claimInvite"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-claimInvite" in 49.770571ms
+[36m[1mi  functions:[22m[39m Beginning execution of "us-central1-integrationAvailability"
+[90m> [39m {"verifications":{"app":"VALID","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "us-central1-integrationAvailability" in 3.054686ms
+LOOK {"size":"desk","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+
+LOOK {"size":"desk","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n2\nACTIVE DEALS\n2\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample66629\n729 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 1m ago · Expires Jan 9, 2027\nPat Sample71102\n4202 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 2m ago · Expires Jan 9, 2027"}
+
+LOOK {"size":"desk","what":"ok the board says what they picked"}
+
+  2 passed (3.1m)
+::notice title=🎭 Playwright Run Summary::  2 passed (3.1m)
+[32m[1m✔ [22m[39m Script exited successfully (code 0)
+[36m[1mi  emulators:[22m[39m Shutting down emulators.
+[36m[1mi  functions:[22m[39m Stopping Functions Emulator
+[36m[1mi  hosting:[22m[39m Stopping Hosting Emulator
+[36m[1mi  firestore:[22m[39m Stopping Firestore Emulator
+[36m[1mi  auth:[22m[39m Stopping Authentication Emulator
+[36m[1mi  storage:[22m[39m Stopping Storage Emulator
+[36m[1mi  eventarc:[22m[39m Stopping Eventarc Emulator
+[36m[1mi  tasks:[22m[39m Stopping Cloud Tasks Emulator
+[36m[1mi  hub:[22m[39m Stopping emulator hub
+[36m[1mi  logging:[22m[39m Stopping Logging Emulator

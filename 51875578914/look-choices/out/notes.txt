@@ -1,0 +1,38 @@
+{"size":"phone","what":"deal","data":{"id":"dr_my3qlf5abcu2fg","leadId":"ZFUzvbXCGc7WUv7mJEee","estimateId":"Js1AXnh6I1sci0xcLJ9B"}}
+{"size":"phone","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok a deal on the Close Board"}
+{"size":"phone","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"colors offered","data":23}
+{"size":"phone","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok offer add-ons and colors"}
+{"size":"phone","what":"link made","data":true}
+{"size":"phone","what":"ok make the link"}
+{"size":"phone customer","what":"http 500","data":"http://127.0.0.1:5000/deal/632YN5FPAV82AN5VWXQXQKSX"}
+{"size":"phone customer","what":"console error","data":"Failed to load resource: the server responded with a status of 500 (Internal Server Error)"}
+{"size":"phone","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"FAILED the customer page","data":"locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices') to be visible\n"}
+{"size":"phone","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+{"size":"phone","what":"FAILED sign and accept","data":"locator.scrollIntoViewIfNeeded: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#sigCanvas')\n"}
+{"size":"phone","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n1\nACTIVE DEALS\n1\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample71102\n4202 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 1m ago · Expires Jan 9, 2027"}
+{"size":"phone","what":"ok the board says what they picked"}
+{"size":"desk","what":"deal","data":{"id":"dr_my3qnezg4003lj","leadId":"xG7DykJwv39lPm7GpwHP","estimateId":"sqEm2LPb0pcyEag8OIDD"}}
+{"size":"desk","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+{"size":"desk","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok a deal on the Close Board"}
+{"size":"desk","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"colors offered","data":23}
+{"size":"desk","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok offer add-ons and colors"}
+{"size":"desk","what":"link made","data":true}
+{"size":"desk","what":"ok make the link"}
+{"size":"desk customer","what":"http 500","data":"http://127.0.0.1:5000/deal/LZ97LTV8LG6LADQ2978WYHLH"}
+{"size":"desk customer","what":"console error","data":"Failed to load resource: the server responded with a status of 500 (Internal Server Error)"}
+{"size":"desk","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"FAILED the customer page","data":"locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices') to be visible\n"}
+{"size":"desk","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+{"size":"desk","what":"FAILED sign and accept","data":"locator.scrollIntoViewIfNeeded: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#sigCanvas')\n"}
+{"size":"desk","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+{"size":"desk","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n2\nACTIVE DEALS\n2\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample66629\n729 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 1m ago · Expires Jan 9, 2027\nPat Sample71102\n4202 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 2m ago · Expires Jan 9, 2027"}
+{"size":"desk","what":"ok the board says what they picked"}
