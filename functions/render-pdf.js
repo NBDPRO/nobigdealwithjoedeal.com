@@ -727,7 +727,7 @@ async function buildDocHtml(templateKey, payload, companyId, extraCss) {
     // never a "lifetime" warranty (Jo, 2026-10-06): NBD's chrome stamps
     // "NBD Pledge"; another company's certificate never stamps it.
     seal:            templateKey !== 'warranty' ? tmplCfg.seal
-      : (company.isNbd ? tmplCfg.seal : (payload.isEconomy ? 'Labor Warranty' : 'Warranty')),
+      : (company.isNbd ? tmplCfg.seal : 'Warranty'),
     docNumber:       docNumberForChrome,
     designSystemCss: loadDesignSystemCss(),
     brandVars:       brandVars,

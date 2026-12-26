@@ -282,7 +282,8 @@ async function printSection() {
   ok('warranty.hbs Economy (NBD): NBD Pledge cover + 1-year written labor line', /Warranty Certificate · NBD Pledge/.test(eco) && /Written workmanship \(labor\) warranty per your package|1-year|one \(1\) year/i.test(eco), eco.slice(0, 300));
   const ecoOther = body(WARRANTY(Object.assign({}, base, { company: { footerName: 'Oaks Roofing', isNbd: false, seal: 'OAKS' }, tier: 'economy', isEconomy: true,
     tierLabel: 'Economy', tierLabelLong: 'Economy', tierTerms: '' })));
-  ok('warranty.hbs Economy (another company): 1-Year Labor Warranty badge + cover, no Pledge', /economy · 1-Year Labor Warranty/i.test(ecoOther) && /Warranty Certificate · 1-Year Labor Warranty/.test(ecoOther) && !/Pledge/.test(ecoOther), ecoOther.slice(0, 300));
+  // 2026-12-26 (Lincoln): the 1 year is NBD's own term, so another company's Economy certificate never promises it.
+  ok('warranty.hbs Economy (another company): the plain badge + cover, no 1-year promise, no Pledge', /economy · Warranty/i.test(ecoOther) && !/1-Year|one-year|Pledge/i.test(ecoOther), ecoOther.slice(0, 300));
   ok('warranty.hbs Economy: never the Lifetime Pledge / never a system warranty', !economyClean(eco), economyClean(eco));
 
   const bey = body(WARRANTY(Object.assign({}, base, { company: COMPANY, tier: 'beyond', isBeyond: true, isElite: true,

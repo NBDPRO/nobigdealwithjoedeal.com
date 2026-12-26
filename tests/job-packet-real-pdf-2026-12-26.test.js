@@ -144,7 +144,7 @@ window.ready = true;
     await pg.goto('http://nbd.test/');
     const shot = (n) => process.env.NBD_PDF_OUT && pg.screenshot({ path: path.join(process.env.NBD_PDF_OUT, `ui-${size}-${n}.png`) });
     await pg.evaluate((l, e, ph) => {
-      window._user = { uid: 'x', displayName: 'Joe Deal' };
+      window._user = { uid: 'x', displayName: 'Joe Deal' }; window._userClaims = { companyId: l.companyId };
       window._leads = [l]; window._currentLead = l; window._customerId = l.id; window._customerEstimates = [e]; window._customerPhotos = ph;
       window.NBDRevenue.cached = () => [{ leadId: l.id, status: 'paid', total: 8400, balanceDue: 0 }];
       window._brand = () => ({ legalName: 'No Big Deal Home Solutions' }); window._companyProfileLoaded = true;

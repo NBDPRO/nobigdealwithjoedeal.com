@@ -44,7 +44,7 @@ function world() {
 const rep = (companyId, role) => ({ uid: companyId === NBD ? NBD : 'mgr', token: { companyId, role: role || 'company_admin' } });
 const ask = (leadId, more) => Object.assign({ leadId, prefix: 'NBD' }, more);
 const photos = (n) => Array.from({ length: n }, (_, i) => ({ url: photoUrl(i), phase: i < 2 ? 'before' : i < 3 ? 'during' : 'after', date: 'Sep 1' + i + ', 2026',
-  caption: ['Old roof before we started', 'Hail damage, claim ZX-4477-A', 'Crew setting shingles', 'Finished roof from above', 'New ridge and vents', '', 'Front of the house'][i], location: ['Front slope', 'Back slope', '', '', 'Ridge', '', ''][i] }));
+  caption: ['Old roof before we started', 'Hail damage, claim ZX-4477-A', 'Approved by Example Mutual', 'Finished roof from above', 'New ridge and vents', '', 'Front of the house'][i], location: ['Front slope', 'Back slope', '', '', 'Ridge', '', ''][i] }));
 const nbdWarranty = () => ({ installDate: '2026-10-01', work: 'Roof replacement', tier: 'preferred', tierLabel: 'Preferred — NBD Pledge · 10-Year Labor Warranty (Transferable to One Owner)',
   tierTerms: 'NBD will return and correct any labor-related defect at no charge for 10 years from the installation date (written workmanship warranty). Transferable to one subsequent owner within 30 days of sale.',
   isPreferred: true, laborYears: 10, pledgeLine: 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.',

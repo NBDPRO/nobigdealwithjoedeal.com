@@ -94,19 +94,29 @@ const money = (invoices, more) => J.money(Object.assign({ lead: { companyId: 'co
   ok('an install date in the future is refused', await w({ installDate: '2027-03-01' }) === 'failed-precondition');
   ok('damage is not the work', await w({ work: 'Hail damage' }) === 'failed-precondition');
   ok('a certificate number is kept only when it is the one on file', p.parts[1].payload.certNumber !== 'X-1' && (await J.prepare(W.ask('lead2', { warranty: Object.assign({ certNumber: 'FAKE-1' }, W.otherWarranty()) }), ctx(W.rep('co')))).parts[1].payload.certNumber !== 'FAKE-1');
+  const cap = (caption, l) => J.photos([{ url: W.photoUrl(1), phase: 'after', caption, location: caption }], l || W.lead(), W.BUCKET).sections[0].photos[0];
+  ok('a caption or place that names the customer’s carrier is dropped', cap('Approved by Example Mutual').caption === '' && cap('Approved by Example Mutual').location === '' && cap('State Farm photo', { insCarrier: 'State Farm Insurance Co.' }).caption === '' && cap('New roof', { insCarrier: '' }).caption === 'New roof');
+  const notOurs = (more) => code(W.ask('lead2', { warranty: Object.assign({}, W.otherWarranty(), more) }), ctx(W.rep('co')));
+  ok('the server refuses NBD’s warranty terms for another company', (await Promise.all([W.nbdWarranty(), { pledgeLine: 'Our pledge' }, { laborYears: 10 }, { isElite: true }, { tierTerms: 'NBD will return' }].map(notOurs))).every((c) => c === 'failed-precondition') && await notOurs({}) === 'made');
+  docs.get('leads/lead2').warranty = { certNumber: 'SRL-1' };
+  const filed = await J.prepare(W.ask('lead2', { warranty: Object.assign({ certNumber: 'SRL-1' }, W.otherWarranty()) }), ctx(W.rep('co')));
+  delete docs.get('leads/lead2').warranty;
+  ok('“recorded on file” only for the certificate that is on file', filed.parts[1].payload.unfiled === false && filed.parts[1].payload.certNumber === 'SRL-1' && p.parts[1].payload.unfiled === true);
   ok('no more photos than the limit', J.photos(Array.from({ length: 60 }, () => ({ url: W.photoUrl(1), phase: 'after' })), {}, W.BUCKET).count === J.MAX_PHOTOS);
 
   section('The certificate’s words come from the estimate that was paid for');
-  const page = (cfg, brand) => {
-    const win = { _brand: () => brand, document: { getElementById: () => null } }; win.window = win;
+  const page = (cfg, brand, more) => {
+    const win = { ...more, _brand: () => brand, document: { getElementById: () => null } }; win.window = win;
     const box = vm.createContext({ window: win, document: win.document, console, setTimeout });
     ['customer-estimate-rows', 'tenant-rules'].concat(cfg ? ['roof-systems', 'estimate-config'] : [], 'warranty-cert').forEach((f) => vm.runInContext(read('docs/pro/js/' + f + '.js'), box, { filename: f }));
     return win;
   };
   const nbd = { legalName: 'No Big Deal Home Solutions' }, E = (more) => Object.assign({ id: 'e', leadId: 'l', rows: [{ code: 'X', name: 'GAF Timberline HDZ shingles' }] }, more);
   const words = (win, est) => { win._customerEstimates = [est]; return win._wcForPacket({ id: 'l', damageType: 'Hail' }, est); };
+  const HAIL = { code: 'RFG 240-TAMKO-HAIL', name: 'TAMKO HailGuard (Class 4, tested beyond)' }, HDZ = { code: 'RFG 240-GAF-HDZ', name: 'GAF Timberline HDZ' }, EPDM = { code: 'RFG EPDM 60', name: 'EPDM Rubber Roofing 60mil' };
+  const R = (tier, ...rows) => E({ tier, rows: rows.length ? rows : [tier === 'beyond' ? HAIL : HDZ] });
   for (const [tier, years] of [['economy', 1], ['good', 5], ['better', 10], ['best', 20], ['beyond', 20]]) {
-    const a = words(page(false, nbd), E({ tier })), b = words(page(true, nbd), E({ tier }));
+    const a = words(page(false, nbd), R(tier)), b = words(page(true, nbd), R(tier));
     ok(`${tier}: ${years} year${years > 1 ? 's' : ''}, the same on the customer page as where the price settings load`, a.laborYears === years && JSON.stringify(a) === JSON.stringify(b) && a.workmanshipLine.includes(String(years)), JSON.stringify([a, b]));
   }
   const n = page(false, nbd);
@@ -114,6 +124,22 @@ const money = (invoices, more) => J.money(Object.assign({ lead: { companyId: 'co
   ok('an estimate that names no package gets no certificate', words(n, E({})).none === true);
   ok('a repair with no warranty ticked gets none either', words(n, E({ workKind: 'repair', tier: 'good' })).noWarranty === true);
   const other = words(page(false, { legalName: 'Sample Roofing LLC' }), E({ tier: 'better' }));
+  // Lincoln's check of the warranty page, 2026-12-26.
+  const mfg = (est) => words(n, est).manufacturerLine, PLUS = /GAF System Plus Limited Warranty/;
+  ok('GAF System Plus is subject to registration, never said to be registered', ['good', 'better', 'best'].every((t) => /\(subject to registration with GAF;/.test(mfg(R(t)))) && !PLUS.test(mfg(R('economy'))) && !PLUS.test(mfg(R('beyond', HDZ))));
+  ok('tearing off GAF shingles, or a GAF starter, on another roof brings no System Plus', !PLUS.test(mfg(R('better', EPDM, { code: '', name: 'Tear off GAF shingles' }))) && !PLUS.test(mfg(R('better', { code: 'RFG METAL-SS24', name: 'Standing Seam Metal 24ga Steel' }, { code: '', name: 'GAF starter shingles' }))) && !/System Plus/.test(mfg(R('better', EPDM, { code: 'WAR SYSP-GAF', name: 'GAF System Plus Limited Warranty' }))));
+  ok('a roof that is part GAF, part rubber says which part System Plus covers', /terms apply\)\. Applies only to the GAF shingles and qualifying GAF accessories; other roof sections carry their own manufacturer’s warranty\.$/.test(mfg(R('better', HDZ, EPDM))) && !/Applies only/.test(mfg(R('better'))));
+  const flatEco = words(n, R('economy', EPDM));
+  ok('a rubber roof is never called shingles', /installed materials; no system warranty/.test(flatEco.manufacturerLine) && /The installed materials carry/.test(flatEco.tierTerms) && !/shingle/i.test(flatEco.manufacturerLine + flatEco.tierTerms) && flatEco.notRoof === true && words(n, R('economy')).notRoof === false);
+  const hail = words(n, R('beyond')), noHail = [R('beyond', HDZ), R('beyond', EPDM), R('beyond', { code: 'X', name: 'Roof' })].map((e) => words(n, e));
+  ok('Beyond names HailGuard only when the estimate lists it, and keeps its 20 years either way', /HailGuard/.test(hail.tierLabel) && /HailGuard/.test(hail.tierTerms) && /HailGuard/.test(hail.manufacturerLine) && hail.isBeyond && noHail.every((w) => !/HailGuard/i.test(JSON.stringify(w)) && !w.isBeyond && w.isElite && w.laborYears === 20 && /20 years/.test(w.tierTerms)), JSON.stringify(noHail));
+  const swapped = E({ tier: 'better', rows: [HDZ], signedAt: 1, signedPrice: { totalCents: 100, fields: { tier: 'better', rows: [EPDM] } } });
+  ok('the materials are the ones signed for, not a later edit', !PLUS.test(mfg(swapped)), mfg(swapped));
+  ok('a shingle named only in the line’s description is read', PLUS.test(mfg(E({ tier: 'better', rows: [{ code: 'RFG X', desc: 'GAF Timberline HDZ shingles' }] }))));
+  const noName = words(page(false, {}, { _userClaims: { companyId: 'other' } }), R('better'));
+  ok('a company with no name set is not taken for NBD', noName.laborYears === 0 && !/NBD|Pledge|10|System Plus/.test(JSON.stringify(noName)), JSON.stringify(noName));
+  const gutters = { warrantyKind: 'gutter_system', builder: 'template', tierApplies: false, name: 'Gutters', warrantyParts: [{ name: 'Gutters', kind: 'gutter_system' }], rows: [] };
+  ok('gutters: NBD’s 5 years for NBD; another company with no words of its own gets no certificate', words(n, E(gutters)).laborYears === 5 && words(page(false, { legalName: 'Sample Roofing LLC' }), E(gutters)).noWarranty === true, JSON.stringify(words(n, E(gutters))));
   ok('another company never gets NBD’s pledge, years or terms', other.laborYears === 0 && !/NBD|Pledge|10/.test(JSON.stringify(other)), JSON.stringify(other));
 
   section('The dialog');

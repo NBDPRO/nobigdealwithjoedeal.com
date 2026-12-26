@@ -180,6 +180,7 @@ function receipt(m, who, nowMs) {
 }
 
 const TIERS = ['economy', 'standard', 'preferred', 'elite', 'beyond', 'workmanship'];
+const NBD_WORDS = /\bNBD\b|No Big Deal|Joe Deal|nobigdealwithjoedeal/i;
 const DAMAGE = /\b(damage\w*|hail|wind|storm|claims?|insur\w*|adjuster|deductible)\b/i;
 /** The warranty.hbs payload, or null. Only these fields are copied. */
 function warranty(w, who, certNumber, nowMs, HttpsError) {
@@ -206,7 +207,8 @@ const PHASES = { before: ['Before', 'The property at the start of the project.']
   after: ['After', 'The finished work.'], other: ['Project photos', ''] };
 /** The photoReport.hbs payload, or null with no photo to print. Captions keep nothing about a claim. */
 function photos(list, lead, bucketName) {
-  const ok = photoAllowed(bucketName), claim = [lead.claimNumber, lead.claimNo].map((c) => text(c, 60).toLowerCase()).filter((c) => c.length > 3);
+  const ok = photoAllowed(bucketName), claim = [lead.claimNumber, lead.claimNo].map((c) => text(c, 60).toLowerCase()).filter((c) => c.length > 3)
+    .concat([lead.insCarrier, lead.insuranceCarrier, lead.insuranceCompany, lead.carrier].map((c) => text(c, 100).toLowerCase().replace(/\b(insurance|ins|company|co)\b\.?/g, '').trim()).filter((c) => c.length > 1));
   const say = (v, max) => { const t = cleanText(text(v, max)); return /\b(claims?|insur\w*|adjuster|deductible|carrier)\b/i.test(t) || claim.some((c) => t.toLowerCase().includes(c)) ? '' : t; };
   const by = { before: [], during: [], after: [], other: [] };
   (Array.isArray(list) ? list : []).filter((p) => p && ok(String(p.url || ''))).slice(0, MAX_PHOTOS).forEach((p) => {
@@ -254,6 +256,11 @@ async function prepare(ask, ctx) {
   const filed = lead.warranty && ask.warranty && ask.warranty.certNumber && ask.warranty.certNumber === lead.warranty.certNumber ? text(lead.warranty.certNumber, 40) : '';
   const parts = [{ key: 'receipt', payload: receipt(m, who, nowMs) }];
   const w = warranty(ask.warranty, who, filed || mint('WC'), nowMs, HttpsError);
+  // The wording comes from the page, so the server checks that NBD's own terms print only for NBD.
+  if (w && !company.isNbd && (NBD_WORDS.test([w.tierLabel, w.tierTerms, w.pledgeLine, w.workmanshipLine, w.manufacturerLine].join(' ')) || w.pledgeLine || w.laborYears || w.isPreferred || w.isElite)) {
+    throw new HttpsError('failed-precondition', 'The warranty wording does not belong to your company. Reload the page and try again.');
+  }
+  if (w) w.unfiled = !filed; // "Recorded on file" only when it is
   if (w) parts.push({ key: 'warranty', payload: w });
   const ph = photos(ask.photos, lead, ctx.bucketName);
   if (ph) parts.push({ key: 'photoReport', payload: ph });

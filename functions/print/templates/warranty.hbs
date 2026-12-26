@@ -21,7 +21,10 @@
 
   Five tiers (Jo, 2026-10-02): Economy carries the shingle manufacturer's
   standard limited warranty, no system warranty. Beyond is Elite's terms
-  (isElite is true) plus TAMKO's HailGuard hail warranty.
+  (isElite is true) plus TAMKO's HailGuard hail warranty; isBeyond is sent
+  only when HailGuard is on the roof. notRoof also covers a roof with no
+  shingles (EPDM, metal). Another company's certificate prints its own words
+  only, on every tier (Lincoln, 2026-12-26).
 
   NBD's warranty model (Jo, 2026-10-06, final) — three separate lines:
     pledgeLine       — the NBD Pledge, a PROMISE on every NBD job: "for as
@@ -52,15 +55,6 @@
   preparedBy=preparedBy
   projectMeta=projectMeta
 }}
-{{else if isEconomy}}
-{{> coverPage
-  eyebrow="Warranty Certificate · 1-Year Labor Warranty"
-  tagline="Backed by our<br>name on the line."
-  sub="This certificate is the homeowner's record that the installation on the property below carries a one-year labor (workmanship) warranty from the installation date. The shingles carry the manufacturer's standard limited warranty; no system warranty is included. Keep it with your important home documents."
-  preparedFor=preparedFor
-  preparedBy=preparedBy
-  projectMeta=projectMeta
-}}
 {{else}}
 {{> coverPage
   eyebrow="Warranty Certificate"
@@ -75,8 +69,6 @@
 <div style="display:flex; align-items:center; gap:12pt; margin: var(--s-6) 0 var(--s-5); page-break-before: always; break-before: page;">
   {{#if company.isNbd}}
   <span class="badge tier-{{tier}}">{{tier}} · NBD Pledge{{#if laborYears}} · {{laborYears}}-Year Labor Warranty{{/if}}</span>
-  {{else if isEconomy}}
-  <span class="badge tier-{{tier}}">{{tier}} · 1-Year Labor Warranty</span>
   {{else}}
   <span class="badge tier-{{tier}}">{{tier}} · Warranty</span>
   {{/if}}
@@ -122,21 +114,17 @@
   <div class="feature">{{#if workmanshipLine}}{{workmanshipLine}}{{else}}Written workmanship (labor) warranty per your package — see your estimate{{/if}}</div>
   <div class="feature">{{#if manufacturerLine}}{{manufacturerLine}}{{else if isEconomy}}Shingle manufacturer's standard limited warranty (no system warranty){{else if manufacturerWarrantyFeature}}Manufacturer warranty: {{manufacturerWarrantyFeature}}{{else}}Manufacturer warranty: per manufacturer — see your estimate{{/if}}</div>
   {{else}}
-  {{#if isEconomy}}
-  <div class="feature">1-year labor warranty from the installation date</div>
-  <div class="feature">{{#if manufacturerLine}}{{manufacturerLine}}{{else}}Shingle manufacturer's standard limited warranty (no system warranty){{/if}}</div>
-  {{else}}
   {{#if workmanshipLine}}<div class="feature">{{workmanshipLine}}</div>{{/if}}
   <div class="feature">{{#if manufacturerLine}}{{manufacturerLine}}{{else if manufacturerWarrantyFeature}}Manufacturer warranty: {{manufacturerWarrantyFeature}}{{else}}Manufacturer warranty: per manufacturer — see your estimate{{/if}}</div>
   {{/if}}
-  {{/if}}
   {{#if company.isNbd}}
-  {{#if isPreferred}}<div class="feature">Transferable to new owner on sale of property</div>{{/if}}
+  {{#if isPreferred}}<div class="feature">Transferable to one subsequent owner within 30 days of sale</div>{{/if}}
   {{#if isElite}}<div class="feature">Annual courtesy inspection included</div>{{/if}}
   {{#if isElite}}<div class="feature">Fully transferable — follows the property through all subsequent owners</div>{{/if}}
   {{/if}}
   <div class="feature">Backed by {{company.footerName}}</div>
-  {{#if company.isNbd}}<div class="feature">Recorded on file at NBD Home Solutions</div>{{else}}<div class="feature">Recorded on file at {{company.footerName}}</div>{{/if}}
+  {{!-- unfiled: a paid-job packet whose certificate is not the one filed on the job. --}}
+  {{#unless unfiled}}<div class="feature">{{#if company.isNbd}}Recorded on file at NBD Home Solutions{{else}}Recorded on file at {{company.footerName}}{{/if}}</div>{{/unless}}
 </div>
 
 <p class="meta" style="margin-top:18pt; line-height:1.6;">{{#if company.isNbd}}This guarantee covers defects in labor and workmanship only. It does not cover damage caused by acts of nature, severe weather events, improper maintenance, or modifications made by parties other than {{company.footerName}}. {{else}}{{#if workmanshipLine}}This guarantee covers defects in labor and workmanship only. It does not cover damage caused by acts of nature, severe weather events, improper maintenance, or modifications made by parties other than {{company.footerName}}. {{/if}}{{/if}}{{#if notRoof}}Any manufacturer warranty on the {{productWord}} is a separate warranty provided directly by the manufacturer and is not administered by {{company.footerName}}.{{else if isEconomy}}The shingle manufacturer's standard limited warranty is a separate warranty provided directly by the manufacturer and is not administered by {{company.footerName}}.{{else}}{{#if manufacturer}}The {{manufacturer}} manufacturer shingle warranty{{#if isBeyond}} (including the HailGuard hail warranty){{/if}} is a separate warranty provided directly by {{manufacturer}}{{else}}The manufacturer shingle warranty is a separate warranty provided directly by the shingle manufacturer{{/if}} and is not administered by {{company.footerName}}.{{/if}}</p>
