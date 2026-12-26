@@ -187,7 +187,7 @@
   function toast(m, t) { if (typeof root.showToast === 'function') root.showToast(m, t || 'info'); }
 
   function company() {
-    var b = (typeof root._brand === 'function' && root._brand()) || {}, c = b.contact || {}, k = b.colors || {};
+    var br = root._msgBrand || root._brand, b = (typeof br === 'function' && br()) || {}, c = b.contact || {}, k = b.colors || {};
     return { name: b.legalName || b.displayName || '', contact: [c.phone, c.email, c.address || c.mailingAddress], primary: k.primary, accent: k.accent };
   }
 
@@ -256,6 +256,6 @@
     if (warn.length) toast(warn.join(' '), 'info');
   }
 
-  api.open = open;
+  api.open = open; api.company = company;
   root.NBDJobStatement = api;
 })(typeof window !== 'undefined' ? window : globalThis);

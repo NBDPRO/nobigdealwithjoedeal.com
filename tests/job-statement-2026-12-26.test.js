@@ -86,6 +86,23 @@ ok('the customer\'s text is escaped and a bad color is ignored', !/<b>Pat/.test(
 ok('another company\'s name and color only', /Ridge &amp; Sons/.test(h) && /#222222/.test(h) && !/No Big Deal|nobigdeal/i.test(h));
 ok('no database id is ever printed', !/\bi1\b|\bi2\b|\be1\b|\bj1\b/.test(txt), txt);
 
+console.log('\n5b. A company that never typed its name (Lincoln, S-1)');
+{
+  const { loadInVm } = require('./lib/src-kit');
+  const letterhead = (uid) => {
+    const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} }, appendChild() {}, setAttribute() {}, addEventListener() {} });
+    const win = { console: { log() {}, warn() {}, error() {}, info() {} }, setTimeout: () => 0, clearTimeout() {}, URL, Promise, _user: { uid }, auth: { currentUser: { uid } }, _userClaims: { user_id: uid, companyId: uid },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, location: { hostname: 'x', search: '' }, addEventListener() {}, dispatchEvent() {}, CustomEvent: function () {},
+      document: { addEventListener() {}, readyState: 'complete', createElement: el, head: el(), body: el(), documentElement: el(), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] } };
+    win.window = win;
+    loadInVm(['docs/pro/js/company-profile.js', 'docs/pro/js/job-statement.js'], win);
+    return S.html(run({ estimates: [EST], invoices: [DEP] }), win.NBDJobStatement.company(), { name: 'Pat Example' }, at('2026-12-26').getTime());
+  };
+  const other = letterhead('blank1'), ours = letterhead('1phDvAVXHSg82wDLegAbQFq14Ci1');
+  ok('no NBD name, phone or email on its statement', !/No Big Deal|nobigdeal|420-?7382/i.test(other), (other.match(/.{60}(?:No Big Deal|nobigdeal|420-?7382).{40}/i) || [])[0]);
+  ok('NBD\'s own statement keeps all three', /No Big Deal/.test(ours) && /info@nobigdeal/.test(ours) && /420-7382/.test(ours));
+}
+
 console.log('\n6. On the customer page');
 const ui = fs.readFileSync(path.join(ROOT, 'docs/pro/js/customer-tasks-ui.js'), 'utf8');
 ok('the Invoices & Payments panel has the button, and loads the file only on a tap', /data-action="NBDCustomerInvoices\.statement"/.test(ui) && /statement: \(id\) => window\.ScriptLoader\.load\('js\/job-statement\.js\?v=1'\)/.test(ui)
