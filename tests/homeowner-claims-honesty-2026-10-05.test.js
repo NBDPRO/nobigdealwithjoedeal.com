@@ -251,7 +251,8 @@ console.log('\n9. 24-hour promise = reply within 24 hours');
   const card = (/<a href="\/roof-health-report" class="tool-card"[\s\S]*?<\/a>/.exec(tools) || [''])[0];
   ok('/free-tools inspection card exists', card.length > 0);
   ok('...and promises a reply within 24 hrs, not a 24-hour inspection', /reply within 24 hrs/.test(card) && /replies within 24 hours/.test(card) && !/24-H(ou)?r Inspection|inspection[^.<]{0,30}within 24 hours/i.test(card));
-  ok('/roof-health-report mini-footer copy is light on navy (>= 75% white)', /\.mini-footer p\{color:rgba\(255,255,255,\.(7[5-9]|[89]\d?)\)\}/.test(inspect));
+  ok('/roof-health-report carries the shared footer, whose copy is light on navy (>= 75% white)', (K.parseTags(inspect).$('footer') || { attrs: {} }).attrs.class === 'nf'
+    && Number(K.cssRule(K.read('docs/assets/css/nbd-footer.css'), 'footer.nf .nf-bottom p').color.replace(/^.*,|\).*$/g, '')) >= 0.75);
 }
 
 // ── 10. No promise about what the carrier pays or approves (2026-10-06) ─

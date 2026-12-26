@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="nbd-original">
+<html lang="en" data-theme="nbd-original" class="nbdp-public">
 <head>
 <link rel="stylesheet" href="css/theme-system.css">
 <meta charset="UTF-8">
@@ -31,8 +31,8 @@
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 :root{
-  --navy:#111418;--navy-dark:#0A0C0F;--orange:#BD5728;--orange-dark:#a14a22;
-  --orange-light:#f59240;--white:#E8EAF0;--text-muted:#6B7280;
+  --navy:#0F1C33;--navy-dark:#0B1526;--orange:#BD5728;--orange-dark:#a14a22;
+  --orange-light:#f59240;--white:#E8EAF0;--text-muted:#A6B0C2;
   /* Wave 6b (A.2) — match the rep dashboard's accent contract so any
      hardcoded brand-orange surfaces (.btn-main, .tab-btn.active) render
      readable + bounded the same way dashboard.html and customer.html
@@ -42,7 +42,7 @@
   --accent-fg:#fff;
   --accent-ring:rgba(0,0,0,.35);
   --og:color-mix(in srgb, var(--orange) 22%, transparent);
-  --dark-bg:#0A0C0F;--dark-card:#181C22;
+  --dark-bg:#0B1526;--dark-card:#152642;
 }
 /* Allow vertical scroll on desktop when the form is taller than the
    viewport (small laptops, zoomed browsers) — previous overflow:hidden
@@ -62,12 +62,7 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
 .bp::before{content:'';position:absolute;top:0;right:0;bottom:0;left:0;background-image:repeating-linear-gradient(45deg,transparent,transparent 60px,rgba(255,255,255,0.018) 60px,rgba(255,255,255,0.018) 61px);pointer-events:none}
 .bp::after{content:'';position:absolute;bottom:-60px;left:-60px;width:500px;height:500px;background:radial-gradient(circle,color-mix(in srgb, var(--orange) 10%, transparent) 0%,transparent 65%);pointer-events:none}
 .bp-top{position:relative;z-index:1}
-.bp-logo{display:flex;align-items:center;gap:12px;text-decoration:none;margin-bottom:8px}
-.bp-logo-mark{width:42px;height:42px;background:var(--orange);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:22px;color:#fff;letter-spacing:1px;flex-shrink:0}
-.bp-logo-text{font-family:'Barlow Condensed',sans-serif;font-size:26px;letter-spacing:2px;line-height:1}
-.bp-logo-text span{color:var(--orange)}
-.bp-logo-sub{font-size:9px;color:var(--text-muted);letter-spacing:2.5px;text-transform:uppercase;margin-top:2px}
-.bp-back{font-size:11px;color:var(--text-muted);text-decoration:none;display:inline-flex;align-items:center;gap:6px;margin-top:16px;transition:color .2s}
+.bp-back{font-size:11px;color:var(--text-muted);text-decoration:none;display:flex;width:max-content;align-items:center;gap:6px;margin-top:16px;transition:color .2s}
 .bp-back:hover{color:var(--white)}
 .bp-mid{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;z-index:1}
 .bp-headline{font-family:'Barlow Condensed',sans-serif;font-size:clamp(52px,5vw,72px);letter-spacing:2px;line-height:.92;margin-bottom:24px}
@@ -184,7 +179,7 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
 }
 /* Phone legibility (Lighthouse "font-size": 53% legible text, best-practices 93 on this page): every label under 12px comes up to 12px. */
 @media(max-width:900px){
-  .fn,.bp-bot,.bp-back,.div-text,.fl,.eyebrow,.bp-logo-sub{font-size:12px}
+  .fn,.bp-bot,.bp-back,.div-text,.fl,.eyebrow{font-size:12px}
   .access-tabs .tab-btn{font-size:12px;letter-spacing:.2px}
 }
 @media(max-width:480px){
@@ -211,8 +206,8 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
 .nbd-skip-link:focus { left:8px; outline:2px solid #000; }
 </style>
 <style id="theme-system">
-[data-theme="nbd-original"] { --orange:#BD5728;--ob:#dd875f;--og:color-mix(in srgb, var(--orange) 22%, transparent);--bg:#0A0C0F;--s:#111418;--s2:#181C22;--s3:#1E2229;--br:rgba(255,255,255,.07);--t:#E8EAF0;--m:#6B7280;--blue:#4A9EFF;--green:#2ECC8A;--purple:#9B6DFF;--red:#E05252;--gold:#D4A017;--paper:#1E2229;--ink:#E8EAF0;--rule:rgba(255,255,255,.09); }
-[data-theme="midnight"] { --orange:#6366F1;--ob:#818CF8;--og:rgba(99,102,241,.2);--bg:#0F0F1A;--s:#141425;--s2:#1A1A33;--s3:#22223F;--br:rgba(255,255,255,.08);--t:#E2E8F0;--m:#64748B;--blue:#38BDF8;--green:#34D399;--purple:#A78BFA;--red:#F87171;--gold:#FBBF24;--paper:#1A1A33;--ink:#E2E8F0;--rule:rgba(255,255,255,.1); }
+[data-theme="nbd-original"] { --orange:#BD5728;--ob:#dd875f;--og:color-mix(in srgb, var(--orange) 22%, transparent);--bg:#0B1526;--s:#0F1C33;--s2:#152642;--s3:#1B2F50;--br:rgba(255,255,255,.07);--t:#E8EAF0;--m:#6B7280;--blue:#4A9EFF;--green:#2ECC8A;--purple:#9B6DFF;--red:#E05252;--gold:#D4A017;--paper:#1B2F50;--ink:#E8EAF0;--rule:rgba(255,255,255,.09); }
+[data-theme="midnight"] { --orange:#6366F1;--ob:#818CF8;--og:rgba(99,102,241,.2);--bg:#0B1526;--s:#141425;--s2:#1A1A33;--s3:#22223F;--br:rgba(255,255,255,.08);--t:#E2E8F0;--m:#64748B;--blue:#38BDF8;--green:#34D399;--purple:#A78BFA;--red:#F87171;--gold:#FBBF24;--paper:#1A1A33;--ink:#E2E8F0;--rule:rgba(255,255,255,.1); }
 [data-theme="cobalt"] { --orange:#2563EB;--ob:#3B82F6;--og:rgba(37,99,235,.2);--bg:#0A1628;--s:#0F1E3A;--s2:#142348;--s3:#1A2A56;--br:rgba(255,255,255,.08);--t:#EFF6FF;--m:#60A5FA;--blue:#38BDF8;--green:#34D399;--purple:#818CF8;--red:#F87171;--gold:#FBBF24;--paper:#142348;--ink:#EFF6FF;--rule:rgba(255,255,255,.1); }
 [data-theme="forest"] { --orange:#16A34A;--ob:#22C55E;--og:rgba(22,163,74,.2);--bg:#0A1A0F;--s:#0F2218;--s2:#142B20;--s3:#1A3428;--br:rgba(255,255,255,.08);--t:#ECFDF5;--m:#6EE7B7;--blue:#38BDF8;--green:#4ADE80;--purple:#A78BFA;--red:#F87171;--gold:#FBBF24;--paper:#142B20;--ink:#ECFDF5;--rule:rgba(255,255,255,.1); }
 [data-theme="crimson"] { --orange:#DC2626;--ob:#EF4444;--og:rgba(220,38,38,.2);--bg:#0F0A0A;--s:#1A0F0F;--s2:#221414;--s3:#2A1919;--br:rgba(255,255,255,.08);--t:#FFF1F2;--m:#FCA5A5;--blue:#38BDF8;--green:#34D399;--purple:#C084FC;--red:#F87171;--gold:#FBBF24;--paper:#221414;--ink:#FFF1F2;--rule:rgba(255,255,255,.1); }
@@ -231,6 +226,7 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
 <script src="js/pages/theme-init.js"></script>
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/login">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- a11y: skip link + main landmark. Hidden visually until focused. -->
@@ -240,23 +236,17 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
 <!-- BRAND PANEL -->
 <div class="bp">
   <div class="bp-top">
-    <a href="/" class="bp-logo">
-      <div class="bp-logo-mark">NBD</div>
-      <div>
-        <div class="bp-logo-text" style="color:#E8EAF0;"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-        <div class="bp-logo-sub">Member Portal</div>
-      </div>
-    </a>
+    <a class="nbdp nbdp--lg" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
     <a href="/pro/" class="bp-back">← Back to Pro overview</a>
   </div>
   <div class="bp-mid">
     <h1 class="bp-headline">LET'S GET<br>BACK TO<br><span class="orange">WORK.</span></h1>
     <p class="bp-desc">Your leads, your pipeline, your estimates, your door-knock map. Right where you left them.</p>
     <ul class="bp-features">
-      <li class="bp-feature"><div class="bp-fi">◈</div><div class="bp-ft"><strong>Lead Pipeline CRM</strong>Track every lead from first knock to signed contract.</div></li>
-      <li class="bp-feature"><div class="bp-fi">⚡</div><div class="bp-ft"><strong>AI Measurement &amp; Business Intel</strong>Unlimited AI tools on Growth. 20&ndash;100 calls a month on Starter and Team.</div></li>
-      <li class="bp-feature"><div class="bp-fi">📘</div><div class="bp-ft"><strong><a href="/pro/playbook" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Free NBD Pro playbook</a></strong>Twelve local-marketing systems from a working roofer. Free to read or download.</div></li>
-      <li class="bp-feature"><div class="bp-fi">☎</div><div class="bp-ft"><strong>Direct Line to Joe</strong>Priority support on Growth &mdash; Enterprise gets me on the phone.</div></li>
+      <li class="bp-feature"><div class="bp-fi"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg></div><div class="bp-ft"><strong>Lead Pipeline CRM</strong>Track every lead from first knock to signed contract.</div></li>
+      <li class="bp-feature"><div class="bp-fi"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7z"/></svg></div><div class="bp-ft"><strong>AI Measurement &amp; Business Intel</strong>Unlimited AI tools on Growth. 20&ndash;100 calls a month on Starter and Team.</div></li>
+      <li class="bp-feature"><div class="bp-fi"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.4-5-2-9-2v14c4 0 7 .6 9 2 2-1.4 5-2 9-2V4c-4 0-7 .6-9 2z"/><path d="M12 6v14"/></svg></div><div class="bp-ft"><strong><a href="/pro/playbook" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Free NBD Pro playbook</a></strong>Twelve local-marketing systems from a working roofer. Free to read or download.</div></li>
+      <li class="bp-feature"><div class="bp-fi"><svg class="nbd-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.2 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.36 2.3.56 3.6.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.56 3.6a1 1 0 0 1-.25 1z"/></svg></div><div class="bp-ft"><strong>Direct Line to Joe</strong>Priority support on Growth &mdash; Enterprise gets me on the phone.</div></li>
     </ul>
   </div>
   <div class="bp-bot">Not a member yet? <a href="/pro/">See membership plans →</a></div>
@@ -326,7 +316,7 @@ body{background:var(--navy-dark);color:var(--white);display:grid;grid-template-c
            page, so the platform operator's support channel is correct here
            (unlike tenant-facing paper, where NBD identity is a leak). -->
       <div class="fn">
-        New here? <a href="/pro/register.html">Sign up free</a> — no credit card, 10 leads a month. Questions? <a href="tel:+18594207382">(859) 420-7382</a> or <a href="mailto:jd@nobigdealwithjoedeal.com">email Joe</a>
+        New here? <a href="/pro/register.html">Sign up free</a> — no credit card, 10 leads a month. Questions? <a href="tel:+18594207382">(859) 420-7382</a> or <a href="mailto:info@nobigdealwithjoedeal.com">email Joe</a>
       </div>
       <div class="fn" id="loginLegalLinks"><a href="/pro/terms.html">Terms of Service</a> · <a href="/privacy.html">Privacy Policy</a></div>
     </div>
