@@ -218,7 +218,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
-      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false,
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -643,6 +643,26 @@
     state.measurements = Object.assign(seeded || Object.assign({}, MEAS_DEFAULTS), state.measTyped);
     // Measurement-driven selections need real numbers → open the panel.
     state.measOpen = anyMeasurementDriven();
+  }
+
+  // A QuickMeasure PDF fills the panel as if the rep had typed it, so a template
+  // added later keeps these numbers. Waste: the report's, never below the pitch's.
+  async function importQuickMeasure() {
+    var seedKey = state.measSeedKey;
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    var QM = window.NBDQuickMeasure;
+    if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
+    QM.open({ onApply: function (meas) {
+      if (state.measSeedKey !== seedKey) return;   // the picks changed while the PDF was read
+      var m = Object.assign({}, state.measurements, meas), v2 = window.EstimateBuilderV2;
+      var own = (v2 && v2.wasteFactorForPitch) ? v2.wasteFactorForPitch((Number(m.pitch) || 6) / 12) : 1.15;
+      m.waste = Math.max(own, Number(meas.reportWaste) || 0);
+      Object.keys(MEAS_DEFAULTS).forEach(function (k) {
+        if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
+      });
+      state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
+      paintModal();
+    } });
   }
 
   function anyMeasurementDriven() {
@@ -1794,7 +1814,9 @@
       '<div class="jtx-fs12px-w700-corange">Measurements' +
       (driven ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
-      (fields ? '<div class="jt-meas-grid">' + fields + '</div>'
+      (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
+        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
+        '<div role="status">' + esc(state.qmNote || '') + '</div>'
         : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
   }
@@ -3993,6 +4015,7 @@
           if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
+        case 'import-qm': importQuickMeasure(); break;
 
         // ── Upgrades card + Show homeowner ──
         case 'upg-pick':

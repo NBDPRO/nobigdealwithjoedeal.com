@@ -69,7 +69,7 @@
     // Academy / training — never loaded unless the user enters an
     // academy or training tab. Biggest single lazy win (~150KB).
     academy: [
-      'js/academy-insurance-tree-data.js?v=3',
+      'js/academy-insurance-tree-data.js?v=4',
       'js/academy-insurance-tree.js?v=2',
       'js/academy-retail-tree.js?v=1',
       'js/academy-courses.js?v=1',
@@ -80,7 +80,7 @@
     training: [
       // Step 4f (2026-05-17): sales-training.js split into engine +
       // ui modules + thin shim. Load order: engine → ui → shim.
-      'js/sales-training-engine.js?v=2',
+      'js/sales-training-engine.js?v=3',
       'js/sales-training-ui.js?v=4',
       'js/sales-training.js?v=2'
     ],
@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=42'
+      'js/close-board.js?v=43'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=10',
+      'js/invoice-reminder.js?v=11',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -235,15 +235,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=71',
+      'js/document-generator.js?v=72',
       'js/document-generator-templates.js?v=44',
-      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=24',
+      'js/customer-documents.js?v=25',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -302,7 +302,7 @@
       // only "DEAL / Home Solutions" — a different letterhead from every
       // Templates document. Same cache key as the docgen bundle.
       'js/nbd-logo-asset.js?v=3',
-      'js/product-data.js?v=6',
+      'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=7',
       'js/product-library.js?v=27',
@@ -325,7 +325,7 @@
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
       'js/estimate-catalog-xactimate.js?v=9',
-      'js/estimate-logic-engine.js?v=13',
+      'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -352,10 +352,10 @@
       'js/estimate-finalization.js?v=34',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=132',
+      'js/estimate-v2-ui.js?v=134',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=15',
+      'js/estimate-v3-wizard.js?v=16',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -367,7 +367,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=17',
+      'js/job-templates-data.js?v=18',
       'js/job-templates.js?v=24',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=53',

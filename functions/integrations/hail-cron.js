@@ -31,6 +31,7 @@ const { SECRETS, hasSecret, getSecret } = require('./_shared');
 // through the callable — this cron runs with admin rights, no caller token,
 // and its own longer timeout.
 const { retryTransient } = require('./retry-transient');
+const { nbdHailHits } = require('./slack-scope');
 
 async function fetchNoaaHail(lat, lng, radiusMi, daysBack) {
   const tsEnd = new Date();
@@ -184,7 +185,8 @@ exports.hailMatchCron = onSchedule(
               // priority after storms, so first in the summary (2026-10-05).
               carePlanMember: !!(lead.carePlan && lead.carePlan.member === true
                 && (lead.carePlan.status === 'active' || lead.carePlan.status === 'past_due')),
-              ownerUid: lead.userId
+              ownerUid: lead.userId,
+              companyId: lead.companyId || null
             });
           }
         }
@@ -201,21 +203,23 @@ exports.hailMatchCron = onSchedule(
     if (unreached) logger.error('hail-cron: ran out of time; leads not checked this run', { unreached, leads: leadDocs.length });
 
     // Slack summary — only when there's news to report. Nobody wants
-    // "0 new hail hits" every morning.
-    if (newHits.length > 0) {
-      const top = newHits
+    // "0 new hail hits" every morning. The channel is NBD's own, so only
+    // NBD's leads go in it; every company's leads are still matched above.
+    const slackHits = nbdHailHits(newHits);
+    if (slackHits.length > 0) {
+      const top = slackHits
         .slice()
         .sort((a, b) => ((b.carePlanMember ? 1 : 0) - (a.carePlanMember ? 1 : 0)) || (b.sizeInches - a.sizeInches))
         .slice(0, 10);
       await postSlackSummary({
-        text: '⛈ ' + newHits.length + ' new hail match(es) on pipeline leads',
+        text: '⛈ ' + slackHits.length + ' new hail match(es) on pipeline leads',
         blocks: [{
           type: 'section',
           text: {
             type: 'mrkdwn',
             text:
               '*⛈ Hail match report*\n' +
-              newHits.length + ' lead(s) now have verified hail within ' + RADIUS_MI + ' mi.\n\n' +
+              slackHits.length + ' lead(s) now have verified hail within ' + RADIUS_MI + ' mi.\n\n' +
               top.map(h => '• `' + h.sizeInches.toFixed(2) + '"` — ' + h.address + (h.carePlanMember ? '  🛡 Care Plan member — priority' : '')).join('\n')
           }
         }]

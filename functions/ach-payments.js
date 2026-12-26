@@ -25,7 +25,9 @@
  *    (planAchRevert — amountPaid, balanceDue, status recomputed in cents),
  *    clears achPending, and alerts Jo once (internal email + lead activity;
  *    nothing to the homeowner). The keys that credited it stay recorded, so
- *    a re-delivered success can never credit it again.
+ *    a re-delivered success can never credit it again. The single-use pay link
+ *    that payment came through is used up, so the invoice marks it closed
+ *    (payLinkClosedId, pay-link-close.js) and the CRM offers to make a new one.
  *
  * No Stripe API call is made from here except the create the caller hands
  * in; no dashboard setting is changed.
@@ -111,13 +113,31 @@ function isAchCharge(ch) {
   return !!(ch && ch.payment_method_details && ch.payment_method_details.type === ACH);
 }
 
+const isPayLink = (id) => /^plink_/.test(String(id || ''));
+
+/**
+ * A pay link takes one payment (stripe.js completed_sessions: 1) and a bank
+ * payment uses it up when it is submitted, so one that then fails leaves a
+ * link nobody can pay. → the "closed" stamps, or {} when the invoice has moved
+ * on to another link (or is billed by a Stripe invoice, which stays payable).
+ */
+function _spentLinkPatch(inv, pending, paidC, nowMs) {
+  const id = inv.stripeInvoiceId;
+  if (!isPayLink(id)) return {};
+  if (pending && pending.payLinkId && pending.payLinkId !== id) return {};
+  if (!pending && inv.stripeChargePaidCents != null && Number(inv.stripeChargePaidCents) !== paidC) return {};
+  return { payLinkClosedId: id, payLinkClosedReason: 'bank_payment_failed', payLinkClosedAt: new Date(nowMs || Date.now()) };
+}
+
 /** The invoice patch for "this PaymentIntent is processing" (not money yet). */
-function achPendingPatch(pi, nowMs) {
+function achPendingPatch(pi, nowMs, inv) {
   return {
     achPending: {
       paymentIntentId: String(pi.id),
       amountCents: Math.max(0, Math.round(Number(pi.amount) || 0)),
       since: new Date(nowMs || Date.now()),
+      // The pay link it came through: a later one is not used up by it.
+      ...(inv && isPayLink(inv.stripeInvoiceId) ? { payLinkId: inv.stripeInvoiceId } : {}),
     },
   };
 }
@@ -136,7 +156,11 @@ function planAchRevert(inv, ref, nowMs) {
   const removed = pays.filter(hit);
   const pending = inv.achPending && typeof inv.achPending === 'object' ? inv.achPending : null;
   const clearedPending = !!(pending && pi && pending.paymentIntentId === pi);
-  if (!removed.length) return clearedPending ? { patch: { achPending: null }, removedCents: 0, clearedPending: true } : null;
+  if (!removed.length) {
+    return clearedPending
+      ? { patch: Object.assign({ achPending: null }, _spentLinkPatch(inv, pending, 0, nowMs)), removedCents: 0, clearedPending: true }
+      : null;
+  }
   const removedCents = removed.reduce((s, p) => s + cents(p.amount), 0);
   const totalC = cents(Math.max(0, Number(inv.total) || 0));
   const paidC = Math.max(0, cents(inv.amountPaid) - removedCents);
@@ -155,6 +179,7 @@ function planAchRevert(inv, ref, nowMs) {
     achReturns: returns,
   };
   if (pending && (!pi || pending.paymentIntentId === pi)) patch.achPending = null;
+  Object.assign(patch, _spentLinkPatch(inv, clearedPending ? pending : null, paidC, nowMs));
   return { patch, removedCents, clearedPending: 'achPending' in patch };
 }
 
@@ -219,7 +244,7 @@ async function handleAchEvent(db, event, deps) {
       const inv = s.data() || {};
       const already = (Array.isArray(inv.paidIntentIds) && inv.paidIntentIds.indexOf(pi.id) !== -1);
       if (already) return { skipped: 'already_credited' };
-      tx.update(ref, Object.assign(achPendingPatch(pi, nowMs), { updatedAt: new Date(nowMs) }));
+      tx.update(ref, Object.assign(achPendingPatch(pi, nowMs, inv), { updatedAt: new Date(nowMs) }));
       return { pending: true };
     });
     logger.info('ach_processing', { paymentIntentId: pi.id, result: r });
@@ -294,7 +319,9 @@ async function handleAchEvent(db, event, deps) {
           'Amount:  ' + _money(amountC) + '\n' +
           'Reason code: ' + errCode + '\n\n' +
           owedLine + '\n' +
-          'Nothing was sent to the customer. Reach out and send a fresh link, or record a check / Zelle under Record payment.',
+          (plan && plan.patch.payLinkClosedId
+            ? 'The pay link they used works once and cannot be used again. Open the invoice in NBD Pro, tap Create Payment Link, then Copy Payment Link and send them the new one, or record a check / Zelle under Record payment. Nothing was sent to the customer.'
+            : 'Nothing was sent to the customer. Reach out and send a fresh link, or record a check / Zelle under Record payment.'),
         slackText: '🏦 Bank payment (ACH) failed (' + _money(amountC) + ')',
         slackBlocks: [{ type: 'section', text: { type: 'mrkdwn', text: '*🏦 Bank payment (ACH) failed*\nAmount: *' + _money(amountC) + '*\nInvoice: `' + label + '`\nCode: `' + errCode + '`' } }],
         activity: {
