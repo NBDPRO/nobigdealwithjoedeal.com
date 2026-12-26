@@ -50,7 +50,19 @@ function ok(label, cond, detail) {
   const CFG = require(path.join(ROOT, 'docs/pro/js/estimate-config.js'));
   const r = L.rulesReference();
   ok('tier keys + order match TIER_ORDER', r.tiers.map((t) => t.key).join() === (CFG.TIER_ORDER || Object.keys(CFG.TIER_RATES)).join(), r.tiers.map((t) => t.key).join());
-  ok('per-SQ retail rates match TIER_RATES', r.tiers.every((t) => CFG.TIER_RATES[t.key] === t.ratePerSq), JSON.stringify(CFG.TIER_RATES));
+  // Per-SQ prices come from the company's Settings (companyProfile.pricing.tierRates),
+  // never from this public file: typed copies stayed behind when Settings changed (2026-12-26).
+  // The rates below are made up.
+  const RATES = { economy: 111, good: 222.5, better: '333', best: 444, beyond: 555.25 };
+  const ratesFor = (tierRates) => L.rulesReferenceFor({ isNbd: true, profile: { pricing: { tierRates } } }).tiers.map((t) => t.ratePerSq);
+  ok('per-SQ prices are the ones in Settings', JSON.stringify(ratesFor(RATES)) === '[111,222.5,333,444,555.25]', JSON.stringify(ratesFor(RATES)));
+  ok('a blank, zero or bad price is null, never an old number', JSON.stringify(ratesFor({ economy: '', good: 0, better: null, best: 'abc', beyond: -5 })) === '[null,null,null,null,null]');
+  ok('no profile, or no prices set: every price is null', [undefined, {}, { pricing: null }, { pricing: { tierRates: 'x' } }].every((profile) =>
+    L.rulesReferenceFor({ isNbd: true, profile }).tiers.every((t) => t.ratePerSq === null)));
+  ok('a null price tells the bot to ask Joe', /null price[^.]*ask Joe/i.test(r.tier_note), r.tier_note);
+  ok('one company\'s prices never stay on the shared list', L.TIERS.every((t) => !('ratePerSq' in t)) && L.rulesReference().tiers.every((t) => t.ratePerSq === null));
+  ok('no per-SQ price is typed into the bot code', !/ratePerSq:\s*\d/.test(require('fs').readFileSync(path.join(ROOT, 'functions/agent-mcp-logic.js'), 'utf8')));
+  ok('the server hands the company profile to the list', /rulesReferenceFor\(\{ isNbd: key\.isNbd, profile: key\.profile/.test(require('fs').readFileSync(path.join(ROOT, 'functions/agent-mcp.js'), 'utf8')));
   ok('customer-facing labels match TIER_DISPLAY', r.tiers.every((t) => CFG.TIER_DISPLAY[t.key].label === t.label));
   ok('warranty wording follows the TIER_DISPLAY flags', r.tiers.every((t) => {
     const w = CFG.TIER_DISPLAY[t.key].warranty;
