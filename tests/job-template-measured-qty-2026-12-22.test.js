@@ -248,7 +248,7 @@ const quote = (env, id, typed, choices) => env.JT.resolveSelection([{ templateId
     ok('a flat roof offers its roof boxes, no ridge or chimney', e.boxes().indexOf('rawSqft') !== -1 && e.boxes().indexOf('pitch') !== -1 && e.boxes().indexOf('ridgeLf') === -1 && e.boxes().indexOf('chimneys') === -1, e.boxes());
     e.start(REROOF);
     ok('a reroof offers every box its lines and package read', ['rawSqft', 'pitch', 'waste', 'ridgeLf', 'eaveLf', 'rakeLf', 'valleyLf', 'wallLf', 'pipes', 'chimneys', 'skylights', 'stories', 'tearOffLayers', 'cutUpRoof'].every((k) => e.boxes().indexOf(k) !== -1), e.boxes());
-    ok('...and a line sized by the engine names its measurement too', e.row(REROOF, 5).note === 'Follows Eave + Rake.', e.row(REROOF, 5));
+    ok('...and a line sized by the engine names its measurement too', e.row(REROOF, 5).note === 'Follows Rake + Eave.', e.row(REROOF, 5));
   }
 
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');

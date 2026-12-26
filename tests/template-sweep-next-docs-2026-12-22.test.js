@@ -190,7 +190,7 @@ section('5. Materials list: NBD\'s supplier is not every company\'s');
     return { text: M.toText(L, 'Materials'), stores: L.groups.map((g) => g.store), own: repriced.groups.map((g) => g.store) };
   };
   const n = list('nbd'), o = list('oaks');
-  ok('NBD keeps Gulf Eagle Supply', n.stores.join() === 'Gulf Eagle Supply,Home Depot', n.stores);
+  ok('NBD: no supplier by name either (live since 2026-12-25)', n.stores.join() === 'Your roofing distributor,Home Depot', n.stores);
   ok('another company: "Your roofing distributor", listed first', o.stores.join() === 'Your roofing distributor,Home Depot' && !/Gulf Eagle/.test(o.text), o);
   ok('another company that has added its supplier still gets that name', o.own.indexOf('Testco Supply') !== -1, o.own);
 }
