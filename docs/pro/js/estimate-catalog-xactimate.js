@@ -1027,16 +1027,13 @@
   // 13. PERMITS & INSPECTION (8)
   // ═════════════════════════════════════════════════════════
 
-  // No state makes every reroof need a permit: the city or county decides (Ohio: RCO 105.1, minor
-  // repairs exempt; Kentucky: KRS 198B.060, only where a local government has its own program). So the
-  // lines say "where one is needed". permitLine() below picks the one for the job's address.
-  A({ code:'PRM RES-OH', name:'Residential Building Permit (Ohio)', sub:'permits', cat:'permits', unit:'JOB', mat:165, lab:45,
+  A({ code:'PRM RES-OH', name:'Residential Permit — OH County', sub:'permits', cat:'permits', unit:'JOB', mat:165, lab:45,
       desc:'Average residential roofing permit for Hamilton/Butler/Warren/Clermont OH.', tier:'any',
-      oh:'RCO 105.1', reason:'Permit from the city or county building department, where one is needed.',
+      oh:'OBC R105', reason:'Building permit required per OBC R105 for roof replacement.',
       tags:['permits','ohio','residential'], insuranceDefault:true });
-  A({ code:'PRM RES-KY', name:'Residential Building Permit (Kentucky)', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
+  A({ code:'PRM RES-KY', name:'Residential Permit — KY County', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       desc:'Average residential roofing permit for Kenton/Boone/Campbell KY.', tier:'any',
-      reason:'Permit from the city or county building department, where one is needed.',
+      ky:'KRC R105', reason:'Building permit required per KRC R105 for roof replacement.',
       tags:['permits','kentucky','residential'], insuranceDefault:true });
   A({ code:'PRM COM', name:'Commercial Roofing Permit', sub:'permits', cat:'permits', unit:'JOB', mat:385, lab:85,
       tier:'any', oh:'OBC R105', ky:'KRC R105',
@@ -1426,20 +1423,7 @@
   // ═════════════════════════════════════════════════════════
   // Public API
   // ═════════════════════════════════════════════════════════
-  // The residential permit line for a job's address: Ohio's or Kentucky's. An address that names neither
-  // (or an address and a ZIP that disagree) keeps the line as picked and prints it without a state.
-  // → { code, name }, or null when `code` is not a residential permit line.
-  const PERMIT_BY_STATE = { OH: 'PRM RES-OH', KY: 'PRM RES-KY' };
-  function permitLine(code, address) {
-    if (code !== PERMIT_BY_STATE.OH && code !== PERMIT_BY_STATE.KY) return null;
-    const J = window.NBDJurisdiction;
-    const c = (J && typeof J.classify === 'function' && address) ? J.classify({ address: String(address) }) : null;
-    const to = c && !c.conflict ? PERMIT_BY_STATE[c.state] : null;
-    return to ? { code: to, name: BY_CODE[to].name } : { code: code, name: 'Residential Building Permit' };
-  }
-
   window.NBD_XACT_CATALOG = {
-    permitLine: permitLine,
     items: ITEMS,
     byCategory: BY_CATEGORY,
     bySub: BY_SUB,
