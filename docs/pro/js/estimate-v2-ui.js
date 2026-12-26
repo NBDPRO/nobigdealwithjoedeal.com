@@ -5886,6 +5886,13 @@
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
           ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
       ].filter(Boolean);
+      // "Packages to show" and the order (Settings, tenant-rules.js presentTiers): the
+      // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).
+      const _priced = ['economy', 'good', 'better', 'best', 'beyond'].filter((k) => meta.tiers[k]); // tierList's own order
+      const _keepTier = meta.tiers.recommended || _priced.find((k) => meta.tiers[k].total === estimate.total) || null;
+      const _trSp = window.NBDTenantRules;
+      const _shownKeys = (_trSp && typeof _trSp.presentTiers === 'function') ? _trSp.presentTiers(_priced, { keep: _keepTier }) : _priced;
+      tierList = _shownKeys.map((k) => tierList[_priced.indexOf(k)]);
     }
 
     // Line items mapped to the template shape — priced at RETAIL. The old map

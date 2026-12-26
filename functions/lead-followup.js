@@ -258,7 +258,7 @@ exports.leadFollowUpSweep = onSchedule(
         let delivered = false;
         try {
           if (!resend) resend = new Resend(RESEND_API_KEY.value());
-          const firstName = String(d.firstName || d.name || '').trim().split(/\s+/)[0] || '';
+          const firstName = require('./public-lead-guard').safeGreetingName(d.firstName || d.name);
           const body = Suppression.applyFooter(unsub, followUpHtml(firstName), followUpText(firstName));
           const gated = await MessagingControls.guardEmail(db, {
             from: 'Joe Deal <jd@nobigdealwithjoedeal.com>',
