@@ -759,12 +759,15 @@
     if (!res || !res.totals || !JT || typeof JT.buildEstimatePayload !== 'function'
         || !rows || typeof rows.estimateWarranty !== 'function') return '';
     try {
-      var w = rows.estimateWarranty(JT.buildEstimatePayload(res, warrantyOpts()));
+      var payload = JT.buildEstimatePayload(res, warrantyOpts());
+      var w = rows.estimateWarranty(payload);
       if (!w) return '';
       if (w.text !== null) return w.text;
       var cfg = window.NBD_ESTIMATE_CONFIG;
       var tierText = (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
-      return roofSys() ? roofSys().warrantySentence(tierText, res.lines) : tierText;
+      if (roofSys()) tierText = roofSys().warrantySentence(tierText, res.lines);
+      var TR = window.NBDTenantRules;   // no GAF System Plus on a metal, flat or cedar roof either
+      return (TR && typeof TR.gafSystemPlusFits === 'function' && !TR.gafSystemPlusFits(payload.rows)) ? TR.withoutSystemPlus(tierText) : tierText;
     } catch (e) { return ''; }
   }
 
@@ -3698,6 +3701,11 @@
   // opens it from the sessionStorage hand-off below. Quick Quote saves the
   // quote when the rep saves or sends it there; nothing is saved here.
   var QQ_PREFILL_SLOT = 'nbd_qq_prefill_v1';
+  // How much of it, as the paper's Qty and Unit columns say; a one-job line says nothing.
+  function qtyWords(r) {
+    if (!r.qty || (r.qty === 1 && /^job$/i.test(r.unit))) return '';
+    return ', ' + (r.qty % 1 ? r.qty.toFixed(1) : r.qty) + (r.unit ? ' ' + r.unit : '');
+  }
   function quickQuoteRecord() {
     var paper = state.lastPaper;
     if (!paper || !paper.totals || paper.totals.total == null) return null;
@@ -3706,7 +3714,7 @@
     var targetC = Math.round(Number(t.total) * 100) - taxC;
     var lines = paper.rows
       .filter(function (r) { return !r.unset && r.total != null && Math.round(r.total * 100) > 0; })
-      .map(function (r) { return { text: r.name, cents: Math.round(r.total * 100) }; });
+      .map(function (r) { return { text: r.name + qtyWords(r), cents: Math.round(r.total * 100) }; });
     if (!lines.length) return null;
     // A quick quote's lines must foot to its price, and it takes no negative
     // line: the Rounding / minimum job charge row and a member discount ride
@@ -3720,6 +3728,10 @@
       var tpl = getTpl(tid);
       return tpl && tpl.description ? String(tpl.description) : '';
     }).filter(Boolean).join(' ');
+    // The scope lines a roof package price includes have no price of their own,
+    // so they go in the note above the lines, never as $0.00 rows.
+    var included = paper.rows.filter(inRoofPackage).map(function (r) { return '• ' + r.name + qtyWords(r); });
+    if (included.length) intro += (intro ? '\n\n' : '') + 'Included:\n' + included.join('\n');
     return {
       type: 'quick_quote',
       quickQuote: {
