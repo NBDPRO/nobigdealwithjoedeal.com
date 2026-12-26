@@ -2126,17 +2126,19 @@ test.describe(`CRM mobile layout geometry @${VW}px @shard1`, () => {
     a && b && a.x < b.x + b.width && a.x + a.width > b.x &&
     a.y < b.y + b.height && a.y + a.height > b.y;
 
-  test('header: NBD square and PRO wordmark do not overlap', async ({ page }) => {
+  test('header: the roof sits over the name and clear of the tools', async ({ page }) => {
     await loginAs(page, creds);
-    await page.waitForSelector('header .logo-mark', { timeout: 15_000 });
-    const mark = await page.locator('header .logo-mark').boundingBox();
-    const word = await page.locator('header .logo').boundingBox();
-    expect(mark, 'logo mark rendered').toBeTruthy();
-    expect(word, 'wordmark rendered').toBeTruthy();
-    // The square must sit fully left of the wordmark with a real gap.
-    expect(overlaps(mark, word),
-      `logo-mark ${JSON.stringify(mark)} overlaps wordmark ${JSON.stringify(word)}`).toBe(false);
-    expect(word.x, 'wordmark starts after the mark').toBeGreaterThanOrEqual(mark.x + mark.width - 0.5);
+    await page.waitForSelector('header .logo.nbdp', { timeout: 15_000 });
+    const roof = await page.locator('header .logo svg').boundingBox();
+    const word = await page.locator('header .logo .nbdp-t').boundingBox();
+    const tools = await page.locator('header .hright').boundingBox();
+    expect(roof, 'roof drawn').toBeTruthy();
+    expect(word, 'name drawn').toBeTruthy();
+    expect(overlaps(roof, word),
+      `roof ${JSON.stringify(roof)} overlaps the name ${JSON.stringify(word)}`).toBe(false);
+    expect(roof.y, 'roof above the name').toBeLessThan(word.y);
+    // The first tool button has 11px of empty padding before its glyph; the name may use up to 8 of it.
+    expect(word.x + word.width, 'name ends before the tools').toBeLessThanOrEqual(tools.x + 8);
   });
 
   test('pipeline header: title and stat share a row without overlapping', async ({ page }) => {

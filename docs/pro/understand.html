@@ -20,7 +20,7 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 :root{
-  --bg:#0A0C0F;--s1:#111318;--s2:#181C23;--s3:#1E2430;
+  --bg:#0A0C0F;--s1:var(--s,#1A3057);--s2:#181C23;--s3:#1E2430;
   --or:#BD5728;--or-dim:rgba(189,87,40,0.08);--or-glow:rgba(189,87,40,0.18);
   --grn:#22C55E;--grn-dim:rgba(34,197,94,0.1);
   --red:#EF4444;--red-dim:rgba(239,68,68,0.1);
@@ -36,28 +36,19 @@ body{background:var(--bg);color:var(--tx);font-family:'Barlow',sans-serif;min-he
 body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 80% 15%,rgba(189,87,40,0.03),transparent 55%),radial-gradient(ellipse at 15% 85%,rgba(59,130,246,0.02),transparent 50%);pointer-events:none;z-index:0}
 
 /* ── TOPBAR ── */
-.topbar{height:54px;background:rgba(10,12,15,0.97);border-bottom:1px solid var(--bdr);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);position:sticky;top:0;z-index:200;display:flex;align-items:center;padding:0 20px;gap:14px}
-.tb-back{color:var(--tx3);text-decoration:none;font-size:13px;font-weight:500;transition:color .15s}
-.tb-back:hover{color:var(--or-text)}
-.tb-brand{display:flex;align-items:center;gap:9px}
-.tb-mark{width:30px;height:30px;background:var(--or);border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;color:#fff}
-.tb-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:16px;letter-spacing:1.5px;text-transform:uppercase;color:var(--tx)}
-.tb-title span{color:var(--or)}
-.tb-spacer{flex:1}
-.tb-saved{background:none;border:1px solid var(--bdr2);color:var(--tx3);padding:6px 14px;border-radius:var(--r);font-family:'Barlow',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px}
+.tb-saved{float:right;display:inline-flex;align-items:center;gap:8px;min-height:40px;background:none;border:1px solid var(--bdr2);color:var(--tx3);padding:6px 14px;border-radius:var(--r);font-family:'Barlow',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px}
 .tb-saved:hover{color:var(--or-text);border-color:var(--or)}
 .tb-saved .count{background:var(--or);color:#fff;font-size:10px;font-weight:700;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 /* Inside the dashboard (an iframe) the dashboard's own header is on screen: the Back link navigates the frame to a
    page that refuses framing (a blank pane) and the brand repeats. Saved is this page's own tool and stays.
    pro-embed-mode.js sets the class. */
-html.nbd-embedded .tb-back,html.nbd-embedded .tb-brand{display:none}
 
 /* ── HERO ── */
-.hero{padding:48px 20px 32px;text-align:center;position:relative;z-index:1;max-width:820px;margin:0 auto}
+.hero{padding:28px 20px 32px;position:relative;z-index:1;max-width:960px;margin:0 auto}
 .hero-ey{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--or-text);margin-bottom:10px}
-.hero-h{font-family:'Barlow Condensed',sans-serif;font-size:clamp(40px,6.5vw,72px);font-weight:800;letter-spacing:2px;text-transform:uppercase;line-height:.92;color:var(--tx);margin-bottom:14px}
+.hero-h{font-family:'Barlow Condensed',sans-serif;font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:1px;text-transform:uppercase;line-height:.95;color:var(--tx);margin-bottom:14px}
 .hero-h .hl{color:var(--or)}
-.hero-sub{font-size:16px;color:var(--tx2);line-height:1.65;max-width:520px;margin:0 auto 36px}
+.hero-sub{font-size:16px;color:var(--tx2);line-height:1.65;max-width:600px;margin:0 0 28px}
 
 /* ── PATH CARDS ── */
 .paths{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;max-width:780px;margin:0 auto}
@@ -161,24 +152,30 @@ html.nbd-embedded .tb-back,html.nbd-embedded .tb-brand{display:none}
 </style>
 <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/understand">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
 <!-- TOPBAR -->
-<div class="topbar">
-  <a href="/pro/dashboard.html" class="tb-back">&larr; Back to Dashboard</a>
-  <div class="tb-brand">
-    <div class="tb-mark">NBD</div>
-    <div class="tb-title"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-  </div>
-  <div class="tb-spacer"></div>
-  <button type="button" class="tb-saved" data-action="open-saved">
-    Saved <span class="count" id="savedCount">0</span>
-  </button>
-</div>
+<!-- nbd:partial nav-pro-tools here="understand" -->
+<header class="ntb" data-here="understand">
+  <a class="ntb-back" href="/pro/dashboard">&larr; Dashboard</a>
+  <a class="nbdp nbdp--sm" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <nav class="ntb-links" aria-label="NBD Pro tools">
+    <a data-tool="ai-tree" href="/pro/ai-tree">AI Tree</a>
+    <a data-tool="understand" href="/pro/understand">Understand</a>
+    <a data-tool="project-codex" href="/pro/project-codex">Project Codex</a>
+    <a data-tool="analytics" href="/pro/analytics">Analytics</a>
+    <a data-tool="ask-joe" href="/pro/ask-joe">Ask Joe</a>
+    <a data-tool="leaderboard" href="/pro/leaderboard">Leaderboard</a>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro-tools -->
 
 <!-- HERO (path selection) -->
 <div class="hero" id="heroView">
+  <button type="button" class="tb-saved" data-action="open-saved"> Saved <span class="count" id="savedCount">0</span> </button>
   <div class="hero-ey">Deep-Dive Analysis</div>
   <div class="hero-h">Understand <span class="hl">Everything</span></div>
   <div class="hero-sub">Pick a domain below and ask anything. Get expert-level answers on insurance, technical specs, or business strategy -- tailored for roofing contractors.</div>
