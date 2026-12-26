@@ -16,11 +16,27 @@
   // product/warranty names only, NEVER an installer-certification claim.
   function resolveDocManufacturer(lineItems) {
     const items = Array.isArray(lineItems) ? lineItems : [];
-    const shingle = items.find(function (li) {
+    const named = items.filter(function (li) {
       const s = String((li && (li.code || li.name)) || '').toUpperCase();
       return /RFG\s*240|RFG\s*ARM|SHINGLE|TIMBERLINE|TAMKO|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/.test(s);
     });
-    const key = String((shingle && (shingle.code + ' ' + (shingle.name || ''))) || '').toUpperCase();
+    // The first such line was often the tear-off, the starter or the
+    // underlayment, and it printed as the "Shingle line" the homeowner signs
+    // (2026-12-26). A line that names a shingle and an accessory still counts,
+    // after a line that is only the shingle.
+    const part = function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return /^RFG\s*(SYN|IWS|STRT|RIDG|HIP)/i.test(li.code || '') || /STARTER|\bRIDGE\b|\bHIP\b|UNDERLAY|SYNTHETIC GUARD|MOISTURE GUARD|\bICE\b/.test(n);
+    };
+    const roof = named.filter(function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return !/TEAR|REMOV|HAUL/.test(n) || /INSTALL|REPLAC/.test(n);
+    });
+    const shingle = roof.find(function (li) { return !part(li); })
+      || roof.find(function (li) { return !/^RFG/i.test(li.code || '') && /TIMBERLINE|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/i.test(li.name || ''); });
+    // No shingle named: the maker of its parts, as before, and no product name.
+    const from = shingle || roof[0];
+    const key = String((from && (from.code + ' ' + (from.name || ''))) || '').toUpperCase();
     let manufacturer = 'GAF';
     let warranty = 'the GAF Timberline limited manufacturer shingle warranty';
     if (/TAMKO/.test(key)) {
@@ -330,9 +346,18 @@
   // The company's signer line. NBD names its signer (NBDDocGen.NBD_REP_SIGNER,
   // Joe 2026-12-19); every other tenant keeps "Authorized <SEAL> Representative".
   function repSigner() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');   // J-053: the company's own signer, from Settings
+    if (own) return own;
     let nbd = true;
     try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
     return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : 'Authorized ' + SEAL + ' Representative';
+  }
+  // The contractor line on a change order, scope of work and supplement request (Joe 2026-12-21, J-053: "Yes, match
+  // contracts"): the company's own signer from Settings, as the contract signs ("Contractor — Jonathan Deal, Managing
+  // Member, No Big Deal Solutions LLC"). A company that has not set its signer keeps "Contractor — <company>".
+  function contractorLine() {
+    const own = (DG._companySignerLine ? DG._companySignerLine() : '');
+    return 'Contractor — ' + (own ? esc(own) : C.name);
   }
   function sigBlock(labels, data) {
     const signers = data && Array.isArray(data.signers) ? data.signers.filter(Boolean) : [];
@@ -878,8 +903,8 @@
         // DRAFTER WORDING: attorney to confirm. Neutral: the homeowner has read the request and lets the contractor pass a copy on.
         // No claim-handling language and no statement about what the insurer will do.
         ? authBlock('supplement', 'Homeowner authorization', 'I have read this supplement request. I authorize ' + esc(C.name) + ' to give a copy of it, with the photographs and documents listed above, to my insurance company.')
-          + sigBlock(['Homeowner authorization', 'Contractor — ' + C.name], d)
-        : sigBlock(['Contractor — '+C.name])}
+          + sigBlock(['Homeowner authorization', contractorLine()], d)
+        : sigBlock([contractorLine()])}
       ${footer('Supplement Request — Claim #' + d.claimNumber)}
     `);
   };
@@ -967,7 +992,7 @@
         <p style="font-size:14px;color:#666;">${esc(d.exclusions)}</p>
       </div>` : ''}
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Scope of Work')}
     `);
@@ -1226,7 +1251,7 @@
         original contract remain in full force and effect.</p>
       </div>
 
-      ${sigBlock(['Homeowner','Contractor — '+C.name], d)}
+      ${sigBlock(['Homeowner',contractorLine()], d)}
       ${affiliateRow()}
       ${footer('Change Order #'+d.changeOrderNumber)}
     `);

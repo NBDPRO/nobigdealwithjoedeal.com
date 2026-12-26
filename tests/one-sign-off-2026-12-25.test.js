@@ -58,7 +58,7 @@ function page(uid, companyId, displayName) {
   ok('its stage emails sign the rep, or the company', oaks.W.emailSystem._repName() === 'Sam Oak');
 
   const blank = page('blank1', 'blank1', '').W.emailSystem;
-  ok('a company with no name typed and no rep name never signs as Joe (Lincoln, G-1)', blank._repName() === 'Team', blank._repName());
+  ok('a company with no name typed and no rep name never signs as Joe (Lincoln, G-1)', blank._repName() === 'Your project team', blank._repName());
   const named = page('oaks1', 'oaks1', '');
   named.W._brand = named.W._msgBrand = () => ({ legalName: 'Oaks Roofing LLC', contact: {} });
   ok('a named company with no rep name signs its own', named.W.emailSystem._repName() === 'Oaks Roofing LLC Team', named.W.emailSystem._repName());

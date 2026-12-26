@@ -35,6 +35,7 @@ const GET_ALL_CHUNK = 100;
 const WRITE_PARALLEL = 20;
 const RECOMPUTE_PARALLEL = 10;
 const MAX_REVISIONS = 9;
+const MAX_RECHECK = 20;
 const ID_RE = /^[A-Za-z0-9_-]{1,140}$/;
 
 const base = (companyId) => 'priceBook/' + companyId;
@@ -525,6 +526,30 @@ const saveOps = {
     await writeAudit(db, companyId, { type: 'conversion_verified', targetType: 'offer', targetId: snap.id, detail: { purchaseUnit: verified.purchaseUnit, catalogUnit: verified.catalogUnit, num: verified.num, den: verified.den }, actor: caller });
     await recomputeLatest(db, companyId, snap.id, nowMs);
     return { ok: true, id: snap.id };
+  },
+
+  /**
+   * Product Library Phase 2 (J-073): flag items for a new look, or take the flag off.
+   * data: { offerIds: [1..20], on, reason }. `seen` is what the item showed when it was
+   * flagged, so the screen can tell when a newer verified price has answered it. Writes the
+   * `recheck` field and nothing else about the item: an owner, admin or manager may call it.
+   */
+  async flagRecheck(db, companyId, data, caller, nowMs) {
+    assertCompany(companyId);
+    data = data || {};
+    const ids = Array.isArray(data.offerIds) ? [...new Set(data.offerIds)] : [];
+    if (!ids.length || ids.length > MAX_RECHECK || !ids.every((id) => typeof id === 'string' && ID_RE.test(id))) return bad('bad_offer');
+    const snaps = await getMany(db, ids.map((id) => offerRef(db, companyId, id)));
+    if (snaps.some((s) => !s.exists)) return bad('not_found');
+    const reason = String(data.reason == null ? '' : data.reason).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    await inPool(snaps, WRITE_PARALLEL, async (s) => {
+      const lt = (s.data() || {}).latest || {}, br = lt.branches || {};
+      const seen = Object.keys(br).map((k) => br[k] && br[k].obsId).concat(lt.best ? lt.best.obsId : null).filter((x) => typeof x === 'string');
+      // A day of slack: a file dates a look by the supplier's day, this server by UTC.
+      const recheck = data.on === true ? { flagged: true, reason, by: caller.uid, atMs: nowMs, on: utcDay(nowMs - 24 * HOUR_MS), seen: [...new Set(seen)].slice(0, 50) } : null;
+      await s.ref.update({ recheck });
+    });
+    return { ok: true, id: ids[0], result: { count: ids.length } };
   },
 
   async archiveOffer(db, companyId, data, caller) {

@@ -417,12 +417,12 @@ function _openLoggedEstimateEditor(est) {
 
   const typeSel = document.createElement('select');
   typeSel.id = 'logged-est-type';
-  ['Good', 'Better', 'Best'].forEach((t) => {
+  ['', 'Good', 'Better', 'Best'].forEach((t) => {
     const o = document.createElement('option');
     // The stored value stays Good/Better/Best; the text is the tier's customer name
     // (Joe, 2026-12-22, J-006 SWP-016).
     const c = window.NBD_ESTIMATE_CONFIG;
-    o.value = t; o.textContent = (c && typeof c.tierLabel === 'function' && c.tierLabel(t.toLowerCase())) || t;
+    o.value = t; o.textContent = !t ? 'No package' : (c && typeof c.tierLabel === 'function' && c.tierLabel(t.toLowerCase())) || t;
     typeSel.appendChild(o);
   });
   if (est.type && !['Good', 'Better', 'Best'].includes(est.type)) {
@@ -430,7 +430,7 @@ function _openLoggedEstimateEditor(est) {
     o.value = est.type; o.textContent = est.type;
     typeSel.appendChild(o);
   }
-  typeSel.value = est.type || 'Good';
+  typeSel.value = est.type == null ? 'Good' : est.type;
   field('Package', typeSel);
 
   const notesIn = document.createElement('textarea');
@@ -482,7 +482,7 @@ function _openLoggedEstimateEditor(est) {
       return;
     }
     const dollars = cents / 100;
-    const type = typeSel.value || est.type || 'Good';
+    const type = typeSel.value;
     const patch = { amount: dollars, grandTotal: dollars, type: type, notes: notesIn.value.trim() };
     // Keep the auto label in step with the package; a title the rep renamed stays.
     const autoTitle = (t) => (t ? t + ' Estimate' : 'Estimate');

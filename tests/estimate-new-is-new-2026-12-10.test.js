@@ -356,6 +356,16 @@ async function main() {
       ok(how + ': not attached to the caller\'s customer', !B.st().customer.leadId);
       ok(how + ': no draft was kept', (B.kept() || []).length === 0);
     }
+    // 2026-12-26: an unsaved estimate for NOBODY (no name, address, phone or email) takes the
+    // customer Build Estimate was tapped for. It used to stay on "No customer yet".
+    const N = boot();
+    await open(N, {});
+    N.price();
+    N.V2.close();
+    N.answers.push('continue');
+    await open(N, { leadId: 'L2' });
+    ok('nobody\'s draft: the question names the customer it would be for', N.asked.length === 1 && /no customer yet\. Continue it for Glen Hartley, or start new\?/.test(String(N.asked[0].body)), N.asked[0] && N.asked[0].body);
+    ok('nobody\'s draft, continued: attached to that customer, lines kept', N.st().customer.leadId === 'L2' && N.st().customer.name === 'Glen Hartley' && N.st().scope.length === 1, [N.st().customer, N.st().scope.length]);
     // A saved estimate with changes keeps its pin when continued.
     const S = boot();
     await open(S, { leadId: 'L1' });

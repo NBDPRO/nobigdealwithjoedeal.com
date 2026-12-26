@@ -19,7 +19,8 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  FAIL ' + name + (detail !== undefined ? ' - ' + detail : '')); }
 }
 function section(n) { console.log('\n' + n); }
-const LEGAL = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
+// J-053 (Joe 2026-12-21): the d/b/a prints only once the company switches it on, so the legal party is the LLC alone.
+const LEGAL = 'No Big Deal Solutions LLC';
 const CAPTION = LEGAL + ' - By: Jonathan Deal, Managing Member';
 function visible(h) { return String(h).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' '); }
 const withTerms = (env, v, extra) => H.render(env, 'renderContract', v, Object.assign({
@@ -96,7 +97,11 @@ const withTerms = (env, v, extra) => H.render(env, 'renderContract', v, Object.a
     const p1 = visible(region(withTerms(mk({}), H.VARIANTS.ky_cash)));
     ok('a tenant without entityName keeps its own legalName in the notice, no NBD name', /You signed a contract with Oaks Roofing at/.test(p1) && !/No Big Deal|NBD/.test(p1), (p1.match(/You signed a contract with .{40}/) || [''])[0]);
     const p2 = visible(region(withTerms(mk({ entityName: 'Oaks Roofing LLC', dbaName: 'Oaks Roofing', signerTitle: 'Owner' }), H.VARIANTS.oh_cash)));
-    ok('a tenant with entityName and dbaName gets "Oaks Roofing LLC d/b/a Oaks Roofing"', /You signed a contract with Oaks Roofing LLC d\/b\/a Oaks Roofing at/.test(p2) && !/No Big Deal/.test(p2), (p2.match(/You signed a contract with .{50}/) || [''])[0]);
+    ok('a tenant with entityName and a dbaName it has not switched on gets "Oaks Roofing LLC"', /You signed a contract with Oaks Roofing LLC at/.test(p2) && !/No Big Deal/.test(p2), (p2.match(/You signed a contract with .{50}/) || [''])[0]);
+    const p3 = visible(region(withTerms(mk({ entityName: 'Oaks Roofing LLC', dbaPrint: true, dbas: [{ name: 'Oaks Home Exteriors', states: ['OH'] }], signerTitle: 'Owner' }), H.VARIANTS.oh_cash)));
+    ok('a tenant with its d/b/a switched on for Ohio gets "Oaks Roofing LLC d/b/a Oaks Home Exteriors" on an Ohio notice', /You signed a contract with Oaks Roofing LLC d\/b\/a Oaks Home Exteriors at/.test(p3) && !/No Big Deal/.test(p3), (p3.match(/You signed a contract with .{50}/) || [''])[0]);
+    const p4 = visible(region(withTerms(mk({ entityName: 'Oaks Roofing LLC', dbaPrint: true, dbas: [{ name: 'Oaks Home Exteriors', states: ['OH'] }], dbaOn: ['contract'] }), H.VARIANTS.oh_cash)));
+    ok('...and with notices unticked, the notice names the LLC alone', /You signed a contract with Oaks Roofing LLC at/.test(p4), (p4.match(/You signed a contract with .{50}/) || [''])[0]);
   }
 
   section('4. clause ids are not printed; the data-clause attribute and the evidence marker stay');

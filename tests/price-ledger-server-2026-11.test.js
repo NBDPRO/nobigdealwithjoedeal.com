@@ -648,6 +648,26 @@ const typed = (patch) => Object.assign({ offerId: OFFER, kind: 'paid', priceMicr
     ok('101 items a call are refused', (await save('ca', 'importRows', { importId: open, items: new Array(101).fill(item({})) })).details.reason === 'too_many_rows');
   }
 
+  console.log('\nflagRecheck: the one save a manager may make (Product Library Phase 2)');
+  {
+    reset(); await seed('ca'); await record('ca', [typed()]);
+    const at = () => W.docs[CO_A + 'priceOffers/' + OFFER], flag = (who, d) => save(who, 'flagRecheck', d);
+    const was = JSON.parse(JSON.stringify(at()));
+    const f = await flag('mgr', { offerIds: [OFFER, OFFER], on: true, reason: ' look\nagain ', companyId: 'co-b', by: 'someone' });
+    ok('a manager may flag an item', f.value && f.value.ok === true && f.value.result.count === 1, f);
+    const now = JSON.parse(JSON.stringify(at())), mark = now.recheck;
+    ok('the flag says who, when, why and what the item showed', mark.flagged === true && mark.by === 'u_mgr' && mark.reason === 'look again' && mark.atMs > 0 && /^\d{4}-\d{2}-\d{2}$/.test(mark.on) && mark.seen.length === 1, mark);
+    delete now.recheck; delete was.recheck;
+    ok('nothing else about the item changes', JSON.stringify(now) === JSON.stringify(was));
+    const off = await flag('ca', { offerIds: [OFFER], on: false });
+    ok('and the flag comes off', off.value.ok === true && at().recheck === null);
+    const before = writes().length;
+    for (const who of ['rep', 'member', 'viewer', 'norole', 'submgr', null]) ok('refused, with no write: ' + (who || 'nobody signed in'), /permission-denied|unauthenticated/.test((await flag(who, { offerIds: [OFFER], on: true })).code) && writes().length === before);
+    ok('another company can not flag it', (await flag('owner', { offerIds: [OFFER], on: true })).code === 'not-found' && writes().length === before);
+    for (const [label, ids] of [['none', []], ['21 items', Array.from({ length: 21 }, (_, i) => 'other_testco_TEST-' + i)], ['a path', ['../co-b/x']], ['not a list', OFFER]]) ok(label + ' is refused', !!(await flag('ca', { offerIds: ids, on: true })).code && writes().length === before);
+    ok('a manager still can not save anything else', (await save('mgr', 'archiveOffer', { offerId: OFFER, active: false })).code === 'permission-denied');
+  }
+
   console.log('\nThe store builds every path itself');
   {
     reset(); await seed('ca');

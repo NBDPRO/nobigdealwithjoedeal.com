@@ -174,11 +174,11 @@ test('the guard is non-vacuous — the pre-strip fixture IS flagged', () => {
   ok(flagged >= 40, 'only ' + flagged + ' pre-strip templates flagged (expected >= 40)');
 });
 
-test('every custom item is covered by exactly one overlay entry (103 of them)', () => {
+test('every custom item is covered by exactly one overlay entry (104 of them)', () => {
   let customs = 0;
   PUBLIC.forEach((t) => (t.items || []).forEach((it) => { if (it && it.custom && it.custom.name) customs++; }));
-  eq(customs, 103, 'live custom items');
-  eq(Object.keys(BOOK.jtCosts).length, 103, 'overlay entries');
+  eq(customs, 104, 'live custom items');
+  eq(Object.keys(BOOK.jtCosts).length, 104, 'overlay entries');
 });
 
 test('extractJtCosts returns NULL for a template with no cost data (no invented zeroes)', () => {
@@ -790,6 +790,12 @@ test('the full key set is unchanged (a silent re-key orphans every tenant\'s boo
   const NEW = /(whole.?house|epdm.?flat.?full|metal.?repair|tearoff.?only)/i;
   eq(keys.filter((k) => NEW.test(k)).length, 9, 'new key count');
   keys.splice(0, keys.length, ...keys.filter((k) => !NEW.test(k)));
+  // 2026-12-26: +1 key, the downspout template's 2-story height line, appended
+  // after its last item. The hash below is still the older 94, so no tenant
+  // book is re-keyed.
+  const added = keys.indexOf('jt-jt_gr_downspout_replace_2ea-5'.replace(/_/g, ''));
+  ok(added >= 0, 'the 2-story downspout key: ' + keys.filter((k) => /downspoutreplace/.test(k)).join());
+  keys.splice(added, 1);
   eq(keys.length, 94, 'key count');
   const hash = crypto.createHash('sha256').update(keys.join('\n')).digest('hex');
   // 2026-12-14: +1 key (jt_gr_guard_reset item 1, gutter review bug 7). All 84

@@ -443,7 +443,7 @@ window.NBDDocGen = {
     if (this._clauseV1On()) {
       try {
         const g = this._nbdGate();
-        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd).nameLine;
+        const pn = window.NBDClauseSet.partyFor(g.brand || {}, g.isNbd, { state: (j && j.state) || '', kind: 'cancelNotice' }).nameLine;
         if (pn) sellerName = pn;
       } catch (_) { /* keep the legalName */ }
     }
@@ -564,7 +564,7 @@ window.NBDDocGen = {
     const jt = J && typeof J.normJobType === 'function' ? J.normJobType(merged.jobType || lead.jobType) : '';
     const state = j.state || '';
     const source = state ? (j.insurance ? 'insurance' : (jt === 'finance' ? 'financed' : 'cash')) : '';
-    const party = CS.partyFor(g.brand || {}, g.isNbd);
+    const party = CS.partyFor(g.brand || {}, g.isNbd, { state: state, kind: 'contract' });
     // Review 2026-11-18, item 1: a by-reference clause is recorded only when its block is in this document. The cancel
     // packet is how a v1 contract carries CANC-1; with no packet the contract is not built.
     if (!stat.cancelPacket) throw new Error('The cancellation notice did not load. Reload the page and try again.');
@@ -677,8 +677,8 @@ window.NBDDocGen = {
       // _deriveCustPrefix / onboarding.js deriveSeal / functions/customer-id.js
       // deriveCustPrefix (same pattern as _custIdSalt), so a later
       // reserveCompanyPrefix stamps the SAME prefix — no doc renumbering.
-      if (b && b.legalName && b.legalName !== this.COMPANY.name) {
-        const words = String(b.legalName).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+      if (b && (b.notPlatform || (b.legalName && b.legalName !== this.COMPANY.name))) {
+        const words = String(b.legalName || b.displayName || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
         let seal = words.map(function (w) { return w[0]; }).join('').slice(0, 4);
         if (seal.length < 2 && words[0]) seal = words[0].slice(0, 3);
         if (!seal || seal === 'NBD') seal = 'CUS';
@@ -701,8 +701,38 @@ window.NBDDocGen = {
     let b = null;
     try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
-    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
-    return { isNbd, brand: b };
+    // notPlatform: the marker #3576 (J-006) puts on another company's resolved brand; absent until it lands.
+    const looksNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
+    // Lincoln 2026-12-22 (J-053, same root cause as SWP-007): a signed-in company that never set its Legal / Company
+    // Name looks like NBD by brand, so it printed NBD's signer ("Jonathan Deal, Managing Member, No Big Deal Solutions
+    // LLC"). Once the account is known, only the NBD platform account counts as NBD; before sign-in nothing changes.
+    return { isNbd: looksNbd && !this._knownNonNbdAccount(), brand: b };
+  },
+
+  /** A signed-in account (a user or a companyId claim) that is not the NBD platform account. False when unknown. */
+  _knownNonNbdAccount() {
+    try {
+      if (typeof window === 'undefined' || typeof window._isNbdPlatformTenant !== 'function') return false;
+      const claims = window._userClaims || null;
+      const cur = (window.auth && window.auth.currentUser) || window._user || null;
+      const known = !!(cur && cur.uid) || !!(claims && claims.companyId);
+      return known && !window._isNbdPlatformTenant();
+    } catch (_) { return false; }
+  },
+
+  /**
+   * The company's own signer line from Settings > Company Profile > Legal name & d/b/a (J-053):
+   * "<signer>, <title>, <legal name>". NBD's blanks are its own (NBD_REP_SIGNER exactly); '' when
+   * another company has not set all three, or the clause registry did not load (callers keep their
+   * fallback). Never a d/b/a: the legal entity signs.
+   */
+  _companySignerLine(gate) {
+    try {
+      const CS = (typeof window !== 'undefined') && window.NBDClauseSet;
+      if (!CS || typeof CS.signerLineFor !== 'function') return '';
+      const g = gate || this._nbdGate();
+      return CS.signerLineFor(g.brand || {}, g.isNbd) || '';
+    } catch (_) { return ''; }
   },
 
   /**
@@ -713,6 +743,8 @@ window.NBDDocGen = {
    */
   _repSignerLabel() {
     const g = this._nbdGate();
+    const line = this._companySignerLine(g);
+    if (line) return line;
     if (g.isNbd) return this.NBD_REP_SIGNER;
     const who = (g.brand && (g.brand.seal || g.brand.legalName)) || '';
     return 'Authorized ' + who + ' Representative';
@@ -725,6 +757,8 @@ window.NBDDocGen = {
    */
   _contractorSignerLabel() {
     const g = this._nbdGate();
+    const line = this._companySignerLine(g);
+    if (line) return 'Contractor - ' + line;
     if (g.isNbd) return 'Contractor - ' + this.NBD_REP_SIGNER;
     return 'Contractor - ' + ((g.brand && g.brand.legalName) || '');
   },
@@ -1126,6 +1160,7 @@ window.NBDDocGen = {
       let _htmlPath = null;
       let _docMetaRef = null;
       let _persistPromise = null;
+      const _once = this._signOnce();
       // A blank preview (the doc-template ⓘ icon, or the Can't-Generate
       // modal's "Preview blank template" escape hatch) must never persist:
       // it's a look-before-you-generate, not a real document. Without this
@@ -1239,17 +1274,7 @@ window.NBDDocGen = {
           if (_persistPromise) { try { await _persistPromise; } catch (_) {} }
           const docId = _docMetaRef && _docMetaRef.id;
           if (!docId) throw new Error('Document is still saving — try again in a moment.');
-          if (!window._functions || !window._httpsCallable) {
-            const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
-            window._functions = window._functions || mod.getFunctions();
-            window._httpsCallable = window._httpsCallable || mod.httpsCallable;
-          }
-          const fn = window._httpsCallable(window._functions, 'createSignRequest');
-          const payload = { leadId: _leadIdEarly, docId, signerEmail, signerName: (data.customer && data.customer.name) || '' };
-          // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
-          if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
-          const res = await fn(payload);
-          return res && res.data;
+          return this._requestSignature(_leadIdEarly, docId, data.customer && data.customer.name, signerEmail, sendOpts);
         }) : null,
         signerEmailDefault: (data.customer && data.customer.email) || '',
         signerPhoneDefault: (data.customer && data.customer.phone) || '',
@@ -1301,168 +1326,10 @@ window.NBDDocGen = {
             return;
           }
           if (_persistPromise) { try { await _persistPromise; } catch (_) {} }
-          let _signedSaved = false;
-          // The Notice of Right to Cancel is dated the day the homeowner
-          // signs (the viewer re-dates it on finalize; this is the belt for
-          // any other caller), and that packet's "last day to cancel" is
-          // recorded as cancelBy on the document AND the lead — the customer
-          // page shows it and stage moves that start work warn inside it.
-          // 2026-10-08 (review R4 D9): the re-date is tried twice, cancelBy
-          // is ALWAYS counted from this signing (never read back from a
-          // packet that kept the generation date), and a packet that could
-          // not be re-dated — or a signed copy that could not be stored —
-          // flags the document and the lead (cancelPacketStale) so the rep
-          // sees "Cancel forms need a new date" on the customer page. The
-          // signature itself is never blocked.
-          const _Jc = window.NBDJurisdiction;
-          const _signedAt = new Date();
-          const _hadPacket = !!(_Jc && typeof _Jc.hasCancelPacket === 'function' && _Jc.hasCancelPacket(signedHtml));
-          let _cxl = null;
-          if (_hadPacket && typeof _Jc.signingCancelBy === 'function') {
-            const _orig = signedHtml;
-            for (let _try = 1; _try <= 2; _try++) {
-              try {
-                const _next = _Jc.restampCancelPacket(_orig, _signedAt);
-                _cxl = _Jc.signingCancelBy(_next, _signedAt);
-                if (!_cxl.stale) { signedHtml = _next; break; }
-              } catch (e) {
-                console.warn('Cancel packet re-date failed (attempt ' + _try + ' of 2):', e && e.message);
-                _cxl = null;
-              }
-            }
-            if (!_cxl || _cxl.stale) _cxl = Object.assign(_Jc.signingCancelBy(_orig, _signedAt), { stale: true });
-          } else if (_hadPacket) {
-            // An older cached ky-insurance-law.js without signingCancelBy.
-            try { signedHtml = _Jc.restampCancelPacket(signedHtml, _signedAt); } catch (_) {}
-            const _pc = typeof _Jc.packetCancelBy === 'function' ? _Jc.packetCancelBy(signedHtml) : '';
-            if (_pc) _cxl = { cancelBy: _pc, signedOn: '', stale: false };
-          }
-          const _cancelBy = _cxl ? _cxl.cancelBy : '';
-          let _recordStored = false;
-          for (let _try = 1; _try <= 2 && !_recordStored; _try++) {
-            try {
-              if (_htmlPath && window.storage && window.ref && window.uploadBytes) {
-                const sRef = window.ref(window.storage, _htmlPath);
-                const blob = new Blob([signedHtml], { type: 'text/html' });
-                // signed:'true' locks the object: storage.rules refuses any
-                // later client overwrite or delete of a signed record (2026-09-29).
-                await window.uploadBytes(sRef, blob, { contentType: 'text/html', customMetadata: { signed: 'true' } });
-                _recordStored = true;
-              } else {
-                break;
-              }
-            } catch (e) {
-              console.warn('Signed HTML upload failed (attempt ' + _try + ' of 2):', e && e.message);
-            }
-          }
-          // The stored copy still carries the contract's generation date.
-          if (_cxl && _htmlPath && !_recordStored) _cxl.stale = true;
-          const _stalePatch = (_cxl && _cxl.stale) ? { cancelPacketStale: true, cancelPacketSignedOn: _cxl.signedOn || '' } : {};
-          if (_cxl && _cxl.stale && typeof showToast === 'function') {
-            showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
-          }
-          // SWP-024 (Joe, 2026-12-20): the signed copy is named for the day the homeowner signed.
-          let _signedFilename = null;
-          try {
-            const _sb = slug + '-' + this._fileDay(_signedAt) + '.pdf';
-            _signedFilename = window._tenantFileName ? await window._tenantFileName(_sb) : _sb;
-          } catch (_) { _signedFilename = null; }
-          try {
-            if (_docMetaRef && window.updateDoc) {
-              await window.updateDoc(_docMetaRef, {
-                status: 'signed',
-                ...(_signedFilename ? { filename: _signedFilename } : {}),
-                signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-                // Keep the doc metadata lean: strip the PNG dataURLs (they
-                // live in the signed HTML in Storage and in the per-role
-                // signatures store written below — no need to duplicate
-                // tens of KB of base64 onto every documents/{id} doc).
-                signedSigners: Array.isArray(signedSigners)
-                  ? signedSigners.map(s => ({ role: s.role, label: s.label || null, signedAt: s.signedAt || null }))
-                  : null,
-                ...(_cancelBy ? Object.assign({ cancelBy: _cancelBy }, _stalePatch) : {}),
-              });
-              _signedSaved = true;
-            }
-          } catch (e) {
-            console.warn('Signed metadata update failed:', e && e.message);
-          }
-          try {
-            if (_cancelBy && _leadIdEarly && window.db && window.doc && window.updateDoc) {
-              const _leadPatch = Object.assign({ cancelBy: _cancelBy },
-                (_cxl && _cxl.stale) ? Object.assign({ cancelPacketStaleSource: 'in_person' }, _stalePatch) : { cancelPacketStale: false });
-              await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), _leadPatch);
-              [window._currentLead, window._leadDoc].forEach((o) => { if (o && (!o.id || o.id === _leadIdEarly)) Object.assign(o, _leadPatch); });
-              if (window.NBDCancelWindow && typeof window.NBDCancelWindow.render === 'function') window.NBDCancelWindow.render();
-            }
-          } catch (e) {
-            console.warn('Lead cancelBy stamp failed:', e && e.message);
-          }
-          // 2026-09-15 (Paperwork Filing) — auto-derive the lead-level *FiledAt
-          // gate field (crm-stages.js's REQUIRED_FIELDS_BY_TYPE) from this real
-          // signing event, so a rep who just e-signed a contract/AOB/COC never
-          // has to separately tick a manual "filed" checkbox for the same fact.
-          // Best-effort, its own try/catch — a failure here must not make the
-          // signature persistence above look like it failed.
-          try {
-            const filedField = this.FILED_FIELD_BY_DOC_TYPE[type];
-            if (filedField && _leadIdEarly && window.db && window.doc && window.updateDoc) {
-              await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), {
-                [filedField]: new Date().toISOString(),
-              });
-            }
-          } catch (e) {
-            console.warn('Lead filed-stamp failed:', e && e.message);
-          }
-          // 2026-10-03 — an in-person signature MOVES THE CARD. Remote, e-sign
-          // and deal-room signings reach the job spine on the server; this
-          // one was saved only from the browser, so the card stayed put and
-          // no deposit invoice was drafted. recordInPersonSignature re-reads
-          // the saved contract (it trusts only the ids), then records
-          // contract_signed — idempotent per document. The contract is
-          // already saved above: a failure here never blocks signing, it only
-          // logs and tells the rep to move the card by hand.
-          if (type === 'contract' && _signedSaved && _docMetaRef && _leadIdEarly) {
-            await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, consentTick: true } : { presentedSha256: _presentedSha });
-          } else if ((_evidenceOn || _consent) && _signedSaved && _docMetaRef && _leadIdEarly) {
-            // Any other signed document (flag docEvidenceFoundation): the server records the
-            // signing evidence only; it never moves the card for a non-contract.
-            await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, evidenceOnly: true, consentTick: true } : { presentedSha256: _presentedSha, evidenceOnly: true });
-          }
-          // Repaint so the row picks up its '✓ Signed' state immediately.
-          if (window.NBDCustomerDocs) {
-            try { await window.NBDCustomerDocs.refresh(); }
-            catch (e) { console.warn('Documents refresh failed:', e && e.message); }
-          }
-
-          // PR3a — saved-signature reuse store. Persist each captured
-          // signature to leads/{leadId}/signatures/{role} keyed by role so
-          // a future doc for the same lead can offer "Use saved" (PR3b)
-          // instead of re-drawing. Best-effort; merge so re-signing
-          // refreshes the stored image. PNGs are small (white-bg canvas)
-          // and well under Firestore's 1MB doc ceiling.
-          try {
-            if (_leadIdEarly && window.db && window.setDoc && window.doc
-                && Array.isArray(signedSigners)) {
-              const _sigUid = window.auth?.currentUser?.uid || window._user?.uid || null;
-              for (const s of signedSigners) {
-                if (!s || !s.role || !s.png) continue;
-                await window.setDoc(
-                  window.doc(window.db, 'leads', _leadIdEarly, 'signatures', String(s.role)),
-                  {
-                    role: s.role,
-                    label: s.label || null,
-                    png: s.png,
-                    userId: _sigUid,
-                    updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
-                  },
-                  { merge: true }
-                );
-              }
-            }
-          } catch (e) {
-            console.warn('Signature reuse-store save failed:', e && e.message);
-          }
+          await _once.run(signedSigners, (signers) => this._fileSignedCopy({
+            leadId: _leadIdEarly, docRef: _docMetaRef, htmlPath: _htmlPath, type, slug,
+            consent: _consent, presentedSha: _presentedSha, evidenceOn: _evidenceOn,
+          }, signedHtml, signers));
         }
       });
       // In-person consent bar (flag docClauseSetV1, Q62), mounted over the viewer that just opened.
@@ -1494,6 +1361,295 @@ window.NBDDocGen = {
     const injected = html.replace('</body>', actionBar + '</body>');
     win.document.write(injected);
     win.document.close();
+  },
+
+  /**
+   * The viewer options that let a SAVED, unsigned document be signed or sent after it is opened again from the customer
+   * (customer-documents.js viewGeneratedDoc). Until 2026-12-26 a reopened document showed live signature pads and nothing
+   * behind Save: both people signed, and the signatures were gone. Same save, consent and send as a new document's.
+   * row: a customer-documents.js row. Resolves null when the document has no open pad or cannot be saved from here (the
+   * caller then shows it with its pads closed), else { opts, opened() } where opened() runs once the viewer is up.
+   */
+  async storedDocHooks(leadId, row, html) {
+    const uid = window.auth?.currentUser?.uid || window._user?.uid || null;
+    if (!leadId || !uid || !row || !row.id || row.legacy || !row.htmlPath || !window.db || !window.doc || !window.updateDoc) return null;
+    const signers = (String(html || '').match(/<div\b[^>]*\bdata-nbd-sig="[^"]*"[^>]*>/gi) || [])
+      .filter((t) => !/\bdata-nbd-sig-finalized="1"/i.test(t))
+      .map((t) => ({ role: (/\bdata-nbd-sig="([^"]*)"/i.exec(t) || [])[1] || 'signer' }));
+    if (!signers.length) return null;
+    const type = row.docType || '';
+    const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
+    const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
+    const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
+    const consent = this._inPersonConsentFor(type, signers);
+    let consentState = null;
+    if (consent && !window.NBDPaperCert && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
+      try { await window.ScriptLoader.load('js/paper-cert.js?v=1'); } catch (_) { /* fail closed below */ }
+    }
+    const evidenceOn = this._docEvidenceOn();
+    const presentedSha = evidenceOn ? await this._sha256Hex(html) : null;
+    // storage.rules: a person writes only in their own folder. A teammate's document gets its signed copy in this
+    // person's folder, and the row is pointed at it (firestore.rules documentHtmlPathOk).
+    const own = String(row.htmlPath).split('/')[1] === uid;
+    const htmlPath = own ? row.htmlPath
+      : `documents/${uid}/${leadId}/d-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.html`;
+    const docRef = window.doc(window.db, 'leads', leadId, 'documents', row.id);
+    const once = this._signOnce();
+    const repOnly = this._signEaseOn() && signers.every((s) => s.role === 'rep');
+    return {
+      opts: {
+        leadId,
+        docLabel: typeName,
+        savedSigs: await this._fetchSavedSignatures(leadId),
+        ...(consent ? { consent } : {}),
+        signerEmailDefault: lead.email || '',
+        signerPhoneDefault: lead.phone || '',
+        signerNameDefault: name,
+        onSendForSignature: repOnly ? null : (signerEmail, sendOpts) => this._requestSignature(leadId, row.id, name, signerEmail, sendOpts),
+        onPersistFinalized: (signedHtml, signedSigners) => {
+          if (consent && !(consentState && consentState.agreed === true)) {
+            if (typeof showToast === 'function') showToast('Not saved as signed: the homeowner must tick "I agree to sign electronically" first.', 'error');
+            return null;
+          }
+          return once.run(signedSigners, (drawn) => this._fileSignedCopy({
+            leadId, docRef, htmlPath, type, consent, presentedSha, evidenceOn, moved: !own, mustStore: true,
+            slug: (name || typeName).replace(/[^A-Za-z0-9]+/g, '-').substring(0, 40),
+          }, signedHtml, drawn));
+        },
+        // The viewer asks the pad for the signed copy first, so the save above is already under way.
+        onSave: async () => {
+          await once.filing;
+          return once.filed ? true : { notSaved: true };
+        },
+      },
+      opened: () => {
+        if (!consent) return;
+        consentState = (window.NBDPaperCert && typeof window.NBDPaperCert.mountConsent === 'function')
+          ? window.NBDPaperCert.mountConsent(document, document.getElementById('nbdv-iframe'), consent)
+          : { agreed: false };
+      },
+    };
+  },
+
+  /**
+   * One signed copy per open document. Save, Print and Download each ask the pad for it, and the pad hands each signature
+   * over only the first time. The second time used to file it again over the locked copy: that failed, and the failure told
+   * the rep the Notice of Cancellation had the wrong date (2026-12-26). A save that failed is tried again with the
+   * signatures already drawn.
+   */
+  _signOnce() {
+    let drawn = [];
+    let busy = false;
+    const once = {
+      filed: false, filing: null,
+      run(signers, file) {
+        const fresh = signers || [];
+        if (busy || once.filed) {
+          if (fresh.length && typeof showToast === 'function') showToast('This document is already saved and locked. The last signature was not added.', 'error');
+          return once.filing;
+        }
+        drawn = drawn.concat(fresh);
+        busy = true;
+        once.filing = file(drawn).then((ok) => { busy = false; once.filed = ok === true; return ok; }, (e) => { busy = false; throw e; });
+        return once.filing;
+      },
+    };
+    return once;
+  },
+
+  /** Ask the server for a signing link (createSignRequest). sendOpts.sendEmail === false: a link with no email. */
+  async _requestSignature(leadId, docId, signerName, signerEmail, sendOpts) {
+    if (!window._functions || !window._httpsCallable) {
+      const mod = await import('/assets/vendor/firebase/10.12.2/firebase-functions.js');
+      window._functions = window._functions || mod.getFunctions();
+      window._httpsCallable = window._httpsCallable || mod.httpsCallable;
+    }
+    const payload = { leadId, docId, signerEmail, signerName: signerName || '' };
+    // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
+    if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
+    const res = await window._httpsCallable(window._functions, 'createSignRequest')(payload);
+    return res && res.data;
+  },
+
+  /**
+   * File the signed copy of a document on its customer: the HTML over the draft in Storage, the row stamped signed, the
+   * cancel-by date, the card move and the signing record. One path for a document just generated (generate()) and for a
+   * saved one reopened later (storedDocHooks). Resolves true when the row now reads signed.
+   * ctx: { leadId, docRef, htmlPath, type, slug, consent, presentedSha, evidenceOn, moved, mustStore }
+   *   moved      htmlPath is a new path (the first copy is in a teammate's folder): the row is pointed at it
+   *   mustStore  the row is stamped signed only when the signed copy really was stored
+   */
+  async _fileSignedCopy(ctx, signedHtml, signedSigners) {
+    const { leadId: _leadIdEarly, docRef: _docMetaRef, htmlPath: _htmlPath, type, slug, consent: _consent,
+      presentedSha: _presentedSha, evidenceOn: _evidenceOn } = ctx;
+    let _signedSaved = false;
+    // The Notice of Right to Cancel is dated the day the homeowner
+    // signs (the viewer re-dates it on finalize; this is the belt for
+    // any other caller), and that packet's "last day to cancel" is
+    // recorded as cancelBy on the document AND the lead — the customer
+    // page shows it and stage moves that start work warn inside it.
+    // 2026-10-08 (review R4 D9): the re-date is tried twice, cancelBy
+    // is ALWAYS counted from this signing (never read back from a
+    // packet that kept the generation date), and a packet that could
+    // not be re-dated — or a signed copy that could not be stored —
+    // flags the document and the lead (cancelPacketStale) so the rep
+    // sees "Cancel forms need a new date" on the customer page. The
+    // signature itself is never blocked.
+    const _Jc = window.NBDJurisdiction;
+    const _signedAt = new Date();
+    const _hadPacket = !!(_Jc && typeof _Jc.hasCancelPacket === 'function' && _Jc.hasCancelPacket(signedHtml));
+    let _cxl = null;
+    if (_hadPacket && typeof _Jc.signingCancelBy === 'function') {
+      const _orig = signedHtml;
+      for (let _try = 1; _try <= 2; _try++) {
+        try {
+          const _next = _Jc.restampCancelPacket(_orig, _signedAt);
+          _cxl = _Jc.signingCancelBy(_next, _signedAt);
+          if (!_cxl.stale) { signedHtml = _next; break; }
+        } catch (e) {
+          console.warn('Cancel packet re-date failed (attempt ' + _try + ' of 2):', e && e.message);
+          _cxl = null;
+        }
+      }
+      if (!_cxl || _cxl.stale) _cxl = Object.assign(_Jc.signingCancelBy(_orig, _signedAt), { stale: true });
+    } else if (_hadPacket) {
+      // An older cached ky-insurance-law.js without signingCancelBy.
+      try { signedHtml = _Jc.restampCancelPacket(signedHtml, _signedAt); } catch (_) {}
+      const _pc = typeof _Jc.packetCancelBy === 'function' ? _Jc.packetCancelBy(signedHtml) : '';
+      if (_pc) _cxl = { cancelBy: _pc, signedOn: '', stale: false };
+    }
+    const _cancelBy = _cxl ? _cxl.cancelBy : '';
+    let _recordStored = false;
+    for (let _try = 1; _try <= 2 && !_recordStored; _try++) {
+      try {
+        if (_htmlPath && window.storage && window.ref && window.uploadBytes) {
+          const sRef = window.ref(window.storage, _htmlPath);
+          const blob = new Blob([signedHtml], { type: 'text/html' });
+          // signed:'true' locks the object: storage.rules refuses any
+          // later client overwrite or delete of a signed record (2026-09-29).
+          await window.uploadBytes(sRef, blob, { contentType: 'text/html', customMetadata: { signed: 'true' } });
+          _recordStored = true;
+        } else {
+          break;
+        }
+      } catch (e) {
+        console.warn('Signed HTML upload failed (attempt ' + _try + ' of 2):', e && e.message);
+      }
+    }
+    if (ctx.mustStore && !_recordStored) {
+      if (typeof showToast === 'function') showToast('Signature not saved. Check your signal, keep this document open and tap Save to Customer again.', 'error');
+      return false;
+    }
+    // The stored copy still carries the contract's generation date.
+    if (_cxl && _htmlPath && !_recordStored) _cxl.stale = true;
+    const _stalePatch = (_cxl && _cxl.stale) ? { cancelPacketStale: true, cancelPacketSignedOn: _cxl.signedOn || '' } : {};
+    if (_cxl && _cxl.stale && typeof showToast === 'function') {
+      showToast('⚠ Signed — but the Notice of Cancellation could not be re-dated to today. Give the homeowner a new one (Documents → Right to Cancel).', 'error');
+    }
+    // SWP-024 (Joe, 2026-12-20): the signed copy is named for the day the homeowner signed.
+    let _signedFilename = null;
+    try {
+      const _sb = slug + '-' + this._fileDay(_signedAt) + '.pdf';
+      _signedFilename = window._tenantFileName ? await window._tenantFileName(_sb) : _sb;
+    } catch (_) { _signedFilename = null; }
+    try {
+      if (_docMetaRef && window.updateDoc) {
+        await window.updateDoc(_docMetaRef, {
+          status: 'signed',
+          ...(ctx.moved ? { htmlPath: _htmlPath } : {}),
+          ...(_signedFilename ? { filename: _signedFilename } : {}),
+          signedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+          // Keep the doc metadata lean: strip the PNG dataURLs (they
+          // live in the signed HTML in Storage and in the per-role
+          // signatures store written below — no need to duplicate
+          // tens of KB of base64 onto every documents/{id} doc).
+          signedSigners: Array.isArray(signedSigners)
+            ? signedSigners.map(s => ({ role: s.role, label: s.label || null, signedAt: s.signedAt || null }))
+            : null,
+          ...(_cancelBy ? Object.assign({ cancelBy: _cancelBy }, _stalePatch) : {}),
+        });
+        _signedSaved = true;
+      }
+    } catch (e) {
+      console.warn('Signed metadata update failed:', e && e.message);
+    }
+    try {
+      if (_cancelBy && _leadIdEarly && window.db && window.doc && window.updateDoc) {
+        const _leadPatch = Object.assign({ cancelBy: _cancelBy },
+          (_cxl && _cxl.stale) ? Object.assign({ cancelPacketStaleSource: 'in_person' }, _stalePatch) : { cancelPacketStale: false });
+        await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), _leadPatch);
+        [window._currentLead, window._leadDoc].forEach((o) => { if (o && (!o.id || o.id === _leadIdEarly)) Object.assign(o, _leadPatch); });
+        if (window.NBDCancelWindow && typeof window.NBDCancelWindow.render === 'function') window.NBDCancelWindow.render();
+      }
+    } catch (e) {
+      console.warn('Lead cancelBy stamp failed:', e && e.message);
+    }
+    // 2026-09-15 (Paperwork Filing) — auto-derive the lead-level *FiledAt
+    // gate field (crm-stages.js's REQUIRED_FIELDS_BY_TYPE) from this real
+    // signing event, so a rep who just e-signed a contract/AOB/COC never
+    // has to separately tick a manual "filed" checkbox for the same fact.
+    // Best-effort, its own try/catch — a failure here must not make the
+    // signature persistence above look like it failed.
+    try {
+      const filedField = this.FILED_FIELD_BY_DOC_TYPE[type];
+      if (filedField && _leadIdEarly && window.db && window.doc && window.updateDoc) {
+        await window.updateDoc(window.doc(window.db, 'leads', _leadIdEarly), {
+          [filedField]: new Date().toISOString(),
+        });
+      }
+    } catch (e) {
+      console.warn('Lead filed-stamp failed:', e && e.message);
+    }
+    // 2026-10-03 — an in-person signature MOVES THE CARD. Remote, e-sign
+    // and deal-room signings reach the job spine on the server; this
+    // one was saved only from the browser, so the card stayed put and
+    // no deposit invoice was drafted. recordInPersonSignature re-reads
+    // the saved contract (it trusts only the ids), then records
+    // contract_signed — idempotent per document. The contract is
+    // already saved above: a failure here never blocks signing, it only
+    // logs and tells the rep to move the card by hand.
+    if (type === 'contract' && _signedSaved && _docMetaRef && _leadIdEarly) {
+      await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, consentTick: true } : { presentedSha256: _presentedSha });
+    } else if ((_evidenceOn || _consent) && _signedSaved && _docMetaRef && _leadIdEarly) {
+      // Any other signed document (flag docEvidenceFoundation): the server records the
+      // signing evidence only; it never moves the card for a non-contract.
+      await this._recordInPersonSignature(_leadIdEarly, _docMetaRef.id, _consent ? { presentedSha256: _presentedSha, evidenceOnly: true, consentTick: true } : { presentedSha256: _presentedSha, evidenceOnly: true });
+    }
+    // Repaint so the row picks up its '✓ Signed' state immediately.
+    if (window.NBDCustomerDocs) {
+      try { await window.NBDCustomerDocs.refresh(); }
+      catch (e) { console.warn('Documents refresh failed:', e && e.message); }
+    }
+
+    // PR3a — saved-signature reuse store. Persist each captured
+    // signature to leads/{leadId}/signatures/{role} keyed by role so
+    // a future doc for the same lead can offer "Use saved" (PR3b)
+    // instead of re-drawing. Best-effort; merge so re-signing
+    // refreshes the stored image. PNGs are small (white-bg canvas)
+    // and well under Firestore's 1MB doc ceiling.
+    try {
+      if (_leadIdEarly && window.db && window.setDoc && window.doc
+          && Array.isArray(signedSigners)) {
+        const _sigUid = window.auth?.currentUser?.uid || window._user?.uid || null;
+        for (const s of signedSigners) {
+          if (!s || !s.role || !s.png) continue;
+          await window.setDoc(
+            window.doc(window.db, 'leads', _leadIdEarly, 'signatures', String(s.role)),
+            {
+              role: s.role,
+              label: s.label || null,
+              png: s.png,
+              userId: _sigUid,
+              updatedAt: window.serverTimestamp ? window.serverTimestamp() : new Date(),
+            },
+            { merge: true }
+          );
+        }
+      }
+    } catch (e) {
+      console.warn('Signature reuse-store save failed:', e && e.message);
+    }
+    return _signedSaved;
   },
 
   /**

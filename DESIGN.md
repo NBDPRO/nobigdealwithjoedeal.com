@@ -242,6 +242,12 @@ Motion explains a change; it never decorates. All durations are tokens:
   5,682 such elements on one view). `tests/dashboard-font-consistency-2026-10-25.test.js`
   pins both rules.
 
+**The browse and compare Product Library (`product-catalog.css`, 2026-12-26)**
+- The one screen with a look of its own: a light catalog with a blue header, asked for by Joe
+  for J-073. Its hex values live in one `.is-catalog` block, set on the theme tokens, and stop
+  at `.pct` and `.pct-over`. "Use my company theme" drops the block.
+- Don't take that blue anywhere else. No supplier's name, logo or pictures on it.
+
 **NBD Pro, customer-facing (portal, estimate view, documents)**
 - Don't theme it: it stays on `nbd-brand.css` (warm paper, Barlow).
 - Don't use the rep dashboard's `--ui-*` tokens there; that sheet isn't loaded.
