@@ -872,8 +872,9 @@ section('Wave C2: hail cron');
   const src = read(path.join(FUNCTIONS, 'integrations/hail-cron.js'));
   assert('onSchedule declared', /onSchedule\(/.test(src));
   assert('daily schedule', /schedule:\s*'every day/.test(src));
-  assert('slack summary posted when newHits > 0',
-    /newHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
+  // 2026-12-25: the summary lists NBD's own matches only (NBD's ops channel).
+  assert('slack summary posted when NBD has new hail matches',
+    /slackHits\.length > 0[\s\S]{0,400}postSlackSummary/.test(src));
   const idx = readFunctionsIndex();
   assert('index.js registers hail-cron', /require\(['"]\.\/integrations\/hail-cron['"]\)/.test(idx));
 }

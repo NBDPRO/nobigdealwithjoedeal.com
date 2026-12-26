@@ -27,7 +27,8 @@
  * Reads are bounded (200 calls + 100 text days, 15 customers x 10 AI drafts, 30 thread rows)
  * and every feed reports its own failure: a failed read is a banner with a
  * Retry, never an empty list. "Nothing needs a reply" is shown only when every
- * feed answered.
+ * feed answered. An answer from the local cache is not the server's answer: it is
+ * asked again (askAgain below).
  *
  * Keys (ignored while typing, with a modifier, or while a dialog is open; handled
  * keys stop here so the dashboard's global E = New Estimate does not also fire):
@@ -397,37 +398,71 @@
 
   // ── reads: bounded, each with its own honest failure ─────────────────
   function codeOf(e) { return (e && (e.code || e.message)) || 'error'; }
-  function loadCalls() {
+  // Every page load drops and reopens the Firestore connection once (the boot
+  // pre-flight in dashboard-bootstrap.module.js loadLeads). A getDocs sent in
+  // that gap answers at once from the local cache: no error, and zero rows (or
+  // yesterday's). Taken as final, it hid every call and text until the next
+  // reload. So a cached answer is asked again, never replaces rows already held,
+  // and is said out loud if the server still has not answered.
+  var ASK_MS = 1000, ASK_TRIES = 8, NO_ANSWER = 'no answer from the server yet';
+  function isCached(snap) { return !!(snap && snap.metadata && snap.metadata.fromCache === true); }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function askAgain(feed, load, n) {
+    if (n >= ASK_TRIES || !mounted) { feed.state = 'error'; feed.err = NO_ANSWER; feed.waiting = false; return Promise.resolve(); }
+    feed.waiting = true;
+    render();
+    return wait(ASK_MS).then(function () { return load(n + 1); });
+  }
+  // The layout can mount before sign-in has settled: wait for it (a minute at
+  // most, like layout-system.js) instead of failing every feed on the spot.
+  function whenReady(n) {
+    if ((uid() && fbReady()) || n >= 120 || !mounted) return Promise.resolve();
+    return wait(500).then(function () { return whenReady(n + 1); });
+  }
+  function loadCalls(n) {
+    n = n || 0;
     feeds.calls.state = 'loading';
     var u = uid();
     if (!u || !fbReady()) { feeds.calls.state = 'error'; feeds.calls.err = 'Not signed in yet.'; return Promise.resolve(); }
-    var rows = [];
+    var rows = [], cached = false;
+    function take(channel) {
+      return function (snap) {
+        var held = [];
+        if (isCached(snap)) { cached = true; held = feeds.calls.rows.filter(function (c) { return c.channel === channel; }); }
+        if (held.length) { rows = rows.concat(held); return; }
+        snap.docs.forEach(function (d) { rows.push(Object.assign({ id: d.id, channel: channel }, d.data())); });
+      };
+    }
     // A viewer cannot read phone_calls (firestore.rules, Call to Close Q11, 2026-11-09): texts only, no failed read.
     var a = (claims().role || '') === 'viewer' ? Promise.resolve() : W.getDocs(W.query(W.collection(W.db, 'phone_calls'), W.where('userId', '==', u), W.orderBy('startedAtMs', 'desc'), W.limit(CALL_LIMIT)))
-      .then(function (snap) { snap.docs.forEach(function (d) { rows.push(Object.assign({ id: d.id, channel: 'call' }, d.data())); }); })
+      .then(take('call'))
       // sent before the claims hydrated and denied for a viewer: texts still load
       .catch(function (e) { if ((claims().role || '') === 'viewer') return; throw e; });
     // Nor phone_text_days (2026-11-09).
     var b = (claims().role || '') === 'viewer' ? Promise.resolve() : W.getDocs(W.query(W.collection(W.db, 'phone_text_days'), W.where('userId', '==', u), W.orderBy('startedAtMs', 'desc'), W.limit(TEXT_LIMIT)))
-      .then(function (snap) { snap.docs.forEach(function (d) { rows.push(Object.assign({ id: d.id, channel: 'text' }, d.data())); }); })
+      .then(take('text'))
       .catch(function (e) { if ((claims().role || '') === 'viewer') return; throw e; });
     return Promise.all([a, b]).then(function () {
       var HA = W.NBDHomeAttention;
       if (!HA || typeof HA.groupNeeds !== 'function') {
         // without the shared "needs you" rule the list would silently drop every call
-        feeds.calls.rows = []; feeds.calls.state = 'error'; feeds.calls.err = 'needs-you rule not loaded';
+        feeds.calls.rows = []; feeds.calls.state = 'error'; feeds.calls.err = 'needs-you rule not loaded'; feeds.calls.waiting = false;
         return;
       }
-      feeds.calls.rows = rows; feeds.calls.state = 'ok'; feeds.calls.err = '';
+      feeds.calls.rows = rows;
+      if (cached) return askAgain(feeds.calls, loadCalls, n);
+      feeds.calls.state = 'ok'; feeds.calls.err = ''; feeds.calls.waiting = false;
+      if (n) threads = {};          // a thread opened while we waited was built without these rows
     }, function (e) {
-      feeds.calls.state = 'error'; feeds.calls.err = codeOf(e);
+      feeds.calls.state = 'error'; feeds.calls.err = codeOf(e); feeds.calls.waiting = false;
     });
   }
   // ai_drafts is readable only per lead (its rule is per-document and there is
   // no collection-group rule, so a collectionGroup query is permission-denied).
   // So: the customers who texted in the last 14 days, newest first, at most
   // DRAFT_LEADS of them, each asked with the panel's own two-equality query.
-  function loadDrafts() {
+  function loadDrafts(n) {
+    n = n || 0;
     feeds.drafts.state = 'loading';
     var u = uid();
     if (!u || !fbReady()) { feeds.drafts.state = 'error'; feeds.drafts.err = 'Not signed in yet.'; return Promise.resolve(); }
@@ -437,15 +472,16 @@
       if (r.channel !== 'text' || !r.leadId || toMs(r.startedAtMs) < cutoff || seen[r.leadId] || ids.length >= DRAFT_LEADS) return;
       seen[r.leadId] = 1; ids.push(String(r.leadId));
     });
-    var rows = [], failed = [];
+    var rows = [], failed = [], cached = false;
     var jobs = ids.map(function (id) {
       return W.getDocs(W.query(W.collection(W.db, 'leads', id, 'ai_drafts'), W.where('userId', '==', u), W.where('status', '==', 'pending'), W.limit(DRAFT_LIMIT)))
-        .then(function (snap) { snap.docs.forEach(function (d) { rows.push(Object.assign({ id: d.id, leadId: id }, d.data())); }); },
+        .then(function (snap) { cached = cached || isCached(snap); snap.docs.forEach(function (d) { rows.push(Object.assign({ id: d.id, leadId: id }, d.data())); }); },
           function (e) { failed.push(codeOf(e)); });
     });
     return Promise.all(jobs).then(function () {
-      feeds.drafts.rows = rows;
+      if (!cached || !feeds.drafts.rows.length) feeds.drafts.rows = rows;
       if (failed.length) { feeds.drafts.state = 'error'; feeds.drafts.err = failed.length + ' of ' + ids.length + ' customers: ' + failed[0]; }
+      else if (cached) return askAgain(feeds.drafts, loadDrafts, n);
       else { feeds.drafts.state = 'ok'; feeds.drafts.err = ''; }
     });
   }
@@ -453,20 +489,24 @@
     var c = claims();
     return c.role === 'company_admin' || c.role === 'admin' || c.owner === true || !c.companyId;
   }
-  function loadAgent() {
+  function loadAgent(n) {
+    n = n || 0;
     if (!agentAllowed() || !fbReady()) { feeds.agent.state = 'idle'; feeds.agent.rows = []; return Promise.resolve(); }
     feeds.agent.state = 'loading';
     var c = claims();
     var key = c.companyId || uid();
     return W.getDocs(W.query(W.collection(W.db, 'agent_inbox'), W.where('companyId', '==', key), W.where('status', '==', 'pending'), W.limit(50)))
       .then(function (snap) {
-        feeds.agent.rows = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        if (!isCached(snap) || !feeds.agent.rows.length) feeds.agent.rows = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        if (isCached(snap)) return askAgain(feeds.agent, loadAgent, n);
         feeds.agent.state = 'ok'; feeds.agent.err = '';
       }, function (e) { feeds.agent.state = 'error'; feeds.agent.err = codeOf(e); });
   }
   function loadAll() {
     render();
-    return Promise.all([loadCalls().then(loadDrafts), loadAgent()]).then(function () { render(); });
+    return whenReady(0).then(function () {
+      return Promise.all([loadCalls().then(function () { return loadDrafts(); }), loadAgent()]);
+    }).then(function () { render(); });
   }
 
   // ── the list ─────────────────────────────────────────────────────────
@@ -522,7 +562,8 @@
   }
 
   // ── thread ───────────────────────────────────────────────────────────
-  function loadThread(it, force) {
+  function loadThread(it, force, n) {
+    n = n || 0;
     var t = threads[it.key];
     if (t && t.state !== 'error' && !force) return;
     var lead = it.leadId;
@@ -532,7 +573,7 @@
       return;
     }
     if (!fbReady()) { threads[it.key] = { state: 'error', rows: [], err: 'Not signed in yet.' }; return; }
-    threads[it.key] = { state: 'loading', rows: [], err: '' };
+    if (!n) threads[it.key] = { state: 'loading', rows: [], err: '' };
     var c = claims(), u = uid();
     var team = !!(c.companyId && (c.role === 'company_admin' || c.role === 'manager' || c.role === 'viewer' || c.owner === true));
     var scope = team ? W.where('companyId', '==', c.companyId) : W.where('uid', '==', u);
@@ -541,7 +582,15 @@
     Promise.all([W.getDocs(smsQ), W.getDocs(emQ)]).then(function (res) {
       var sms = res[0].docs.map(function (d) { return d.data(); });
       var em = res[1].docs.map(function (d) { return d.data(); });
-      threads[it.key] = { state: 'ok', rows: threadRows(sms, em, callRows), err: '' };
+      var none = !sms.length && !em.length;
+      if (!(isCached(res[0]) || isCached(res[1]))) threads[it.key] = { state: 'ok', rows: threadRows(sms, em, callRows), err: '' };
+      else {
+        // the local cache answered: show what it has, ask again, and never call an empty one "no messages"
+        var more = n < ASK_TRIES;
+        if (!none) threads[it.key] = { state: 'ok', rows: threadRows(sms, em, callRows), err: '' };
+        else if (!more) threads[it.key] = { state: 'error', rows: [], err: NO_ANSWER };
+        if (more) wait(ASK_MS).then(function () { if (mounted && threads[it.key]) loadThread(it, true, n + 1); });
+      }
       render();
     }, function (e) {
       threads[it.key] = { state: 'error', rows: [], err: codeOf(e) };
@@ -567,6 +616,7 @@
     if (feeds.agent.state === 'error') bad.push('team drafts (' + feeds.agent.err + ')');
     if (W._leadsLoaded !== true && leads().length === 0) return '';
     var hid = (claims().role || '') === 'viewer' ? '<div class="ib-note" role="status">Calls and texts are hidden for your role.</div>' : '';
+    if (feeds.calls.waiting) hid += '<div class="ib-note" role="status">Still checking for calls and texts&hellip;</div>';
     if (!bad.length) return hid;
     return hid + '<div class="ib-banner" role="alert">Some feeds did not load: ' + esc(bad.join('; ')) +
       '. What you see below may be missing items. <button type="button" class="ib-linkbtn" data-ib="reload">Try again</button></div>';
