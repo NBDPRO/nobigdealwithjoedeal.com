@@ -331,7 +331,7 @@
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=5',
+      'js/margin-floor.js?v=6',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -349,10 +349,10 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=34',
+      'js/estimate-finalization.js?v=35',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=136',
+      'js/estimate-v2-ui.js?v=137',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=16',
@@ -367,7 +367,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=17',
+      'js/job-templates-data.js?v=18',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',

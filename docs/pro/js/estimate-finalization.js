@@ -1144,6 +1144,43 @@ ${footer}
   // 2. RETAIL QUOTE FORMATTER
   // ═════════════════════════════════════════════════════════
 
+  // "Option 1 or Option 2" on a quote (2026-12-26). Each option with the whole
+  // total it makes, so the no-line-prices copy stays that way; beside package
+  // cards, where each package has its own total, the difference instead. null
+  // when there is nothing to choose, so every other quote prints as it did.
+  function optionRows(estimate, withPackages) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.find(o => o && o.picked);
+    if (!on || list.length < 2 || estimate.mode === 'insurance') return null;
+    const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    return {
+      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      rows: list.map(o => ({
+        name: 'Option ' + o.n + ': ' + o.name,
+        value: !withPackages ? 'Total ' + abs(o.totalCents)
+          : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
+        picked: !!o.picked
+      }))
+    };
+  }
+  function _optionsHtml(estimate, withPackages) {
+    const o = optionRows(estimate, withPackages);
+    if (!o) return '';
+    return `
+      <h2>Your Options</h2>
+      <table>
+        <tbody>
+          ${o.rows.map(r => `
+          <tr>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong> (in this estimate)' : escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <p>${escapeHtml(o.note)}</p>
+    `;
+  }
+
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
     const customer = meta.customer || {};
@@ -1398,6 +1435,7 @@ ${_scope.cover}
 ${propertyBlock}
 ${tierCards}
 ${scopeBlock}
+${_optionsHtml(estimate, !!tiers)}
 ${photoBlock(meta.photos, _acc)}
 ${_scope.included}
 ${warranty}
@@ -1720,6 +1758,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
+    optionRows,
     openInNewWindow,
 
     // Helpers (exposed for reuse)

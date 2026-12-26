@@ -56,6 +56,8 @@
       kind: 'adjuster',
       slug: 'adjuster-meeting',
       label: 'Insurance Adjuster Meeting',
+      /* What a homeowner reads (portal.js). The rep's own picker keeps `label`. */
+      publicLabel: 'Meeting at Your Home',
       meta: '60 min · At the home',
       blurb: 'Meet the adjuster on the roof and document the damage with them.'
     },
@@ -168,7 +170,7 @@
       var url = urlFor(k.kind, ctx);
       if (!url || seen[url]) continue;
       seen[url] = true;
-      out.push({ kind: k.kind, label: k.label, meta: k.meta, blurb: k.blurb, url: url });
+      out.push({ kind: k.kind, label: k.label, publicLabel: k.publicLabel || k.label, meta: k.meta, blurb: k.blurb, url: url });
     }
     return out;
   }

@@ -1396,6 +1396,7 @@
     "grok-qa-crm-p2-2026-12-20.test.js",
     "grok-qa-crm-p1-2026-12-20.test.js",
     "invoice-save-new-button-2026-12-20.test.js",
+    "estimate-leftovers-2026-12-26.test.js",
     "grok-qa-mobile-2026-12-20.test.js",
     "skin-quota-2026-10-11.test.js",
     "deposit-credit-ledger-mirror-2026-10-05.test.js",

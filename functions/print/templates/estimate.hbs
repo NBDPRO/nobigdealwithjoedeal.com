@@ -24,6 +24,7 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
+    options: { note, rows[]: { name, value, picked } } (optional, "Option 1 or Option 2")
     photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
 --}}
@@ -197,6 +198,22 @@
     {{#if financeNote}}<div class="total-validity">{{financeNote}}</div>{{/if}}
   {{/if}}
 </section>
+
+{{!-- ─────────── 5-opt. OPTION 1 OR OPTION 2 (estimate-finalization.js optionRows: the same rows the on-screen quote prints) ─────────── --}}
+{{#if options.rows.length}}
+<section class="avoid-break" style="margin-top: var(--s-5);">
+  <h2>Your Options</h2>
+  <div class="kv-grid">
+    {{#each options.rows}}
+    <div class="kv">
+      <div class="kv-label">{{this.value}}{{#if this.picked}} · in this estimate{{/if}}</div>
+      <div class="kv-value">{{this.name}}</div>
+    </div>
+    {{/each}}
+  </div>
+  <p style="margin-top: var(--s-3); line-height:1.6;">{{options.note}}</p>
+</section>
+{{/if}}
 
 {{!-- ─────────── 5a. THE PHOTOS PICKED FOR THIS ESTIMATE (same place as the on-screen quote) ─────────── --}}
 {{#if photos.length}}
