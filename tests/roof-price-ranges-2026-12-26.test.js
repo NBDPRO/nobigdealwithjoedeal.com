@@ -1,0 +1,75 @@
+'use strict';
+/**
+ * The published roof price ranges say the same thing on every page (2026-12-26).
+ *
+ * The Instant Estimate tool's asphalt ranges are the reference. The cost guide,
+ * its size table, the homepage, the service pages and llms.txt repeat them by
+ * hand, so one page can be changed and another forgotten. This reads the tool
+ * and holds every other page to it.
+ *
+ *   node tests/roof-price-ranges-2026-12-26.test.js
+ */
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+// One spelling for every dash and break, so markup never hides a figure.
+const text = (p) => read(p).replace(/<[^>]+>/g, '').replace(/&ndash;|&#8211;/g, '–').replace(/ to \$/g, '–$').replace(/ and \$/g, '–$').replace(/\s*–\s*/g, '–');
+
+let passed = 0, failed = 0;
+function ok(name, cond, extra) {
+  if (cond) { passed++; console.log('  ✓ ' + name); } else { failed++; console.log('  ✗ ' + name + (extra ? '  → ' + extra : '')); }
+}
+const usd = (n) => '$' + n.toLocaleString('en-US');
+const span = (lo, hi) => usd(lo) + '–' + usd(hi);
+const r100 = (n) => Math.floor(n / 100 + 0.5) * 100;
+
+const TOOL = 'docs/assets/js/inline/4053149b2f.js';
+const tool = read(TOOL);
+const m = /asphalt: \{ good: \[(\d+), (\d+)\],\s+better: \[(\d+), (\d+)\],\s+best: \[(\d+), (\d+)\] \}/.exec(tool);
+ok('the tool carries three asphalt ranges', !!m);
+const [sLo, sHi, pLo, pHi, eLo, eHi] = (m || []).slice(1).map(Number);
+const STD = span(sLo, sHi), PREF = span(pLo, pHi), ELITE = span(eLo, eHi), ALL = span(sLo, eHi);
+const HOUSE = span(r100(pLo * 20), r100(pHi * 25));
+
+console.log('\nEvery page repeats the tool\'s ranges\n');
+const GUIDE = 'docs/blog/how-much-does-roof-cost-cincinnati-2026.html';
+const WANT = {
+  [GUIDE]: [STD, PREF, ELITE, ALL, HOUSE],
+  'docs/services/roof-price-factors.html': [STD, PREF, ELITE, HOUSE],
+  'docs/areas/northern-kentucky.html': [STD, PREF, ELITE],
+  'docs/llms.txt': [STD, PREF, ELITE, HOUSE],
+  'docs/index.html': [PREF, ALL],
+  'docs/services/roof-replacement.html': [PREF, HOUSE],
+  'docs/services/gaf-timberline/index.html': [PREF],
+  'docs/blog/planning-a-spring-roof-replacement.html': [ALL, PREF],
+  'docs/blog/gaf-vs-owens-corning-vs-atlas-shingles.html': [ALL],
+  'docs/estimate.html': [HOUSE],
+};
+for (const [p, list] of Object.entries(WANT)) {
+  const t = text(p);
+  const gone = list.filter((x) => !t.includes(x));
+  ok(p, gone.length === 0, 'missing ' + gone.join(', '));
+}
+const dflt = /return \{ min: (\d+), max: (\d+) \};\s*\}\s*\/\/ Phone number formatting/.exec(tool);
+ok('the tool\'s default headline is the same 20–25 square range', !!dflt && span(+dflt[1], +dflt[2]) === HOUSE, dflt && dflt[0].slice(0, 40));
+
+console.log('\nThe guide\'s size table is the ranges times the squares\n');
+const guide = text(GUIDE);
+for (const q of [15, 20, 25, 30, 35, 40]) {
+  const row = [[sLo, sHi], [pLo, pHi], [eLo, eHi]].map(([a, b]) => span(r100(a * q), r100(b * q))).join('');
+  ok(q + ' squares', guide.includes(row), row);
+}
+
+console.log('\nNo other per-square roof range is left on these pages\n');
+const known = new Set([STD, PREF, ELITE, ALL]);
+for (const p of Object.keys(WANT)) {
+  const t = text(p);
+  // "$x–$y per (roofing) square"; Beyond, priced on its own, is above Elite.
+  const odd = (t.match(/\$[\d,]+–\$[\d,]+(?= per (?:roofing )?square)/g) || [])
+    .filter((x) => !known.has(x) && Number(x.split('–')[0].replace(/[$,]/g, '')) < eHi);
+  ok(p, odd.length === 0, odd.join(', '));
+}
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed) process.exit(1);
