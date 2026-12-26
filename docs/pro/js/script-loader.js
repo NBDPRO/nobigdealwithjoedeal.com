@@ -85,9 +85,9 @@
       'js/sales-training.js?v=2'
     ],
     storm: [
-      'js/storm-center.js?v=9',
+      'js/storm-center.js?v=10',
       'js/storm-outreach-ui.js?v=3',
-      'js/storm-integration.js?v=4',
+      'js/storm-integration.js?v=5',
       // SPC Day-1 outlook overlay (2026-09-05). Independent of the other two;
       // storm-center calls window.StormOutlook defensively if it is present.
       'js/storm-outlook.js?v=1'
@@ -175,7 +175,7 @@
     winback: [
       'js/winback-logic.js?v=2',
       'css/winback-view.css?v=2',
-      'js/winback.js?v=2'
+      'js/winback.js?v=3'
     ],
     // Roof Care Plan members view (#/careplan, 2026-10-05). Its stylesheet
     // (care-plan.css) is eager on dashboard.html — the badge needs it too.
@@ -210,7 +210,7 @@
       // CDN fetch fails, load() resolves anyway and the generator's existing
       // `typeof ApexCharts === 'undefined'` guard degrades gracefully.
       '/assets/vendor/apexcharts/apexcharts.min.js',
-      'js/rep-report-generator.js?v=7',
+      'js/rep-report-generator.js?v=8',
       // Seven basics (2026-12-17): owner only, dark (sevenBasicsReport).
       'js/seven-basics-logic.js?v=1',
       'js/reports-basics.js?v=1'
@@ -427,7 +427,7 @@
       'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
-      'js/d2d-tracker-core-2026b.js?v=21',
+      'js/d2d-tracker-core-2026b.js?v=22',
       'js/d2d-tracker-ui-2026b.js?v=13',
       'js/d2d-tracker-2026b.js?v=6'
     ],
@@ -614,7 +614,7 @@
       'js/layouts/routeplan.js?v=2',
       // Real road times (2026-10-16): routeDrive callable; the estimate stays the fallback.
       'js/route-drive.js?v=2',
-      'js/next-stop.js?v=2'
+      'js/next-stop.js?v=3'
     ],
     // Cash collected (2026-10-15): this week / this month against the monthly
     // goal, open invoices and a Collect button, in the five layouts that showed

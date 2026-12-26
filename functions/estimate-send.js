@@ -220,8 +220,11 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
     const key = lead.companyId || lead.userId || uid;
     const cp = await db.doc(`companyProfile/${key}`).get();
     const ln = cp.exists ? String(((cp.data() || {}).brand || {}).legalName || '').trim().slice(0, 60) : '';
-    if (ln && ln !== 'No Big Deal Home Solutions') {
-      extra.noticeBrand = ln;
+    // A company that set no name is "your contractor", never No Big Deal (2026-12-22).
+    const { isNbdCompany } = require('./zelle-contact');
+    const nbd = isNbdCompany(key) || isNbdCompany((request.auth.token || {}).companyId || uid);
+    if (ln ? ln !== 'No Big Deal Home Solutions' : !nbd) {
+      extra.noticeBrand = ln || 'your contractor';
       extra.noticeRep = String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
     }
   } catch (_) { /* default wording */ }
