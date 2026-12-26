@@ -1,0 +1,255 @@
+/**
+ * customer-estimate-pdf.js — the estimate PDF a rep exports from the customer
+ * page (2026-12-26, J-074). Loaded on first use by window.exportCustomerEstimate
+ * (customer-bootstrap.module.js), which picks the estimate, names the file and
+ * saves it. This file only draws.
+ *
+ *   NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand, rows, tenantRules, now })
+ *   NBDCustomerEstimatePdf.lines(est, rows)   -> [{ desc, qty, rate, cents }]
+ *   NBDCustomerEstimatePdf.titleOf(est, lead) -> the heading
+ *
+ * Why it was rewritten: a logged estimate saves each line's price as `amount`,
+ * and the old drawing read only `total` / `lineTotal`, so every line printed
+ * $0.00 over a correct grand total. It also cut each description at 40
+ * characters, printed "Good Estimate" as the heading and left off the number,
+ * the company's contact and any place to accept.
+ *
+ * The lines come from customer-estimate-rows.js, the one reader every other
+ * homeowner surface uses. Without it a builder estimate prints no lines (its
+ * rows can hold the cost basis); logged and classic lines still print.
+ */
+(function (root) {
+  'use strict';
+
+  var NAVY = [26, 48, 87];     // #1A3057
+  var ORANGE = [189, 87, 40];  // #BD5728
+  var INK = [30, 30, 30];
+  var GREY = [100, 100, 100];
+  var LEFT = 14, TOP = 20, BOTTOM = 258, LINE_H = 4.4;
+
+  function num(v) {
+    if (typeof v === 'number') return v;
+    var m = String(v == null ? '' : v).match(/-?\d[\d,]*\.?\d*/);
+    return m ? parseFloat(m[0].replace(/,/g, '')) : NaN;
+  }
+  function centsOf(v) { var n = num(v); return isFinite(n) ? Math.round(n * 100) : 0; }
+  /** 92550 -> "$925.50"; a credit prints -$25.00. */
+  function money(cents) {
+    var n = Math.round(Number(cents) || 0), a = Math.abs(n);
+    var d = String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (n < 0 ? '-' : '') + '$' + d + '.' + String(a % 100).padStart(2, '0');
+  }
+  /** "1.00ea" -> "1 ea", "20.50SQ" -> "20.5 SQ". */
+  function qtyText(q) {
+    var s = String(q == null ? '' : q).trim();
+    var m = /^(-?[\d,]*\.?\d+)\s*(.*)$/.exec(s);
+    if (!m) return s;
+    var n = parseFloat(m[1].replace(/,/g, ''));
+    return (Math.round(n * 100) / 100).toLocaleString('en-US') + (m[2] ? ' ' + m[2] : '');
+  }
+
+  // A logged / classic line's own total, whichever key its writer used.
+  function ownTotal(it, qty) {
+    var keys = ['total', 'lineTotal', 'amount'];
+    for (var i = 0; i < keys.length; i++) {
+      var n = it[keys[i]] == null ? NaN : num(it[keys[i]]);
+      if (isFinite(n)) return Math.round(n * 100);
+    }
+    return Math.round(centsOf(it.unitPrice != null ? it.unitPrice : it.price) * qty);
+  }
+
+  function lines(est, rows) {
+    var e = est || {};
+    var hasRows = Array.isArray(e.rows) && e.rows.length > 0;
+    var v2 = isFinite(Number(e.materialMarkupPct)) && e.materialMarkupPct != null || e.priceMode === 'per-sq' || e.prices != null;
+    var display = rows && typeof rows.buildDisplayRows === 'function' ? rows.buildDisplayRows(e) : (v2 || e.builder === 'v2' ? [] : (e.rows || []));
+    if (display.length) {
+      return display.map(function (r) {
+        return { desc: String(r.desc || r.description || '—'), qty: qtyText(r.qty), rate: r.rate == null ? '' : String(r.rate), cents: centsOf(r.total) };
+      });
+    }
+    if (hasRows && !(Array.isArray(e.lineItems) && e.lineItems.length)) return [];
+    var perSq = e.priceMode === 'per-sq' || e.prices != null;
+    if (!hasRows && !perSq && rows && typeof rows.buildDocLineItems === 'function') {
+      return rows.buildDocLineItems(e).map(function (l) {
+        var foot = l.code === 'TAX' || l.code === 'ADJ';
+        return { desc: l.description, qty: foot ? '' : qtyText(l.qty), rate: foot ? '' : money(centsOf(l.rate)), cents: centsOf(l.total) };
+      });
+    }
+    return (Array.isArray(e.lineItems) ? e.lineItems : []).map(function (it) {
+      var q = num(it.qty != null ? it.qty : it.quantity);
+      if (!isFinite(q) || q === 0) q = 1;
+      return { desc: String(it.description || it.name || '—'), qty: qtyText(q),
+        rate: money(centsOf(it.unitPrice != null ? it.unitPrice : it.price)), cents: ownTotal(it, q) };
+    });
+  }
+
+  // "Good Estimate" is the label Log Estimate used to write by itself. It names
+  // an internal package key, not the job, so it is never a heading.
+  function titleOf(est, lead) {
+    var e = est || {};
+    var t = String(e.title || e.name || '').trim();
+    if (t && !/^((good|better|best) )?estimate$/i.test(t)) return t;
+    var addr = String((lead && lead.address) || e.addr || '').trim();
+    return addr ? 'Estimate for ' + addr : 'Estimate';
+  }
+
+  function dayOf(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    var d = v && typeof v.toDate === 'function' ? v.toDate() : (v instanceof Date ? v : null);
+    return d && !isNaN(d.getTime()) ? d : null;
+  }
+  function hex(h) {
+    var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(h || ''));
+    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
+  }
+
+  /** Who the paper is from. Another company never gets NBD's name, colors or contact. */
+  function party(brand) {
+    var b = brand || {};
+    var nbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
+    var c = b.contact || {}, col = b.colors || {};
+    var name = nbd ? 'No Big Deal Home Solutions' : String(b.legalName || b.displayName || '');
+    return {
+      nbd: nbd, name: name,
+      primary: (!nbd && hex(col.primary)) || NAVY,
+      accent: (!nbd && hex(col.accent)) || ORANGE,
+      // The business that stands behind the price, then how to reach it.
+      footer: [b.entityName || name, c.phone, c.email, c.website].filter(Boolean).join('  ·  ')
+    };
+  }
+
+  function packageLabel(est, rows, tr) {
+    if (rows && typeof rows.tierApplies === 'function' && rows.tierApplies(est) === false) return '';
+    var key = String(est.tier || est.tierName || '').trim().toLowerCase();
+    if (!key) return '';
+    var own = tr && typeof tr.labelOverride === 'function' ? tr.labelOverride(key) : '';
+    return own || ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[key] || String(est.tier || est.tierName);
+  }
+
+  function draw(pdf, est, opts) {
+    var o = opts || {}, lead = o.lead || {}, R = o.rows || null;
+    var P = party(o.brand);
+    var pw = pdf.internal.pageSize.getWidth(), right = pw - LEFT, wide = pw - LEFT * 2;
+    var y = 38;
+
+    function color(c) { pdf.setTextColor(c[0], c[1], c[2]); }
+    function type(size, c, bold) { pdf.setFont('helvetica', bold ? 'bold' : 'normal'); pdf.setFontSize(size); color(c); }
+    function room(h, again) { if (y + h > BOTTOM) { pdf.addPage(); y = TOP; if (again) again(); } }
+    function para(text, size, c, width, step) {
+      type(size, c);
+      pdf.splitTextToSize(String(text), width || wide).forEach(function (ln) {
+        if (y + step > BOTTOM) { pdf.addPage(); y = TOP; type(size, c); }
+        pdf.text(ln, LEFT, y); y += step;
+      });
+    }
+
+    // Header band
+    var number = String(est.estimateNumber || est.number || '').trim() || String(est.id || '').slice(0, 8).toUpperCase();
+    var made = dayOf(est.estimateDate) || dayOf(est.createdAt) || o.now || new Date();
+    pdf.setFillColor(P.primary[0], P.primary[1], P.primary[2]);
+    pdf.rect(0, 0, pw, 28, 'F');
+    type(18, [255, 255, 255], true);
+    pdf.text(P.name, LEFT, 14);
+    type(9, [255, 255, 255]);
+    pdf.text('ESTIMATE', LEFT, 22);
+    pdf.text(made.toLocaleDateString('en-US'), right, 14, { align: 'right' });
+    if (number) pdf.text('Estimate #' + number, right, 22, { align: 'right' });
+
+    // Who and where
+    type(11, INK);
+    var who = ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim();
+    if (who) { pdf.text('Customer: ' + who, LEFT, y); y += 6; }
+    if (lead.address) { pdf.text('Address: ' + lead.address, LEFT, y); y += 6; }
+    if (lead.phone) { pdf.text('Phone: ' + lead.phone, LEFT, y); y += 6; }
+    y += 4;
+
+    // What it is
+    type(13, P.accent, true);
+    pdf.splitTextToSize(titleOf(est, lead), wide).forEach(function (ln) { pdf.text(ln, LEFT, y); y += 6; });
+    var pack = packageLabel(est, R, o.tenantRules);
+    var thru = dayOf(est.validThrough);
+    var sub = [pack ? 'Package: ' + pack : '', thru ? 'Valid through ' + thru.toLocaleDateString('en-US') : ''].filter(Boolean).join('  ·  ');
+    if (sub) { type(9, GREY); pdf.text(sub, LEFT, y); y += 5; }
+    y += 3;
+
+    // The lines, each description in full
+    var list = lines(est, R);
+    if (list.length) {
+      var COL = { qty: 139, rate: 168, desc: 104 };
+      var head = function () {
+        type(9, GREY);
+        pdf.text('DESCRIPTION', LEFT, y);
+        pdf.text('QTY', COL.qty, y, { align: 'right' });
+        pdf.text('PRICE', COL.rate, y, { align: 'right' });
+        pdf.text('TOTAL', right, y, { align: 'right' });
+        y += 2;
+        pdf.setDrawColor(200, 200, 200);
+        pdf.line(LEFT, y, right, y);
+        y += 5;
+        type(9, INK);
+      };
+      head();
+      list.forEach(function (r) {
+        type(9, INK);
+        var text = pdf.splitTextToSize(r.desc, COL.desc);
+        // Keep a line whole when it fits on one page; a longer one runs on.
+        room(Math.min(text.length * LINE_H, BOTTOM - TOP - 10), head);
+        pdf.text(r.qty, COL.qty, y, { align: 'right' });
+        pdf.text(r.rate, COL.rate, y, { align: 'right' });
+        pdf.text(money(r.cents), right, y, { align: 'right' });
+        text.forEach(function (ln) { room(LINE_H, head); pdf.text(ln, LEFT, y); y += LINE_H; });
+        y += 2.6;
+      });
+      pdf.line(LEFT, y, right, y);
+      y += 7;
+    }
+
+    // Total
+    room(8);
+    type(12, P.primary, true);
+    var total = R && typeof R.estimateValue === 'function' ? R.estimateValue(est)
+      : num(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount);
+    pdf.text('Total: ' + money(centsOf(total)), right, y, { align: 'right' });
+    y += 8;
+
+    if (est.notes) {
+      y += 2; room(12);
+      type(9, GREY, true); pdf.text('Notes', LEFT, y); y += 5;
+      para(est.notes, 9, [60, 60, 60], wide, LINE_H);
+    }
+
+    // Acceptance: the same sentence the builder's own estimate PDF prints
+    // (functions/print/templates/estimate.hbs), so the two papers agree.
+    y += 6;
+    type(9, [60, 60, 60]);
+    var accept = pdf.splitTextToSize('By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance. Work will begin only after the homeowner and the contractor sign the final contract.', wide);
+    room(8 + accept.length * LINE_H + 20);
+    type(11, P.primary, true); pdf.text('Acceptance', LEFT, y); y += 6;
+    type(9, [60, 60, 60]);
+    accept.forEach(function (ln) { pdf.text(ln, LEFT, y); y += LINE_H; });
+    y += 12;
+    pdf.setDrawColor(120, 120, 120);
+    pdf.line(LEFT, y, 124, y);
+    pdf.line(134, y, right, y);
+    y += 4;
+    type(8, GREY);
+    pdf.text('Homeowner signature' + (who ? ' (' + who + ')' : ''), LEFT, y);
+    pdf.text('Date', 134, y);
+
+    // Footer on every page
+    var pages = pdf.getNumberOfPages();
+    for (var p = 1; p <= pages; p++) {
+      pdf.setPage(p);
+      type(8, GREY);
+      if (P.footer) pdf.text(P.footer, LEFT, 270);
+      if (pages > 1) pdf.text('Page ' + p + ' of ' + pages, right, 270, { align: 'right' });
+    }
+    return pdf;
+  }
+
+  var api = { draw: draw, lines: lines, titleOf: titleOf, money: money, party: party };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.NBDCustomerEstimatePdf = api;
+})(typeof window !== 'undefined' ? window : null);
