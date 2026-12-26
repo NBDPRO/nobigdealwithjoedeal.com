@@ -37,19 +37,19 @@ let nbdAlert; // module-local (globals Tranche 1 — was window.*)
   // Inject modal styles once
   const style = document.createElement('style');
   style.textContent = `
-    .sa-overlay{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:sa-fade-in .15s ease;}
-    @keyframes sa-fade-in{from{opacity:0}to{opacity:1}}
-    .sa-box{background:var(--s2,#1c1c1e);border:1px solid var(--br,rgba(255,255,255,.1));border-radius:14px;padding:22px;max-width:320px;width:100%;color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,'Barlow',sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5);animation:sa-pop .2s ease;}
-    @keyframes sa-pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
-    .sa-title{font-size:17px;font-weight:600;margin-bottom:8px;line-height:1.3;}
-    .sa-msg{font-size:14px;color:var(--m,#aaa);line-height:1.5;margin-bottom:16px;white-space:pre-wrap;word-break:break-word;}
-    .sa-input{width:100%;padding:10px 12px;border:1px solid var(--br,rgba(255,255,255,.15));border-radius:8px;background:var(--s,#111);color:var(--t,#fff);font-size:15px;margin-bottom:14px;-webkit-appearance:none;outline:none;}
-    .sa-input:focus{border-color:var(--orange,#BD5728);}
-    .sa-btns{display:flex;gap:10px;justify-content:flex-end;}
-    .sa-btn{padding:10px 20px;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;min-height:44px;}
-    .sa-btn-cancel{background:var(--s,#333);color:var(--m,#aaa);}
-    .sa-btn-ok{background:var(--orange,#BD5728);color:#fff;}
-  `;
+.sa-overlay{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:sa-fade-in .15s ease}
+@keyframes sa-fade-in{from{opacity:0}to{opacity:1}}
+.sa-box{background:var(--s2,#1c1c1e);border:1px solid var(--br,rgba(255,255,255,.1));border-radius:14px;padding:22px;max-width:320px;width:100%;color:var(--t,#fff);font-family:-apple-system,BlinkMacSystemFont,'Barlow',sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5);animation:sa-pop .2s ease}
+@keyframes sa-pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+.sa-title{font-size:17px;font-weight:600;margin-bottom:8px;line-height:1.3}
+.sa-msg{font-size:14px;color:var(--m,#aaa);line-height:1.5;margin-bottom:16px;white-space:pre-wrap;word-break:break-word}
+.sa-input{width:100%;padding:10px 12px;border:1px solid var(--br,rgba(255,255,255,.15));border-radius:8px;background:var(--s,#111);color:var(--t,#fff);font-size:15px;margin-bottom:14px;-webkit-appearance:none;outline:none}
+.sa-input:focus{border-color:var(--orange,#BD5728)}
+.sa-btns{display:flex;gap:10px;justify-content:flex-end}
+.sa-btn{padding:10px 20px;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;min-height:44px}
+.sa-btn-cancel{background:var(--s,#333);color:var(--m,#aaa)}
+.sa-btn-ok{background:var(--orange,#BD5728);color:#fff}
+`;
   document.head.appendChild(style);
 
   function createModal(msg, { type = 'alert', defaultVal = '', confirmText = 'OK', cancelText = 'Cancel' } = {}) {
