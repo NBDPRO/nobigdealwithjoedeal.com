@@ -1,0 +1,32 @@
+{"size":"phone","what":"ok the company supplier in Settings"}
+{"size":"phone","what":"fit pw-panel","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok the panel shows"}
+{"size":"phone","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"phone","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"phone","what":"FAILED crew sheet","data":"expect(locator).toHaveValue(expected) failed\n\nLocator:  locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]')\nExpected: \"27.6\"\nReceived: \"\"\nTimeout:  20000ms\n\nCall log:\n  - Expect \"toHaveValue\" locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]') with timeout 20000ms\n  - waiting for locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]')\n    39 × locator resolved to <input value=\"\" type=\"text\" data-pw=\"sheet.sq\" inputmode=\"decimal\"/>\n       - unexpected value \"\"\n"}
+{"size":"phone","what":"fit pw-order","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"order","data":["Ice & Water Shield (Eave Protection)","3","rolls","","Synthetic Underlayment Standard","3","rolls","","TAMKO HailGuard","27.6","SQ","","Drip Edge Aluminum (F-Style)","15","10-ft pieces",""]}
+{"size":"phone","what":"message","data":"QXO may not carry TAMKO HailGuard. Type a supplier on that line: another one, or QXO again to keep it."}
+{"size":"phone","what":"fit pw-order-saved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"orders","data":[["ABC Supply","planned",1],["QXO","planned",3]]}
+{"size":"phone","what":"ok material order, and the HailGuard question"}
+{"size":"phone","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"phone","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"phone","what":"fit pw-production","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok it lands in the production strip"}
+{"size":"desk","what":"ok the company supplier in Settings"}
+{"size":"desk","what":"fit pw-panel","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok the panel shows"}
+{"size":"desk","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"desk","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"desk","what":"FAILED crew sheet","data":"expect(locator).toHaveValue(expected) failed\n\nLocator:  locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]')\nExpected: \"27.6\"\nReceived: \"\"\nTimeout:  20000ms\n\nCall log:\n  - Expect \"toHaveValue\" locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]') with timeout 20000ms\n  - waiting for locator('#signedPaperwork').locator('[data-pw=\"sheet.sq\"]')\n    40 × locator resolved to <input value=\"\" type=\"text\" data-pw=\"sheet.sq\" inputmode=\"decimal\"/>\n       - unexpected value \"\"\n"}
+{"size":"desk","what":"fit pw-order","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"order","data":["Ice & Water Shield (Eave Protection)","3","rolls","","Synthetic Underlayment Standard","3","rolls","","TAMKO HailGuard","27.6","SQ","","Drip Edge Aluminum (F-Style)","15","10-ft pieces",""]}
+{"size":"desk","what":"message","data":"QXO may not carry TAMKO HailGuard. Type a supplier on that line: another one, or QXO again to keep it."}
+{"size":"desk","what":"fit pw-order-saved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"orders","data":[["QXO","planned",3],["ABC Supply","planned",1]]}
+{"size":"desk","what":"ok material order, and the HailGuard question"}
+{"size":"desk","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"desk","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"desk","what":"fit pw-production","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok it lands in the production strip"}
