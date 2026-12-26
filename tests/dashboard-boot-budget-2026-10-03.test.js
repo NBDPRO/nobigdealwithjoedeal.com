@@ -585,6 +585,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 7;
 // recheck-2 fixes 1-6 (no NBD Pledge, seal, prefix or name on an unnamed company's papers) plus main's own growth. Pinned esbuild:
 // main e6b5bb29e 1,467,289 B (359 B spare) -> 1,469,074 B (+1,785 B; the two lines above and the spare cover all but 738 B). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 738;
+// +3 B shipped, deliberate (2026-12-26, same OKs as above): #3576 merged with main 9731ae00d, whose cache numbers moved again.
+// Pinned esbuild: main 1,467,292 B (356 B spare) -> 1,469,077 B (+1,785 B, as before; the lines above cover all but 3 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3;
 // +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
 // about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
