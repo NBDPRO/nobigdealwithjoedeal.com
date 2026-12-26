@@ -77,7 +77,7 @@ const withTerms = (env, v, extra) => H.render(env, 'renderContract', v, Object.a
       rebuilt = mod.exports.__rebuild(ih, signed, new Date('2026-11-18T15:00:00Z'));
       why = JSON.stringify(rebuilt).slice(0, 160);
     } catch (e) { why = String(e && e.message); }
-    ok('finalisation: the server rebuilds the signed record from the v1 HTML, 3 signatures', !!rebuilt && rebuilt.ok === true && rebuilt.signed === 3, why);
+    ok('finalisation: the server rebuilds the signed record from the v1 HTML with both owners\' signatures; the contractor box stays as sent (2026-12-22)', !!rebuilt && rebuilt.ok === true && rebuilt.signed === 2, why);
     ok('finalisation: the contractor label and the caption survive in the executed record', !!rebuilt && rebuilt.ok === true && />Contractor</.test(rebuilt.html) && rebuilt.html.indexOf(CAPTION) !== -1, why);
   }
 

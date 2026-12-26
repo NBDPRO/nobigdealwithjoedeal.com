@@ -4436,6 +4436,46 @@ service cloud.firestore {
         allow delete: if companyDocWriter();
       }
 
+      // ── TEMPLATE BUILDER (2026-12-22, J-055, flag templateBuilder) ──
+      // companies/{companyId}/docFormats/{id}: the company's own templates (kind
+      // 'template': a look and a list of blocks), saved looks (kind 'look') and the
+      // list of pages that print around an estimate (kind 'estimatePages', one doc,
+      // 'estimate-pages'; its rows sit in blocks, estimate-pages-core.js reads them).
+      // Read: everyone at the company (a rep fills them in) and the platform
+      // admin. Write: the solo owner or the company's company_admin / manager,
+      // never a viewer (decision B). No delete: a template is archived. Shape
+      // only here; docs/pro/js/template-builder-core.js re-checks every block when
+      // it loads one and escapes every string when it draws the page.
+      function docFormatOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['v', 'kind', 'name', 'category', 'desc', 'look', 'blocks', 'status', 'basedOn', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          && d.get('kind', '') in ['template', 'look', 'estimatePages']
+          && d.get('v', null) is int
+          && d.get('name', null) is string && d.name.size() > 0 && d.name.size() <= 120
+          && d.get('look', null) is map && d.look.size() <= 20
+          && (d.kind == 'look' ? !('blocks' in d) : (d.get('blocks', null) is list && d.blocks.size() <= 60))
+          && d.get('status', '') in ['active', 'archived']
+          && (!('category' in d) || (d.category is string && d.category.size() <= 120))
+          && (!('desc' in d) || (d.desc is string && d.desc.size() <= 300))
+          && (!('basedOn' in d) || (d.basedOn is string && d.basedOn.size() <= 60))
+          && d.get('updatedBy', '') == request.auth.uid;
+      }
+      function docFormatWriter() {
+        return isAuth() && notViewer()
+          && (ownsTenantByUid(companyId)
+              || (isCompanyStaff() && request.auth.token.get('companyId', '') == companyId));
+      }
+      match /docFormats/{formatId} {
+        allow read: if isAdmin()
+          || ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create: if docFormatWriter() && docFormatOk()
+          && request.resource.data.get('createdBy', '') == request.auth.uid;
+        allow update: if docFormatWriter() && docFormatOk()
+          && didNotChange(['kind', 'createdBy', 'createdAt']);
+        allow delete: if false;
+      }
+
       // Per-number contact labels (2026-10-12). Read: the solo owner, the
       // company's pipeline readers (company_admin / manager / viewer) and the
       // platform admin. A sales_rep never reads
