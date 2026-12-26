@@ -80,6 +80,7 @@ const DOCS = {
   photoReport: Object.assign(cover('Your project,<br>in photos.', 'Before, during and after.', [['Report Date', DAY], ['Photos', '3'], ['Job', 'S-8']]), { opts: { cover: 'hero' }, summary: SUM, stats: [{ label: 'Photos', value: '3' }], sections: [{ id: 'a', title: 'Before', photos: pics }] }),
 };
 const WITH_PHOTO = ['estimate', 'inspection', 'photoReport'];
+const ONE_PAGE = ['receipt']; // a receipt is one page, heading and all (Joe, 2026-12-25)
 
 // ── Reading a PDF back ────────────────────────────────────────────
 const READER = `<!doctype html><meta charset="utf-8"><script type="module">
@@ -141,7 +142,7 @@ window.ready = true;
   for (const k of Object.keys(out)) {
     const ps = out[k].pages, name = /-other/.test(k) ? 'GreaterExample' : 'NoBigDeal', last = DOCS[out[k].key].projectMeta[2].value.replace(/\s+/g, '');
     console.log(`  · ${k}: ${ps.length} pages, lowest words on page one ${ps[0].low.toFixed(0)}pt up, ${ps[0].images} pictures there`);
-    ok(`${k}: letterhead and the whole cover on page one`, isCover(ps[0]) && ps[0].text.toLowerCase().startsWith(name.toLowerCase()) && ps[0].text.includes(last) && !isCover(ps[1]), ps.map((p) => p.text.slice(0, 80)).join(' | '));
+    ok(`${k}: letterhead and the whole cover on page one`, isCover(ps[0]) && ps[0].text.toLowerCase().startsWith(name.toLowerCase()) && ps[0].text.includes(last) && (ONE_PAGE.includes(out[k].key) ? ps.length === 1 : !isCover(ps[1])), ps.map((p) => p.text.slice(0, 80)).join(' | '));
     ok(`${k}: no empty page, no words past an edge`, ps.every((p) => (p.images || p.body > 20) && !p.off.length), JSON.stringify(ps.map((p) => [p.body, p.off])));
     ok(`${k}: the cover stays above the footer`, ps[0].low > 60, String(ps[0].low));
     if (/-photo/.test(k)) ok(`${k}: the cover photo is there`, ps[0].images >= 2, String(ps[0].images));
