@@ -129,7 +129,7 @@ for (const abs of walk(DOCS, [])) {
 ok('"Book Inspection" links found (' + navCount + ')', navCount > 200);
 ok('none goes to the long homepage form (/#contact)', navBad.length === 0, navBad.slice(0, 5).join(' | '));
 ok('every tel: href starts tel:+1', telBad.length === 0, telBad.slice(0, 5).join(' | '));
-for (const p of ['site-src/partials/nav-microsite.html']) {
+for (const p of ['docs/services/lumanail/index.html', 'docs/index.html']) {
   const a = K.parseTags(K.read(p)).$('a.nav-cta');
   ok(p + ': nav-cta → /roof-health-report', !!a && a.attr('href') === '/roof-health-report');
 }

@@ -28,8 +28,9 @@ function ok(name, cond, detail) {
 
 const inspect = read('docs/roof-health-report.html');
 const logo = (inspect.match(/<header class="topbar">[\s\S]*?<\/a>/) || [''])[0];
-ok('POSITIVE CONTROL: the /inspect header link carries the brand text', /NO BIG DEAL/.test(logo) && /Home Solutions/.test(logo));
-ok('…so its logo image has an empty alt', /<img src="\/assets\/images\/nbd-logo\.png"[^>]*alt=""/.test(logo));
+// 2026-12-25: the typed name beside the logo is gone (Joe), so the picture itself carries the name.
+ok('the inspection header is the logo alone, with no typed name beside it', !!logo && logo.replace(/<[^>]*>/g, '').trim() === '');
+ok('…so its logo image is named for screen readers', /<img src="\/assets\/images\/nbd-logo\.png"[^>]*alt="No Big Deal Home Solutions"/.test(logo));
 
 const css = read('docs/pro/css/dashboard-app.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const badgeRule = (css.match(/\.hdr-tool \.hdr-tool-badge\{[^}]*\}/) || [''])[0];
