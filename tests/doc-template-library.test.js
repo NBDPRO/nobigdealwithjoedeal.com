@@ -247,7 +247,8 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
     good: ['NBD PLEDGE · 5-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — STANDARD TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     better: ['NBD PLEDGE · 10-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — PREFERRED TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
     best: ['NBD PLEDGE · 20-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — ELITE TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
-    beyond: ['NBD PLEDGE · 20-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — BEYOND TIER', 'TAMKO HailGuard hail warranty'],
+    // 2026-12-26 (Lincoln): these items are a Titan XT roof, so Beyond names no HailGuard on it.
+    beyond: ['NBD PLEDGE · 20-YEAR WRITTEN WORKMANSHIP (LABOR) WARRANTY — BEYOND TIER', "TAMKO's standard limited warranty on the TAMKO Titan XT (manufacturer terms apply)"],
   };
   for (const [tier, [badge, mfg]] of Object.entries(want)) {
     const tx = text(render('renderWarrantyCertificate', Object.assign({}, OH, { warrantyTier: tier, installDate: '2026-09-30', issueDate: '2026-10-01', estimateLineItems: items })));

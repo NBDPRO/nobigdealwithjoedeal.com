@@ -277,15 +277,15 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       // no fill on pending steps, the current one carries aria-current.
       // Denser too: at 360 the old grid was 11 full-width 40px tiles, 560px.
       const html = `
-        <div class="claim-workflow icx-bgs-bd1pxsolid-r8px">
-          <h3 class="icx-ct-m0020px0-fs18px">Insurance Claim Progress</h3>
+<div class="claim-workflow icx-bgs-bd1pxsolid-r8px">
+<h3 class="icx-ct-m0020px0-fs18px">Insurance Claim Progress</h3>
 
-          <div class="claim-progress-bar icx-bgrgba2552-hei8px-r4px">
-            <div style="background: var(--orange,#BD5728); height: 100%; width: ${status.progress}%; transition: width 0.3s ease;"></div>
-          </div>
+<div class="claim-progress-bar icx-bgrgba2552-hei8px-r4px">
+<div style="background: var(--orange,#BD5728); height: 100%; width: ${status.progress}%; transition: width 0.3s ease;"></div>
+</div>
 
-          <div class="claim-stages icx-dgrid-gtcrepeatau-gap6px" role="list" aria-label="Claim stages">
-            ${CLAIM_STAGES.map((stage, idx) => {
+<div class="claim-stages icx-dgrid-gtcrepeatau-gap6px" role="list" aria-label="Claim stages">
+${CLAIM_STAGES.map((stage, idx) => {
               const isCompleted = idx < currentIndex;
               const isCurrent = idx === currentIndex;
               const look = isCompleted
@@ -296,79 +296,79 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
               const mark = isCompleted ? '✓' : isCurrent ? '●' : '○';
 
               return `
-                <div role="listitem"${isCurrent ? ' aria-current="step"' : ''} style="
-                  ${look}
-                  border-radius: 6px;
-                  padding: 6px 8px;
-                  display: flex;
-                  align-items: center;
-                  gap: 6px;
-                  cursor: default;
-                  font-size: 12px;
-                  line-height: 1.25;
-                ">
-                  <span aria-hidden="true" class="icx-fx00auto-fs11px">${mark}</span>
-                  <span class="icx-worbreakwor">${stage.label}</span>
-                </div>
-              `;
+<div role="listitem"${isCurrent ? ' aria-current="step"' : ''} style="
+${look}
+border-radius: 6px;
+padding: 6px 8px;
+display: flex;
+align-items: center;
+gap: 6px;
+cursor: default;
+font-size: 12px;
+line-height: 1.25;
+">
+<span aria-hidden="true" class="icx-fx00auto-fs11px">${mark}</span>
+<span class="icx-worbreakwor">${stage.label}</span>
+</div>
+`;
             }).join('')}
-          </div>
+</div>
 
-          <div class="claim-current-stage icx-bgrgba2552-r8px-p16px">
-            <div class="icx-cm-fs12px-ttuppercas">Current Stage</div>
-            <div class="icx-ct-fs18px-w600">${status.currentStage}</div>
-            <div class="icx-cm-fs13px-lh15">
-              ${status.nextStage !== 'Complete'
+<div class="claim-current-stage icx-bgrgba2552-r8px-p16px">
+<div class="icx-cm-fs12px-ttuppercas">Current Stage</div>
+<div class="icx-ct-fs18px-w600">${status.currentStage}</div>
+<div class="icx-cm-fs13px-lh15">
+${status.nextStage !== 'Complete'
                 ? `<strong>Next:</strong> ${status.nextStage}`
                 : '<strong class="icx-c10b981">Workflow Complete</strong>'}
-            </div>
-          </div>
+</div>
+</div>
 
-          <div class="claim-details icx-bgrgba2552-r8px-p16px-2">
-            ${status.claimNumber ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Claim #:</strong> ${_icEsc(status.claimNumber)}</div>` : ''}
-            ${status.insuranceCarrier ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Carrier:</strong> ${_icEsc(status.insuranceCarrier)}</div>` : ''}
-            ${meeting ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Adjuster meeting:</strong> ${_icEsc(meeting)}</div>` : ''}
-            ${status.approvedAmount ? `<div class="icx-cm"><strong class="icx-ct">Approved:</strong> $${status.approvedAmount.toLocaleString()}</div>` : ''}
-          </div>
+<div class="claim-details icx-bgrgba2552-r8px-p16px-2">
+${status.claimNumber ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Claim #:</strong> ${_icEsc(status.claimNumber)}</div>` : ''}
+${status.insuranceCarrier ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Carrier:</strong> ${_icEsc(status.insuranceCarrier)}</div>` : ''}
+${meeting ? `<div class="icx-cm-mb8px"><strong class="icx-ct">Adjuster meeting:</strong> ${_icEsc(meeting)}</div>` : ''}
+${status.approvedAmount ? `<div class="icx-cm"><strong class="icx-ct">Approved:</strong> $${status.approvedAmount.toLocaleString()}</div>` : ''}
+</div>
 
-          <div class="claim-actions">
-            <textarea
-              id="claim-notes-${leadId}"
-              placeholder="Add notes for stage transition..."
-              style="
-                width: 100%;
-                background: rgba(255,255,255,.05);
-                border: 1px solid var(--br,rgba(255,255,255,.08));
-                border-radius: 6px;
-                color: var(--t);
-                padding: 10px;
-                font-size: 13px;
-                font-family: inherit;
-                margin-bottom: 12px;
-                resize: vertical;
-                min-height: 60px;
-              "
-            ></textarea>
-            <button
-              data-ic-action="advance" data-ic-id="${leadId}" data-ic-next="${status.nextStage}"
-              style="
-                background: var(--orange,#BD5728);
-                color: white;
-                border: none;
-                border-radius: 6px;
-                padding: 12px 16px;
-                font-size: 13px;
-                font-weight: 600;
-                cursor: pointer;
-                transition: background 0.2s ease;
-                width: 100%;
-              "
-            >
-              ${status.nextStage !== 'Complete' ? 'Advance to ' + status.nextStage : 'Workflow Complete'}
-            </button>
-          </div>
-        </div>
-      `;
+<div class="claim-actions">
+<textarea
+id="claim-notes-${leadId}"
+placeholder="Add notes for stage transition..."
+style="
+width: 100%;
+background: rgba(255,255,255,.05);
+border: 1px solid var(--br,rgba(255,255,255,.08));
+border-radius: 6px;
+color: var(--t);
+padding: 10px;
+font-size: 13px;
+font-family: inherit;
+margin-bottom: 12px;
+resize: vertical;
+min-height: 60px;
+"
+></textarea>
+<button
+data-ic-action="advance" data-ic-id="${leadId}" data-ic-next="${status.nextStage}"
+style="
+background: var(--orange,#BD5728);
+color: white;
+border: none;
+border-radius: 6px;
+padding: 12px 16px;
+font-size: 13px;
+font-weight: 600;
+cursor: pointer;
+transition: background 0.2s ease;
+width: 100%;
+"
+>
+${status.nextStage !== 'Complete' ? 'Advance to ' + status.nextStage : 'Workflow Complete'}
+</button>
+</div>
+</div>
+`;
 
       container.innerHTML = html;
     } catch (error) {
@@ -404,35 +404,35 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const checklistHtml = checklist.map((item, idx) => {
         const isChecked = completed.includes(item);
         return `
-          <div class="icx-dflex-aicenter-p12px">
-            <input
-              type="checkbox"
-              ${isChecked ? 'checked' : ''}
-              data-ic-check="1" data-ic-lead="${leadId}" data-ic-stage="${currentStageId}" data-ic-item="${String(item).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"
-              style="cursor: pointer; width: 16px; height: 16px;"
-            >
-            <label style="flex: 1; color: ${isChecked ? 'var(--m,#9ca3af)' : 'var(--t)'}; text-decoration: ${isChecked ? 'line-through' : 'none'}; cursor: pointer;">
-              ${item}
-            </label>
-          </div>
-        `;
+<div class="icx-dflex-aicenter-p12px">
+<input
+type="checkbox"
+${isChecked ? 'checked' : ''}
+data-ic-check="1" data-ic-lead="${leadId}" data-ic-stage="${currentStageId}" data-ic-item="${String(item).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"
+style="cursor: pointer; width: 16px; height: 16px;"
+>
+<label style="flex: 1; color: ${isChecked ? 'var(--m,#9ca3af)' : 'var(--t)'}; text-decoration: ${isChecked ? 'line-through' : 'none'}; cursor: pointer;">
+${item}
+</label>
+</div>
+`;
       }).join('');
 
       const html = `
-        <div class="claim-checklist icx-bgs-bd1pxsolid-r8px-2">
-          <div class="icx-bgrgba2552-p16px-bb1pxsolid">
-            <h3 class="icx-ct-m008px0-fs16px">
-              ${CLAIM_STAGES.find(s => s.id === currentStageId)?.label || 'Checklist'} Documents
-            </h3>
-            <div class="icx-cm-fs12px">
-              ${completed.length} of ${checklist.length} items complete
-            </div>
-          </div>
-          <div>
-            ${checklistHtml || '<div class="icx-p16px-cm">No items for this stage</div>'}
-          </div>
-        </div>
-      `;
+<div class="claim-checklist icx-bgs-bd1pxsolid-r8px-2">
+<div class="icx-bgrgba2552-p16px-bb1pxsolid">
+<h3 class="icx-ct-m008px0-fs16px">
+${CLAIM_STAGES.find(s => s.id === currentStageId)?.label || 'Checklist'} Documents
+</h3>
+<div class="icx-cm-fs12px">
+${completed.length} of ${checklist.length} items complete
+</div>
+</div>
+<div>
+${checklistHtml || '<div class="icx-p16px-cm">No items for this stage</div>'}
+</div>
+</div>
+`;
 
       container.innerHTML = html;
     } catch (error) {
@@ -480,19 +480,19 @@ let _NBD_IC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
                        '#BD5728';
 
     return `
-      <div style="
-        background: rgba(255,255,255,.05);
-        border-left: 3px solid ${stageColor};
-        border-radius: 4px;
-        padding: 8px 12px;
-        margin-top: 8px;
-        font-size: 12px;
-      ">
-        <div class="icx-cm-mb4px">Insurance Claim</div>
-        <div class="icx-ct-w600-mb4px">${status.currentStage}</div>
-        ${status.claimNumber ? `<div class="icx-cm">Claim #${_icEsc(status.claimNumber)}</div>` : ''}
-      </div>
-    `;
+<div style="
+background: rgba(255,255,255,.05);
+border-left: 3px solid ${stageColor};
+border-radius: 4px;
+padding: 8px 12px;
+margin-top: 8px;
+font-size: 12px;
+">
+<div class="icx-cm-mb4px">Insurance Claim</div>
+<div class="icx-ct-w600-mb4px">${status.currentStage}</div>
+${status.claimNumber ? `<div class="icx-cm">Claim #${_icEsc(status.claimNumber)}</div>` : ''}
+</div>
+`;
   }
 
   // Export public API

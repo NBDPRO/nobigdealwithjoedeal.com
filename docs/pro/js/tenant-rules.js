@@ -364,8 +364,7 @@
     }).filter(function (li) { return li.code || li.name; });
   }
 
-  // The shingle on the job and who makes it — null when the estimate names
-  // none (no default: a guess here would print a warranty nobody bought).
+  // What the roof on the job is made of, from the lines that name a covering.
   var SHINGLE_CODE = /^RFG\s*(240|ARM|3T|CAM|GS\b|SL\b|BK\b|PRES|GM\b)/;
   var SHINGLE_NAME = /TIMBERLINE|CAMELOT|SLATELINE|SEQUOIA|HAILGUARD|TITAN XT|STORMFIGHTER|HERITAGE|DURATION|OAKRIDGE|BERKSHIRE|LANDMARK|PRESIDENTIAL|GRAND MANOR|PINNACLE|STORMMASTER|VISTA|HIGHLANDER|CAMBRIDGE|SHINGLE/i;
   var MAKERS = [
@@ -373,42 +372,43 @@
     [/\bOC\b|OWENS|DURATION|OAKRIDGE|BERKSHIRE/, 'Owens Corning'], [/\bCT\b|CERTAINTEED|LANDMARK|PRESIDENTIAL|GRAND MANOR/, 'CertainTeed'],
     [/\bATL\b|ATLAS|PINNACLE|STORMMASTER/, 'Atlas'], [/\bMAL\b|MALARKEY|HIGHLANDER/, 'Malarkey'], [/\bIKO\b|CAMBRIDGE/, 'IKO']
   ];
-  function _shingle(items) {
-    // "Tear off existing shingles" comes first on most estimates and has
-    // "shingles" in it: it hid the brand being installed (2026-12-22). So: a
-    // shingle catalog line, else a named shingle line (one with a brand first).
-    // Labor, tear-off, starter and cap lines are not the shingle, unless one
-    // line does both ("Remove and replace, GAF Timberline HDZ").
-    var keyOf = function (li) { return (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' '); };
-    var makerOf = function (li) { return (MAKERS.find(function (x) { return x[0].test(keyOf(li)); }) || [0, null])[1]; };
-    var named = items.filter(function (li) {
-      return !/^(LAB|DSP|PRM|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(li.code) && SHINGLE_NAME.test(li.name)
-        && !/STARTER|RIDGE|\bHIP\b/i.test(li.name) && (!/TEAR|REMOV|HAUL/i.test(li.name) || /INSTALL|REPLAC/i.test(li.name));
+  var OTHER_ROOF_CODE = /^RFG\s*(METAL|CEDAR|TILE|SLATE|TPO|EPDM|PVC|MOD|ROLLED)/;
+  var OTHER_ROOF_NAME = /STANDING SEAM|METAL (?:PANEL|ROOF)|SCREW-DOWN|CORRUGATED|CEDAR|(?:TILE|SLATE|ROLLED|RUBBER|PVC) (?:ROOF|MEMBRANE)|\bTPO\b|\bEPDM\b|MODIFIED BITUMEN|MOD-?BIT/i;
+  // What the roof is made of (Lincoln, 2026-12-26). A catalog code says what a
+  // line is. A line known only by its name counts when it isn't labor, a starter
+  // or cap, or a tear-off ("Remove and replace, GAF Timberline HDZ" is both, and
+  // counts): "Tear off GAF shingles" on a rubber roof printed GAF System Plus.
+  // sh is null when no line names a shingle: a guess would print a warranty
+  // nobody bought. other: a covering that is not shingles.
+  function roofOf(lineItems) {
+    var r = { sh: null }, on = [];
+    _items(lineItems).forEach(function (li) {
+      var code = li.code, name = li.name;
+      if (!SHINGLE_CODE.test(code)) {
+        if (/^(LAB|DSP|PRM|CUP|WAR|GTR|EQP|SPC|SVC|RFG\s*(SYN|IWS|STRT|RIDG|HIP))/.test(code) || /STARTER|RIDGE|\bHIP\b/i.test(name) || (/TEAR|REMOV|HAUL/i.test(name) && !/INSTALL|REPLAC/i.test(name))) return;
+        if (OTHER_ROOF_CODE.test(code) || (!/^RFG/.test(code) && OTHER_ROOF_NAME.test(name))) { r.other = true; return; }
+        if (!SHINGLE_NAME.test(name)) return;
+      }
+      var key = (code + ' ' + name).toUpperCase().replace(/-/g, ' '), m = MAKERS.find(function (x) { return x[0].test(key); });
+      if (/TAMKO.*HAIL/.test(key)) r.hail = true;
+      on.push({ maker: m ? m[1] : null, name: name });
     });
-    var s = items.find(function (li) { return SHINGLE_CODE.test(li.code); }) || named.find(makerOf) || named[0];
-    return s ? { maker: makerOf(s), name: s.name, hail: /HAIL/.test(keyOf(s)) } : null;
+    on.forEach(function (s) {
+      if (!r.sh || !r.sh.maker) r.sh = s;
+      if (s.maker === 'GAF') r.gaf = true;
+      if (s.maker && s.maker !== r.sh.maker) r.mixed = true;
+    });
+    if (r.other) r.mixed = true;
+    return r;
   }
 
   // Can the tier sentence's "GAF System Plus" stand on this job (2026-12-22)?
   // It printed on metal, TPO, mod-bit and cedar roofs and on other makers'
   // shingles. false only when a line names a roof that is not GAF shingles;
   // lines that name no roof at all (one "Roofing system" line) stay as before.
-  var OTHER_ROOF_CODE = /^RFG\s*(METAL|CEDAR|TILE|SLATE|TPO|EPDM|PVC|MOD|ROLLED)/;
-  var OTHER_ROOF_NAME = /STANDING SEAM|METAL (?:PANEL|ROOF)|SCREW-DOWN|CORRUGATED|CEDAR|(?:TILE|SLATE|ROLLED) ROOF|\bTPO\b|\bEPDM\b|MODIFIED BITUMEN|MOD-?BIT/i;
-  var NOT_THE_ROOF = /TEAR|REMOV|STARTER|RIDGE|\bHIP\b|UNDERLAY|HAUL/i;
   function gafSystemPlusFits(lineItems) {
-    var gaf = false, other = false;
-    _items(lineItems).forEach(function (li) {
-      var catalog = /^(RFG|LAB|DSP|PRM|CUP|WAR|JT|GTR|MAT|EQP|SPC|SVC)\b/.test(li.code);
-      var text = (li.code + ' ' + li.name).toUpperCase().replace(/-/g, ' ');
-      var maker = null;
-      for (var j = 0; j < MAKERS.length && !maker; j++) if (MAKERS[j][0].test(text)) maker = MAKERS[j][1];
-      if (catalog ? OTHER_ROOF_CODE.test(li.code) : (OTHER_ROOF_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) other = true;
-      else if (catalog ? SHINGLE_CODE.test(li.code) : (maker && SHINGLE_NAME.test(li.name) && !NOT_THE_ROOF.test(li.name))) {
-        if (maker === 'GAF') gaf = true; else other = true;
-      }
-    });
-    return gaf || !other;
+    var r = roofOf(lineItems);
+    return !!r.gaf || !(r.other || (r.sh && r.sh.maker));
   }
   // NBD's tier sentence / short line without its System Plus part. Another
   // company's own words are never touched.
@@ -430,33 +430,41 @@
   }
 
   // The manufacturer line's terms (no "Manufacturer warranty:" prefix).
-  // opts: { tier, lineItems, extendedWarranty, isNbd, label }
+  // opts: { tier, lineItems, extendedWarranty, isNbd, label, listed }
+  // listed: a certificate for a finished job, which names HailGuard only when
+  // the estimate lists it (elsewhere NBD's Beyond is HailGuard by rule).
   function manufacturerWarranty(opts) {
     opts = opts || {};
     var nbd = (typeof opts.isNbd === 'boolean') ? opts.isNbd : isPlatformTenant();
     var tier = _tierKey(opts.tier);
     var items = _items(opts.lineItems);
-    var sh = _shingle(items);
+    var roof = roofOf(opts.lineItems), sh = roof.sh;
     var maker = sh && sh.maker;
     var codes = items.map(function (i) { return i.code; }).join();
     var cfg = _cfg();
     var label = opts.label || (tier && cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(tier) : TIER_FALLBACK_LABEL[tier]) || '';
     var base = '';
     if (tier === 'economy') {
-      base = (maker || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
-    } else if ((tier === 'beyond' && nbd) || (sh && sh.hail && maker === 'TAMKO')) {
+      base = (!sh && roof.other) ? 'the manufacturer’s standard limited warranty on the installed materials; no system warranty'
+        : (maker || 'The shingle manufacturer') + '’s standard limited warranty on the shingles; no system warranty';
+    } else if (roof.hail || (tier === 'beyond' && nbd && !opts.listed && !sh && !roof.other)) {
       // NBD's Beyond package is TAMKO HailGuard by rule (estimate-config).
       base = 'TAMKO HailGuard hail warranty on the TAMKO HailGuard shingles (manufacturer terms apply)';
-    } else if (tier && nbd && (maker === 'GAF' || (maker === 'TAMKO' && /240-TAMKO-[TS]/.test(codes) && new Set(codes.match(/(SYN|IWS|STRT|RIDG)-TAMKO/g)).size > 2))) {
+    } else if (tier && tier !== 'beyond' && nbd && (maker === 'GAF' || (maker === 'TAMKO' && /240-TAMKO-[TS]/.test(codes) && new Set(codes.match(/(SYN|IWS|STRT|RIDG)-TAMKO/g)).size > 2))) {
       // GAF System Plus is included on Standard and up (Jo, 2026-10-05).
       // TAMKO Shield (Joe, 2026-12-22): on Titan XT and StormFighter FLEX, with
       // parts from three of TAMKO's four accessory groups.
-      base = (maker === 'GAF' ? 'GAF System Plus Limited' : 'TAMKO Shield Enhanced Limited System') + ' Warranty, included with the ' + label + ' package (registered with ' + maker + '; ' + maker + '’s terms apply)';
+      base = (maker === 'GAF' ? 'GAF System Plus Limited' : 'TAMKO Shield Enhanced Limited System') + ' Warranty, included with the ' + label + ' package (subject to registration with ' + maker + '; ' + maker + '’s terms apply)';
     } else if (maker) {
       base = maker + '’s standard limited warranty on the ' + (sh.name || 'shingles') + ' (manufacturer terms apply)';
     }
-    var ext = _extended(items, opts.extendedWarranty).filter(function (x) { return !base || base.indexOf(x) === -1; });
+    var ext = _extended(items, opts.extendedWarranty).filter(function (x) {
+      // System Plus sold as its own line follows the package's rule: GAF shingles, never Economy or Beyond, and named once.
+      if (/SYSTEM PLUS/i.test(x) && (maker !== 'GAF' || / System /.test(base) || /economy|beyond/.test(tier))) return false;
+      return !base || base.indexOf(x) === -1;
+    });
     if (ext.length) base += (base ? '; plus ' : '') + ext.join(', ') + ' (extended manufacturer warranty sold on this job)';
+    if (roof.mixed && /System Plus/i.test(base)) base += '. Applies only to the GAF shingles and qualifying GAF accessories; other roof sections carry their own manufacturer’s warranty.';
     return base || MFG_UNKNOWN;
   }
 
@@ -470,7 +478,7 @@
     opts = opts || {};
     var nbd = (typeof opts.isNbd === 'boolean') ? opts.isNbd : isPlatformTenant();
     var tier = _tierKey(opts.tier);
-    var sh = _shingle(_items(opts.lineItems));
+    var roof = roofOf(opts.lineItems), sh = roof.sh;
     return {
       pledge: nbd ? pledgeLine() : null,
       workmanship: ownWarrantyText(tier) || (nbd ? laborLine(tier) : null),
@@ -478,7 +486,7 @@
       manufacturer: 'Manufacturer warranty: ' + manufacturerWarranty(Object.assign({}, opts, { isNbd: nbd })),
       // Who makes the shingle, for "provided directly by …" disclaimers; null
       // when the job names none.
-      maker: (sh && sh.maker) || ((nbd && tier === 'beyond') ? 'TAMKO' : null)
+      maker: (sh && sh.maker) || ((nbd && tier === 'beyond' && !opts.listed && !sh && !roof.other) ? 'TAMKO' : null)
     };
   }
 
@@ -534,6 +542,7 @@
     ownWarrantyText: ownWarrantyText,
     manufacturerWarranty: manufacturerWarranty,
     gafSystemPlusFits: gafSystemPlusFits,
+    roofOf: roofOf,
     withoutSystemPlus: withoutSystemPlus,
     warrantyLines: warrantyLines
   };
