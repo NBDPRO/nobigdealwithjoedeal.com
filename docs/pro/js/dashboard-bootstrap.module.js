@@ -4480,9 +4480,23 @@
     window._saveEstimateWarning = _LEAD_STAMP_WARN;
     try { if (typeof window.showToast === 'function') window.showToast(_LEAD_STAMP_WARN, 'warning'); } catch (_) {}
   }
+  // Firestore refuses the WHOLE document over one undefined field, so a figure a
+  // builder left out cost the rep the estimate (2026-12-26). undefined becomes
+  // null here; Timestamps, Dates and field sentinels pass through untouched.
+  function _noUndefined(v, at) {
+    if (v === undefined) { console.warn('[_saveEstimate] no value for ' + at + ', saved as null'); return null; }
+    if (Array.isArray(v)) return v.map((x, i) => _noUndefined(x, at + '[' + i + ']'));
+    if (!v || typeof v !== 'object') return v;
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) return v;
+    const out = {};
+    Object.keys(v).forEach((k) => { out[k] = _noUndefined(v[k], (at ? at + '.' : '') + k); });
+    return out;
+  }
   window._saveEstimate = async (data) => {
     window._saveEstimateWarning = null;
     try {
+      data = _noUndefined(data, '');
       const editId = window._editingEstimateId;
       if (editId) {
         // The estimate as it was BEFORE this write (its lead, signed price):

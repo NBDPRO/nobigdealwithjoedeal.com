@@ -2854,6 +2854,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
           color:var(--t);
           font-family:'Barlow',sans-serif;
         ">
+          <option value="">No package</option>
           <option value="Good">Standard</option>
           <option value="Better">Preferred</option>
           <option value="Best">Elite</option>
@@ -2879,6 +2880,10 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
          and can point at the PDF it came from. customer-estimate-log.js fills
          and reads these; saveEstimate (customer-photo-report-generator.js) saves them. -->
     <div class="est-log-grid">
+      <div class="est-log-wide">
+        <label class="ui-label-plain" for="estimateTitle">ESTIMATE TITLE</label>
+        <input type="text" id="estimateTitle" class="ui-field" maxlength="120" autocomplete="off" placeholder="e.g. Garage gutter repair">
+      </div>
       <div>
         <label class="ui-label-plain" for="estimateNumber">ESTIMATE #</label>
         <input type="text" id="estimateNumber" class="ui-field" maxlength="40" autocomplete="off" placeholder="e.g. NBD-2026-0902-EPPE">
@@ -2968,11 +2973,11 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      before the modal-consuming scripts below. -->
 <script defer src="js/nbd-modal.js?v=2"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
-<script defer src="js/customer-photo-report-generator.js?v=9"></script>
+<script defer src="js/customer-photo-report-generator.js?v=10"></script>
 <!-- Retail line-item derivation for the portal estimate export — pre-sweep V2
      docs persist the internal COST basis in rows[].rate/total; this maps them
      to customer prices (exportCustomerEstimate fails closed without it). -->
-<script defer src="js/customer-estimate-rows.js?v=17"></script>
+<script defer src="js/customer-estimate-rows.js?v=18"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule — the invoice, the
      contract / proposal pre-flight and company-profile.js's payment-terms
      defaults all read it. This page loads no estimate-config.js, so the
