@@ -392,3 +392,14 @@ html body nav#mainNav a.nav-cta:hover { background: #a14a22 !important; }
 @media (max-width: 768px) {
   html body nav#mainNav .nav-logo img { height: 50px !important; }
 }
+
+/* ── Drawn icons (2026-12-25) ───────────────────────────────────────────────
+   One line-icon set replaces the emoji, which drew differently on every phone
+   and gave the same service up to five pictures. `-solo` is an icon alone in
+   its tile: brand orange. Inside a sentence or a button it takes the text
+   colour. */
+.nbd-ic{display:inline-block;width:1em;height:1em;flex-shrink:0;vertical-align:-.14em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nbd-ic-solo{color:#bd5728;stroke-width:1.8}
+.trust-icon .nbd-ic-solo,.ann-bar .nbd-ic-solo{color:#fff}
+.trust-icon .nbd-ic-solo{width:22px;height:22px}
+h2 > .nbd-ic,h3 > .nbd-ic{color:#bd5728;margin-right:.18em}
