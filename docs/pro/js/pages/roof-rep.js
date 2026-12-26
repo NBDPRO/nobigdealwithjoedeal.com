@@ -2,7 +2,7 @@
  * roof-rep.js — Roof Rep, the NBD Pro roofing-sales game (Jo, 2026-10-03).
  *
  * One rep, one day at a time: knock doors, inspect honestly, price from the
- * real price book, work the claim the Kentucky way (the homeowner owns the
+ * company's own prices, work the claim the Kentucky way (the homeowner owns the
  * claim; no deductible games; no money up front), schedule and run builds,
  * and collect. Training, seasons, a storm-chasing rival, boss doors, phone
  * calls, trophies and a company-only crew board round it out.
@@ -204,12 +204,23 @@ function levelFor(xp) {
   var L = 1; while (50 * L * (L + 1) <= xp) L++;
   return { level: L, floor: L === 1 ? 0 : 50 * (L - 1) * L, next: 50 * L * (L + 1), title: TITLES[Math.min(L - 1, TITLES.length - 1)] };
 }
-// Retail per square, from the NBD price book.
+// The packages, at made-up practice prices per square. Signed in, tierList() uses
+// the company's own prices from Settings instead (roof-rep-net.js). A real price
+// is never typed here: this file is public, and typed prices go out of date.
 var TIERS = [
-  { key: 'good', name: 'Good', psq: 550, note: 'Architectural shingle, 5-yr workmanship' },
-  { key: 'better', name: 'Better', psq: 660, note: 'Upgraded shingle + synthetic underlayment' },
-  { key: 'best', name: 'Best', psq: 770, note: 'Premium line + full system warranty' },
+  { key: 'good', name: 'Standard', psq: 500, note: 'Architectural shingle, 5-yr workmanship' },
+  { key: 'better', name: 'Preferred', psq: 750, note: 'Upgraded shingle + synthetic underlayment' },
+  { key: 'best', name: 'Elite', psq: 1000, note: 'Premium line + full system warranty' },
 ];
+// All three from Settings, or all three for practice: never a mix of the two.
+function realRates() {
+  var r = window.RoofRepNet && window.RoofRepNet.rates;
+  return r && TIERS.every(function (t) { return Number(r[t.key]) > 0; }) ? r : null;
+}
+function tierList() {
+  var r = realRates();
+  return r ? TIERS.map(function (t) { return Object.assign({}, t, { psq: Number(r[t.key]) }); }) : TIERS;
+}
 var BOSS = { maple: 'hoa', oak: 'lawyer', hollow: 'exadjuster', country: 'farmer', lakeview: 'ceo', oldtown: 'historic' };
 var STREETS = [
   { id: 'maple', name: 'Maple Court', level: 1, ground: '#2d5a2a', yard: '#356b31', sq: [18, 28], hail: 0.75, traffic: 0.8, pool: ['nervous', 'skeptic', 'busy', 'elder', 'diy', 'firstHome', 'renter', 'newBaby'], extras: ['nosolicit', 'empty'] },
@@ -532,12 +543,12 @@ var TREES = {
   },
   flipper: {
     start: { text: "I flip these. I need the cheapest roof that passes inspection, and I need it this week.", choices: [
-      { say: "The Good option is a full system that passes every time: proper underlayment, drip edge, ice-and-water where code says. Cheaper than that is a tear-off twice.", go: 'cost', trust: 10, tip: { good: true, text: 'Cheapest that passes is still a full system. Say what Good includes.' } },
+      { say: "The Standard option is a full system that passes every time: proper underlayment, drip edge, ice-and-water where code says. Cheaper than that is a tear-off twice.", go: 'cost', trust: 10, tip: { good: true, text: 'Cheapest that passes is still a full system. Say what Good includes.' } },
       { say: "We can do an overlay right on top of the old shingles. Fast and cheap.", go: 'layers', trust: -10 },
       { say: "We can skip the permit to save you time.", end: 'lose', dirty: true, tip: { bad: true, text: "No permit means no inspection, which is what the flipper's buyer will ask for first. And it's the trap." } },
     ] },
     layers: { text: "An overlay? My buyer's inspector flags second layers every time.", choices: [
-      { say: "You're right, and a second layer hides the decking. Tear-off with the Good system is the real cheapest.", go: 'cost', trust: 10 },
+      { say: "You're right, and a second layer hides the decking. Tear-off with the Standard system is the real cheapest.", go: 'cost', trust: 10 },
       { say: "Nobody checks for layers.", end: 'lose', tip: { bad: true, text: 'They do. Second layers are called out on nearly every home inspection.' } },
     ] },
     cost: { text: "Fine. Schedule and price, today. Can you do that?", choices: [
@@ -1543,7 +1554,7 @@ function pitchTiers(h, sid, mTip) {
   if (!h.dueled && h.persona !== 'empty') return duel(h, sid, function (tip) { pitchTiers(h, sid, tip || mTip); });
   var lead = h.damage === 'old' ? 'You show ' + h.name + ' the worn shingles. They nod slowly.' :
     h.found >= 0.7 ? 'Your photos show clear hail hits. ' + h.name + ' leans in.' : 'You only got a few photos. ' + h.name + ' looks unsure.';
-  say(h.look, h.name, lead + ' (' + h.sq + ' squares.) Which option do you recommend?', TIERS.map(function (t) {
+  say(h.look, h.name, lead + ' (' + h.sq + ' squares.' + (realRates() ? '' : ' Practice prices, made up for the game.') + ') Which option do you recommend?', tierList().map(function (t) {
     return { say: t.name + ' · ' + money(t.psq * h.sq) + ' · ' + t.note, act: function () { decide(h, sid, t); } };
   }).concat([{ say: 'Leave the estimate and let them think it over', act: function () {
     setStatus(h, 'inspected'); addAgenda('followup', sid, h.i, SAVE.day + 1, { tries: 0 }); gain(5, 'Estimate left with ' + h.name);
@@ -1627,7 +1638,7 @@ function followup(h, a) {
   ]);
   function fu(bump, tip) {
     h.trust = Math.max(0, Math.min(100, h.trust + bump));
-    var want = TIERS.filter(function (t) { return t.key === PERSONA[h.persona].want; })[0];
+    var want = tierList().filter(function (t) { return t.key === PERSONA[h.persona].want; })[0];
     var score = h.trust + (SAVE.badges.walk ? 5 : 0) + (owns('ipad') ? 5 : 0) + (h.found || 0) * 40 + 25 + rnd(15) - 7 - (a.tries ? 5 : 0);
     if (score >= 80 - 4 * sk('closer')) return idle(signed(h, a.sid, want));
     if ((a.tries || 0) >= 1) { setStatus(h, 'quiet'); gain(3, 'Followed up with ' + h.name); return idle(tip || { text: h.name + ' went quiet. It happens. Doors reopen later.' }); }

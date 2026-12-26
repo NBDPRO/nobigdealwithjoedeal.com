@@ -135,7 +135,7 @@ function runInspect({ name, address, phone, response }) {
   mk('f-name', { value: name }); mk('f-address', { value: address }); mk('f-phone', { value: phone });
   // TCPA consent box (2026-10-03) — ticked, so these cases test the phone rule.
   mk('ins-consent', { checked: true });
-  mk('inspectSubmit', { textContent: 'Request Free Inspection' }); mk('inspectSuccess');
+  mk('inspectSubmit', { textContent: 'Request Free Roof Check' }); mk('inspectSuccess');
   const document = {
     readyState: 'complete',
     getElementById: (id) => els[id] || null,

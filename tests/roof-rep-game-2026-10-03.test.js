@@ -79,12 +79,34 @@ for (const t of codeTraps) {
   ok('code trap is penalized: ' + t.slice(0, 48), at >= 0 && /DAY\.clean = false|dirty: true/.test(after), at < 0 ? 'phrase not found' : '');
 }
 
-console.log('\n2. Prices come from the CRM price book');
-const TIERS = literal('TIERS');
-const cfg = read('docs/pro/js/estimate-config.js');
-const rate = (k) => Number((cfg.match(new RegExp('\\b' + k + ':\\s*(\\d+)')) || [])[1]);
-ok('Good / Better / Best per square match estimate-config TIER_RATES',
-  ['good', 'better', 'best'].every((k) => TIERS.find((t) => t.key === k).psq === rate(k)), JSON.stringify(TIERS.map((t) => t.psq)));
+console.log('\n2. Roof prices come from Settings, repair prices from the CRM price book');
+{
+  // The shipped price functions, run for a rep who is signed in and one who isn't.
+  const kit = require('./lib/src-kit');
+  const TIERS = literal('TIERS');
+  const game = (net) => {
+    const box = { window: { RoofRepNet: net }, TIERS };
+    vm.runInNewContext(kit.sliceFn(SRC, 'realRates', { unique: true }) + '\n' + kit.sliceFn(SRC, 'tierList', { unique: true }) + '\nthis.list = tierList(); this.real = !!realRates();', box);
+    return { real: box.real, psq: box.list.map((t) => t.psq).join(), names: box.list.map((t) => t.name).join() };
+  };
+  const practice = TIERS.map((t) => t.psq).join();
+  const mine = { economy: 1, good: 111, better: 222, best: 333, beyond: 444 };
+  ok('signed in, the game quotes the company\'s own prices from Settings', game({ rates: mine }).psq === '111,222,333' && game({ rates: mine }).real, JSON.stringify(game({ rates: mine })));
+  ok('signed out, or with no price set, it quotes practice prices and knows it', [null, undefined, {}, { rates: null }, { rates: {} }].every((n) => game(n).psq === practice && !game(n).real));
+  ok('one missing price means practice prices for all three, never a mix', game({ rates: { good: 111, better: 0, best: 333 } }).psq === practice);
+  ok('the packages carry the names NBD Pro uses', game(null).names === 'Standard,Preferred,Elite');
+  const C = kit.loadInVm(['docs/pro/js/estimate-config.js']).NBD_ESTIMATE_CONFIG.TIER_RATES;
+  ok('no practice price is one of NBD Pro\'s starting prices', TIERS.every((t) => !Object.values(C).includes(t.psq)), practice);
+  // What the homeowner is shown, from the shipped pitch.
+  const pitch = (net) => {
+    let said = '';
+    const box = { window: { RoofRepNet: net }, TIERS, SAVE: { badges: {} }, money: (n) => '$' + n, say: (a, b, text, choices) => { said = text + ' | ' + choices.map((c) => c.say).join(' | '); } };
+    vm.runInNewContext(['realRates', 'tierList', 'pitchTiers'].map((n) => kit.sliceFn(SRC, n, { unique: true })).join('\n') + '\npitchTiers({ dueled: true, sq: 10, name: "Pat", found: 1 }, "maple");', box);
+    return said;
+  };
+  ok('practice prices are labelled on the pitch', /Practice prices, made up for the game/.test(pitch(null)), pitch(null));
+  ok('the company\'s own prices are not', !/Practice/.test(pitch({ rates: mine })) && pitch({ rates: mine }).includes('Preferred · $2220'), pitch({ rates: mine }));
+}
 const tpl = read('docs/pro/js/job-templates-data.js');
 const floor = (id) => Number((tpl.match(new RegExp('"id":"' + id + '"[^}]*?"minJobCharge":(\\d+)')) || [])[1]);
 const CAUSES = literal('CAUSES');
