@@ -477,7 +477,7 @@
       return !base || base.indexOf(x) === -1;
     });
     if (ext.length) base += (base ? '; plus ' : '') + ext.join(', ') + ' (extended manufacturer warranty sold on this job)';
-    if (roof.mixed && (system || /SYSTEM PLUS/i.test(ext.join()))) base += '. Applies only to the ' + maker + ' shingles and qualifying ' + maker + ' accessories; other roof sections carry their own manufacturer’s warranty.';
+    if (roof.mixed && /System Plus/i.test(base)) base += '. Applies only to the GAF shingles and qualifying GAF accessories; other roof sections carry their own manufacturer’s warranty.';
     return base || MFG_UNKNOWN;
   }
 
