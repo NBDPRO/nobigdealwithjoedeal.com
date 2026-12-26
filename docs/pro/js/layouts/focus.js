@@ -167,7 +167,11 @@
     var p = plan();
     if (!p) return null;
     var d = day();
-    return buildQueue(p, Date.now()).filter(function (r) { return !d.done[r.key] && !d.aside[r.key]; });
+    var q = buildQueue(p, Date.now());
+    // brought over from another layout, and not on today's list
+    var l = S.brought && !q.some(function (r) { return String(r.leadId) === S.brought; }) ? leadById(S.brought) : null;
+    if (l) q.unshift({ kind: 'brought', key: 'brought:' + S.brought, leadId: S.brought, name: K.leadName(l), rank: 0, ruleId: '', why: 'You had them open on the last screen' });
+    return q.filter(function (r) { return !d.done[r.key] && !d.aside[r.key]; });
   }
   function itemOf(r) {
     var lead = r.leadId ? leadById(r.leadId) : null;
@@ -375,8 +379,15 @@
     if (rootEl && rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
     rootEl = null;
     K.clearOverlay();
-    S.screen = 'today'; S.i = 0; S.menu = false;
+    S.screen = 'today'; S.i = 0; S.menu = false; S.brought = null;
   }
 
-  E.implement('focus', { mount: mount, unmount: unmount });
+  E.implement('focus', { mount: mount, unmount: unmount,
+    customer: function () { var r = S.screen === 'focus' ? currentRow() : null; return r ? r.leadId : null; },
+    openCustomer: function (id) {
+      if (!rootEl || !leadById(id)) return;
+      S.brought = id;
+      var q = queue() || [];
+      for (var i = 0; i < q.length; i++) if (String(q[i].leadId) === id) { S.i = i; S.screen = 'focus'; render(); return; }
+    } });
 })(typeof window !== 'undefined' ? window : null);

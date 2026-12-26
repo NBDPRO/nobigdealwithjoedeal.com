@@ -959,5 +959,7 @@
     K.clearOverlay();
   }
 
-  E.implement('mission', { mount: mount, unmount: unmount });
+  E.implement('mission', { mount: mount, unmount: unmount,
+    customer: function () { var s = S && S.tab === 'route' && S.route.sel ? stopByKey(S.route.sel) : null; return (s && s.leadId) || (S && S.sel) || null; },
+    openCustomer: function (id) { if (mounted && leadById(id)) selectLead(id); } });
 })(typeof window !== 'undefined' ? window : null);

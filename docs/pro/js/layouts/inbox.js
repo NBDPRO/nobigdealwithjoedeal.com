@@ -999,5 +999,11 @@
     S.pane = 'inbox'; S.folder = 'all'; S.sel = ''; S.mobile = 'list'; S.menu = false;
   }
 
-  E.implement('inbox', { mount: mount, unmount: unmount });
+  E.implement('inbox', { mount: mount, unmount: unmount,
+    customer: function () { var it = selectedItem(); return it ? it.leadId : null; },
+    openCustomer: function (id) {
+      if (!rootEl || !leadById(id)) return;
+      var it = itemsCache.filter(function (x) { return x.leadId === id; })[0];
+      select(it ? it.key : 'lead:' + id);
+    } });
 })(typeof window !== 'undefined' ? window : null);

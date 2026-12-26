@@ -1036,7 +1036,14 @@
     S.screen = 'today'; S.leadId = null; S.stopKey = null; S.menu = false;
   }
 
-  E.implement('field', { mount: mount, unmount: unmount });
+  E.implement('field', { mount: mount, unmount: unmount,
+    customer: function () { return S.screen === 'today' ? null : S.leadId; },
+    openCustomer: function (id) {
+      if (!rootEl || !leadById(id)) return;
+      var s = stopsFrom(plan()).filter(function (x) { return String(x.leadId) === id; })[0];
+      S.leadId = id; S.stopKey = s ? s.key : null; S.screen = 'lead';
+      render();
+    } });
   W.NBDFieldApp = {
     _state: S, _slopes: SLOPES, EXAMPLE_THRESHOLD: EXAMPLE_THRESHOLD, _wrapLines: wrapLines,
     render: render, go: go,

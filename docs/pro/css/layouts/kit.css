@@ -108,6 +108,15 @@
 .lk-recent:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .lk-rec-ghost .lk-rec-dot { background: var(--orange); }
 
+/* ── "Switch layout" in the shared Menu ── */
+.lk-switch > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 10px; color: var(--t); font-weight: 700; font-size: 16px; cursor: pointer; list-style: none; }
+.lk-switch > summary::-webkit-details-marker { display: none; }
+.lk-switch > summary::after { content: ""; width: 8px; height: 8px; margin: 0 4px; border-right: 2px solid var(--m); border-bottom: 2px solid var(--m); transform: rotate(45deg); }
+.lk-switch[open] > summary::after { transform: rotate(-135deg); }
+.lk-switch > summary:focus-visible { outline: 3px solid var(--orange); outline-offset: -3px; }
+/* the menu must fit a phone on its side: the list scrolls, the menu does not grow */
+.lk-switch-list { display: flex; flex-direction: column; max-height: min(264px, 38vh); overflow-y: auto; margin-left: 10px; border-left: 2px solid var(--rule); }
+
 /* ── full-screen overlays (kit.setOverlay) ── */
 /* The app's phone nav is hidden ONLY while a layout's overlay is on screen;
    on every other view it is back, so Home is always one tap away. */
