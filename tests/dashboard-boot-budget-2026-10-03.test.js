@@ -342,6 +342,9 @@ SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
 // template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
 // as it is. The rest of the raise lands with #3628. Own line.
 SHIPPED_CEILING.localBytes += 1024;
+// +0.25 KB dashboard, +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): the Share button and
+// its rule on generated documents (customer-documents.js, dashboard-actions.js). 56 B and 533 B over with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 256;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -578,6 +581,8 @@ CUSTOMER_CEILING.localScripts += 1;
 // merge all 3" for 10.25 KB once later merges used the room): the same J-041 #3564 files on the customer page, +10,336 B
 // shipped with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
+// +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): see the dashboard line. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 768;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
