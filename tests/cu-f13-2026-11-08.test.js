@@ -75,7 +75,7 @@ const EXPORT = slice(BOOT, 'window.exportCustomerPDF = async function() {', '\n}
 ok('control: exportCustomerPDF is found', EXPORT.length > 1500, EXPORT.length);
 async function runExport(win) {
   const { ctx, calls } = sandbox(win);
-  vm.runInContext(CB_NOTIFY + '\n' + 'async function _gatherTimelineForReport() { return []; }\nasync function _gatherNotesForReport() { return []; }\n' + EXPORT, ctx);
+  vm.runInContext(CB_NOTIFY + '\n' + 'async function _gatherTimelineForReport() { return []; }\nasync function _gatherNotesForReport() { return []; }\nfunction _reportStageOk() { return true; }\nfunction _reportSignedEstimates() { return []; }\n' + EXPORT, ctx);
   await ctx.window.exportCustomerPDF();
   return calls;
 }

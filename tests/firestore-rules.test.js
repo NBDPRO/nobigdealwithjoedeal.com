@@ -2241,6 +2241,34 @@ async function run() {
   await assertSucceeds(getDoc(doc(admin, 'users/alice/jobTemplates/jt_custom_deck_x1')));
   // ✅ owner delete (JobTemplates.remove() cloud cleanup path)
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/jobTemplates/jt_custom_deck_x1')));
+  // 29c. CARRIER COMPARISON (2026-12-26, J-060): companies/{cid}/carrierScopes/{leadId}.
+  //      The owner alone reads and writes it: not a company admin, a rep or the platform admin.
+  {
+    const { serverTimestamp } = require('firebase/firestore');
+    const PT = 'companies/co-cc/carrierScopes/L1';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-cc', { role: 'company_admin', companyId: 'co-cc' });
+    const v = (uid, extra) => Object.assign({ leadId: 'L1', lines: [{ desc: 'Drip edge', qty: 1, unit: 'LF' }], totals: {}, skipped: 0, moves: [], updatedAt: serverTimestamp(), updatedBy: uid }, extra || {});
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-cc')));                       // control
+    await assertSucceeds(getDoc(doc(boss, PT)));
+    for (const [uid, role] of [['cc-adm', 'company_admin'], ['cc-mgr', 'manager'], ['cc-rep', 'sales_rep'], ['cc-vic', 'viewer']]) {
+      const them = as(uid, { role, companyId: 'co-cc' });
+      await assertFails(getDoc(doc(them, PT)));
+      await assertFails(setDoc(doc(them, PT), v(uid)));
+      await assertFails(deleteDoc(doc(them, PT)));
+    }
+    for (const them of [admin, bob, anon]) await assertFails(getDoc(doc(them, PT)));
+    await assertFails(setDoc(doc(boss, PT), v('someone')));
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { leadId: 'L2' })));
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { share: true })));         // no extra field
+    await assertFails(setDoc(doc(boss, PT), v('co-cc', { lines: 'x' })));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-cc'), { ownerId: 'cc-new' }); });
+    const next = as('cc-new', { role: 'company_admin', companyId: 'co-cc' });
+    await assertFails(getDoc(doc(boss, PT)));
+    await assertSucceeds(getDoc(doc(next, PT)));
+    await assertSucceeds(deleteDoc(doc(next, PT)));
+  }
   // 29b. COMPANY JOB TEMPLATES (2026-12-25, J-060): companies/{cid}/jobTemplates/{id}.
   //      Only the owner writes (uid == company id, or the uid the company doc names);
   //      everyone in the company reads. version + 1 on every write. Never deleted.
