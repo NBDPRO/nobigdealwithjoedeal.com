@@ -176,7 +176,7 @@ const TIERS = { v: 1, service: 'roof-replacement', tiers: { good: { min: 9800, m
     ok('verified + structured → one email to the requester', r.sent.length === 1 && m.to === 'pat@example.test', r.err || r.sent.length);
     ok('…its HTML and text carry the tier ranges', /\$11,500 - \$13,100/.test(m.text || '') && /\$11,500 - \$13,100/.test(m.html || ''));
     ok('…and NOT the visitor-written estimateSummary or address', !/evil\.example|past due/.test((m.text || '') + (m.html || '')));
-    ok('…still Joe\'s voice and signature', /Joe here/.test(m.text || '') && /— Joe/.test(m.text || ''));
+    ok('…still Joe\'s voice and signature', /Joe here/.test(m.text || '') && /Joe Deal, Owner\nNo Big Deal Home Solutions/.test(m.text || ''));
     ok('…status sent', r.doc && r.doc.estimateEmailStatus === 'sent', r.doc);
   }
   {

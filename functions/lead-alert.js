@@ -337,7 +337,7 @@ function ackEmailHtml(collection, firstName, d) {
       <p style="margin:0 0 14px">${hi}</p>
 ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t)}</p>`).join('\n')}
       <p style="text-align:center;margin:20px 0"><a href="tel:8594207382" style="display:inline-block;background:#bd5728;color:#fff;padding:13px 30px;border-radius:6px;text-decoration:none;font-weight:700;font-size:16px">Call or text (859) 420-7382</a></p>
-      <p style="margin:0">Joe Deal<br><span style="color:#6b7280;font-size:13px">Owner &amp; Operator, No Big Deal Home Solutions</span></p>
+      <p style="margin:0">Joe Deal, Owner<br><span style="color:#6b7280;font-size:13px">No Big Deal Home Solutions</span></p>
     </div>
   </div>
 </body></html>`;
@@ -345,7 +345,7 @@ ${ackParagraphs(collection).map((t) => `      <p style="margin:0 0 14px">${esc(t
 
 function ackEmailText(collection, firstName, d) {
   const first = ackFirstLine(collection, d);
-  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal\nOwner & Operator, No Big Deal Home Solutions`;
+  return `${first}\n\n${firstName ? 'Hi ' + firstName + ',' : 'Hi,'}\n\n${ackParagraphs(collection).join('\n\n')}\n\nCall or text: (859) 420-7382\n\nJoe Deal, Owner\nNo Big Deal Home Solutions`;
 }
 
 async function ackHomeowner(collection, d, leadId, target) {
@@ -775,7 +775,7 @@ async function ackHomeownerSms(collection, d, leadId, target) {
   try {
     // The instant ack of the homeowner's own request (seconds after they asked;
     // it keeps its own 8am-9pm check above): exempt from the automations' window.
-    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional' });
+    const client = MessagingControls.guardTwilio(getFirestore(), _twilio()(TWILIO_ACCOUNT_SID.value(), TWILIO_AUTH_TOKEN.value()), { sendWindow: 'exempt:transactional', exactText: true });
     const firstName = String(d.firstName || '').trim();
     const msg = await client.messages.create({
       to,
