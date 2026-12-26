@@ -188,8 +188,6 @@
     }).join('');
   }
 
-  const confirmAsk = (m) => (w.nbdConfirm ? w.nbdConfirm(m) : Promise.resolve(w.confirm(m)));
-
   const actions = {
     back() { const go = S.onBack; stop(); if (typeof go === 'function') go(); },
     setup() { S.step = 'setup'; S.error = ''; paint(); },
@@ -212,12 +210,13 @@
     },
     async undo(t) {
       const id = t.dataset.prwId;
-      if (!(await confirmAsk('Undo this import? Its prices are crossed out, the prices you had before come back, and items only this file added are put away. The suppliers and branches it added stay.'))) return;
+      const ask = w.nbdConfirm || ((m) => Promise.resolve(w.confirm(m)));
+      if (!(await ask('Undo this import? Its prices are crossed out, the prices you had before come back, and items only this file added are put away. The suppliers and branches it added stay.'))) return;
       t.disabled = true;
       const word = t.textContent;
       t.textContent = 'Undoing…';
       let r = await PL().sweepUndo(id, false);
-      if (!r.ok && r.reason === 'later_import' && await confirmAsk(r.message + ' Undo it anyway?')) r = await PL().sweepUndo(id, true);
+      if (!r.ok && r.reason === 'later_import' && await ask(r.message + ' Undo it anyway?')) r = await PL().sweepUndo(id, true);
       if (!r.ok) { t.disabled = false; t.textContent = word; if (r.reason !== 'later_import') toast(r.message, 'error'); return; }
       toast('Import undone.', 'success');
       stop();
