@@ -179,8 +179,22 @@ const logged = (rows, extra) => Object.assign({ id: 'abc123def456', title: 'Gara
 {
   const oak = print(logged([{ text: 'Rehang the gate', price: '640' }]), { brand: { legalName: 'Oak Exteriors', contact: { phone: '(555) 010-0100' }, colors: { primary: '#0A5F38' } } });
   ok('another company\'s paper carries its own name and contact, and nothing of NBD\'s', /Oak Exteriors/.test(oak.all) && /\(555\) 010-0100/.test(oak.all) && !/No Big Deal|nobigdeal|420-7382/.test(oak.all), oak.all);
-  const unnamed = print(logged([{ text: 'Rehang the gate', price: '640' }]), { brand: { legalName: '', notPlatform: true } });
-  ok('a company that has not named itself is not called No Big Deal', !/No Big Deal/.test(unnamed.all));
+  // The brand each signed-in company really gets, from the real company-profile.js (Lincoln, 2026-12-26).
+  const brandOf = (uid) => {
+    const ls = { getItem: () => null, setItem() {}, removeItem() {} };
+    const win = { addEventListener() {}, removeEventListener() {}, localStorage: ls, _user: { uid }, _userClaims: { companyId: uid } };
+    win.window = win;
+    vm.runInNewContext(K.read('docs/pro/js/company-profile.js'), { window: win, localStorage: ls, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON });
+    win._companyProfile = win.NBD_COMPANY_PROFILE_DEFAULTS;
+    return win._brand();
+  };
+  const paper = (uid) => print(logged([{ text: 'Rehang the gate', price: '640' }]), { brand: brandOf(uid) }).all;
+  const unnamed = paper('acme1'), own = paper('1phDvAVXHSg82wDLegAbQFq14Ci1');
+  ok('a signed-in company with no name of its own prints none of NBD\'s name, entity, phone, email or site', /640\.00/.test(unnamed) && !/No Big Deal|nobigdeal|420-7382/i.test(unnamed), unnamed);
+  ok('control: NBD\'s own paper still names it', /No Big Deal Home Solutions/.test(own) && /No Big Deal Solutions LLC.+420-7382/.test(own), own);
+  // Lincoln's sentence, on both papers a homeowner can sign.
+  const START = 'Work will begin only after the homeowner and the contractor sign the final contract.';
+  ok('both estimate PDFs say when work starts, in the same words', own.replace(/\s+/g, ' ').indexOf(START) !== -1 && K.read('functions/print/templates/estimate.hbs').indexOf('issued upon acceptance. ' + START) !== -1);
 }
 
 // ── D. Log Estimate ────────────────────────────────────────────────────────
