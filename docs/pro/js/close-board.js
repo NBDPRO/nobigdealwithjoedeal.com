@@ -220,7 +220,7 @@
   // server's DONE_STATUSES (functions/deal-acceptance.js): no new accept link is
   // minted for these, so the card drops Text / Email / Copy.
   // Server-owned fields of a homeowner acceptance (deal-acceptance.js).
-  const ACCEPTANCE_KEYS = ['acceptedTier', 'acceptedPrice', 'acceptedFinancing', 'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence'];
+  const ACCEPTANCE_KEYS = ['acceptedTier', 'acceptedPrice', 'acceptedFinancing', 'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence', 'acceptedAddOns', 'acceptedColor'];
 
   function _isClosedDeal(d) {
     return !!(d && [DEAL_STATUS.ACCEPTED, DEAL_STATUS.SIGNED, DEAL_STATUS.SCHEDULED].includes(d.status));
@@ -1266,7 +1266,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       prices: Object.fromEntries(pricedTiers.map(t => [t, _dt[t].price])),
     }).replace(/</g, '\\u003c')
   }</script>
-<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=8"><\/script>
+<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=9"><\/script>
 </body></html>`;
   }
 
@@ -1613,6 +1613,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       const acceptUrl = res && res.data && res.data.acceptUrl;
       // integrations/sms.a2pApproved, read server-side (default false).
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
+      // The server says when the add-ons could not go on this link.
+      const blocked = res && res.data && res.data.choices && res.data.choices.blocked;
+      if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
         // This link's own last day, so the board and the page name the same one.
@@ -1846,15 +1849,47 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
             <button data-cb-action="preview" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-blue">👁 Preview</button>
             ${_isClosedDeal(d) ? '' : `<button data-cb-action="sendSMS" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-green">📱 Text</button>
             <button data-cb-action="sendEmail" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-orange">📧 Email</button>
-            <button data-cb-action="copyLink" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-plain">🔗 Copy</button>`}
+            <button data-cb-action="copyLink" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-plain">🔗 Copy</button>
+            <button data-cb-action="choices" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-plain">🎨 Add-ons & color</button>`}
             ${_isClosedDeal(d)
               ? `<span title="A signed deal is kept on record" class="cbr-act cbr-act-static">🔒 On record</span>`
               : `<button data-cb-action="remove" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-ghost">🗑 Delete</button>`}
           </div>
         </div>
         <div class="cbr-m10-mt8">Created ${timeAgo(d.createdAt)}${_isClosedDeal(d) ? '' : ' · Expires ' + fmtDate(d.expiresAt)}${d.scheduledInstallDate ? ' · 🔨 ' + (d.status === DEAL_STATUS.SCHEDULED ? 'Install ' : 'Asked for ') + esc(fmtDate(d.scheduledInstallDate)) : ''}</div>
+        ${_pickedLine(d) ? `<div class="cbr-m12-mt4">${esc(_pickedLine(d))}</div>` : ''}
       </div>
     `).join('');
+  }
+
+  // What the homeowner picked online, on a signed deal.
+  function _pickedLine(d) {
+    const a = Array.isArray(d && d.acceptedAddOns) ? d.acceptedAddOns : [];
+    return [a.length ? 'Add-ons: ' + a.map((x) => x.name).join(', ') : '', d && d.acceptedColor ? 'Color: ' + d.acceptedColor : ''].filter(Boolean).join(' · ');
+  }
+  // The add-ons & color sheet, fetched on the first tap. The two upgrade files
+  // are the estimates bundle's; the loader runs each file once.
+  let _choicesLoad = null;
+  function _loadChoices() {
+    if (window.NBDDealChoices) return Promise.resolve(window.NBDDealChoices);
+    if (!window.ScriptLoader) return Promise.reject(new Error('no loader'));
+    if (!_choicesLoad) {
+      _choicesLoad = Promise.all(['css/deal-choices.css?v=1', 'js/upgrade-library.js?v=2', 'js/upgrade-pricing.js?v=3', 'js/shingle-colors.js?v=1', 'js/deal-choices.js?v=1']
+        .map((f) => window.ScriptLoader.load(f))).then(() => window.NBDDealChoices);
+      _choicesLoad.catch(() => { _choicesLoad = null; });
+    }
+    return _choicesLoad;
+  }
+  async function editChoices(dealId) {
+    const C = await _loadChoices().catch(() => null);
+    if (!C) { if (window.showToast) window.showToast('Add-ons did not load. Check your connection and tap again.', 'error'); return; }
+    const deal = _findDeal(dealId);
+    if (!deal || _isClosedDeal(deal)) return;
+    C.open(deal, (choices) => {
+      const had = !!deal.acceptUrl;
+      updateDeal(dealId, { choices });
+      if (window.showToast) window.showToast(had ? 'Saved. Send the link again so the customer sees the change.' : 'Saved. The customer sees it on the link you send.', 'success');
+    });
   }
 
   // The rep's last packet choice (userSettings/{uid}.dealPacket via deal-packet.js).
@@ -2116,6 +2151,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     sendSMS: sendViaSMS,
     sendEmail: sendViaEmail,
     copyLink: copyDealLink,
+    choices: editChoices,
     remove: confirmDeleteDeal,
     updateDeal,
     deleteDeal,

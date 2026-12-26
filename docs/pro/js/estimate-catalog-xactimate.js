@@ -92,10 +92,10 @@
       tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','premium','gaf'] });
   A({ code:'RFG IWS-GAF-WW', name:'GAF WeatherWatch Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS',
       desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+      oh:'OBC R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.', tags:['underlayment','ice-water','gaf'] });
   A({ code:'RFG IWS-GAF-SG', name:'GAF StormGuard Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS-HT',
       desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+      oh:'OBC R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.', tags:['underlayment','ice-water','gaf'] });
   A({ code:'RFG STRT-GAF', name:'GAF Pro-Start Starter Strip', sub:'starter', cat:'roofing', unit:'LF', costLike:'RFG STRT',
       tier:'any', reason:'Starter course required per shingle manufacturer specification for wind warranty.', tags:['starter','gaf'] });
   A({ code:'RFG RIDG-GAF', name:'GAF Seal-A-Ridge Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-ARC',
@@ -161,7 +161,7 @@
       tags:['underlayment','synthetic','tamko'] });
   A({ code:'RFG IWS-TAMKO', name:'TAMKO Moisture Guard Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', mat:85, lab:22,
       desc:'TAMKO ice & water shield — required for HailGuard warranty.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.',
+      oh:'OBC R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['underlayment','ice-shield','tamko'] });
   A({ code:'RFG STRT-TAMKO', name:'TAMKO Starter Strip', sub:'starter', cat:'roofing', unit:'LF', mat:1.85, lab:0.80,
       desc:'TAMKO starter strip — required for TAMKO 160mph wind warranty.', tier:'any',
@@ -382,16 +382,16 @@
       tags:['underlayment','synthetic','high-temp','metal'] });
   A({ code:'RFG IWS', name:'Ice & Water Shield (Eave Protection)', sub:'underlayment', cat:'roofing', unit:'SQ', mat:85, lab:22,
       desc:'Self-adhering rubberized asphalt membrane.', tier:'any',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
-      reason:'REQUIRED by OBC R905.1.2: Ice barrier extending from eave to at least 24" inside the exterior wall line in areas where average January temperature ≤ 25°F. Cincinnati qualifies.',
+      oh:'OBC R905.1.2', irc:'IRC R905.1.2',
+      reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['underlayment','ice-water','membrane','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG IWS-HT', name:'Ice & Water Shield High-Temp', sub:'underlayment', cat:'roofing', unit:'SQ', mat:110, lab:22,
-      tier:'best', oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
+      tier:'best', oh:'OBC R905.1.2', irc:'IRC R905.1.2',
       reason:'High-temp ice & water shield required at valleys and penetrations on metal roof systems.',
       tags:['underlayment','ice-water','high-temp','metal'] });
   A({ code:'RFG IWS-FC', name:'Full-Coverage Self-Adhered Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:125, lab:25,
       desc:'100% self-adhered coverage for extreme weather or low-slope conditions.', tier:'best',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
+      oh:'OBC R905.1.2', irc:'IRC R905.1.2',
       reason:'Full-coverage self-adhered underlayment for high-wind zones and low-slope shingle applications.',
       tags:['underlayment','full-coverage','self-adhered','extreme'] });
   A({ code:'RFG VB-SYN', name:'Vapor-Barrier Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:32, lab:14,
@@ -399,7 +399,7 @@
       reason:'Vapor-barrier synthetic prevents moisture migration in unvented attic assemblies.',
       tags:['underlayment','synthetic','vapor-barrier'] });
   A({ code:'RFG RNB-MEM', name:'Rain & Ice Barrier Membrane', sub:'underlayment', cat:'roofing', unit:'SQ', mat:95, lab:22,
-      tier:'best', oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
+      tier:'best', oh:'OBC R905.1.2', irc:'IRC R905.1.2',
       reason:'Rain and ice barrier installed at eaves, valleys, and penetrations for enhanced leak protection.',
       tags:['underlayment','rain-ice','membrane'] });
 
@@ -441,24 +441,28 @@
   // 4. ROOFING — DRIP EDGE & RAKE METAL (6)
   // ═════════════════════════════════════════════════════════
 
+  const DRIP_REASON = 'Keeps water off the deck edge and fascia at the eaves and rakes. Kentucky’s residential code requires it. Ohio’s refers to the shingle maker’s instructions.';
   A({ code:'RFG DRPE-AL', name:'Drip Edge Aluminum (F-Style)', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
       desc:'F-style aluminum drip edge, mill finish or painted.', tier:'any',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required at eaves and rakes per OBC R905.2.8.5 (adopted 2019).',
-      tags:['drip-edge','aluminum','code-required'], insuranceDefault:true, requiresPhoto:true });
+      // No Ohio cite: Ohio's 905.2.8.5 says only "Refer to Sections 903.1 and
+      // 905.1", the shingle maker's instructions (rule 4101:8-9-01, checked
+      // 2026-12-25). Kentucky and the model code do ask for drip edge.
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['drip-edge','aluminum'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG DRPE-ST', name:'Drip Edge Galvanized Steel', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.75, lab:0.65,
-      tier:'good', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required per OBC R905.2.8.5.',
+      tier:'good', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
       tags:['drip-edge','steel'] });
   A({ code:'RFG DRPE-CU', name:'Drip Edge Copper', sub:'drip-edge', cat:'roofing', unit:'LF', mat:8.85, lab:1.25,
       tier:'best', reason:'Copper drip edge for historic district restoration.',
       tags:['drip-edge','copper','historic'] });
   A({ code:'RFG RAKE-AL', name:'Rake Metal Aluminum', sub:'rake', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', reason:'Rake metal required at gable ends per OBC R905.2.8.5.',
+      tier:'any', reason:'Covers and protects the edge of the roof deck at the gable ends.',
       tags:['rake','metal','aluminum'] });
   A({ code:'RFG GAPR', name:'Gutter Apron (F-5 Profile)', sub:'gutter-apron', cat:'roofing', unit:'LF', mat:2.25, lab:0.85,
       desc:'F-5 profile gutter apron directs water into gutter.', tier:'better',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
       reason:'Gutter apron directs water behind drip edge into gutter, preventing fascia rot.',
       tags:['gutter-apron','f5','metal'] });
   A({ code:'RFG TMETAL', name:'T-Style Transition Metal', sub:'transition', cat:'roofing', unit:'LF', mat:3.85, lab:1.25,
@@ -1194,13 +1198,13 @@
 
   A({ code:'CUP IWS-E', name:'Ice & Water Shield at Eaves (Code Upgrade)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:8.50, lab:2.25,
       desc:'Code-required ice & water shield from eave to 24" inside exterior wall.', tier:'any',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
-      reason:'REQUIRED per OBC R905.1.2: Ice barrier extending from eave edge to at least 24" inside the exterior wall line where the average January temperature is 25°F or less. Cincinnati/NKY requires this.',
+      oh:'OBC R905.1.2', irc:'IRC R905.1.2',
+      reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['code-upgrade','ice-water','eave','required','obc-r9051'], insuranceDefault:true, requiresPhoto:true });
-  A({ code:'CUP DRPE', name:'Drip Edge Upgrade (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge at eaves and rakes required per OBC R905.2.8.5 (2019 adoption).',
-      tags:['code-upgrade','drip-edge','code-required'], insuranceDefault:true });
+  A({ code:'CUP DRPE', name:'Drip Edge (Where Local Code Requires It)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
+      tier:'any', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['code-upgrade','drip-edge'], insuranceDefault:true });
   A({ code:'CUP VNT-R', name:'Ventilation Ratio 1:150 (Code Upgrade)', sub:'code-upgrade', cat:'code-upgrade', unit:'JOB', mat:185, lab:125,
       tier:'any', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Attic ventilation minimum 1:150 NFA ratio per OBC R806, or 1:300 with balanced intake/exhaust.',
