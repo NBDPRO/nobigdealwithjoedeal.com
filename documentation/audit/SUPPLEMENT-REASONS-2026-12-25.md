@@ -33,7 +33,6 @@ lines. The Kentucky and model code cites stay, in line with the public drip edge
 - **"OBC" on 100+ other catalog lines.** OBC is Ohio's commercial code. Houses fall under the Residential Code of
   Ohio. Only the drip edge section was read against the state's text here.
 - The Kentucky roof chapter itself was not readable, so the "KRC" cites are unchecked beyond what the public page says.
-- Kept as it was: "priced at industry-standard rates for the Cincinnati/Northern Kentucky market".
 
 Guard: `tests/supplement-reasons-2026-12-25.test.js`, plus `supplement-letter-claim-wording-2026-10-18`.
 
@@ -45,3 +44,13 @@ Guard: `tests/supplement-reasons-2026-12-25.test.js`, plus `supplement-letter-cl
   [WHOLE-ROOF-COUNTS-2026-12-25](WHOLE-ROOF-COUNTS-2026-12-25.md)). The items no longer cite a Kentucky section, so
   "Building code" is refused for them at a Kentucky address.
 - The other Kentucky cites in the catalog are still unchecked.
+
+## Update 2026-12-26: Lincoln's check
+
+- The letter no longer says "priced at industry-standard rates": nobody can show that to an adjuster, and the terms
+  already say how it is priced.
+- On an insurance scope each line cites only the code of the state the house is in, and the code summary lists only
+  lines that state has a section for. So drip edge is in Kentucky's summary and not in Ohio's. The change itself is in
+  `estimate-finalization.js`, in the ice and water change (#3661).
+- Left for its own change: "OBC" on 118 lines should read "RCO" (Residential Code of Ohio).
+- For the attorney: whether a Kentucky supplement letter may go from the contractor straight to the adjuster.

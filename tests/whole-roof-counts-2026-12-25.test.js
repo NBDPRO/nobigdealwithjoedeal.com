@@ -177,6 +177,7 @@ console.log('\n8. On the paper and on the screen');
   ok('...prints no code section on those lines, and leaves them out of the code summary', !/905\.1\.2/.test(pk) && !/Ice &amp; Water/.test(summary(pk)));
   ok('...and still lists what Kentucky has a section for, citing Kentucky only', /KY KRC R806/.test(summary(pk)) && !/OH OBC|IRC IRC/.test(pk));
   ok('an Ohio scope keeps the Ohio sentence and cites Ohio only', /Required at the eaves by Ohio's residential code/.test(po) && /OH OBC R905\.1\.2/.test(summary(po)) && !/KY KRC|IRC IRC/.test(po));
+  ok('drip edge is in Kentucky\'s code summary and not in Ohio\'s, whose code only points to the maker\'s instructions', /905\.2\.8\.5/.test(summary(pk)) && !/905\.2\.8\.5/.test(po) && /Drip Edge/.test(po));
   ok('with no state in the address, every section still prints', /OH OBC R806 · KY KRC R806 · IRC IRC R806/.test(pn));
 
   const body = () => w.document.getElementById('jtModalBody').innerHTML;

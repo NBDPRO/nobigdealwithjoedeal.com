@@ -14,9 +14,9 @@
  *      EXCLUSIVE DTEND the day after its last day; a window that contradicts
  *      itself falls back to the plain day; the adjuster meeting is its own
  *      event with its own UID.
- *   B. Deal room → lead (functions/deal-install-date.js) — the homeowner's
- *      accepted install date fills the lead's scheduledDate ONLY when it is
- *      empty. Never over a date Jo typed; never on someone else's lead.
+ *   B. Deal room → lead (functions/deal-date-request.js) — the homeowner's
+ *      install date is a request (2026-12-22): one timeline row, never the
+ *      lead's scheduledDate, never on someone else's lead.
  *   C. Portal — the server whitelists exactly the three window fields; the
  *      card appends the window only to a date still ahead.
  *   D. Schedule view (smart-calendar.js) — a timed job and a timed adjuster
@@ -162,35 +162,32 @@ console.log('\nA. .ics — still well-formed');
 }
 
 /* ══ B. deal room → lead ══════════════════════════════════════════ */
-console.log('\nB. deal room install date → lead (fill-empty only)');
-const DI = require(path.join(ROOT, 'functions', 'deal-install-date.js'));
+// 2026-12-22: the homeowner's pick is a REQUEST. It used to fill the lead's
+// scheduledDate (the crew date the portal and the calendar read).
+console.log('\nB. deal room install date → a request on the timeline, never the crew date');
+const DI = require(path.join(ROOT, 'functions', 'deal-date-request.js'));
 {
-  const plan = (lead, owner, d) => DI.planLeadInstallDate(lead, owner, d);
-  ok('empty lead date → fill', J(plan({ userId: 'u1', scheduledDate: '' }, 'u1', '2026-10-06')) === J({ update: { scheduledDate: '2026-10-06' }, reason: 'filled' }));
-  ok('missing lead date → fill', (plan({ userId: 'u1' }, 'u1', '2026-10-06').update || {}).scheduledDate === '2026-10-06');
-  ok('a date Jo typed is NEVER overwritten', plan({ userId: 'u1', scheduledDate: '2026-10-20' }, 'u1', '2026-10-06').update === null
-    && plan({ userId: 'u1', scheduledDate: '2026-10-20' }, 'u1', '2026-10-06').reason === 'lead-has-date');
-  ok('a free-text deal date is not copied', plan({ userId: 'u1' }, 'u1', 'Tuesday').reason === 'bad-deal-date');
+  const plan = (lead, owner, d) => DI.planRequestedDate(lead, owner, d);
+  const row = plan({ userId: 'u1', scheduledDate: '' }, 'u1', '2026-10-06').row || {};
+  ok('a real day → one activity row naming it', row.type === 'install_date_requested' && /October 6, 2026/.test(row.message) && row.requestedDate === '2026-10-06', J(row));
+  ok('…that says it is a request', /It is a request/.test(row.message || ''));
+  ok('a free-text deal date is not noted', plan({ userId: 'u1' }, 'u1', 'Tuesday').reason === 'bad-deal-date');
+  ok('a day the calendar lacks is not noted', plan({ userId: 'u1' }, 'u1', '2026-02-30').reason === 'bad-deal-date');
   ok('another owner\'s lead is not touched', plan({ userId: 'someone-else' }, 'u1', '2026-10-06').reason === 'not-owner');
   ok('no owner uid → not touched', plan({ userId: 'u1' }, '', '2026-10-06').reason === 'not-owner');
   ok('a deleted lead is not touched', plan({ userId: 'u1', deleted: true }, 'u1', '2026-10-06').reason === 'lead-deleted');
   ok('a missing lead → no-lead', plan(null, 'u1', '2026-10-06').reason === 'no-lead');
-  ok('only scheduledDate is planned — no window fields, nothing else',
-    J(Object.keys(plan({ userId: 'u1' }, 'u1', '2026-10-06').update)) === J(['scheduledDate']));
 }
 
 function fakeDb(leadData, opts) {
   const o = opts || {};
-  const calls = { reads: 0, updates: [], paths: [] };
+  const calls = { reads: 0, sets: [] };
   const db = {
-    doc(p) { calls.paths.push(p); return { path: p }; },
-    async runTransaction(fn) {
-      if (o.throwTxn) throw new Error('ZZ_QA txn boom');
-      const tx = {
-        async get() { calls.reads++; return { exists: leadData != null, data: () => leadData }; },
-        update(ref, data) { calls.updates.push({ path: ref.path, data }); },
+    doc(p) {
+      return {
+        async get() { if (o.throwRead) throw new Error('ZZ_QA read boom'); calls.reads++; return { exists: leadData != null, data: () => leadData }; },
+        async set(data) { calls.sets.push({ path: p, data }); },
       };
-      return fn(tx);
     },
   };
   return { db, calls };
@@ -198,42 +195,30 @@ function fakeDb(leadData, opts) {
 async function runB() {
   const fixedNow = new Date(Date.UTC(2026, 8, 29, 12));
   const deps = { now: () => fixedNow };
-  {
-    const { db, calls } = fakeDb({ userId: 'u1', scheduledDate: '' });
-    const r = await DI.fillLeadInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1' }, '2026-10-06', deps);
-    ok('empty lead: result filled', r === 'filled', r);
-    ok('empty lead: one transactional update of leads/<id>', calls.updates.length === 1 && calls.updates[0].path === 'leads/leadZZ');
-    ok('empty lead: writes scheduledDate + updatedAt only',
-      calls.updates[0] && J(Object.keys(calls.updates[0].data).sort()) === J(['scheduledDate', 'updatedAt'])
-      && calls.updates[0].data.scheduledDate === '2026-10-06' && calls.updates[0].data.updatedAt === fixedNow);
-    ok('never touches deal_rooms', calls.paths.every((p) => p.startsWith('leads/')));
-  }
-  {
-    const { db, calls } = fakeDb({ userId: 'u1', scheduledDate: '2026-10-20' });
-    const r = await DI.fillLeadInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1' }, '2026-10-06', deps);
-    ok('typed date: result lead-has-date and NO write', r === 'lead-has-date' && calls.updates.length === 0, r);
+  for (const have of ['', '2026-10-20']) {
+    const { db, calls } = fakeDb({ userId: 'u1', scheduledDate: have });
+    const r = await DI.noteRequestedInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1', dealId: 'D1' }, '2026-10-06', deps);
+    ok('lead date "' + have + '": noted once, on the timeline only', r === 'noted' && calls.sets.length === 1
+      && calls.sets[0].path === 'leads/leadZZ/activity/install-date-D1', J(calls.sets));
+    ok('…and no schedule field is written', !/"scheduled/.test(J(calls.sets)));
   }
   {
     const { db, calls } = fakeDb({ userId: 'u1' });
-    const r = await DI.fillLeadInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1' }, 'soon', deps);
-    ok('bad deal date: skipped before any read', r === 'bad-deal-date' && calls.reads === 0 && calls.updates.length === 0, r);
+    const r = await DI.noteRequestedInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1', dealId: 'D1' }, 'soon', deps);
+    ok('bad deal date: skipped before any read', r === 'bad-deal-date' && calls.reads === 0 && calls.sets.length === 0, r);
   }
   {
     const { db, calls } = fakeDb({ userId: 'u1' });
-    ok('no leadId → no-lead, no read', (await DI.fillLeadInstallDate(db, { ownerUid: 'u1' }, '2026-10-06', deps)) === 'no-lead' && calls.reads === 0);
-    ok('a leadId with a slash is refused (doc-path injection)', (await DI.fillLeadInstallDate(db, { leadId: 'a/b', ownerUid: 'u1' }, '2026-10-06', deps)) === 'no-lead');
+    ok('no leadId → no-lead, no read', (await DI.noteRequestedInstallDate(db, { ownerUid: 'u1' }, '2026-10-06', deps)) === 'no-lead' && calls.reads === 0);
+    ok('a leadId with a slash is refused (doc-path injection)', (await DI.noteRequestedInstallDate(db, { leadId: 'a/b', ownerUid: 'u1' }, '2026-10-06', deps)) === 'no-lead');
   }
   {
-    const { db } = fakeDb(null, { throwTxn: true });
+    const { db } = fakeDb(null, { throwRead: true });
     let threw = false, r;
-    try { r = await DI.fillLeadInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1' }, '2026-10-06', deps); } catch (_) { threw = true; }
-    ok('a failing transaction never throws (the acceptance is already committed)', !threw && r === 'error', r);
+    try { r = await DI.noteRequestedInstallDate(db, { leadId: 'leadZZ', ownerUid: 'u1' }, '2026-10-06', deps); } catch (_) { threw = true; }
+    ok('a failing read never throws (the acceptance is already committed)', !threw && r === 'error', r);
   }
   const acc = codeOnly(read('functions/deal-acceptance.js'));
-  const txnEnd = acc.indexOf("logger.error('[submitDealAcceptance] burn+record txn failed'");
-  const fillAt = acc.indexOf('await fillLeadInstallDate(db, info, scheduledDate');
-  ok('submitDealAcceptance calls fillLeadInstallDate', fillAt > -1);
-  ok('...AFTER the burn+record transaction has committed (never inside it)', txnEnd > -1 && fillAt > txnEnd);
   ok('the acceptance transaction still writes scheduledInstallDate to the deal room', /scheduledInstallDate: scheduledDate \|\| null/.test(acc));
 }
 

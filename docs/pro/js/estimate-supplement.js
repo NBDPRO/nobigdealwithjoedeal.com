@@ -538,6 +538,11 @@
     const fmtQty = EF ? EF.fmtQty : (n => Number(n).toFixed(2));
     const fmtDate = EF ? EF.fmtDate : (d => new Date(d).toLocaleDateString());
     const baseCSS = EF ? EF.BASE_CSS : '';
+    // "2026-05-01" → "May 1, 2026", the same calendar day in every time zone.
+    const _longDay = (v) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+      return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : v;
+    };
 
     // KY claim wording (2026-10-18): the rep's free text (reason, per-line
     // justifications, line names, code refs) goes to the carrier's adjuster on
@@ -746,7 +751,7 @@
         <div class="field"><label>Carrier</label><div class="v">${escape(claim.carrier || '—')}</div></div>
         <div class="field"><label>Claim Number</label><div class="v">${escape(claim.number || '—')}</div></div>
         <div class="field"><label>Adjuster</label><div class="v">${escape(claim.adjuster || '—')}</div></div>
-        <div class="field"><label>Date of Loss</label><div class="v">${escape(claim.dateOfLoss || '—')}</div></div>
+        <div class="field"><label>Date of Loss</label><div class="v">${escape(_longDay(claim.dateOfLoss) || '—')}</div></div>
         <div class="field"><label>Original Est. Amount</label><div class="v">${fmtMoneyBig(supplement.originalTotal)}</div></div>
         <div class="field"><label>Supplement Reason</label><div class="v">${escape(cw('Supplement reason', supplement.reason) || 'Additional work required')}</div></div>
       </div>
@@ -765,8 +770,7 @@
         Pricing follows the same method as the original scope.
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        We respectfully request approval of the itemized supplement below. All items are
-        priced at industry-standard rates for the ${isNbd ? 'Cincinnati/Northern Kentucky' : 'local'} market.
+        We respectfully request approval of the itemized supplement below.
         ${hasPhotos ? 'Photos are shown with the lines they support.' : ''}
       </p>
     `;
