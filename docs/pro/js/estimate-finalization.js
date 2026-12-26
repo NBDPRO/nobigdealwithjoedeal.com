@@ -1148,10 +1148,11 @@ ${footer}
   // total it makes, so the no-line-prices copy stays that way; beside package
   // cards, where each package has its own total, the difference instead. null
   // when there is nothing to choose, so every other quote prints as it did.
+  // The itemized insurance copy never calls this.
   function optionRows(estimate, withPackages) {
     const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
     const on = list.find(o => o && o.picked);
-    if (!on || list.length < 2 || estimate.mode === 'insurance') return null;
+    if (!on || list.length < 2) return null;
     const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
     return {
       note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
@@ -1177,7 +1178,7 @@ ${footer}
           </tr>`).join('')}
         </tbody>
       </table>
-      <p>${escapeHtml(o.note)}</p>
+      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
     `;
   }
 
@@ -1389,7 +1390,7 @@ ${footer}
       <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
       </ul>
-    `;
+    ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
       <h2>Acceptance</h2>
@@ -1435,7 +1436,6 @@ ${_scope.cover}
 ${propertyBlock}
 ${tierCards}
 ${scopeBlock}
-${_optionsHtml(estimate, !!tiers)}
 ${photoBlock(meta.photos, _acc)}
 ${_scope.included}
 ${warranty}

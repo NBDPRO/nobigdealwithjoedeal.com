@@ -217,7 +217,7 @@
     // "Option 1 or Option 2" (2026-12-26): each with the whole total it makes.
     var choices = Array.isArray(est.quoteOptions) ? est.quoteOptions : [];
     var on = choices.filter(function (c) { return c && c.picked; })[0];
-    if (on && choices.length > 1 && est.mode !== 'insurance') {
+    if (on && choices.length > 1) {
       y += 2; room(12);
       type(11, P.primary, true); pdf.text('Your Options', LEFT, y); y += 6;
       choices.forEach(function (c) {

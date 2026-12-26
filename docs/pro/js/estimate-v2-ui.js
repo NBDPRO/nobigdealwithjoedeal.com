@@ -3806,9 +3806,7 @@
       if (pick.picked) {
         const head = document.createElement('div');
         head.className = 'v2-opt-total';
-        head.textContent = state.jobMode === 'insurance' && pick.others.length
-          ? 'Option ' + (pick.all.indexOf(pick.picked) + 1) + ' is in the total. An insurance scope does not list the others.'
-          : pick.others.length
+        head.textContent = pick.others.length
           ? 'Option ' + (pick.all.indexOf(pick.picked) + 1) + ' is in the total. The quote lists every option with its own total.'
           : 'Option 1 is in the total. Add the next option the same way.';
         list.appendChild(head);

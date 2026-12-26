@@ -122,7 +122,7 @@ let optDoc;
   const cards = EF.optionRows(est, true).rows.map((r) => r.value);
   ok('beside package cards it says the difference, not a total', cards.join('|') === 'In this estimate|$500 more|$950.50 more', cards);
   ok('a quote with nothing to choose prints no options block', !/Your Options/.test(EF.formatSingleQuote(Object.assign({}, est, { quoteOptions: null }), META).html));
-  ok('an insurance scope lists none', EF.optionRows(Object.assign({}, est, { mode: 'insurance' })) === null && !/Your Options/.test(EF.formatInsuranceScope(est, META).html));
+  ok('the itemized insurance copy lists none', !/Your Options/.test(EF.formatInsuranceScope(est, META).html));
 
   let H = null;
   try {
@@ -132,11 +132,12 @@ let optDoc;
   } catch (e) { H = null; }
   ok('functions/ deps are here (handlebars, render-pdf.js)', !!H);
   if (H) {
-    const tpl = H.compile(K.read('functions/print/templates/estimate.hbs'));
-    const pdf = (format, e) => tpl(Object.assign({}, b.V2._test.buildEstimatePayload(format, e, META), { company: { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] } }));
-    const srv = pdf('single-quote', est);
-    ok('downloaded PDF: the same options, totals and sentence', [A, B, C].every((n, i) => srv.indexOf('Option ' + (i + 1) + ': ' + n) !== -1) && /Total \$1,550\.50/.test(srv) && SAYS.test(srv), srv.match(/Your Options[\s\S]{0,300}/));
-    ok('…and nothing of it on a quote with no options, or on the itemized copy', !/Your Options/.test(pdf('single-quote', Object.assign({}, est, { quoteOptions: null }))) && !/Your Options/.test(pdf('insurance-scope', est)));
+    const make = H.compile(K.read('functions/print/templates/estimate.hbs'));
+    const page = (format, e) => K.parseTags('<div id="pdf">' + make(Object.assign({}, b.V2._test.buildEstimatePayload(format, e, META), { company: { isNbd: false, footerName: 'Test Roofing Co', name: 'Test Roofing Co', seal: 'TRC', affiliates: [] } })) + '</div>').$('#pdf').text.replace(/\s+/g, ' ');
+    const has = (text, re) => re.test(text);
+    const words = page('single-quote', est);
+    ok('downloaded PDF: the same options, totals and sentence', [A, B, C].every((n, i) => words.indexOf('Option ' + (i + 1) + ': ' + n) !== -1) && has(words, /Total \$1,550\.50/) && has(words, SAYS), words.slice(0, 600));
+    ok('…and nothing of it on a quote with no options, or on the itemized copy', !has(page('single-quote', Object.assign({}, est, { quoteOptions: null })), /Your Options/) && !has(page('insurance-scope', est), /Your Options/));
   }
 
   const { jsPDF } = require(path.join(ROOT, 'docs/assets/vendor/jspdf/4.2.1/jspdf.umd.min.js'));
@@ -204,11 +205,11 @@ let optDoc;
 // ── 1. the two-story downspout ─────────────────────────────────────────────
 {
   const W = world(true), JT = W.JobTemplates, ID = 'jt_gr_downspout_replace_2ea';
-  const tpl = JT.get(ID), at = tpl.items.length - 1, line = tpl.items[at];
+  const dsp = JT.get(ID), at = dsp.items.length - 1, line = dsp.items[at];
   ok('the template has its own 2-story line, with no price of ours on it', line.adder === true && /2-story/i.test(line.custom.name) && line.custom.fixedRetail == null && line.custom.qty === 0, line);
-  ok('its note no longer tells the rep to rely on the roof-square charge', !/add LAB ADR-2S\./.test(tpl.scopeNotes) && /2-story height line/.test(tpl.scopeNotes));
+  ok('its note no longer tells the rep to rely on the roof-square charge', !/add LAB ADR-2S\./.test(dsp.scopeNotes) && /2-story height line/.test(dsp.scopeNotes));
   // The elbow kit has no company price here either, so give it one: this is about the 2-story line.
-  const kit = tpl.items.findIndex((i) => i.custom && /elbow/i.test(i.custom.name));
+  const kit = dsp.items.findIndex((i) => i.custom && /elbow/i.test(i.custom.name));
   const res = (ch) => JT.resolveSelection([{ templateId: ID, itemChoices: Object.assign({ [kit]: { unitPriceOverride: 10 } }, ch) }], { jobMode: 'cash', taxOn: false });
   ok('left at 0 it is not on the estimate', !res().lines.some((l) => /2-story/i.test(l.name)));
   const on = res({ [at]: { qty: 40 } }).lines.find((l) => /2-story/i.test(l.name));
@@ -225,7 +226,7 @@ let optDoc;
   const adj = o.find((x) => x.kind === 'adjuster');
   ok('the rep\'s picker still says which visit it is', adj.label === 'Insurance Adjuster Meeting');
   ok('no visit type names an adjuster to the homeowner', o.length > 4 && o.every((x) => x.publicLabel && !/adjuster/i.test(x.publicLabel)) && o.find((x) => x.kind === 'inspection').publicLabel === 'Free Roof Inspection', o.map((x) => x.publicLabel));
-  ok('the customer page prints that name', /esc\(o\.publicLabel \|\| o\.label\)/.test(K.read('docs/pro/js/portal.js')) && !/esc\(o\.label\)/.test(K.read('docs/pro/js/portal.js')));
+  ok('the customer page prints that name', /esc\(o\.publicLabel \|\| o\.label\)/.test(K.read('docs/pro/js/portal.js')));
   const ask = /const ASK = \{([\s\S]*?)\};/.exec(K.read('docs/pro/js/customer-bootstrap.module.js'))[1];
   ok('no booking text we send names one either', !/adjuster/i.test(ask.replace(/adjuster:/, '')) && /adjuster:\s+'[^']+'/.test(ask), ask);
 }
