@@ -12,6 +12,9 @@
 (function (root) {
   'use strict';
 
+  // Room for a whole scope description; 300 cut a real one off mid-sentence (2026-12-26).
+  var MAX_TEXT = 600;
+
   /** "$1,250.50" / "1250.5" -> 125050. Blank, unreadable or negative -> null. */
   function toCents(v) {
     var s = String(v == null ? '' : v).replace(/[$,\s]/g, '');
@@ -27,7 +30,7 @@
     var list = Array.isArray(rows) ? rows : [];
     for (var i = 0; i < list.length; i++) {
       var r = list[i] || {};
-      var text = String(r.text == null ? '' : r.text).trim().slice(0, 300);
+      var text = String(r.text == null ? '' : r.text).trim().slice(0, MAX_TEXT);
       var raw = String(r.price == null ? '' : r.price).trim();
       if (!text && !raw) continue; // a blank row is not a line
       if (!text) return { lines: [], totalCents: 0, error: 'Line ' + (i + 1) + ' needs a description.' };
@@ -58,7 +61,7 @@
     return '$' + d + '.' + (r < 10 ? '0' : '') + r;
   }
 
-  var api = { toCents: toCents, parse: parse, recordFields: recordFields, fmtCents: fmtCents };
+  var api = { MAX_TEXT: MAX_TEXT, toCents: toCents, parse: parse, recordFields: recordFields, fmtCents: fmtCents };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NBDLogEstimateLines = api;
 })(typeof window !== 'undefined' ? window : null);

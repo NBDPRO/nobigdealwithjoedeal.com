@@ -63,8 +63,9 @@ async function forceStandalone(page) {
 }
 
 // One customer of our own, straight to /leads (the lead UI is not under test).
-async function seedLead(page) {
-  return safeEvaluate(page, async () => {
+// An insurance job by default: the walks cover the insurance steps. '' = none.
+async function seedLead(page, jobType = 'insurance') {
+  return safeEvaluate(page, async (type) => {
     const stamp = Date.now();
     const fsMod = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
     const db = window.db || window._db;
@@ -79,6 +80,7 @@ async function seedLead(page) {
       stage: 'new', e2eTestData: true,
       userId: uid, companyId, createdAt: fsMod.serverTimestamp(),
     };
+    if (type) lead.jobType = type;
     let id = null;
     try {
       id = (await window.__e2eAddDoc(fsMod, db, 'leads', Object.assign({ meter: 'manual' }, lead))).id; // server lead meter (firestore.rules leadMeterOk, 2026-10-04)
@@ -93,7 +95,7 @@ async function seedLead(page) {
       await new Promise((r) => setTimeout(r, 200));
     }
     return { id, name: lead.firstName + ' ' + lead.lastName };
-  });
+  }, jobType);
 }
 
 async function openWizard(page, arg) {
@@ -373,10 +375,10 @@ test.describe('phone V3 wizard: installed iPhone app @shard3', () => {
   test('repair, cash: 7 steps; a repair preset prices it; jump sheet reaches any step', async ({ page }) => {
     test.setTimeout(150_000);
     await signIn(page);
-    const lead = await seedLead(page);
+    const lead = await seedLead(page, '');
     expect(await forceStandalone(page)).toBeGreaterThan(200);
     await openWizard(page, { leadId: lead.id });
-    await backToCustomerFromSkip(page);
+    await expect(page.locator('#estV2Modal .v3-title'), 'no job type and no claim: Cash / Insurance is asked, not skipped').toHaveText('Customer & job');
 
     await page.locator('#v2jobCash').tap();
     await expect(page.locator('#v2jobCash')).toHaveClass(/active/);

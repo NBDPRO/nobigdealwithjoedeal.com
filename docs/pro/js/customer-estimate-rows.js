@@ -558,6 +558,22 @@
   }
 
   /**
+   * A builder estimate made only of flat-price lines (codes 'SVC …': the rep's
+   * own words, one price each). Nothing in it says roof, and its tier is the
+   * builder's silent default, so it gets no package name and no roofing
+   * warranty sentence. Until 2026-12-26 such an estimate could not be saved.
+   * Reads a saved doc (builder 'v2', rows) and the live builder estimate (lines).
+   */
+  function isFlatPriceOnly(est) {
+    if (!est || isPerSqEstimate(est) || isJobTemplateEstimate(est)) return false;
+    const saved = Array.isArray(est.rows);
+    if (saved && est.builder !== 'v2') return false;
+    const list = saved ? est.rows : est.lines;
+    return Array.isArray(list) && list.length > 0
+      && list.every(function (l) { return /^SVC /.test(String((l && l.code) || '')); });
+  }
+
+  /**
    * Does a Good/Better/Best tier apply to this saved estimate?
    * false → print nothing tier-related (no "Preferred", no "Better tier").
    * true for anything that is not a Job Template estimate, so every other
@@ -569,7 +585,7 @@
     if (est.tierApplies === true) return true;
     if (est.tierApplies === false) return false;
     if (isJobTemplateEstimate(est)) return hasRoofingSource(est);
-    return true;
+    return !isFlatPriceOnly(est);
   }
 
   function warrantyYears(kind, repairWarranty) {
@@ -615,7 +631,8 @@
    *   null — not a Job Template estimate (or per-SQ, or a pre-2026-09-25
    *          roofing one). The caller keeps its existing tier wording.
    *          Exception: a non-template REPAIR (workKind 'repair') gets
-   *          { kind:'repair', years, text } like a repair template job.
+   *          { kind:'repair', years, text } like a repair template job, and
+   *          one with only flat-price lines gets { kind:'custom', text:'' }.
    *   { kind:'roof', wordingTier, text:null } — roofing: print the caller's
    *          existing tier wording for `wordingTier`. A new roofing template
    *          estimate has no tier, so this is 'better', the value that flow
@@ -649,7 +666,9 @@
       // Plus" warranty in the deal room. A repair carries the repair warranty:
       // 1 year only when the rep ticked it (repairWarranty === true), else
       // none. Any other non-template estimate keeps the caller's wording.
-      if (est.workKind !== 'repair') return null;
+      if (est.workKind !== 'repair') {
+        return isFlatPriceOnly(est) ? { kind: 'custom', wordingTier: '', years: null, text: '' } : null;
+      }
       const ry = warrantyYears('repair', est.repairWarranty);
       return { kind: 'repair', wordingTier: '', years: ry || null, text: ry ? ry + '-year workmanship warranty.' : '' };
     }
