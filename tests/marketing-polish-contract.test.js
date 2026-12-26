@@ -404,7 +404,7 @@ const certBarTargets = marketing.filter((f) => /^services\/[a-z0-9-]+-(oh|ky)\.h
   // escaping the wording check above only because it lacked the word
   // "contractor". Count the /pro/ links in every footer partial.
   const partialsDir = path.join(DOCS, '..', 'site-src', 'partials');
-  const extraDoors = fs.readdirSync(partialsDir).filter((p) => /^footer-.*\.html$/.test(p)).map((p) => [p, (read(path.join(partialsDir, p)).match(/href="\/pro\/?"/g) || []).length]).filter(([, n]) => n > 1);
+  const extraDoors = fs.readdirSync(partialsDir).filter((p) => /^footer-.*\.html$/.test(p) && p !== 'footer-pro.html' /* the NBD Pro pages' own footer */).map((p) => [p, (read(path.join(partialsDir, p)).match(/href="\/pro\/?"/g) || []).length]).filter(([, n]) => n > 1);
   ok('no footer partial carries more than one /pro link (one silent door, no second Pro menu item)', extraDoors.length === 0, JSON.stringify(extraDoors));
 }
 {
@@ -469,10 +469,10 @@ const certBarTargets = marketing.filter((f) => /^services\/[a-z0-9-]+-(oh|ky)\.h
     hasHeader && hasFooter && s.includes('tel:+18594207382'));
 }
 {
-  // 9. inspect mini-footer carries the phone (funnel-family parity).
+  // 9. The inspection funnel carries the shared footer, phone included.
   const s = fs.readFileSync(path.join(DOCS, 'roof-health-report.html'), 'utf8');
-  ok('inspect mini-footer carries the phone number',
-    /mini-footer/.test(s) && /<span class="ph"><a href="tel:\+18594207382">/.test(s));
+  ok('the inspection page carries the shared footer with the phone number',
+    /nbd:partial footer-extended/.test(s) && /class="nf-phone">\(859\) 420-7382/.test(s));
 }
 {
   // 10. Nav dropdown label canon: the pledge entry in a dropdown-menu reads
@@ -782,11 +782,11 @@ const certBarTargets = marketing.filter((f) => /^services\/[a-z0-9-]+-(oh|ky)\.h
     ok('sms-program: a long URL link wraps instead of widening the page', !!sb && resolve(sheetsOf(sms), [...sb, el('a')], 'overflow-wrap') === 'anywhere');
   }
 
-  // 2. /404 and /search carry the footer-extended markup, so they need its CSS too.
+  // 2. /404 and /search carry the shared footer, which links its own sheet (nbd-footer.css).
   for (const f of ['404', 'search']) {
     const html = read(path.join(DOCS, f + '.html')), sheets = sheetsOf(html);
-    const ul = chainTo(html, (e, st) => e.tag === 'ul' && st.some(hasCls('footer-col')));
-    const grid = chainTo(html, hasCls('footer-grid'));
+    const ul = chainTo(html, (e, st) => e.tag === 'ul' && st.some(hasCls('nf-col')));
+    const grid = chainTo(html, hasCls('nf-grid'));
     ok(f + ': footer lists have no bullets', !!ul && resolve(sheets, ul, 'list-style') === 'none', ul && resolve(sheets, ul, 'list-style'));
     ok(f + ': footer links are light on the navy footer, not the browser-default blue', !!ul && /^rgba\(255,255,255,\.[6-9]/.test(resolve(sheets, [...ul, el('li'), el('a')], 'color') || ''), ul && resolve(sheets, [...ul, el('li'), el('a')], 'color'));
     ok(f + ': footer columns sit in a grid', !!grid && resolve(sheets, grid, 'display') === 'grid');

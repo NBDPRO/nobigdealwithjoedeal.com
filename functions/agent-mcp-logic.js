@@ -626,19 +626,21 @@ function estimatesStatus(estimates, deals, leads, args, nowMs, tz) {
 }
 
 // ── Rules reference (Quinn + anyone writing copy) ──────────────────────
-// Mirrors docs/pro/js/estimate-config.js (TIER_RATES, TIER_DISPLAY,
+// Mirrors docs/pro/js/estimate-config.js (TIER_DISPLAY,
 // WORKMANSHIP_WARRANTY, DEPOSIT_RULE) — tests/agent-mcp-roles-v2 loads that
 // file and fails on any drift. Kentucky lines come from the server's own
 // copy of the jurisdiction module.
+// No prices here (2026-12-26): this repo is public and a typed copy goes stale.
+// rulesReference reads them from the company's Settings.
 const TIERS = [
-  { key: 'economy', label: 'Economy', ratePerSq: 440, warranty: '1-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
+  { key: 'economy', label: 'Economy', warranty: '1-year written workmanship (labor) warranty plus the shingle maker\'s limited warranty; no system warranty; not transferable', crmOnly: true, notes: 'Never 3-tab shingles.' },
   // GAF System Plus (Standard and up, Jo 2026-10-05) is GAF's MANUFACTURER
   // warranty, included in the tier price — never sold as a separate line,
   // never described as workmanship.
-  { key: 'good', label: 'Standard', ratePerSq: 550, warranty: '5-year written workmanship (labor) warranty; not transferable; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'better', label: 'Preferred', ratePerSq: 660, warranty: '10-year written workmanship (labor) warranty; transferable to one later owner within 30 days of sale; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'best', label: 'Elite', ratePerSq: 770, warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
-  { key: 'beyond', label: 'Beyond', ratePerSq: 880, warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
+  { key: 'good', label: 'Standard', warranty: '5-year written workmanship (labor) warranty; not transferable; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'better', label: 'Preferred', warranty: '10-year written workmanship (labor) warranty; transferable to one later owner within 30 days of sale; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'best', label: 'Elite', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection; GAF System Plus warranty included (GAF manufacturer warranty on the shingles + qualifying GAF accessories, not workmanship)' },
+  { key: 'beyond', label: 'Beyond', warranty: '20-year written workmanship (labor) warranty; fully transferable; annual inspection (Elite terms) plus TAMKO\'s hail warranty; no GAF System Plus (not a GAF roof)', crmOnly: true, notes: 'Locked to TAMKO HailGuard shingles.' },
 ];
 // The NBD Pledge (Jo, 2026-10-06): a PROMISE on every NBD job, every tier —
 // never call it (or anything) a "lifetime warranty". Same text as
@@ -676,11 +678,18 @@ const LAW_LINES = {
   financing: 'Financing: a monthly payment, number of payments, term or down payment may be stated only with the APR (using that term), the repayment terms and the down payment (12 CFR 1026.24(d)). Safest: no figures; point to the lender.',
 };
 
-function rulesReference() {
+// The company's per-SQ prices from Settings (companyProfile.pricing.tierRates).
+function settingsTierRates(profile) {
+  const rates = profile && profile.pricing && profile.pricing.tierRates;
+  return (rates && typeof rates === 'object') ? rates : {};
+}
+function retailRate(v) { return Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null; }
+function rulesReference(profile) {
+  const rates = settingsTierRates(profile);
   const msg = (KY && KY.MSG) || {};
   return {
-    tiers: TIERS.map((t) => Object.assign({}, t)),
-    tier_note: 'Per-SQ retail rates exclude delivery and add-ons. Economy and Beyond are CRM-only (not on the public site). Older jobs keep the year and "priced in <year>" context.',
+    tiers: TIERS.map((t) => Object.assign({}, t, { ratePerSq: retailRate(rates[t.key]) })),
+    tier_note: 'Per-SQ retail rates are the ones in Settings today, for new quotes. A null price is not set: ask Joe, never guess or use an old number. Rates exclude delivery and add-ons. Economy and Beyond are CRM-only (not on the public site). Older jobs keep the year and "priced in <year>" context.',
     workmanship_warranty_years: Object.assign({}, WORKMANSHIP_YEARS, { siding: Object.assign({}, WORKMANSHIP_YEARS.siding) }),
     siding_replacement_packages: SIDING_PACKAGES.map((p) => Object.assign({}, p)),
     siding_note: 'Siding replacement carries a labor warranty by package (Standard / Preferred / Elite), the same terms as the roof tiers; the package changes no price and is locked at contract signing. Siding has no Economy or Beyond package, and no GAF System Plus or shingle warranty.',
@@ -1693,7 +1702,7 @@ function rulesReferenceFor(o) {
   if (x.isNbd) {
     // NBD keeps its built-in rules and also gets the house rules typed in
     // bot settings (they used to be saved but never read for NBD).
-    const r = rulesReference();
+    const r = rulesReference(x.profile);
     const typed = houseRuleLines(x.houseRules);
     if (typed.length) r.house_rules = r.house_rules.concat(typed);
     return r;
@@ -1701,13 +1710,13 @@ function rulesReferenceFor(o) {
   const p = x.profile || {};
   const br = (p.businessRules && typeof p.businessRules === 'object') ? p.businessRules : {};
   const t = (br.tiers && typeof br.tiers === 'object') ? br.tiers : {};
-  const rates = (p.pricing && p.pricing.tierRates && typeof p.pricing.tierRates === 'object') ? p.pricing.tierRates : {};
+  const rates = settingsTierRates(p);
   const enabled = Array.isArray(t.enabled) ? TIER_KEYS.filter((k) => t.enabled.indexOf(k) !== -1) : null;
   const keys = enabled || TIER_KEYS.filter((k) => Number(rates[k]) > 0);
   const tiers = keys.map((k) => ({
     key: k,
     label: clean(t.labels && t.labels[k], 40) || null,
-    retail_per_sq: Number(rates[k]) > 0 ? Math.round(Number(rates[k]) * 100) / 100 : null,
+    retail_per_sq: retailRate(rates[k]),
     warranty: clean(t.warranty && t.warranty[k], 400) || null,
   }));
   const dep = (br.deposit && typeof br.deposit === 'object') ? br.deposit : null;
