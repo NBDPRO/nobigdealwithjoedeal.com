@@ -855,13 +855,46 @@ const isThumbtackLead = (l) => /thumb\s*tack/i.test(String((l && l.source) || ''
 const THUMBTACK_SAID_RE = /\bthumb\s*tack\b/i;
 // Bump when the rules change: calls checked under an older version are
 // re-checked by the backfill (call-center.js backfillSuggestions).
-const SUGGEST_RULES_VERSION = 3; // 3: caller facts (name + town / street), 2026-10-03
+const SUGGEST_RULES_VERSION = 4; // 4: a different last name rules out the initial rule; names that sound alike, 2026-12-26
 const leadLabel = (l) => ((l.firstName || '') + ' ' + (l.lastName || '')).trim() || l.address || 'Customer';
 function suggestLeadForCall(call, leads) {
   if (!call || call.leadId) return null;
   const live = (leads || []).filter((l) => l && l.id && l.deleted !== true);
   // The facts tier runs only when the rules above find no single lead.
-  return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live);
+  return suggestByContactOrSaid(call, live) || suggestByFacts(call.callerFacts, live) || suggestBySound(call, live);
+}
+/** How a name word sounds, roughly: consonants only, c/k/q and s/z alike ("Catherine" and "Kathryn" are both "ktrn"). */
+function soundKey(w) {
+  return normMatch(w).replace(/ph/g, 'f').replace(/ck|[cq]/g, 'k').replace(/z/g, 's').replace(/[aeiouhwy ]/g, '').replace(/(.)\1+/g, '$1');
+}
+/** Two last names that could be one name heard or typed two ways. A name of 3 sounds or fewer must be spelled the same. */
+function sameLastName(a, b) {
+  const x = normMatch(a), y = normMatch(b);
+  if (!x || !y) return false;
+  return x === y || (x.length > 3 && y.length > 3 && soundKey(x).length > 2 && soundKey(x) === soundKey(y));
+}
+/**
+ * Last resort, for a Thumbtack lead only (2026-12-26): its phone is Thumbtack's
+ * relay number, so the customer's own number never matches, and speech-to-text
+ * spells the name its own way ("Catherine Marsh" for "Kathryn Marsh"). Both names must
+ * sound the same, on exactly one lead of any source; another town or street rules
+ * the lead out. Still only a "Looks like X".
+ */
+function suggestBySound(call, live) {
+  const f = call.callerFacts && typeof call.callerFacts === 'object' ? call.callerFacts : {};
+  for (const said of [f.name, call.contactName]) {
+    const toks = normMatch(said).split(' ').filter((w) => w && !TITLES.has(w));
+    const first = soundKey(toks[0]);
+    if (toks.length < 2 || !first) continue;
+    const hits = live.filter((l) => {
+      const last = normMatch(l.lastName).split(' ').pop();
+      if (last.length < 4 || soundKey(normMatch(l.firstName).split(' ')[0]) !== first || !toks.slice(1).some((w) => sameLastName(w, last))) return false;
+      return townLevel(f.town, l) !== 'conflict' && !['conflict', 'other'].includes(f.street ? streetLevel(f.street, l) : '');
+    });
+    if (hits.length === 1 && isThumbtackLead(hits[0])) return { leadId: hits[0].id, name: leadLabel(hits[0]), why: 'Thumbtack lead — their name sounds like the caller\'s' };
+    if (hits.length) return null;
+  }
+  return null;
 }
 function suggestByContactOrSaid(call, live) {
   const contact = ' ' + normMatch(call.contactName) + ' ';
@@ -891,8 +924,12 @@ function suggestByContactOrSaid(call, live) {
     return m.length === 1 ? { leadId: m[0].id, name: name(m[0]), why } : (m.length > 1 ? false : null);
   };
   const byContact = tier((l) => {
-    const first = normMatch(l.firstName), initial = normMatch(l.lastName).slice(0, 1);
-    return first.length > 2 && !!initial && new RegExp(' ' + first + ' ' + initial).test(contact);
+    const first = normMatch(l.firstName), last = normMatch(l.lastName), initial = last.slice(0, 1);
+    if (!(first.length > 2 && !!initial)) return false;
+    // The phone may hold a whole last name: a different one is a different person
+    // ("John Carter" is not the lead John Chen), a misspelled one is not.
+    const m = new RegExp(' ' + first + ' (' + initial + '[^ ]*)').exec(contact);
+    return !!m && (m[1].length === 1 || last.length === 1 || last.split(' ').some((w) => sameLastName(m[1], w)));
   }, 'Thumbtack lead — their first name and initial in your phone');
   if (byContact !== null) return byContact || null;
   if (!THUMBTACK_SAID_RE.test(said)) return null;
@@ -1002,6 +1039,48 @@ function proxyNumbers(leads) {
     seen.forEach((d) => count.set(d, (count.get(d) || 0) + 1));
   }
   return new Set([...count].filter(([, n]) => n >= PROXY_MIN_LEADS).map(([d]) => d));
+}
+
+/** A lead's 10-digit numbers, once each. */
+function leadNumbers(l) {
+  return [...new Set([l && l.phoneDigits, l && l.phone, l && l.phone2, l && l.altPhone, l && l.mobilePhone, l && l.secondaryPhone].map(phoneDigits10).filter((d) => d.length === 10))];
+}
+/** The numbers this write put on the lead (a new or restored lead: all of them). None on a deleted lead. */
+function addedNumbers(before, after) {
+  if (!after || after.deleted === true) return [];
+  const had = new Set(before && before.deleted !== true ? leadNumbers(before) : []);
+  return leadNumbers(after).filter((d) => !had.has(d));
+}
+/**
+ * One number, many different callers: a call-forwarding line (2026-12-26: 222 of
+ * NBD's calls came through one, from 68 differently named callers; every other
+ * number has 3 names or fewer). It says nothing about who is calling, so no call
+ * is ever filed because of it, whatever number is on a lead.
+ */
+const RELAY_MIN_CALLERS = 4;
+function isRelayNumber(calls) {
+  const names = new Set();
+  for (const c of calls || []) {
+    const first = normMatch(c && c.callerFacts && c.callerFacts.name).split(' ').filter((w) => w && !TITLES.has(w))[0];
+    if (first) names.add(soundKey(first) || first);
+  }
+  return names.size >= RELAY_MIN_CALLERS;
+}
+/**
+ * May a call waiting on no customer be linked by its number alone? Not a personal
+ * one, and not one Joe already gave a promise or a snooze date: those ride on the
+ * call, which would drop off his list; its card still offers "File on X".
+ */
+function mayLinkByNumber(c, todayYmd) {
+  return !!c && !c.leadId && c.status !== 'personal' && c.callType !== 'personal' && !c.promise
+    && !(c.snoozeUntilYmd && String(c.snoozeUntilYmd) > todayYmd);
+}
+/** What is still owed from a call: nothing once it was handled or every promise in it was kept. */
+function openNotes(call, notes) {
+  const mine = notes.promises.filter((p) => p && p.who === 'jo');
+  const promises = notes.promises.filter((p) => p && !p.keptAtMs);
+  if (call.handledAtMs || call.taskDone === true || (mine.length && !promises.some((p) => p.who === 'jo'))) return Object.assign({}, notes, { promises: [], followUpDate: null });
+  return Object.assign({}, notes, { promises });
 }
 
 /**
@@ -1239,6 +1318,11 @@ module.exports = {
   isThumbtackLead,
   proxyNumbers,
   PROXY_MIN_LEADS,
+  leadNumbers,
+  addedNumbers,
+  isRelayNumber,
+  mayLinkByNumber,
+  openNotes,
   taggedContactPlan,
   buildTextDayActivity,
   buildTextDayTask,

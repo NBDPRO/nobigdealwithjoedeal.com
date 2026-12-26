@@ -737,15 +737,16 @@ function suggestionPatch(call, leads, nowMs) {
   return { suggestedLeadId: s ? s.leadId : null, suggestedLeadName: s ? s.name : null, suggestedWhy: s ? s.why : null, suggestCheckedAtMs: nowMs, suggestRulesV: L.SUGGEST_RULES_VERSION };
 }
 const SUGGEST_BACKFILL_PER_RUN = 100;
-// The noted calls on no customer — read once a run, shared by the facts
-// re-extraction and the suggestion backfill.
+// The noted calls on no customer, newest first — read once a run, shared by the
+// facts re-extraction and the suggestion backfill. (Until 2026-12-26 this was 500
+// calls in no order, so with 1,000+ waiting a recent one could be missed for good.)
 async function unfiledNoted(db, feed) {
   const fd = feed || NBD_FEED;
-  const q = await db.collection(COLLECTION).where('userId', '==', fd.owner).where('status', '==', 'noted').where('leadId', '==', null).limit(500).get();
+  const q = await db.collection(COLLECTION).where('userId', '==', fd.owner).where('status', '==', 'noted').orderBy('startedAtMs', 'desc').limit(1000).get();
   const rows = [];
   // A Thursday call's projection (roadmap step 17C) is filed from the Thursday
   // inbox, so it gets no "Looks like X" suggestion here.
-  q.forEach((d) => { const r = Object.assign({}, d.data() || {}, { id: d.id }); if ((fd.nbd || inFeed(fd, r)) && !TPL.isProjection(r)) rows.push(r); });
+  q.forEach((d) => { const r = Object.assign({}, d.data() || {}, { id: d.id }); if (!r.leadId && (fd.nbd || inFeed(fd, r)) && !TPL.isProjection(r)) rows.push(r); });
   return rows;
 }
 async function backfillSuggestions({ db, nowMs, leads, rows, feed }) {
@@ -1066,6 +1067,17 @@ async function runTranscribe({ db, bucket, live, nowMs, only, feed }) {
         continue;
       }
       out.noted++;
+      // Filed on a customer while it was being read (a tap, or onLeadNumberWrite): the
+      // timeline entry and the task were left to this pass, so it needs the lead.
+      if (!call.leadId) {
+        try {
+          const cur = (await callRef.get()).data();
+          if (cur && cur.leadId) {
+            const ls = await db.doc('leads/' + cur.leadId).get();
+            if (ls.exists) { call.leadId = cur.leadId; leadDoc = ls.data(); leadName = ((leadDoc.firstName || '') + ' ' + (leadDoc.lastName || '')).trim(); }
+          }
+        } catch (e) { logger.warn('call_center_lead_recheck_failed', { id: call.id, err: e && e.message }); }
+      }
 
       // After 'noted', nothing may fall into the catch below (J-052): it put a
       // transcribe error on a call that had succeeded, could stop the run, and
@@ -1451,13 +1463,17 @@ async function fileCallOnLead({ db, call, leadId, uid, nowMs, extra }) {
     leadId, bucket: 'customer', alternateLeadIds: [], attachedBy: uid, attachedAtMs: nowMs,
     suggestedLeadId: null, suggestedLeadName: null, suggestedWhy: null, refiledFrom: null,
   }, extra || {}), { merge: true });
+  await fileNotesOnLead({ db, call, leadId, nowMs });
+}
+// The timeline entry and the task of a noted call. owed: the notes the task is made from (all of them unless given).
+async function fileNotesOnLead({ db, call, leadId, nowMs, owed }) {
   if (call.status !== 'noted') return;
   const owner = call.userId || OWNER;
   const notes = noteOf(call);
   const companyId = tenantCompanyOf(call);
   await db.doc('leads/' + leadId + '/activity/cube-' + call.id)
     .set(Object.assign(L.buildCallActivity({ call, notes, ownerUid: owner, companyId }), { createdAt: FieldValue.serverTimestamp() }));
-  const task = L.buildFollowUpTask({ call, notes, leadId, ownerUid: owner, todayYmd: etToday(nowMs), nowMs });
+  const task = L.buildFollowUpTask({ call, notes: owed || notes, leadId, ownerUid: owner, todayYmd: etToday(nowMs), nowMs });
   if (task && companyId) task.companyId = companyId;
   if (task) await TCT.createTaskIfAbsent(db, createIfAbsent, 'leads/' + leadId + '/tasks/cube-' + call.id, Object.assign(task, { createdAt: FieldValue.serverTimestamp() }));
 }
@@ -1532,6 +1548,15 @@ async function refileNumber({ db, call, leadId, uid, nowMs, noted }) {
 // every other unfiled call / text from that number.
 async function attachCallToLead({ db, call, lead, leadId, uid, nowMs }) {
   await fileCallOnLead({ db, call, leadId, uid, nowMs });
+  // A forwarding line (many callers, one number): this call only. Its number is not
+  // the customer's, and its other calls are other people's.
+  if (/^\d{10}$/.test(String(call.phoneDigits || '')) && call.userId) {
+    const same = await db.collection(COLLECTION).where('userId', '==', call.userId).where('phoneDigits', '==', call.phoneDigits).get();
+    if (L.isRelayNumber(same.docs.map((d) => d.data()))) {
+      if (call.status === 'noted') await applyLeadContact({ db, leadId, lead, call, notes: noteOf(call), todayYmd: etToday(nowMs), nowMs });
+      return { phoneAdded: false, refiled: { calls: 0, textDays: 0, texts: 0, relay: true } };
+    }
+  }
   const patch = L.phonePatchForLead(lead, call.phoneDigits);
   if (patch) await db.doc('leads/' + leadId).set(Object.assign(patch, { updatedAt: FieldValue.serverTimestamp() }), { merge: true });
   const noted = call.status === 'noted' ? [call] : [];
@@ -1541,6 +1566,70 @@ async function attachCallToLead({ db, call, lead, leadId, uid, nowMs }) {
   const newest = noted.sort((a, b) => (Number(b.startedAtMs) || 0) - (Number(a.startedAtMs) || 0))[0];
   if (newest) await applyLeadContact({ db, leadId, lead, call: newest, notes: noteOf(newest), todayYmd: etToday(nowMs), nowMs });
   return { phoneAdded: !!patch, refiled };
+}
+
+/**
+ * A number was put on a customer: the calls from it that sit on nobody go on that
+ * customer (2026-12-26). The ingest looks a number up once, when the recording
+ * arrives, so a customer added after the call stayed "No customer on file" until
+ * somebody tapped "File on X". Links only what the number proves by itself:
+ *   - the number is on exactly ONE live lead of the call's company;
+ *   - it is not a forwarding line (L.isRelayNumber) and not labeled as anyone but a
+ *     customer or prospect (a sub, a supplier, family);
+ *   - the call may be linked at all (L.mayLinkByNumber), checked again as it is written.
+ * No attachedBy: like an ingest match this is not a person's filing, so Call Brief
+ * still asks. live: false counts and writes nothing.
+ */
+const LINK_LABELS = ['customer', 'prospect'];
+async function linkWaitingCalls({ db, leadId, lead, numbers, nowMs, live = true, leads }) {
+  const out = { linked: 0, held: {} };
+  const companyId = (lead && (lead.companyId || lead.userId)) || '';
+  if (!companyId || !lead || lead.deleted === true) return out;
+  const today = etToday(nowMs);
+  const hold = (why, n) => { out.held[why] = (out.held[why] || 0) + n; };
+  let index = null, labels = null;
+  const noted = [];
+  for (const digits of numbers || []) {
+    const all = [];
+    (await db.collection(COLLECTION).where('companyId', '==', companyId).where('phoneDigits', '==', digits).get())
+      .forEach((d) => all.push(Object.assign({}, d.data(), { id: d.id })));
+    // A Thursday call's projection is filed from the Thursday inbox only (see refileNumber).
+    const waiting = all.filter((c) => L.mayLinkByNumber(c, today) && !TPL.isProjection(c));
+    if (!waiting.length) continue;
+    if (L.isRelayNumber(all)) { hold('relay', waiting.length); continue; }
+    if (!labels) labels = await CL.loadLabels(db, companyId);
+    if (labels[digits] && !LINK_LABELS.includes(labels[digits].kind)) { hold('label', waiting.length); continue; }
+    if (!index) index = L.buildPhoneIndex(leads || await ownerLeads(db, { nbd: companyId === OWNER, companyId, owner: waiting[0].userId }));
+    const on = index.get(digits) || [];
+    if (on.length !== 1 || on[0].id !== leadId) { hold('shared', waiting.length); continue; }
+    for (const c of waiting) {
+      if (!live) { out.linked++; continue; }
+      const ref = db.collection(COLLECTION).doc(c.id);
+      // Re-read as it is written: a tap may have filed it somewhere else meanwhile.
+      const call = await db.runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        const cur = s.exists ? Object.assign({}, s.data(), { id: c.id }) : null;
+        if (!L.mayLinkByNumber(cur, today)) return null;
+        tx.set(ref, { leadId, bucket: 'customer', alternateLeadIds: [], suggestedLeadId: null, suggestedLeadName: null, suggestedWhy: null, linkedByNumberAtMs: nowMs }, { merge: true });
+        return cur;
+      });
+      if (!call) continue;
+      try {
+        await fileNotesOnLead({ db, call, leadId, nowMs, owed: L.openNotes(call, noteOf(call)) });
+      } catch (e) {
+        // Not on the timeline = not linked: back to waiting, its card still offers it.
+        await ref.set({ leadId: null, bucket: c.bucket || 'unknown', linkedByNumberAtMs: null }, { merge: true });
+        logger.warn('call_link_by_number_failed', { id: c.id, err: e && e.message });
+        hold('failed', 1);
+        continue;
+      }
+      out.linked++;
+      if (call.status === 'noted') noted.push(call);
+    }
+  }
+  const newest = noted.sort((a, b) => (Number(b.startedAtMs) || 0) - (Number(a.startedAtMs) || 0))[0];
+  if (newest) await applyLeadContact({ db, leadId, lead, call: newest, notes: L.openNotes(newest, noteOf(newest)), todayYmd: today, nowMs });
+  return out;
 }
 
 // move: copy the timeline entry and task to the new lead first, then remove
@@ -2079,6 +2168,27 @@ exports.onCallTaskWrite = onDocumentWritten(
   }
 );
 
+// onLeadNumberWrite (2026-12-26) — a customer added, restored or given a new
+// number picks up its own waiting calls (linkWaitingCalls). Every other lead
+// write ends here before any read. Stops with the Call Center's pause.
+exports.onLeadNumberWrite = onDocumentWritten(
+  { document: 'leads/{leadId}', region: 'us-central1', memory: '512MiB', timeoutSeconds: 120 },
+  async (event) => {
+    const data = (s) => (s && s.exists ? s.data() : null);
+    const after = data(event.data && event.data.after);
+    const numbers = L.addedNumbers(data(event.data && event.data.before), after);
+    if (!numbers.length) return;
+    try {
+      const db = getFirestore();
+      if (await globallyPaused(db)) return;
+      const r = await linkWaitingCalls({ db, leadId: event.params.leadId, lead: after, numbers, nowMs: Date.now() });
+      if (r.linked || Object.keys(r.held).length) logger.info('[onLeadNumberWrite]', Object.assign({ leadId: event.params.leadId }, r));
+    } catch (e) {
+      logger.warn('[onLeadNumberWrite] failed', { leadId: event.params.leadId, err: e && e.message });
+    }
+  }
+);
+
 // callTaggedMatch — "Match my tagged contacts" (2026-10-03). Owner (or
 // platform admin) only. { } previews: calls to phone contacts tagged
 // "NBD Customer" that sit on no lead, each number paired with the one lead
@@ -2127,6 +2237,8 @@ exports.callTaggedMatch = onCall(
 );
 
 exports.claudeNotes = claudeNotes;
+exports.linkWaitingCalls = linkWaitingCalls;
+exports.ownerLeads = ownerLeads;
 // callTranscribeNow (call-transcribe-now.js) runs one call through this pass.
 exports.runTranscribe = runTranscribe;
 exports.feedForCall = feedForCall;
@@ -2149,6 +2261,7 @@ exports._test = {
   applyLeadContact,
   taggedMatch,
   refileNumber,
+  linkWaitingCalls,
   backfillSuggestions,
   reextractFacts,
   FACTS_PER_RUN, FACTS_DAY_CAP,
