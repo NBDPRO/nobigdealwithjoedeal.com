@@ -1426,7 +1426,29 @@
       '</div>';
   }
 
+  // The company's shared templates (job-templates-shared.js, 2026-12-25): who
+  // sees this template, and the owner's Share / Undo / Stop sharing.
+  function shareState(t) {
+    var SH = window.NBDSharedTemplates, JT = engine();
+    var on = !!(SH && SH.get(t.id)), owner = !!(SH && SH.isOwner());
+    return { on: on, owner: owner, mine: !!(JT && JT.mine && JT.mine(t.id)), undo: owner && SH.canUndo(t.id) };
+  }
+  function shareChip(t, s) {
+    var chip = function (txt) { return ' <span class="jt-chip">' + txt + '</span>'; };
+    if (!s.on) return s.owner && s.mine ? chip('Only you see this') : '';
+    if (!s.mine) return chip(s.owner ? 'Shared with your team' : 'Your company\'s template');
+    return chip(s.owner ? 'Shared, with changes only you see' : 'Your company\'s template. Your own older copy is set aside');
+  }
+  function shareButtons(t, s) {
+    if (!s.owner) return '';
+    var b = function (act, label) { return '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="' + act + '" data-id="' + esc(t.id) + '">' + label + '</button>'; };
+    var out = (s.mine ? b('share-template', s.on ? 'Share changes' : 'Share with team') : '') +
+      (s.undo && (s.on || !s.mine) ? b('undo-template', s.on ? 'Undo last change' : 'Share it again') : '') + (s.on ? b('stop-template', 'Stop sharing') : '');
+    return out ? '<div class="jt-chips">' + out + '</div>' : '';
+  }
+
   function renderCard(t) {
+    var share = shareState(t);
     var col = catColor(t.category);
     var sel = isSelected(t.id);
     var custom = isCustom(t);
@@ -1449,7 +1471,7 @@
         '<input type="checkbox" class="jt-check" data-jt-action="toggle-select" data-id="' + esc(t.id) + '"' + (sel ? ' checked' : '') + ' aria-label="Select ' + esc(t.name) + '">' +
         '<div class="jtx-fx1-minw0">' +
           '<div class="jt-card-name">' + esc(t.name) +
-            (custom ? ' <span class="jt-chip jtx-c8b5cf6-bor8b5cf6">Custom</span>' : '') +
+            (custom ? ' <span class="jt-chip jtx-c8b5cf6-bor8b5cf6">Custom</span>' : '') + shareChip(t, share) +
           '</div>' +
           '<div class="jt-chips jtx-mt4px">' +
             '<span class="jt-chip" style="color:color-mix(in srgb,' + esc(col) + ' 50%, var(--t, #e8eaf0));border-color:' + esc(col) + '55;">' + esc(catIcon(t.category)) + ' ' + esc(catLabel(t.category)) + '</span>' +
@@ -1470,11 +1492,12 @@
         '<div class="jt-card-foot">' +
           '<span class="jt-band">' + (band ? esc(band) : '&nbsp;') + '</span>' +
           '<div class="jtx-dflex-gap6px">' +
-            '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="edit-template" data-id="' + esc(t.id) + '">Edit</button>' +
+            (share.on && !share.owner ? '' : '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="edit-template" data-id="' + esc(t.id) + '">Edit</button>') +
             '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="duplicate-template" data-id="' + esc(t.id) + '">Duplicate</button>' +
-            (custom ? '<button type="button" class="jt-btn jt-btn-sm jt-btn-danger" data-jt-action="delete-template" data-id="' + esc(t.id) + '">Delete</button>' : '') +
+            (custom && (!share.on || (share.owner && share.mine)) ? '<button type="button" class="jt-btn jt-btn-sm jt-btn-danger" data-jt-action="delete-template" data-id="' + esc(t.id) + '">' + (share.on ? 'Drop my changes' : 'Delete') + '</button>' : '') +
           '</div>' +
         '</div>' +
+        shareButtons(t, share) +
       '</div>' +
       '</div>';
   }
@@ -1521,6 +1544,7 @@
 
   function renderLibrary() {
     ensureStyles();
+    if (window.NBDSharedTemplates) window.NBDSharedTemplates.refresh();   // at most every two minutes; repaints only on a change
     var JT = engine();
     if (!JT) {
       return '<div class="jt-wrap"><div class="jt-empty">' +
@@ -3058,6 +3082,7 @@
 
   function openEditor(id) {
     var t = id ? getTpl(id) : null;
+    if (t && window.NBDSharedTemplates && !window.NBDSharedTemplates.canEdit(id)) { toast('Only the company owner can edit this template. Duplicate it to make your own.', 'info'); return; }
     edState.tpl = t ? JSON.parse(JSON.stringify(t)) : blankTemplate();
     // Each custom item takes its own number before any row can move, so its
     // cost and company price stay with it (job-templates.js itemSlot).
@@ -3197,6 +3222,9 @@
       '<div class="jt-ed-body">' + dl +
         (edState.isFork
           ? '<div class="jt-fork-note">This is a built-in template. Saving your changes creates your own editable copy — the original stays untouched.</div>'
+          : '') +
+        (window.NBDSharedTemplates && window.NBDSharedTemplates.isOwner()
+          ? '<div class="jt-fork-note">Only you see what you save here until you press Share on its card. Item costs are the one exception: they are your company\'s cost book, and count right away.</div>'
           : '') +
         '<div class="jt-ed-grid">' +
           '<div><span class="jt-mini-lbl">Name</span>' +
@@ -3796,6 +3824,25 @@
     }
   }
 
+  var shareBusy = false;
+  async function shareAction(act, id) {
+    var SH = window.NBDSharedTemplates, t = getTpl(id) || {};
+    if (!SH || shareBusy) return;
+    var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
+    if (act === 'stop-template' && !(await ask('Stop sharing "' + (t.name || id) + '"? Your team goes back to the built-in version, or loses it if there is none. You keep your copy. Saved estimates do not change.'))) return;
+    shareBusy = true;
+    try {
+      if (act === 'share-template') { await SH.share(id); toast('Shared. Your team uses this version on new estimates.', 'success'); }
+      else if (act === 'undo-template') { await SH.undo(id); toast('Undone. Press Undo again to bring it back.', 'success'); }
+      else { await SH.stop(id); toast('Your team no longer sees this template', 'success'); }
+    } catch (e) {
+      console.error('[job-templates-ui] ' + act + ' failed:', e);
+      toast('Not changed: ' + ((e && e.message) || 'try again'), 'error');
+    } finally { shareBusy = false; }
+    clearBandCache();
+    reRender();
+  }
+
   async function deleteTemplate(id) {
     var t = getTpl(id);
     if (!t) return;
@@ -3804,14 +3851,15 @@
     // question asked on the phone. nbdConfirm gives a real Promise<boolean>
     // via a modal there, and falls back to native confirm on desktop.
     var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-    if (!(await ask('Delete "' + (t.name || id) + '"? This cannot be undone.'))) return;
+    var sharedOn = !!(window.NBDSharedTemplates && window.NBDSharedTemplates.get(id));
+    if (!(await ask(sharedOn ? 'Drop your changes to "' + (t.name || id) + '"? The version your team uses stays.' : 'Delete "' + (t.name || id) + '"? This cannot be undone.'))) return;
     var JT = engine();
     if (!JT || typeof JT.remove !== 'function') { toast('Template engine not ready', 'error'); return; }
     try {
       JT.remove(id);
       toggleSelect(id, false);
       delete state.choices[id];
-      toast('Template deleted', 'success');
+      toast(sharedOn ? 'Your changes are gone. The shared version stays.' : 'Template deleted', 'success');
       clearBandCache();
       reRender();
     } catch (e) {
@@ -3881,6 +3929,7 @@
         case 'edit-template': if (id) openEditor(id); break;
         case 'duplicate-template': if (id) duplicateTemplate(id); break;
         case 'delete-template': if (id) deleteTemplate(id); break;
+        case 'share-template': case 'undo-template': case 'stop-template': if (id) shareAction(action, id); break;
 
         // ── Modal nav ──
         case 'close-modal': closeModal(); break;
@@ -4047,6 +4096,9 @@
 
       // ── Library search (re-render + restore caret, PL pattern) ──
       if (action === 'search') {
+        // Leaving the box fires "change" with the same words, between a press on a card
+        // and its release. A redraw there takes the pressed button away and the tap is lost.
+        if (ev.type === 'change' && (el.value || '') === state.search) return;
         state.search = el.value || '';
         if (paintSearchResults(el)) return;
         reRender();
