@@ -47,7 +47,7 @@ t.ok('Settings > Estimates: Standard / Preferred / Elite rate and cost labels',
   [labelFor('v2rateGood'), labelFor('v2costBetter')].join(' | '));
 const sel = K.parseTags(K.read('docs/pro/customer.html')).byId('estimateType');
 const opts = sel ? sel.$$('option') : [];
-t.ok('Log an estimate: stored values stay Good/Better/Best, the text reads Standard/Preferred/Elite',
-  opts.map((o) => o.attrs.value + '=' + o.text.trim()).join(',') === 'Good=Standard,Better=Preferred,Best=Elite', opts.map((o) => o.text).join(','));
+t.ok('Log an estimate: stored values stay Good/Better/Best, the text reads Standard/Preferred/Elite, and a flat-price job can have no package',
+  opts.map((o) => o.attrs.value + '=' + o.text.trim()).join(',') === '=No package,Good=Standard,Better=Preferred,Best=Elite', opts.map((o) => o.text).join(','));
 
 t.done();
