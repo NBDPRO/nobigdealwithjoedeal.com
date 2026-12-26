@@ -146,7 +146,9 @@ function checkWording(text) {
 
 async function renderAndStore(deps, decoded, model) {
   const html = QQ.renderHtml(model);
-  const pdf = await deps.renderPdf(html, model);
+  // page.pdf() answers a Uint8Array, and its toString('base64') is "37,80,68,...",
+  // so the PDF on the email would not open. A Buffer encodes it properly.
+  const pdf = Buffer.from(await deps.renderPdf(html, model));
   let url = null;
   if (deps.bucket) {
     const safe = String(model.number || 'quote').replace(/[^A-Za-z0-9-]/g, '').slice(0, 60) || 'quote';

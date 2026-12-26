@@ -159,7 +159,9 @@ function fakeDeps(opts) {
     resendRejected: () => false, resendErrorMessage: () => '',
     rateLimit: async () => {},
     tenantSender: async () => null,
-    renderPdf: async () => Buffer.from('%PDF-1.4 fake'),
+    // A plain Uint8Array, as puppeteer's page.pdf() answers. A Buffer here hid
+    // that the emailed PDF would not open (2026-12-26).
+    renderPdf: async () => new Uint8Array(Buffer.from('%PDF-1.4 fake')),
     logEmail: async () => {},
   };
 }
@@ -190,6 +192,8 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
   const sd = await server.handle(deps, caller, { action: 'send', quoteId: 'q1', from: pv.from, to: pv.to, includeLink: true });
   const m = deps.sent[0];
   ok('send goes from jd@ to the record email with the PDF', sd.ok && m.from === pv.from && m.to === 'qq-test@example.com' && m.attachments.length === 1 && /\.pdf$/.test(m.attachments[0].filename), m && { from: m.from, to: m.to });
+  const attached = Buffer.from(m.attachments[0].content, 'base64').toString('latin1');
+  ok('the attached file decodes to the PDF itself', attached === '%PDF-1.4 fake', attached.slice(0, 20));
   ok('send carries the card link', /buy\.stripe\.com\/test_1/.test(m.text));
   ok('send marks the quote Sent', deps.writes.some((w) => w.v.status === 'Sent' && w.v.quickQuote.sentFrom === pv.from));
 
