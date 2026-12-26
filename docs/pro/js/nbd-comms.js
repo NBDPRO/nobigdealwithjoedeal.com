@@ -137,11 +137,14 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
   // the blank selected.
   const BLANK = /\[[A-Za-z][a-z' ]{2,60}\]|\[[^\]\d\n]{0,40}(?:Name|Address|Date|Link)\]/;
   const LEFT = /\$?\{\{?[A-Za-z_][\w. ]{0,40}\}?\}|\bundefined\b|\$?\bNaN\b|\[object Object\]|\bInvalid Date\b/;
+  function _say(msg, kind) { if (window.showToast) window.showToast(msg, kind); }
+  // A final no: the rep is told, and no caller opens another app instead.
+  function _refused(error, msg) { _say(msg, 'error'); return { success: false, mode: 'platform', error, message: msg }; }
   function _unfilled(text, built) {
     const m = LEFT.exec(text) || (built ? /\[(?:pending|to be confirmed|link will be sent separately)\]/ : BLANK).exec(text);
     if (!m) return null;
     const blank = m[0], message = LEFT.test(blank) ? 'Not sent: it still says "' + blank + '".' : 'Fill in the parts in [brackets] first.';
-    if (window.showToast) window.showToast(message, 'error');
+    _say(message, 'error');
     for (const b of document.querySelectorAll('textarea,input[type=text]')) {
       const at = b.offsetParent ? b.value.indexOf(blank) : -1;
       if (at >= 0) { b.focus(); b.setSelectionRange(at, at + blank.length); break; }
@@ -338,7 +341,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         leadStageAtQueue: _leadStageFor(args.leadId, args.leadStage),
         createdAt: attemptAt,
       });
-      if (window.showToast) window.showToast('Queued — will send when you\'re back online', 'info');
+      _say('Queued — will send when you\'re back online', 'info');
       return { success: true, mode: 'queued', id: rec.id };
     } catch (e) {
       const reason = e && e.reason;
@@ -346,8 +349,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         // Refuse out loud. Never drop, never hand off: the rep has 50 texts
         // waiting already and needs to look at them.
         const msg = 'Not sent — ' + (ob.MAX_PER_USER || 50) + ' texts are already waiting to send. Open Pending texts and clear some first.';
-        if (window.showToast) window.showToast(msg, 'error');
-        return { success: false, mode: 'platform', error: 'outbox-full', message: msg };
+        return _refused('outbox-full', msg);
       }
       // 'unavailable' / 'quota' / 'write-failed' / 'bad-item': the text is
       // not stored anywhere. Fall back to the pre-outbox behaviour.
@@ -439,16 +441,16 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const { to, subject, body, html, leadId, invoiceId, replyTo, forceHandoff, kind } = normalizeEmailArgs.apply(null, arguments);
       if (!to) {
         const msg = 'No recipient — add an email to the customer record first.';
-        if (window.showToast) window.showToast(msg, 'error');
+        _say(msg, 'error');
         return { success: false, mode: 'mailto', error: 'no-recipient' };
       }
       const plainBody = body || (html ? toMailtoBody(html) : '');
       if (!subject || !String(subject).trim()) {
-        if (window.showToast) window.showToast('Email subject is required.', 'error');
+        _say('Email subject is required.', 'error');
         return { success: false, mode: 'mailto', error: 'no-subject' };
       }
       if (!plainBody && !html) {
-        if (window.showToast) window.showToast('Email body is empty.', 'error');
+        _say('Email body is empty.', 'error');
         return { success: false, mode: 'mailto', error: 'no-body' };
       }
       // html = a built document, not typed words: only a leftover token or a known fill-in stops it.
@@ -470,7 +472,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
           kind: kind || undefined,
         });
         if (plat.ok) {
-          if (window.showToast) window.showToast('Email sent', 'success');
+          _say('Email sent', 'success');
           return {
             success: true,
             mode: 'platform',
@@ -481,17 +483,15 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         // they sent). Surface and stop.
         if (plat.status === 403 || plat.status === 401) {
           const msg = plat.error || 'Not allowed to send email from this account.';
-          if (window.showToast) window.showToast(msg, 'error');
           // 403 'unsubscribed': this person opted out of this tenant's email.
           // Final — the same refusal contract as an SMS opt-out.
-          return { success: false, mode: 'platform', error: plat.code || plat.error || 'forbidden', message: msg };
+          return _refused(plat.code || plat.error || 'forbidden', msg);
         }
         // The unsubscribe register could not be read: nothing was sent, and a
         // mailto: handoff would email someone who may have opted out.
         if (plat.code === 'suppression_unverified') {
           const msg = plat.error || 'Could not confirm this person can be emailed — nothing was sent. Try again in a moment.';
-          if (window.showToast) window.showToast(msg, 'error');
-          return { success: false, mode: 'platform', error: plat.code, message: msg };
+          return _refused(plat.code, msg);
         }
         // Rate limit: tell the rep; fall through to mailto so work continues.
         if (plat.status === 429 && window.showToast) {
@@ -536,7 +536,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       if (blank) return Object.assign(blank, { message: '' }); // already said
       const plat = await _platformPost('sendEmail', payload);
       if (plat.ok) {
-        if (window.showToast) window.showToast('Email sent', 'success');
+        _say('Email sent', 'success');
         return {
           success: true, mode: 'platform',
           id: (plat.data && plat.data.id) || null,
@@ -563,11 +563,11 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       const { to, body, knockId, leadId, forceHandoff } = args;
       if (!to) {
         const msg = 'No phone number — add one to the customer record first.';
-        if (window.showToast) window.showToast(msg, 'error');
+        _say(msg, 'error');
         return { success: false, mode: 'sms', error: 'no-recipient' };
       }
       if (!body || !String(body).trim()) {
-        if (window.showToast) window.showToast('Message body is empty.', 'error');
+        _say('Message body is empty.', 'error');
         return { success: false, mode: 'sms', error: 'no-body' };
       }
       const blank = _unfilled(body);
@@ -614,7 +614,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
           // to the pre-outbox behaviour below, which hands off to Messages.
         }
         if (plat.ok) {
-          if (window.showToast) window.showToast('Text sent', 'success');
+          _say('Text sent', 'success');
           return {
             success: true,
             mode: 'platform',
@@ -638,13 +638,12 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
             : plat.status === 409
               ? 'This text is already being sent — check the conversation before sending it again.'
               : 'Could not confirm this number can be texted — nothing was sent. Try again in a moment.';
-          if (window.showToast) window.showToast(msg, 'error');
           // `error` is the machine code when the server sent one; `message` is
           // what the rep was told (invoice-pipeline surfaces it).
-          return { success: false, mode: 'platform', error: plat.code || plat.error || 'forbidden', message: msg };
+          return _refused(plat.code || plat.error || 'forbidden', msg);
         }
         if (plat.status === 401) {
-          if (window.showToast) window.showToast('Sign in again to send texts.', 'error');
+          _say('Sign in again to send texts.', 'error');
           return { success: false, mode: 'platform', error: 'not-authenticated' };
         }
         // The 5-a-day per-recipient cap ("anti-harassment + TCPA defense",
@@ -653,8 +652,7 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         // per-rep daily budget still hands off below.
         if (plat.status === 429 && plat.code === 'recipient_daily_cap') {
           const msg = 'Daily limit reached for this customer — nothing was sent. Try again tomorrow, or call them.';
-          if (window.showToast) window.showToast(msg, 'error');
-          return { success: false, mode: 'platform', error: 'recipient_daily_cap', message: msg };
+          return _refused('recipient_daily_cap', msg);
         }
         if (plat.status === 429 && window.showToast) {
           window.showToast((plat.error || 'SMS limit reached') + ' — opening Messages instead.', 'warning');
@@ -687,9 +685,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
       if (!chk || chk.ok !== true) {
         const msg = (chk && chk.reason)
           || 'Couldn’t check whether this customer can be texted — nothing was sent. Call them instead.';
-        if (window.showToast) window.showToast(msg, 'error');
         // mode 'platform' like every other refusal: nothing was opened.
-        return { success: false, mode: 'platform', error: (chk && chk.code) || 'unverified', message: msg };
+        return _refused((chk && chk.code) || 'unverified', msg);
       }
       // 2026-11-25: plain digits (an encoded + read as %2B on some phones) and
       // `?&body=`, the shape iOS and Android both read (phone-share.js).
