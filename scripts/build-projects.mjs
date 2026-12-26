@@ -1324,7 +1324,7 @@ const localCtaHtml = (p) => {
   const q = `Need ${CTA_NOUN(p)} looked at${area ? ` in ${esc(t.name)}` : ''}?`;
   return `    <section class="pd-local" aria-labelledby="pd-local-h">
       <h2 class="pd-h2" id="pd-local-h">${q}</h2>
-      <div class="pd-book pd-book-end"><a class="project-book" href="/roof-health-report">Book a free inspection &rarr;</a></div>${area ? `
+      <div class="pd-book pd-book-end"><a class="project-book" href="/roof-health-report">Free Roof Check &rarr;</a></div>${area ? `
       <p class="pd-links"><a href="${area}">Roofing, siding &amp; gutters in ${esc(t.name)}, ${t.state}</a></p>` : ''}
     </section>`;
 };
