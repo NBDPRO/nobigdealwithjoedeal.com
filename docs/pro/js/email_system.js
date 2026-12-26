@@ -104,7 +104,7 @@ See you then!
       const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
       if (!isNbd) return b.legalName + ' Team';
       // A company that set no name either: never NBD's owner (2026-12-26).
-      if (window.NBDTenantRules && !window.NBDTenantRules.isPlatformTenant()) return 'Your project team';
+      if (window.NBDTenantRules?.isPlatformTenant() === false) return 'Your project team';
     } catch (e) {}
     return 'The NBD Team';
   },
