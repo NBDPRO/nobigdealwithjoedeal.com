@@ -16,6 +16,10 @@
  * saved until they press Save. The original is kept privately, and every saved row
  * carries the document's id, so "Remove this document" voids them all.
  *
+ * 2026-12-26 (J-073): a CSV with the multi-supplier columns (supplier, branch, price
+ * status, date checked on every row) goes to price-sweep-ui.js instead, and the files
+ * imported that way are listed here with Undo.
+ *
  * Rules this file keeps:
  *   - a CSV is read in the browser and never uploaded or stored: only its rows,
  *     its name and the document date reach the ledger
@@ -55,7 +59,9 @@
   function setupHtml() {
     const f = S.f;
     const accts = (S.suppliers || []).filter((a) => a.active !== false);
-    if (!accts.length) return '<div class="prl-empty">Add the supplier first: open any product\'s Stores &amp; prices and use "Add a store or supplier".</div>';
+    if (!accts.length) return '<div class="prl-empty">For one supplier\'s file, add the supplier first: open any product\'s Stores &amp; prices and use "Add a store or supplier".</div>' +
+      '<form class="prl-form" novalidate>' + field('A file that covers several suppliers (CSV)', '<input class="prl-input" name="file" type="file" accept=".csv,text/csv" data-pri-change="file">', 'It names the supplier on every row, so the suppliers are added for you.') +
+      (S.error ? '<div class="prl-error" role="alert">' + esc(S.error) + '</div>' : '') + '</form>';
     const acct = accts.find((a) => (a.supplierId || a.id) === f.supplierId) || accts[0];
     const locs = (acct && acct.locations) || [];
     return '<form class="prl-form" data-pri-form="setup" novalidate>' +
@@ -69,7 +75,7 @@
       (f.docKind === 'quote' ? field('Good through (required for a quote)', '<input class="prl-input" name="validThroughOn" type="date" data-pri-change="setup" value="' + esc(f.validThroughOn) + '">') : '<span></span>') +
       '</div>' +
       field('Document number (optional)', '<input class="prl-input" name="docRef" maxlength="80" autocomplete="off" data-pri-change="setup" value="' + esc(f.docRef) + '">', 'Left blank, the file name is used.') +
-      field('File (CSV)', '<input class="prl-input" name="file" type="file" accept=".csv,text/csv" data-pri-change="file">', 'An Excel file must be saved as CSV first (File, Save As, CSV). The file stays on this device: only its rows and its name are saved.') +
+      field('File (CSV)', '<input class="prl-input" name="file" type="file" accept=".csv,text/csv" data-pri-change="file">', 'An Excel file must be saved as CSV first (File, Save As, CSV). The file stays on this device: only its rows and its name are saved. A file that covers several suppliers is recognized by its columns.') +
       field('Or read a PDF or photo', '<input class="prl-input" name="doc" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-pri-change="doc"' + (S.busy ? ' disabled' : '') + '>',
         'Read on the server by AI: check every line before you save. The original is kept privately for you and your admins.') +
       (S.reading ? '<div class="prl-dim" role="status">' + esc(S.reading) + '</div>' : '') +
@@ -133,7 +139,7 @@
   function paint() {
     const el = document.getElementById('priBody');
     if (!el || !S) return;
-    el.innerHTML = S.loading ? '<div class="prl-empty">Loading…</div>' : S.result ? resultHtml() : S.preview ? previewHtml() : setupHtml() + docsHtml();
+    el.innerHTML = S.loading ? '<div class="prl-empty">Loading…</div>' : S.result ? resultHtml() : S.preview ? previewHtml() : setupHtml() + docsHtml() + (w.NBDPriceSweepUI ? w.NBDPriceSweepUI.historyHtml(S.imports) : '');
   }
 
   function fresh(keep) {
@@ -154,8 +160,10 @@
     paint();
     const closeBtn = ov.querySelector('.prl-close');
     if (closeBtn) closeBtn.focus();
-    const [suppliers, offers, docs] = await Promise.all([PL().suppliers(), PL().allOffers(), typeof PL().priceDocs === 'function' ? PL().priceDocs() : Promise.resolve([])]);
+    const list = (name) => (typeof PL()[name] === 'function' ? PL()[name]() : Promise.resolve([]));
+    const [suppliers, offers, docs, imports] = await Promise.all([PL().suppliers(), PL().allOffers(), list('priceDocs'), list('priceImports')]);
     if (!S) return;
+    S.imports = imports;
     S.suppliers = suppliers;
     S.docs = docs;
     offers.forEach((o) => { S.known[o.id] = true; });
@@ -169,6 +177,7 @@
     if (o) o.remove();
     const back = S && S.lastFocus;
     S = null;
+    if (w.NBDPriceSweepUI) w.NBDPriceSweepUI.stop();
     if (back && typeof back.focus === 'function') { try { back.focus(); } catch (e) { /* re-rendered */ } }
   }
 
@@ -187,6 +196,13 @@
       if (!S) return;
       const table = LG().parseCsv(String(reader.result || ''));
       if (!table.length) { S.error = 'That file is empty.'; S.file = null; paint(); return; }
+      const sweepRow = w.NBDPriceSweep && w.NBDPriceSweepUI ? w.NBDPriceSweep.findHeader(table) : -1;
+      if (sweepRow !== -1) {
+        S.error = ''; S.file = null;
+        w.NBDPriceSweepUI.start({ name: file.name, text: String(reader.result || ''), table, headerRow: sweepRow, onBack: paint }).catch((e) => { console.error('[price-import] several suppliers failed:', e); if (S) { w.NBDPriceSweepUI.stop(); S.error = 'That file could not be read.'; paint(); } });
+        return;
+      }
+      if (!(S.suppliers || []).some((a) => a.active !== false)) { S.error = 'That file does not name a supplier on every row. Add the supplier first, then choose the file again.'; paint(); return; }
       S.file = { name: file.name, table };
       S.headerRow = LG().guessHeaderRow(table);
       S.map = LG().guessColumns(table[S.headerRow]);

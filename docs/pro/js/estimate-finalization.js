@@ -393,7 +393,7 @@
     try {
       b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
     } catch (_) { b = {}; }
-    const isNbd = !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const colors  = b.colors  || {};
     const contact = b.contact || {};
     return {
@@ -402,7 +402,7 @@
       accent:      isNbd ? NBD_ACCENT : (colors.accent || NBD_ACCENT),
       // Legal / display names (callers gate the NBD-specific header literal).
       name:        isNbd ? 'No Big Deal Home Solutions' : (b.legalName),
-      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || 'No Big Deal'),
+      displayName: isNbd ? 'No Big Deal' : (b.displayName || b.legalName || (b.notPlatform ? '' : 'No Big Deal')),
       tagline:     b.tagline || '',
       // Contact — only used when a caller falls back to brand contact.
       phone:       contact.phone   || '',
@@ -1160,7 +1160,9 @@ ${footer}
         name: 'Option ' + o.n + ': ' + o.name,
         value: !withPackages ? 'Total ' + abs(o.totalCents)
           : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
-        picked: !!o.picked
+        picked: !!o.picked,
+        // Beside package cards the value already says "In this estimate".
+        tag: !!o.picked && !withPackages
       }))
     };
   }
@@ -1173,7 +1175,7 @@ ${footer}
         <tbody>
           ${o.rows.map(r => `
           <tr>
-            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong> (in this estimate)' : escapeHtml(r.name)}</td>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
             <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
           </tr>`).join('')}
         </tbody>
@@ -1342,7 +1344,7 @@ ${footer}
       <h2>Warranty</h2>
       <p style="font-size:12px;color:#444;">
         <strong>Materials:</strong> Manufacturer warranty per product (see scope details).<br>
-        ${_b.isNbd ? `<strong>NBD Pledge:</strong> for as long as you own the home, we'll come back and make it right.<br>
+        ${_b.isNbd ? `<strong>NBD Pledge:</strong> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.<br>
         <strong>Workmanship:</strong> Written labor warranty by package — 1 to 20 years; length and transferability are listed on each option above.<br>` : `<strong>Workmanship:</strong> Workmanship warranty terms as stated in your written agreement.<br>`}
         <strong>System Warranty:</strong> Available with ${escapeHtml(((estimate.lines || []).find(l => /warranty/i.test(l.name)) || {}).name || 'Better/Best tier upgrades')}.
       </p>

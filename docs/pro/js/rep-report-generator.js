@@ -394,6 +394,11 @@
     ];
     const counts = {};
     canonicalOrder.forEach(s => { counts[s.key] = 0; });
+    // Stages with no row above (adjuster, scope, permit, crew, invoiced, a
+    // company's own) were dropped, so the funnel and its total missed leads
+    // (2026-12-22). Each gets its own row, in pipeline order.
+    const META = window.STAGE_META || {};
+    const extra = {};
     leads.forEach(l => {
       const d = stageDate(l);
       if (!inRange(d, rangeStart, rangeEnd)) return;
@@ -401,9 +406,23 @@
       if (counts[stageRaw] != null) counts[stageRaw]++;
       else {
         // Map known synonyms
-        if (['install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'complete'].includes(stageRaw)) counts.closed++;
+        const CLOSED = ['install_complete', 'final_photos', 'final_payment', 'deductible_collected', 'complete'];
+        let key = (META[stageRaw] || CLOSED.includes(stageRaw)) ? stageRaw
+          : (l._stageKey || (typeof window.normalizeStage === 'function' ? window.normalizeStage(l.stage) : '') || stageRaw || 'new');
+        if (key === 'estimate_sent_cash') key = 'estimate_submitted';
+        if (CLOSED.includes(key)) counts.closed++;
+        else {
+          if (counts[key] == null) { counts[key] = 0; extra[key] = 1; }
+          counts[key]++;
+        }
       }
     });
+    const order = Object.keys(META);
+    const at = (k) => (k === 'lost' ? 9999 : order.indexOf(k) === -1 ? order.indexOf('closed') - 0.5 : order.indexOf(k));
+    if (Object.keys(extra).length) {
+      Object.keys(extra).forEach(k => canonicalOrder.push({ key: k, label: (typeof window.stageLabel === 'function' && window.stageLabel(k)) || k.replace(/_/g, ' ') }));
+      canonicalOrder.sort((a, b) => at(a.key) - at(b.key));
+    }
     // Filter out stages with zero count from the canonical order for
     // the funnel — empty stages create ugly zero-width bars.
     const stages = canonicalOrder

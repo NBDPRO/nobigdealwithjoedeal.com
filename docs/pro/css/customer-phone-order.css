@@ -70,6 +70,7 @@
   .cpo-overview .cpo-stripe { order: 8; }
   .cpo-overview .cpo-photos { order: 9; }
   .cpo-overview #productionPanel,
+  .cpo-overview #signedPaperwork,
   .cpo-overview #jobsPanel { order: 10; }
   .cpo-overview .cpo-files { order: 11; }
   .cpo-overview .cpo-info { order: 12; }

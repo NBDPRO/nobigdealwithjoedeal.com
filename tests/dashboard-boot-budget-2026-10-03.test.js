@@ -310,6 +310,14 @@ SHIPPED_CEILING.localBytes += 256;
 // rows in customer-estimate-rows.js. Measured with the pinned esbuild: main 996bf0b70 2,679,851 B, #3543 2,680,504 B
 // (+653 B, 440 B over). Own line.
 SHIPPED_CEILING.localBytes += 653;
+// +1691 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3576 SWP-007, neutral Company Profile defaults for
+// other companies (dashboard-bootstrap.module.js) and Lincoln's item 1 (company-profile.js: a signed-in company with no legal name gets
+// no NBD document defaults). Measured with the pinned esbuild: main de82378b5 2,680,504 B -> 2,682,195 B (+1,691 B). Own line.
+SHIPPED_CEILING.localBytes += 1691;
+// +168 B shipped local, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's
+// Dec 25 item 1 (documents of a company with no legal name print none of NBD's details; notPlatform read by every renderer).
+// Measured with the pinned esbuild: main e2bb90909 2,699,957 B -> 2,701,943 B (+1,986 B, 168 B over the line above). Own line.
+SHIPPED_CEILING.localBytes += 168;
 // +1447 B shipped local, deliberate (2026-12-21, Joe: "Raise for all", "Measure exactly"): #3572 SWP-006, the Estimate Settings Save gate in dashboard-bootstrap.module.js.
 // Measured with the pinned esbuild: main 2,679,851 B -> 2,681,298 B (+1447 B). Own line.
 SHIPPED_CEILING.localBytes += 1447;
@@ -573,6 +581,20 @@ CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
 CUSTOMER_CEILING.htmlBytes += 512;
+// +681 B shipped, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 25
+// item 1 on the customer page (notPlatform in its renderers). Pinned esbuild: main e2bb90909 1,463,247 B -> 1,463,977 B (+730 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 681;
+// +7 B shipped, deliberate (2026-12-26, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 26
+// rows (the neutral secure-link sentence in customer-documents.js / doc-link-copy.js). Pinned esbuild: main 2f0db6728 1,466,551 B ->
+// 1,468,336 B (+1,785 B; the line above and main's spare cover all but 7 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 7;
+// +738 B shipped, deliberate (2026-12-26, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 26
+// recheck-2 fixes 1-6 (no NBD Pledge, seal, prefix or name on an unnamed company's papers) plus main's own growth. Pinned esbuild:
+// main e6b5bb29e 1,467,289 B (359 B spare) -> 1,469,074 B (+1,785 B; the two lines above and the spare cover all but 738 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 738;
+// +3 B shipped, deliberate (2026-12-26, same OKs as above): #3576 merged with main 9731ae00d, whose cache numbers moved again.
+// Pinned esbuild: main 1,467,292 B (356 B spare) -> 1,469,077 B (+1,785 B, as before; the lines above cover all but 3 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 3;
 // +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
 // about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;

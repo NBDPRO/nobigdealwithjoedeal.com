@@ -600,7 +600,164 @@
     return discountCost({ discountCents, preTaxCents: job.preTaxCents, costCents: job.costCents, costKnown: job.costKnown, applied: o.applied === true, bands: discountBands(raw) });
   }
 
+  // ── Profit after the crew (2026-12-25) ─────────────────────────────────
+  // The margin above costs labor from the lines. What a job really pays its
+  // crew depends on who does it, so the owner says which:
+  //   own     the company's own crew, by the day: people x days x day rate.
+  //           The figure is profit per crew day
+  //   sub     a hired crew at flat rates (catalog-costs.js SUB_RATE_LINES), or
+  //           one flat price typed for the job. The figure is profit after the
+  //           sub; with days filled in, profit per day beside it
+  //   subday  a hired crew by the person-day (repairs, small jobs)
+  // The crew's pay stands in for the labor on the lines; materials and every
+  // other cost stay. Internal, for the owner and a company admin (canSeeCosts):
+  // no document, link or portal reads it. No target, no band, no price change.
+  const CREW_KINDS = [['own', 'My own crew, by the day'], ['sub', 'Hired crew, flat rates'], ['subday', 'Hired crew, by the day']];
+  const posNum = (v, max) => { const n = Number(v); return (v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(n) && n >= 0 && n <= max) ? n : null; };
+  const costBook = () => window.NBDCatalogCosts || {};
+
+  /** What was typed or saved, cleaned: { kind, people, days, flat, qty }. Days go by halves; a half is a short day. */
+  function crewPlan(p) {
+    const r = p || {};
+    const days = posNum(r.days, 90), people = posNum(r.people, 30), flat = posNum(r.flat, 1000000);
+    const qty = {};
+    Object.keys(r.qty || {}).slice(0, 60).forEach((k) => { const q = /^\w{1,12}$/.test(k) ? posNum(r.qty[k], 100000) : null; if (q !== null) qty[k] = q; });
+    return { kind: CREW_KINDS.some((k) => k[0] === r.kind) ? r.kind : null, people: people ? Math.round(people) : null,
+      days: days ? Math.max(0.5, Math.round(days * 2) / 2) : null, flat: flat || null, qty };
+  }
+
+  /**
+   * People x days at the company's day rates, in cents. A crew of two has its
+   * own rate; any other size is paid the one-person rate each. A blank short
+   * rate is the full rate. null when no rate is set.
+   */
+  function dayPayCents(plan, rates) {
+    const r = rates || {};
+    const day = (one, two) => (plan.people === 2 && two > 0 ? two : (one > 0 ? one : two / 2) * plan.people);
+    const full = day(Number(r.one), Number(r.two));
+    if (!(full > 0)) return null;
+    const short = day(Number(r.oneShort), Number(r.twoShort));
+    return Math.round((Math.floor(plan.days) * full + (plan.days % 1 ? (short > 0 ? short : full) : 0)) * 100);
+  }
+
+  /**
+   * A hired crew's work order at flat rates:
+   * { rows: [{ key, name, unit, auto, qty, cents }], cents, unrated: [names] }.
+   * auto is what the estimate says; a typed quantity wins. A line with a
+   * quantity and no rate is listed in unrated, never counted as free.
+   * roof = { sq (with waste), pitch, stories, layers, cutUp, pipes, chimneys }
+   */
+  function subPay(est, roof, plan, rates) {
+    const R = roof || {}, r = rates || {}, typed = plan.qty || {};
+    const lines = (est && Array.isArray(est.lines)) ? est.lines : [];
+    const sq = typed.base !== undefined ? typed.base : Math.round((Number(R.sq) || 0) * 100) / 100;
+    const pitch = Number(R.pitch) || 0, stories = Number(R.stories) || 1, layers = Number(R.layers) || 1;
+    const deckSf = lines.reduce((s, l) => s + (l && l.subcategory === 'decking' && l.unit === 'SF' ? Number(l.quantity) || 0 : 0), 0);
+    const has = (kind) => lines.some((l) => l && costKindOf(l) === kind && Number(l.quantity) > 0);
+    const auto = {
+      base: sq,
+      load: has('dumpster') ? 0 : (layers >= 3 ? 2 : 1),   // a dumpster on the estimate hauls it
+      steep: pitch >= 8 ? sq : 0, steep2: pitch >= 12 ? sq : 0, steep3: pitch >= 16 ? sq : 0,
+      story2: stories === 2 ? sq : 0, story3: stories >= 3 ? sq : 0,
+      layer: Math.round(sq * Math.max(0, layers - 1) * 100) / 100,
+      deck: Math.ceil(deckSf / 32),
+      chimS: has('chimney') && !typed.chimL ? Number(R.chimneys) || 0 : 0,
+      cut1: R.cutUp && !typed.cut2 ? sq : 0,
+      boot: Math.max(0, (Number(R.pipes) || 0) - 4),
+    };
+    const out = { rows: [], cents: 0, unrated: [] };
+    (costBook().SUB_RATE_LINES || []).forEach((l) => {
+      const a = sq > 0 ? (auto[l[0]] || 0) : 0;
+      const qty = typed[l[0]] !== undefined ? typed[l[0]] : a;
+      const cents = Math.round(qty * (Number(r[l[0]]) || 0) * 100);
+      if (qty > 0 && !(Number(r[l[0]]) > 0)) out.unrated.push(l[1]);
+      out.rows.push({ key: l[0], name: l[1], unit: l[2], auto: a, qty, cents });
+      out.cents += cents;
+    });
+    return out;
+  }
+
+  /**
+   * One estimate and one crew plan to the figure:
+   *   { state, plan, payCents, profitCents, pct, perDayCents, sub }
+   * state: ok | pick (no kind yet) | no_crew | no_day_rates | no_sub_rates | unknown (a line has no cost)
+   */
+  function crewView(est, planIn, roof, ratesIn) {
+    const C = costBook();
+    const rates = ratesIn || { day: C.crewDayRates ? C.crewDayRates() : null, sub: C.subRates ? C.subRates() : null };
+    const plan = crewPlan(planIn);
+    const out = { state: 'pick', plan, payCents: null, profitCents: null, pct: null, perDayCents: null, sub: null };
+    if (!plan.kind) return out;
+    if (plan.kind === 'sub') {
+      out.sub = subPay(est, roof, plan, rates.sub);
+      if (plan.flat) { out.payCents = Math.round(plan.flat * 100); out.sub.unrated = []; }
+      else if (!rates.sub || !rates.sub.base) { out.state = 'no_sub_rates'; return out; }
+      else out.payCents = out.sub.cents;
+    } else {
+      if (!rates.day) { out.state = 'no_day_rates'; return out; }
+      if (!plan.people || !plan.days) { out.state = 'no_crew'; return out; }
+      out.payCents = dayPayCents(plan, rates.day);
+      if (out.payCents === null) { out.state = 'no_day_rates'; return out; }
+    }
+    const job = jobFromEstimate(est);
+    if (!marginOf(job).known) { out.state = 'unknown'; return out; }
+    // Labor inside a dumpster, permit or delivery line is that vendor's, so it
+    // stays. When the hired crew is paid to haul, its loads replace the dumpster.
+    const hauls = !!(out.sub && !plan.flat && out.sub.rows.some((r) => r.key === 'load' && r.qty > 0));
+    let dropped = 0;
+    (Array.isArray(est.lines) ? est.lines : []).forEach((l) => {
+      if (!l) return;
+      const k = costKindOf(l), lab = toCents(l.laborTotal) || 0;
+      if (k === 'dumpster') { if (hauls) dropped += lab + (toCents(l.materialTotal) || 0); }
+      else if (k !== 'permit' && k !== 'delivery') dropped += lab;
+    });
+    out.state = 'ok';
+    out.profitCents = job.preTaxCents - (job.costCents - Math.min(dropped, job.costCents)) - out.payCents;
+    out.pct = (out.profitCents / job.preTaxCents) * 100;
+    // A short day still sends the crew out, so it counts as a day.
+    if (plan.days) out.perDayCents = Math.round(out.profitCents / Math.ceil(plan.days));
+    return out;
+  }
+
+  const usd = (c) => (c < 0 ? '-$' : '$') + Math.round(Math.abs(c) / 100).toLocaleString('en-US');
+  const IN_SETTINGS = ' in Settings, Company Profile, Template Job Pricing.';
+  /** The line under the margin. Fixed words and numbers only, so nothing needs escaping. */
+  function crewLineHtml(v) {
+    if (v.state === 'pick') return 'Profit after the crew: pick who does the work below.';
+    if (v.state === 'no_day_rates') return 'Profit per crew day: set your crew day rates' + IN_SETTINGS;
+    if (v.state === 'no_sub_rates') return 'Profit after the sub: type a flat price below, or set your sub rates' + IN_SETTINGS;
+    if (v.state === 'no_crew') return 'Profit per crew day: fill in the people and the days below.';
+    if (v.state === 'unknown') return 'Profit after the crew: <strong>unknown</strong> (a line has no cost)';
+    const own = v.plan.kind === 'own';
+    const day = v.perDayCents === null ? '' : usd(v.perDayCents);
+    const main = own ? 'Profit per crew day: <strong>' + day + '</strong> (' + usd(v.profitCents) + ' after paying the crew ' + usd(v.payCents) + ')'
+      : 'Profit after the sub: <strong>' + usd(v.profitCents) + '</strong> (' + v.pct.toFixed(1) + '%, sub paid ' + usd(v.payCents) + ')' + (day ? '<br>Profit per day: <strong>' + day + '</strong>' : '');
+    const un = v.sub ? v.sub.unrated : [];
+    return main + (un.length ? '<br>Not counted, no rate set: ' + un.join(', ') + '.' : '');
+  }
+
+  /** The boxes behind the line. data-crew names the field; estimate-v2-ui.js listens. */
+  function crewPanelHtml(v) {
+    const p = v.plan;
+    const val = (x) => (x === null || x === undefined ? '' : x);
+    const box = (id, label, key, value, ph, step) => '<div class="v2-field"><label for="' + id + '">' + label + '</label><input type="number" id="' + id
+      + '" data-crew="' + key + '" inputmode="decimal" min="0" step="' + step + '" placeholder="' + ph + '" value="' + val(value) + '"></div>';
+    let h = '<div class="v2-field"><label for="v2crewKind">Who does the work? (internal, never on the quote)</label><select id="v2crewKind" data-crew="kind"><option value="">Pick one</option>'
+      + CREW_KINDS.map((k) => '<option value="' + k[0] + '"' + (k[0] === p.kind ? ' selected' : '') + '>' + k[1] + '</option>').join('') + '</select></div>';
+    if (!p.kind) return h;
+    const days = box('v2crewDays', 'Days (.5 is a short day)', 'days', p.days, p.kind === 'sub' ? 'Optional' : 'e.g. 1.5', 0.5);
+    if (p.kind !== 'sub') return h + '<div class="v2-crew-row">' + box('v2crewPeople', 'People', 'people', p.people, 'e.g. 3', 1) + days + '</div>';
+    h += '<div class="v2-crew-row">' + box('v2crewFlat', 'Flat price for the job ($)', 'flat', p.flat, 'Or use the lines', 1) + days + '</div>';
+    const row = (r) => '<div class="v2-crew-line"><label for="v2crewQ_' + r.key + '">' + r.name + ' (' + r.unit + ')</label>'
+      + '<input type="number" id="v2crewQ_' + r.key + '" data-crew="qty.' + r.key + '" inputmode="decimal" min="0" step="any" placeholder="' + r.auto + '" value="' + val(p.qty[r.key]) + '">'
+      + '<span class="ui-money" data-crew-amt="' + r.key + '">' + money(r.cents) + '</span></div>';
+    const main = v.sub.rows.filter((r) => r.qty > 0 || r.key === 'base' || r.key === 'load');
+    const rest = v.sub.rows.filter((r) => main.indexOf(r) === -1);
+    return h + '<div class="v2-crew-lines"><div class="v2-mbu-note">Grey numbers come from the estimate. Type over one to change it.</div>' + main.map(row).join('') + '<details><summary>More lines</summary>' + rest.map(row).join('') + '</details></div>';
+  }
+
   window.NBDMarginFloor = {
+    CREW_KINDS, crewPlan, dayPayCents, subPay, crewView, crewLineHtml, crewPanelHtml,
     sanitizeSettings, marginOf, priceForFloorCents, check, band, BAND_TEXT, BAND_CLASS, canFinalizeUnder, confirmNote,
     jobFromEstimate, settingsNow, view, badgeHtml, callerRole, canSeeCosts, confirmUnder,
     DEFAULT_BANDS, COST_KINDS, costKindOf, costBuildup, priceForTargetCents, discountImpact, quoteView, quotePanelHtml,

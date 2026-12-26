@@ -24,7 +24,7 @@
       terms.deposit is deposit-rule.js's plan, pre-formatted client-side
       (2026-09-25) — it replaced a hard-coded depositPct: 25 that printed
       "25% at contract signing" on every server Retail Quote.
-    options: { note, rows[]: { name, value, picked } } (optional, "Option 1 or Option 2")
+    options: { note, rows[]: { name, value, picked, tag } } (optional, "Option 1 or Option 2")
     photos[]: { url } (optional, the photos picked for this estimate)
     notes (optional, free-form pre-signature paragraph)
 --}}
@@ -206,7 +206,7 @@
   <div class="kv-grid">
     {{#each options.rows}}
     <div class="kv">
-      <div class="kv-label">{{this.value}}{{#if this.picked}} · in this estimate{{/if}}</div>
+      <div class="kv-label">{{this.value}}{{#if this.tag}} · in this estimate{{/if}}</div>
       <div class="kv-value">{{this.name}}</div>
     </div>
     {{/each}}
@@ -300,7 +300,7 @@
 {{!-- ─────────── 7. SIGNATURES ─────────── --}}
 <div class="sig-block">
   <h2 style="margin-top:0;">Acceptance</h2>
-  <p class="meta" style="margin-bottom: var(--s-3);">By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance.</p>
+  <p class="meta" style="margin-bottom: var(--s-3);">By signing below, the homeowner accepts the scope, materials, and pricing described in this estimate. Final contract will be issued upon acceptance. Work will begin only after the homeowner and the contractor sign the final contract.</p>
   <div class="sig-grid">
     <div class="sig">
       <div class="sig-line"></div>
