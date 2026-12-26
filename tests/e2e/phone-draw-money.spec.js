@@ -728,6 +728,7 @@ function suite(label, ctxOpts, opts) {
       await T.arm(page, 'gutter');
       await tapLL(WING.D, 'D'); await tapLL(WING.C, 'C'); await tapLL(WING.B, 'B');
       const st = await T.drawState(page);
+      await stubImport(); // the reload test above dropped it
       const r = await generate();
       expect(r.chooser, 'the review opened').toBe(true);
       expect(r.buttons, 'one way out, plus Cancel').toEqual(['est-cancel', 'est-v2']);
