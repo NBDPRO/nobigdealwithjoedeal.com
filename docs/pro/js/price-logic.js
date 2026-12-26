@@ -1306,6 +1306,7 @@ var PL_LINE_STARTER = {
   'RFG 240-CT-LM': 'shingle_005', 'RFG 240-CT-LMP': 'shingle_006', 'RFG CAM2-GAF': 'shingle_007', 'RFG BK-OC': 'shingle_008',
   'RFG 240-IKO': 'shingle_009', 'RFG 3T20': 'shingle_010', 'RFG 3T25': 'shingle_010', 'RFG 240-TAMKO-HERITAGE': 'shingle_011',
   'RFG 240-TAMKO-TITAN': 'shingle_012', 'RFG 240-TAMKO-SFFLEX': 'shingle_013', 'RFG 240-TAMKO-HAIL': 'shingle_014',
+  'RFG SYN-GAF-FB': 'under_001', 'RFG SYN-GAF-TP': 'under_002', 'RFG STRT-GAF': 'flash_008', 'RFG IWS-TAMKO-FC': 'under_008',
   'RFG SYN-TAMKO': 'under_007', 'RFG IWS-TAMKO': 'under_008', 'RFG 15F': 'under_005', 'RFG IWS': 'under_006',
   'RFG STRT-TAMKO': 'flash_010', 'RFG STRT': 'flash_008', 'RFG RIDG-TAMKO': 'flash_009', 'RFG RIDG-ARC': 'flash_007', 'RFG HIPC': 'flash_007',
   'RFG DRPE-AL': 'flash_003', 'RFG VLY-W': 'flash_004', 'RFG STPF-AL': 'flash_001', 'RFG CHIM-STD': 'acc_001', 'RFG CHIM-SAD': 'chim_004',

@@ -206,7 +206,7 @@ function renderViaPreflight(method, preflightData) {
   ok('receipt: is headed RECEIPT, not INVOICE', /RECEIPT/.test(html) && !/>INVOICE</.test(html));
   ok('receipt: rep amount $400 reaches doc', /400\.00/.test(html));
   ok('receipt: payment method reaches doc', /PayPal/.test(html));
-  ok('receipt: date paid reaches doc', /2026-07-30/.test(html));
+  ok('receipt: date paid reaches doc', /July 30, 2026/.test(html));
   ok('receipt: work performed reaches doc', html.indexOf('SENTINELsidingrepair') !== -1);
   ok('receipt: PAID IN FULL stamp shows when the rep ticked it', /PAID IN FULL/.test(html));
   ok('receipt: carries NO late-payment / due-date language (it is not a bill)',

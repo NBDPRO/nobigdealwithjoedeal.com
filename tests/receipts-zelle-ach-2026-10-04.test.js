@@ -357,7 +357,7 @@ function serverDb(seed) {
     ok('portal: another tenant whose brand looks like NBD\'s (no legalName) → no Zelle line', !!other && other.zelle === null);
     ok('portal: another tenant\'s link shows, but no "Pay by bank (ACH)" claim', !!other && !!other.stripePaymentLink && other.payByBank === false);
     const pjs = read('docs/pro/js/portal.js');
-    ok('portal page renders both lines from the view (escaped, no inline style)', /data-pay-by-bank>Pay by bank \(ACH\) — lower fees/.test(pjs) && /data-zelle>Zelle: ' \+ esc\(view\.balance\.zelle\)/.test(pjs));
+    ok('portal page renders both lines from the view (escaped, no inline style)', /data-pay-by-bank>Pay by bank \(ACH\) — lower fees/.test(pjs) && /data-zelle>Zelle: ' \+ esc\(bal\.zelle\)/.test(pjs));
   }
 
   // ════════════════════════════════════════════════════════════════════

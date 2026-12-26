@@ -69,7 +69,7 @@
     // Academy / training — never loaded unless the user enters an
     // academy or training tab. Biggest single lazy win (~150KB).
     academy: [
-      'js/academy-insurance-tree-data.js?v=3',
+      'js/academy-insurance-tree-data.js?v=4',
       'js/academy-insurance-tree.js?v=2',
       'js/academy-retail-tree.js?v=1',
       'js/academy-courses.js?v=1',
@@ -80,7 +80,7 @@
     training: [
       // Step 4f (2026-05-17): sales-training.js split into engine +
       // ui modules + thin shim. Load order: engine → ui → shim.
-      'js/sales-training-engine.js?v=2',
+      'js/sales-training-engine.js?v=3',
       'js/sales-training-ui.js?v=4',
       'js/sales-training.js?v=2'
     ],
@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=42'
+      'js/close-board.js?v=43'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -141,7 +141,7 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=9',
+      'js/price-logic.js?v=10',
       'js/price-ledger.js?v=9',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=9',
+      'js/invoice-reminder.js?v=11',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -235,15 +235,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=69',
+      'js/document-generator.js?v=71',
       'js/document-generator-templates.js?v=42',
-      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=51',
+      'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=23',
+      'js/customer-documents.js?v=25',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -302,7 +302,7 @@
       // only "DEAL / Home Solutions" — a different letterhead from every
       // Templates document. Same cache key as the docgen bundle.
       'js/nbd-logo-asset.js?v=3',
-      'js/product-data.js?v=6',
+      'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=7',
       'js/product-library.js?v=27',
@@ -312,7 +312,7 @@
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=9',
+      'js/price-logic.js?v=10',
       'css/price-ledger.css?v=5',
       'js/price-ledger.js?v=9',
       'js/price-offers-ui.js?v=9',
@@ -321,8 +321,11 @@
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
       'js/estimate-builder-v2.js?v=19',
-      'js/estimate-catalog-xactimate.js?v=6',
-      'js/estimate-logic-engine.js?v=12',
+      // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
+      // the job templates, the builder and its PDFs.
+      'js/roof-systems.js?v=1',
+      'js/estimate-catalog-xactimate.js?v=9',
+      'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -349,10 +352,10 @@
       'js/estimate-finalization.js?v=33',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=129',
+      'js/estimate-v2-ui.js?v=134',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=14',
+      'js/estimate-v3-wizard.js?v=16',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
@@ -364,10 +367,11 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=15',
-      'js/job-templates.js?v=20',
+      'js/job-templates-data.js?v=17',
+      'js/job-templates-shared.js?v=2',
+      'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=48',
+      'js/job-templates-ui.js?v=51',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -408,7 +412,7 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=12',
+      'js/inspection-report-engine.js?v=14',
       'js/photo-report.js?v=9'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
@@ -447,7 +451,7 @@
     // (standalone-compat.js) and the export file asks for it again if that
     // tag failed, so no other platform downloads it for a Download PDF.
     docexport: [
-      'js/nbd-doc-viewer-export.js?v=1'
+      'js/nbd-doc-viewer-export.js?v=2'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
@@ -599,7 +603,7 @@
     closesweek: [
       'css/closes-week.css?v=2',
       'js/closes-week-logic.js?v=1',
-      'js/closes-week.js?v=2'
+      'js/closes-week.js?v=3'
     ],
     // Next stop (2026-10-15): the next appointment, drive time, Navigate and a
     // checked "On my way", in every layout. Kicked by today-home.js at Home boot

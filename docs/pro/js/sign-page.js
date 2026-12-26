@@ -70,11 +70,28 @@
     return L ? L.stripPhoneLayout(html) : html;
   }
 
+  // A notice takes the whole panel: the contract is never left showing (or
+  // reachable by a screen reader) underneath it (2026-12-22).
   function msg(icon, title, body) {
+    frame.style.display = 'none';
     document.getElementById('spMsg').style.display = 'flex';
     document.getElementById('spMsgIcon').innerHTML = icon;
     document.getElementById('spMsgTitle').textContent = title;
     document.getElementById('spMsgBody').textContent = body;
+  }
+  // A link that can no longer be signed (409 / 410), titled by the server's `reason`. With no reason (an older server
+  // answer) the title stays neutral: only a signed link may say it was signed.
+  var CLOSED = {
+    signed: ['✅', 'Already signed'],
+    signed_unsaved: ['✍️', 'We received your signature'],
+    expired: ['⏳', 'This link expired'],
+    superseded: ['🔗', 'This link was replaced'],
+    revoked: ['🚫', 'This link was cancelled'],
+    changed: ['🔄', 'This document changed'],
+  };
+  function closedMsg(data) {
+    var c = CLOSED[data.reason] || ['⚠️', 'This link no longer works'];
+    msg(c[0], c[1], data.error || 'Contact your rep for a new one.');
   }
   function hideMsg() { document.getElementById('spMsg').style.display = 'none'; }
 
@@ -100,7 +117,7 @@
     catch (e) { msg('📡', 'Connection problem', 'Could not reach the server. Check your connection and reload.'); return; }
 
     if (!r.ok) {
-      if (r.status === 410) msg('✅', 'Already signed', (r.data.error || 'This document has already been signed — nothing more to do.'));
+      if (r.status === 410) closedMsg(r.data);
       else if (r.status === 404) msg('🔗', 'Invalid link', (r.data.error || 'This signing link is not valid.'));
       else if (r.status === 429) msg('⏳', 'Too many tries', 'Please wait a minute and reload.');
       else msg('⚠️', 'Could not load', (r.data.error || 'Something went wrong. Try again shortly.'));
@@ -112,12 +129,14 @@
     // the tenant's name (server-resolved, '' for NBD -> literals untouched).
     var brandEl = document.getElementById('spBrand');
     if (r.data.companyName && brandEl) brandEl.textContent = r.data.companyName;
+    // senderName '' = another company that set no name: show none, never NBD's.
+    if (r.data.senderName === '' && !r.data.companyName && brandEl) { brandEl.textContent = ''; brandEl.hidden = true; }
     // sign.html now ships a neutral title and a hidden brand span (another
     // contractor's homeowner saw NBD's name while the document loaded). Once
     // the company is known — the tenant's, or the page's NBD default — show it.
     if (brandEl) {
       brandEl.style.visibility = '';
-      try { document.title = 'Review & Sign · ' + brandEl.textContent; } catch (e) {}
+      try { document.title = 'Review & Sign' + (brandEl.textContent ? ' · ' + brandEl.textContent : ''); } catch (e) {}
     }
     // Consent (feature flag docEvidenceFoundation, server-driven): shown only when the server
     // sends its consent sentence, and then required before Submit. Set as text, never HTML.
@@ -206,10 +225,21 @@
       frame.style.display = 'none';
       foot.style.display = 'none';
       msg('🎉', 'All done — thank you!', 'Your signature has been recorded and sent to your rep. You can close this page.');
+      // The document in the frame is the one just signed, signature drawn in: it is shown again as it stands. The guard is
+      // for a sign.html from before after-signing.js, still in a browser's cache.
+      if (window.NBDAfterSigning) {
+        var panel = document.getElementById('spMsg');
+        window.NBDAfterSigning.show({
+          panel: panel, card: panel.querySelector('.card'), title: document.getElementById('spMsgTitle'),
+          next: r.data.next, portalUrl: r.data.portalUrl,
+          onView: function () { hideMsg(); frame.style.display = 'block'; },
+          onBack: function () { frame.style.display = 'none'; panel.style.display = 'flex'; },
+        });
+      }
     } else {
       submitBtn.disabled = false; submitBtn.textContent = orig;
       if (r.status === 409 || r.status === 410) {
-        msg('✅', 'Already signed', (r.data.error || 'This document was already signed.'));
+        closedMsg(r.data);
         foot.style.display = 'none';
       } else {
         _spNotify(r.data.error || 'Could not submit. Please try again.', 'error');

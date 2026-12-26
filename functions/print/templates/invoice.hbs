@@ -16,6 +16,7 @@
       rows add up to the total)
     notes (optional)
     payUrl (optional)
+    dueNow (optional — what payUrl charges, when less than balanceDue)
     review { url, qr } (optional — set by render-pdf.js, never the payload)
 --}}
 
@@ -81,6 +82,7 @@
   <div class="total-eyebrow">Balance Due</div>
   <div class="total-amount">{{money balanceDue}}</div>
   {{#if invoice.dueDate}}<div class="total-validity">Due {{invoice.dueDate}}</div>{{/if}}
+  {{#if dueNow}}<div class="total-validity">Due now: {{money dueNow}}</div>{{/if}}
 </section>
 
 {{#if payUrl}}

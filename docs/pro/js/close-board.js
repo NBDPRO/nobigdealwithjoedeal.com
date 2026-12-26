@@ -116,7 +116,12 @@
   // card prints no warranty line. null = roofing: the tier sentence above.
   function dealWarrantyText(deal, key) {
     if (deal && typeof deal.jobWarranty === 'string') return deal.jobWarranty;
-    return tierDisplayWarrantyText(key);
+    // GAF System Plus only on a GAF roof (2026-12-22): a TAMKO deal's cards
+    // promised it. TAMKO Shield is in Preferred and Elite on a TAMKO job.
+    const text = tierDisplayWarrantyText(key), maker = deal && deal.roofMaker;
+    if (!maker || maker === 'gaf' || !/GAF System Plus/.test(text)) return text;
+    const shield = (maker === 'tamko' && key !== 'good') ? '; TAMKO Shield enhanced system warranty included — TAMKO\'s manufacturer warranty on the TAMKO shingles and qualifying TAMKO accessories (TAMKO terms apply)' : '';
+    return text.replace(/;\s*GAF System Plus[^;.]*/, shield);
   }
   // estimateData.jobType → the job-type sentence, or null for roofing.
   // Fails closed: with the rows helper missing, a repair or a non-roof Job
@@ -141,7 +146,11 @@
   // decking) get their own priced lines, never a tier card
   // (documentation/projects/UPGRADES-ADDONS-DESIGN-2026-09-25.md).
   const TIER_DESCRIPTIONS = Object.freeze({
-    economy: 'Economy-grade architectural shingle (never a 3-tab). Scope exactly as written in your estimate.',
+    // NBD's words (Joe, 2026-12-22); another company keeps its own.
+    get economy() {
+      const tr = window.NBDTenantRules;
+      return (tr && tr.isPlatformTenant() ? 'Economy shingles, three colors to pick from' : 'Economy-grade architectural shingle (never a 3-tab)') + '. Scope exactly as written in your estimate.';
+    },
     good:   'Standard shingle line. Scope exactly as written in your estimate.',
     better: 'Upgraded shingle line. Scope exactly as written in your estimate.',
     best:   'Top shingle line. Scope exactly as written in your estimate.',
@@ -554,6 +563,7 @@
       // The job type's warranty sentence (dealWarrantyText): a string for a
       // repair or other Job Template job ('' = none), null for roofing.
       jobWarranty: typeof opts.jobWarranty === 'string' ? opts.jobWarranty : null,
+      roofMaker: typeof opts.roofMaker === 'string' ? opts.roofMaker : null,   // dealWarrantyText
 
       // Insurance
       insuranceClaim: opts.insuranceClaim || false,
@@ -575,11 +585,12 @@
       sentVia: null, // 'sms' | 'email' | 'link'
 
       // Rep info
-      repName: opts.repName || window._user?.displayName || 'Your NBD Rep',
+      repName: opts.repName || window._user?.displayName || (_dealBrand().isNbd ? NBD_REP_LABEL : ''),
       // The company phone from the brand when the caller has none, so the
       // page's Call / Text buttons have a number (createFromEstimate passes none).
-      repPhone: opts.repPhone || _brandPhone(),
-      repEmail: opts.repEmail || window._user?.email || '',
+      repPhone: opts.repPhone || _brandContact('phone'),
+      // The company's contact email, not the address the rep signs in with.
+      repEmail: opts.repEmail || _brandContact('email') || window._user?.email || '',
       repPhoto: opts.repPhoto || '',
 
       // Notes
@@ -793,6 +804,7 @@
         tiers,
         depositBasis: _depBasis || existing.depositBasis || null,
         jobWarranty: _jobWarranty,
+        roofMaker: estimateData?.roofMaker || null,
         insuranceClaim: _isIns,
         insuranceCarrier: _carrier,
         claimNumber: leadData?.claimNumber || '',
@@ -812,6 +824,7 @@
       scopeSummary: _scope,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
+      roofMaker: estimateData?.roofMaker,
       selectedProducts,
       insuranceClaim: _isIns,
       insuranceCarrier: _carrier,
@@ -835,11 +848,18 @@
     let b = {};
     try { if (typeof window._brand === 'function') b = window._brand() || {}; } catch (_) {}
     const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
+    const tones = _accentTones((!isNbd && b.colors && /^#[0-9a-f]{3,8}$/i.test(b.colors.accent || '')) ? b.colors.accent : '');
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const logo = (!isNbd && typeof b.logoUrl === 'string' && /^https:\/\//i.test(b.logoUrl)) ? b.logoUrl : '';
     const accent = (!isNbd && b.colors && /^#[0-9a-f]{3,8}$/i.test(b.colors.accent || '')) ? b.colors.accent : '#BD5728';
     return {
       isNbd,
+      // What belongs to NBD alone (its Acorn dealer link, its Google reviews):
+      // the account, not the name, which a company that has not set its own
+      // still shows as NBD's.
+      isPlatform: isNbd && _isPlatformAccount(),
+      accentText: tones.text,
+      accentInk: tones.ink,
       name: isNbd ? 'No Big Deal Home Solutions' : b.legalName,
       nameEsc: isNbd ? 'No Big Deal Home Solutions' : esc(b.legalName),
       logoHtml: isNbd
@@ -858,14 +878,50 @@
     };
   }
 
-  // The tenant's own phone (brand.contact.phone), or ''.
-  function _brandPhone() {
+  // Is the signed-in account NBD's own (company-profile.js)? Without that file,
+  // the brand name decides, as before.
+  function _isPlatformAccount() {
+    try { return typeof window._isNbdPlatformTenant === 'function' ? window._isNbdPlatformTenant() === true : true; } catch (_) { return false; }
+  }
+
+  // The company's accent on this dark page: `text` is light enough to read on
+  // the cards (4.5:1), `ink` is the text colour on an accent button.
+  function _accentTones(accent) {
+    let h = String(accent || '').replace('#', '');
+    if (h.length === 3 || h.length === 4) h = h.split('').map(c => c + c).join('');
+    if (!/^[0-9a-f]{6}/i.test(h)) return { text: '#DD875F', ink: '#fff' };
+    const rgb = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+    const lum = (c) => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const card = lum([0x1e, 0x20, 0x28]);
+    let c = rgb;
+    for (let i = 1; i <= 20 && ratio(lum(c), card) < 4.5; i++) c = rgb.map(x => Math.round(x + (255 - x) * i / 20));
+    return {
+      text: '#' + c.map(x => x.toString(16).padStart(2, '0')).join(''),
+      ink: ratio(1, lum(rgb)) >= 4.5 || ratio(1, lum(rgb)) >= ratio(lum([0x12, 0x22, 0x3d]), lum(rgb)) ? '#fff' : '#12223D',
+    };
+  }
+
+  // The company's own phone / email from its profile (brand.contact), or ''.
+  // A company that has set no brand of its own still resolves to NBD's
+  // defaults there, which are not its contact details.
+  function _brandContact(key) {
     try {
       const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const p = b && b.contact && b.contact.phone;
-      return typeof p === 'string' ? p.trim() : '';
+      if (!b || ((!b.legalName || b.legalName === 'No Big Deal Home Solutions') && !_isPlatformAccount())) return '';
+      const v = b.contact && b.contact[key];
+      return typeof v === 'string' ? v.trim() : '';
     } catch (_) { return ''; }
   }
+
+  // The name on the page's rep bar. A deal saved with no rep name carries
+  // "Your NBD Rep", which is NBD's own wording.
+  function _repNameFor(deal, BRAND) {
+    const n = String(deal.repName || '').trim();
+    return (n && (BRAND.isNbd || n !== NBD_REP_LABEL)) ? n : '';
+  }
+
+  const NBD_REP_LABEL = 'Your NBD Rep';
 
   // Call / Text buttons for the rep's phone (2026-10-03): it was plain text a
   // homeowner had to copy. '' when there is no dialable number.
@@ -889,7 +945,7 @@
       : '';
     // Reviews / trust: facts only. The reviews page is NBD's own (/review —
     // the live Google reviews widget); another tenant's page names none.
-    const reviews = BRAND.isNbd
+    const reviews = BRAND.isPlatform
       ? '<a class="trust-link" href="https://nobigdealwithjoedeal.com/review" target="_blank" rel="noopener noreferrer">⭐ Read our Google reviews</a>'
       : '';
     // A repair or other job-type deal whose job carries no workmanship
@@ -898,7 +954,7 @@
     const trust = '<div class="section-title">Why Homeowners Choose Us</div><div class="trust">' +
       '<div class="trust-row">✓ ' + esc(BRAND.insured) + '</div>' +
       (_noWarranty ? '' : '<div class="trust-row">✓ Every package above carries its own written warranty</div>') +
-      '<div class="trust-row">✓ Questions? Call or text ' + esc(deal.repName || 'your rep') + ' any time</div>' +
+      '<div class="trust-row">✓ Questions? Call or text ' + esc(_repNameFor(deal, BRAND) || 'your rep') + ' any time</div>' +
       reviews + '</div>';
     return PHOTO_MARKER + scopeHtml + trust;
   }
@@ -911,10 +967,16 @@
     const _dt = deal.tiers || {};
     // Then the company's proposal order / package choice (presentDealTiers).
     const pricedTiers = presentDealTiers(dealTiers().filter(t => _dt[t] && Number(_dt[t].price) > 0));
-    const _band = financingBand();
     const _recommended = pricedTiers.indexOf('better') !== -1 ? 'better' : null;
     const _stars = { economy: '○', good: '☆', better: '★★', best: '★★★', beyond: '★★★★' };
     const BRAND = _dealBrand();
+    // The band carries NBD's own Acorn dealer link. No other company has a
+    // financing link of its own in its profile yet, so its page offers none.
+    const _band = BRAND.isPlatform ? financingBand() : null;
+    const _repName = _repNameFor(deal, BRAND);
+    // The company's contact email first: a deal made before 2026-12-22 stored
+    // the address its rep signs in with.
+    const _repEmail = _brandContact('email') || deal.repEmail || '';
     // Packet (2026-10-04): a full packet adds the inspection photos (the
     // marker — getDealRoom fills it through the deal link; no photo URL is
     // ever written into this page), the scope summary and reviews / trust.
@@ -1046,34 +1108,38 @@ ${kyCss}
    glow below resolves (visual audit 2026-07-19 — var(--orange) was
    undefined here, the declaration was invalid, glow never rendered). */
 :root{--orange:${BRAND.accent};}
+:root{--accent-text:${BRAND.accentText};--accent-ink:${BRAND.accentInk};}
+:focus-visible{outline:3px solid #fff;outline-offset:2px;}
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height:100vh;}
+.logo,.customer,.addr,.rep-name,.rep-contact,.tier-name,.tier-desc,.tier-price,.ins-detail,.scope-list li,.trust-row,.sign-lead,.success-sub,.footer{overflow-wrap:anywhere;}
 .hero{background:linear-gradient(135deg,#1a1d23 0%,#0d0f14 100%);padding:40px 20px 30px;text-align:center;border-bottom:2px solid var(--orange);}
 .logo{font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:800;letter-spacing:.04em;}
-.logo span{color:var(--orange);}
+.logo span{color:var(--accent-text);}
 .addr{font-size:14px;color:#8b8e96;margin-top:8px;}
 .customer{font-size:18px;font-weight:600;margin-top:12px;}
 .rep-bar{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px;padding:12px 20px;background:#1e2028;border-radius:10px;max-width:400px;margin-left:auto;margin-right:auto;}
+.rep-bar>div{min-width:0;}
 .rep-name{font-size:13px;font-weight:600;}
-.rep-contact{font-size:11px;color:#8b8e96;}
-.rep-actions{display:flex;gap:8px;justify-content:center;margin-top:8px;}
-.rep-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:96px;padding:0 16px;border-radius:10px;background:var(--orange);color:#fff;font-size:15px;font-weight:700;text-decoration:none;}
-.finance-disc{font-size:11px;color:#8b8e96;line-height:1.5;margin-top:8px;}
-.finance-disc a{color:var(--orange);font-weight:700;}
+.rep-contact{font-size:13px;color:#c9ccd2;margin-top:2px;}
+.rep-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;}
+.rep-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:96px;padding:0 16px;border-radius:10px;background:var(--orange);color:var(--accent-ink);font-size:15px;font-weight:700;text-decoration:none;}
+.finance-disc{font-size:13px;color:#c9ccd2;line-height:1.5;margin-top:8px;}
+.finance-disc a{color:var(--accent-text);font-weight:700;}
 .container{max-width:600px;margin:0 auto;padding:20px;}
-.section-title{font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--orange);margin:24px 0 12px;}
+.section-title{font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-text);margin:24px 0 12px;}
 .tier-cards{display:flex;flex-direction:column;gap:12px;}
 .tier{background:#1e2028;border:2px solid #2a2d35;border-radius:14px;padding:20px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden;}
 .tier:hover{border-color:color-mix(in srgb, var(--orange) 25%, transparent);}
 .tier.selected{border-color:var(--orange);box-shadow:0 0 20px color-mix(in srgb, var(--orange) 20%, transparent);}
-.tier.recommended::before{content:'RECOMMENDED';position:absolute;top:10px;right:-28px;background:var(--orange);color:white;font-size:9px;font-weight:700;padding:2px 30px;transform:rotate(45deg);letter-spacing:.08em;}
+.tier.recommended::before{content:'RECOMMENDED';position:absolute;top:10px;right:-28px;background:var(--orange);color:var(--accent-ink);font-size:9px;pointer-events:none;font-weight:700;padding:2px 30px;transform:rotate(45deg);letter-spacing:.08em;}
 .tier-name{font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;}
-.tier-price{font-size:28px;font-weight:700;color:var(--orange);margin:8px 0;}
-.check-rate-btn{display:block;text-align:center;margin-top:12px;padding:13px;border-radius:10px;background:var(--orange);color:#fff;font-weight:700;font-size:15px;text-decoration:none;}
-.check-rate-note{font-size:11px;color:#8b8e96;line-height:1.5;margin-top:6px;text-align:center;}
-.tier-desc{font-size:13px;color:#8b8e96;margin-top:8px;line-height:1.5;}
-.tier-warranty{font-size:11px;color:var(--orange);margin-top:6px;font-weight:600;}
-.tier-deposit{font-size:12px;color:#e5e7eb;margin-top:6px;}
+.tier-price{font-size:28px;font-weight:700;color:var(--accent-text);margin:8px 0;}
+.check-rate-btn{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;margin-top:12px;padding:13px;border-radius:10px;background:var(--orange);color:var(--accent-ink);font-weight:700;font-size:15px;text-decoration:none;}
+.check-rate-note{font-size:13px;color:#c9ccd2;line-height:1.5;margin-top:6px;text-align:center;}
+.tier-desc{font-size:14px;color:#c9ccd2;margin-top:8px;line-height:1.5;}
+.tier-warranty{font-size:13px;line-height:1.5;color:var(--accent-text);margin-top:6px;font-weight:600;}
+.tier-deposit{font-size:13px;color:#e5e7eb;margin-top:6px;}
 .tier-items{margin-top:12px;border-top:1px solid #2a2d35;padding-top:10px;}
 .tier-item{display:flex;justify-content:space-between;padding:4px 0;font-size:12px;color:#8b8e96;border-bottom:1px solid #1a1d2310;}
 .finance-section{margin-top:20px;}
@@ -1081,20 +1147,23 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 .finance-opt:hover{border-color:var(--orange)40;}
 .finance-opt.selected{border-color:var(--orange);background:var(--orange)10;}
 .finance-label{font-size:13px;font-weight:600;flex:1;}
-.finance-payment{font-size:14px;font-weight:700;color:var(--orange);}
+.finance-payment{font-size:14px;font-weight:700;color:var(--accent-text);}
 .insurance-box{background:#1e2028;border:1px solid #2a2d35;border-radius:10px;padding:16px;margin-top:16px;}
-.ins-label{font-size:11px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
+.ins-label{font-size:11px;font-weight:700;color:var(--accent-text);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
 .ins-detail{font-size:13px;color:#e5e7eb;}
 .sign-section{margin-top:24px;text-align:center;}
-.sign-canvas-wrap{background:#fff;border-radius:10px;margin:12px auto;max-width:400px;height:120px;position:relative;}
+.sign-canvas-wrap{background:#fff;border-radius:10px;margin:12px auto 0;max-width:400px;height:120px;position:relative;}
 .sign-canvas{width:100%;height:100%;border-radius:10px;cursor:crosshair;}
-.sign-clear{position:absolute;top:4px;right:8px;background:none;border:none;color:#999;font-size:11px;cursor:pointer;}
-.sign-btn{padding:16px 40px;background:var(--orange);color:white;border:none;border-radius:12px;font-size:16px;font-weight:700;font-family:'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;margin-top:12px;transition:all .2s;}
+.sign-clear{min-height:44px;padding:0 16px;background:none;border:none;color:#e5e7eb;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;}
+.sign-lead{font-size:14px;line-height:1.5;color:#c9ccd2;margin-bottom:8px;}
+.sign-btn{max-width:100%;padding:16px 28px;background:var(--orange);color:var(--accent-ink);border:none;border-radius:12px;font-size:16px;font-weight:700;font-family:'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;margin-top:12px;transition:all .2s;}
 .sign-btn:hover{filter:brightness(1.15);}
-.sign-btn:disabled{opacity:.4;cursor:not-allowed;}
+.sign-btn:disabled{background:#3a3d46;color:#c9ccd2;cursor:not-allowed;}
 .schedule-section{margin-top:20px;text-align:center;}
-.schedule-input{padding:12px;background:#1e2028;border:1px solid #2a2d35;border-radius:8px;color:#e5e7eb;font-size:14px;font-family:'Barlow',sans-serif;width:100%;max-width:300px;}
-.footer{text-align:center;padding:30px 20px;font-size:11px;color:#8b8e96;border-top:1px solid #2a2d35;margin-top:30px;}
+.schedule-label{display:block;font-size:14px;color:#c9ccd2;margin-bottom:8px;}
+.schedule-note{font-size:13px;line-height:1.5;color:#c9ccd2;margin-top:8px;}
+.schedule-input{padding:12px;background:#1e2028;border:1px solid #2a2d35;border-radius:8px;color:#e5e7eb;color-scheme:dark;font-size:16px;min-height:44px;font-family:'Barlow',sans-serif;width:100%;max-width:300px;}
+.footer{text-align:center;padding:30px 20px;font-size:13px;color:#c9ccd2;border-top:1px solid #2a2d35;margin-top:30px;}
 .success-overlay{display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,11,14,.97);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:16px;padding:24px;}
 .success-overlay.show{display:flex;}
 .success-icon{font-size:60px;}
@@ -1110,7 +1179,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 .scope-list li:last-child{border-bottom:none;}
 .trust{background:#1e2028;border:1px solid #2a2d35;border-radius:10px;padding:12px 14px;}
 .trust-row{font-size:13px;color:#e5e7eb;padding:4px 0;}
-.trust-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:8px;border-radius:10px;border:1px solid var(--orange);color:var(--orange);font-weight:700;font-size:14px;text-decoration:none;}
+.trust-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:8px;border-radius:10px;border:1px solid var(--orange);color:var(--accent-text);font-weight:700;font-size:14px;text-decoration:none;}
 .cxl-box{background:#fff;color:#111;border-radius:10px;padding:14px;margin:16px 0;text-align:left;}
 @media(max-width:500px){.tier-price{font-size:22px;}.tier-name{font-size:17px;}}
 </style>
@@ -1122,8 +1191,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   <div class="addr">${esc(deal.address)}</div>
   <div class="rep-bar">
     <div>
-      <div class="rep-name">${esc(deal.repName)}</div>
-      ${deal.repEmail ? `<div class="rep-contact">${esc(deal.repEmail)}</div>` : ''}
+      <div class="rep-name">${esc(_repName || BRAND.name)}</div>
+      ${_repEmail ? `<div class="rep-contact">${esc(_repEmail)}</div>` : ''}
       ${repContactButtons(deal.repPhone)}
     </div>
   </div>
@@ -1149,11 +1218,11 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     <div class="ins-detail">Carrier: <strong>${esc(deal.insuranceCarrier)}</strong></div>
     ${deal.claimNumber ? `<div class="ins-detail">Claim #: ${esc(deal.claimNumber)}</div>` : ''}
     ${deal.deductible ? `<div class="ins-detail">Your deductible: <strong>${fmtCurrency(deal.deductible)}</strong></div>` : ''}
-    <div style="font-size:11px;color:#8b8e96;margin-top:8px;">You manage your claim with your insurer; we provide our estimate and documentation. ${esc(_insPlan && _insPlan.terms ? _insPlan.terms : '')}</div>
+    <div style="font-size:13px;line-height:1.5;color:#c9ccd2;margin-top:8px;">You manage your claim with your insurer; we provide our estimate and documentation. ${esc(_insPlan && _insPlan.terms ? _insPlan.terms : '')}</div>
   </div>
   ` : ''}
 
-  <div class="section-title">Financing Options</div>
+  <div class="section-title">${_band ? 'Financing Options' : 'Payment'}</div>
   <div class="finance-section" id="financeOpts"></div>
   ${_band ? `<div class="finance-disc">Financing is through the ${esc(_band.lender)} marketplace, subject to credit approval. The lender sets the rate and terms. Not an offer of credit.</div>
   <a class="check-rate-btn" href="${esc(_band.preQualUrl)}" target="_blank" rel="noopener noreferrer" data-deal-action="checkRate">Check my rate</a>
@@ -1163,16 +1232,17 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   ${kyNotices}
   ${cxlStatement}
   <div class="sign-section">
-    <p style="font-size:13px;color:#8b8e96;margin-bottom:8px;">By signing below, you authorize ${BRAND.nameEsc} to proceed with the selected roof package.</p>
+    <p class="sign-lead">By signing below, you authorize ${BRAND.nameEsc} to proceed with the selected roof package.</p>
     <div class="sign-canvas-wrap">
-      <canvas id="sigCanvas" class="sign-canvas"></canvas>
-      <button class="sign-clear" data-deal-action="clearSig">Clear</button>
+      <canvas id="sigCanvas" class="sign-canvas" role="img" aria-label="Signature box. Draw your signature with a finger or a mouse."></canvas>
     </div>
+    <button type="button" class="sign-clear" data-deal-action="clearSig">Clear signature</button>
     <div class="schedule-section">
-      <p style="font-size:12px;color:#8b8e96;margin-bottom:8px;">Preferred installation date:</p>
-      <input type="date" id="schedDate" class="schedule-input" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}">
+      <label class="schedule-label" for="schedDate">Preferred installation date (optional)</label>
+      <input type="date" id="schedDate" class="schedule-input" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}" aria-describedby="schedNote">
+      <p class="schedule-note" id="schedNote">This is a request. We'll confirm the date with you.</p>
     </div>
-    <button class="sign-btn" id="submitBtn" data-deal-action="submit" disabled>✓ ACCEPT & SCHEDULE</button>
+    <button type="button" class="sign-btn" id="submitBtn" data-deal-action="submit" disabled>✓ ACCEPT & SIGN</button>
   </div>
   ${kyForms}
   ${cxlPacket}
@@ -1186,7 +1256,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 <div class="success-overlay" id="successOverlay">
   <div class="success-icon">🎉</div>
   <div class="success-text">You're All Set!</div>
-  <div class="success-sub">We've received your selection and signature. Your rep ${esc(deal.repName)} will be in touch shortly to confirm your installation date.</div>
+  <div class="success-sub">We've received your selection and signature. Your rep${_repName ? ' ' + esc(_repName) : ''} will be in touch shortly to confirm your installation date.</div>
 </div>
 
 <script type="application/json" id="nbd-deal-data">${
@@ -1196,7 +1266,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       prices: Object.fromEntries(pricedTiers.map(t => [t, _dt[t].price])),
     }).replace(/</g, '\\u003c')
   }</script>
-<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=7"><\/script>
+<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=8"><\/script>
 </body></html>`;
   }
 
@@ -1448,7 +1518,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 
     const brand = _dealBrand().name;
     const subject = `Your Roof Estimate — ${brand}`;
-    const body = `Hi ${deal.customerName || 'there'},\n\nThank you for giving us the opportunity to earn your business! I've put together your personalized roof estimate.\n\nView your options here: ${shareUrl}\n\nYou can compare packages, see financing options, and digitally sign — all from your phone.\n\nBest,\n${deal.repName || ''}\n${brand}\n${deal.repPhone || ''}`;
+    const body = `Hi ${deal.customerName || 'there'},\n\nThank you for giving us the opportunity to earn your business! I've put together your personalized roof estimate.\n\nView your options here: ${shareUrl}\n\nYou can compare packages${_dealBrand().isPlatform ? ', see financing options,' : ''} and digitally sign — all from your phone.\n\nBest,\n${deal.repName || ''}\n${brand}\n${deal.repPhone || ''}`;
 
     if (window.NBDComms && typeof window.NBDComms.sendEmail === 'function') {
       // The server only sends to an address on a customer record, so a deal
@@ -1543,7 +1613,17 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       const acceptUrl = res && res.data && res.data.acceptUrl;
       // integrations/sms.a2pApproved, read server-side (default false).
       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
-      if (acceptUrl) { deal.acceptUrl = acceptUrl; saveDealRooms(); }
+      if (acceptUrl) {
+        deal.acceptUrl = acceptUrl;
+        // This link's own last day, so the board and the page name the same one.
+        const until = Number(res.data.expiresAt);
+        if (until > 0) {
+          deal.expiresAt = new Date(until).toISOString();
+          if (deal.status === DEAL_STATUS.EXPIRED) deal.status = DEAL_STATUS.SENT;
+          syncDealToFirestore(deal);
+        }
+        saveDealRooms();
+      }
       return acceptUrl || null;
     } catch (e) {
       console.error('createDealAcceptToken failed:', e);
@@ -1772,7 +1852,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
               : `<button data-cb-action="remove" data-cb-id="${esc(d.id)}" class="cbr-act cbr-act-ghost">🗑 Delete</button>`}
           </div>
         </div>
-        <div class="cbr-m10-mt8">Created ${timeAgo(d.createdAt)}${_isClosedDeal(d) ? '' : ' · Expires ' + fmtDate(d.expiresAt)}${d.scheduledInstallDate ? ' · 🔨 Install ' + esc(fmtDate(d.scheduledInstallDate)) : ''}</div>
+        <div class="cbr-m10-mt8">Created ${timeAgo(d.createdAt)}${_isClosedDeal(d) ? '' : ' · Expires ' + fmtDate(d.expiresAt)}${d.scheduledInstallDate ? ' · 🔨 ' + (d.status === DEAL_STATUS.SCHEDULED ? 'Install ' : 'Asked for ') + esc(fmtDate(d.scheduledInstallDate)) : ''}</div>
       </div>
     `).join('');
   }
