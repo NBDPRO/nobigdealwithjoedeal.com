@@ -16,6 +16,7 @@
  *   1. a star-rating claim in words: "5-star rated", "5-Star Roofer",
  *      "five-star contractor", "5.0 stars", "4.9 on Google", "rated 5.0" …
  *   2. a hard-coded review count: "31 Google reviews", "29 five-star reviews"
+ *      (2026-12-17: except the one DATED count in the review-count partial)
  *   3. JSON-LD aggregateRating or reviewCount (no build step generates them
  *      from real data, so any copy is hand-typed; a Review's own reviewRating
  *      is allowed: it is one real review's stars)
@@ -62,10 +63,23 @@ const TEXT_BANNED = [
   ['a hard-coded review count', /\b\d{1,4}\+? (verified |real |five[- ]star |5[- ]star )?google reviews\b|\b\d{1,4}\+? (five|5)[- ]star reviews\b/i],
 ];
 
+// 2026-12-17 (Joe's go, game plan row 49): the ONE allowed static count is the
+// DATED review-count partial ("N Google reviews · as of <date>"); the date keeps
+// it from going stale. tests/review-count-dated-2026-12-17.test.js pins it.
+// It carries no rating, so the score and star checks still cover it.
+const DATED_COUNT_REGION = /<!--\s*nbd:partial review-count\s*-->(?:(?!<!--\s*\/nbd:partial)[\s\S])*?as of <time datetime="\d{4}-\d{2}-\d{2}">[\s\S]*?<!--\s*\/nbd:partial review-count\s*-->/g;
+const DATED_COUNT_SOURCE = path.join(PARTIALS, 'review-count.html');
+const DATED_COUNT_PHRASE = /\b\d{1,4} Google reviews &middot; as of <time datetime="\d{4}-\d{2}-\d{2}">/;
+function dropDatedCount(src, f) {
+  if (f === DATED_COUNT_SOURCE) return src.replace(DATED_COUNT_PHRASE, 'as of <time>');
+  return src.replace(DATED_COUNT_REGION, (m) => m.replace(DATED_COUNT_PHRASE, 'as of <time>'));
+}
+
 const hits = {};
 let scanned = 0;
 for (const f of FILES) {
-  const raw = stripComments(fs.readFileSync(f, 'utf8'), f);
+  const src = dropDatedCount(fs.readFileSync(f, 'utf8'), f);
+  const raw = stripComments(src, f);
   const r = rel(f);
   scanned++;
   const text = plain(raw);

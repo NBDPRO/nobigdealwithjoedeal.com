@@ -139,7 +139,7 @@ console.log('\nCode ratios (an estimate code in another unit than its product)')
   const none = mism.filter(([, p, u]) => !L.suggestCodeRatio(p, u));
   ok('every one of the 19 starter codes in another unit gets a suggestion from its product', mism.length === 19 && none.length === 0, none.map((x) => x[0]));
   const sug = (code) => { const m = mism.find((x) => x[0] === code); return L.ratioText(L.suggestCodeRatio(m[1], m[2])); };
-  ok('the suggestions read the product\'s coverage: 10 squares a roll, 25 ft a bundle, 32 sq ft a sheet, 100 pieces a box', sug('RFG SYN-TAMKO') === '10' && sug('RFG RIDG-ARC') === '25' && sug('RFG OSB716') === '32' && sug('RFG STPF-AL') === '100' && sug('RFG RIDG-TAMKO') === '33.3');
+  ok('the suggestions read the product\'s coverage: 9.06 squares a TAMKO roll, 25 ft a bundle, 32 sq ft a sheet, 100 pieces a box', sug('RFG SYN-TAMKO') === '9.06' && sug('RFG RIDG-ARC') === '25' && sug('RFG OSB716') === '32' && sug('RFG STPF-AL') === '100' && sug('RFG RIDG-TAMKO') === '33.3');
   ok('no suggestion when the units match or the product says nothing', L.suggestCodeRatio({ unit: 'SQ', coverage: { bundlesPerSq: 3 } }, 'SQ') === null && L.suggestCodeRatio({ unit: 'EA', coverage: null }, 'SF') === null);
   const links = [{ id: 'under_001', codeRatios: { 'RFG SYN': { num: 10, den: 1 } } }];
   ok('ratios are read from the product that holds them', L.lineCodeRatios(links)['RFG SYN'].num === 10 && L.lineCodeRatios(links)['RFG SYN'].productId === 'under_001');
