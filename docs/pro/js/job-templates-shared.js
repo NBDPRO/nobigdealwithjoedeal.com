@@ -30,7 +30,7 @@
   const KEY = 'nbd_company_job_templates_v1';   // nbd_* is cleared at sign-out
   const REFRESH_MS = 2 * 60 * 1000;
   let S = { cid: '', owner: false, docs: {} };
-  let checkedAt = 0, pulling = null;
+  let checkedAt = 0, pulling = null, misses = 0;
 
   try {
     const saved = JSON.parse(W.localStorage.getItem(KEY) || 'null');
@@ -62,6 +62,13 @@
     return !!uid() && !viewer && (named || cid) === uid();
   }
 
+  /** No answer from the server: ask again soon, three times, not in two minutes. */
+  function again() {
+    if (misses >= 3) { misses = 0; return; }
+    misses++;
+    W.setTimeout(() => refresh(true), misses * 4000);
+  }
+
   /** Pull the company's templates. Resolves true when something changed. */
   function refresh(force) {
     if (pulling) return pulling;
@@ -70,19 +77,21 @@
     checkedAt = Date.now();
     pulling = (async () => {
       const cid = await companyKey();
-      if (!cid) return false;
+      if (!cid) { again(); return false; }
       const snap = await W.getDocs(W.collection(W._db || W.db, 'companies', cid, 'jobTemplates'));
-      const docs = {};
+      const docs = {}, fromDevice = !!(snap.metadata && snap.metadata.fromCache);
       snap.forEach((d) => {
         const x = d.data() || {};
         docs[d.id] = { tpl: x.tpl || null, prev: x.prev || null, version: Number(x.version) || 0 };
       });
+      if (fromDevice) again(); else misses = 0;
+      if (fromDevice && !Object.keys(docs).length) return false;   // no connection yet, not "none shared"
       const next = { cid, owner: await ownerOf(cid), docs };
       const changed = JSON.stringify(next) !== JSON.stringify(S);
       S = next; persist();
       if (changed) repaint();
       return changed;
-    })().catch((e) => { console.warn('[SharedTemplates] not loaded:', (e && e.message) || e); return false; })
+    })().catch((e) => { console.warn('[SharedTemplates] not loaded:', (e && e.message) || e); again(); return false; })
       .then((r) => { pulling = null; return r; });
     return pulling;
   }

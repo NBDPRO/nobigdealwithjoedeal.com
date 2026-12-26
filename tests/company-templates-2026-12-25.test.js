@@ -134,6 +134,30 @@ const PATH = 'companies/owner1/jobTemplates/';
     ok('the button shares it', db[PATH + BUILT.id].tpl.name === 'Next' && owner.toasts.some((t) => /^Shared\./.test(t)), owner.toasts);
   }
 
+  console.log('\n6. The first tap after a search, and a first read that fails');
+  {
+    // Leaving the search box fires "change" between the press and the release. A redraw
+    // then takes the pressed button away, and the browser drops the tap.
+    owner.JobTemplatesUI.openPicker({});
+    const cards2 = { innerHTML: '' }, host = { id: 'jtModalBody', querySelector: (q) => (q === '.jt-results' ? cards2 : null) };
+    const box = { id: 'jtSearch', value: 'gutter', dataset: { jtAction: 'search' }, closest: (q) => (q === '#jtModalBody' ? host : null) };
+    owner.fire('input', { type: 'input', target: box }); const drew = cards2.innerHTML; cards2.innerHTML = 'same cards';
+    owner.fire('change', { type: 'change', target: box });
+    ok('leaving the search box redraws nothing', /jt-card/.test(drew) && cards2.innerHTML === 'same cards', cards2.innerHTML.slice(0, 60));
+    box.value = 'ridge'; owner.fire('change', { type: 'change', target: box });
+    ok('words that arrive with the change still search', cards2.innerHTML !== 'same cards');
+
+    const late = login('rep3', { role: 'sales_rep' }), read = late.getDocs; let tries = 0;
+    const waits = []; late.setTimeout = (f, ms) => { waits.push(ms); setImmediate(f); return 1; };
+    const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((f) => setImmediate(f)); };
+    late.getDocs = async (c) => { if (++tries === 1) throw new Error('client is offline'); if (tries === 2) return { metadata: { fromCache: true }, forEach: () => {} }; return read(c); };
+    await late.NBDSharedTemplates.refresh(true); await settle();
+    ok('a failed read, then an empty one from the device, are tried again', !!late.NBDSharedTemplates.get(BUILT.id) && tries === 3, tries);
+    late.getDocs = async () => { tries++; throw new Error('client is offline'); }; tries = 0;
+    await late.NBDSharedTemplates.refresh(true); await settle();
+    ok('it stops after a few tries, and keeps what it had', tries === 4 && !!late.NBDSharedTemplates.get(BUILT.id), tries);
+  }
+
   console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
   if (fails.length) { fails.forEach((f) => console.log('  FAIL ' + f)); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });

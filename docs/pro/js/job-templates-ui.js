@@ -4081,6 +4081,9 @@
 
       // ── Library search (re-render + restore caret, PL pattern) ──
       if (action === 'search') {
+        // Leaving the box fires "change" with the same words, between a press on a card
+        // and its release. A redraw there takes the pressed button away and the tap is lost.
+        if (ev.type === 'change' && (el.value || '') === state.search) return;
         state.search = el.value || '';
         if (paintSearchResults(el)) return;
         reRender();

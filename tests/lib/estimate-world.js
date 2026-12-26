@@ -49,6 +49,7 @@ function world(platform) {
     'materials-list.js'].forEach((f) => vm.runInContext(read('docs/pro/js/' + f), box, { filename: f }));
   if (platform === false) win.NBDTenantRules.isPlatformTenant = () => false;
   win.click = (action, id) => (listeners.click || []).forEach((f) => f({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id } }) }, preventDefault() {}, stopPropagation() {} }));
+  win.fire = (type, ev) => (listeners[type] || []).forEach((f) => f(ev));
   win.input = (target) => (listeners.input || []).forEach((f) => f({ target }));
   return win;
 }
