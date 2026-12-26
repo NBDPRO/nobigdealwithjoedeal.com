@@ -415,7 +415,7 @@ const has = (html, s) => !!html && (html.indexOf(s) !== -1 || html.indexOf(esc(s
     ok('clicking Elite selects it', onBtn(body()) === 'elite', onBtn(body()));
     click('set-warranty-package', 'beyond');
     ok('a bogus package id is ignored', onBtn(body()) === 'elite');
-    click('go-preview');
+    click('set-permit', 'yes'); click('go-preview');
     // The paper names no warranty length (Joe 2026-12-14); the saved sentence keeps it.
     ok('preview prints the Elite sentence without its years', /jt-prop-warranty/.test(body())
       && has(body(), 'Workmanship warranty (Elite package); fully transferable') && !has(body(), '20-year'));
@@ -428,7 +428,7 @@ const has = (html, s) => !!html && (html.indexOf(s) !== -1 || html.indexOf(esc(s
 
     const again = start(SIDING);
     ok('the next estimate starts back at Standard', onBtn(again) === 'standard', onBtn(again));
-    click('go-preview');
+    click('set-permit', 'yes'); click('go-preview');
     click('create-estimate');
     await new Promise((r) => setTimeout(r, 30));
     const last2 = saved[saved.length - 1];

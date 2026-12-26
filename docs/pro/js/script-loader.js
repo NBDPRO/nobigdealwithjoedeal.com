@@ -320,7 +320,7 @@
       'js/price-import.js?v=4',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=19',
+      'js/estimate-builder-v2.js?v=20',
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',

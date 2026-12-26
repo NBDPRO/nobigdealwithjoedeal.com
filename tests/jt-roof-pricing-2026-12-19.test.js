@@ -130,10 +130,10 @@ const book = (crew) => ({ jobItem: () => ({ materialCost: FAKE.mat, laborCost: F
     ok('the price needed is cost / (1 - floor)', fl.neededPreTaxCents === Math.ceil(fl.costCents * 2), fl);
     ok('an insurance scope is never checked', JT.dayRateFloor(JT.resolveSelection([{ templateId: fr.id }], { jobMode: 'insurance' })).on === false);
     let refused = null;
-    try { await JT.createEstimate([{ templateId: fr.id }], {}); } catch (e) { refused = e; }
+    try { await JT.createEstimate([{ templateId: fr.id }], { permit: true }); } catch (e) { refused = e; }
     ok('under the floor: createEstimate refuses and says what reaches it', refused && refused.belowCrewFloor && refused.belowCrewFloor.neededPreTaxCents === fl.neededPreTaxCents, refused && refused.message);
     let past = null;
-    try { await JT.createEstimate([{ templateId: fr.id }], { allowBelowFloor: true }); } catch (e) { past = e; }
+    try { await JT.createEstimate([{ templateId: fr.id }], { allowBelowFloor: true, permit: true }); } catch (e) { past = e; }
     ok("the owner's yes (allowBelowFloor) gets past the floor check", !(past && past.belowCrewFloor), past && past.message);
   }
 
