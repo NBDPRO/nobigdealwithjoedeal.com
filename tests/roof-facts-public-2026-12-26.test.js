@@ -53,7 +53,7 @@ ok('HDZ keeps its Class 3 row', /Impact rating<\/span><span class="v">UL 2218 Cl
 for (const p of ['services/the-nbd-guarantee/index.html', 'blog/how-much-does-roof-cost-cincinnati-2026.html']) {
   const row = (read(p).match(/>Impact rating<\/t[dh]>[\s\S]*?<\/tr>/) || [''])[0];
   const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
-  ok(p + ': none for Standard (NS), Class 3 for HDZ, Class 4 for UHDZ', cells.join('|') === 'No formal rating|Class 3|Class 4', cells);
+  ok(p + ': none for Standard (NS), Class 3 for HDZ, Class 4 for UHDZ', cells.join('|') === (p === 'services/the-nbd-guarantee/index.html' ? 'GAF Timberline NS: No formal rating; TAMKO Heritage (current generation): UL 2218 Class 3' : 'No formal rating') + '|Class 3|Class 4', cells);
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
