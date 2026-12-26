@@ -342,7 +342,7 @@ const openDeal = async (fns, token) => {
       const made = [];
       const ids = {};
       const c = { document: { createElement: node, getElementById: (id) => made.find((m) => m.id === id) || (ids[id] = ids[id] || null), body: { appendChild() {} }, activeElement: null }, location: { hostname: 'x' }, console,
-        NBDQuickQuote: QQ, nbdModal: { open() {}, close() {} }, showToast: (m) => toasts.push(m), auth: { currentUser: { uid: 'U1' } }, db: {}, _customerId: 'L1', _currentLead: { firstName: 'Dana' }, _userClaims: { companyId: 'U1' },
+        NBDQuickQuote: QQ, NBDTenantRules: { depositConfig: () => ({ CASH_DEPOSIT_PCT: 50 }) }, nbdModal: { open() {}, close() {} }, showToast: (m) => toasts.push(m), auth: { currentUser: { uid: 'U1' } }, db: {}, _customerId: 'L1', _currentLead: { firstName: 'Dana' }, _userClaims: { companyId: 'U1' },
         doc: (d, coll, id) => db.doc(coll + '/' + id), updateDoc: (ref, patch) => ref.update(patch), setDoc: (ref, d) => ref.set(d), serverTimestamp: () => 'now' };
       c.window = c;
       vm.runInNewContext(src, c);

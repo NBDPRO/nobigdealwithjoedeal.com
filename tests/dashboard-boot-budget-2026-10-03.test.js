@@ -338,10 +338,9 @@ SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
 // charges (deposit-rule.js chargeDueNow, moved here from the server), honest portal-link copy and the failed-bank-payment
 // note (invoice-pipeline.js). 2,676 B over with the pinned esbuild. Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
-// +1 KB shipped local, deliberate (2026-12-22, Joe: "Raise both", up to 6 KB dashboard and 2 KB customer page for the
-// template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
-// as it is. The rest of the raise lands with #3628. Own line.
-SHIPPED_CEILING.localBytes += 1024;
+// +6 KB shipped local, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its
+// money and privacy half), measured 2,704,760 B against 2,699,060 B. Own line.
+SHIPPED_CEILING.localBytes += 6 * 1024;
 // +4.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): the rule for
 // "no working link", the plain-words refusal and the Send Invoice choice (invoice-pipeline.js). 2,706,081 B, 4,461 B over
 // with the pinned esbuild. Own line.
@@ -593,6 +592,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 10 * 1024 + 256;
 CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): see the dashboard line. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 768;
+// +2 KB shipped, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its money
+// and privacy half), measured 1,464,874 B against 1,463,296 B. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

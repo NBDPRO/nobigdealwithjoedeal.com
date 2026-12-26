@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=9';
+const QQ_SRC = '/pro/js/quick-quote.js?v=10';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));
@@ -4241,8 +4241,10 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _cfg = window.NBD_ESTIMATE_CONFIG;
   const tierLabelStr = (_cfg && typeof _cfg.tierLabel === 'function')
     ? _cfg.tierLabel(_tierKey) : ({ economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' })[_tierKey] || '';
-  const warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
+  let warrantyBlurb = (_cfg && typeof _cfg.tierWarrantyBlurb === 'function')
     ? _cfg.tierWarrantyBlurb(_tierKey) : '';
+  // No GAF System Plus on a roof that is not GAF shingles (tenant-rules.js, 2026-12-22).
+  if (window.NBDTenantRules?.gafSystemPlusFits && !window.NBDTenantRules.gafSystemPlusFits([].concat(est.rows || [], est.lineItems || []))) warrantyBlurb = window.NBDTenantRules.withoutSystemPlus(warrantyBlurb);
   // TIER_DISPLAY when loaded, else the same facts by key (pinned equal to
   // TIER_LABOR_YEARS by tests/warranty-pledge-labor-years-2026-10-06.test.js).
   // Economy: the shingle maker's standard limited warranty, NO system
