@@ -83,26 +83,15 @@ const REQUIRED_MARKUP = {
     'class="nav-links"', 'class="dropdown"',
     'src="/assets/js/nbd-nav.js"',
     '<span></span><span></span><span></span>'],
-  'nav-blog': ['id="mainNav"', 'id="navLinks"',
-    'class="nav-links"', 'class="dropdown"',
-    'src="/assets/js/nbd-nav.js"'],
   'nav-tool': ['id="mainNav"', 'src="/assets/js/nbd-nav.js"'],
-  // The 7 brand microsites (LumaNail, Roofivent, GAF Pivot Boot, GAF Timberline,
-  // TAMKO Impact-Resistant Shingles + the two promise pages) ran 4 divergent link sets before
-  // 2026-08-19 — two of them dropped Pledge/Guarantee/Build entirely and pointed
-  // "Services" at a leaf page. Same contracts as nav-standard minus the dropdown,
-  // which this family does not have.
-  'nav-microsite': ['id="mainNav"', 'id="navLinks"', 'id="hamburger"',
-    'class="nav-links"',
-    'src="/assets/js/nbd-nav.js"',
-    '<span></span><span></span><span></span>'],
+  // ('nav-blog', 'mobile-nav-blog' and 'nav-microsite' removed 2026-12-25: blog posts and product pages had their
+  //  own menus. Every regular page now carries nav-standard, the homepage's menu; tools keep the lean nav-tool.)
   'mobile-nav-standard': ['id="mobileNav"'],
-  'mobile-nav-blog': ['id="mobileNav"'],
-  'footer-standard': ['<footer>', '</footer>'],
-  'footer-blog': ['<footer>', '</footer>'],
-  'footer-area': ['<footer>', '</footer>'],
-  'footer-extended': ['<footer>', '</footer>'],
-  'footer-slim': ['<footer', '</footer>', 'tel:+18594207382', '/privacy'],
+  'footer-standard': ['<footer class="nf">', '</footer>', 'href="/assets/css/nbd-footer.css"'],
+  'footer-blog': ['<footer class="nf">', '</footer>', 'href="/assets/css/nbd-footer.css"'],
+  'footer-area': ['<footer class="nf">', '</footer>', 'href="/assets/css/nbd-footer.css"'],
+  'footer-extended': ['<footer class="nf">', '</footer>', 'href="/assets/css/nbd-footer.css"'],
+  'footer-slim': ['<footer class="nf">', '</footer>', 'href="/assets/css/nbd-footer.css"'],
   // The phone sticky bar (2026-10-05, book-first): Book is the one filled
   // button, Call/Text are icon buttons. mobile-cta.css styles these classes
   // and nbd-nav.css hides `.mobile-cta-strip` while the drawer is open — lose
