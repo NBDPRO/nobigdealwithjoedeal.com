@@ -38,6 +38,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore } = require('firebase-admin/firestore');
 const { FieldValue } = require('firebase-admin/firestore');
 const { getSecret, hasSecret, SECRETS } = require('./_shared');
+const { isNbdCompanyId } = require('./slack-scope');
 
 // Platform tenant (NBD) — same env override as lead-bridge.js / care-plan.js.
 const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
@@ -273,6 +274,8 @@ exports.stormBriefing_onAlertSent = onDocumentCreated(
     if (!data) return;
     const alertId = data.alertId;
     if (!alertId) return;
+    // NBD's ops channel: an alert another company owns is never briefed here.
+    if (!isNbdCompanyId(data.companyId)) return;
 
     const db = getFirestore();
 

@@ -697,6 +697,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
+      .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
          portrait, small laptops, and phones. */
@@ -1254,6 +1255,9 @@
       .v2-packet-hint { font-size:12px; color:var(--m,#888); text-align:center; margin-bottom:6px; line-height:1.4; }
       .v2-packet-photos { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
       .v2-packet-photos[hidden] { display:none; }
+      .v2-ownpages-hint { font-size:11px; color:var(--m,#888); margin:0 0 6px; }
+      .v2-ownpages-row { display:flex; align-items:center; gap:10px; min-height:44px; font-size:13px; cursor:pointer; }
+      .v2-ownpages-row input { width:20px; height:20px; flex:none; accent-color:var(--orange,#BD5728); }
       .v2-packet-ph {
         position:relative; padding:0; aspect-ratio:1; border-radius:8px; overflow:hidden; cursor:pointer;
         border:2px solid var(--orange,#BD5728); background:var(--s,#111418); min-height:44px;
@@ -1396,6 +1400,10 @@
             <label>Raw Roof Area (SF)</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
           </div>
+          <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
+          <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
+            📎 Import a QuickMeasure PDF
+          </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
             <select id="v2pitch" data-field="pitch">
@@ -1435,6 +1443,10 @@
           <div class="v2-field">
             <label>Valley LF</label>
             <input type="number" id="v2valleyLf" placeholder="e.g. 32" data-field="valleyLf">
+          </div>
+          <div class="v2-field">
+            <label>Wall LF (roof meets a wall)</label>
+            <input type="number" id="v2wallLf" placeholder="e.g. 24" data-field="wallLf">
           </div>
           <div class="v2-field">
             <label>Pipes (count)</label>
@@ -1674,6 +1686,7 @@
             homeowner presentation, the printed quote, and the shared link.
           </div>
           <div id="v2photosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;"></div>
+          <div id="v2ownPages" hidden></div>
 
           <div class="v2-section">Preview / Export</div>
           <div class="v2-export-btns">
@@ -1976,6 +1989,9 @@
         case 'auto-measure':
           autoMeasure();
           break;
+        case 'import-quickmeasure':
+          importQuickMeasure();
+          break;
         case 'send-for-signature':
           sendForSignature();
           break;
@@ -2222,16 +2238,22 @@
     // (correct) waste the per-SQ engine derives. measurements.pitch is the RISE
     // integer, so the rise/run ratio is pitch/12. Without this, waste stayed stuck
     // at the initial default (1.17) regardless of the chosen pitch.
-    if (key === 'pitch' || key === 'cutUpRoof') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-        let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-        if (state.measurements.cutUpRoof) w += 0.03;
-        state.measurements.waste = w;
-      }
-    }
+    if (key === 'pitch' || key === 'cutUpRoof') _syncWaste();
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
     render();
+  }
+
+  // The waste factor in use: the pitch's own (plus 3% on a cut-up roof), or the
+  // one a QuickMeasure report recommends when that is higher (Joe: always use
+  // the report's; 2026-12-21: never below the pitch's own).
+  function _pitchWaste() {
+    const m = state.measurements;
+    const ratio = (Number(m.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
+    return window.EstimateBuilderV2.wasteFactorForPitch(ratio) + (m.cutUpRoof ? 0.03 : 0);
+  }
+  function _syncWaste() {
+    if (!window.EstimateBuilderV2 || typeof window.EstimateBuilderV2.wasteFactorForPitch !== 'function') return;
+    state.measurements.waste = Math.max(_pitchWaste(), Number(state.measurements.reportWaste) || 0);
   }
 
   function setSearch(q) {
@@ -2486,6 +2508,7 @@
 
   function clearScope() {
     state.scope = [];
+    delete state.measurements.qtyRules;   // a new scope counts by today's rules
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -2697,7 +2720,9 @@
       next.stories = Math.min(3, Math.max(1, Math.round(vendorStories)));
     }
 
-    state.measurements = Object.assign({}, state.measurements, next);
+    // A new measure replaces a QuickMeasure report, its waste included.
+    state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
+    _syncWaste();
 
     // A measurement change has to re-resolve the document live, exactly as
     // updateMeasurement (:1202) and applyImportedMeasurements (:3741) already
@@ -2754,7 +2779,7 @@
     const map = {
       rawSqft: 'v2rawSqft', pitch: 'v2pitch', eaveLf: 'v2eaveLf',
       rakeLf: 'v2rakeLf', ridgeLf: 'v2ridgeLf', hipLf: 'v2hipLf',
-      valleyLf: 'v2valleyLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
+      valleyLf: 'v2valleyLf', wallLf: 'v2wallLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
       skylights: 'v2skylights', tearOffLayers: 'v2layers', stories: 'v2stories',
       accessLevel: 'v2access'
     };
@@ -2797,6 +2822,9 @@
   // Disposal line choice: full-roof presets use DSP 30YD / DSP 40YD
   // (formula-gated by sq). Repair presets use DSP HAUL which is
   // manual-entry so user types their actual disposal cost.
+  // Two-story, 8/12+ and 12/12+ labor. One that does not apply to the roof is
+  // left off the estimate (autoCharge, estimate-logic-engine.js).
+  const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
@@ -2814,7 +2842,7 @@
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
@@ -2828,7 +2856,7 @@
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
         'LAB WALK', 'CUP IWS-E', 'CUP KICK'
@@ -2881,7 +2909,7 @@
         'LAB TO1', 'RFG OSB716', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS',
         'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
-        'RFG RIDG-VNT', 'RFG NAIL-C',
+        'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
@@ -2900,7 +2928,7 @@
         'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
-        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
       ],
@@ -2917,7 +2945,7 @@
         'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
-        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA',
+        'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
       ],
@@ -2943,7 +2971,7 @@
     state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
-    (preset.codes || []).forEach(c => state.scope.push({ code: c, overrides: {} }));
+    (preset.codes || []).forEach(c => state.scope.push(HEIGHT_PITCH.indexOf(c) !== -1 ? { code: c, overrides: {}, auto: true } : { code: c, overrides: {} }));
     // A roof preset loads in the picked maker's system for the tier (Joe,
     // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
     // HailGuard preset is TAMKO already; a repair keeps the shingle listed.
@@ -2971,7 +2999,7 @@
       if (!e || !e.code) return;
       if (existing[e.code]) { skipped++; return; }   // no double LAB MOB etc.
       existing[e.code] = true;
-      state.scope.push({ code: e.code, overrides: Object.assign({}, e.overrides) });
+      state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
       added++;
     });
     if (wasEmpty) {
@@ -3009,6 +3037,8 @@
       rawSqft:          m.rawSqft,
       pitch:            (Number(m.pitch) || 6) + '/12',   // unknown pitch → 6/12 (non-steep), never auto-charge steep
       cutUpRoof:        m.cutUpRoof,
+      // Set only when the report's waste is the higher one; the engine adds the cut-up 3% itself.
+      wasteFactorOverride: (Number(m.reportWaste) > 0 && Number(m.reportWaste) > _pitchWaste()) ? Number(m.reportWaste) - (m.cutUpRoof ? 0.03 : 0) : undefined,
       ridgeLf:          m.ridgeLf,
       eaveLf:           m.eaveLf,
       hipLf:            m.hipLf,
@@ -3043,7 +3073,7 @@
   // fresh object, never a mutation of the shared catalog entry. Used by every
   // path that feeds resolveEstimate — keep them in sync.
   function withSavedCost(base, s) {
-    return (s && s.savedCost) ? Object.assign({}, base, s.savedCost) : base;
+    return (s && (s.savedCost || s.auto)) ? Object.assign({}, base, s.savedCost, s.auto ? { autoCharge: true } : {}) : base;
   }
 
   // A reopened row's saved fixed customer price (2026-12-14: company prices),
@@ -3813,8 +3843,22 @@
     }
   }
 
+  // The company's own pages (estimate-pages.js) are fetched only where flag templateBuilder is on, so
+  // the scripts every page boots with don't grow for a switched-off feature. null = switched off.
+  async function _loadOwnPages() {
+    if (window.NBDEstimatePages) return window.NBDEstimatePages;
+    if (!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('templateBuilder'))) return null;
+    await window.ScriptLoader.load('/pro/js/estimate-pages-core.js?v=1');
+    await window.ScriptLoader.load('/pro/js/estimate-pages.js?v=2');
+    return window.NBDEstimatePages;
+  }
+
   function renderPhotos() {
     renderPacket();
+    // The company's own pages around the estimate (flag templateBuilder).
+    _loadOwnPages().then((own) => {
+      if (own) own.mount(document.getElementById('v2ownPages'), { photos: state.photos, leadId: state.leadId || (state.customer && state.customer.leadId) || null });
+    }).catch(() => {});                                // the download asks again and says so
     const grid = document.getElementById('v2photosGrid');
     const hint = document.getElementById('v2photosHint');
     if (!grid) return;
@@ -5627,7 +5671,29 @@
     const _base = 'Estimate-' + slug + '-' + (meta.estimate && meta.estimate.number || Date.now()) + '.pdf';
     const filename = window._tenantFileName ? await window._tenantFileName(_base) : _base;
 
-    const r = await fn({ template: 'estimate', payload, filename });
+    // The company's own pages (flag templateBuilder). They wrap the same estimate, from the same payload; if they
+    // can't be added, the rep is told why and gets the estimate without them. Never on the Internal View.
+    let own = null;
+    if (format !== 'internal-view') {
+      try {
+        const pages = await _loadOwnPages();
+        own = pages && await pages.forRender({
+          photos: meta.photos, customer: state.customer, userName: meta.estimate && meta.estimate.preparedBy, today: meta.estimate && meta.estimate.date,
+        });
+      } catch (e) {
+        console.warn('[estimate-v2] own pages did not load', e && e.message);
+        if (typeof window.showToast === 'function') window.showToast('Your own pages couldn’t be loaded. This copy is the estimate without them.', 'warning');
+      }
+    }
+    let r;
+    try {
+      r = await fn(Object.assign({ template: 'estimate', payload, filename }, own ? { pages: own } : {}));
+    } catch (e) {
+      if (!own) throw e;
+      if (typeof window.showToast === 'function') window.showToast(window.NBDEstimatePages.why(e), 'warning');
+      own = null;
+      r = await fn({ template: 'estimate', payload, filename });
+    }
     const data = r && r.data;
     if (!data || !data.ok || !data.url) throw new Error('Render returned no URL');
 
@@ -5636,7 +5702,9 @@
         // Same-origin HTML drives the PREVIEW (renders, never blocked); the
         // server PDF `url` becomes the high-fidelity Download. Without html the
         // viewer would embed the cross-origin Storage PDF and get blocked.
-        html:     previewHtml || undefined,
+        // With the company's own pages in it, only the PDF is the whole
+        // document, so the viewer offers that and no estimate-only preview.
+        html:     (!own && previewHtml) || undefined,
         url:      data.url,
         title:    'Project Estimate' + (payload.preparedFor && payload.preparedFor.name ? ' — ' + payload.preparedFor.name : ''),
         filename: data.filename || filename,
@@ -6005,6 +6073,9 @@
         } catch (_) { return null; }
       })(),
       coverCaption: null,
+      // The photos the rep tapped onto this estimate. The screen, the printed quote and the shared link already
+      // carried them; the downloaded PDF left them out (2026-12-22).
+      photos: (Array.isArray(meta.photos) ? meta.photos : []).filter((p) => p && /^https:/i.test(String(p.url || ''))).map((p) => ({ url: p.url })),
       // Body content
       summary,
       stats,
@@ -6305,12 +6376,17 @@
       rakeLf:           num(state.measurements.rakeLf),
       valleyLf:         num(state.measurements.valleyLf),
       wallLf:           num(state.measurements.wallLf),
+      reportWaste:      Number(state.measurements.reportWaste) || 0,
       chimneys:         num(state.measurements.chimneys),
       skylights:        num(state.measurements.skylights),
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
+      qtyRules:         state.measurements.qtyRules === 1 ? 1 : 2,
+      // Height and pitch labor this roof does not need today: kept so a pitch
+      // changed after a reopen still brings the charge in.
+      autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),
       // Line items in the classic builder's shape (code/desc/qty/rate/total),
       // PLUS the per-line material/labor split + units so a reopened estimate
       // can reconstruct B-8 retail line pricing without re-resolving the
@@ -6687,6 +6763,7 @@
       rakeLf:          Number(doc.rakeLf) || 0,
       valleyLf:        Number(doc.valleyLf) || 0,
       wallLf:          Number(doc.wallLf) || 0,
+      reportWaste:     Number(doc.reportWaste) || 0,
       chimneys:        Number(doc.chimneys) || 0,
       skylights:       Number(doc.skylights) || 0,
       stories:         Number(doc.stories) || 1,
@@ -6698,6 +6775,9 @@
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
       accessLevel:     doc.accessLevel || 'standard',
+      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
+      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
+      qtyRules:        Number(doc.qtyRules) || 1,
     };
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
@@ -6734,6 +6814,10 @@
         savedItem: /^JT PKG-/.test(r.code) ? { code: r.code, name: r.desc || r.name || r.code, category: r.category || 'roofing',
           unit: r.unit || 'JOB', materialCost: 0, laborCost: 0, qtyOverride: 1, tier: 'any', source: 'job-template-package', tags: ['roof-package'] } : null
       }));
+    (Array.isArray(doc.autoCodes) ? doc.autoCodes : []).forEach((c) => {
+      const on = state.scope.find((s) => s.code === c);
+      if (on) on.auto = true; else state.scope.push({ code: String(c), overrides: {}, auto: true });
+    });
     // Repopulate pass-through fees (measurement report, e-sign, permit upcharge)
     // from the saved SVC/passthru rows — else the FIRST edit after reopen drops
     // them from the live re-resolve (getCurrentEstimate reads state.passThru)
@@ -7807,15 +7891,29 @@
       state.measurements[k] = Number(imp[k]) || 0;
     });
     // Same pitch→waste rule as updateMeasurement so the imported pitch
-    // doesn't leave a stale waste factor behind.
-    if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-      if (state.measurements.cutUpRoof) w += 0.03;
-      state.measurements.waste = w;
-    }
+    // doesn't leave a stale waste factor behind. A drawing brings no
+    // recommended waste, so an earlier report's goes with the report.
+    if (imp.reportWaste == null) state.measurements.reportWaste = 0;
+    _syncWaste();
     state._reopenedClean = false;
     syncMeasurementInputs();
+  }
+
+  // "Import a QuickMeasure PDF" (quickmeasure-import.js, loaded on first tap).
+  // The report belongs to the estimate the rep tapped it on: if another one
+  // opened while the PDF was being read, nothing is applied.
+  async function importQuickMeasure() {
+    const say = (msg) => { const el = document.getElementById('v2measureStatus'); if (el) el.textContent = msg; };
+    const gen = _openGen;
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    const QM = window.NBDQuickMeasure;
+    if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
+    QM.open({ onApply: (meas) => {
+      if (gen !== _openGen) return;
+      applyImportedMeasurements(meas);
+      render();
+      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+    } });
   }
 
   // Put the builder back to a NEW estimate (2026-09-25, estimate#8 sibling).
@@ -7863,6 +7961,8 @@
     });
     syncCustomerInputs();
     ['v2measureAddr'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const ms = document.getElementById('v2measureStatus');
+    if (ms) ms.textContent = '';   // it speaks of the last estimate's measure
     // The last estimate's link box, status lines and co-owner fields, and a
     // Draw trip that started from it.
     _clearSendUi();
@@ -8930,6 +9030,7 @@
       effectiveEstimate: effectiveEstimate,
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
       marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js

@@ -135,7 +135,7 @@
      stay BEFORE dashboard-bootstrap.module.js (deferred scripts and modules
      run in document order): it installs the accessors the bootstrap then
      assigns window._userClaims / window.addDoc through. -->
-<script defer src="js/role-gate.js?v=11"></script>
+<script defer src="js/role-gate.js?v=12"></script>
 <!-- 2026-09-29: the "Join team / Not now" prompt claimInvite now requires of
      anyone who owns a company. Before the bootstrap, which calls it. -->
 <script defer src="js/invite-join.js?v=1"></script>
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=424"></script>
+<script src="js/script-loader.js?v=433"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -5817,58 +5817,6 @@
   </div>
 </div>
 
-<!-- ══ GAF QUICK MEASURE IMPORT ══════════════════════════════════════
-     The parser (tools.js: handleQMFile → renderQMPreview → applyQMData)
-     shipped without this markup, so the "📎 Import Quick Measure" button
-     threw a null-lookup on every click (QA wiring audit, 2026-07-27).
-     Every id here is the contract tools.js already expects:
-       #qmImportModal #qmDropZone #qmFileInput #qmStatus #qmStatusText
-       #qmPreview #qmPreviewGrid #qmApplyBtn
-     Drop-zone drag events are CSP-safe (data-on-* handled by the
-     dashboard-ui delegate); the file input uses data-change-action. -->
-<div class="modal-bg" id="qmImportModal">
-  <div class="modal m-modal-has-bar" style="max-width:560px;">
-    <button class="modal-close" data-action="call" data-fn="closeQMImportModal">✕</button>
-    <div class="m-modal-bar">
-      <button class="m-modal-bar-x" data-action="call" data-fn="closeQMImportModal" aria-label="Close">✕</button>
-      <div class="m-modal-bar-titles">
-        <span class="m-modal-bar-eyebrow">Quick Measure</span>
-        <span class="m-modal-bar-title">Import PDF</span>
-      </div>
-      <span class="m-modal-bar-spacer" aria-hidden="true"></span>
-    </div>
-    <div style="font-size:11px;color:var(--m);margin-bottom:14px;">
-      Drop a GAF Quick Measure report — AI pulls the measurements straight into your estimate.
-    </div>
-
-    <div id="qmDropZone" data-action="clickProxy" data-target="qmFileInput"
-      style="border:2px dashed var(--br);border-radius:10px;padding:26px 16px;text-align:center;cursor:pointer;transition:border-color .15s;">
-      <div style="font-size:30px;line-height:1;margin-bottom:8px;">📄</div>
-      <div style="font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--t);">
-        Tap to choose a PDF
-      </div>
-      <div style="font-size:11px;color:var(--m);margin-top:5px;">or drag it here · max 7.5 MB</div>
-    </div>
-    <input type="file" id="qmFileInput" accept="application/pdf,.pdf" class="dn">
-
-    <div class="ui-panel" id="qmStatus" style="display:none;margin-top:14px;padding:12px;">
-      <div id="qmStatusText" style="font-size:12px;color:var(--t);line-height:1.5;"></div>
-    </div>
-
-    <div id="qmPreview" style="display:none;margin-top:14px;">
-      <div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--m);margin-bottom:8px;">
-        Extracted measurements
-      </div>
-      <div id="qmPreviewGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;"></div>
-    </div>
-
-    <button id="qmApplyBtn" data-action="call" data-fn="applyQMData"
-      style="display:none;width:100%;margin-top:14px;background:var(--orange);color:var(--accent-fg,#fff);border:none;border-radius:8px;padding:14px;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;align-items:center;justify-content:center;gap:8px;">
-      ✓ Apply to Estimate
-    </button>
-  </div>
-</div>
-
 <div class="modal-bg" id="leadModal">
   <div class="modal m-modal-has-bar" style="max-width:600px;max-height:90vh;overflow-y:auto;">
     <button class="modal-close" data-action="closeModal" data-target="leadModal">✕</button>
@@ -6527,8 +6475,8 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=22"></script>
-<script defer src="js/dashboard-ui.js?v=22"></script>
-<script defer src="js/dashboard-actions.js?v=42"></script>
+<script defer src="js/dashboard-ui.js?v=23"></script>
+<script defer src="js/dashboard-actions.js?v=44"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7465,7 +7413,7 @@
 <script defer src="js/roof-report.js?v=2"></script>
 <script defer src="js/property-intel.js?v=8"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
-<script defer src="js/tools.js?v=17"></script>
+<script defer src="js/tools.js?v=18"></script>
 <!-- ALL scripts use defer for consistent load ordering.
      Defer scripts execute in document order after DOM ready.
      The loading spinner covers the gap. billing-gate and
@@ -7549,7 +7497,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=27"></script>
+<script defer src="js/dark-features.js?v=28"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7618,7 +7566,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=52"></script>
+<script defer src="js/invoice-pipeline.js?v=54"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7648,8 +7596,8 @@
 <script defer src="js/google-calendar-ui.js?v=8"></script>
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
-<script defer src="js/production-logic.js?v=3"></script>
-<script defer src="js/production.js?v=14"></script>
+<script defer src="js/production-logic.js?v=4"></script>
+<script defer src="js/production.js?v=15"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7670,7 +7618,7 @@
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
      the Close Board deal room all read it. -->
-<script defer src="js/ky-insurance-law.js?v=11"></script>
+<script defer src="js/ky-insurance-law.js?v=12"></script>
 <script defer src="js/job-classification.js?v=1"></script>
 <!-- LAZY: estimates.js + the rest of the estimate engine load via ScriptLoader's
      `estimates` bundle (PR 2c). estimate-config stays eager (prerequisite read

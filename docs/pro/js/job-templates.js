@@ -48,6 +48,12 @@
   // Overhead codes that make sense once per job, no matter how many
   // templates are merged into one estimate — merged down to ONE line whose
   // fixed qty is the MAX across occurrences (see resolveSelection).
+  // Two-story, steep and cut-up labor (estimate-logic-engine.js HEIGHT_PITCH):
+  // with no typed quantity it is on the estimate only when the roof needs it.
+  function autoCharge(code) {
+    const EL = window.EstimateLogic;
+    return !!(EL && EL.HEIGHT_PITCH && EL.HEIGHT_PITCH.indexOf(code) !== -1);
+  }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
     'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
@@ -408,9 +414,6 @@
     jt_sf_frieze_trim_repair: ['SFT DC'],           // "New aluminum drip cap over the frieze is toggled on"
     jt_fr_asphalt_best: ['RFG SMT'],                // "confirm soffit intake before removing"
     jt_fr_two_layer_tearoff: ['DSP OVER'],          // "keep it unless the roof is small"
-    // Description: "Includes the extra labor, staging, and safety equipment";
-    // both lines count 0 until the pitch or the stories call for them.
-    jt_fr_steep_cutup: ['LAB ADR-VS', 'LAB ADR-2S'],
     jt_sp_slate_repair_10: ['EQP RJ'],              // "keep it on 9/12+ or 2-story work"
     jt_se_board_up_dry_in: ['LAB PHOTO'],           // "Photo-document all damage BEFORE covering"
     jt_ex_entry_door_replace: ['Lockset and deadbolt install'], // "homeowner-supplied hardware ... toggle off"
@@ -1482,7 +1485,7 @@
         const line = Object.assign({}, base);
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
-        }
+        } else if (autoCharge(code)) line.autoCharge = true;
         if (choice && choice.unitPriceOverride != null) {
           // Same semantics as the custom-item path above.
           line.materialCost = 0;
@@ -1748,6 +1751,8 @@
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
+      qtyRules:        ctx.qtyRules || 2,
+      autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {
         const matT = Number(line.materialTotal) || 0;
@@ -2204,7 +2209,8 @@
         // formula — leave the builder's formula in charge and flag it.
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
-      return { code, overrides };
+      const auto = overrides.qty == null && autoCharge(code);
+      return auto ? { code, overrides, auto: true } : { code, overrides };
     });
 
     if (anyPriceOverride) {
