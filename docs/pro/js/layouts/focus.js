@@ -64,6 +64,8 @@
       why: function (r) { return r.daysLate > 0 ? 'Follow-up was due ' + plural(r.daysLate, 'day') + ' ago' : 'Follow-up is due today'; } },
     { id: 'est-quiet',     rank: 80, when: function (r) { return r.kind === 'estimate'; },
       why: function (r) { return 'Estimate went out ' + plural(r.daysOut || 0, 'day') + ' ago; no answer yet'; } },
+    { id: 'appt-today',    rank: 90, when: function (r) { return r.kind === 'appointment'; },
+      why: function (r) { return 'Appointment ' + (r.timeLabel || 'today') + (r.address ? ' · ' + clip(r.address, 60) : ''); } },
   ];
   function ruleFor(r, now) {
     for (var i = 0; i < RULES.length; i++) { if (RULES[i].when(r, now)) return RULES[i]; }
@@ -81,6 +83,7 @@
     var rule = ruleFor(r, now == null ? Date.now() : now);
     var id = rule ? rule.id : '';
     if (id === 'appt-soon') return hi + 'I\'m heading your way for our ' + (r.timeLabel ? r.timeLabel + ' ' : '') + 'appointment. See you soon.';
+    if (id === 'appt-today' && r.sortMs > (now == null ? Date.now() : now)) return hi + 'confirming our ' + (r.timeLabel ? r.timeLabel + ' ' : '') + 'appointment today. Does that still work for you?';
     if (id === 'call-missed' || id === 'call-urgent') return hi + 'sorry I missed you. What\'s a good time to talk?';
     if (id === 'call-text' || id === 'call-other') return hi + 'got your message. When is a good time to talk?';
     if (id === 'est-opened' || id === 'est-quiet') return hi + 'just checking that you got the estimate, and whether you have any questions.';
@@ -95,12 +98,16 @@
     var out = [], seen = {};
     function push(r) {
       var id = r.leadId ? 'L' + r.leadId : r.key;
-      if (seen[id]) return;          // a person appears once (the plan already dedupes; this is belt and braces)
-      seen[id] = 1;
       var rule = ruleFor(r, n);
       r.rank = rule ? rule.rank : 90;
       r.ruleId = rule ? rule.id : '';
       r.why = whyNow(r, n);
+      // A person appears once, for their MOST URGENT reason. The first list they
+      // were on used to win, so an appointment tonight hid their urgent call.
+      var had = seen[id];
+      if (had && had.rank <= r.rank) return;
+      if (had) out.splice(out.indexOf(had), 1);
+      seen[id] = r;
       out.push(r);
     }
     (p.appointments || []).forEach(function (a) {
@@ -143,7 +150,7 @@
   var esc = K.esc;
   var DAY_KEY = 'nbd_focus_day';
   var rootEl = null, mounted = false, mo = null, timer = null, unbind = [];
-  var S = { screen: 'today', i: 0, menu: false };
+  var S = { screen: 'today', i: 0, menu: false, since: 0 };
 
   function ymd() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -204,8 +211,14 @@
     // Next stop (js/next-stop.js, 2026-10-15) fills [data-ns-slot].
     // and "Call back now" (js/home-strips.js, 2026-10-16) under it
     var h = topBar(true) + '<div data-ns-slot="focus"></div><div data-stl-slot="focus"></div>';
-    if (!q) return h + '<div class="fo-empty">Loading your day…</div>';
+    var st = K.dayState(S.since), note = K.dayNote(st, 'data-fo="reload"');
+    if (note) note = '<div class="fo-fail">' + note + '</div>';
+    if (!q) return h + (note || '<div class="fo-empty">Loading your day…</div>');
+    h += note;
     var c = counts(q);
+    if (!q.length && st.state !== 'ok') {
+      return h + '<div class="fo-hero"><div class="fo-sub">' + (note ? "Can't confirm your day yet." : 'Checking your calls…') + '</div></div>';
+    }
     if (!q.length) {
       return h + '<div class="fo-hero"><div class="fo-big">0</div><div class="fo-sub">Nothing needs you right now.</div></div>' +
         '<p class="fo-note">Open the pipeline to look around, or check back after the next call comes in.</p>';
@@ -224,7 +237,9 @@
 
   function renderFocus(q) {
     var h = topBar(!q || !q.length);
-    if (!q || !q.length) return h +'<div class="fo-hero"><div class="fo-big">&#10003;</div><div class="fo-sub">That is everyone for now.</div></div>' +
+    var note = K.dayNote(K.dayState(S.since), 'data-fo="reload"');
+    if (!q || (!q.length && note)) return h + (note ? '<div class="fo-fail">' + note + '</div>' : '<div class="fo-empty">Loading your day…</div>');
+    if (!q.length) return h + '<div class="fo-hero"><div class="fo-big">&#10003;</div><div class="fo-sub">That is everyone for now.</div></div>' +
       '<button type="button" class="fo-start" data-fo="wrap">See your wrap-up</button>';
     if (S.i >= q.length) S.i = q.length - 1;
     if (S.i < 0) S.i = 0;
@@ -320,6 +335,7 @@
     if (a === 'start') { S.screen = 'focus'; S.i = 0; S.menu = false; render(); return; }
     if (a === 'today') { S.screen = 'today'; S.menu = false; render(); return; }
     if (a === 'wrap') { S.screen = 'wrap'; S.menu = false; render(); return; }
+    if (a === 'reload') { S.since = Date.now(); K.reloadDay(); toast('Trying again', 'info'); return; }
     if (a === 'menu') { S.menu = !S.menu; render(); return; }
     if (a === 'goto') { S.menu = false; if (typeof W.goTo === 'function') W.goTo(t.getAttribute('data-to')); setTimeout(render, 80); return; }
     if (a === 'prev') { advance(-1); return; }
@@ -362,9 +378,11 @@
       mo.observe(doc.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
     } catch (e) {}
     if (W.NBDToday && typeof W.NBDToday.refreshAppointments === 'function') { try { W.NBDToday.refreshAppointments(); } catch (e) {} }
+    S.since = Date.now();
     render();
-    var tries = 0;
-    timer = setInterval(function () { tries++; if (plan() || tries > 40) { render(); clearInterval(timer); timer = null; } }, 1500);
+    // A failed or slow load sends no event: repaint when what is known changes.
+    var last = K.dayState(S.since).state;
+    timer = setInterval(function () { var now = K.dayState(S.since).state; if (now !== last) { last = now; render(); } }, 1500);
   }
   function unmount() {
     mounted = false;

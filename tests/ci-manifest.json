@@ -243,6 +243,7 @@
     "margin-floor-use-price-2026-11-17.test.js",
     "reports-delta-from-zero-2026-11-04.test.js",
     "estimate-team-access-client-2026-12-10.test.js",
+    "layouts-could-not-load-2026-12-26.test.js",
     "storm-alerts-error-placement-2026-11-04.test.js",
     "daily-ledger-2026-10-12.test.js",
     "today-row-and-handled-flow-2026-10-13.test.js",

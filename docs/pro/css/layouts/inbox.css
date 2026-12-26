@@ -16,6 +16,9 @@ html[data-layout="inbox"] .ib-wrap {
   grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "rail list thread side" "legend legend legend legend";
 }
 
+/* nbd-mobile.css (the public site's sheet, loaded here too) pads every <section> 5% a
+   side with !important: the list and the thread lost a tenth of their width to it. */
+html[data-layout="inbox"] .ib-list, html[data-layout="inbox"] .ib-thread { padding: 0 !important; }
 html[data-layout="inbox"] .ib-rail {
   grid-area: rail; background: var(--s2); border-right: 1px solid var(--rule); padding: 10px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 4px; position: relative;

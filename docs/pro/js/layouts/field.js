@@ -70,7 +70,7 @@
     leadId: null, stopKey: null,
     slope: 'S', hits: {},      // hits per slope for the lead being captured
     stream: null, camError: '', shots: 0, queued: 0, online: true,
-    wx: null, wxFor: '',
+    wx: null, wxFor: '', wxFail: false, wxBusy: false, since: 0,
     stamping: false,
     menu: false,
   };
@@ -138,25 +138,34 @@
   function loadWeather(lat, lng) {
     if (lat == null || lng == null || !isFinite(Number(lat)) || !isFinite(Number(lng))) return;
     var key = wxKey(lat, lng);
-    if (S.wxFor === key) return;
-    S.wxFor = key;
+    if (S.wxFor === key && (S.wxBusy || S.wxFail || (S.wx && Date.now() - S.wx.at < 3600000))) return;
+    if (S.wx && S.wx.key !== key) S.wx = null;   // another stop's weather is not this one's
+    S.wxFor = key; S.wxFail = false; S.wxBusy = false;
     var ck = 'nbd_field_wx:' + key;
     try {
       var c = JSON.parse(sessionStorage.getItem(ck) || 'null');
-      if (c && Date.now() - c.t < 3600000) { S.wx = c.v; return; }
+      if (c && Date.now() - c.t < 3600000) { S.wx = Object.assign({}, c.v, { at: c.t, key: key }); return; }
     } catch (e) {}
     var H = { Accept: 'application/geo+json' };
+    // weather.gov hangs on a weak signal as often as it errors: 10 s, then say so
+    S.wxBusy = true;
+    var over = false, giveUp = setTimeout(function () { fail(); }, 10000);
+    function fail() { if (over) return; over = true; clearTimeout(giveUp); if (S.wxFor !== key) return; S.wxBusy = false; S.wxFail = true; if (S.screen === 'today') render(); }
     fetch('https://api.weather.gov/points/' + key, { headers: H }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
       var url = p && p.properties && p.properties.forecast;
       return url ? fetch(url, { headers: H }).then(function (r) { return r.ok ? r.json() : null; }) : null;
     }).then(function (f) {
       var per = f && f.properties && f.properties.periods && f.properties.periods[0];
-      if (!per) return;
+      if (!per) { fail(); return; }
+      if (over) return;
+      over = true; clearTimeout(giveUp);
+      if (S.wxFor !== key) return;
+      S.wxBusy = false;
       var pop = per.probabilityOfPrecipitation && per.probabilityOfPrecipitation.value;
-      S.wx = { temp: per.temperature, unit: per.temperatureUnit || 'F', short: String(per.shortForecast || ''), pop: pop == null ? null : Number(pop) };
+      S.wx = { temp: per.temperature, unit: per.temperatureUnit || 'F', short: String(per.shortForecast || ''), pop: pop == null ? null : Number(pop), at: Date.now(), key: key };
       try { sessionStorage.setItem(ck, JSON.stringify({ t: Date.now(), v: S.wx })); } catch (e) {}
       if (S.screen === 'today') render();
-    }).catch(function () { /* weather is a nicety; never block the day */ });
+    }).catch(fail);   // never blocks the day, but never a silent blank either
   }
 
   // ── screens ──────────────────────────────────────────────────────────
@@ -220,8 +229,10 @@
     var wx = '';
     if (S.wx) {
       var rain = S.wx.pop != null ? ' · ' + Math.round(S.wx.pop) + '% rain' : '';
-      wx = '<div class="fa-wx">' + esc(S.wx.temp + '°' + S.wx.unit + ' · ' + S.wx.short + rain) + '</div>';
+      wx = '<div class="fa-wx">' + esc(S.wx.temp + '°' + S.wx.unit + ' · ' + S.wx.short + rain + (S.wxFail ? ' · as of ' + timeOf(S.wx.at) : '')) + '</div>';
     }
+    if (S.wxFail) wx += K.failNote("Weather couldn't " + (S.wx ? 'refresh.' : 'load.'), 'data-fa="wx-retry"');
+    var st = K.dayState(S.since), note = K.dayNote(st, 'data-fa="reload"');
     h += '<div class="fa-strip">' + wx + '</div>';
     // The shared storm strip (js/storm-strip.js, 2026-10-16) replaces the old
     // cached storm line: a live NWS read, hail near customers, "feed unavailable"
@@ -234,12 +245,13 @@
     // from the last 30 minutes, right under the next stop.
     h += '<div data-stl-slot="field"></div>';
 
+    h += note;
     if (!ready) {
-      h += '<div class="fa-empty">Loading your day…</div>';
+      h += note ? '' : '<div class="fa-empty">Loading your day…</div>';
     } else if (!all.length) {
       var n = p.total || 0;
-      h += '<div class="fa-empty"><strong>No stops on the calendar today.</strong><br>' +
-        (n ? esc(n + (n === 1 ? ' thing' : ' things')) + ' on your list: calls, follow-ups and estimates.' : 'Nothing is due today.') + '</div>' +
+      h += '<div class="fa-empty"><strong>' + (note ? "Can't confirm your stops yet." : 'No stops on the calendar today.') + '</strong><br>' +
+        (n ? esc(n + (n === 1 ? ' thing' : ' things')) + ' on your list: calls, follow-ups and estimates.' : note ? '' : st.state === 'checking' ? 'Checking your calls…' : 'Nothing is due today.') + '</div>' +
         '<div class="fa-actions-row"><button type="button" class="fa-big" data-fa="goto" data-to="crm">Open leads</button>' +
         K.recordEntry({ source: 'field', cls: 'fa-rec' }) + '</div>';
     } else {
@@ -824,6 +836,8 @@
       return;
     }
     ev.preventDefault();
+    if (a === 'reload') { S.since = Date.now(); K.reloadDay(); toast('Trying again', 'info'); return; }
+    if (a === 'wx-retry') { S.wxFor = ''; S.wxFail = false; render(); return; }
     if (a === 'sun') { setSun(!doc.documentElement.classList.contains('sun')); return; }
     if (a === 'new-lead') {
       if (typeof W.openQuickAddLead === 'function') W.openQuickAddLead();
@@ -1006,13 +1020,16 @@
     } catch (e) {}
 
     if (W.NBDToday && typeof W.NBDToday.refreshAppointments === 'function') { try { W.NBDToday.refreshAppointments(); } catch (e) {} }
+    S.since = Date.now();
     render();
-    // the stops arrive after boot: repaint Today on a short poll until they do
-    var tries = 0;
+    // The stops arrive after boot, and a failed or slow load sends no event:
+    // repaint Today when what is known changes.
+    var last = K.dayState(S.since).state;
     var t = setInterval(function () {
-      tries += 1;
-      if (S.screen === 'today' && plan()) { render(); clearInterval(t); }
-      if (tries > 40) clearInterval(t);
+      var now = K.dayState(S.since).state;
+      if (now === last) return;
+      last = now;
+      if (S.screen === 'today') render();
     }, 1500);
     timers.push(t);
   }
