@@ -903,7 +903,16 @@ async function exportEstimate() {
   // estData.rows is only ever set by this classic builder (buildReview →
   // getLineItems, retail tier rates) — saved V2 docs never flow into estData,
   // so rate/total here are customer prices and print verbatim safely.
-  const rows=d.rows||getLineItems();
+  const rows=(d.rows||getLineItems()).slice();
+  // The tax row the review screen prints, then the rest of the way to the
+  // total (rounding up to $25, or the job minimum), so the PDF's lines add up
+  // to its total (2026-12-22).
+  let restC=_toCents(d.grandTotal)-rows.reduce((s,r)=>s+_toCents(r.total),0);
+  if(d.mode==='cash'&&d.taxAmount>0){
+    rows.push({code:'TAX',desc:'Sales tax'+(d.county?' — '+d.county+' County':'')+' ('+((d.taxRate||0)*100).toFixed(2)+'%)',qty:'',rate:'',total:d.taxAmount});
+    restC-=_toCents(d.taxAmount);
+  }
+  if(restC) rows.push({code:'',desc:restC>=ROUND_TO_CENTS?'Minimum job charge adjustment':'Rounding',qty:'',rate:'',total:_fromCents(restC)});
   const dateStr=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
   // Escape every user-typed interpolation. This HTML is written to
   // a brand-new window via document.write — if any field contains
