@@ -174,11 +174,11 @@ test('the guard is non-vacuous — the pre-strip fixture IS flagged', () => {
   ok(flagged >= 40, 'only ' + flagged + ' pre-strip templates flagged (expected >= 40)');
 });
 
-test('every custom item is covered by exactly one overlay entry (105 of them)', () => {
+test('every custom item is covered by exactly one overlay entry (103 of them)', () => {
   let customs = 0;
   PUBLIC.forEach((t) => (t.items || []).forEach((it) => { if (it && it.custom && it.custom.name) customs++; }));
-  eq(customs, 105, 'live custom items');
-  eq(Object.keys(BOOK.jtCosts).length, 105, 'overlay entries');
+  eq(customs, 103, 'live custom items');
+  eq(Object.keys(BOOK.jtCosts).length, 103, 'overlay entries');
 });
 
 test('extractJtCosts returns NULL for a template with no cost data (no invented zeroes)', () => {
@@ -785,10 +785,10 @@ test('the full key set is unchanged (a silent re-key orphans every tenant\'s boo
     if (it && it.custom && it.custom.name) keys.push(jtKey(t.id, i));
   }));
   keys.sort();
-  // 2026-12-26: seven new templates bring 11 keys of their own. The hash below
+  // 2026-12-26: seven new templates bring 9 keys of their own. The hash below
   // is still the older 94, so no tenant book is re-keyed.
   const NEW = /(whole.?house|epdm.?flat.?full|metal.?repair|tearoff.?only)/i;
-  eq(keys.filter((k) => NEW.test(k)).length, 11, 'new key count');
+  eq(keys.filter((k) => NEW.test(k)).length, 9, 'new key count');
   keys.splice(0, keys.length, ...keys.filter((k) => !NEW.test(k)));
   eq(keys.length, 94, 'key count');
   const hash = crypto.createHash('sha256').update(keys.join('\n')).digest('hex');

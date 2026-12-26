@@ -20,10 +20,11 @@ function ok(name, cond, got) {
 }
 const FILES = ['estimate-config.js', 'deposit-rule.js', 'estimate-catalog-xactimate.js', 'estimate-labor-catalog.js', 'estimate-logic-engine.js',
   'roof-systems.js', 'estimate-builder-v2.js', 'job-templates-data.js', 'job-templates.js'];
-function boot(book) {
+function boot(book, pricing) {
   const store = {};
   const win = { localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
     addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, CustomEvent: function () {} };
+  if (pricing) win._companyProfile = { pricing };
   if (book) win.NBDCatalogCosts = { jobItem: (k) => (book.cost && book.cost[k]) || null, jobRetail: (k) => (book.retail && k in book.retail ? book.retail[k] : null) };
   win.window = win; win.globalThis = win; win.console = { log() {}, warn() {}, error() {}, info() {} };
   win.document = { addEventListener() {}, getElementById: () => null, querySelector: () => null, readyState: 'complete' };
@@ -69,7 +70,7 @@ T.forEach((t) => { if (NEW.indexOf(t.id) === -1) (t.items || []).forEach((it, i)
 const priced = boot(book).JobTemplates;
 const open = {}; NEW.forEach((id) => { const u = unpriced(lines(priced, id)); if (u.length) open[id] = u; });
 ok('with today\'s lines priced, only two lines have no price', JSON.stringify(open) === JSON.stringify({
-  jt_sp_epdm_flat_full: ['EPDM rubber roof, 60 mil, installed'], jt_gr_tearoff_only: ['Remove existing gutters and downspouts'] }), open);
+  jt_sp_epdm_flat_full: ['EPDM rubber roof, 60 mil, with tear-off and insulation'], jt_gr_tearoff_only: ['Remove existing gutters and downspouts'] }), open);
 ok('the others total more than zero', NEW.filter((id) => !open[id]).every((id) => lines(priced, id).totals.total > 0));
 
 console.log('\n4. The garage prices like the other roofs');
@@ -78,7 +79,24 @@ ok('one package line at the company\'s tier rate, scope included', g.perSq && g.
 ok('it opens on Standard', g.perSq.tier === 'good', g.perSq && g.perSq.tier);
 ok('no vent, chimney or pipe boot line', !by('jt_fr_garage').items.some((i) => /VNT|CHIM|PIPE/.test(i.code || '')));
 
-console.log('\n5. Customer wording');
+// Joe, 2026-12-25: the small-roof minimum covers a garage, as a floor and never
+// the price of a roof near 20 squares. Invented numbers: $100 a square, $2,500 floor.
+const RATES = { tierRates: { economy: 100, good: 100, better: 100, best: 100, beyond: 100 } };
+const FLOOR = Object.assign({ smallRoofMinimum: { underSq: 20, amount: 2500 } }, RATES);
+const garage = (rawSqft, pricing) => lines(boot(null, pricing || FLOOR).JobTemplates, 'jt_fr_garage', { measurements: { rawSqft, pitch: 6, waste: 1.15 } }).perSq;
+const tiny = garage(600); const under = garage(1700); const over = garage(1760);
+ok('a small garage is raised to the minimum', tiny.sq < 15 && tiny.smallRoofApplied && tiny.subtotal === 2500, tiny);
+ok('just under 20 squares: squares x rate wins, never the minimum', under.sq > 19 && under.sq < 20 && !under.smallRoofApplied && under.subtotal > 2500 && under.subtotal === garage(1700, RATES).subtotal, under);
+ok('just over 20 squares: squares x rate', over.sq > 20 && over.sq < 21 && !over.smallRoofApplied && over.subtotal === garage(1760, RATES).subtotal && over.subtotal > under.subtotal, over);
+
+console.log('\n5. What a price already covers');
+const ep = by('jt_sp_epdm_flat_full');
+ok('the rubber roof is one per-square price with tear-off, haul-away and insulation in it', ep.items.filter((i) => i.custom).length === 1 && !ep.items.some((i) => /DSP|LAB TO|ISO/.test(i.code || ''))
+  && /tear-off and insulation/.test(ep.items[0].custom.name));
+ok('new gutters: taking down the old ones is said, and never a charge', ['jt_gi_k5_seamless_full', 'jt_gi_k6_oversize', 'jt_gi_half_round', 'jt_gi_gutters_guards_package', 'jt_gi_partial_run_60', 'jt_gi_copper_accent']
+  .every((id) => /old gutters|removal of the old system/i.test(by(id).description) && !by(id).items.some((i) => i.custom && /remove|tear.?off|take down/i.test(i.custom.name))));
+
+console.log('\n6. Customer wording');
 NEW.forEach((id) => { const t = by(id); const txt = [t.name, t.description].concat(t.items.filter((i) => i.custom).map((i) => i.custom.name + ' ' + i.custom.desc)).join(' ');
   if (/match|warrant|guarantee|licensed|insurance|inspection|lifetime/i.test(txt)) ok(id + ' has no warranty, claim or matching words', false, txt); });
 const xc = bare.NBD_XACT_CATALOG;
