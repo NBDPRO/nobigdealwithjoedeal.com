@@ -1269,6 +1269,7 @@
     "ds-trends-2026-11-29.test.js",
     "ds-past-reviews-2026-11-29.test.js",
     "ds-search-sources-2026-11-29.test.js",
+    "estimate-custom-save-and-pdf-2026-12-26.test.js",
     "kanban-next-action-chip.test.js",
     "ds-week-glance-run-2026-11-04.test.js",
     "stage-checklist.test.js",

@@ -1617,7 +1617,7 @@
           <div class="v2-field v2-custom" id="v2customLines">
             <label for="v2customDesc">Custom line: your words, one flat price</label>
             <div class="v2-custom-row">
-              <input type="text" id="v2customDesc" maxlength="120" placeholder="e.g. Seal and flash the wall joint" autocomplete="off">
+              <input type="text" id="v2customDesc" maxlength="600" placeholder="e.g. Seal and flash the wall joint" autocomplete="off">
               <input type="text" id="v2customAmt" inputmode="decimal" placeholder="$ price" autocomplete="off">
             </div>
             <label class="v2-field inline v2-check" for="v2customOpt">
@@ -3461,7 +3461,10 @@
     // produce a valid { lines, subtotal, total } structure.
     const estimate = items.length
       ? window.EstimateLogic.resolveEstimate(items, state.measurements, settings)
-      : { lines: [], subtotal: 0, tax: 0, total: 0 };
+      // null, not 0 and not missing: these lines have no cost behind them. A missing
+      // figure read as $NaN on the review step and stopped the save (2026-12-26).
+      : { lines: [], materialCost: null, laborCost: null, materialRetail: 0, overhead: 0, profit: 0,
+          subtotal: 0, tax: 0, taxRate: null, total: 0 };
 
     // Upgrades BEFORE pass-through fees: the job-minimum unwind in
     // _applyUpgradeLines must see the engine's own totals only (a Services
@@ -3632,10 +3635,12 @@
     while (used['SVC CUSTOM-' + n]) n++;
     return 'SVC CUSTOM-' + n;
   }
+  // Room for a whole scope sentence or two: 120 cut a real description off mid-word (2026-12-26).
+  const CUSTOM_DESC_MAX = 600;
   /** Add one custom line: { desc, amount, optional }. True when added. */
   function addCustomLine(opts) {
     opts = opts || {};
-    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const desc = String(opts.desc == null ? '' : opts.desc).replace(/\s+/g, ' ').trim().slice(0, CUSTOM_DESC_MAX);
     const cents = _customCents(opts.amount);
     if (!desc || cents == null) return false;
     // A new estimate built from custom lines starts with no O&P and no sales tax.
@@ -4463,7 +4468,7 @@
             <button class="rm" type="button" data-action="remove-from-scope" title="Remove">×</button>
           </div>
           <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
-          <div class="name">${escLocal(isUpg ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
+          <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
           ${_v2VentNoteHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
@@ -4500,10 +4505,15 @@
       rollupEl.innerHTML = taxDisplay.replace(/^<br>/, '') + '<br>' + _marginLineHtml(estimate);
       return;
     }
+    // Only flat-price lines: there is no material / labor split to show, so say what the price is made of.
+    const _whole = (v) => '$' + Math.round(Number(v) || 0).toLocaleString();
+    const split = estimate.laborCost == null && estimate.materialCost == null
+      ? `Flat-price lines: <strong>${_whole(estimate.subtotal)}</strong>`
+      : `Material: <strong>${_whole(estimate.materialRetail)}</strong><br>
+      Labor: <strong>${_whole(estimate.laborCost)}</strong><br>
+      OH+Profit: <strong>${_whole((Number(estimate.overhead) || 0) + (Number(estimate.profit) || 0))}</strong>`;
     rollupEl.innerHTML = `
-      Material: <strong>$${Math.round(estimate.materialRetail).toLocaleString()}</strong><br>
-      Labor: <strong>$${Math.round(estimate.laborCost).toLocaleString()}</strong><br>
-      OH+Profit: <strong>$${Math.round(estimate.overhead + estimate.profit).toLocaleString()}</strong>
+      ${split}
       ${taxDisplay}
       <br>${_marginLineHtml(estimate)}
       ${_marginBuildupHtml(estimate)}
@@ -6275,9 +6285,9 @@
         tiers[t] = {
           rows,
           grandTotal:        e.total,
-          subtotal:          e.subtotal,
-          tax:               e.tax,
-          taxRate:           e.taxRate,
+          subtotal:          num(e.subtotal),
+          tax:               num(e.tax),
+          taxRate:           num(e.taxRate),
           minJobApplied:     !!e.minJobApplied,
           materialMarkupPct: num(e.materialMarkupPct),
           retailBeforeOHP:   num(e.retailBeforeOHP),
@@ -6461,11 +6471,12 @@
       // CRM-046: the structured valid-through date the record shows and the
       // PDF prints (blank = 30 days from the save day, the PDF's own default).
       validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
-      materialCost:     estimate.materialCost,
-      laborCost:        estimate.laborCost,
-      subtotal:         estimate.subtotal,
-      tax:              estimate.tax,
-      taxRate:          estimate.taxRate,
+      // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
+      materialCost:     num(estimate.materialCost),
+      laborCost:        num(estimate.laborCost),
+      subtotal:         num(estimate.subtotal),
+      tax:              num(estimate.tax),
+      taxRate:          num(estimate.taxRate),
       // B-8 retail-scope reconstruction: persist the markup + the O&P ladder
       // inputs so a round-tripped insurance estimate's formatInsuranceScope
       // reconciles instead of silently defaulting materialMarkupPct to 0.25.
