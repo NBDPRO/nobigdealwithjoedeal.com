@@ -5,6 +5,7 @@
  *   null when signed out (the page shows #rrAuth; the game still runs from
  *   localStorage), otherwise
  *   { uid, name, companyId, avatar,
+ *     rates                                       (companyProfile/{companyId}.pricing.tierRates, or null)
  *     loadSave() → the saved career or null      (roofRep/{uid}, owner-only)
  *     save(career)                                (roofRep/{uid})
  *     pushScore(row)                              (roofRepScores/{uid})
@@ -53,17 +54,23 @@ onAuthStateChanged(auth, async (user) => {
   if (wall) wall.hidden = true;
   if (decided) { if (!window.RoofRepNet || window.RoofRepNet.uid !== user.uid) location.reload(); return; }
 
-  let companyId = null, avatar = null;
+  let companyId = null, avatar = null, rates = null;
   try { companyId = (await user.getIdTokenResult()).claims.companyId || null; } catch (_) {}
   try {
     const s = await getDoc(doc(db, 'userSettings', user.uid));
     const game = s.exists() ? (s.data() || {}).game : null;
     avatar = (game && game.avatar) || null;
   } catch (_) {}
+  // The company's own prices per square (Settings). A solo owner's company is their uid.
+  try {
+    const p = await getDoc(doc(db, 'companyProfile', companyId || user.uid));
+    const pricing = p.exists() ? (p.data() || {}).pricing : null;
+    rates = (pricing && pricing.tierRates) || null;
+  } catch (_) {}
   const name = String(user.displayName || '').trim().split(/\s+/)[0].slice(0, 40);
 
   decide({
-    uid: user.uid, name, companyId, avatar,
+    uid: user.uid, name, companyId, avatar, rates,
     loadSave: async () => {
       const s = await getDoc(doc(db, 'roofRep', user.uid));
       return s.exists() ? ((s.data() || {}).save || null) : null;

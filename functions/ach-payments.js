@@ -201,12 +201,30 @@ async function _findInvoiceRef(db, { invoiceId, stripeInvoiceId, paymentIntentId
   return null;
 }
 
+/**
+ * The CRM invoice behind a Stripe Invoice's bank payment. Webhook payloads
+ * arrive in the endpoint's API version, and since 2025-03-31.basil a
+ * PaymentIntent / Charge no longer says which invoice it pays (the intent of a
+ * Stripe Invoice carries no metadata either). The stripe client is pinned to
+ * 2023-10-16, where a retrieved PaymentIntent still has `invoice`.
+ * → { ref, status } — status is the intent's status right now.
+ */
+async function _refFromStripe(db, paymentIntentId, fetchPaymentIntent) {
+  const pi = await fetchPaymentIntent(String(paymentIntentId));
+  const inId = (pi && pi.invoice && (pi.invoice.id || pi.invoice)) || null;
+  return {
+    ref: inId ? await _findInvoiceRef(db, { stripeInvoiceId: inId }) : null,
+    status: (pi && pi.status) || null,
+  };
+}
+
 function _money(c) { return '$' + (Math.max(0, Number(c) || 0) / 100).toFixed(2); }
 
 /**
  * The ACH half of invoiceWebhook (stripe.js), called after the Stripe ledger.
- * deps = { logger, now, alert(opts) } — alert is stripe.js
- * alertInvoicePaymentEvent (internal email_queue + lead activity).
+ * deps = { logger, now, alert(opts), fetchPaymentIntent(id) } — alert is
+ * stripe.js alertInvoicePaymentEvent (internal email_queue + lead activity);
+ * fetchPaymentIntent reads the intent through the pinned Stripe client.
  * → { handled: boolean, ... } — handled:true on a payment_failed means the
  * caller must NOT also send its "card declined" alert.
  * Throws on a Firestore failure so the caller's catch releases the event
@@ -234,9 +252,23 @@ async function handleAchEvent(db, event, deps) {
   if (event.type === 'payment_intent.succeeded' && !piOffersAch) return { handled: false, skipped: 'not_ach' };
   if (event.type === 'payment_intent.payment_failed' && !piOffersAch && !isAchIntent(pi)) return { handled: false, skipped: 'not_ach' };
 
-  const ref = await _findInvoiceRef(db, { invoiceId: meta.invoiceId, stripeInvoiceId, paymentIntentId, chargeId });
+  let ref = await _findInvoiceRef(db, { invoiceId: meta.invoiceId, stripeInvoiceId, paymentIntentId, chargeId });
+  const processing = event.type === 'payment_intent.processing';
+  if (!ref && paymentIntentId && typeof d.fetchPaymentIntent === 'function'
+      && (processing || (pi && event.type === 'payment_intent.payment_failed' && isAchIntent(pi)) || ch)) {
+    try {
+      const found = await _refFromStripe(db, paymentIntentId, d.fetchPaymentIntent);
+      // A redelivered processing event can land after the money settled or failed.
+      if (processing && found.status && found.status !== 'processing') return { handled: false, skipped: 'no_longer_processing' };
+      ref = found.ref;
+    } catch (e) {
+      // Processing: let Stripe send it again. A failure still alerts, unnamed.
+      if (processing) throw e;
+      logger.warn('ach_invoice_lookup_failed', { paymentIntentId, err: e && e.message });
+    }
+  }
 
-  if (event.type === 'payment_intent.processing') {
+  if (processing) {
     if (!ref) return { handled: false, skipped: 'no_invoice' };
     const r = await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);

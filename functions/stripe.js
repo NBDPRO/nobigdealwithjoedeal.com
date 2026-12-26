@@ -2121,6 +2121,7 @@ exports.invoiceWebhook = onRequest(
       // payment_failed suppresses the "card declined" alert below.
       const achOut = await AchPay.handleAchEvent(db, event, {
         logger, alert: (o) => alertInvoicePaymentEvent(db, o),
+        fetchPaymentIntent: (id) => stripe.paymentIntents.retrieve(id),
       });
 
       // Handle payment_intent.succeeded event

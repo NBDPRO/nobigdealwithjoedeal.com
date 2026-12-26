@@ -305,7 +305,7 @@
   // anchor (optional): the first invalid field. The message sits right under
   // it so it is on screen where the focus lands, not at the form's far end.
   function showError(btn, msg, anchor) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Request Free Inspection'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Request Free Roof Check'; }
     var form = document.getElementById('inspectForm');
     if (!form) return;
     var existing = document.getElementById('inspectFormError');
