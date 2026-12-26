@@ -649,7 +649,7 @@ async function waitFor(page, fn, arg, ms) {
     await waitFor(page, () => /Ridge Line Roofing/.test((document.getElementById('productionPanel') || {}).innerText || ''), null, 20000);
     const prod = await page.evaluate(() => document.getElementById('productionPanel').innerText.replace(/\s+/g, ' '));
     ok('Ezra\'s job card: permit filed, materials ordered, delivery date, the sample sub, a two-day start',
-      /PERMIT\s*Filed #BA-2026-0412 \(sample\) · Blue Ash/i.test(prod) && /ORDERED\s*Gulf Eagle Supply/i.test(prod) && /DELIVERY/i.test(prod) && /SUB\s*Ridge Line Roofing \(sample sub\)/i.test(prod) && /7:00 am · 2-day job/.test(prod), prod.slice(0, 400));
+      /PERMIT\s*Filed #BA-2026-0412 \(sample\) · Blue Ash/i.test(prod) && /ORDERED\s*ABC Supply/i.test(prod) && /DELIVERY/i.test(prod) && /SUB\s*Ridge Line Roofing \(sample sub\)/i.test(prod) && /7:00 am · 2-day job/.test(prod), prod.slice(0, 400));
     const urlProd = page.url();
     await page.locator('#productionPanel [data-pr-action="sheet"]').first().click();
     await page.locator('#productionPanel [data-pr-action="send-sheet"]').click();

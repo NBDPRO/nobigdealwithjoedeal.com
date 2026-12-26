@@ -648,11 +648,11 @@ function addWave4({ S, ROWS, docs, add }) {
   const subName = (sid) => SUBS.find((s) => s[0] === sid)[1];
   const PROD = [
     // [lead, permit ['filed'|'none'|null, days, number, city], sub, start days, end days|null, orders [[store, ordered, delivery, status, number]]]
-    [17, ['filed', -6, 'BA-2026-0412', 'Blue Ash'], 'sample-sub-01', 4, 5, [['Gulf Eagle Supply', -3, 2, 'ordered', 'GE-55120']]],
+    [17, ['filed', -6, 'BA-2026-0412', 'Blue Ash'], 'sample-sub-01', 4, 5, [['ABC Supply', -3, 2, 'ordered', 'SO-55120']]],
     [18, ['none', -9, '', 'Hebron'], 'sample-sub-01', 2, null, [['ABC Supply', -6, -1, 'delivered', 'ABC-90314'], ['Home Depot', -2, 1, 'ordered', 'HD-4471']]],
-    [19, ['filed', -14, 'MT-2026-0988', 'Montgomery'], 'sample-sub-01', -1, 1, [['Gulf Eagle Supply', -9, -3, 'delivered', 'GE-54987']]],
+    [19, ['filed', -14, 'MT-2026-0988', 'Montgomery'], 'sample-sub-01', -1, 1, [['ABC Supply', -9, -3, 'delivered', 'SO-54987']]],
     [20, ['none', -38, '', 'Alexandria'], 'sample-sub-01', -25, null, [['ABC Supply', -30, -26, 'delivered', 'ABC-89977']]],
-    [21, ['filed', -60, 'LB-2026-0310', 'Lebanon'], 'sample-sub-01', -40, -39, [['Gulf Eagle Supply', -48, -42, 'delivered', 'GE-53880']]],
+    [21, ['filed', -60, 'LB-2026-0310', 'Lebanon'], 'sample-sub-01', -40, -39, [['ABC Supply', -48, -42, 'delivered', 'SO-53880']]],
     [16, [null], null, null, null, []]
   ];
   const ITEMS = [

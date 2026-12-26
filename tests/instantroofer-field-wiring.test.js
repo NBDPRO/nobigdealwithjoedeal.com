@@ -63,7 +63,7 @@ function sliceFn(src, name) {
 }
 
 const applySrc = sliceFn(SRC, 'applyMeasurementResult');
-const numOrSrc = sliceFn(SRC, 'numOr');
+const numOrSrc = sliceFn(SRC, 'numOr') + '\n' + sliceFn(SRC, '_syncWaste');
 
 section('the real applyMeasurementResult can be isolated and run');
 ok('applyMeasurementResult was found in the source', !!applySrc);

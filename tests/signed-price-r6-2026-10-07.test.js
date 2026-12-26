@@ -426,10 +426,10 @@ for (const m of ['log', 'info', 'warn', 'error']) {
     // The deal page shows the current price before anything is accepted.
     const dr = code('docs/pro/deal-room.js');
     ok('deal-room.js: a price_changed answer shows the current price and re-asks; the resubmit carries confirmPrice for that package only',
-      /if \(j && j\.code === 'price_changed'\) \{ showPriceChanged\(j\); return; \}/.test(dr)
+      /if \(j\.code === 'price_changed'\) \{ showPriceChanged\(j\); return; \}/.test(dr)
       && /confirmPrice: \(confirmed && confirmed\.tier === selectedTier\) \? confirmed\.price : null/.test(dr)
       && /confirmed = \{ tier: j\.tier, price: Number\(j\.tierPrice\) \};/.test(dr));
-    ok('close-board.js serves the new deal-room.js (?v=7 since the monthly payment was dropped, 2026-12-02)', /pro\/deal-room\.js\?v=7"/.test(read('docs/pro/js/close-board.js')));
+    ok('close-board.js serves the new deal-room.js (?v=8 since a lost answer is checked, 2026-12-22)', /pro\/deal-room\.js\?v=8"/.test(read('docs/pro/js/close-board.js')));
   }
 
   // ════════════════════════════════════════════════════════════════════

@@ -77,11 +77,18 @@ const PORTAL_MOMENT_KINDS = Object.freeze({
   portal_build_day: { emailKind: '', label: 'Project page link: build day set' },
   portal_job_done:  { emailKind: '', label: 'Project page link: job done' },
 });
-/** The spec the draft SEND accepts: a stage draft kind or a portal moment kind. */
+// The signed copy (functions/signed-copy-draft.js, 2026-12-22). 'document' =
+// transactional, like the signed copies e-sign already emails: it is the
+// customer's own paper, not marketing. altEmails: it may go to any address on
+// the customer's record, the ones a signing link may go to (a co-owner's).
+const SIGNED_COPY_KIND = 'signed_copy';
+const SIGNED_COPY_SPEC = Object.freeze({ emailKind: 'document', label: 'Signed copy', altEmails: true });
+/** The spec the draft SEND accepts: a stage draft kind, a portal moment kind or the signed copy. */
 function sendableKind(kind) {
   const k = String(kind || '');
   if (Object.prototype.hasOwnProperty.call(DRAFT_KINDS, k)) return DRAFT_KINDS[k];
   if (Object.prototype.hasOwnProperty.call(PORTAL_MOMENT_KINDS, k)) return PORTAL_MOMENT_KINDS[k];
+  if (k === SIGNED_COPY_KIND) return SIGNED_COPY_SPEC;
   return null;
 }
 
@@ -405,7 +412,7 @@ function decide(ctx) {
 }
 
 module.exports = {
-  EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, PORTAL_MOMENT_KINDS, sendableKind, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
+  EVENT_PLAN, DRAFT_EVENTS, DRAFT_KINDS, PORTAL_MOMENT_KINDS, SIGNED_COPY_KIND, sendableKind, TIER_LABOR_YEARS, TIER_LABEL, PH, NBD_OWNER_UID,
   trustedTier, playlistUrl, playlistLine,
   planFor, draftId, stageDayOf, jobKeyFor, channelFor, isMarketplaceSource, shouldDraft, brandOf, build, decide,
   placeholdersIn, fmtCents, ymdLong, timeLong, scheduleOf, warrantyLines, firstNameOf,

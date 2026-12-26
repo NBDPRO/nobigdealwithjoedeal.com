@@ -1027,16 +1027,13 @@
   // 13. PERMITS & INSPECTION (8)
   // ═════════════════════════════════════════════════════════
 
-  // No state makes every reroof need a permit: the city or county decides (Ohio: RCO 105.1, minor
-  // repairs exempt; Kentucky: KRS 198B.060, only where a local government has its own program). So the
-  // lines say "where one is needed". permitLine() below picks the one for the job's address.
-  A({ code:'PRM RES-OH', name:'Residential Building Permit (Ohio)', sub:'permits', cat:'permits', unit:'JOB', mat:165, lab:45,
+  A({ code:'PRM RES-OH', name:'Residential Permit — OH County', sub:'permits', cat:'permits', unit:'JOB', mat:165, lab:45,
       desc:'Average residential roofing permit for Hamilton/Butler/Warren/Clermont OH.', tier:'any',
-      oh:'RCO 105.1', reason:'Permit from the city or county building department, where one is needed.',
+      oh:'OBC R105', reason:'Building permit required per OBC R105 for roof replacement.',
       tags:['permits','ohio','residential'], insuranceDefault:true });
-  A({ code:'PRM RES-KY', name:'Residential Building Permit (Kentucky)', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
+  A({ code:'PRM RES-KY', name:'Residential Permit — KY County', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       desc:'Average residential roofing permit for Kenton/Boone/Campbell KY.', tier:'any',
-      reason:'Permit from the city or county building department, where one is needed.',
+      ky:'KRC R105', reason:'Building permit required per KRC R105 for roof replacement.',
       tags:['permits','kentucky','residential'], insuranceDefault:true });
   A({ code:'PRM COM', name:'Commercial Roofing Permit', sub:'permits', cat:'permits', unit:'JOB', mat:385, lab:85,
       tier:'any', oh:'OBC R105', ky:'KRC R105',
@@ -1354,6 +1351,51 @@
   const BY_CODE = {};
   ITEMS.forEach(item => { BY_CODE[item.code] = item; });
 
+  // How each line is BOUGHT (2026-12-25), read by the materials list
+  // (materials-list.js): per = estimate units in one bundle / roll / piece.
+  // Coverage is the maker's own figure where the line names a maker. Sources:
+  // documentation/audit/MATERIALS-LIST-COVERAGE-2026-12-25.md
+  const buy = (per, unit, note) => ({ per, unit, note, roofing: true });
+  const metal = { per: 10, unit: '10-ft pieces' };
+  const BUY = {
+    'RFG 240-TAMKO-HAIL': buy(1 / 4, 'bundles', '4 bundles per square'),
+    'RFG 15F':            buy(4, 'rolls', '4 squares per roll'),
+    'RFG 30F':            buy(2, 'rolls', '2 squares per roll'),
+    'RFG SYN-TAMKO':      buy(9.06, 'rolls', '9.06 squares per roll'),
+    'RFG SYN-TAMKO-PLUS': buy(9.06, 'rolls', '9.06 squares per roll'),
+    'RFG IWS-TAMKO':      buy(1.74, 'rolls', '1.74 squares per roll'),
+    'RFG IWS-TAMKO-FC':   buy(1.74, 'rolls', '1.74 squares per roll'),
+    'CUP IWS-E':          buy(64, 'rolls', 'about 64 ft of eave per roll'),
+    'RFG STRT-GAF':       buy(120, 'bundles', '120 ft per bundle'),
+    'RFG STRT-TAMKO':     buy(105, 'bundles', '105 ft per bundle'),
+    'RFG RIDG-GAF':       buy(25, 'bundles', '25 ft per bundle'),
+    'RFG RIDG-GAF-TT':    buy(20, 'bundles', '20 ft per bundle'),
+    'RFG RIDG-TAMKO':     buy(33.3, 'bundles', '33 ft per bundle'),
+    'RFG RIDG-TAMKO-PL':  buy(33.3, 'bundles', '33 ft per bundle'),
+    'RFG STPF-AL':        { per: 100, unit: 'boxes', note: '100 pieces per box' },
+    'RFG CAP-P':          { per: 2000, unit: 'boxes', note: 'box of 2,000' },
+    'RFG VLY-CLS':        null, // woven or cut from shingles: nothing in 10-ft pieces
+    'CUP DRPE':           metal
+  };
+  function buyFor(i) {
+    const s = i.sub || '', lf = i.unit === 'LF';
+    if (s === 'shingles-designer') return buy(1 / 3, 'bundles', '3 per square — check the maker (some designer lines are 4–5)');
+    if (/^shingles-/.test(s)) return buy(1 / 3, 'bundles', '3 bundles per square');
+    if (/^RFG (SYN|VB-SYN)/.test(i.code)) return buy(10, 'rolls', '10 squares per roll');
+    if (/^RFG (IWS|RNB-MEM)/.test(i.code)) return buy(2, 'rolls', '2 squares per roll');
+    if (s === 'starter') return buy(100, 'bundles', 'about 100 ft per bundle');
+    if (s === 'ridge' || s === 'hip') return buy(25, 'bundles', 'about 25 ft per bundle');
+    if (/^(metal|wood|tile|slate|low-slope)/.test(s)) return { roofing: true };
+    if (lf && /^(drip-edge|rake|gutter-apron|transition|valley|flashing)$/.test(s)) return metal;
+    if (lf && s === 'ventilation' && /RIDG-VNT|HIP-VNT|SMT/.test(i.code)) return { per: 4, unit: '4-ft pieces' };
+    if (s === 'decking' && i.unit === 'SF') return { per: 32, unit: '4×8 sheets', note: '32 sq ft per sheet' };
+    return null;
+  }
+  ITEMS.forEach(item => {
+    const b = item.code in BUY ? BUY[item.code] : buyFor(item);
+    if (b) item.buy = b;
+  });
+
   // costLike (2026-12-22): the baseline is the named line's baseline.
   ITEMS.forEach(item => {
     const like = item.costLike && BY_CODE[item.costLike];
@@ -1381,20 +1423,7 @@
   // ═════════════════════════════════════════════════════════
   // Public API
   // ═════════════════════════════════════════════════════════
-  // The residential permit line for a job's address: Ohio's or Kentucky's. An address that names neither
-  // (or an address and a ZIP that disagree) keeps the line as picked and prints it without a state.
-  // → { code, name }, or null when `code` is not a residential permit line.
-  const PERMIT_BY_STATE = { OH: 'PRM RES-OH', KY: 'PRM RES-KY' };
-  function permitLine(code, address) {
-    if (code !== PERMIT_BY_STATE.OH && code !== PERMIT_BY_STATE.KY) return null;
-    const J = window.NBDJurisdiction;
-    const c = (J && typeof J.classify === 'function' && address) ? J.classify({ address: String(address) }) : null;
-    const to = c && !c.conflict ? PERMIT_BY_STATE[c.state] : null;
-    return to ? { code: to, name: BY_CODE[to].name } : { code: code, name: 'Residential Building Permit' };
-  }
-
   window.NBD_XACT_CATALOG = {
-    permitLine: permitLine,
     items: ITEMS,
     byCategory: BY_CATEGORY,
     bySub: BY_SUB,

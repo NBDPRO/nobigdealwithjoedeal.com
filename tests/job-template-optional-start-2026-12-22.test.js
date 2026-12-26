@@ -137,8 +137,6 @@ const KEPT = [
   ['jt_sf_frieze_trim_repair', 'SFT DC', 'New aluminum drip cap over the frieze is toggled on'],
   ['jt_fr_asphalt_best', 'RFG SMT', 'confirm soffit intake before removing'],
   ['jt_fr_two_layer_tearoff', 'DSP OVER', 'keep it unless the roof is small'],
-  ['jt_fr_steep_cutup', 'LAB ADR-VS', 'Includes the extra labor, staging, and safety equipment'],
-  ['jt_fr_steep_cutup', 'LAB ADR-2S', 'Includes the extra labor, staging, and safety equipment'],
   ['jt_sp_slate_repair_10', 'EQP RJ', 'keep it on 9/12+ or 2-story work'],
   ['jt_se_board_up_dry_in', 'LAB PHOTO', 'Photo-document all damage BEFORE covering'],
   ['jt_ex_entry_door_replace', 'Lockset and deadbolt install', 'homeowner-supplied hardware installs free — toggle off'],

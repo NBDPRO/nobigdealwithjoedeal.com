@@ -267,6 +267,8 @@ const AUTOMATION_KEYS = Object.freeze([
   'reviewAskTenantEmail',
   // Storm-season tips email's optional schedule (storm-tips-email.js, 2026-11-26).
   'stormTipsEmail',
+  // A DRAFT of the signed copy email after a signature; a rep sends it (signed-copy-draft.js, 2026-12-22).
+  'signedCopyEmail',
 ]);
 const DEFAULT_MAX_PER_RUN = 5;
 /** A backlog item older than this is never sent by an automation (the first sweep after enabling cannot reach back). */
