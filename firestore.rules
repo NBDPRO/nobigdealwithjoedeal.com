@@ -4055,6 +4055,30 @@ service cloud.firestore {
                   || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid));
         allow delete: if isAdmin();
       }
+      // ── CARRIER COMPARISON (2026-12-26, J-060) ──
+      // companies/{companyId}/carrierScopes/{leadId}: the lines of a carrier's estimate, kept so the owner can
+      // see them beside his own (carrier-compare.js). For the owner's eyes only (Joe, 2026-12-26): not a
+      // company_admin, manager, rep, viewer or platform admin, and no function reads it. The owner is the uid
+      // the company is keyed by, or the uid the company doc names (as owner_numbers above).
+      match /carrierScopes/{leadId} {
+        function ccOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function ccDocOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
+            && d.leadId == leadId && leadId.size() <= 200
+            && d.lines is list && d.lines.size() <= 400
+            && d.totals is map && d.moves is list && d.moves.size() <= 200
+            && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+        }
+        allow read, delete: if ccOwner();
+        allow create, update: if ccDocOk() && ccOwner();
+      }
+
       // ── COMPANY JOB TEMPLATES (2026-12-25, J-060) ──
       // companies/{companyId}/jobTemplates/{templateId}: the job templates the owner
       // shared with the team (job-templates-shared.js). Joe: "Only the owner" edits
