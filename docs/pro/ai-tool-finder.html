@@ -31,9 +31,7 @@ body::after{content:'';position:fixed;top:-300px;right:-200px;width:800px;height
 /* ── TOPBAR ── */
 .topbar{height:60px;background:rgba(5,6,8,0.97);border-bottom:1px solid var(--border);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);position:sticky;top:0;z-index:200;display:flex;align-items:center;padding:0 24px;gap:16px;flex-shrink:0}
 .topbar-logo{display:flex;align-items:center;gap:10px;text-decoration:none;flex-shrink:0}
-.logo-seal{width:34px;height:34px;border:1.5px solid var(--orange);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'DM Mono',monospace;font-size:11px;color:var(--orange);flex-shrink:0}
 .logo-text{display:flex;flex-direction:column;line-height:1.1}
-.logo-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--text)}
 .logo-sub{font-family:'DM Mono',monospace;font-size:9px;color:var(--orange);letter-spacing:1px}
 .topbar-chips{display:flex;align-items:center;gap:8px;margin-left:auto;flex-shrink:0}
 .chip{font-family:'DM Mono',monospace;font-size:10px;padding:3px 10px;border-radius:20px;letter-spacing:1px}
@@ -254,6 +252,7 @@ body::after{content:'';position:fixed;top:-300px;right:-200px;width:800px;height
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
 
 /* ── RESPONSIVE ── */
+@media(max-width:700px){.logo-text{display:none}}
 @media(max-width:900px){
   .sidebar{display:none}
   .mobile-nav-btn{display:flex}
@@ -267,6 +266,7 @@ body::after{content:'';position:fixed;top:-300px;right:-200px;width:800px;height
 </style>
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/ai-tool-finder">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -560,9 +560,8 @@ body::after{content:'';position:fixed;top:-300px;right:-200px;width:800px;height
 <header class="topbar">
   <button class="mobile-nav-btn" id="mobileNavBtn" data-tf-action="toggleMobileNav">☰</button>
   <a class="topbar-logo" href="#" data-tf-action="navTo" data-arg="synthesis">
-    <div class="logo-seal">AI</div>
+    <div class="nbdp nbdp--sm"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></div>
     <div class="logo-text">
-      <div class="logo-title"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
       <div class="logo-sub">AI Selection Codex · Living Record</div>
     </div>
   </a>

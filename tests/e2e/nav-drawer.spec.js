@@ -26,14 +26,13 @@ const { test, expect } = require('@playwright/test');
 
 const IPOD = { width: 320, height: 508 };
 
-/* One page per nav template: standard, blog, pro/blog, and the two that live
+/* One page per nav template: standard, blog, and the two that live
    outside the nbd:partial markers (the homepage and the pledge page) — those
    are exactly the ones a partial-only fix silently misses. */
 const PAGES = [
   ['homepage (outside the partial markers)', '/'],
   ['service page (nav-standard)', '/services/roof-replacement'],
   ['blog post (nav-blog)', '/blog/cincinnati-hail-season-2026'],
-  ['pro blog post (was a third toggler)', '/pro/blog/contractor-review-system'],
   ['the pledge (outside the partial markers)', '/the-pledge/'],
 ];
 
@@ -210,4 +209,39 @@ test('Services dropdown fits the viewport and opens by tap', async ({ browser })
     !!document.querySelector('.nav-links .dropdown.open'))).toBe(false);
 
   await ctx.close();
+});
+
+/* NBD Pro's public pages have their own menu since 2026-12-25: seven links in a native <details> under the bar
+   (site-src/partials/nav-pro.html), so there is no full-screen sheet and no scroll lock to check. */
+test('NBD Pro menu opens under the bar with every link reachable', async ({ page }) => {
+  await page.goto('/pro/blog/contractor-review-system');
+  await page.evaluate(() => window.scrollTo({ top: 1200, left: 0, behavior: 'instant' }));
+  const toggle = page.locator('header.nph .nph-menu summary');
+  const box = await toggle.boundingBox();
+  if (!box) throw new Error('the menu button has no box: it is not rendered');
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const tap = async () => {
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(200);
+  };
+  await tap();
+  const open = await page.evaluate(() => {
+    const bar = document.querySelector('header.nph').getBoundingClientRect();
+    const list = document.querySelector('.nph-menu ul');
+    const r = list.getBoundingClientRect();
+    list.scrollTop = list.scrollHeight;
+    const links = [...list.querySelectorAll('a')];
+    const last = links[links.length - 1].getBoundingClientRect();
+    return { barTop: Math.round(bar.top), gap: Math.round(r.top - bar.bottom), bg: getComputedStyle(list).backgroundColor,
+      count: links.length, small: links.filter((a) => a.getBoundingClientRect().height < 44).length, lastBottom: Math.round(last.bottom), vh: window.innerHeight };
+  });
+  expect(open.barTop, 'the bar stays at the top').toBe(0);
+  expect(Math.abs(open.gap), 'the list starts at the bar').toBeLessThanOrEqual(1);
+  expect(open.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(open.count).toBeGreaterThanOrEqual(6);
+  expect(open.small, 'links under 44px tall').toBe(0);
+  expect(open.lastBottom, 'the last link can be scrolled into view').toBeLessThanOrEqual(open.vh);
+  await tap();
+  expect(await page.locator('.nph-menu').evaluate((d) => d.open), 'a second tap closes it').toBe(false);
 });

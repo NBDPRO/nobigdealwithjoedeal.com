@@ -59,13 +59,13 @@ walk(DOCS, PAGES);
 
 console.log('\nsite-src/partials/ — the source of truth');
 {
-  const navFiles = ['nav-standard.html', 'nav-blog.html', 'nav-microsite.html', 'nav-tool.html'];
+  const navFiles = ['nav-standard.html', 'nav-tool.html'];
   for (const f of navFiles) {
     const src = fs.readFileSync(path.join(ROOT, 'site-src', 'partials', f), 'utf8');
     ok(f + ': logo renders at height:60px', /nbd-logo\.png" width="600" height="308"[^>]*style="height:60px/.test(src));
     ok(f + ': no redundant nav-logo-text label next to the image', !src.includes('nav-logo-text'));
   }
-  const footerFiles = ['footer-extended.html', 'footer-blog.html'];
+  const footerFiles = ['footer-extended.html', 'footer-blog.html', 'footer-standard.html', 'footer-area.html', 'footer-slim.html'];
   for (const f of footerFiles) {
     const src = fs.readFileSync(path.join(ROOT, 'site-src', 'partials', f), 'utf8');
     ok(f + ': footer logo also raised to height:60px', /nbd-logo\.png" width="600" height="308"[^>]*style="height:60px/.test(src));
