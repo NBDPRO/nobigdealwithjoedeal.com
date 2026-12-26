@@ -33,7 +33,7 @@
   function costBook() { const C = window.NBDCatalogCosts; return (C && typeof C.crewDayRates === 'function') ? C : null; }
   // The cost book rides the estimates bundle. With Settings opened first it was not on the page,
   // so the crew boxes showed blank and Save skipped them (2026-12-21). Load and read it here.
-  const COST_BOOK_JS = 'js/catalog-costs.js?v=7';
+  const COST_BOOK_JS = 'js/catalog-costs.js?v=8';
   let bookReady = null;
   function ensureCostBook() {
     if (bookReady) return bookReady;
