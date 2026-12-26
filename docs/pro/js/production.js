@@ -409,39 +409,35 @@
       '<div class="pr-msg" id="prRosterMsg" aria-live="polite"></div></div>';
   }
 
-  // A crew with Spanish on (crew-spanish.js): the sheet as it goes out, and a note under the preview.
-  function loadSpanish(sub) {
-    if (!sub || sub.spanish !== true || window.NBDCrewSpanish || !window.ScriptLoader) return Promise.resolve();
-    return window.ScriptLoader.load('/pro/js/crew-spanish.js?v=1').catch(() => {});
-  }
-  const esOf = (sub) => (sub && sub.spanish === true && window.NBDCrewSpanish) || null;
-  function sheetFor(lead, orders, sub) {
-    const text = P().jobSheet({ lead, orders, sub }), es = esOf(sub);
-    return es ? es.outgoing(text, window._companyProfile) : text;
-  }
-  function spanishNote(lead, orders, sub) {
-    const es = esOf(sub);
-    if (es) return es.previewNote(P().jobSheet({ lead, orders, sub }));
-    return sub && sub.spanish === true ? '<div class="pr-warn">The Spanish copy has not loaded, so this goes out in English only.</div>' : '';
+  // A crew with Spanish on: crew-spanish.js (lazy) makes the sheet and the note under the preview.
+  const wantsEs = (sub) => !!sub && sub.spanish === true;
+  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=1').catch(() => {}) : Promise.resolve());
+  function sheetOf(lead, orders, sub) {
+    const text = P().jobSheet({ lead, orders, sub }), es = window.NBDCrewSpanish;
+    if (!wantsEs(sub)) return { text, note: '' };
+    return es ? es.sheet(text) : { text, note: '<div class="pr-warn">Spanish did not load, so this goes out in English only.</div>' };
   }
 
   function sheetEditor(l) {
     const sub = subById(l.subId);
-    if (sub && sub.spanish === true && !esOf(sub)) loadSpanish(sub).then(() => { if (esOf(sub) && _cp.open === 'sheet') paintSheet(($('prAccess') || {}).value); });
+    if (wantsEs(sub) && !window.NBDCrewSpanish) loadSpanish(sub).then(paintSheet);
+    const sheet = sheetOf(l, _cp.orders, sub);
     return '<div class="pr-edit" data-pr-edit="sheet">' +
       '<div class="pr-h">Send the job sheet' + (sub ? ' to ' + esc(sub.name) : '') + '</div>' +
       '<label class="pr-field">Access notes (gate code, dog, where to park, power…)<textarea id="prAccess" maxlength="1000" rows="3">' + esc(l.accessNotes || '') + '</textarea></label>' +
-      '<pre class="pr-sheet" id="prSheetPreview">' + esc(sheetFor(l, _cp.orders, sub)) + '</pre>' +
-      '<div id="prSheetEs">' + spanishNote(l, _cp.orders, sub) + '</div>' +
+      '<pre class="pr-sheet" id="prSheetPreview">' + esc(sheet.text) + '</pre>' +
+      '<div id="prSheetEs">' + sheet.note + '</div>' +
       '<div class="pr-row"><button type="button" class="btn btn-orange pr-save" data-pr-action="send-sheet">📤 Send from my phone</button></div>' +
       '<div class="pr-muted">No prices and no homeowner phone go in the sheet. It goes out from your phone — nothing is sent by the CRM.</div></div>';
   }
 
   /** The preview again, with the access notes as typed. */
-  function paintSheet(access) {
-    const lead = Object.assign({}, _cp.lead, access == null ? {} : { accessNotes: access }), sub = subById(lead.subId);
-    if ($('prSheetPreview')) $('prSheetPreview').textContent = sheetFor(lead, _cp.orders, sub);
-    if ($('prSheetEs')) $('prSheetEs').innerHTML = spanishNote(lead, _cp.orders, sub);
+  function paintSheet() {
+    const pv = $('prSheetPreview'), box = $('prAccess');
+    if (!pv || !box || !_cp.lead) return;
+    const sheet = sheetOf(Object.assign({}, _cp.lead, { accessNotes: box.value }), _cp.orders, subById(_cp.lead.subId));
+    pv.textContent = sheet.text;
+    $('prSheetEs').innerHTML = sheet.note;
   }
 
   function afterChecklistHtml(l) {
@@ -594,7 +590,7 @@
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
     await loadSpanish(sub);
-    const text = sheetFor(lead, orders || [], sub);
+    const text = sheetOf(lead, orders || [], sub).text;
     const share = window.NBDPhoneShare;
     if (share && typeof share.share === 'function') {
       // recipient 'crew': the sub's number is checked against the STOP and
@@ -878,7 +874,7 @@
       patchLead({ afterChecklist: cur }).catch((e) => toast('Could not save: ' + ((e && e.message) || ''), 'error'));
       return;
     }
-    if (t.id === 'prAccess' && _cp.lead) paintSheet(t.value);
+    if (t.id === 'prAccess') paintSheet();
   });
   // The customer page's start editor asks Google the same double-booking
   // question as the other schedule pickers (warn, never block).

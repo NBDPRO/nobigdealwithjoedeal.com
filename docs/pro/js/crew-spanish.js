@@ -258,6 +258,9 @@
       + (done ? '' : '<details><summary>See the Spanish copy</summary><pre class="pr-sheet">' + esc(withSpanish(text, false)) + '</pre></details>');
   }
 
+  /** The sheet as it goes out, and the note under its preview (production.js). */
+  const sheet = (text) => ({ text: outgoing(text, root._companyProfile), note: previewNote(text) });
+
   // ── Settings › Company Profile › "Crew sheets in Spanish" ─────────────────
   /** The owner (solo, or the company keyed by their uid) or a company admin: the companyProfile writers. */
   function canEdit() {
@@ -314,7 +317,7 @@
     root.switchSettingsTab = wrapped;
   }
   if (typeof root.addEventListener === 'function') root.addEventListener('nbd:company-profile-loaded', () => { try { render(); } catch (e) { /* the tab hook paints it later */ } });
-  root.NBDCrewSpanish = Object.assign({ previewNote, render }, api);
+  root.NBDCrewSpanish = Object.assign({ sheet, previewNote, render }, api);
   hook();
   try { render(); } catch (e) { /* the tab hook paints it later */ }
 })(typeof window !== 'undefined' ? window : null);

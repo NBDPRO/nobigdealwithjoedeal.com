@@ -100,8 +100,14 @@ console.log('\n4. The switch and the send');
   ok('the roster form has the switch, off by default', /id="prSubSpanish"' \+ \(x\.spanish === true \? ' checked' : ''\)/.test(js));
   ok('it saves only when the form sent it', /if \('spanish' in input\) c\.sub\.spanish = input\.spanish === true;/.test(js));
   const send = js.slice(js.indexOf('async function sendJobSheet'), js.indexOf('// ═══ dashboard: Plan Jobs rows'));
-  ok('what is sent is what the preview shows', /await loadSpanish\(sub\);\s*const text = sheetFor\(lead, orders \|\| \[\], sub\);/.test(send)
-    && /esc\(sheetFor\(l, _cp\.orders, sub\)\)/.test(js));
+  ok('what is sent is what the preview shows', /await loadSpanish\(sub\);\s*const text = sheetOf\(lead, orders \|\| \[\], sub\)\.text;/.test(send)
+    && /const sheet = sheetOf\(l, _cp\.orders, sub\);[\s\S]*esc\(sheet\.text\)/.test(js));
+  const page = { document: { getElementById: () => null }, _companyProfile: {} };
+  require('vm').runInNewContext(read('docs/pro/js/crew-spanish.js'), { window: page });
+  const off = page.NBDCrewSpanish.sheet('Days: 2');
+  page._companyProfile = { crewSpanish: { version: ES.VERSION } };
+  const on = page.NBDCrewSpanish.sheet('Days: 2');
+  ok('unread words: English goes out and the note says so; read words: both go out', off.text === 'Days: 2' && /English only/.test(off.note) && /Días: 2/.test(on.text) && on.note === '', [off, on]);
   const v = (f) => (read(f).match(/crew-spanish\.js\?v=\d+/g) || []);
   ok('both loads ask for the same version', new Set(v('docs/pro/js/production.js').concat(v('docs/pro/js/tenant-account-ui.js'))).size === 1);
 }
