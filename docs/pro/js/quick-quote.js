@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=8';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=9';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -108,7 +108,8 @@
       taxOn: qq.taxOn === true, taxPct: qq.taxPct ? String(qq.taxPct) : '',
       quoteDate: qq.quoteDate, validThrough: qq.validThrough,
       intro: qq.intro || '', termsText: qq.termsText || '', termsEdited: qq.termsDefault !== true && QQ.termsEdited(qq.termsText),
-      number: qq.number || '', photos: photos
+      number: qq.number || '', photos: photos,
+      breakdown: Array.isArray(qq.breakdown) ? qq.breakdown : []
     };
   }
 
@@ -194,6 +195,19 @@
 
     body.appendChild(el('div', 'ui-sec-title qq-h', 'Work'));
     body.appendChild(rowEditor(s.lines, 'line'));
+    // A Quick Proposal shows the customer one price per job; the lines behind
+    // it stay here (Joe, 2026-12-26).
+    if (s.breakdown && s.breakdown.length) {
+      var how = el('details', 'qq-field');
+      how.appendChild(el('summary', 'ui-label-plain', 'How this was priced, only your team sees it'));
+      s.breakdown.forEach(function (r) {
+        var line = el('div', 'qq-kv');
+        line.appendChild(el('span', 'qq-v', r.name + (r.qty > 1 ? ', ' + r.qty + ' ' + r.unit : '')));
+        line.appendChild(el('span', 'qq-v', r.included ? 'Included' : QQ.fmtCents(r.cents)));
+        how.appendChild(line);
+      });
+      body.appendChild(how);
+    }
     body.appendChild(el('div', 'ui-sec-title qq-h', 'Optional add-ons'));
     body.appendChild(el('div', 'ui-hint', 'Shown on their own and not counted in the total.'));
     body.appendChild(rowEditor(s.options, 'opt'));

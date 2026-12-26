@@ -127,6 +127,7 @@ function modelFor(ctx, photos) {
   const input = QQ.inputFromRecord(ctx.quote);
   input.kyInsurance = ctx.kyInsurance;
   input.company = QQ.companyFor(ctx.tenantKey, ctx.profile);
+  input.brand = QQ.brandFor(ctx.tenantKey, ctx.profile);
   input.customer = QQ.customerFromLead(ctx.lead);
   input.lead = ctx.lead;
   // Another company's own deposit rule, and no NBD card fee line.
