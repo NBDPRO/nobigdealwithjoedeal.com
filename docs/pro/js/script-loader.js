@@ -237,7 +237,7 @@
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=70',
       'js/document-generator-templates.js?v=41',
-      'js/document-generator-library.js?v=28', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=51',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
