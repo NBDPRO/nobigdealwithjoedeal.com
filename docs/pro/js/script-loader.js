@@ -367,7 +367,7 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=18',
+      'js/job-templates-data.js?v=19',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=27',
       'js/entity-resolver.js?v=2',
