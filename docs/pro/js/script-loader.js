@@ -363,7 +363,7 @@
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
       'js/estimate-supplement.js?v=11',
-      'js/supplement-ui.js?v=10',
+      'js/supplement-ui.js?v=11',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -748,8 +748,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=10`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=10`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=11`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=11`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body
