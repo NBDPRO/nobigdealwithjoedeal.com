@@ -85,7 +85,7 @@ cost real time. ("Jo" in older notes is Joe.)
 
 Scripts and tests cite these by letter; keep the letters.
 
-a. Ask clarifying questions before building anything non-trivial.
+a. Ask only when the answer would change what gets built.
 b. Only touch files relevant to the task. No unrequested refactors.
 c. Commit after every working change with a clear, descriptive message, on a
    feature branch or worktree. `main` only changes through a PR and the merge
