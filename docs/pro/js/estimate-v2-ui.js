@@ -36,7 +36,7 @@
   function _v2Brand() {
     let b = null;
     try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { b: b || {}, isNbd };
   }
   function _v2PreparedBy() {
@@ -6206,8 +6206,8 @@
         // A job-type estimate prints its own sentence instead, or nothing at
         // all when the job carries no workmanship warranty (estimate.hbs
         // drops the row on a falsy value) — 2026-09-25.
-        // 2026-10-06 (Jo, final): the NBD Pledge is NBD's PROMISE on every
-        // job (never a "lifetime warranty"); the written labor warranty is by
+        // The NBD Pledge line is Joe's Dec 25 2026 sentence (ESTIMATE_WARRANTY,
+        // never a "lifetime warranty"); the written labor warranty is by
         // package (1–20 years, TIER_LABOR_YEARS). Another company's estimate
         // never prints the Pledge: its own per-option sentences
         // (shown above) or no row; the manufacturer warranty follows the
@@ -6221,7 +6221,7 @@
               return own ? 'Workmanship warranty as stated for each option above; manufacturer warranty per the package you choose' : null;
             }
             var _pc = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
-            return ((_pc && _pc.PLEDGE_PROMISE) || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.')
+            return 'NBD Pledge: ' + ((_pc && _pc.ESTIMATE_WARRANTY) || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.')
               + ' Written labor warranty by package — 1 to 20 years; length and transferability for each option above. Manufacturer warranty: per the package you choose, plus any extended manufacturer warranty sold on this job';
           })()
           : (jobWarranty || null),
