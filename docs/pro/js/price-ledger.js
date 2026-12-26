@@ -179,11 +179,11 @@
     } catch (e) { warn('recordHdReceipts', e); return Object.assign(out, refusal(e)); }
   }
 
-  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 at most. */
-  async function allOffers() {
+  /** Every offer of the company (the Compare suppliers list and the import's "new item" count). 2000 unless a caller asks for more. */
+  async function allOffers(max) {
     if (!ready() || !w.limit) return [];
     try {
-      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(2000)));
+      const snap = await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), 'priceOffers'), w.limit(max || 2000)));
       return snap.docs.map(withId);
     } catch (e) { warn('allOffers', e); return []; }
   }
@@ -241,6 +241,51 @@
       }
       return out;
     } catch (e) { warn('importRows', e); return Object.assign(out, refusal(e)); }
+  }
+
+  // ── A file of several suppliers' prices (2026-12-26, J-073) ──────────
+  const SWEEP_CHUNK = 100;
+  async function listOf(name, max) {
+    if (!ready() || !w.limit) return [];
+    try { return (await w.getDocs(w.query(w.collection(w.db, BASE, companyKey(), name), w.limit(max)))).docs.map(withId); }
+    catch (e) { warn(name, e); return []; }
+  }
+  /** Products only a supplier file knows. Owner, admin and manager (rules). */
+  const catalogProducts = () => listOf('canonicalProducts', 5000);
+  /** The multi-supplier files imported so far. Owner and company admins (rules). */
+  const priceImports = () => listOf('priceImports', 100);
+
+  /**
+   * Save a confirmed multi-supplier file: NBDPriceSweep.payload's suppliers, then its
+   * items 100 a call. file: { sha256, fileName, rows, taxIncluded }. Every step can be
+   * sent twice, so after a failure the same call carries on. Never throws.
+   */
+  async function sweepSave(file, send, onProgress) {
+    const out = { ok: true, importId: null, written: 0, duplicates: 0, rejected: 0, reasons: {} };
+    if (!enabled() || !canSave()) return Object.assign(out, { ok: false, message: 'Only the owner or an admin can import prices.' });
+    for (const a of send.accounts) { const r = await saveAccount(a); if (!r.ok) return Object.assign(out, r); }
+    const open = await save('importStart', file);
+    if (!open.ok) return Object.assign(out, open);
+    out.importId = open.id;
+    for (let k = 0; k < send.items.length; k += SWEEP_CHUNK) {
+      const r = await save('importRows', { importId: open.id, items: send.items.slice(k, k + SWEEP_CHUNK) });
+      if (!r.ok) return Object.assign(out, r);
+      const t = r.result || {};
+      out.written += t.written || 0; out.duplicates += t.duplicates || 0; out.rejected += t.rejected || 0;
+      Object.keys(t.reasons || {}).forEach((x) => { out.reasons[x] = (out.reasons[x] || 0) + t.reasons[x]; });
+      if (typeof onProgress === 'function') { try { onProgress(Math.min(k + SWEEP_CHUNK, send.items.length), send.items.length); } catch (_) { /* a screen gone */ } }
+    }
+    const done = await save('importFinish', { importId: open.id });
+    if (!done.ok) return Object.assign(out, done);
+    return Object.assign(out, { ok: true }, done.result || {});
+  }
+  /** Take an import back. A big one needs several calls. confirmLater: yes, although a newer file was imported. */
+  async function sweepUndo(importId, confirmLater) {
+    for (let i = 0; i < 20; i++) {
+      const r = await save('importUndo', { importId, confirmLater: confirmLater === true });
+      if (!r.ok || !(r.result && r.result.more)) return r;
+    }
+    return { ok: false, message: 'That is taking a while. Press Undo again to finish.' };
   }
 
   // ── Slice 4: approve a supplier price into the cost book ──────────────
@@ -493,5 +538,6 @@
     approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
     savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
     readDocument, priceDocs, removeDocument, documentUrl,
+    catalogProducts, priceImports, sweepSave, sweepUndo,
   };
 })();
