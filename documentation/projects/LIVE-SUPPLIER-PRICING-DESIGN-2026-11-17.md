@@ -40,7 +40,7 @@ Reading rules for this document:
 | `priceBook/{companyId}/priceAudit/{auditId}` | one applied or refused change, link, unit verification or void. Append-only | server | owner, company_admin | 1 |
 | `priceBook/{companyId}/priceMeter/{meterId}` | a counter: `rows_<YYYY-MM-DD>` (rows recorded that UTC day, slice 1), `check_<YYYY-MM>` (live-check spend, slice 5) | server | owner, company_admin, manager | 1 |
 | `priceBook/{companyId}/priceAlerts/{alertId}` | one open question for the owner and its decision | server | owner, company_admin, manager | 3 |
-| `priceBook/{companyId}/priceImports/{batchId}` | one imported file | `priceLedgerRecord` | owner, company_admin, manager | 3 |
+| `priceBook/{companyId}/priceImports/{importId}` | one imported multi-supplier file (built 2026-12-26, not in slice 3: [Phase 1](PRODUCT-LIBRARY-PHASE-1-2026-12-26.md)) | server | owner, company_admin | 3 |
 | `priceBook/{companyId}/priceConfig/main` | thresholds, tax rate, floor, auto-apply rule | `priceLedgerSave` | owner, company_admin, manager | 3 |
 | `priceBook/{companyId}/productLinks/{productId}` | per-product extras: photo, preferred offer, last applied cost marker, estimate line codes | `priceLedgerSave`, `priceAlertDecide` | staff and sales_rep | 4 |
 | `priceBook/{companyId}/priceNotices/{noticeId}` | a manufacturer increase notice the tenant logged | `priceLedgerSave` | staff and sales_rep | 8 |

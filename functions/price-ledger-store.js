@@ -49,6 +49,8 @@ const costBookRef = (db, companyId) => db.doc('catalogCosts/' + companyId);
 const libraryRef = (db, companyId) => db.doc('productLibrary/' + companyId);
 const profileRef = (db, companyId) => db.doc('companyProfile/' + companyId);
 const PRODUCT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+// Product Library Phase 1 (J-073): a product only a supplier file knows, cp_<hash>.
+const catalogRef = (db, companyId, productId) => db.doc(base(companyId) + '/canonicalProducts/' + productId);
 // The fields an approval or an undo owns on a productLinks doc; anything else there (a later slice's photo) is kept.
 const LINK_FIELDS = ['productId', 'preferredOfferId', 'applied', 'updatedAt', 'updatedBy'];
 // Product photos (2026-11-18): the fields a photo save owns on a productLinks doc, the size cap and the long edge.
@@ -158,7 +160,7 @@ function deriveObservation(clean, offer, account, ctx) {
   if (conv.flag) flags.push(conv.flag);
   const ref = offer.latest && offer.latest.best && offer.latest.best.catalogMicros;
   if (conv.micros !== null && L.suspectUnitSwap(conv.micros, ref, offer.pack, null)) flags.push('unit_suspect');
-  return {
+  const doc = {
     v: 1, offerId: clean.offerId, supplierId: offer.supplierId, productId: offer.productId || null, match: offer.match || 'exact',
     locationId: clean.locationId, kind, claimedKind,
     priceMicros: clean.priceMicros, per: clean.per, statedUnit: clean.statedUnit, uomRaw: clean.uomRaw,
@@ -175,6 +177,9 @@ function deriveObservation(clean, offer, account, ctx) {
     voided: false, voidedBy: null, voidedAtMs: null, voidReason: null,
     note: clean.note,
   };
+  // What a supplier's site showed on the day it was looked at: only a sweep row carries it.
+  if (channel === L.SWEEP_CHANNEL) Object.assign(doc, { priceStatus: clean.priceStatus, availability: clean.availability, discontinued: clean.discontinued });
+  return doc;
 }
 
 /**
@@ -241,6 +246,8 @@ async function recomputeLatest(db, companyId, offerId, nowMs) {
 async function appendObservations(db, companyId, rows, ctx) {
   assertCompany(companyId);
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_ROWS_PER_CALL) throw new HttpsError('invalid-argument', 'Send 1 to ' + MAX_ROWS_PER_CALL + ' rows');
+  // A sweep is stored as what the supplier's site showed, never as a note, so a manager can not send one.
+  if (ctx.channel === L.SWEEP_CHANNEL && ['owner', 'company_admin', 'admin'].indexOf(ctx.actor && ctx.actor.role) === -1) throw new HttpsError('permission-denied', 'Owner or admin access required');
   const nowMs = ctx.nowMs;
   const n = rows.length;
 
@@ -339,7 +346,7 @@ async function appendObservations(db, companyId, rows, ctx) {
       results[w.i] = Object.assign({ i: w.i }, r);
       if (r.status === 'written') {
         touched.add(w.doc.offerId);
-        if (w.doc.catalogMicros === null) results[w.i].needsUnit = true;
+        if (w.doc.catalogMicros === null && w.doc.priceMicros !== null) results[w.i].needsUnit = true;
       }
     }
   });
@@ -389,6 +396,21 @@ function productOf(productId, library) {
   const pricing = {};
   ['good', 'better', 'best'].forEach((t) => { pricing[t] = { sell: pub.sell ? pub.sell[t] : null }; });
   return { id: productId, unit: pub.unit, pricing };
+}
+
+/**
+ * A product the company knows, by its one id: its library (its own rows, then the
+ * published catalog), or the list its supplier files built (canonicalProducts). The
+ * second kind has a unit and no sells. Null when neither has it, or it was archived.
+ */
+async function knownProduct(db, companyId, productId) {
+  if (!L.isCatalogProductId(productId)) {
+    const lib = await libraryRef(db, companyId).get();
+    return productOf(productId, lib.exists ? (lib.data() || {}) : null);
+  }
+  const snap = await catalogRef(db, companyId, productId).get();
+  const d = snap.exists ? (snap.data() || {}) : null;
+  return d && d.status !== 'archived' ? { id: productId, unit: d.catalogUnit || null, pricing: {} } : null;
 }
 
 async function readOffer(db, companyId, offerId) {
@@ -702,8 +724,7 @@ const saveOps = {
       if (!snap) return bad('not_found');
       ref = snap.ref; prev = (snap.data() || {}).photo || null;
     } else {
-      const lib = await libraryRef(db, companyId).get();
-      if (!productOf(id, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+      if (!(await knownProduct(db, companyId, id))) return bad('bad_product');
       ref = linkRef(db, companyId, id);
       const cur = await ref.get();
       prev = cur.exists ? ((cur.data() || {}).photo || null) : null;
@@ -747,8 +768,7 @@ const saveOps = {
     data = data || {};
     const productId = data.productId;
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
-    const lib = await libraryRef(db, companyId).get();
-    if (!productOf(productId, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+    if (!(await knownProduct(db, companyId, productId))) return bad('bad_product');
     let codes = [];
     if (data.reset !== true) {
       const s = L.sanitizeEstimateCodes(data.codes);
@@ -776,8 +796,7 @@ const saveOps = {
     const productId = data.productId;
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
     const code = String(data.code == null ? '' : data.code).replace(/\s+/g, ' ').trim().toUpperCase();
-    const lib = await libraryRef(db, companyId).get();
-    if (!productOf(productId, lib.exists ? (lib.data() || {}) : null)) return bad('bad_product');
+    if (!(await knownProduct(db, companyId, productId))) return bad('bad_product');
     const ref = linkRef(db, companyId, productId);
     const prev = await ref.get();
     const ratios = Object.assign({}, (prev.exists && (prev.data() || {}).codeRatios) || {});
@@ -846,5 +865,5 @@ const saveOps = {
 module.exports = {
   appendObservations, recomputeLatest, writeAudit, saveOps,
   DAILY_ROW_CAP, MAX_ROWS_PER_CALL,
-  _internal: { deriveObservation, createObservation, rowOf, productOf, sanitizeShelfRow },
+  _internal: { deriveObservation, createObservation, rowOf, productOf, knownProduct, sanitizeShelfRow },
 };

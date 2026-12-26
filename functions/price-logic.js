@@ -61,7 +61,7 @@ function supplierOf(id) {
 // Stated and purchase units. Catalog units are the keys of NBD_UNITS and are NOT
 // the same strings (the catalog says BDNL for a bundle, and CT is "Container"),
 // so unit equality is never a string compare: it goes through CATALOG_UNIT_OF.
-var UNITS = ['BDL', 'RL', 'BX', 'PC', 'EA', 'SHT', 'SQ', 'LF', 'SF', 'GAL', 'PAIL', 'TUBE', 'BAG', 'CTN', 'PLT', 'LB'];
+var UNITS = ['BDL', 'RL', 'BX', 'PC', 'EA', 'SHT', 'SQ', 'LF', 'SF', 'GAL', 'PAIL', 'TUBE', 'BAG', 'CTN', 'PLT', 'LB', 'KIT', 'PNL'];
 var CATALOG_UNIT_OF = { BDL: 'BDNL', RL: 'RL', BX: 'BX', PC: 'PC', EA: 'EA', SQ: 'SQ', LF: 'LF', SF: 'SF', GAL: 'GAL', TUBE: 'TUBE', BAG: 'BAG' };
 var NO_PURCHASE_TWIN = ['CT', 'HR', 'RM', 'JOB', 'DAY'];
 var PL_UOM_ALIASES = {
@@ -75,13 +75,25 @@ var PL_UOM_ALIASES = {
   LF: ['LF', 'LINFT', 'LIN FT', 'LINEAR FT', 'LINEAR FOOT', 'LINEAR FEET', 'FT'],
   SF: ['SF', 'SQFT', 'SQ FT', 'SQUARE FOOT', 'SQUARE FEET'],
   GAL: ['GAL', 'GALLON', 'GALLONS', 'GA'],
-  PAIL: ['PAIL', 'PAILS', 'PL'],
+  PAIL: ['PAIL', 'PAILS', 'PL', 'BKT', 'BUCKET', 'BUCKETS'],
   TUBE: ['TUBE', 'TUBES', 'TB', 'TUB', 'TUBS'],
   BAG: ['BAG', 'BAGS', 'BG'],
   CTN: ['CTN', 'CARTON', 'CARTONS'],
   PLT: ['PLT', 'PALLET', 'PALLETS', 'PAL'],
-  LB: ['LB', 'LBS', 'POUND', 'POUNDS']
+  LB: ['LB', 'LBS', 'POUND', 'POUNDS'],
+  KIT: ['KIT', 'KITS'],
+  PNL: ['PNL', 'PNLS', 'PANEL', 'PANELS']
 };
+
+/**
+ * The gallons in a unit that names a container by its size ("5G", "3 GAL"), or
+ * null. A container of more than one gallon is bought by the pail; its size goes
+ * into the pack (1 pail = 5 gallons) and is never dropped.
+ */
+function uomGallons(text) {
+  var m = /^(\d{1,2})\s*(?:G|GAL|GALLON|GALLONS)$/.exec(String(text == null ? '' : text).toUpperCase().replace(/[.\s]+/g, ' ').replace(/^\s+|\s+$/g, ''));
+  return (m && Number(m[1]) > 0) ? Number(m[1]) : null;
+}
 
 /**
  * A supplier's unit text to { unit, per }. `per` is 1, 100 ("per C") or 1000
@@ -99,6 +111,8 @@ function normaliseUom(text) {
     if (!t) return { unit: null, per: per };
   }
   t = t.replace(/^(?:PER|\/)\s*/, '');
+  var gallons = uomGallons(t);
+  if (gallons !== null) return { unit: gallons === 1 ? 'GAL' : 'PAIL', per: per };
   for (var i = 0; i < UNITS.length; i++) {
     if (PL_UOM_ALIASES[UNITS[i]].indexOf(t) !== -1) return { unit: UNITS[i], per: per };
   }
@@ -138,6 +152,9 @@ function suggestPack(purchaseUnit, catalogUnit, coverage) {
     var g = plGcd(hundredths, 100);
     var num = hundredths / g, den = 100 / g;
     if (plIsPosInt(num) && num <= PL_MAX_PACK_NUM) return { num: num, den: den, basis: 'seed_coverage', verified: false };
+  }
+  if (purchaseUnit === 'PAIL' && catalogUnit === 'GAL' && plIsPosInt(c.galPerUnit) && c.galPerUnit <= PL_MAX_PACK_NUM) {
+    return { num: c.galPerUnit, den: 1, basis: 'seed_coverage', verified: false };
   }
   return null;
 }
@@ -215,10 +232,20 @@ function suspectUnitSwap(newCatalogMicros, referenceMicros, pack, sellMicros) {
   return false;
 }
 
-var KINDS = ['paid', 'quote', 'contract', 'price_sheet', 'portal_read', 'manual', 'api_account', 'live_shelf'];
+// portal_check (2026-12-26): the supplier's site was looked at and showed no price. It has
+// no price of its own, never ranks, and never stands for zero.
+var KINDS = ['paid', 'quote', 'contract', 'price_sheet', 'portal_read', 'manual', 'api_account', 'live_shelf', 'portal_check'];
 var CALLER_KINDS = ['paid', 'quote', 'contract', 'price_sheet', 'portal_read', 'manual'];
 var PL_PAPER_KINDS = ['paid', 'quote', 'contract', 'price_sheet', 'portal_read', 'api_account'];
 var PL_DATED_KINDS = ['quote', 'contract', 'price_sheet'];
+
+// Product Library Phase 1 (J-073, Joe 2026-12-26): a sweep of several suppliers' sites in
+// one file. What the site said about the price, kept apart from what it said about stock.
+var PRICE_STATUSES = ['verified_live', 'call_branch', 'price_at_invoicing', 'price_not_shown'];
+var AVAILABILITY = ['in_stock', 'call_branch', 'out_of_stock', 'unknown'];
+var SWEEP_CHANNEL = 'supplier_sweep';
+var SWEEP_KINDS = ['portal_read', 'portal_check'];
+var PL_NO_BRANCH = '_none';
 
 function plQuoteDays(d) { return (plIsPosInt(d) && d <= 365) ? d : PL_QUOTE_VALID_DAYS; }
 
@@ -324,10 +351,10 @@ function offerIdFor(supplierId, sku, title, purchaseUnit) {
   return sup + '_' + clean + '-h' + plSha1(raw).slice(0, 6);
 }
 
-/** The id of a row read from a document: the same fact read twice is one row. */
+/** The id of a row read from a document: the same fact read twice is one row. A check with no price is told apart by what the site said. */
 function obsIdFor(row) {
   var doc = (row && row.doc) || {};
-  return plSha1([row.offerId, row.kind, doc.type || '', doc.ref || '', row.observedOn, row.statedUnit == null ? '' : row.statedUnit, row.per, row.priceMicros].join('|')).slice(0, 28);
+  return plSha1([row.offerId, row.kind, doc.type || '', doc.ref || '', row.observedOn, row.statedUnit == null ? '' : row.statedUnit, row.per, row.priceMicros == null ? (row.priceStatus || '') : row.priceMicros].join('|')).slice(0, 28);
 }
 
 function plText(v, max) {
@@ -494,23 +521,25 @@ var PL_MIN_DATE_MS = Date.UTC(2000, 0, 1);
 function sanitizeObservation(row, ctx) {
   row = row || {}; ctx = ctx || {};
   if (typeof row.offerId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(row.offerId)) return plBad('bad_offer');
-  if (CALLER_KINDS.indexOf(row.kind) === -1) return plBad('bad_kind');
+  var sweep = ctx.channel === SWEEP_CHANNEL, check = sweep && row.kind === 'portal_check';
+  if ((sweep ? SWEEP_KINDS : CALLER_KINDS).indexOf(row.kind) === -1) return plBad('bad_kind');
   // A supplier file (slice 3) is paperwork: paid, quote, contract or price sheet only.
   if (ctx.channel === 'csv_import' && PL_IMPORT_KINDS.indexOf(row.kind) === -1) return plBad('bad_kind');
-  if (!plIsPosInt(row.priceMicros) || row.priceMicros > PL_MAX_PRICE_MICROS) return plBad('bad_price');
+  if (check ? row.priceMicros != null : (!plIsPosInt(row.priceMicros) || row.priceMicros > PL_MAX_PRICE_MICROS)) return plBad('bad_price');
+  if (sweep && (PRICE_STATUSES.indexOf(row.priceStatus) === -1 || (row.priceStatus === 'verified_live') === check)) return plBad('bad_status');
   // A store export has no unit column. On those channels only, a row with no unit
   // is kept as "price as stated": it has no per-catalog-unit price until the
   // offer's pack is confirmed (catalogMicrosFor).
-  var nullUnitOk = plNullUnitChannel(ctx.channel);
+  var nullUnitOk = plNullUnitChannel(ctx.channel) || sweep;
   var unitText = row.statedUnit != null && row.statedUnit !== '' ? row.statedUnit : row.uomRaw;
   // A supplier file keeps unit text nobody knows in uomRaw and sends no unit: kept as stated.
-  var noUnit = unitText == null || unitText === '' || (ctx.channel === 'csv_import' && (row.statedUnit == null || row.statedUnit === ''));
+  var noUnit = unitText == null || unitText === '' || ((ctx.channel === 'csv_import' || sweep) && (row.statedUnit == null || row.statedUnit === ''));
   var uom = (nullUnitOk && noUnit) ? { unit: null, per: 1 } : normaliseUom(unitText);
   if (!uom || (!uom.unit && !(nullUnitOk && noUnit))) return plBad('needs_unit');
   var per = row.per == null ? uom.per : row.per;
   if (per !== 1 && per !== 100 && per !== 1000) return plBad('bad_per');
-  if (PL_PRICE_TYPES.indexOf(row.priceType) === -1) return plBad('bad_price_type');
-  if (typeof row.taxIncluded !== 'boolean') return plBad('tax_required');
+  if (!check && PL_PRICE_TYPES.indexOf(row.priceType) === -1) return plBad('bad_price_type');
+  if (!check && typeof row.taxIncluded !== 'boolean') return plBad('tax_required');
   var onMs = plDateMs(row.observedOn);
   if (onMs === null || onMs < PL_MIN_DATE_MS) return plBad('bad_date');
   if (typeof ctx.nowMs === 'number' && onMs > ctx.nowMs + PL_DAY_MS) return plBad('bad_date');
@@ -537,24 +566,91 @@ function sanitizeObservation(row, ctx) {
   }
   var doc = row.doc || {};
   // A file row's id is hashed from its document reference, so it must have one.
-  if (ctx.channel === 'csv_import' && !plText(doc.ref, 80)) return plBad('needs_doc_ref');
+  if ((ctx.channel === 'csv_import' || sweep) && !plText(doc.ref, 80)) return plBad('needs_doc_ref');
   // The store number and the offer stub travel only on the store-export channels.
   var storeNumber = null, stub = null;
-  if (nullUnitOk) {
+  if (plNullUnitChannel(ctx.channel)) {
     storeNumber = plTextOrNull(row.storeNumber, 20);
     if (row.offer != null) {
       stub = sanitizeStub(row.offer);
       if (stub === null) return plBad('bad_offer');
     }
   }
-  return { ok: true, value: {
-    offerId: row.offerId, kind: row.kind, priceMicros: row.priceMicros, per: per, statedUnit: uom.unit,
+  var value = {
+    offerId: row.offerId, kind: row.kind, priceMicros: check ? null : row.priceMicros, per: per, statedUnit: uom.unit,
     uomRaw: plText(row.uomRaw != null ? row.uomRaw : row.statedUnit, 20), qty: qty, extCents: ext,
-    priceType: row.priceType, taxIncluded: row.taxIncluded, delivered: typeof row.delivered === 'boolean' ? row.delivered : null,
+    priceType: check ? null : row.priceType, taxIncluded: check ? null : row.taxIncluded, delivered: typeof row.delivered === 'boolean' ? row.delivered : null,
     locationId: loc, observedOn: row.observedOn, validThroughOn: through,
     doc: { type: PL_DOC_TYPES.indexOf(doc.type) !== -1 ? doc.type : 'none', ref: plText(doc.ref, 80),
-      importId: (ctx.channel === 'csv_import' && typeof doc.importId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(doc.importId)) ? doc.importId : null },
-    note: plText(row.note, 200), storeNumber: storeNumber, offer: stub
+      importId: ((ctx.channel === 'csv_import' || sweep) && typeof doc.importId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(doc.importId)) ? doc.importId : null },
+    note: plText(row.note, sweep ? PL_SWEEP_NOTE_MAX : 200), storeNumber: storeNumber, offer: stub
+  };
+  // Only a sweep row says what the site showed; every other row keeps the shape it always had.
+  if (sweep) {
+    value.priceStatus = row.priceStatus;
+    value.availability = AVAILABILITY.indexOf(row.availability) !== -1 ? row.availability : 'unknown';
+    value.discontinued = row.discontinued === true;
+  }
+  return { ok: true, value: value };
+}
+var PL_SWEEP_NOTE_MAX = 500;
+
+// ---- The company's own list of products its suppliers carry (J-073) ----
+
+/**
+ * One id space for products. A product in the company's Product Library keeps its
+ * library id everywhere; one that only a supplier file knows gets `cp_` and a hash of
+ * the item that first named it, so the same file read twice makes the same product.
+ */
+var CATALOG_PRODUCT_ID = /^cp_[0-9a-f]{16}$/;
+function catalogProductIdFor(offerId) { return 'cp_' + plSha1('product|' + String(offerId == null ? '' : offerId)).slice(0, 16); }
+function isCatalogProductId(id) { return typeof id === 'string' && CATALOG_PRODUCT_ID.test(id); }
+
+var CATALOG_REVIEW = ['generic_name', 'brand_unclear', 'category_unclear', 'unit_unclear', 'no_sku', 'mixed_colors'];
+var PL_COVERAGE_KEYS = ['bundlesPerSq', 'sqPerRoll', 'lfPerUnit', 'piecesPerPack', 'galPerUnit'];
+
+/** A list of short texts: trimmed, no repeats (any case), at most `max`. Null when it is not a list. */
+function plTextList(v, len, max) {
+  if (v == null) return [];
+  if (!Array.isArray(v)) return null;
+  var out = [], seen = {};
+  for (var i = 0; i < v.length && out.length < max; i++) {
+    var t = plText(v[i], len), k = '$' + t.toLowerCase();
+    if (t && !seen[k]) { seen[k] = true; out.push(t); }
+  }
+  return out;
+}
+
+/**
+ * A catalog product as the server may store it at priceBook/{companyId}/
+ * canonicalProducts/{cp_…}. Facts only: no price, no supplier, no note. A fact nobody
+ * stated is null, never a guess. Unknown keys are dropped.
+ */
+function sanitizeCatalogProduct(d) {
+  d = d || {};
+  var name = plText(d.name, 160);
+  if (!name) return plBad('title_required');
+  var category = d.category == null || d.category === '' ? null : d.category;
+  if (category !== null && (typeof category !== 'string' || !/^[a-z0-9_]{1,40}$/.test(category))) return plBad('bad_category');
+  var unit = d.catalogUnit == null || d.catalogUnit === '' ? null : d.catalogUnit;
+  if (unit !== null && (typeof unit !== 'string' || !/^[A-Z]{1,8}$/.test(unit))) return plBad('bad_pack');
+  var cov = d.coverage || {}, coverage = {}, i;
+  for (i = 0; i < PL_COVERAGE_KEYS.length; i++) {
+    var n = cov[PL_COVERAGE_KEYS[i]];
+    if (n != null && !(typeof n === 'number' && isFinite(n) && n > 0 && n <= PL_MAX_PACK_NUM)) return plBad('bad_pack');
+    coverage[PL_COVERAGE_KEYS[i]] = n == null ? null : n;
+  }
+  var aliases = plTextList(d.aliases, 160, 20), colors = plTextList(d.colors, 60, 60), codes = plTextList(d.barcodes, 14, 20);
+  if (aliases === null || colors === null || codes === null) return plBad('bad_product');
+  for (i = 0; i < codes.length; i++) if (!/^\d{8,14}$/.test(codes[i])) return plBad('bad_upc');
+  var review = [];
+  for (i = 0; i < (Array.isArray(d.needsReview) ? d.needsReview.length : 0); i++) {
+    if (CATALOG_REVIEW.indexOf(d.needsReview[i]) !== -1 && review.indexOf(d.needsReview[i]) === -1) review.push(d.needsReview[i]);
+  }
+  return { ok: true, value: {
+    v: 1, name: name, aliases: aliases, brand: plTextOrNull(d.brand, 60), category: category, sourceCategory: plTextOrNull(d.sourceCategory, 80),
+    catalogUnit: unit, coverage: coverage, colors: colors, dimensions: plTextOrNull(d.dimensions, 80), barcodes: codes,
+    status: d.status === 'archived' ? 'archived' : 'active', needsReview: review
   } };
 }
 
@@ -659,6 +755,39 @@ function plPoint(r, cm) {
     validThroughMs: typeof r.validThroughMs === 'number' ? r.validThroughMs : null, compare: r.compare === true, attested: r.attested === true };
 }
 
+/** Newest first, as summarize sorts them. */
+function plByNewest(a, b) { return plNewer(a, b) ? -1 : (plNewer(b, a) ? 1 : 0); }
+
+/**
+ * What the supplier's site last showed at each branch: { <branch id>: state }. rows:
+ * live rows, newest first; only sweep kinds count (a receipt or a quote is its own
+ * evidence and is ranked in `best`). A newer look that found no price keeps the old
+ * one as `lastPrice`, dated, and leaves priceMicros null: never zero, never current.
+ * Worked out from the history every time, so voiding an import puts the old state back.
+ */
+function branchStates(rows) {
+  var out = {}, i;
+  for (i = 0; i < (rows || []).length; i++) {
+    var r = rows[i];
+    if (!r || r.voided === true || SWEEP_KINDS.indexOf(r.kind) === -1) continue;
+    var key = r.locationId == null ? PL_NO_BRANCH : r.locationId, priced = plIsPosInt(r.priceMicros), s = out[key];
+    if (!s) {
+      out[key] = {
+        priceStatus: priced ? 'verified_live' : (PRICE_STATUSES.indexOf(r.priceStatus) > 0 ? r.priceStatus : 'price_not_shown'),
+        priceMicros: priced ? r.priceMicros : null, per: r.per, statedUnit: r.statedUnit == null ? null : r.statedUnit, uomRaw: r.uomRaw || '',
+        catalogMicros: priced && plIsPosInt(r.catalogMicros) ? r.catalogMicros : null, taxIncluded: priced ? r.taxIncluded === true : null,
+        verifiedOn: priced ? (r.observedOn || null) : null, checkedOn: r.observedOn || null, lastPrice: null,
+        availability: AVAILABILITY.indexOf(r.availability) !== -1 ? r.availability : 'unknown', discontinued: r.discontinued === true,
+        note: r.note || '', obsId: r.obsId
+      };
+    } else if (priced && s.priceMicros === null && s.lastPrice === null) {
+      s.lastPrice = { priceMicros: r.priceMicros, per: r.per, statedUnit: r.statedUnit == null ? null : r.statedUnit, taxIncluded: r.taxIncluded === true, observedOn: r.observedOn || null, obsId: r.obsId };
+      s.verifiedOn = r.observedOn || null;
+    }
+  }
+  return out;
+}
+
 /**
  * Build an offer's `latest` from a full read of its newest rows (newest first or
  * not: order does not matter). Nothing here is an increment, so two appends that
@@ -668,19 +797,26 @@ function plPoint(r, cm) {
 function summarize(offer, rows, nowMs, quoteValidDays) {
   offer = offer || {};
   var pack = offer.pack, prev = offer.latest || null, all = (rows || []).slice();
-  all.sort(function (a, b) { return plNewer(a, b) ? -1 : (plNewer(b, a) ? 1 : 0); });
+  all.sort(plByNewest);
   var capped = all.length > PL_SUMMARY_ROWS;
   if (capped) all = all.slice(0, PL_SUMMARY_ROWS);
-  var live = [], i;
+  var looked = [], live = [], rank = [], i;
   for (i = 0; i < all.length; i++) {
     if (!all[i] || all[i].voided === true) continue;
     var copy = {}, src = all[i];
     for (var key in src) if (Object.prototype.hasOwnProperty.call(src, key)) copy[key] = src[key];
     copy.catalogMicros = catalogMicrosFor(src, offer).micros;
-    live.push(copy);
+    looked.push(copy);
+    if (src.kind !== 'portal_check') live.push(copy);
   }
-  var best = bestForOffer(live, nowMs, quoteValidDays, false);
-  var bestCmp = bestForOffer(live, nowMs, quoteValidDays, true);
+  // A site price stops ranking at a branch once a newer look there found none.
+  var branches = branchStates(looked);
+  for (i = 0; i < live.length; i++) {
+    var at = live[i].kind === 'portal_read' ? branches[live[i].locationId == null ? PL_NO_BRANCH : live[i].locationId] : null;
+    if (!at || at.priceMicros !== null) rank.push(live[i]);
+  }
+  var best = bestForOffer(rank, nowMs, quoteValidDays, false);
+  var bestCmp = bestForOffer(rank, nowMs, quoteValidDays, true);
   var lastPaid = null, recent = [];
   for (i = 0; i < live.length; i++) {
     if (lastPaid === null && live[i].kind === 'paid') lastPaid = live[i];
@@ -690,7 +826,7 @@ function summarize(offer, rows, nowMs, quoteValidDays) {
   if (prev && prev.best && (!best || best.obsId !== prev.best.obsId)) {
     prevBest = { priceMicros: prev.best.priceMicros, catalogMicros: prev.best.catalogMicros, observedAtMs: prev.best.observedAtMs };
   }
-  var next = null, cur = currentRows(live);
+  var next = null, cur = currentRows(rank);
   for (i = 0; i < cur.length; i++) {
     var b = plNextBoundary(cur[i], nowMs, quoteValidDays);
     if (b !== null && (next === null || b < next)) next = b;
@@ -699,7 +835,7 @@ function summarize(offer, rows, nowMs, quoteValidDays) {
     best: best ? plPoint(best, best.catalogMicros) : null,
     bestComparable: bestCmp ? plPoint(bestCmp, bestCmp.catalogMicros) : null,
     lastPaid: lastPaid ? { obsId: lastPaid.obsId, priceMicros: lastPaid.priceMicros, per: lastPaid.per, statedUnit: lastPaid.statedUnit, catalogMicros: lastPaid.catalogMicros, taxIncluded: lastPaid.taxIncluded === true, observedAtMs: lastPaid.observedAtMs, locationId: lastPaid.locationId == null ? null : lastPaid.locationId } : null,
-    shelf: null, prevBest: prevBest, lastCheck: null, recent: recent,
+    shelf: null, prevBest: prevBest, lastCheck: null, recent: recent, branches: branches,
     count: live.length, countCapped: capped,
     unitState: validPack(pack) ? 'ok' : 'needs_unit',
     nextReviewMs: next, updatedAtMs: nowMs
@@ -1467,11 +1603,12 @@ function flagOn(flagsDefault, flagsMine) {
 
 module.exports = {
   FLAG_NAME, FLAG_DEFAULT, SUPPLIERS, supplierOf, UNITS, CATALOG_UNIT_OF, NO_PURCHASE_TWIN,
-  normaliseUom, sameUnit, validPack, suggestPack,
+  normaliseUom, uomGallons, sameUnit, validPack, suggestPack,
   moneyTextToMicros, centsToMicros, microsToCents, microsToText, toCatalogMicros, suspectUnitSwap,
-  KINDS, CALLER_KINDS, evidenceLevel, currentRows, bestForOffer,
+  KINDS, CALLER_KINDS, PRICE_STATUSES, AVAILABILITY, SWEEP_CHANNEL, SWEEP_KINDS, branchStates, evidenceLevel, currentRows, bestForOffer,
   offerIdFor, obsIdFor, urlAllowedFor,
   sanitizeSupplierAccount, sanitizePack, sanitizeOffer, sanitizeObservation,
+  catalogProductIdFor, isCatalogProductId, CATALOG_REVIEW, sanitizeCatalogProduct,
   NULL_UNIT_CHANNELS, stubOffer, catalogMicrosFor, legacyPurchaseToRow, legacyItemToLedger,
   summarize, flagOn,
   parseCsv, guessColumns, guessHeaderRow, IMPORT_DOC_KINDS, buildImport, applyTaxMicros, removeTaxMicros,

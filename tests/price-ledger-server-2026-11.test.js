@@ -501,6 +501,49 @@ const typed = (patch) => Object.assign({ offerId: OFFER, kind: 'paid', priceMicr
     ok('every refusal an approval can give has a plain message', missing.length === 0, missing);
   }
 
+  console.log('\nProduct Library Phase 1A (2026-12-26): a supplier sweep in the store, and products only a file knows');
+  {
+    reset(); await seed('ca');
+    const NOW = Date.now();
+    const sweep = (rows, role, nowMs) => Store.appendObservations(DB, 'co-a', rows, { origin: 'callable', channel: L.SWEEP_CHANNEL, actor: { uid: 'u_ca', role: role || 'company_admin', fn: 'test' }, nowMs: nowMs || NOW });
+    const look = (patch) => typed(Object.assign({ kind: 'portal_read', priceStatus: 'verified_live', availability: 'in_stock', locationId: 'main', doc: { type: 'portal', ref: 'main' } }, patch || {}));
+    const quiet = (patch) => look(Object.assign({ kind: 'portal_check', priceStatus: 'call_branch', priceMicros: undefined, availability: 'unknown' }, patch || {}));
+
+    const before = writes().length;
+    ok('the store refuses a sweep from a manager before any write', await sweep([look()], 'manager').then(() => false, (e) => e.code === 'permission-denied') && writes().length === before);
+    const viaCall = await record('ca', [look()], { channel: 'supplier_sweep' });
+    const asTyped = obsDocs().map((p) => W.docs[p]);
+    ok('the callable does not take the sweep channel yet: the row is a typed price', viaCall.value && viaCall.value.written === 1 && asTyped[0].source.channel === 'manual' && !('priceStatus' in asTyped[0]), viaCall);
+
+    reset(); await seed('ca');
+    const one = await sweep([look()]);
+    const offerDoc = () => W.docs[CO_A + 'priceOffers/' + OFFER];
+    const row = W.docs[CO_A + 'priceObservations/' + one.results[0].obsId];
+    ok('a site price is stored as read, with its status and stock, and never as a note', one.written === 1 && row.kind === 'portal_read' && row.claimedKind === null && row.attested === true && row.priceStatus === 'verified_live' && row.availability === 'in_stock' && row.discontinued === false, row);
+    ok('the item carries what the branch showed', offerDoc().latest.branches.main.priceMicros === 11110000 && offerDoc().latest.branches.main.checkedOn === TODAY);
+    const again = await sweep([look()]);
+    ok('the same sweep again writes nothing', again.written === 0 && again.duplicates === 1 && obsDocs().length === 1);
+
+    const q = await sweep([quiet()], 'company_admin', NOW + 1000);
+    const st = offerDoc().latest;
+    ok('a look with no price is written, is not a zero, and is not counted as missing its unit', q.written === 1 && q.needsUnit === 0 && W.docs[CO_A + 'priceObservations/' + q.results[0].obsId].priceMicros === null, q);
+    ok('...the item no longer offers the old price, and keeps it as history', st.best === null && st.branches.main.priceMicros === null && st.branches.main.priceStatus === 'call_branch' && st.branches.main.lastPrice.priceMicros === 11110000, st);
+    const v = await save('ca', 'voidObservation', { obsId: q.results[0].obsId, reason: 'test' });
+    ok('...voiding it puts the price back', v.value && offerDoc().latest.best.priceMicros === 11110000 && offerDoc().latest.branches.main.priceStatus === 'verified_live');
+    const badLoc = await sweep([look({ locationId: 'nowhere' })]);
+    ok('a branch the account does not list is refused', badLoc.results[0].reason === 'unknown_location');
+
+    const CP = L.catalogProductIdFor(OFFER);
+    const setCodes = () => save('ca', 'setEstimateCodes', { productId: CP, codes: ['RFG TEST'] });
+    ok('a product no file has named is not recognised', (await setCodes()).details.reason === 'bad_product');
+    W.docs[CO_A + 'canonicalProducts/' + CP] = Object.assign({ companyId: 'co-a' }, L.sanitizeCatalogProduct({ name: 'Testco Example', catalogUnit: 'SQ' }).value);
+    ok('a product a file named can take estimate codes', (await setCodes()).value && W.docs[CO_A + 'productLinks/' + CP].estimateCodes[0] === 'RFG TEST');
+    ok('...from its own company only', (await save('owner', 'setEstimateCodes', { productId: CP, codes: ['RFG TEST'] })).details.reason === 'bad_product');
+    W.docs[CO_A + 'canonicalProducts/' + CP].status = 'archived';
+    ok('...and not once it is archived', (await setCodes()).details.reason === 'bad_product');
+    ok('a library product is still found the way it was', (await Store._internal.knownProduct(DB, 'co-a', 'shingle_001')).unit === 'SQ' && (await Store._internal.knownProduct(DB, 'co-a', 'nope')) === null);
+  }
+
   console.log('\nThe store builds every path itself');
   {
     reset(); await seed('ca');
