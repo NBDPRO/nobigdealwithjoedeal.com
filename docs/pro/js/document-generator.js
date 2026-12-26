@@ -4653,6 +4653,7 @@ if (typeof module !== 'undefined' && module.exports) {
 // (tests/dashboard-boot-budget). Runs when this bundle loads and again from
 // dashboard-ui.js _injectBlankButtons when the Library opens. Idempotent.
 window._injectPdfTemplatesRow = function () {
+  Promise.resolve().then(window._injectTemplateBuilderRow); // goes in above this row, so it runs after it
   var c = document.querySelector('.tl-doc-row[data-target="contract"]'), p = c && c.parentNode;
   if (!p || p.querySelector('a[href="/pro/pdf-templates"]')) return;
   // [tag, class, text, parent index]: built with textContent, no markup strings.
@@ -4682,3 +4683,22 @@ window._injectPdfTemplatesRow = function () {
   if (all) all.textContent = String(document.querySelectorAll('#tlCategories .tl-doc-row').length);
 };
 try { window._injectPdfTemplatesRow(); } catch (e) { console.warn('pdf templates row failed:', e); }
+
+// Template Builder (2026-12-22, J-055): the Library row for /pro/template-builder,
+// above Your PDF Templates. Only with the templateBuilder switch on (off by
+// default), so nothing shows until it is turned on. Idempotent.
+window._injectTemplateBuilderRow = function () {
+  if (!(window.NBDFlags && window.NBDFlags.enabled('templateBuilder'))) return;
+  var pdf = document.querySelector('a.tl-doc-row[href="/pro/pdf-templates"]'), p = pdf && pdf.parentNode;
+  if (!p || p.querySelector('a[href="/pro/template-builder"]')) return;
+  var row = pdf.cloneNode(true);
+  row.setAttribute('href', '/pro/template-builder');
+  row.querySelector('.tl-doc-icon').textContent = '\uD83E\uDDF1';
+  row.querySelector('.tl-doc-name').textContent = 'Template Builder';
+  row.querySelector('.tl-doc-desc').textContent = 'Start from a ready-made format, make it yours, pick a look, and fill it in for a customer';
+  p.insertBefore(row, pdf);
+  var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
+  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+};
+if (window.addEventListener) window.addEventListener('nbd:flags-loaded', window._injectTemplateBuilderRow);
+window._injectTemplateBuilderRow();

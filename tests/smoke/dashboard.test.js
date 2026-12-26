@@ -6228,7 +6228,7 @@ section('Mobile job-detail full parity: Voice Intel, Messages, Documents actions
     /Generate a document/.test(docsFn) && /_mJdOpenDocCreate/.test(docsFn));
   assert('share/homeowner-toggle buttons dispatch through customer-documents.js\'s OWN [data-doc-share]/[data-doc-homeowner-share] delegates, not a second handler',
     /data-doc-share="/.test(docsFn) && /data-doc-homeowner-share="/.test(docsFn) &&
-    /if \(d\.shareable\)/.test(docsFn) && /if \(!d\.generated && !d\.legacy\)/.test(docsFn));
+    /if \(d\.shareable\)/.test(docsFn) && /if \(d\.homeownerShareable\)/.test(docsFn));
   assert('delete button always renders and dispatches through the registry (data-action="call")',
     /data-action="call" data-fn="_mJdDeleteDoc"/.test(docsFn));
 

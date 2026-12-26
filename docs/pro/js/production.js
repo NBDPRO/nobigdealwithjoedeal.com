@@ -301,7 +301,7 @@
 
   function orderForm(o) {
     const x = o || {};
-    const stores = P().STORES.map((s) => '<option' + (s === x.store ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+    const stores = P().STORES.concat(!x.store || P().STORES.includes(x.store) ? [] : x.store).map((s) => '<option' + (s === x.store ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
     const st = P().ORDER_STATUS.map((s) => '<option value="' + s + '"' + (s === (x.status || 'ordered') ? ' selected' : '') + '>' + s.charAt(0).toUpperCase() + s.slice(1) + '</option>').join('');
     const items = Array.isArray(x.items) ? x.items.length : 0;
     return '<div class="pr-edit pr-order-form" data-pr-edit="order" data-pr-order="' + esc(x.id || '') + '">' +
@@ -493,7 +493,7 @@
         const form = btn.closest('.pr-order-form');
         const id = form && form.dataset.prOrder;
         const input = { store: $('prOrdStore').value, orderNumber: $('prOrdNo').value, orderedDate: $('prOrdDate').value, deliveryDate: $('prOrdDeliv').value, status: $('prOrdStatus').value };
-        if ($('prOrdList') && $('prOrdList').checked) input.items = materialsFromEstimate(l);
+        if ($('prOrdList') && $('prOrdList').checked) { if (!(await window.NBDMaterials.ready())) return; input.items = materialsFromEstimate(l); }
         else { const prev = _cp.orders.find((o) => o.id === id); if (prev && Array.isArray(prev.items)) input.items = prev.items; }
         if (/home depot/i.test(input.store)) input.hdSkus = await hdSkus(_cp.leadId);
         btn.disabled = true;

@@ -16,6 +16,10 @@
  * cost find() sums through the tenant's own cost book.
  *
  * Pins:
+ *   UPDATED 2026-12-25 (Joe OK'd the counting fix, J-060): the engine counts hips, rakes, valleys, steep and
+ *      two-story labor now, so this file prices with the counts the values were captured under
+ *      (measurements.qtyRules 1, what a saved estimate reopens with). No value below changed, which also proves
+ *      an older estimate keeps its price. Today's counts are pinned in whole-roof-counts-2026-12-25.test.js.
  *   UPDATED 2026-12-22 (Joe, "Use all six picks": LumaNails on Elite and Beyond): 198 values with the Best asphalt
  *      template moved by its nail line alone (RFG NAIL-R -> RFG NAIL-LUMA). No cash total moved: the package
  *      rate prices it. A Best insurance scope is $50 to $100 lower. The default shingle is now GAF Timberline
@@ -126,12 +130,13 @@ const BOOK = {
 };
 const cents = (n) => Math.round(n * 100);
 
-function snapshot(root) {
+function snapshot(root, rules) {
+  const qtyRules = rules || 1;
   const out = {};
   for (const [bk, book] of [['nobook', null], ['book', BOOK]]) {
     const win = boot(book, root); const JT = win.JobTemplates;
     for (const [sk, ids] of Object.entries(SELECTIONS)) for (const [mk, m] of Object.entries(MEAS)) for (const mode of ['cash', 'insurance']) for (const tier of TIERS) {
-      const t = JT.resolveSelection(ids.map((id) => ({ templateId: id })), { tier, jobMode: mode, measurements: m || undefined }).totals;
+      const t = JT.resolveSelection(ids.map((id) => ({ templateId: id })), { tier, jobMode: mode, measurements: Object.assign({ qtyRules }, m) }).totals;
       out[['tpl', bk, sk, mk, mode, tier].join('|')] = [t.total, cents(t.hardCost), cents(t.materialCost), cents(t.laborCost), cents(t.retailBeforeOHP)].join(',');
     }
     // Insert-into-V2: the entries the builder receives, priced through find().
@@ -139,9 +144,9 @@ function snapshot(root) {
       const r = JT.insertIntoV2(ids.map((id) => ({ templateId: id })), {});
       const items = r.entries.map((e) => {
         const f = win.NBD_XACT_CATALOG.find(e.code); if (!f) return null;
-        return (e.overrides && e.overrides.qty != null) ? Object.assign({}, f, { _qtyOverride: Number(e.overrides.qty) }) : f;
+        return Object.assign({}, f, e.auto ? { autoCharge: true } : {}, (e.overrides && e.overrides.qty != null) ? { _qtyOverride: Number(e.overrides.qty) } : {});
       }).filter(Boolean);
-      const meas = Object.assign({}, DEFAULT_MEAS, r.measurements || {}, m || {});
+      const meas = Object.assign({}, DEFAULT_MEAS, r.measurements || {}, m || {}, { qtyRules });
       const t = win.EstimateLogic.resolveEstimate(items, meas, { tier: 'better', mode: 'cash', county: '' });
       out[['insert', bk, sk, mk].join('|')] = [t.total, cents(t.hardCost)].join(',');
     }
@@ -579,6 +584,12 @@ compareTotals(NOW, 'templates × measurements × modes × 5 tiers (± tenant boo
 // 2026-11-09 #2941 (Jo OK): Best's ice & water is an eave band now: $24,125 -> $20,275.
 // 2026-12-19 (Joe): the 1.15 waste floor moved the default-measurement totals; a cash jt_fr_* roof is priced by
 // tier now, so the line-priced copies (Designer cash, Best insurance) carry the fold check.
+// 2026-12-25: a cash roof package is priced by the square, so the new counts move none of them.
+const TODAY = snapshot(null, 2);
+const pkgKeys = Object.keys(BASELINE).filter((k) => /^tpl\|\w+\|(best|better|betterPlusBest)\|\w+\|cash\||^persq\|/.test(k));
+ok('today\'s counts: all ' + pkgKeys.length + ' cash package totals are the same to the dollar',
+  pkgKeys.length > 60 && pkgKeys.every((k) => TODAY[k].split(',')[0] === BASELINE[k].split(',')[0]),
+  pkgKeys.filter((k) => TODAY[k].split(',')[0] !== BASELINE[k].split(',')[0]).slice(0, 3).map((k) => k + ' ' + BASELINE[k] + ' -> ' + TODAY[k]).join('; '));
 const sameEveryTier = (k) => TIERS.every((t) => NOW[k + t] === NOW[k + TIERS[0]]);
 ok('the line-priced copies of the two templates total the same at every tier, at default measurements',
   sameEveryTier('tpl|nobook|designer|default|cash|') && sameEveryTier('tpl|nobook|best|default|insurance|'));
