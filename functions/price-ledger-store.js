@@ -61,6 +61,8 @@ const PHOTO_LINK_FIELDS = ['productId', 'photo', 'updatedAt', 'updatedBy'];
 const CODE_LINK_FIELDS = ['productId', 'estimateCodes', 'estimateCodesSet', 'updatedAt', 'updatedBy'];
 // The fields a code-ratio save owns (2026-11-18).
 const RATIO_LINK_FIELDS = ['productId', 'codeRatios', 'updatedAt', 'updatedBy'];
+// Which estimate codes an approval moved in new quotes, for its Undo (2026-12-25).
+const QUOTE_LINK_FIELDS = ['productId', 'quoted', 'updatedAt', 'updatedBy'];
 const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
 const PHOTO_EDGE = 640;
 /** The bytes of a data: URL for a raster image (PNG, JPEG, WebP, GIF), or null. */
@@ -569,6 +571,14 @@ const saveOps = {
    * or none. It writes `catalogCosts.costs.<productId>.cost.<tier>` and nothing else in
    * that document, one audit row, and productLinks/{productId}.applied.<tier> (what
    * tells the company's other devices). Never a sell, never labor, never another map.
+   *
+   * New quotes (Joe, 2026-12-25): `quotes: [{ code, unit, fromCents, toCents,
+   * laborDollars }]` also puts the price on the estimate codes linked to the product,
+   * at `catalogCosts.xactCosts.<code>.materialCost`. The labor there is never changed;
+   * a code the company has no cost for yet gets an entry with the labor its quotes use
+   * now (laborDollars). `lines` may then be empty: a cost approved earlier can be put
+   * to quotes by itself. productLinks/{productId}.quoted.<code> keeps what Undo needs.
+   * Saved, sent and signed estimates hold their own costs and are not touched.
    */
   async approveCost(db, companyId, data, caller, nowMs) {
     assertCompany(companyId);
@@ -577,12 +587,19 @@ const saveOps = {
     if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
     if (typeof data.offerId !== 'string' || !ID_RE.test(data.offerId) || typeof data.obsId !== 'string' || !ID_RE.test(data.obsId)) return bad('changed');
     const asked = Array.isArray(data.lines) ? data.lines : [];
-    if (asked.length < 1 || asked.length > 3) return bad('no_lines');
+    const askedQuotes = Array.isArray(data.quotes) ? data.quotes : [];
+    if ((asked.length < 1 && !askedQuotes.length) || asked.length > 3) return bad('no_lines');
     const tiersAsked = new Set();
     for (const a of asked) {
       if (!a || ['good', 'better', 'best'].indexOf(a.tier) === -1 || tiersAsked.has(a.tier)) return bad('no_lines');
       if (!(a.fromCents === null || Number.isSafeInteger(a.fromCents)) || !Number.isSafeInteger(a.toCents)) return bad('changed');
       tiersAsked.add(a.tier);
+    }
+    const codes = L.sanitizeEstimateCodes(askedQuotes.map((q) => q && q.code));
+    if (!codes.ok || codes.value.length !== askedQuotes.length) return bad('bad_codes');
+    for (const q of askedQuotes) {
+      if (typeof q.unit !== 'string' || !(q.fromCents === null || Number.isSafeInteger(q.fromCents)) || !Number.isSafeInteger(q.toCents)) return bad('changed');
+      if (q.fromCents === null && !(typeof q.laborDollars === 'number' && q.laborDollars >= 0 && q.laborDollars <= 1000000)) return bad('changed');
     }
     const note = String(data.note == null ? '' : data.note).replace(/\s+/g, ' ').trim().slice(0, 200);
     const confirm = { confirmBelowFloor: data.confirmBelowFloor === true, confirmAboveSell: data.confirmAboveSell === true };
@@ -594,6 +611,7 @@ const saveOps = {
       const libSnap = await tx.get(libraryRef(db, companyId));
       const profSnap = await tx.get(profileRef(db, companyId));
       const linkSnap = await tx.get(linkRef(db, companyId, productId));
+      const linksSnap = askedQuotes.length ? await tx.get(db.collection(base(companyId) + '/productLinks')) : null;
       if (!offerSnap.exists || !obsSnap.exists) return bad('changed');
       const offer = offerSnap.data() || {};
       if (offer.productId !== productId || offer.active === false) return bad('changed');
@@ -609,11 +627,12 @@ const saveOps = {
       const profile = profSnap.exists ? (profSnap.data() || {}) : {};
       const terms = acctSnap.exists ? ((acctSnap.data() || {}).terms || null) : null;
       const book = bookSnap.exists ? (bookSnap.data() || {}) : null;
-      const built = L.proposalLines({
+      const input = {
         product, offer, row, book, nowMs,
         taxBps: L.supplierCompareSettings(profile).taxBps, floorTenths: L.marginFloorTenths(profile),
         quoteValidDays: terms && terms.quoteValidDays,
-      });
+      };
+      const built = L.proposalLines(input);
       const refused = [], accepted = [];
       for (const a of asked) {
         const line = built.lines.find((l) => l.tier === a.tier);
@@ -624,6 +643,15 @@ const saveOps = {
         else reason = L.costGuardRefusal(line, confirm);
         if (reason) refused.push({ tier: a.tier, reason }); else accepted.push(line);
       }
+      const quoteBuilt = askedQuotes.length ? L.quoteLines(Object.assign({}, input, {
+        links: linksSnap.docs.map((d) => Object.assign({}, d.data() || {}, { id: d.id })),
+        codes: askedQuotes.map((q, i) => ({ code: codes.value[i], unit: q.unit })),
+      })) : [];
+      quoteBuilt.forEach((line, i) => {
+        const q = askedQuotes[i];
+        const reason = line.blocked || (line.fromCents !== q.fromCents || line.toCents !== q.toCents ? 'changed' : null);
+        if (reason) refused.push({ code: line.code, reason });
+      });
       if (refused.length) return { ok: false, reason: refused[0].reason, refused };
 
       const dollarsOf = (cents) => L.microsToCostBookDollars(L.centsToMicros(cents));
@@ -636,12 +664,24 @@ const saveOps = {
         applied[l.tier] = { atMs: nowMs, dollars, fromDollars, created: l.created, auditId: audit.id, offerId: data.offerId, obsObservedAtMs: obs.observedAtMs, undo: false };
         out.push({ tier: l.tier, dollars, fromDollars, created: l.created });
       });
-      tx.update(bookSnap.ref || costBookRef(db, companyId), patch);
+      const bRef = bookSnap.ref || costBookRef(db, companyId);
+      if (out.length) tx.update(bRef, patch);
+      // A code has spaces in it, so the write is a merge (its keys are taken as they are), never a dotted path.
+      const xact = {}, quoted = {}, quotedOut = [];
+      quoteBuilt.forEach((l, i) => {
+        const own = L.quoteEntry(book, l.code);
+        const dollars = dollarsOf(l.toCents), fromDollars = own ? own.material : null, labor = own ? own.labor : askedQuotes[i].laborDollars;
+        xact[l.code] = own ? { materialCost: dollars } : { materialCost: dollars, laborCost: labor };
+        quoted[l.code] = { atMs: nowMs, dollars, fromDollars, laborDollars: labor, created: !own, auditId: audit.id, offerId: data.offerId, undo: false };
+        quotedOut.push({ code: l.code, dollars, fromDollars, laborDollars: labor, created: !own });
+      });
+      if (quotedOut.length) tx.set(bRef, { xactCosts: xact }, { merge: true });
       tx.set(audit, {
         v: 1, type: 'cost_change_applied', targetType: 'product', targetId: productId,
         detail: {
           offerId: data.offerId, obsId: data.obsId, supplierId: offer.supplierId || null,
-          patch: out.map((o) => ({ path: 'costs.' + productId + '.cost.' + o.tier, fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created })),
+          patch: out.map((o) => ({ path: 'costs.' + productId + '.cost.' + o.tier, fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created }))
+            .concat(quotedOut.map((o) => ({ path: 'xactCosts.' + o.code + '.materialCost', fromDollars: o.fromDollars, toDollars: o.dollars, created: o.created }))),
           guard: accepted.map((l) => ({ tier: l.tier, belowFloor: l.guard.belowFloor, aboveSell: l.guard.aboveSell, marginBefore: l.guard.marginBefore, marginAfter: l.guard.marginAfter, laborKnown: l.guard.laborKnown })),
           confirmBelowFloor: confirm.confirmBelowFloor, confirmAboveSell: confirm.confirmAboveSell, note,
         },
@@ -649,11 +689,13 @@ const saveOps = {
         createdAt: FieldValue.serverTimestamp(),
       });
       const prior = (linkSnap.exists && (linkSnap.data() || {}).applied) || {};
-      tx.set(linkSnap.ref || linkRef(db, companyId, productId), {
+      const link = {
         productId, preferredOfferId: data.offerId, applied: Object.assign({}, prior, applied),
         updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid,
-      }, { mergeFields: LINK_FIELDS });
-      return { ok: true, id: audit.id, applied: out };
+      };
+      if (quotedOut.length) link.quoted = Object.assign({}, (linkSnap.exists && (linkSnap.data() || {}).quoted) || {}, quoted);
+      tx.set(linkSnap.ref || linkRef(db, companyId, productId), link, { mergeFields: quotedOut.length ? LINK_FIELDS.concat('quoted') : LINK_FIELDS });
+      return { ok: true, id: audit.id, applied: out, quoted: quotedOut };
     });
   },
 
@@ -700,6 +742,43 @@ const saveOps = {
         updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid,
       }, { mergeFields: LINK_FIELDS });
       return { ok: true, id: audit.id, applied: [{ tier, dollars: back, fromDollars: cur, undo: true }] };
+    });
+  },
+
+  /**
+   * Undo an approval on one estimate code (2026-12-25), so new quotes go back to the
+   * cost they used before: only while that approval is the last one and the book still
+   * holds its numbers. An entry the approval created is removed.
+   * data: { productId, code, auditId }.
+   */
+  async undoQuoteCost(db, companyId, data, caller, nowMs) {
+    assertCompany(companyId);
+    data = data || {};
+    const productId = data.productId, code = data.code;
+    if (typeof productId !== 'string' || !PRODUCT_ID_RE.test(productId)) return bad('bad_product');
+    if (typeof code !== 'string' || typeof data.auditId !== 'string' || !ID_RE.test(data.auditId)) return bad('changed');
+    return db.runTransaction(async (tx) => {
+      const lref = linkRef(db, companyId, productId);
+      const linkSnap = await tx.get(lref);
+      const bookSnap = await tx.get(costBookRef(db, companyId));
+      const quoted = (linkSnap.exists && (linkSnap.data() || {}).quoted) || {};
+      const a = Object.prototype.hasOwnProperty.call(quoted, code) ? quoted[code] : null;
+      if (!a || a.undo === true || a.auditId !== data.auditId || !bookSnap.exists) return bad('changed');
+      const own = L.quoteEntry(bookSnap.data() || {}, code);
+      if (!own || own.material !== a.dollars || (a.created === true && own.labor !== a.laborDollars)) return bad('changed');
+      const back = a.created === true ? null : a.fromDollars;
+      tx.set(bookSnap.ref || costBookRef(db, companyId), { xactCosts: { [code]: back === null ? FieldValue.delete() : { materialCost: back } } }, { merge: true });
+      const audit = auditCol(db, companyId).doc();
+      tx.set(audit, {
+        v: 1, type: 'cost_change_undone', targetType: 'product', targetId: productId,
+        detail: { undoes: data.auditId, path: 'xactCosts.' + code + '.materialCost', fromDollars: a.dollars, toDollars: back, removed: back === null },
+        actor: { uid: caller.uid, role: caller.role },
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      const next = Object.assign({}, quoted);
+      next[code] = { atMs: nowMs, dollars: back, fromDollars: a.dollars, laborDollars: own.labor, created: false, auditId: audit.id, undoes: data.auditId, undo: true };
+      tx.set(lref, { productId, quoted: next, updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid }, { mergeFields: QUOTE_LINK_FIELDS });
+      return { ok: true, id: audit.id, applied: [], quoted: [{ code, dollars: back, fromDollars: a.dollars, laborDollars: own.labor, undo: true }] };
     });
   },
 

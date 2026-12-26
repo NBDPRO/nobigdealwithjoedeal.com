@@ -8,7 +8,9 @@
  *     voidObservation; markSeen (slice 3: the shared "seen" list for on-screen alerts,
  *     priceBook/{companyId}/priceConfig/seen); approveCost and undoCost (slice 4: a
  *     supplier price into the company's cost book, one tier at a time; the only
- *     callable path that writes catalogCosts, and only costs.<productId>.cost.<tier>);
+ *     callable path that writes catalogCosts: costs.<productId>.cost.<tier> and, since
+ *     2026-12-25, xactCosts.<code>.materialCost for the product's linked estimate codes,
+ *     so new quotes use the approved price); undoQuoteCost (the same, one code back);
  *     savePhoto (2026-11-18: a product's or an item's photo, re-encoded, in Storage
  *     product-photos/{companyId}/…; 20 an hour per person); setEstimateCodes (2026-11-18:
  *     which estimate codes price from a product on the materials list); removeDocument (slice 9:
@@ -17,7 +19,7 @@
  *     importStart, importRows, importFinish, importUndo (2026-12-26, price-ledger-import.js):
  *     a file of prices read off several suppliers' sites, saved 100 items a call after a
  *     person confirms the preview, and taken back as one.
- *     Answers { ok, id }, plus `applied` for approveCost and undoCost, `result` (counts) for the import ops.
+ *     Answers { ok, id }, plus `applied` and `quoted` for the three cost ops, `result` (counts) for the import ops.
  *   priceLedgerRecord  { rows: [1..500], channel? }   owner / company_admin / manager
  *     Typed prices into the dated, append-only history. A manager's row is stored
  *     as a note (`manual`, unattested) until an owner or company_admin confirms it.
@@ -29,9 +31,9 @@
  *     paperwork kinds only, a quote needs its good-through date. The file is not kept.
  *     Answers { results, written, duplicates, rejected, needsUnit, alertsOpened }.
  *
- * Nothing here changes a sell price or an estimate, and nothing calls a vendor.
- * The cost book changes only through approveCost / undoCost, one tier a person
- * approved at a time. Otherwise: a person types their own price. So there is no kill switch and no plan
+ * Nothing here changes a sell price or a saved estimate, and nothing calls a vendor.
+ * The cost book changes only through approveCost / undoCost / undoQuoteCost, on lines a
+ * person approved. Otherwise: a person types their own price. So there is no kill switch and no plan
  * gate in this slice; the per-person flag is the allowlist.
  *
  * Who is calling, and for which tenant, is decided by priceCaller and nowhere else.
@@ -102,6 +104,8 @@ const REASONS = {
   no_cost_book: 'Open the Product Library once on the owner\'s device so your costs are saved, then try again.',
   below_one_cent: 'That cost rounds to less than one cent.',
   no_change: 'Your cost book already has this cost.',
+  code_elsewhere: 'That estimate code is not linked to this product any more. Look again.',
+  needs_ratio: 'Set how many estimate units one product unit is first.',
   confirm_floor: 'This takes the margin under your floor. Approve it again to confirm.',
   confirm_above_sell: 'This cost is above the sell price. Approve it again to confirm.',
   // product photos (2026-11-18)
@@ -137,7 +141,7 @@ async function priceLedgerSave(request) {
   }
   logger.info('[priceLedgerSave] done', Array.isArray(out.applied) ? { op, lines: out.applied.length } : { op });
   const answer = { ok: true, id: out.id };
-  if (Array.isArray(out.applied)) answer.applied = out.applied;
+  if (Array.isArray(out.applied)) { answer.applied = out.applied; answer.quoted = out.quoted || []; }
   if (out.result) answer.result = out.result;
   return answer;
 }

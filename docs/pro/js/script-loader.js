@@ -142,7 +142,7 @@
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
       'js/price-logic.js?v=12',
-      'js/price-ledger.js?v=10',
+      'js/price-ledger.js?v=11',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
       // Receipt sorter queue (2026-10-18): inert until the receiptSorterQueue flag is on.
@@ -235,8 +235,8 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=71',
-      'js/document-generator-templates.js?v=42',
+      'js/document-generator.js?v=72',
+      'js/document-generator-templates.js?v=43',
       'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
@@ -304,7 +304,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=7',
+      'js/catalog-costs.js?v=8',
       'js/product-library.js?v=27',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -314,7 +314,7 @@
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
       'js/price-logic.js?v=12',
       'css/price-ledger.css?v=6',
-      'js/price-ledger.js?v=10',
+      'js/price-ledger.js?v=11',
       'js/price-offers-ui.js?v=11',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=5',
@@ -340,7 +340,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=18',
+      'js/estimates.js?v=19',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -352,7 +352,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=33',
+      'js/estimate-finalization.js?v=34',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=134',
@@ -374,7 +374,7 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=51',
+      'js/job-templates-ui.js?v=52',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -542,7 +542,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=21',
+      'js/maps-routing.js?v=22',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=5',
-      'js/tenant-account-ui.js?v=26',
+      'js/tenant-account-ui.js?v=30',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

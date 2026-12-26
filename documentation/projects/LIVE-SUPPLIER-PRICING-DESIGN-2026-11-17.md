@@ -1048,7 +1048,7 @@ Gates for every slice: `node scripts/check-js-syntax.js`, `node scripts/check-in
 | # | Slice | Blocked on |
 |---|---|---|
 | 9 | PDF and photo import through `supplierDocRead` (line schema with item number, quantity, unit, unit price; draft rows only) | nothing external; AI spend gates |
-| 10 | Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
+| 10 | (Built 2026-12-25 for `xactCosts`, without the `quoteCosts` switch: [note](../audit/SUPPLIER-PRICE-TO-QUOTES-2026-12-25.md)) Line-code map (built on `PRODUCT_MAP`) and approval into `xactCosts` / `jtCosts` | Jo's OK per CLAUDE.md rule e; estimate suites; a decision on a floor for cost-plus lines |
 | 11 | ABC adapter, own account, client credentials, with the two-place tenant pin | Jo's sandbox and production credentials |
 | 12 | Per-tenant secrets and ABC OAuth per tenant | ABC aggregator approval; Secret Manager grant |
 | 13 | Opt-in auto-apply | six weeks of approved changes to set a sensible cap |

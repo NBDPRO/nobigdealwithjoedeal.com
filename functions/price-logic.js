@@ -1592,6 +1592,52 @@ function lineCodeRatios(links) {
   return out;
 }
 
+// ---- An approved price reaches new quotes (Joe, 2026-12-25) ----
+
+/** The company's own cost for one estimate code, the way the builder reads it (both numbers, neither negative), or null. */
+function quoteEntry(book, code) {
+  var e = book && book.xactCosts && book.xactCosts[code];
+  if (!e || typeof e !== 'object') return null;
+  var mat = Number(e.materialCost), lab = Number(e.laborCost);
+  if (!isFinite(mat) || !isFinite(lab) || mat < 0 || lab < 0) return null;
+  return { material: e.materialCost, labor: e.laborCost };
+}
+
+/**
+ * The estimate codes one supplier price can move, one line each. input: what
+ * proposalLines takes, plus links (the productLinks docs) and codes:
+ * [{ code, unit }] (unit: what the estimate prices the code by). The new cost is
+ * the same taxed price the cost book gets, turned into the estimate's unit with the
+ * ratio a person saved; no ratio, no price. Answers [{ code, fromCents, toCents,
+ * created, blocked }]: fromCents is the company's own line cost, null with created
+ * true when it has none yet. blocked: a reason of proposalLines, code_elsewhere,
+ * needs_ratio, below_one_cent or no_change.
+ */
+function quoteLines(input) {
+  input = input || {};
+  var product = input.product || {}, row = input.row || {}, base = proposalLines(input).blocked;
+  var map = lineCodeMap(input.links), ratios = lineCodeRatios(input.links), out = [];
+  for (var i = 0; i < (input.codes || []).length; i++) {
+    var c = input.codes[i] || {}, own = quoteEntry(input.book, c.code), r = ratios[c.code];
+    var line = { code: c.code, fromCents: own ? plDollarsToCents(Number(own.material)) : null, toCents: null, created: !own, blocked: base };
+    if (!line.blocked && map[c.code] !== product.id) line.blocked = 'code_elsewhere';
+    if (!line.blocked && c.unit !== product.unit && !(r && r.productId === product.id)) line.blocked = 'needs_ratio';
+    if (!line.blocked) {
+      var m = row.taxIncluded === true ? row.catalogMicros : applyTaxMicros(row.catalogMicros, input.taxBps);
+      line.toCents = microsToCents(c.unit === product.unit ? m : Math.round(m * r.den / r.num));
+      if (line.toCents < 1) line.blocked = 'below_one_cent';
+      else if (line.fromCents === line.toCents) line.blocked = 'no_change';
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** A new line's customer price per unit in cents, before overhead and profit, as the builder prices it. */
+function quoteRetailCents(materialCents, laborDollars, markupPct) {
+  return Math.round(materialCents * (1 + markupPct) + plDollarsToCents(Number(laborDollars) || 0));
+}
+
 /** Is the ledger switched on for this person? Only the boolean true turns it on. */
 function flagOn(flagsDefault, flagsMine) {
   var merged = {}, k;
@@ -1617,4 +1663,5 @@ module.exports = {
   materialProductsFor, priceMaterialLine, materialsPricing,
   PL_LINE_STARTER, sanitizeEstimateCodes, productEstimateCodes, lineCodeMap,
   parseRatioText, ratioText, sanitizeCodeRatios, suggestCodeRatio, lineCodeRatios,
+  quoteEntry, quoteLines, quoteRetailCents,
 };
