@@ -216,7 +216,7 @@ const jobEvent = (jobId, before, after) => ({ params: { leadId: 'L1', jobId }, d
     // Joe dropped the $100 offer for now (Lincoln's check, J-049 line 31, 2026-12-25).
     // Both messages are built by their own code and read as the customer gets them.
     const refText = await referralText();
-    ok('the referral-code text offers a free Roof Check and no bonus', refText.indexOf('they get a free Roof Check.') > 0 && refText.indexOf('JANE-1') > 0 && !/\$\d|bonus|inspection/i.test(refText), refText);
+    ok('the referral-code text offers a free Roof Check and no bonus', refText.indexOf('for a free Roof Check.') > 0 && refText.indexOf('JANE-1') > 0 && !/\$\d|bonus|inspection/i.test(refText), refText);
     const refMail = referralEmail();
     ok('the referral-code email carries the code and names no reward', refMail.indexOf('{referralCode}') > 0 && !/\$\d|bonus|earn|reward/i.test(refMail), refMail);
     ok('the warranty email\'s referral line says "paid in full"', /\$100 referral bonus for every referred job, once it is paid in full\./.test(rd('docs/pro/js/email_system.js')));

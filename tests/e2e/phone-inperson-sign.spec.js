@@ -205,4 +205,69 @@ test.describe('phone: in-person signing moves the card @shard3', () => {
     expect(((await adb().doc('leads/' + leadId).get()).data() || {}).stage, 'the card did not move').toBe('estimate_sent_cash');
     await expect(page.locator('#nbdv-iframe'), 'the viewer is still open — signing was not blocked').toBeVisible();
   });
+
+  // 2026-12-26: a saved contract opened again from the customer showed live pads with nothing behind Save, so both
+  // signatures were lost; and a phone turned after the document opened cut the signature off (or saved it blank).
+  test('a saved contract, opened again and signed on a turned phone, is saved whole', async ({ page }) => {
+    test.setTimeout(180_000);
+    let html = '';
+    await page.route(/getDocumentHtml/, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ result: { html, typeName: 'Roofing Contract', filename: 'c.pdf', signedAt: null } }) });
+    });
+    await page.route(/recordInPersonSignature/, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      const data = JSON.parse(route.request().postData() || '{}').data || {};
+      const result = await serverHandle(callerOf(route.request()), data);
+      return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ result }) });
+    });
+    await loginAs(page, creds);
+    await safeWaitForFunction(page, () => !!(window._user && window.ScriptLoader && window.NBDDocViewer), null, { timeout: 30_000 });
+    const who = await safeEvaluate(page, () => ({ uid: window._user.uid, co: (window._userClaims && window._userClaims.companyId) || window._user.uid }));
+    const leadId = await seedLead(who.uid, who.co, 'Reopen');
+    const docRef = adb().collection(`leads/${leadId}/documents`).doc();
+    const htmlPath = `documents/${who.uid}/${leadId}/d-e2e.html`;
+    html = await safeEvaluate(page, async ([id, at]) => {
+      await window.ScriptLoader.loadBundle('docgen');
+      for (let i = 0; i < 100 && !(window.NBDDocGen && window.NBDDocGen.renderContract); i++) await new Promise((r) => setTimeout(r, 100));
+      const D = window.NBDDocGen;
+      const h = D._injectSignatureAssets(D.renderContract({ leadId: id, homeownerName: 'ZZSign Phone', address: '118 Maple Ridge Ct, Loveland, OH 45140', contractPrice: '$15,000.00', startDate: '2026-10-20',
+        signers: [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Contractor', required: true }] }));
+      await window.uploadBytes(window.ref(window.storage, at), new Blob([h], { type: 'text/html' }), { contentType: 'text/html' });
+      return h;
+    }, [leadId, htmlPath]);
+    await docRef.set({ type: 'contract', typeName: 'Roofing Contract', filename: 'c.pdf', htmlPath, status: 'draft', userId: who.uid, createdAt: new Date(),
+      signers: [{ role: 'homeowner', label: 'Homeowner', required: true }, { role: 'rep', label: 'Contractor', required: true }] });
+
+    await page.goto('/pro/customer.html?id=' + leadId);
+    await page.locator(`[data-doc-view="${docRef.id}"]`).first().waitFor({ state: 'attached', timeout: 40_000 });
+    await safeEvaluate(page, (id) => document.querySelector(`[data-doc-view="${id}"]`).click(), docRef.id);
+    const frameEl = await page.waitForSelector('#nbdv-iframe', { timeout: 40_000 });
+    const f = await frameEl.contentFrame();
+    await f.waitForFunction(() => window.__NBD_LOADED && window.__NBD_LOADED['signature-widget'] && document.querySelector('[data-nbd-sig="homeowner"] canvas'), null, { timeout: 20_000 });
+    await expect(page.locator('#nbdv-sign-btn'), 'it can still be sent for signature').toBeVisible();
+
+    const upright = await f.evaluate(() => document.querySelector('[data-nbd-sig="homeowner"] canvas').getBoundingClientRect().width);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => f.evaluate(() => document.querySelector('[data-nbd-sig="homeowner"] canvas').getBoundingClientRect().width)).toBeGreaterThan(upright + 100);
+    await drawSignature(page, f, frameEl, 'homeowner');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => f.evaluate(() => document.querySelector('[data-nbd-sig="homeowner"] canvas').getBoundingClientRect().width)).toBeLessThan(upright + 1);
+    await drawSignature(page, f, frameEl, 'rep');
+    // The stroke ran nearly edge to edge on the wide pad: all of it has to be on the narrow one.
+    const span = await f.evaluate(() => {
+      const c = document.querySelector('[data-nbd-sig="homeowner"] canvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let a = c.width, z = -1;
+      for (let i = 3; i < d.length; i += 4) if (d[i]) { const x = ((i - 3) / 4) % c.width; if (x < a) a = x; if (x > z) z = x; }
+      return { from: a / c.width, to: z / c.width };
+    });
+    expect(span.to - span.from, 'the whole signature fits ' + JSON.stringify(span)).toBeGreaterThan(0.9);
+    expect(span.to, 'and is not cut off at the edge').toBeLessThan(0.995);
+
+    await page.locator('.nbdv-action-btn', { hasText: 'Save to Customer' }).tap();
+    await expect.poll(async () => (await docRef.get()).data().status, { message: 'the same document reads signed', timeout: 30_000 }).toBe('signed');
+    expect((await docRef.get()).data().signedSigners.map((x) => x.role)).toEqual(['homeowner', 'rep']);
+    await expect.poll(async () => ((await adb().doc('leads/' + leadId).get()).data() || {}).stage, { message: 'the card moved', timeout: 20_000 }).toBe('contract_signed');
+  });
 });

@@ -297,7 +297,7 @@ const quiet = { info() {}, warn() {}, error() {} };
       const h = w.NBDClosesWeek._actionHtml({ leadId: 'L1', nextAction: { kind, label: 'Text' } }, { firstName: 'Margaret', phone: '5550100142' }, {});
       return decodeURIComponent((/body=([^"]*)/.exec(h.replace(/&amp;/g, '&').replace(/&#39;/g, "'")) || [])[1] || '');
     };
-    ok('NBD: as before', draft('nbd', 'text') === "Hi Margaret, it's Joe with No Big Deal. Any questions on the estimate? Happy to walk through it.", draft('nbd', 'text'));
+    ok('NBD: the one text sign-off', draft('nbd', 'text') === "Hi Margaret, it's Joe with No Big Deal Home Solutions. Any questions on the estimate? Happy to walk through it.", draft('nbd', 'text'));
     ok('another company: its rep and its name', draft('oaks', 'text').startsWith("Hi Margaret, it's Pat with Oaks Roofing. Any questions"), draft('oaks', 'text'));
     ok('…on the booking text too', draft('oaks', 'book_inspection').startsWith("Hi Margaret, it's Pat with Oaks Roofing. Here's a link"), draft('oaks', 'book_inspection'));
     ok('a company that set no name: the rep alone, never NBD', draft('blank', 'text').startsWith("Hi Margaret, it's Sam. Any questions"), draft('blank', 'text'));

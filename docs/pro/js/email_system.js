@@ -90,21 +90,18 @@ See you then!
   
   // Resolve the logged-in rep's display name for the email signature.
   // Auto-injected by populateTemplate so callers don't have to pass it.
+  // NBD's owner signs "Joe Deal, Owner" (one sign-off, 2026-12-25); a rep signs
+  // their own name, never an email address.
   _repName() {
-    try {
-      const a = window.auth && window.auth.currentUser;
-      if (a && (a.displayName || a.email)) return a.displayName || a.email;
-      const u = window._user;
-      if (u && (u.displayName || u.email)) return u.displayName || u.email;
-    } catch(e){}
-    // No resolvable rep name → team fallback. NBD → 'The NBD Team' (byte-
-    // identical); a non-NBD tenant → '<their legalName> Team', never 'NBD'.
-    try {
-      const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
-      if (!isNbd) return b.legalName + ' Team';
-    } catch (e) {}
-    return 'The NBD Team';
+    const nbd = this._isNbdBrand(), u = (window.auth && window.auth.currentUser) || window._user || {};
+    if (nbd && u.uid && u.uid === (window._userClaims || {}).companyId) return 'Joe Deal, Owner';
+    if (u.displayName || (window._user || {}).displayName) return u.displayName || window._user.displayName;
+    // No name on file: NBD → the owner; another company → '<their name> Team',
+    // or 'Your project team' when it never typed its name either. Never Joe.
+    if (nbd) return 'Joe Deal, Owner';
+    let b = null;
+    try { b = (window._msgBrand || window._brand)(); } catch (e) {}
+    return b && b.legalName ? b.legalName + ' Team' : 'Your project team';
   },
 
   // Resolve the tenant's brand fields for the email templates. Mirrors

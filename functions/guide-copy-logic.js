@@ -112,7 +112,7 @@ function emailHtml({ slug, postalAddress }) {
         <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
-      <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>
+      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>
     </div>
     <div class="footer">
       <p>No Big Deal Home Solutions &nbsp;|&nbsp; ${PHONE_DISPLAY} &nbsp;|&nbsp; ${REPLY_TO}</p>

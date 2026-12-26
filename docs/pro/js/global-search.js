@@ -115,7 +115,8 @@
   function searchEstimates(query, estimates, leads) {
     const q = normalize(query);
     if (!q) return [];
-    const qDigits = q.replace(/\D+/g, '');
+    // An amount is typed as digits, never pulled out of an email or an address.
+    const qDigits = /^[\d\s$.,]+$/.test(q) ? q.replace(/\D+/g, '') : '';
     const leadById = {};
     for (const l of leads) leadById[l.id] = l;
     const results = [];

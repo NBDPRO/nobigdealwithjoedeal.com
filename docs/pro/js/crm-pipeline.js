@@ -2753,7 +2753,8 @@ function _crmSearchFilter(leads) {
   // Digit-normalized phone matching: "(513) 555" must find 5135550100
   // no matter how either side is formatted. 3-digit floor so one digit
   // doesn't match the whole board.
-  const searchDigits = search.replace(/\D/g, '');
+  // Phone-shaped searches only: the digits in an email are not a phone number.
+  const searchDigits = /^[\d\s().+\-]+$/.test(search) ? search.replace(/\D/g, '') : '';
 
   // Filter with email + notes included
   return (leads||[]).filter(l=>{
