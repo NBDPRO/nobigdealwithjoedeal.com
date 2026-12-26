@@ -437,6 +437,81 @@ function serverDb(seed) {
       payments: [{ amount: 800, method: 'us_bank_account', source: 'stripe_ledger', stripeRef: 'py_led' }] } });
     const f3 = await ACH.handleAchEvent(db3, { type: 'charge.failed', data: { object: { id: 'py_led', payment_intent: 'pi_led', amount: 80000, payment_method_details: { type: 'us_bank_account' } } } }, { now: () => NOW, alert: async () => {} });
     ok('a ledger-booked bank payment that fails is found by its credit key and reverted', f3.reverted === true && db3.store.get('invoices/C1').amountPaid === 0 && db3.store.get('invoices/C1').status === 'sent');
+    // The NBD path (stripe-crm-invoice.js) mints a Stripe Invoice. Its
+    // PaymentIntent carries no metadata.invoiceId, and the webhook endpoint's
+    // API version (2026-02-25.clover) no longer puts `invoice` on a
+    // PaymentIntent or Charge (removed 2025-03-31.basil). The stripe client is
+    // pinned to 2023-10-16, where a retrieved PaymentIntent still has it.
+    {
+      const bare = (id, extra) => Object.assign({ id, amount: 90000, metadata: {}, payment_method_types: ['card', 'link', 'us_bank_account'] }, extra);
+      const seed = () => ({ 'invoices/S1': { leadId: 'L1', createdBy: 'u1', status: 'sent', total: 900, amountPaid: 0, balanceDue: 900, payments: [], stripeInvoiceId: 'in_1', invoiceNumber: 'INV-S1' } });
+      const asked = [];
+      const fetcher = (pi) => async (id) => { asked.push(id); return pi; };
+      const proc = { type: 'payment_intent.processing', data: { object: bare('pi_inv') } };
+
+      const d1 = serverDb(seed());
+      const r1 = await ACH.handleAchEvent(d1, proc, { now: () => NOW, fetchPaymentIntent: fetcher(bare('pi_inv', { invoice: 'in_1', status: 'processing' })) });
+      const s1 = d1.store.get('invoices/S1');
+      ok('Stripe Invoice paid by bank: the event names no invoice, so the intent is fetched and the CRM invoice shows processing',
+        r1.pending === true && !!s1.achPending && s1.achPending.paymentIntentId === 'pi_inv' && s1.amountPaid === 0 && s1.payments.length === 0, JSON.stringify(r1));
+
+      const d2 = serverDb(seed());
+      await ACH.handleAchEvent(d2, proc, { now: () => NOW, fetchPaymentIntent: fetcher(bare('pi_inv', { invoice: 'in_1', status: 'succeeded' })) });
+      ok('…a late processing event on a payment that already settled marks nothing', !d2.store.get('invoices/S1').achPending);
+
+      const d3 = serverDb(seed());
+      const al = [];
+      await ACH.handleAchEvent(d3, { type: 'payment_intent.payment_failed', data: { object: bare('pi_inv', { last_payment_error: { code: 'insufficient_funds', payment_method: { type: 'us_bank_account' } } }) } },
+        { now: () => NOW, alert: async (o) => { al.push(o); }, fetchPaymentIntent: fetcher(bare('pi_inv', { invoice: 'in_1', status: 'requires_payment_method' })) });
+      ok('…a failed bank payment names the invoice and the rep in the alert, even when processing was never delivered',
+        al.length === 1 && al[0].invoiceId === 'S1' && al[0].uid === 'u1' && /Invoice: INV-S1/.test(al[0].emailBody), JSON.stringify(al[0] || null));
+      const d4 = serverDb(seed());
+      const al4 = [];
+      await ACH.handleAchEvent(d4, { type: 'payment_intent.payment_failed', data: { object: bare('pi_inv', { last_payment_error: { payment_method: { type: 'us_bank_account' } } }) } },
+        { now: () => NOW, alert: async (o) => { al4.push(o); }, fetchPaymentIntent: async () => { throw new Error('stripe down'); } });
+      ok('…and the alert still goes out when Stripe cannot be asked', al4.length === 1);
+      let threw = false;
+      try { await ACH.handleAchEvent(serverDb(seed()), proc, { now: () => NOW, fetchPaymentIntent: async () => { throw new Error('stripe down'); } }); } catch (e) { threw = true; }
+      ok('…processing with Stripe down throws, so Stripe sends the event again', threw);
+
+      const n = asked.length;
+      await ACH.handleAchEvent(serverDb({ 'invoices/A1': seed()['invoices/S1'] }), { type: 'payment_intent.processing', data: { object: bare('pi_m', { metadata: { invoiceId: 'A1' } }) } }, { now: () => NOW, fetchPaymentIntent: fetcher(null) });
+      await ACH.handleAchEvent(serverDb(seed()), { type: 'payment_intent.succeeded', data: { object: bare('pi_x') } }, { now: () => NOW, fetchPaymentIntent: fetcher(null) });
+      const nsub = await ACH.handleAchEvent(serverDb(seed()), { type: 'payment_intent.payment_failed', data: { object: { id: 'pi_c', metadata: {}, payment_method_types: ['card', 'us_bank_account'], last_payment_error: { payment_method: { type: 'card' } } } } }, { now: () => NOW, fetchPaymentIntent: fetcher(null) });
+      ok('…no extra Stripe call when the event names the invoice, on success, or for a card decline', asked.length === n && nsub.handled === false);
+
+      // The real invoiceWebhook, end to end: only Stripe, Firestore and the
+      // function wrappers are fakes.
+      const d5 = serverDb(seed());
+      const fsdb = Object.assign({}, d5, { doc: (p) => d5.collection(p.split('/')[0]).doc(p.split('/').slice(1).join('/')) });
+      const clients = [];
+      const fakes = {
+        stripe: function FakeStripe(key, opts) {
+          clients.push(opts);
+          return {
+            webhooks: { constructEvent: (raw) => JSON.parse(String(raw)) },
+            paymentIntents: { retrieve: async (id) => bare(id, { invoice: 'in_1', status: 'processing' }) },
+          };
+        },
+        'firebase-functions/v2/https': { onRequest: (o, h) => h, onCall: (o, h) => h || o, HttpsError: Error },
+        'firebase-functions/params': { defineSecret: (name) => ({ name, value: () => 'whsec_' + 'fake' }) },
+        'firebase-admin/firestore': { getFirestore: () => fsdb, FieldValue: { serverTimestamp: () => 'ts', delete: () => null }, Timestamp: {} },
+      };
+      const Module = require('module');
+      const load = Module._load;
+      Module._load = function (id) { return Object.prototype.hasOwnProperty.call(fakes, id) ? fakes[id] : load.apply(this, arguments); };
+      const sent = {};
+      try {
+        const hook = require(path.join(ROOT, 'functions/stripe.js')).invoiceWebhook;
+        const res = { status(c) { sent.code = c; return res; }, json(b) { sent.body = b; return res; }, send(b) { sent.body = b; return res; } };
+        await hook({ method: 'POST', headers: { 'stripe-signature': 'x' }, rawBody: Buffer.from(JSON.stringify(Object.assign({ id: 'evt_1' }, proc))) }, res);
+      } catch (e) { sent.threw = e && e.stack; } finally { Module._load = load; }
+      const s5 = d5.store.get('invoices/S1');
+      ok('…and through the real invoiceWebhook, the CRM invoice shows the bank payment processing',
+        !!s5.achPending && s5.achPending.paymentIntentId === 'pi_inv' && s5.amountPaid === 0, JSON.stringify(sent));
+      ok('…asked with a client on an API version that still puts the invoice on a payment (before 2025-03-31.basil)',
+        clients.length > 0 && clients.every((c) => c.apiVersion < '2025-03-31'), JSON.stringify(clients));
+    }
     // A CARD decline is not this module's business.
     const card = await ACH.handleAchEvent(db2, { type: 'payment_intent.payment_failed', data: { object: { id: 'pi_card', metadata: { invoiceId: 'B1' }, payment_method_types: ['card'], last_payment_error: { payment_method: { type: 'card' } } } } }, { alert: async (o) => { alerts.push(o); } });
     ok('a card decline → not handled here (the existing card alert runs)', card.handled === false && alerts.length === 1);

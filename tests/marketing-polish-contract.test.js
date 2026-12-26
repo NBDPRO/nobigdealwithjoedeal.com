@@ -285,7 +285,7 @@ ok('free-roof page has JSON-LD', /application\/ld\+json/.test(read(path.join(DOC
   // Differentiated nav CTAs: no marketing page pairs "Free Estimate" nav
   // button with the Instant Estimate link anymore.
   const bad = marketing.filter((f) => /class="nav-cta">Free Estimate/.test(read(f))).map(rel);
-  ok('nav CTA button is "Book Inspection" site-wide (no Free Estimate dupes)', bad.length === 0, bad.slice(0, 3).join(', '));
+  ok('nav CTA button is "Free Roof Check" site-wide (no Free Estimate dupes)', bad.length === 0, bad.slice(0, 3).join(', '));
 }
 {
   // Cert badges on every city service page.
