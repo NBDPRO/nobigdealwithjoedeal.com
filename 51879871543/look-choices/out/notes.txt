@@ -1,0 +1,50 @@
+{"size":"phone","what":"deal","data":{"id":"dr_my3rqw2zmhe5mb","leadId":"8C1BfT6NxP7Gbb7KfG1U","estimateId":"muXUo3ediiypbjuFPSKQ"}}
+{"size":"phone","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok a deal on the Close Board"}
+{"size":"phone","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"colors offered","data":23}
+{"size":"phone","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok offer add-ons and colors"}
+{"size":"phone","what":"link made","data":true}
+{"size":"phone","what":"ok make the link"}
+{"size":"phone","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit cu-choices","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"choices words","data":"OPTIONAL ADD-ONS\nNew skylight\nReplaces the one over the stairs.\n+$900.00\nBath fan vent through the roof\n+$250.50\n\nNo add-ons ticked.\n\nSHINGLE COLOR\nGAF Timberline HDZ. Pick your color now, or decide later with your rep.\nDecide later\nBarkwood\nCharcoal\nChestnut Valley\n\nColors look different on a screen. Ask to see a sample before you decide."}
+{"size":"phone","what":"ok the customer page"}
+{"size":"phone","what":"fit cu-ticked","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"total line","data":"Total with your add-ons and their sales tax: $13,231.04. Due at signing: $6,625. Signing below includes the add-ons you ticked."}
+{"size":"phone","what":"ok tick and pick"}
+{"size":"phone","what":"fit cu-ready","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit cu-done","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"after accept","data":"ed by you will be returned within TEN BUSINESS DAYS following receipt by the seller of your cancellation notice, and any security interest arising out of the transaction will be cancelled.\n\nIf you cancel, you must make available to the seller at your residence, in substantially as good condition as when received, any goods delivered to you under this contract or sale, or you may, if you wish, comply with the instructions of the seller regarding the return shipment of the goods at the seller's expense and risk.\n\nIf you do make the goods available to the seller and the seller does not pick them up within 20 days of the date of your Notice of Cancellation, you may retain or dispose of the goods without any further obligation. If you fail to make the goods available to the seller, or if you agree to return the goods to the seller and fail to do so, then you remain liable for performance of all obligations under the contract.\n\nTo cancel this transaction, mail or deliver a signed and dated copy of this Cancellation Notice or any other written notice, or send a telegram, to E2E Test Roofing, at   (address of seller's place of business) NOT LATER THAN MIDNIGHT OF December 29, 2026.\n\nI HEREBY CANCEL THIS TRANSACTION.\n\n \n(Date)\n \n(Buyer's signature)\n✂ Detach along this line\nE2E Test Roofing · Insured\nThis estimate is valid until Jan 8, 2027\n🎉\nYou're All Set!\nWe've received your selection and signature. Your rep Playwright E2E will be in touch shortly to confirm your installation date."}
+{"size":"phone","what":"estimate now","data":{"total":13231.04,"rows":4,"jobValue":13231.04,"color":[["jobColorChoice","Charcoal"]]}}
+{"size":"phone","what":"ok sign and accept"}
+{"size":"phone","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n0\nACTIVE DEALS\n1\nVIEWED\n1\nSIGNED\n$13,231.04\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample5641\n3741 Made Up Ln, Milford, OH 45150\nACCEPTED\n$13,231.04\n👁 Viewed\n📤 via link\n👁 Preview\n🔒 On record\nCreated 0m ago\nAdd-ons: New skylight, Bath fan vent through the roof · Color: Charcoal"}
+{"size":"phone","what":"ok the board says what they picked"}
+{"size":"desk","what":"deal","data":{"id":"dr_my3rrhik4jd0q4","leadId":"jQIIsYNWPoOhJfMonSUM","estimateId":"1XGRRgp3mG6i6Yz1FzIg"}}
+{"size":"desk","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 79x24"]}}
+{"size":"desk","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok a deal on the Close Board"}
+{"size":"desk","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"colors offered","data":23}
+{"size":"desk","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok offer add-ons and colors"}
+{"size":"desk","what":"link made","data":true}
+{"size":"desk","what":"ok make the link"}
+{"size":"desk","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"fit cu-choices","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"choices words","data":"OPTIONAL ADD-ONS\nNew skylight\nReplaces the one over the stairs.\n+$900.00\nBath fan vent through the roof\n+$250.50\n\nNo add-ons ticked.\n\nSHINGLE COLOR\nGAF Timberline HDZ. Pick your color now, or decide later with your rep.\nDecide later\nBarkwood\nCharcoal\nChestnut Valley\n\nColors look different on a screen. Ask to see a sample before you decide."}
+{"size":"desk","what":"ok the customer page"}
+{"size":"desk","what":"fit cu-ticked","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"total line","data":"Total with your add-ons and their sales tax: $13,231.04. Due at signing: $6,625. Signing below includes the add-ons you ticked."}
+{"size":"desk","what":"ok tick and pick"}
+{"size":"desk","what":"fit cu-ready","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"fit cu-done","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"after accept","data":"ed by you will be returned within TEN BUSINESS DAYS following receipt by the seller of your cancellation notice, and any security interest arising out of the transaction will be cancelled.\n\nIf you cancel, you must make available to the seller at your residence, in substantially as good condition as when received, any goods delivered to you under this contract or sale, or you may, if you wish, comply with the instructions of the seller regarding the return shipment of the goods at the seller's expense and risk.\n\nIf you do make the goods available to the seller and the seller does not pick them up within 20 days of the date of your Notice of Cancellation, you may retain or dispose of the goods without any further obligation. If you fail to make the goods available to the seller, or if you agree to return the goods to the seller and fail to do so, then you remain liable for performance of all obligations under the contract.\n\nTo cancel this transaction, mail or deliver a signed and dated copy of this Cancellation Notice or any other written notice, or send a telegram, to E2E Test Roofing, at   (address of seller's place of business) NOT LATER THAN MIDNIGHT OF December 29, 2026.\n\nI HEREBY CANCEL THIS TRANSACTION.\n\n \n(Date)\n \n(Buyer's signature)\n✂ Detach along this line\nE2E Test Roofing · Insured\nThis estimate is valid until Jan 8, 2027\n🎉\nYou're All Set!\nWe've received your selection and signature. Your rep Playwright E2E will be in touch shortly to confirm your installation date."}
+{"size":"desk","what":"estimate now","data":{"total":13231.04,"rows":4,"jobValue":13231.04,"color":[["jobColorChoice","Charcoal"]]}}
+{"size":"desk","what":"ok sign and accept"}
+{"size":"desk","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 79x24"]}}
+{"size":"desk","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n1\nACTIVE DEALS\n1\nVIEWED\n1\nSIGNED\n$13,231.04\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample35247\n6347 Made Up Ln, Milford, OH 45150\nSENT\n$12,000.00\n📤 via link\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 0m ago · Expires Jan 9, 2027\nPat Sample5641\n3741 Made Up Ln, Milford, OH 45150\nACCEPTED\n$13,231.04\n👁 Viewed\n📤 via link\n👁 Preview\n🔒 On record\nCreated 0m ago\nAdd-ons: New skylight, Bath fan vent through the roof · Color: Charcoal"}
+{"size":"desk","what":"ok the board says what they picked"}
