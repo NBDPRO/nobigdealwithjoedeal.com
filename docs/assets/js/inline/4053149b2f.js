@@ -142,6 +142,9 @@ const STORM_NOTE = 'If you file and the claim is approved, your deductible is yo
 const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
+// A roof under 20 squares is at least this much, before tax: the same figure the
+// roof price page prints. At 20 squares and up every range is already past it.
+const ROOF_MINIMUM = 6000;
 const SIZE_SQUARES = { small: 14, typical: 20, large: 30, not_sure: 20 };
 // Approximate exterior wall sqft for siding (single-story * perimeter * ~9ft)
 const SIZE_WALL_SQFT = { small: 1100, typical: 1700, large: 2700, not_sure: 1700 };
@@ -783,11 +786,11 @@ function priceRangeForFunnel(size) {
   }
   if (s === 'roof-replacement') {
     // Use Better (architectural) tier as the headline range — most-chosen tier.
-    // $25 rounding + $2,500 job minimum match the CRM engine (estimate-config.js).
+    // $25 rounding matches the CRM engine; ROOF_MINIMUM is the small-roof floor.
     var b = (PRICING.roof[mat] || PRICING.roof.asphalt).better;
     return {
-      min: Math.max(2500, roundTo25(b[0] * sz)),
-      max: Math.max(2500, roundTo25(b[1] * sz))
+      min: Math.max(ROOF_MINIMUM, roundTo25(b[0] * sz)),
+      max: Math.max(ROOF_MINIMUM, roundTo25(b[1] * sz))
     };
   }
   if (s === 'siding-replacement') {
@@ -1504,16 +1507,16 @@ async function fetchRoofMeasurement(publicLeadId) {
 }
 
 // Turn a measured roof into tier pricing the same way the fallback does:
-// real squares x NBD's per-square ranges, $25 rounding, $2,500 job minimum.
+// real squares x NBD's per-square ranges, $25 rounding, never under ROOF_MINIMUM.
 // Money is never left to the model — the AI is asked for the note, not the
 // arithmetic.
 function tiersFromSquares(squares) {
   var mat = funnelData.roofType === 'other' ? 'asphalt' : (funnelData.roofType || 'asphalt');
   var p = PRICING.roof[mat] || PRICING.roof.asphalt;
   return {
-    good:   { min: Math.max(2500, roundTo25(p.good[0]   * squares)), max: Math.max(2500, roundTo25(p.good[1]   * squares)) },
-    better: { min: Math.max(2500, roundTo25(p.better[0] * squares)), max: Math.max(2500, roundTo25(p.better[1] * squares)) },
-    best:   { min: Math.max(2500, roundTo25(p.best[0]   * squares)), max: Math.max(2500, roundTo25(p.best[1]   * squares)) }
+    good:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.good[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.good[1]   * squares)) },
+    better: { min: Math.max(ROOF_MINIMUM, roundTo25(p.better[0] * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.better[1] * squares)) },
+    best:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.best[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.best[1]   * squares)) }
   };
 }
 
@@ -1529,11 +1532,11 @@ function buildFallbackEstimate() {
   var sqft = measured ? Number(meas.sqft) : squares * 100;
   var mat = funnelData.roofType === 'other' ? 'asphalt' : (funnelData.roofType || 'asphalt');
   var p = PRICING.roof[mat] || PRICING.roof.asphalt;
-  // $25 rounding + $2,500 job minimum match the CRM engine (estimate-config.js)
+  // $25 rounding matches the CRM engine; ROOF_MINIMUM is the small-roof floor
   var tiers = {
-    good:   { min: Math.max(2500, roundTo25(p.good[0]   * squares)), max: Math.max(2500, roundTo25(p.good[1]   * squares)) },
-    better: { min: Math.max(2500, roundTo25(p.better[0] * squares)), max: Math.max(2500, roundTo25(p.better[1] * squares)) },
-    best:   { min: Math.max(2500, roundTo25(p.best[0]   * squares)), max: Math.max(2500, roundTo25(p.best[1]   * squares)) }
+    good:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.good[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.good[1]   * squares)) },
+    better: { min: Math.max(ROOF_MINIMUM, roundTo25(p.better[0] * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.better[1] * squares)) },
+    best:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.best[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.best[1]   * squares)) }
   };
   var fb = {
     roofSqft: sqft,

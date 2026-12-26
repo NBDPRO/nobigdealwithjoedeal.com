@@ -93,5 +93,21 @@ for (const p of pages) {
 ok('found them to check (' + named + ' on ' + pages.length + ' pages)', named >= 3);
 ok('none is out of date', wrong.length === 0, wrong.join('; '));
 
+console.log('\nThe small-roof minimum\n');
+const FACTORS = text('docs/services/roof-price-factors.html');
+const said = /Small-roof minimum: roofs under 20 squares are at least (\$[\d,]+) before tax\./.exec(FACTORS);
+const min = Number((/const ROOF_MINIMUM = (\d+);/.exec(tool) || [])[1]);
+ok('the roof price page states it, and the old job minimum is gone', !!said && !/job minimum/i.test(FACTORS));
+ok('the Instant Estimate uses the same figure', !!said && usd(min) === said[1], said && said[1] + ' vs ' + min);
+ok('every roof total in the tool has that floor, and no other', !/Math\.max\(\d/.test(tool) && (tool.match(/Math\.max\(ROOF_MINIMUM, /g) || []).length === 14);
+{
+  const cut = (from, to) => tool.slice(tool.indexOf(from), tool.indexOf(to, tool.indexOf(from)));
+  const run = new Function('funnelData', 'squares', cut('const PRICING = {', 'const SIZE_WALL_SQFT') + cut('function roundTo25', '\n}') + '\n}\n'
+    + cut('function tiersFromSquares', '\n}') + '\n}\nreturn tiersFromSquares(squares);');
+  const t = (sq, type) => run({ roofType: type || 'asphalt' }, sq);
+  ok('a 5 square garage never shows less', ['good', 'better', 'best'].every((k) => t(5)[k].min === min && t(5)[k].max === min), JSON.stringify(t(5)));
+  ok('at 20 squares and up it changes nothing, on any roof type', ['asphalt', 'metal', 'flat'].every((r) => t(20, r).good.min > min));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
