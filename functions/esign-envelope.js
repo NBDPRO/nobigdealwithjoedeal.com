@@ -125,14 +125,14 @@ function vaultPath(envelopeId, signerId) {
  * whose link was just superseded by a resend that "this document has
  * already been signed" is both false and gives them nothing to act on.
  */
-function nonPendingTokenResponse(status) {
+function nonPendingTokenResponse(status, why) {
   if (status === 'signed') {
     return { status: 409, body: { error: 'This document has already been signed.', reason: 'signed' } };
   }
   if (status === 'revoked') {
     return {
       status: 409,
-      body: { error: 'This link was cancelled — your rep sent a new one. Please use the latest link.', reason: 'revoked' },
+      body: { error: (why && ESL.replacedLinkMessage(why)) || 'This link was cancelled — your rep sent a new one. Please use the latest link.', reason: 'revoked' },
     };
   }
   if (status === 'declined') {
@@ -658,6 +658,7 @@ exports.sendEstimateEnvelope = onCall(
     const estSnap = await db.doc(`estimates/${estimateId}`).get();
     if (!estSnap.exists) throw new HttpsError('not-found', 'Estimate not found');
     const est = estSnap.data() || {};
+    const pricedAtMs = Date.now(); // when this contract's price was read: a later offer outranks it (signed-price.js)
     // Team access (2026-12-10): the creator, or a company_admin / manager of the estimate's company.
     if (est.userId !== uid && !ESL.staffOfRecord(request.auth.token, est)) throw new HttpsError('permission-denied', 'Not your estimate');
     // A signed estimate is sent again only to RE-SIGN a revision: it was
@@ -789,11 +790,7 @@ exports.sendEstimateEnvelope = onCall(
         // Whoever sent it: the previous envelope may be a teammate's (a manager's send, the rep's re-send), so it
         // is the same ESTIMATE that counts. A forged signatureEnvelopeId naming another estimate's envelope still voids nothing.
         if (old.exists && (old.data().ownerUid === uid || old.data().estimateId === estimateId) && old.data().status !== 'completed') {
-          await IO.revokeLiveTokens(db, est.signatureEnvelopeId);
-          await oldRef.set({
-            status: 'voided', voidedAt: FieldValue.serverTimestamp(), remindNextAt: FieldValue.delete(),
-            audit: FieldValue.arrayUnion({ event: 'voided', at: Date.now(), by: uid, reason: 'superseded by ' + envelopeId }),
-          }, { merge: true });
+          await IO.retireEnvelope(db, est.signatureEnvelopeId, { why: 'new_link', by: uid, reason: 'superseded by ' + envelopeId });
         }
       } catch (e) { logger.warn('[sendEstimateEnvelope] supersede failed', { err: e.message }); }
     }
@@ -810,6 +807,7 @@ exports.sendEstimateEnvelope = onCall(
       // when it is signed (signed-price.js), even if the estimate is edited
       // while the link is out (review R6-2-2).
       pricedSnapshot: require('./customer-estimate-rows').signedPriceSnapshot(est),
+      pricedAtMs,
       title,
       sourcePath,
       sourceSha256: sha256(buf),
@@ -837,6 +835,8 @@ exports.sendEstimateEnvelope = onCall(
     };
     await ref.set(env);
     const out = await dispatchToSigner(db, ref, envelopeId, env, signers, uid, { sendEmail, reminders: d.reminders, lead });
+    // ... and across routes: an older generated-contract link for this same estimate is retired too. Never throws.
+    await IO.retireOtherOffers(db, { leadId, estimateId, before: pricedAtMs, why: 'new_link', by: uid, reason: 'superseded by ' + envelopeId, keepEnvelopeId: envelopeId });
     logger.info('[sendEstimateEnvelope] sent', { estimateId, envelopeId, signers: signers.length, emailed: out.emailed });
     return Object.assign({ envelopeId }, out);
   }
@@ -904,7 +904,7 @@ exports.getEsignEnvelope = onRequest(
       res.status(410).json({ error: 'This document has already been signed.', reason: 'signed' }); return;
     }
     if (tok.status === 'revoked') {
-      res.status(410).json({ error: 'This link was cancelled by your rep. Please ask them for a new one.', reason: 'revoked' }); return;
+      res.status(410).json({ error: ESL.replacedLinkMessage(tok.revokedWhy) || 'This link was cancelled by your rep. Please ask them for a new one.', reason: 'revoked' }); return;
     }
     if (tok.status === 'declined') {
       res.status(410).json({ error: 'You declined to sign this document. Ask your rep if you would like a new link.', reason: 'declined' }); return;
@@ -961,6 +961,12 @@ exports.getEsignEnvelope = onRequest(
     if (env.status === 'sent') patch.status = 'viewed';
     db.doc(`esign_envelopes/${tok.envelopeId}`).set(patch, { merge: true }).catch(() => {});
     if (env.status === 'sent') IO.syncEstimate(db, tok.envelopeId, env, 'viewed').catch(() => {});
+    // The same "they opened it" alert the other signing link sends (one per lead per 6h).
+    try {
+      await require('./await-briefly').awaitBriefly([require('./estimate-view-alert').recordEstimateView(db, {
+        leadId: env.leadId || '', ownerUid: env.ownerUid || null, source: 'remote_sign', customerName: signer.name || '', what: env.title || '',
+      })]);
+    } catch (_) { /* the page is served either way */ }
 
     res.status(200).json(Object.assign(publicEnvelope(env, signer), {
       pdf: buf.toString('base64'),
@@ -1029,7 +1035,7 @@ exports.submitEsignEnvelope = onRequest(
       // above). Reachable in the ordinary course of business: the rep hits
       // "resend" (which revokes the live token) while the original signer
       // still has the old link open and submits from it.
-      const nonPending = nonPendingTokenResponse(tok.status);
+      const nonPending = nonPendingTokenResponse(tok.status, tok.revokedWhy);
       res.status(nonPending.status).json(nonPending.body); return;
     }
     if (tok.expiresAt && tok.expiresAt.toMillis && tok.expiresAt.toMillis() < Date.now()) {
@@ -1133,7 +1139,7 @@ exports.submitEsignEnvelope = onRequest(
         if (t.status !== 'pending') {
           // Same distinction as the pre-check above — a resend can revoke
           // the token in the window between that read and this transaction.
-          const r = nonPendingTokenResponse(t.status);
+          const r = nonPendingTokenResponse(t.status, t.revokedWhy);
           const e = new Error(t.status); e._http = r.status; e._msg = r.body.error; e._reason = r.body.reason;
           throw e;
         }
@@ -1345,6 +1351,11 @@ exports.submitEsignEnvelope = onRequest(
     // throws — the signature is already recorded.
     await spineAfterEsign(db, env, tok.envelopeId, evidence.typedName || signerName);
 
+    // The estimate's contract is signed: retire its other open contract links and envelopes. Never throws.
+    if (env.kind === 'estimate') {
+      await IO.retireOtherOffers(db, { leadId: env.leadId, estimateId: env.estimateId, before: when, why: 'contract_signed', by: 'e-sign envelope', reason: 'signed on ' + tok.envelopeId, keepEnvelopeId: tok.envelopeId });
+    }
+
     await IO.notifyRep(db, env, {
       type: 'esign_completed',
       title: 'Document signed',
@@ -1408,7 +1419,7 @@ exports.declineEsignEnvelope = onRequest(
         if (!snap.exists) { const e = new Error('nf'); e._http = 404; e._msg = 'This signing link is not valid.'; throw e; }
         const t = snap.data();
         if (t.status !== 'pending') {
-          const r = nonPendingTokenResponse(t.status);
+          const r = nonPendingTokenResponse(t.status, t.revokedWhy);
           const e = new Error(t.status); e._http = r.status; e._msg = r.body.error; e._reason = r.body.reason; throw e;
         }
         if (t.expiresAt && t.expiresAt.toMillis && t.expiresAt.toMillis() < Date.now()) {
