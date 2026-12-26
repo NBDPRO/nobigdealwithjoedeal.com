@@ -113,7 +113,7 @@ const PRO_PUBLIC = ['index', 'pricing', 'sandbox', 'how-to', 'playbook', 'terms'
 const PRO_TOOLS = ['ai-tree', 'analytics', 'ask-joe', 'leaderboard', 'project-codex', 'understand'];
 const PRO_MARK_ONLY = ['login', 'register', 'stripe-success'];
 // Signed-in screens with their own header: they carry the name mark and nothing else of the shared chrome.
-const PRO_APP = ['dashboard', 'customer', 'onboarding', 'ai-tool-finder', 'daily-success/index'];
+const PRO_APP = ['dashboard', 'customer', 'onboarding', 'ai-tool-finder', 'daily-success/index', 'vault'];
 
 /** Everything wrong with one NBD Pro page. Pure, like checkPage. */
 function checkProPage(rel, html, role) {

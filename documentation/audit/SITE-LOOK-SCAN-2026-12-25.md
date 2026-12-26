@@ -41,7 +41,8 @@ sessions cannot reach most outside sites. It replaced lychee, which logged about
 - X, YouTube and TikTok have no posts yet. Joe, 2026-12-25: keep all 11 icons in the footer.
 - On a device in light mode Today turns cream while the customer page and the tools stay navy: ThemeEngine gives
   `nbd-original` a light version, and only the dashboard loads the engine. Its own change.
-- `/admin/vault` still shows the old round NBD seal; left alone on purpose.
+- `/admin/vault`, the older admin copy, keeps its own round "V2" seal. On `/pro/vault` Joe approved the logo swap only
+  (2026-12-25), so nothing else on that page changed.
 
 ## NBD Pro
 
@@ -55,7 +56,7 @@ Joe, 2026-12-25: "Roof over the name", picked from three styles.
 | Six tools with six top bars | `nav-pro-tools` partial, titles on the left |
 | On a phone the dashboard's "PRO" was cut to "PR", and under the tray button at 320px | The mark steps down at 480px, shows the roof over NBD at 380px, and is hidden under 340px |
 
-`check-site-look.js` reads these 26 screens too.
+`check-site-look.js` reads these 27 screens too.
 
 Two first readings were wrong and are corrected here: the New Estimate button does not wrap on the live site, and the
 public pages used two headline fonts, not three. Both came from a test copy that could not load Google Fonts.
