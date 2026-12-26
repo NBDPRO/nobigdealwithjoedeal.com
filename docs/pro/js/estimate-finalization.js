@@ -1088,6 +1088,9 @@
         </div>
       </div>
 `;
+    // Houses fall under the Residential Code of Ohio (RCO). A line saved before
+    // 2026-12-26 still says OBC, so its paper keeps the sentence it had.
+    const citesObc = (estimate.lines || []).some(l => /^OBC\b/.test((l.codeRefs && l.codeRefs.oh) || ''));
     const footer = `${signatures}
       <div class="terms">
         ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is ${validityText(est, 'valid for 30 days')}.
@@ -1096,7 +1099,7 @@
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
-        Code-required items cite Ohio Residential Code (OBC), Kentucky Residential Code (KRC),
+        Code-required items cite ${citesObc ? 'Ohio Residential Code (OBC)' : 'Residential Code of Ohio (RCO)'}, Kentucky Residential Code (KRC),
         and International Residential Code (IRC) where applicable.`
           : `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the local market.

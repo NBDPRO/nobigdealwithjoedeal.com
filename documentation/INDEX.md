@@ -784,6 +784,7 @@ Campaign folders (each has its own STATUS / BUG-LOG / CLEANUP):
 - [MATERIALS-LIST-COVERAGE-2026-12-25](audit/MATERIALS-LIST-COVERAGE-2026-12-25.md) — how the materials list turns squares and feet into bundles and rolls, brand by brand, with the makers' figures; Gulfeagle off the list
 - [SITE-LOOK-SCAN-2026-12-25](audit/SITE-LOOK-SCAN-2026-12-25.md) — every page checked for mismatched headers, footers, logos, icons and leftovers; one header and footer everywhere, and the check to rerun (J-064)
 - [QUICKMEASURE-IMPORT-2026-12-25](audit/QUICKMEASURE-IMPORT-2026-12-25.md) — the QuickMeasure PDF button in the builder and on Job Templates, and which waste an estimate prices at
+- [OHIO-CODE-CITES-2026-12-26](audit/OHIO-CODE-CITES-2026-12-26.md): house price lines cite the Residential Code of Ohio, each section read; which ones were wrong, and what Kentucky still has
 - [SUPPLEMENT-REASONS-2026-12-25](audit/SUPPLEMENT-REASONS-2026-12-25.md) — the supplement letter prints a true reason per line, code sections only where they apply, and why drip edge no longer cites Ohio code
 - [SIGNED-PAPERWORK-2026-12-25](audit/SIGNED-PAPERWORK-2026-12-25.md) — the crew sheet and material order filled in from the signed estimate, the company's default supplier, and the HailGuard question
 - [CREW-PROFIT-2026-12-25](audit/CREW-PROFIT-2026-12-25.md) — profit per crew day for the company's own crew and profit after the sub for a hired one, beside the builder's margin, and where the private rates live

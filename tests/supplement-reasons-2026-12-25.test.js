@@ -63,10 +63,10 @@ console.log('\n1. Each line gives its own reason');
 
 console.log('\n2. Code sections');
 {
-  ok('a code line in Ohio cites Ohio only', (() => { const t = letter(sup([['CUP IWS-E', 'code']]), OH); return /The building code section cited here calls for it\./.test(t) && /OBC R905\.1\.2/.test(t) && !/KRC|IRC/.test(t); })());
+  ok('a code line in Ohio cites Ohio only', (() => { const t = letter(sup([['CUP IWS-E', 'code']]), OH); return /The building code section cited here calls for it\./.test(t) && /RCO R905\.1\.2/.test(t) && !/KRC|IRC/.test(t); })());
   ok('and in Kentucky, Kentucky only', (() => { const t = letter(sup([['CUP DRPE', 'code']]), KY); return /KRC R905\.2\.8\.5/.test(t) && !/IRC R905/.test(t); })());
   ok('an "Ohio Ave" in Kentucky is Kentucky', S.reasonProblems(sup([['RFG DRPE-AL', 'code']]), '9 Ohio Ave, Newport, KY').length === 0);
-  ok('a line picked for another reason cites no code', !/K?RC R|OBC R/.test(letter(sup([['RFG DRPE-AL', 'missed']]), KY)));
+  ok('a line picked for another reason cites no code', !/KRC R|IRC R|(OBC|RCO) R/.test(letter(sup([['RFG DRPE-AL', 'missed']]), KY)));
 }
 
 console.log('\n3. Photos');
@@ -94,10 +94,10 @@ console.log('\n5. An older supplement');
 console.log('\n6. Drip edge');
 {
   const drip = CAT.items.filter((i) => /drip edge|rake metal|gutter apron/i.test(i.name));
-  ok('no line cites Ohio code for it', drip.length >= 6 && drip.every((i) => !(i.codeRefs && i.codeRefs.oh) && !/OBC/.test(i.reason || '')), drip.map((i) => i.code + ' ' + JSON.stringify(i.codeRefs)).join('; '));
+  ok('no line cites Ohio code for it', drip.length >= 6 && drip.every((i) => !(i.codeRefs && i.codeRefs.oh) && !/OBC|RCO/.test(i.reason || '')), drip.map((i) => i.code + ' ' + JSON.stringify(i.codeRefs)).join('; '));
   ok('Kentucky’s stays', /905\.2\.8\.5/.test(CAT.find('RFG DRPE-AL').codeRefs.ky));
   const all = ['docs/pro/js/estimate-catalog-xactimate.js', 'docs/pro/js/pages/roof-rep.js'].map(read).join('\n');
-  ok('nothing else says code requires it in Ohio', !/drip edge[^'\n]{0,60}(required )?per OBC|OBC R905\.2\.8\.5|'Required by code on eaves/i.test(all));
+  ok('nothing else says code requires it in Ohio', !/drip edge[^'\n]{0,60}(required )?per (OBC|RCO)|(OBC|RCO) R905\.2\.8\.5|'Required by code on eaves/i.test(all));
 }
 
 ok('no letter claims "industry-standard" rates; the terms already say how it is priced', texts.every((t) => !/industry-standard/i.test(t) && /approval of the itemized supplement below\./.test(t) && /reflects current market rates/.test(t)));
