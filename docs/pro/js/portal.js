@@ -570,6 +570,8 @@
   let _payWatchUntil = 0;
   function _expectPayment() {
     _payWatchUntil = Date.now() + PAY_WATCH_MS;
+    // The thank-you page (pages/invoice-success.js) links back here. This device only, read once, 2 hours.
+    try { localStorage.setItem('nbdPortalReturn', JSON.stringify({ u: '/pro/portal.html?token=' + encodeURIComponent(getToken()), t: Date.now() })); } catch (_) { /* private mode: the page still says how */ }
     if (_pollTimer) _scheduleNextPoll();
   }
   document.addEventListener('click', function (e) {
