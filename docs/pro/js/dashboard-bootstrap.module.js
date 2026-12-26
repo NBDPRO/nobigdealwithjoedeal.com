@@ -473,11 +473,20 @@
     // admin writable) and flow into innerHTML — escape both, same defence-in-
     // depth reasoning as buildKanbanColumns.
     const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+    // One stage name added to two pipelines is two stages. Say which pipeline each is in.
+    const custom = groups.custom || [];
+    const name = (k) => (META[k] || {}).label || k;
+    const nameIn = (k) => {
+      if (!custom.includes(k) || custom.filter(x => name(x) === name(k)).length < 2) return name(k);
+      const VIEWS = window.KANBAN_VIEWS || KANBAN_VIEWS;
+      const on = Object.keys(VIEWS).filter(v => (VIEWS[v].stages || []).includes(k)).map(v => VIEWS[v].label);
+      return name(k) + ' (' + (on.join(', ') || 'not on a board') + ')';
+    };
     sel.innerHTML = _STAGE_GROUPS.map(([g, label]) => {
       const keys = groups[g];
       if (!keys || !keys.length) return '';
       return `<optgroup label="${label}">` + keys.map(k =>
-        `<option value="${esc(k)}">${esc((META[k] || {}).label || k)}</option>`
+        `<option value="${esc(k)}">${esc(nameIn(k))}</option>`
       ).join('') + '</optgroup>';
     }).join('');
     if (want) sel.value = want;
@@ -4490,6 +4499,8 @@
     Object.keys(v).forEach((k) => { out[k] = _noUndefined(v[k], (at ? at + '.' : '') + k); });
     return out;
   }
+  // $1,250 or $525.50, never $525.5
+  const _usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   window._saveEstimate = async (data) => {
     window._saveEstimateWarning = null;
     try {
@@ -4630,8 +4641,9 @@
                 } else {
                   const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
                   const useNew = await ask(
-                    `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                    `Use this new estimate's $${newVal.toLocaleString()} instead?`
+                    `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                    `Use this new estimate's ${_usd(newVal)} instead? The estimate is saved either way.`,
+                    { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                   );
                   if (useNew) {
                     await updateDoc(leadRef, {
@@ -4832,8 +4844,9 @@
                 // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
                 const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
                 const useNew = !sameAmount && await ask(
-                  `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                  `Use this estimate's $${newVal.toLocaleString()} instead?`
+                  `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                  `Use this estimate's ${_usd(newVal)} instead?`,
+                  { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                 );
                 if (sameAmount) {
                   await updateDoc(leadRef, {
@@ -5575,6 +5588,7 @@
     addonField('v2addonPipeBoot',        'extraPipeBoot',        null,                            85);
     addonField('v2addonValleyLf',        'valleyMetalLf',        null,                            8.5);
     addonField('v2addonGuttersLf',       'guttersLf',            null,                            8.5);
+    addonField('v2addonGutters2Lf',      'guttersTwoStoryLf',    null,                            '');
     addonField('v2addonMatDelivery',     'matDelivery',          'ADDON_MAT_DELIVERY',            150);
 
     // Remember what each company input was painted with, so a late landing
@@ -6001,6 +6015,7 @@
           extraPipeBoot:        num('v2addonPipeBoot', 85),
           valleyMetalLf:        num('v2addonValleyLf', 8.5),
           guttersLf:            num('v2addonGuttersLf', 8.5),
+          guttersTwoStoryLf:    num('v2addonGutters2Lf', null),
           matDelivery:          num('v2addonMatDelivery', 150)
         };
         // My Jurisdictions rows ride the same per-tenant save (county-

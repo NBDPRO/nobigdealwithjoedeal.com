@@ -16,11 +16,27 @@
   // product/warranty names only, NEVER an installer-certification claim.
   function resolveDocManufacturer(lineItems) {
     const items = Array.isArray(lineItems) ? lineItems : [];
-    const shingle = items.find(function (li) {
+    const named = items.filter(function (li) {
       const s = String((li && (li.code || li.name)) || '').toUpperCase();
       return /RFG\s*240|RFG\s*ARM|SHINGLE|TIMBERLINE|TAMKO|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/.test(s);
     });
-    const key = String((shingle && (shingle.code + ' ' + (shingle.name || ''))) || '').toUpperCase();
+    // The first such line was often the tear-off, the starter or the
+    // underlayment, and it printed as the "Shingle line" the homeowner signs
+    // (2026-12-26). A line that names a shingle and an accessory still counts,
+    // after a line that is only the shingle.
+    const part = function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return /^RFG\s*(SYN|IWS|STRT|RIDG|HIP)/i.test(li.code || '') || /STARTER|\bRIDGE\b|\bHIP\b|UNDERLAY|SYNTHETIC GUARD|MOISTURE GUARD|\bICE\b/.test(n);
+    };
+    const roof = named.filter(function (li) {
+      const n = String(li.name || '').toUpperCase();
+      return !/TEAR|REMOV|HAUL/.test(n) || /INSTALL|REPLAC/.test(n);
+    });
+    const shingle = roof.find(function (li) { return !part(li); })
+      || roof.find(function (li) { return !/^RFG/i.test(li.code || '') && /TIMBERLINE|HAILGUARD|TITAN|STORMFIGHTER|HERITAGE|DURATION|LANDMARK/i.test(li.name || ''); });
+    // No shingle named: the maker of its parts, as before, and no product name.
+    const from = shingle || roof[0];
+    const key = String((from && (from.code + ' ' + (from.name || ''))) || '').toUpperCase();
     let manufacturer = 'GAF';
     let warranty = 'the GAF Timberline limited manufacturer shingle warranty';
     if (/TAMKO/.test(key)) {
@@ -692,7 +708,7 @@
             // GAF System Plus (Standard and up, 2026-10-05): NBD only, GAF roof only.
             : ((_nbd && w.systemPlus && resolveDocManufacturer(d.estimateLineItems).manufacturer === 'GAF'
                 && !(_TR && typeof _TR.isPlatformTenant === 'function' && _TR.isPlatformTenant() === false))
-              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (registered with GAF; GAF’s terms apply)'
+              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (subject to registration with GAF; GAF’s terms apply)'
               : 'per manufacturer — see your estimate'))) };
     const _ownW = _nbd ? '' : (_lines.workmanship || '');
     const _mfgLine = _lines.manufacturer;
@@ -1450,14 +1466,26 @@
 
     return page('Receipt', `
       <style>
-        .rct-paid { background:#16a34a; color:#fff; padding:20px 28px; border-radius:8px; text-align:center; margin:20px 0; }
+        .rct-money { display:flex; flex-wrap:wrap; gap:16px; margin:20px 0; }
+        .rct-money > .section { flex:1 1 300px; margin:0; }
+        .rct-paid { flex:1 1 220px; display:flex; flex-direction:column; justify-content:center;
+          background:#16a34a; color:#fff; padding:20px 28px; border-radius:8px; text-align:center; }
         .rct-paid-label { font-size:12px; text-transform:uppercase; letter-spacing:0.1em; opacity:0.92; }
         .rct-paid-amount { font-size:36px; font-weight:700; margin-top:4px; }
         .rct-stamp { display:inline-block; border:3px solid #16a34a; color:#16a34a; font-weight:800;
           letter-spacing:0.12em; font-size:15px; padding:6px 16px; border-radius:6px; transform:rotate(-4deg); }
+        /* Paper: a usual receipt is one page (it left the balance and the badges on a second). */
+        @media print {
+          .doc-page { padding:0 36px; } .letterhead { margin:0 -36px 14px; padding:10px 28px; } .letterhead-logo-img { width:112px; }
+          .rct-head { margin-bottom:14px !important; } .section { margin-bottom:12px; }
+          .rct-box { padding:12px 16px !important; } table.items { margin:8px 0; }
+          table.items th, table.items td { padding:4px 12px; } .rct-paid { padding:12px 20px; } .rct-money .section div div { padding:5px 0 !important; } .rct-money { margin:12px 0; }
+          .rct-note { margin-top:0 !important; padding:10px 0 !important; font-size:12px !important; } .affiliates { margin:8px 0; }
+          .affiliate-badge-img { height:40px; } .footer { margin:12px -36px 0; padding:12px 28px; }
+        }
       </style>
       ${letterhead()}
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
+      <div class="rct-head" style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:28px;">
         <div>
           <h1 style="font-size:36px;color:${S};margin:0;">RECEIPT</h1>
           <p style="color:#666;font-size:13px;margin:4px 0 0;">#${esc(d.receiptNumber)}</p>
@@ -1470,7 +1498,7 @@
         </div>
       </div>
 
-      <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;">
+      <div class="section rct-box" style="background:#f8f8f8;padding:20px;border-radius:8px;">
         <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Received From</div>
         <div style="font-size:16px;font-weight:700;color:${S};">${esc(d.homeownerName)}</div>
         <div style="font-size:14px;color:#555;">${esc(d.address)}</div>
@@ -1479,7 +1507,7 @@
       </div>
 
       ${(Array.isArray(d.serviceAddresses) && d.serviceAddresses.filter(Boolean).length) ? `
-      <div class="section" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:12px;">
+      <div class="section rct-box" style="background:#f8f8f8;padding:20px;border-radius:8px;margin-top:12px;">
         <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Service Locations</div>
         <div style="font-size:14px;color:#555;">${esc(d.address)}</div>
         ${d.serviceAddresses.filter(Boolean).map(a => `<div style="font-size:14px;color:#555;">${esc(a)}</div>`).join('')}
@@ -1497,13 +1525,13 @@
         </table>
       </div>` : ''}
 
+      <div class="rct-money">
       <div class="rct-paid">
         <div class="rct-paid-label">Amount Received</div>
         <div class="rct-paid-amount">${money(amountPaid)}</div>
-      </div>${(function () { const f = cardFeeRow(d); return f ? `<div style="max-width:320px;margin-left:auto;font-size:14px;padding:8px 0;">${esc(f.label)}, included in this payment: ${money(f.feeCents / 100)}</div>` : ''; })()}
-
+      </div>
       ${knowsTotal ? `<div class="section">
-        <div style="max-width:320px;margin-left:auto;font-size:14px;">
+        <div style="font-size:14px;">
           <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;">
             <span>Contract Total</span><span>${money(contractTotal)}</span></div>
           ${priorPayments ? `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;color:#16a34a;">
@@ -1515,8 +1543,9 @@
             <span>Balance Remaining</span><span>${money(balance)}</span></div>
         </div>
       </div>` : ''}
+      </div>${(function () { const f = cardFeeRow(d); return f ? `<div style="max-width:320px;margin-left:auto;font-size:14px;padding:8px 0;">${esc(f.label)}, included in this payment: ${money(f.feeCents / 100)}</div>` : ''; })()}
 
-      ${d.notes ? `<div class="section" style="text-align:center;font-style:italic;color:#555;font-size:14px;
+      ${d.notes ? `<div class="section rct-note" style="text-align:center;font-style:italic;color:#555;font-size:14px;
         padding:16px;border-top:1px solid #eee;margin-top:20px;">${esc(d.notes)}</div>` : ''}
 
       ${affiliateRow()}

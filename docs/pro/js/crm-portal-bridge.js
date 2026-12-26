@@ -1115,10 +1115,10 @@ window.sendBookingSMS = async function(leadId, phone, firstName) {
   }
   const cleanPhone = (phone || '').replace(/\D/g, '');
   // M1 brand parity (customer-bootstrap.module.js pattern): NBD keeps
-  // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
+  // 'Joe with No Big Deal Home Solutions'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's SMS.
   const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
-  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe with No Big Deal Home Solutions' : _b.legalName);
   const body = encodeURIComponent(`Hey${firstName ? ' ' + firstName : ''}${signOff ? ', this is ' + signOff : ''}! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: ${bookingUrl}`);
   if (!(await _okToTextFromPhone(leadId, phone))) return;
   window.open(`sms:${cleanPhone}?&body=${body}`, '_self');
@@ -1140,7 +1140,7 @@ window.sendFollowUpSMS = async function(leadId) {
   // owner. Same resolution sendBookingSMS directly above already does.
   const _b = (window._brand && (window._msgBrand || window._brand)()) || {};
   const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
-  const signOff = _b.smsSignOff || (_isNbd ? 'Joe from No Big Deal Home Solutions' : (_b.legalName || ''));
+  const signOff = _b.smsSignOff || (_isNbd ? 'Joe with No Big Deal Home Solutions' : (_b.legalName || ''));
   // The booking link is optional here (the message stands without it), unlike
   // sendBookingSMS whose entire purpose is the link.
   const bookingLine = bookingUrl ? ` If you'd like to schedule a time to chat: ${bookingUrl}` : '';

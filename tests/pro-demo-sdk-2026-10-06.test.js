@@ -546,7 +546,7 @@ ok('demo-mode.js: wraps fetch, XHR, sendBeacon, WebSocket and EventSource', /win
     smsAns.status === 403 && mailAns.status === 403 && smsAns.body.code === 'sample_account' && /nothing was sent/.test(smsAns.body.error) && /nothing was sent/.test(mailAns.body.error));
   const nc = stripComments(read('docs/pro/js/nbd-comms.js'));
   ok('…nbd-comms.js really treats a 403 as a final refusal with no handoff (the contract the answer relies on)',
-    /if \(plat\.status === 403 \|\| plat\.status === 401\) \{[\s\S]{0,400}return \{ success: false, mode: 'platform'/.test(nc) && /if \(plat\.status === 403 \|\| \(plat\.status >= 500/.test(nc));
+    /if \(plat\.status === 403 \|\| plat\.status === 401\) \{[\s\S]{0,400}return _refused\(/.test(nc) && /if \(plat\.status === 403 \|\| \(plat\.status >= 500/.test(nc));
   const unk = await ans('stripeWebhook', {});
   ok('any other function name is not answered (404)', unk.status === 404);
 

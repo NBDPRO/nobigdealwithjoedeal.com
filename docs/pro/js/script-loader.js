@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=44'
+      'js/close-board.js?v=45'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -198,7 +198,7 @@
     ],
     decision: [
       'css/decision-engine-view.css?v=2',
-      'js/decision-engine.js?v=5'
+      'js/decision-engine.js?v=6'
     ],
     reports: [
       // ApexCharts must load BEFORE rep-report-generator.js, which calls
@@ -235,15 +235,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=76',
-      'js/document-generator-templates.js?v=46',
+      'js/document-generator.js?v=78',
+      'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=26',
+      'js/customer-documents.js?v=29',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -323,18 +323,18 @@
       'js/price-sweep-ui.js?v=1',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=19',
+      'js/estimate-builder-v2.js?v=20',
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=9',
-      'js/estimate-logic-engine.js?v=14',
+      'js/estimate-catalog-xactimate.js?v=12',
+      'js/estimate-logic-engine.js?v=15',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=6',
+      'js/margin-floor.js?v=7',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -352,29 +352,29 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=36',
+      'js/estimate-finalization.js?v=38',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=137',
+      'js/estimate-v2-ui.js?v=140',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
-      'js/estimate-v3-wizard.js?v=17',
+      'js/estimate-v3-wizard.js?v=18',
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=11',
-      'js/supplement-ui.js?v=11',
+      'js/estimate-supplement.js?v=12',
+      'js/supplement-ui.js?v=12',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=17',
+      'js/job-templates-data.js?v=24',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=23',
+      'js/job-templates.js?v=27',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=53',
+      'js/job-templates-ui.js?v=56',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -388,7 +388,7 @@
       // v1 -> 3 (#1776 had already shipped its own edit as v2), and this
       // file's own ?v 11 -> 12 in dashboard.html + customer.html.
       'css/upgrade-price-settings.css?v=1',
-      'js/upgrade-library.js?v=2',
+      'js/upgrade-library.js?v=3',
       'js/upgrade-pricing.js?v=3',
       'js/upgrade-price-settings.js?v=3'
     ],
@@ -416,7 +416,7 @@
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
       'js/inspection-report-engine.js?v=15',
-      'js/photo-report.js?v=10'
+      'js/photo-report.js?v=11'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -430,7 +430,7 @@
       'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
-      'js/d2d-tracker-core-2026b.js?v=22',
+      'js/d2d-tracker-core-2026b.js?v=23',
       'js/d2d-tracker-ui-2026b.js?v=13',
       'js/d2d-tracker-2026b.js?v=6'
     ],
@@ -458,7 +458,7 @@
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
-      'js/warranty-cert.js?v=13'
+      'js/warranty-cert.js?v=14'
     ],
     // Theme engine cluster (2026-08-07). The 189-theme engine (162 KB) + its
     // four cosmetic companions were eager on every boot; they are a Settings/
@@ -542,7 +542,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=23',
+      'js/maps-routing.js?v=24',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -748,8 +748,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=11`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=11`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=12`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=12`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body

@@ -171,7 +171,7 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet })
         <a class="cta-button" href="${PHONE_TEL}">Call or text Joe &mdash; ${PHONE_DISPLAY}</a>
       </p>
       <p class="muted" style="text-align:center;">Or just reply to this email and I'll reach out to set up a time.</p>
-      <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>${quiet ? '' : `
+      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>${quiet ? '' : `
       <p class="muted" style="margin-top:22px; border-top:1px solid #eee; padding-top:14px;">
         Want the full interactive version with the map and an event-by-event breakdown?
         <a href="${SITE}/roof-check" style="color:#BD5728; font-weight:600;">See your full storm report &rarr;</a>

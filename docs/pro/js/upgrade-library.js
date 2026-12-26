@@ -401,6 +401,15 @@
         hide: {
           leaf_protection: 'The guard is this job\'s base scope. Choose the product on the template\'s guard line.'
         }
+      },
+      // Taking gutters down for good: nothing to upgrade.
+      removal: {
+        label: 'Gutter removal',
+        newGutters: false,
+        runLinesAreWholeHouse: false,
+        suggestEaveLf: false,
+        offers: [],
+        hide: {}
       }
     },
 
@@ -420,6 +429,7 @@
       jt_gr_clean_1story: 'existing_service',
       jt_gr_clean_2story: 'existing_service',
       jt_gr_tuneup_package: 'existing_service',
+      jt_gr_tearoff_only: 'removal',
       jt_gr_hanger_resecure: 'existing_repair',
       jt_gr_reseal: 'existing_repair',
       jt_gr_slope_correction: 'existing_repair',

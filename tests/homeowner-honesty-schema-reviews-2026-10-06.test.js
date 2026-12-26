@@ -16,8 +16,6 @@
  *      failed, and it went stale the day the next review landed. The count
  *      hook now ships EMPTY inside a `hidden` data-nbd-gr-total-wrap that the
  *      widget reveals only with a live count.
- *      (2026-12-17: a DATED static count from the review-count partial is
- *      allowed; the date is what keeps it from going stale.)
  *   3. /our-work's "Emergency Tarp → Full Replacement" before/after card said
  *      "Insurance covered 100%" (insurance-outcome wording, forbidden) and
  *      paired two photos Jo confirmed are NOT the same house. The same pair
@@ -150,16 +148,10 @@ ok('schema-entity partial still credits American Operator (Jo, 2026-10-06: real 
 
 // ── 2. No hard-coded review-count fallback ───────────────────────────
 console.log('\n2. no hard-coded review count');
-// 2026-12-17 (Joe's go, game plan row 49): the ONE allowed static count is the
-// DATED review-count partial ("N Google reviews · as of <date>"). The date is
-// what keeps it from going stale; tests/review-count-dated-2026-12-17.test.js
-// pins its source and wording. An undated copy still fails here.
-const DATED_COUNT_REGION = /<!--\s*nbd:partial review-count\s*-->(?:(?!<!--\s*\/nbd:partial)[\s\S])*?as of <time datetime="\d{4}-\d{2}-\d{2}">[\s\S]*?<!--\s*\/nbd:partial review-count\s*-->/g;
 const countHits = [];
 for (const rel of FILES) {
   if (rel === 'docs/llms-full.txt') continue; // generated from the pages at deploy; checked via its source pages
-  if (rel === 'site-src/partials/review-count.html') continue; // the dated source, pinned by its own test
-  const src = stripComments(read(rel).replace(DATED_COUNT_REGION, ' '), rel);
+  const src = stripComments(read(rel), rel);
   if (/data-nbd-gr-total(?![\w-])[^>]*>\s*\d/.test(src)) countHits.push(rel + ': data-nbd-gr-total ships a number');
   if (/data-nbd-gr-count[^>]*>[^<]*\d+\s+(?:google\s+)?reviews?/i.test(src)) countHits.push(rel + ': data-nbd-gr-count ships a number');
   if (rel.endsWith('.html')) {

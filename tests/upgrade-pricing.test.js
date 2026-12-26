@@ -415,8 +415,10 @@ test('K5 new gutters → Alu-Rex DoublePro; cleaning (existing gutters) → Gutt
   eq(offerMap(U.offeredFor(K5, ctxFor(K5, k5, { newGutters: false }))).alurex.name, 'Alu-Rex Gutter Clean Pro gutter guard', 'ctx.newGutters override');
 });
 
-test('silent pre-tick guard: K5\'s pre-ticked RFG GAPR hides the apron upgrade; untick it and the upgrade returns', () => {
-  const on = offerMap(U.offeredFor(K5, ctxFor(K5, k5)));
+// RFG GAPR is an optional line: it starts unticked since 2026-12-22.
+test('K5\'s RFG GAPR line, ticked, hides the apron upgrade; unticked (as it starts) the upgrade is offered', () => {
+  truthy(!k5.lines.some((l) => l.code === 'RFG GAPR'), 'fixture: apron starts unticked');
+  const on = offerMap(U.offeredFor(K5, ctxFor(K5, resolve(K5, { 1: { qty: 137 }, 7: { include: true } }))));
   eq(on.gutter_apron.state, 'hidden', 'apron with RFG GAPR in scope');
   truthy(/base scope/.test(on.gutter_apron.reason), 'reason names the base scope');
   const off = resolve(K5, { 1: { qty: 137 }, 7: { include: false } });
@@ -450,12 +452,12 @@ test('6" aluminum K-style is eligible; K6 already has 3x4 downspouts → step-up
   truthy(/already 3x4/.test(m.downspout_3x4_step_up.reason), 'step-up reason');
 });
 
-test('Guards Package: guard is the base → leaf group hidden; its pre-ticked drain hides the drain upgrade', () => {
+test('Guards Package: guard is the base → leaf group hidden; its drain line, ticked, hides the drain upgrade', () => {
   const id = 'jt_gi_gutters_guards_package';
-  const r = resolve(id);
+  const r = resolve(id, { 8: { include: true } });
   const m = offerMap(U.offeredFor(id, ctxFor(id, r)));
   LEAF.forEach((l) => { eq(m[l].state, 'hidden', l); truthy(/base scope/.test(m[l].reason), l + ' reason'); });
-  eq(m.underground_drain.state, 'hidden', 'drain pre-ticked');
+  eq(m.underground_drain.state, 'hidden', 'drain ticked');
   const r2 = resolve(id, { 8: { include: false } });
   eq(offerMap(U.offeredFor(id, ctxFor(id, r2))).underground_drain.state, 'needs_price', 'drain offered once unticked');
 });
@@ -757,7 +759,7 @@ test('emitter without a drain is refused; with a priced drain, or a drain alread
   eq(both.upgradeCents, 40 * 1000 + 2 * 2500, 'both cents');
   eq(both.rows.map((r) => r.upgradeId).join(','), 'underground_drain,popup_emitter', 'library order, not pick order');
   const gp = 'jt_gi_gutters_guards_package';
-  const inBase = U.price([{ id: 'popup_emitter', qty: 2 }], ctxFor(gp, resolve(gp)), ov);
+  const inBase = U.price([{ id: 'popup_emitter', qty: 2 }], ctxFor(gp, resolve(gp, { 8: { include: true } })), ov);
   eq(inBase.errors.length, 0, 'drain in base satisfies the emitter');
   const drainBad = U.price([{ id: 'popup_emitter', qty: 2 }, { id: 'underground_drain', qty: 0 }], ctxFor(K5, k5), ov);
   eq(drainBad.rows.length, 0, 'an invalid drain cannot carry the emitter');

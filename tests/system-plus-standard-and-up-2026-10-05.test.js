@@ -757,7 +757,7 @@ ok('warranty-cert (shared rule): System Plus on NBD Standard/Preferred/Elite GAF
   && !/System Plus/.test(mfgOf(TRn, 'economy', HDZ)) && !/System Plus/.test(mfgOf(TRn, 'beyond', [{ code: 'RFG 240-TAMKO-HAIL', name: 'TAMKO HailGuard' }]))
   && !/System Plus/.test(mfgOf(TRn, 'good', [{ code: 'RFG 240-TAMKO', name: 'TAMKO Heritage' }]))
   && !/System Plus/.test(mfgOf(rulesTR('someOtherCompany', { brand: { legalName: 'Oak Roofing LLC' } }), 'good', HDZ)));
-ok('warranty-cert: the line names GAF System Plus as GAF\'s warranty, included with the package', /^Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package \(registered with GAF; GAF’s terms apply\)/.test(mfgOf(TRn, 'good', HDZ)), mfgOf(TRn, 'good', HDZ));
+ok('warranty-cert: the line names GAF System Plus as GAF\'s warranty, included with the package', /^Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package \(subject to registration with GAF; GAF’s terms apply\)/.test(mfgOf(TRn, 'good', HDZ)), mfgOf(TRn, 'good', HDZ));
 ok('warranty-cert: both the server payload and the legacy cert print that shared line',
   /manufacturerLine: lines\.manufacturer/.test(stripComments(read('docs/pro/js/warranty-cert.js'))) && /TR\.warrantyLines\(/.test(stripComments(read('docs/pro/js/warranty-cert.js'))));
 

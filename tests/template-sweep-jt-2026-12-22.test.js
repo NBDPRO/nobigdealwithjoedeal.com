@@ -82,9 +82,11 @@ function boot(extraWin, store) {
   vm.createContext(sandbox);
   FILES.forEach((f) => vm.runInContext(fs.readFileSync(path.join(PRO, f), 'utf8'), sandbox, { filename: f }));
   const env = { win, byId, saved, data, JT: win.JobTemplates, UI: win.JobTemplatesUI };
-  env.click = (action, id, idx) => listeners.click.forEach((fn) => fn({
+  const tap = (action, id, idx) => listeners.click.forEach((fn) => fn({
     target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id, idx: idx === undefined ? undefined : String(idx) } }) },
   }));
+  // The permit question is answered Yes before the preview (tests/permit-line-2026-12-25.test.js owns it).
+  env.click = (action, id, idx) => { if (action === 'go-preview') tap('set-permit', 'yes'); tap(action, id, idx); };
   env.type = (dataset, value, more) => listeners.input.forEach((fn) => fn({ target: Object.assign({ dataset, value: String(value), closest: () => null }, more || {}) }));
   env.meas = (k, v) => env.type({ jtMeas: k }, v);
   env.body = () => (env.byId.jtModalBody ? env.byId.jtModalBody.innerHTML : '');
@@ -147,7 +149,8 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     env.UI.openPicker({ leadId: 'L1' });
     env.click('quick-use', BOOT1);
     ok('the same customer after a saved quote starts clean too (template default qty, not 4)', !/value="199"/.test(env.body()));
-    ok('...and the typed roof size is gone', env.shown('rawSqft') === '10', env.shown('rawSqft'));
+    // No line in this repair reads the roof size, so once it is not typed the box is not offered.
+    ok('...and the typed roof size is gone', env.shown('rawSqft') === '', env.shown('rawSqft'));
     env.click('close-modal');
 
     // Unsaved work

@@ -360,6 +360,9 @@ SHIPPED_CEILING.localBytes += 256;
 // Firestore an undefined (dashboard-bootstrap.module.js), and the shared reader knows an estimate with no roof package
 // (customer-estimate-rows.js). +870 B by a whitespace-only minify of base and branch. Own line.
 SHIPPED_CEILING.localBytes += 1024;
+// +1 KB shipped local, deliberate (2026-12-26, small CRM fixes): the job value question's own buttons and the pipeline name
+// on a doubled stage (dashboard-bootstrap.module.js, standalone-compat.js). +0.8 KB by a whitespace-only minify. Own line.
+SHIPPED_CEILING.localBytes += 1024 * 1;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {

@@ -42,6 +42,7 @@
     specialty_roofing: { label: 'Specialty Roofing' },
     storm_emergency:   { label: 'Storm / Emergency / Insurance' },
     exterior:          { label: 'Siding, Windows & Exterior' },
+    interior:          { label: 'Interior Repairs' },
     maintenance:       { label: 'Maintenance & Inspection' }
   };
 
@@ -56,7 +57,7 @@
   }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
-    'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
+    'PRM RES-OH': 1, 'PRM RES-KY': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
     // MAT DEL is a per-JOB supplier delivery + fuel charge (2026-08-19). It has
     // to be a singleton for the same reason LAB MOB is: merging a reroof with a
     // gutter job into one estimate is ONE trip to the site, not two, and
@@ -92,6 +93,77 @@
     const n = Number(v);
     if (!Number.isFinite(n) || n <= 0) return 0;
     return Math.min(1, n > 1 ? n / 100 : n);
+  }
+
+  // ─── Quantities that follow a measurement (2026-12-22) ───
+  // A template line can name the measurement it follows (item.follows, see
+  // job-templates-data.js). opts.measTyped holds the measurements the rep
+  // typed for THIS house: a template's own size never moves a line.
+
+  // The measurement boxes a quantity formula reads ("sq" is roof area x waste).
+  function measurementsIn(formula) {
+    const out = [];
+    (String(formula || '').match(/[A-Za-z]\w*/g) || []).forEach(v => {
+      const keys = (v === 'sq' || v === 'adjustedSqft') ? ['rawSqft', 'waste'] : (v === 'pitchRatio' ? ['pitch'] : [v]);
+      keys.forEach(k => { if (k in DEFAULT_MEASUREMENTS && out.indexOf(k) === -1) out.push(k); });
+    });
+    return out;
+  }
+
+  // The formula that sizes a line: its own `follows`, or the engine's when it
+  // has no quantity of its own. '' = a fixed quantity.
+  function lineFormula(item, brandCode) {
+    if (!item) return '';
+    if (item.follows) return item.follows;
+    if (item.custom || item.qty != null) return '';
+    const EL = window.EstimateLogic, X = window.NBD_XACT_CATALOG;
+    const base = X && typeof X.find === 'function' ? X.find(brandCode || item.code) : null;
+    return (base && EL && typeof EL.inferQtyFormula === 'function') ? EL.inferQtyFormula(base) : '';
+  }
+
+  // What the rep measures to size this line. Waste is a factor, not a measurement.
+  function followsOf(item, brandCode) {
+    return measurementsIn(lineFormula(item, brandCode)).filter(k => k !== 'waste');
+  }
+
+  // Every measurement box this selection reads.
+  function measurementsUsed(selection) {
+    const used = {};
+    const add = k => { used[k] = true; };
+    normalizeSelection(selection).forEach(s => {
+      const tpl = get(s.templateId);
+      if (!tpl) return;
+      (tpl.items || []).forEach((item, i) => {
+        const ch = itemChoice(s.itemChoices, i);
+        measurementsIn(lineFormula(item, ch && ch.brandCode)).forEach(add);
+      });
+      // The roof package price (perSq below), and the gutter footage the
+      // Upgrades card suggests for a leaf guard.
+      if (perSqPriced(tpl)) ['rawSqft', 'pitch', 'waste', 'stories', 'tearOffLayers', 'pipes', 'chimneys', 'skylights', 'cutUpRoof'].forEach(add);
+      if (/^gutters_/.test(String(tpl.category))) add('eaveLf');
+    });
+    // Saved with every roof: the crew-hours estimate reads them (job-hours-logic.js).
+    if (used.rawSqft) ['pitch', 'stories', 'tearOffLayers', 'cutUpRoof'].forEach(add);
+    return used;
+  }
+
+  // The quantity a `follows` line takes from the typed measurements, or null
+  // to keep the template's own.
+  function measuredQty(item, measurements, opts) {
+    const typed = opts && opts.measTyped;
+    const EL = window.EstimateLogic;
+    if (!item || !item.follows || !typed || !EL || typeof EL.calcQuantity !== 'function') return null;
+    if (!followsOf(item).some(k => typeof typed[k] === 'number' && typed[k] >= 0)) return null;
+    const q = EL.calcQuantity(item.follows, EL.buildContext(
+      Object.assign({}, DEFAULT_MEASUREMENTS, measurements, opts.measurements, typed)));
+    return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
+  }
+
+  // Some templates say their size in the name or description: "(60 LF)", "about
+  // 60 feet". When the line follows a measurement, that number does too.
+  function sizedText(text, was, now) {
+    return String(text || '').replace(/(\d+(?:\.\d+)?)( (?:LF|feet|SF)\b)/g, (all, n, unit) =>
+      (unit === ' SF' ? Math.round(Number(n) * now / was) + unit : (Number(n) === was ? now + unit : all)));
   }
 
   // ═════════════════════════════════════════════════════════
@@ -237,6 +309,17 @@
     return Number(v);
   }
 
+  // The floor a template puts under the job. A template marked ownMin lets the
+  // company set it under Company prices (2026-12-26); blank keeps the shipped one.
+  // It is kept as line 9000: lines count up from 0, so no real line gets there.
+  const MIN_SLOT = 9000;   // MUST equal company-prices.js
+  function templateMin(tpl) {
+    const cc = window.NBDCatalogCosts;
+    const own = tpl.ownMin && cc && typeof cc.jobRetail === 'function'
+      ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, MIN_SLOT))) : null;
+    return own != null ? own : _templateMinOrNaN(tpl.minJobCharge);
+  }
+
   function list() {
     const customs = loadCustoms();
     const usage = loadUsage();
@@ -306,8 +389,14 @@
   // holding every word come first; when none holds them all, the ones holding
   // the most words show, best first, so a word no template uses ("garage")
   // never empties the list.
+  //
+  // Best match first (2026-12-26): "roof replacement" listed pipe boots ahead
+  // of roof replacements, because the list kept the library's order. Words that
+  // name a category ("roof replacement", "gutter repair") put that category
+  // first, in library order. Then a word in the name counts most, then the
+  // category and job type, the tags, and last the description.
   function searchWords(q) {
-    return String(q || '').toLowerCase().split(/[^a-z0-9&/'-]+/).filter(Boolean);
+    return String(q || '').toLowerCase().replace(/\bre-roof/g, 'reroof').replace(/\bnew roof\b/g, 'roof replacement').replace(/\bnew gutters?\b/g, 'gutter systems').split(/[^a-z0-9&/'-]+/).filter(Boolean);
   }
   function wordHits(t, words) {
     const hay = [t.name, t.description, t.category, (t.tags || []).join(' ')]
@@ -318,6 +407,24 @@
     });
     return n;
   }
+  const tokens = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const flat = a => ' ' + a.join(' ').replace(/s\b/g, '') + ' ';
+  // "roof replacement" is in "Full Roof Replacement": the words name a category.
+  const names = (label, words) => words.length > 1 && flat(tokens(label)).indexOf(flat(words)) !== -1;
+  function matchScore(t, words, label) {
+    if (names(label, words)) return 1000;
+    const name = String(t.name || '').toLowerCase();
+    const nameT = tokens(name), sideT = tokens(label + ' ' + (t.jobType || '')), tagT = tokens((t.tags || []).join(' '));
+    let score = names(name, words) ? 20 : 0;
+    words.forEach(w => {
+      const one = w.length > 3 ? w.replace(/s$/, '') : w;
+      const is = x => x === w || x === one || x === one + 's';
+      score += nameT.some(is) ? 10 : nameT.some(x => x.indexOf(one) === 0) ? 8 : sideT.some(is) ? 8
+        : tagT.some(is) ? 6 : name.indexOf(one) !== -1 ? 4 : 1;
+      if (sideT.some(is)) score += 3;
+    });
+    return score;
+  }
   function search(q, filters) {
     filters = filters || {};
     const words = searchWords(q);
@@ -327,10 +434,70 @@
       return true;
     });
     if (!words.length) return pool;
-    const scored = pool.map((t, i) => ({ t, i, n: wordHits(t, words) })).filter(x => x.n > 0);
+    const cats = categories();
+    const labelOf = t => (cats[t.category] || {}).label || '';
+    const scored = pool.map((t, i) => ({ t, i, n: names(labelOf(t), words) ? words.length : wordHits(t, words) })).filter(x => x.n > 0);
     const all = scored.filter(x => x.n === words.length);
-    if (all.length) return all.map(x => x.t);
-    return scored.sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.t);
+    const hits = all.length ? all : scored;
+    hits.forEach(x => { x.s = matchScore(x.t, words, labelOf(x.t)); });
+    return hits.sort((a, b) => (b.n - a.n) || (b.s - a.s) || (a.i - b.i)).map(x => x.t);
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // Which lines a new quote starts with (2026-12-22, Joe). A line marked
+  // `optional` starts unticked: the rep adds it on purpose. Every way in asks
+  // startsIncluded() (the build screen, the card price, resolveSelection and
+  // insertIntoV2 with no choices), so they all open on the same lines.
+  // ═════════════════════════════════════════════════════════
+
+  // Optional lines that start ticked, because the template's own scope notes
+  // or customer description make them part of the job. template id → the
+  // line's catalog code, or its name when it is a custom item. A line not
+  // listed starts unticked. Haul-away (DSP HAUL) always starts ticked (Joe,
+  // 2026-12-22): forgotten, it comes out of the company's pocket.
+  const STARTS_TICKED = {
+    jt_rr_wind_10: ['LAB PHOTO'],                   // "Photo documentation is toggled on by default"
+    jt_rr_section_2sq: ['LAB CARP'],                // "Carpentry hours are toggled on"
+    jt_gr_downspout_ext_4ea: ['GTR SPLASH'],        // "splash blocks included by default toggle"
+    jt_sf_fascia_replacement_wrap: ['SFT DMG-R'],   // "Two rot-chase hours included"
+    jt_sf_soffit_replacement_vented: ['SFT DMG-R'], // "Two rot-chase hours toggled on"
+    jt_sf_rot_cutout_fascia_splice: ['RFG DRPE-AL'], // "Drip-edge re-set over the splice is toggled on"
+    jt_sf_rake_board_replacement: ['FSC AL-08'],    // "Aluminum wrap over the new board is toggled on by default"
+    jt_sf_frieze_trim_repair: ['SFT DC'],           // "New aluminum drip cap over the frieze is toggled on"
+    jt_fr_asphalt_best: ['RFG SMT'],                // "confirm soffit intake before removing"
+    jt_fr_two_layer_tearoff: ['DSP OVER'],          // "keep it unless the roof is small"
+    jt_sp_slate_repair_10: ['EQP RJ'],              // "keep it on 9/12+ or 2-story work"
+    jt_se_board_up_dry_in: ['LAB PHOTO'],           // "Photo-document all damage BEFORE covering"
+    jt_ex_entry_door_replace: ['Lockset and deadbolt install'], // "homeowner-supplied hardware ... toggle off"
+    // Description: "and reset a broken post in fresh concrete if needed"
+    jt_ex_fence_repair_2panel: ['Fence post replacement (4x4 PT, set in concrete)']
+  };
+
+  // A company's own template carries the answer on the line (item.startsOff,
+  // written by keepStarts below). One saved before 2026-12-22 has no answer
+  // and keeps starting ticked, as it did the day it was saved: nobody at that
+  // company has been told, and a line dropped quietly is an underquote.
+  function startsIncluded(tpl, item) {
+    if (!item || !item.optional) return true;
+    if (typeof item.startsOff === 'boolean') return !item.startsOff;
+    if (!tpl || tpl.custom === true) return true;
+    if (item.code === 'DSP HAUL') return true;
+    const on = STARTS_TICKED[tpl.id] || [];
+    return on.indexOf(item.code || (item.custom && item.custom.name)) !== -1;
+  }
+
+  // Write the answer onto `copy`'s optional lines, read from `src`: a copy gets
+  // its own id, so the list above would no longer find it.
+  function keepStarts(copy, src) {
+    if (src.custom === true) return;
+    (Array.isArray(copy.items) ? copy.items : []).forEach(item => {
+      if (item && item.optional && typeof item.startsOff !== 'boolean') item.startsOff = !startsIncluded(src, item);
+    });
+  }
+
+  // Does this line go on the quote? The caller's own choice for it wins.
+  function lineIncluded(tpl, item, choice) {
+    return choice ? choice.include !== false : startsIncluded(tpl, item);
   }
 
   // ═════════════════════════════════════════════════════════
@@ -355,6 +522,7 @@
     // list() copies that carry them).
     delete clean.useCount;
     delete clean.lastUsedAt;
+    keepStarts(clean, clean);
     if (!clean.id) clean.id = genId(clean.name);
     // COST DATA NEVER LANDS IN THE TEMPLATE DOC (2026-08-18). Templates are
     // uid-scoped (users/{uid}/jobTemplates); costs are company-scoped
@@ -481,6 +649,7 @@
     const src = get(id);
     if (!src) return null;
     const copy = JSON.parse(JSON.stringify(src));
+    keepStarts(copy, src);
     copy.id = genId(src.name);
     copy.name = (src.name || 'Template') + ' (copy)';
     copy.basedOn = src.id;
@@ -502,6 +671,7 @@
         if (own != null) item.custom.fixedRetail = own;
       });
     }
+    if (src.ownMin) copy.minJobCharge = templateMin(src);   // the company's minimum goes along too
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
@@ -602,12 +772,19 @@
   // library shipped 84 contractor cost pairs to anyone who fetched the URL.
   // See documentation/audit/JOB-TEMPLATE-COST-LEAK-2026-08-18.md.
   function customLineItem(custom, templateId, itemIndex) {
-    const key = jtCostKey(templateId, itemIndex);
     let mat = null, lab = null, costSource = null;
 
+    // custom.priceLike ('<template id>:<item index>', 2026-12-26): the same work
+    // sold in another size (one elevation, whole house). Until the company
+    // prices this line itself it uses that line's private price.
     const cc = window.NBDCatalogCosts;
-    const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
-    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
+    const like = String(custom.priceLike || '').split(':');
+    let entry = null, companyRetail = null;
+    [jtCostKey(templateId, itemIndex), like[1] ? jtCostKey(like[0], like[1]) : null].forEach(key => {
+      if (!key || !cc || entry || companyRetail != null) return;
+      entry = typeof cc.jobItem === 'function' ? cc.jobItem(key) : null;
+      companyRetail = typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(key)) : null;
+    });
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);
@@ -1060,12 +1237,13 @@
   /**
    * resolveSelection(selection, opts) — canonical UI↔engine contract:
    *   selection: [{ templateId, itemChoices?: { <itemIndex>: {
-   *     include: boolean,              // default true
+   *     include: boolean,              // default true; a line with no choice at all starts as startsIncluded()
    *     qty: number|null,              // fixed-qty override (0 is valid and honored)
    *     brandCode: string|null,        // the PICKED brandOptions code
    *     unitPriceOverride: number|null // rep-typed CUSTOMER retail $/unit
    *   } } }]
-   *   opts: { tier, jobMode, measurements, county }
+   *   opts: { tier, jobMode, measurements, measTyped, county }
+   *   measTyped: the measurements the rep typed (measuredQty above).
    *
    * Measurements context = DEFAULT_MEASUREMENTS ← each selected template's
    * (possibly partial) measurements, in selection order ← opts.measurements
@@ -1083,7 +1261,8 @@
    * opts.tier is honored only when a selected template is tierPriced.
    * Returns {lines, totals, measurements, minJobCharge, county,
    *          sourceTemplates, warnings, tierApplies, warrantyKind,
-   *          warrantyParts}.
+   *          warrantyParts, printed}. printed: templateId → {name,
+   *          description} where a measured size replaced the template's own.
    */
   // estimate-builder-v2.js lineItemSettings: { materialMarkupPct, overheadPct,
   // profitPct, roundTo }, real numbers only. {} when that file is not loaded
@@ -1242,6 +1421,7 @@
     const lineItems = [];
     const sourceTemplates = [];
     const usedTpls = [];
+    const printed = {};
     const seenSingleton = {};   // code → { line, qty: effective fixed qty }
     const measurements = Object.assign({}, DEFAULT_MEASUREMENTS);
     let minJobCharge = null;
@@ -1249,6 +1429,11 @@
     const xact = window.NBD_XACT_CATALOG;
     const perSqOn = (opts.jobMode || 'cash') === 'cash' && !!perSqEngine();
     let perSqTier = null;
+    // Does this job's town need a permit? (Joe, 2026-12-26) opts.permit: true = yes,
+    // charge it; false = no; null = asked and not answered yet, so nothing is charged
+    // and createEstimate refuses. Left out (a price range, the editor) = as before.
+    const noPermit = opts.permit === false || opts.permit === null;
+    let permitAsk = false;
 
     sel.forEach(entry => {
       // opts.draftTemplate: the template open in the editor, priced before it
@@ -1274,15 +1459,20 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
 
+      let resized = null; // first line that followed a measurement: its size before and after
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) return;
+        // A typed line quantity wins over the measurement.
+        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
+        const own = Number(item.custom ? item.custom.qty : item.qty);
+        if (measured != null && !resized && own > 0) resized = { was: own, now: measured };
 
         // Custom item — explicit costs + fixed qty, synthetic JT code.
         if (item.custom) {
@@ -1290,7 +1480,7 @@
           if (!c.name) return;
           const line = customLineItem(c, tpl.id, itemSlot(item, i));
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
-            : (c.qty != null ? Number(c.qty) : 1);
+            : (measured != null ? measured : (c.qty != null ? Number(c.qty) : 1));
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
           // adders) starts at qty 0 and only joins the estimate once the rep
           // gives it a count, so a customer never sees "0 EA $0.00" rows.
@@ -1322,9 +1512,13 @@
         }
 
         if (!item.code) return;
-        const code = pickBrandCode(item, choice);
+        const picked = pickBrandCode(item, choice);
+        // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
+        const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
+        const code = permit ? permit.code : picked;
+        if (permit) { permitAsk = true; if (noPermit) return; }
         const rawQty = (choice && choice.qty != null) ? choice.qty
-          : (item.qty != null ? item.qty : null);
+          : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
         // A catalog add-on line (item.adder, 2026-12-13: the reseal template's
@@ -1360,6 +1554,7 @@
         // Non-destructive — spread a fresh object so the catalog's
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
+        if (permit) line.name = permit.name;
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
         } else if (autoCharge(code)) line.autoCharge = true;
@@ -1382,6 +1577,10 @@
         }
         lineItems.push(line);
       });
+      if (resized && resized.now > 0 && resized.now !== resized.was) {
+        printed[tpl.id] = { name: sizedText(tpl.name, resized.was, resized.now), description: sizedText(tpl.description, resized.was, resized.now) };
+        usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
+      }
     });
 
     if (opts.measurements && typeof opts.measurements === 'object') {
@@ -1436,7 +1635,7 @@
       const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
       perSq = eng.calculatePerSq({
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
-        tier: settings.tier, mode: 'cash', county: county,
+        tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
         // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
@@ -1467,9 +1666,13 @@
       county,
       sourceTemplates,
       warnings,
+      printed,
       tierApplies,
       warrantyKind: warranty.kind,
       warrantyParts: warranty.parts,
+      // The permit question applies (a permit line, or a roof package that carries one), and its answer.
+      permitAsk: permitAsk || !!perSq,
+      permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
@@ -1597,6 +1800,7 @@
       warrantyParts:   warrantyParts.map(p => ({ name: String((p && p.name) || ''), kind: (p && p.kind) || null })),
       repairWarranty:  repairWarranty,
       warrantyPackage: warrantyPackage,
+      ...(typeof resolved.permitNeeded === 'boolean' ? { permitNeeded: resolved.permitNeeded } : {}),
       // Customer association
       leadId:          meta.leadId || null,
       addr:            meta.addr || '',
@@ -1620,6 +1824,7 @@
       rakeLf:          num(m.rakeLf),
       valleyLf:        num(m.valleyLf),
       wallLf:          num(m.wallLf),
+      eaveOverhangIn:  num(m.eaveOverhangIn),
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
@@ -1937,6 +2142,13 @@
       err.unpricedLines = names;
       throw err;
     }
+    // The permit question has no answer: refused, so a permit is only ever
+    // charged on a yes and no quote goes out with it open (Joe, 2026-12-26).
+    if (resolved.permitAsk && resolved.permitNeeded === null) {
+      const err = new Error('[JobTemplates] permit question not answered');
+      err.permitUnanswered = true;
+      throw err;
+    }
     // Under the crew day-rate floor (dayRateFloor above): refused, so a
     // template job never goes out underwater. opts.allowBelowFloor is the
     // owner's / company admin's own confirmed exception, asked by the UI.
@@ -2000,7 +2212,7 @@
    *   - non-singleton collisions involving a formula-driven occurrence →
    *     one entry, NO qty override + a verify-qty warning.
    * unitPriceOverride never carries into the builder (warned).
-   * Returns { entries, measurements, minJobCharge, warnings } — merged over
+   * Returns { entries, measurements, minJobCharge, warnings, optionalLeftOff } — merged over
    * the addScopeEntries result (added/skipped) when the V2 UI is open.
    */
   function insertIntoV2(selection, opts) {
@@ -2012,6 +2224,7 @@
     let measurements = null;
     let minJobCharge = null;
     let anyPriceOverride = false;
+    let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
     sel.forEach(entry => {
@@ -2028,27 +2241,32 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) {
+          if (item.optional) optionalLeftOff++;
+          return;
+        }
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
+        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
         if (item.custom) {
           if (!item.custom.name) return;
           code = customCode(tpl.id, itemSlot(item, i));
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.custom.qty != null ? item.custom.qty : 1);
+            : (measured != null ? measured : (item.custom.qty != null ? item.custom.qty : 1));
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
           code = pickBrandCode(item, choice);
+          if (opts.permit === false && /^PRM RES-/.test(code)) return; // the town needs none
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.qty != null ? item.qty : null);
+            : (measured != null ? measured : (item.qty != null ? item.qty : null));
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
           ? Number(qty) : null;
@@ -2098,12 +2316,13 @@
     const D = (typeof window !== 'undefined' && window.NBDCarePlanDiscount) || null;
     const workKind = D ? D.workKindOfTemplates(usedIds.map(get).filter(Boolean)) : null;
     if (window.EstimateV2UI && typeof window.EstimateV2UI.addScopeEntries === 'function') {
-      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind }) || {};
+      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind, permit: opts.permit }) || {};
       return Object.assign({}, result, {
+        optionalLeftOff,
         warnings: warnings.concat(Array.isArray(result.warnings) ? result.warnings : [])
       });
     }
-    return { entries, measurements, minJobCharge, warnings };
+    return { entries, measurements, minJobCharge, warnings, optionalLeftOff };
   }
 
   // UI passthrough — the engine loads before (or without) the UI file.
@@ -2144,7 +2363,11 @@
     adoptLegacyCosts,
     jtCostKey,
     itemSlot,
+    startsIncluded,
     deckShare,
+    followsOf,
+    measurementsUsed,
+    measuredQty,
     isUnpriced,
     perSqPriced,
     dayRateFloor,

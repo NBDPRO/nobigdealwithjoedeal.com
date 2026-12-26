@@ -136,13 +136,13 @@
   // template is measurement-driven (measurements: null in the schema).
   var MEAS_DEFAULTS = {
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 0, eaveLf: 0, rakeLf: 0,
-    hipLf: 0, valleyLf: 0, wallLf: 0, pipes: 0, chimneys: 0, skylights: 0,
+    hipLf: 0, valleyLf: 0, wallLf: 0, eaveOverhangIn: 0, pipes: 0, chimneys: 0, skylights: 0,
     stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
   };
   var MEAS_LABELS = {
     rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
     ridgeLf: 'Ridge (LF)', eaveLf: 'Eave (LF)', rakeLf: 'Rake (LF)',
-    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)',
+    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
     deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof'
@@ -157,9 +157,10 @@
     category: 'all',
     jobType: 'all',
     selected: [],            // ordered template ids
-    choices: {},             // templateId -> [{included, qty, brandCode, unitPriceOverride}]
+    choices: {},             // templateId -> [{included, qty, qtyTyped, brandCode, unitPriceOverride}]
     collapsed: {},           // templateId -> bool (preconfirm sections)
     tier: 'better',          // used only when a selected template is tierPriced (see tiersApply)
+    permit: null,            // "Does this job's town need a permit?" true / false / null = not answered
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
@@ -217,7 +218,7 @@
   // an unsaved one is set aside under its customer and comes back only when that
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
-    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
+    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
       measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
@@ -498,6 +499,12 @@
     }
   }
 
+  // Is this line ticked when a quote opens? (job-templates.js startsIncluded)
+  function startsOn(t, it) {
+    var JT = engine();
+    return !(JT && typeof JT.startsIncluded === 'function') || JT.startsIncluded(t, it);
+  }
+
   // ── GAF / TAMKO on a roof package template (Joe, 2026-12-22) ──
   // The lineup lives in roof-systems.js. The maker is read off the picked
   // shingle, never kept beside it, so the two can't disagree.
@@ -577,7 +584,7 @@
       if (it && it.qty != null) q = it.qty;
       else if (it && it.custom && it.custom.qty != null) q = it.custom.qty;
       return {
-        included: true,
+        included: startsOn(t, it),
         qty: q,                              // null → engine measurement formula
         brandCode: (it && it.code) || null,  // brand choice (defaults to own code)
         unitPriceOverride: null              // rep-typed customer retail $/unit
@@ -672,6 +679,7 @@
     ensureChoices();
     return state.selected.map(function (tid) {
       var ch = state.choices[tid] || [];
+      var its = (getTpl(tid) || {}).items || [];
       return {
         templateId: tid,
         itemChoices: ch.map(function (c, i) {
@@ -680,7 +688,9 @@
           return {
             index: i,
             include: c.included !== false,
-            qty: (c.qty === null || c.qty === undefined || c.qty === '') ? null : Number(c.qty),
+            // A line that follows a measurement sends only a quantity the rep
+            // typed: null lets the engine use the measurement, or its own size.
+            qty: (c.qty === null || c.qty === undefined || c.qty === '' || (its[i] && its[i].follows && !c.qtyTyped)) ? null : Number(c.qty),
             brandCode: c.brandCode || null,
             unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride)
           };
@@ -694,14 +704,53 @@
       // The customer (2026-10-05): a Roof Care Plan member's repair work
       // carries the 10% member line — job-templates.js applyMemberDiscount.
       leadId: state.leadId || null,
+      // Their address picks the permit line (Ohio's or Kentucky's).
+      addr: leadAddress(tiedLead()),
       tier: state.tier,
       repairWarranty: state.repairWarranty === true,
       warrantyPackage: state.warrantyPackage,
       jobMode: state.jobMode,
       county: state.county || '',
+      permit: state.permit,
       taxOn: state.taxOn === true,
-      measurements: Object.assign({}, state.measurements)
+      measurements: Object.assign({}, state.measurements),
+      measTyped: Object.assign({}, state.measTyped)
     };
+  }
+
+  // The template's own words for the paper, with a measured size in place of
+  // its starting one ("(50 LF)" → "(180 LF)"), as this resolve prints them.
+  function printedTpl(tid, res) {
+    var t = getTpl(tid);
+    var p = res && res.printed && res.printed[tid];
+    return (t && p) ? Object.assign({}, t, p) : t;
+  }
+
+  // The quantity a line's box shows: the rep's, else the measured one.
+  function shownQty(tid, idx) {
+    var c = (state.choices[tid] || [])[idx] || {};
+    var t = getTpl(tid);
+    var it = t && t.items && t.items[idx];
+    var JT = engine();
+    var q = (it && it.follows && !c.qtyTyped && JT && typeof JT.measuredQty === 'function')
+      ? JT.measuredQty(it, t.measurements, resolveOpts()) : null;
+    if (q == null) q = c.qty == null && it && it.follows ? (it.custom ? it.custom.qty : it.qty) : c.qty;
+    return (q === null || q === undefined) ? '' : q;
+  }
+
+  // Which measurement sizes a line, for the note under its name. '' = none.
+  function followNote(tid, idx) {
+    var c = (state.choices[tid] || [])[idx] || {};
+    var t = getTpl(tid);
+    var it = t && t.items && t.items[idx];
+    var JT = engine();
+    if (!it || !JT || typeof JT.followsOf !== 'function') return '';
+    var keys = JT.followsOf(it, c.brandCode);
+    if (!keys.length) return '';
+    var what = keys.map(function (k) { return String(MEAS_LABELS[k] || k).replace(/ \(.*/, ''); }).join(' + ');
+    if (c.qtyTyped) return 'Your quantity. Clear it to follow ' + what + '.';
+    if (!it.follows || keys.some(function (k) { return num(state.measTyped[k]) != null; })) return 'Follows ' + what + '.';
+    return 'Follows ' + what + ' once you type it in Measurements.';
   }
 
   function resolveCurrent() {
@@ -948,7 +997,7 @@
     try {
       var meas = Object.assign({}, MEAS_DEFAULTS, tpl.measurements || {});
       var sel = [{ templateId: tpl.id, itemChoices: (tpl.items || []).map(function (it, i) {
-        return { index: i, include: true, qty: (it && it.qty != null) ? it.qty : null, brandCode: (it && it.code) || null, unitPriceOverride: null };
+        return { index: i, include: startsOn(tpl, it), qty: (it && it.qty != null) ? it.qty : null, brandCode: (it && it.code) || null, unitPriceOverride: null };
       }) }];
       var loRes = JT.resolveSelection(sel, { tier: 'good', jobMode: 'cash', measurements: meas, taxOn: false });
       var hiRes = JT.resolveSelection(sel, { tier: 'best', jobMode: 'cash', measurements: meas, taxOn: false });
@@ -1092,6 +1141,9 @@
       '.jt-scopenotes{font-size:11.5px;color:var(--m,#9aa3ad);border-left:3px solid var(--br,#2a2f35);padding:4px 10px;margin:2px 0 4px;line-height:1.45;}',
       '.jt-row{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid var(--br,#2a2f35);border-radius:8px;background:var(--s2,#181c22);}',
       '.jt-row.off{opacity:.45;}',
+      '.jt-row.off.jt-extra{opacity:.8;}',
+      '.jt-extras-note{font-size:12.5px;font-weight:600;color:var(--t,#e8eaf0);}',
+      '.jt-extras-note:empty{display:none;}',
       '.jt-row-main{flex:1;min-width:0;}',
       '.jt-row-name{font-size:13px;font-weight:600;color:var(--t,#e8eaf0);line-height:1.3;}',
       '.jt-row-desc{font-size:11px;color:var(--m,#9aa3ad);margin-top:1px;}',
@@ -1212,7 +1264,7 @@
       // number boxes are 16px text (iOS zooms the page on a smaller input).
       // The price sits on its own line so "150 ft × $18 = $2,700" never
       // squeezes the name at 360px.
-      '#jtUpgCard:empty{display:none;}',
+      '#jtUpgCard:empty,#jtPermit:empty{display:none;}',
       '.jt-upg{border:1px solid var(--br,#2a2f35);border-left:4px solid var(--orange,#BD5728);border-radius:10px;background:var(--s,#111418);margin-bottom:14px;overflow:hidden;}',
       '.jt-upg-hdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--s2,#181c22);}',
       '.jt-upg-t{font-weight:800;font-size:15px;color:var(--t,#e8eaf0);}',
@@ -1755,6 +1807,7 @@
     var html = '<div class="jt-col">' +
       '<div class="jt-topctl">' + tierSeg + brandSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
       (state.measOpen ? renderMeasPanel() : '') +
+      '<div id="jtPermit" class="jt-topctl"></div>' +
       '<div id="jtUpgCard"></div>';
 
     state.selected.forEach(function (tid) {
@@ -1767,7 +1820,12 @@
 
   function renderMeasPanel() {
     var driven = anyMeasurementDriven();
-    var fields = Object.keys(MEAS_DEFAULTS).map(function (k) {
+    // Only the boxes a line in this job reads, plus any the rep already typed.
+    var JT = engine();
+    var used = JT && typeof JT.measurementsUsed === 'function' ? JT.measurementsUsed(buildSelection()) : null;
+    var fields = Object.keys(MEAS_DEFAULTS).filter(function (k) {
+      return !used || used[k] || state.measTyped[k] !== undefined;
+    }).map(function (k) {
       var v = state.measurements[k];
       if (typeof MEAS_DEFAULTS[k] === 'boolean') {
         return '<label class="jtx-dflex-aicenter-gap8px">' +
@@ -1783,9 +1841,10 @@
       '<div class="jtx-fs12px-w700-corange">Measurements' +
       (driven ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
-      '<div class="jt-meas-grid">' + fields + '</div>' +
-      '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
-      '<div role="status">' + esc(state.qmNote || '') + '</div>' +
+      (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
+        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
+        '<div role="status">' + esc(state.qmNote || '') + '</div>'
+        : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
   }
 
@@ -1810,9 +1869,20 @@
       '</div>' +
       '<div class="jt-sec-body">' +
         (t.scopeNotes ? '<div class="jt-scopenotes">' + esc(t.scopeNotes) + '</div>' : '') +
+        '<div class="jt-extras-note" data-jt-extras="' + esc(tid) + '">' + esc(extrasNote(tid)) + '</div>' +
         rows +
       '</div>' +
       '</div>';
+  }
+
+  // The line above a template's rows that says extras are there to add.
+  function extrasNote(tid) {
+    var t = getTpl(tid);
+    var ch = state.choices[tid] || [];
+    var n = ((t && t.items) || []).filter(function (it, i) { return it && it.optional && ch[i] && ch[i].included === false; }).length;
+    if (!n) return '';
+    return n === 1 ? '1 optional extra is not on this quote. Tick it to add it.'
+      : n + ' optional extras are not on this quote. Tick one to add it.';
   }
 
   // The line's own options, less what this company no longer sells, plus the
@@ -1839,8 +1909,9 @@
     // The picked line's own name, not the template default's.
     var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
     var desc = itemDesc(it);
+    var qtyVal = shownQty(tid, idx);
+    var note = followNote(tid, idx);
     var ventNote = window.NBDRoofSystems ? window.NBDRoofSystems.ventCovers(choice.brandCode || it.code) : '';
-    var qtyVal = (choice.qty === null || choice.qty === undefined) ? '' : choice.qty;
     var priceVal = (choice.unitPriceOverride === null || choice.unitPriceOverride === undefined) ? '' : choice.unitPriceOverride;
 
     var brandSel = '';
@@ -1853,13 +1924,14 @@
         }).join('') + '</select>';
     }
 
-    return '<div class="jt-row' + (incl ? '' : ' off') + '">' +
+    return '<div class="jt-row' + (it.optional ? ' jt-extra' : '') + (incl ? '' : ' off') + '">' +
       '<input type="checkbox" class="jt-check" data-jt-action="item-include" data-tid="' + esc(tid) + '" data-idx="' + idx + '"' + (incl ? ' checked' : '') + ' aria-label="Include ' + esc(name) + '">' +
       '<div class="jt-row-main">' +
         '<div class="jt-row-name">' + esc(name) +
           (it.optional ? '<span class="jt-opt">Optional</span>' : '') +
         '</div>' +
         (desc ? '<div class="jt-row-desc">' + esc(desc) + '</div>' : '') +
+        (note ? '<div class="jt-row-desc" data-jt-follow="' + esc(tid) + '|' + idx + '">📐 ' + esc(note) + '</div>' : '') +
         (ventNote ? '<div class="jt-row-desc">' + esc(ventNote) + '</div>' : '') +
         (brandSel ? '<div class="jtx-mt6px">' + brandSel + '</div>' : '') +
       '</div>' +
@@ -1917,11 +1989,29 @@
     _resolveTimer = setTimeout(refreshTotals, 250);
   }
 
+  // What ticking one unticked extra would put on the quote, before overhead &
+  // profit like every line price here: the same quote priced with it and
+  // without it. null when it has no price, or adds nothing (a once-per-job line
+  // another template already carries).
+  function extraAdds(tid, idx, res) {
+    var JT = engine();
+    var sel = buildSelection();
+    var entry = sel.filter(function (s) { return s.templateId === tid; })[0];
+    if (!res || !entry || !entry.itemChoices[idx]) return null;
+    entry.itemChoices[idx].include = true;
+    var withIt;
+    try { withIt = JT.resolveSelection(sel, resolveOpts()); } catch (e) { return null; }
+    var sum = function (r) { return readLines(r).reduce(function (s, l) { return s + (lineRetailTotal(l) || 0); }, 0); };
+    var add = sum(withIt) - sum(res);
+    return add > 0.005 ? add : null;
+  }
+
   function refreshTotals() {
     _resolveTimer = null;
     if (!modalOpen() || state.step !== 'preconfirm') return;
     var res = resolveCurrent();
     state.lastResolved = res;
+    paintPermit(res);
     // Offers and their footage follow the scope (a gutter-run qty edit moves
     // the guard's feet), so the card re-reads the same resolve as the total.
     var model = upgModel(res);
@@ -1938,6 +2028,11 @@
       var t = getTpl(tid);
       var it = t && t.items && t.items[idx];
       var ch = (state.choices[tid] || [])[idx] || {};
+      if (it && it.optional && ch.included === false) {
+        var adds = extraAdds(tid, idx, res);
+        sp.textContent = adds == null ? '—' : 'adds ' + money0(adds);
+        continue;
+      }
       if (!it || ch.included === false) { sp.textContent = '—'; continue; }
       var line = findLineForItem(it, ch, map);
       if (!line) { sp.textContent = res ? '—' : '…'; continue; }
@@ -1946,6 +2041,46 @@
       var rt = lineRetailTotal(line);
       sp.textContent = (q ? (q % 1 ? q.toFixed(1) : q) + (unit ? ' ' + unit : '') + ' · ' : '') +
         (rt != null ? money0(rt) : '—');
+    }
+    refreshFollowed();
+  }
+
+  // Not every town needs a permit, so the quote asks (Joe, 2026-12-26). Shown
+  // when a picked template carries one; charged only on Yes.
+  var PERMIT_ASK = 'Does this job\'s town need a permit?';
+  function paintPermit(res) {
+    var host = document.getElementById('jtPermit');
+    if (!host) return;
+    var html = !(res && res.permitAsk) ? '' : '<div role="group" aria-label="' + esc(PERMIT_ASK) + '"><span class="jt-ctl-lbl">' + esc(PERMIT_ASK) + '</span><div class="jt-seg">' +
+      [['yes', 'Yes, charge it', true], ['no', 'No permit', false]].map(function (o) {
+        var on = state.permit === o[2];
+        return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-jt-action="set-permit" data-id="' + o[0] + '">' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      (state.permit === null ? '<div class="jt-unpriced-note">Pick one before you go on. The total below has no permit in it yet.</div>' : '') + '</div>';
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  // The question is open: say so and go back to it. true = stop here.
+  function permitOpen() {
+    var res = state.permit === null ? resolveCurrent() : null;
+    if (!res || !res.permitAsk) return false;
+    if (state.step !== 'preconfirm') { state.step = 'preconfirm'; paintModal(); }
+    toast(PERMIT_ASK + ' Pick Yes or No first.', 'error');
+    var host = document.getElementById('jtPermit');
+    if (host && host.scrollIntoView) host.scrollIntoView({ block: 'center' });
+    return true;
+  }
+
+  // A measurement or a line quantity changed: bring the quantity boxes and the
+  // notes of the lines that follow one up to date (never the box being typed in).
+  function refreshFollowed() {
+    var notes = document.querySelectorAll('[data-jt-follow]');
+    for (var i = 0; i < notes.length; i++) {
+      var parts = String(notes[i].getAttribute('data-jt-follow') || '').split('|');
+      var idx = Number(parts[1]);
+      notes[i].textContent = '📐 ' + followNote(parts[0], idx);
+      var row = notes[i].closest('.jt-row');
+      var box = row && row.querySelector('.jt-in-qty');
+      if (box && box !== document.activeElement) box.value = shownQty(parts[0], idx);
     }
   }
 
@@ -2683,7 +2818,7 @@
   }
 
   function defaultEstimateName() {
-    var first = getTpl(state.selected[0]);
+    var first = printedTpl(state.selected[0], state.lastResolved);
     var base = first ? first.name : 'Job Template Estimate';
     var extra = state.selected.length > 1 ? ' + ' + (state.selected.length - 1) + ' more' : '';
     var d = new Date();
@@ -2778,10 +2913,21 @@
     }
     return null;
   }
+  function leadAddress(lead) { return lead ? String(lead.address || lead.addr || '') : ''; }
   function leadDisplayName(lead) {
     if (!lead) return '';
     return String(lead.name || lead.customerName ||
       ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || '');
+  }
+
+  // The eave overhang reminder (estimate-logic-engine.js eaveIceNote), beside
+  // the Create button: for the rep, never on the paper.
+  function eaveIceHtml(lines, address) {
+    var EL = window.EstimateLogic, J = window.NBDJurisdiction;
+    var t = EL && EL.eaveIceNote && EL.eaveIceNote(lines, state.measurements, {
+      insurance: state.jobMode === 'insurance', kentucky: !!(J && J.stateFromAddress && J.stateFromAddress(address) === 'KY')
+    });
+    return t ? '<div class="jt-unpriced-note" role="status">⚠ ' + esc(t) + '</div>' : '';
   }
 
   function renderPreview(res, model) {
@@ -2826,7 +2972,7 @@
     // Scope descriptions — template.description is the customer-facing text
     // (scopeNotes is rep-internal and deliberately NOT shown here).
     var scopes = state.selected.map(function (tid) {
-      var t = getTpl(tid);
+      var t = printedTpl(tid, res);
       if (!t) return '';
       return '<div class="jt-prop-scope"><h3>' + esc(t.name) + '</h3>' +
         (t.description ? '<p>' + esc(t.description) + '</p>' : '') + '</div>';
@@ -2930,7 +3076,7 @@
     state.lastPaper = { rows: paper.rows, totals: totals };
     var lead = tiedLead();
     var leadName = leadDisplayName(lead);
-    var leadAddr = lead ? String(lead.address || lead.addr || '') : '';
+    var leadAddr = leadAddress(lead);
     var forBlock = (leadName || leadAddr)
       ? '<div class="jt-prop-for"><span class="jt-prop-for-k">Prepared for</span> ' + esc(leadName) +
         (leadAddr ? '<br>' + esc(leadAddr) : '') + '</div>'
@@ -2981,6 +3127,7 @@
         '<div class="fld"><span class="jt-mini-lbl">Estimate name</span>' +
           '<input type="text" class="jt-in jtx-wd100" id="jtEstName" value="' + esc(defaultEstimateName()) + '"></div>' +
         leadField +
+        eaveIceHtml(lines, leadAddr) +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="create-estimate"' + (state.creating ? ' disabled' : '') + '>' +
           (state.creating ? 'Creating…' : saveLabel) + '</button>' +
         '<button type="button" class="jt-btn" data-jt-action="send-quick-quote"' + (state.creating ? ' disabled' : '') +
@@ -3112,11 +3259,13 @@
     var JT = engine();
     if (!JT || typeof JT.resolveSelection !== 'function' || !t || !(t.items || []).length) return null;
     var id = t.id || '__jt_draft__';
-    var res;
+    var res, all;
+    var opts = { tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id }) };
+    var extrasOff = (t.items || []).some(function (it) { return !startsOn(t, it); });
     try {
-      res = JT.resolveSelection([{ templateId: id }], {
-        tier: t.defaultTier || 'better', jobMode: 'cash', draftTemplate: Object.assign({}, t, { id: id })
-      });
+      res = JT.resolveSelection([{ templateId: id }], opts);
+      // An extra that starts unticked still shows its price here; it is not in the total.
+      all = extrasOff ? JT.resolveSelection([{ templateId: id, itemChoices: t.items.map(function () { return { include: true }; }) }], opts) : res;
     } catch (e) { return null; }
     if (!res || !res.totals) return null;
     var tt = res.totals;
@@ -3124,7 +3273,7 @@
     // total is the subtotal, which adds O&P. Tax and the job minimum are left
     // to the build screen, where the county and the selection are known.
     var total = num(tt.subtotal);
-    return { map: lineMapFrom(res), unpriced: unpricedCount(res), total: total == null ? 0 : total };
+    return { map: lineMapFrom(all), unpriced: unpricedCount(res), total: total == null ? 0 : total, extrasOff: extrasOff };
   }
 
   function paintEditor() {
@@ -3207,6 +3356,8 @@
         edPrice +
         '<label class="jtx-dflex-aicenter-gap6px">' +
           '<input type="checkbox" data-jt-edi="optional" data-idx="' + i + '"' + (it.optional ? ' checked' : '') + '> optional</label>' +
+        '<label class="jtx-dflex-aicenter-gap6px"' + (it.optional ? '' : ' hidden') + '>' +
+          '<input type="checkbox" data-jt-edi="startsTicked" data-idx="' + i + '"' + (startsOn(t, it) ? ' checked' : '') + '> starts ticked</label>' +
         '<div class="jtx-dflex-gap4px-mlauto">' +
           '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="ed-move-up" data-idx="' + i + '" title="Move up">↑</button>' +
           '<button type="button" class="jt-btn jt-btn-sm" data-jt-action="ed-move-down" data-idx="' + i + '" title="Move down">↓</button>' +
@@ -3262,7 +3413,7 @@
         (edPrev && (t.items || []).length
           ? '<div class="jt-ed-total">' + (edPrev.unpriced
               ? esc(edPrev.unpriced + ' item' + (edPrev.unpriced === 1 ? ' has' : 's have') + ' no price yet, so no total')
-              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
+              : 'Lines before overhead &amp; profit. Total with O&amp;P, before tax (Better, typical house' + (edPrev.extrasOff ? ', unticked extras left out' : '') + '): <b>' + esc(money0(edPrev.total)) + '</b>') + '</div>'
           : '') +
       '</div>' +
       '<div class="jt-ed-foot">' +
@@ -3398,6 +3549,7 @@
   }
 
   function goPreview() {
+    if (permitOpen()) return;
     state.step = 'preview';
     state.createErr = '';
     paintModal();
@@ -3406,6 +3558,7 @@
   function doInsertIntoV2() {
     var JT = engine();
     if (!JT || typeof JT.insertIntoV2 !== 'function') { toast('Template engine not ready', 'error'); return; }
+    if (permitOpen()) return;
     try {
       var sel = buildSelection();
       var result = JT.insertIntoV2(sel, resolveOpts()) || {};
@@ -3503,6 +3656,7 @@
     var name = (nameEl && nameEl.value.trim()) || defaultEstimateName();
     var leadId = (leadEl && leadEl.value) ? leadEl.value : null;
 
+    if (permitOpen()) return;
     // Upgrades ride the save through the same applyUpgrades the preview
     // rendered. A pick that cannot be priced (no measured footage, …) stops
     // the save here: an estimate missing a line the homeowner said yes to is
@@ -3757,7 +3911,7 @@
     if (big.cents <= 0) return null;
     var rt = state.lastResolved && state.lastResolved.totals ? Number(state.lastResolved.totals.taxRate) : 0;
     var intro = state.selected.map(function (tid) {
-      var tpl = getTpl(tid);
+      var tpl = printedTpl(tid, state.lastResolved);
       return tpl && tpl.description ? String(tpl.description) : '';
     }).filter(Boolean).join(' ');
     // The scope lines a roof package price includes have no price of their own,
@@ -3777,6 +3931,7 @@
   }
 
   function sendViaQuickQuote(floorOk) {
+    if (permitOpen()) return;
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
@@ -3891,7 +4046,7 @@
     if (!SL || typeof SL.load !== 'function') return;
     // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
     Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
-      .then(function () { return SL.load('/pro/js/company-prices.js?v=2'); })
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=3'); })
       .then(open).catch(function (e) {
       console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
     });
@@ -3950,6 +4105,7 @@
           // Warranty terms only — no price change, so no re-resolve.
           if (id && WARRANTY_PACKAGES.indexOf(id) !== -1) { state.warrantyPackage = id; paintModal(); }
           break;
+        case 'set-permit': state.permit = id === 'yes'; refreshTotals(); var on = document.querySelector('#jtPermit .on'); if (on) on.focus(); break;
         case 'set-jobmode':
           if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;
@@ -4028,7 +4184,9 @@
           if (mk === 'deckReplacePct' && mv != null) mv = Math.max(0, Math.min(1, mv >= 1 ? mv / 100 : mv));
           state.measurements[mk] = mv == null ? 0 : mv;
         }
-        state.measTyped[mk] = state.measurements[mk];
+        // An emptied box is no longer a measurement (0 typed is).
+        if (el.type !== 'checkbox' && (String(el.value).trim() === '' || num(el.value) == null)) delete state.measTyped[mk];
+        else state.measTyped[mk] = state.measurements[mk];
         scheduleResolve();
         return;
       }
@@ -4054,7 +4212,11 @@
         var item = edState.tpl.items && edState.tpl.items[ii];
         if (!item) return;
         var fld = el.dataset.jtEdi;
-        if (fld === 'code') item.code = el.value.trim();
+        if (fld === 'code') {
+          // Another item: what the old one followed says nothing about it.
+          if (item.code !== el.value.trim()) delete item.follows;
+          item.code = el.value.trim();
+        }
         else if (fld === 'customName') { item.custom = item.custom || {}; item.custom.name = el.value; }
         else if (fld === 'qty') {
           var qv = (el.value === '') ? null : num(el.value);
@@ -4063,8 +4225,13 @@
           else item.qty = qv;
         }
         else if (fld === 'optional') {
-          if (el.checked) item.optional = true; else delete item.optional;
+          if (el.checked) { item.optional = true; item.startsOff = true; }
+          else { delete item.optional; delete item.startsOff; }
+          // Shown or hidden in place: a repaint would scroll the editor to the top.
+          var startBox = document.querySelector('[data-jt-edi="startsTicked"][data-idx="' + ii + '"]');
+          if (startBox) { startBox.checked = !el.checked; startBox.parentNode.hidden = !el.checked; }
         }
+        else if (fld === 'startsTicked') item.startsOff = !el.checked;
         else if (fld === 'materialCost' || fld === 'laborCost') {
           // STAGED, not written. These are company-wide values; they reach
           // Firestore only on Save, so Cancel means cancel and a half-typed
@@ -4163,9 +4330,12 @@
         ch.included = !!el.checked;
         var row = el.closest('.jt-row');
         if (row) row.classList.toggle('off', !el.checked);
+        var note = document.querySelector('[data-jt-extras="' + tid + '"]');
+        if (note) note.textContent = extrasNote(tid);
         scheduleResolve();
       } else if (action === 'item-qty') {
         ch.qty = (el.value === '') ? null : num(el.value);
+        ch.qtyTyped = ch.qty != null;
         scheduleResolve();
       } else if (action === 'item-price') {
         ch.unitPriceOverride = (el.value === '') ? null : num(el.value);

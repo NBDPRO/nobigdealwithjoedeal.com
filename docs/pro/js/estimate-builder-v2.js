@@ -1063,6 +1063,17 @@
     return (Number.isFinite(n) && n > 0) ? n : 0;
   }
 
+  // The gutter price per foot for this house (Joe, 2026-12-26). A company can set
+  // a second price for gutters on a home of two stories or more; blank, they use
+  // the one gutter price, as before. It REPLACES that price, never adds to it.
+  // The story charge below (twoStoryPerSq) is for roof squares and carries no
+  // gutters, so the two never bill the same work.
+  function gutterRateFor(prices, stories) {
+    const p = prices || {};
+    const two = (p.guttersTwoStoryLf == null || p.guttersTwoStoryLf === '') ? NaN : Number(p.guttersTwoStoryLf);
+    return (Number(stories) >= 2 && Number.isFinite(two) && two > 0) ? two : Number(p.guttersLf);
+  }
+
   // ═════════════════════════════════════════════════════════
   // SECTION 7 — PER-SQ MODE calculation
   // ═════════════════════════════════════════════════════════
@@ -1094,7 +1105,8 @@
 
     const permitKey = input.city || input.county || '';
     const permitInfo = s.permits[permitKey];
-    addOnsCents.permit = _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
+    // noPermit: the rep said this job's town needs none (Joe, 2026-12-26). Unanswered charges as before.
+    addOnsCents.permit = input.noPermit === true ? 0 : _toCents(permitInfo ? Number(permitInfo.cost) : DEFAULT_PERMIT_COST); // C-1: never $0 for an unknown/blank jurisdiction
     // The company dump fee is one trailer load; 3+ tear-off layers need a
     // second load (dumpLoadsFor). A fee typed on this estimate is the whole
     // job's fee and stays as typed.
@@ -1132,7 +1144,7 @@
     if (gutterLf) {
       const gRate = (input.guttersRatePerLf != null)
         ? Number(input.guttersRatePerLf)
-        : Number(s.addonPrices.guttersLf);
+        : gutterRateFor(s.addonPrices, input.stories);
       addOnsCents.gutters = _toCents(gutterLf * gRate);
     }
 
@@ -1714,6 +1726,7 @@
     getFallbackTaxRate,
     effectiveTierRates,
     effectiveAddonPrices,
+    gutterRateFor,
 
     // Calculation
     calcDeposit,

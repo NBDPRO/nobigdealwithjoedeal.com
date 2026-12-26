@@ -10,7 +10,8 @@
  *   2. steep and two-story labor is on the estimate only when the roof needs it;
  *   3. an estimate saved before this change keeps its counts and its price;
  *   4. three made-up roofs, before and after, on an insurance scope;
- *   5. a cash roof package costs the customer the same as before.
+ *   5. a cash roof package costs the customer the same as before;
+ *   6. an insurance scope bills the eaves' ice & water once, deep enough for the code.
  *
  * Run: node tests/whole-roof-counts-2026-12-25.test.js
  */
@@ -82,6 +83,8 @@ console.log('\n3. An estimate saved before this change keeps its counts');
   ok('a cleared scope starts on today\'s', /state\.scope = \[\];\s*\n\s*delete state\.measurements\.qtyRules;/.test(src));
 }
 
+const scopeCodes = (id) => (w.NBD_JOB_TEMPLATES || []).find((t) => t.id === id).items.map((i) => i.code).filter((c) => /IWS/.test(c));
+
 console.log('\n4. Three made-up roofs, line by line (catalog costs, no company book)');
 const ROOFS = {
   'gable, 6/12, one story, no walls': { rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 50, hipLf: 0, eaveLf: 100, rakeLf: 80, valleyLf: 0, wallLf: 0, pipes: 3, chimneys: 1, stories: 1 },
@@ -90,9 +93,9 @@ const ROOFS = {
 };
 const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
 const PIN = {
-  'gable, 6/12, one story, no walls': [15425, 15725],
-  'hip roof, 8/12, one story': [21050, 23350],
-  'two-story, 10/12, valleys and walls': [25925, 29100]
+  'gable, 6/12, one story, no walls': [13875, 14175],
+  'hip roof, 8/12, one story': [17825, 20125],
+  'two-story, 10/12, valleys and walls': [22525, 25700]
 };
 Object.entries(ROOFS).forEach(([name, m]) => {
   const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);
@@ -105,6 +108,99 @@ Object.entries(ROOFS).forEach(([name, m]) => ['economy', 'good', 'better', 'best
   const b = total('jt_fr_asphalt_better', 'cash', t, Object.assign({ qtyRules: 1 }, m)), a = total('jt_fr_asphalt_better', 'cash', t, m);
   ok(name + ', ' + t, a === b && a > 0, b + ' -> ' + a);
 }));
+
+console.log('\n6. Ice & water at the eaves: one line, at the depth the code asks for');
+{
+  const ICE = /IWS/;
+  const scope = (id, tier, brand, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: 'insurance', roofBrand: brand, measurements: Object.assign({}, ROOF, m) }).lines.filter((l) => ICE.test(l.code));
+  [['jt_fr_storm_claim', 'better'], ['jt_fr_hail_impact', 'best'], ['jt_fr_tamko_hailguard', 'beyond']].forEach(([id, tier]) => ['gaf', 'tamko'].forEach((b) => {
+    const l = scope(id, tier, b, {});
+    ok(id + ', ' + b + ': one ice & water line', l.length === 1 && !/^CUP/.test(l[0].code), l.map((x) => x.code).join());
+  }));
+  const ui = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/estimate-v2-ui.js'), 'utf8');
+  ok('no builder preset adds the second line', !/'CUP IWS-E'/.test(ui));
+  ok('the wind repair keeps its own, and only, one', scopeCodes('jt_se_wind_section_repair').join() === 'CUP IWS-E');
+  ok('HailGuard still covers the whole deck', near(scope('jt_fr_tamko_hailguard', 'beyond', 'tamko', {})[0].quantity, 27.6));
+
+  const ice = (m) => qty(['RFG IWS'], m)['RFG IWS'];
+  ok('no overhang typed: one 3 ft course and the valleys, as before', near(ice({}), 6.9), ice({}));
+  ok('12 in overhang at 6/12 takes a second course; the valleys count once', near(ice({ eaveOverhangIn: 12 }), 12.3), ice({ eaveOverhangIn: 12 }));
+  // The course has to end 24 in inside the wall line, measured up the slope.
+  [[4, 9, 1], [4, 11, 2], [6, 8, 1], [6, 9, 2], [8, 6, 1], [8, 7, 2], [12, 1, 1], [12, 2, 2], [12, 24, 2], [12, 30, 3]].forEach(([pitch, eaveOverhangIn, n]) => {
+    const c = EL.buildContext({ pitch, eaveOverhangIn }).iceCourses;
+    ok(pitch + '/12 with ' + eaveOverhangIn + ' in of overhang: ' + n + ' course(s)', c === n, c);
+  });
+  ['', null, undefined, 'x', -5, 0].forEach((v) => ok('overhang ' + JSON.stringify(v) + ' is not measured: one course', EL.buildContext({ eaveOverhangIn: v }).iceCourses === 1));
+  ok('an estimate on the old rules ignores it', near(ice({ eaveOverhangIn: 24, qtyRules: 1 }), 5.4));
+  const saved = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: Object.assign({ eaveOverhangIn: 12 }, ROOF) }), {});
+  ok('it is saved, and the builder saves and reopens it', saved.eaveOverhangIn === 12 && /eaveOverhangIn:\s+num\(state\.measurements\.eaveOverhangIn\)/.test(ui) && /eaveOverhangIn:\s+Number\(doc\.eaveOverhangIn\) \|\| 0/.test(ui));
+}
+
+console.log('\n7. A blank eave overhang is said out loud on an insurance scope');
+{
+  const fs = require('fs'), path = require('path');
+  const note = (m, o, codes, over) => EL.eaveIceNote(EL.resolveEstimate((codes || ['RFG IWS']).map((c) => Object.assign({}, CAT.find(c), over)), Object.assign({}, ROOF, m), { mode: 'insurance' }).lines,
+    Object.assign({}, ROOF, m), Object.assign({ insurance: true }, o));
+  ok('Ohio, blank: it asks for the overhang', /overhang is blank/.test(note({})) && /Ohio/.test(note({})), note({}));
+  ok('every eave ice & water line asks', ['RFG IWS-GAF-WW', 'RFG IWS-GAF-SG', 'RFG IWS-TAMKO', 'RFG IWS-HT'].every((c) => /overhang is blank/.test(note({}, {}, [c]))));
+  ok('Ohio, typed: nothing to say', note({ eaveOverhangIn: 12 }) === '' && note({ eaveOverhangIn: 4 }) === '');
+  ok('Kentucky, blank: one row, and not a code item', /^Kentucky/.test(note({}, { kentucky: true })) && !/overhang is blank/.test(note({}, { kentucky: true })));
+  ok('Kentucky, a typed overhang that adds a row: it says so', /extra eave rows/.test(note({ eaveOverhangIn: 12 }, { kentucky: true })));
+  ok('quiet on cash, a full deck, a typed quantity, no eaves, and an old estimate',
+    [note({}, { insurance: false }), note({}, {}, ['RFG IWS-TAMKO-FC']), note({}, {}, ['RFG IWS'], { _qtyOverride: 4 }), note({ eaveLf: 0 }), note({ qtyRules: 1 })].every((t) => t === ''));
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  ok('both screens show it', /_eaveIceHtml\(line, escLocal\)/.test(read('docs/pro/js/estimate-v2-ui.js')) && /eaveIceHtml\(lines, leadAddr\)/.test(read('docs/pro/js/job-templates-ui.js')));
+  // 2018 Kentucky Residential Code, Formal Interpretation 2021-1: no ice barrier on houses.
+  const ice = CAT.items.filter((i) => /IWS|RNB-MEM/.test(i.code));
+  ok('no ice & water item cites a Kentucky code section, or says Kentucky requires it', ice.length > 6 && ice.every((i) => !(i.codeRefs && i.codeRefs.ky) && !i.ky && !/NKY|Kentucky/.test(i.reason || '')), ice.map((i) => i.code + ':' + i.ky).join());
+}
+
+console.log('\n8. On the paper and on the screen');
+{
+  w.NBDJurisdiction = require('../docs/pro/js/ky-insurance-law.js');
+  const est = JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', roofBrand: 'gaf', measurements: ROOF });
+  const row = (address) => {
+    const html = w.EstimateFinalization.formatInsuranceScope({ lines: est.lines, total: 1, mode: 'insurance' }, { customer: { name: 'Pat', address }, claim: {}, estimate: {} }).html;
+    return html.split('<tr>').find((r) => /IWS/.test(r)) || '';
+  };
+  const oh = row('1 Main St, Cincinnati, OH 45202'), ky = row('1 Main St, Covington, KY 41011');
+  ok('an Ohio scope marks the eave ice & water as code', /code-req/.test(oh) && /residential code/.test(oh), oh.slice(0, 300));
+  ok('a Kentucky scope does not, and cites no Kentucky section', ky.length > 0 && !/code-req/.test(ky) && !/KRC/.test(ky), ky.slice(0, 300));
+
+
+  // Lincoln, 2026-12-26: a scope cites the code of the state the house is in.
+  const CITED = ['RFG IWS', 'RFG IWS-GAF-WW', 'RFG IWS-GAF-SG', 'RFG IWS-TAMKO', 'CUP IWS-E', 'CUP DRPE', 'CUP VNT-R'];
+  const paper = (address) => w.EstimateFinalization.formatInsuranceScope({ lines: CITED.map((c) => Object.assign({ quantity: 1 }, CAT.find(c))), total: 1, mode: 'insurance' }, { customer: { name: 'Pat', address }, claim: {}, estimate: {} }).html.replace(/&#0?39;/g, "'");
+  const summary = (html) => (html.split('Building Code Justification Summary')[1] || '').split('</table>')[0];
+  const po = paper('1 Main St, Cincinnati, OH 45202'), pk = paper('1 Main St, Covington, KY 41011'), pn = paper('');
+  ok('a Kentucky scope never says Ohio\'s code requires the eave ice & water', !/Ohio's residential code/.test(pk) && pk.split('Ice and water shield at the eaves and valleys.').length === 6, pk.split('Ice and water shield at the eaves and valleys.').length);
+  ok('...prints no code section on those lines, and leaves them out of the code summary', !/905\.1\.2/.test(pk) && !/Ice &amp; Water/.test(summary(pk)));
+  ok('...and still lists what Kentucky has a section for, citing Kentucky only', /KY KRC R806/.test(summary(pk)) && !/OH (OBC|RCO)|IRC IRC/.test(pk));
+  ok('an Ohio scope keeps the Ohio sentence and cites Ohio only', /Required at the eaves by Ohio's residential code/.test(po) && /OH RCO R905\.1\.2/.test(summary(po)) && !/KY KRC|IRC IRC/.test(po));
+  ok('drip edge is in Kentucky\'s code summary and not in Ohio\'s, whose code only points to the maker\'s instructions', /905\.2\.8\.5/.test(summary(pk)) && !/905\.2\.8\.5/.test(po) && /Drip Edge/.test(po));
+  ok('with no state in the address, no code section prints until it is known', !/OH RCO|KY KRC|IRC IRC|Justification Summary/.test(pn));
+
+  const body = () => w.document.getElementById('jtModalBody').innerHTML;
+  const preview = (address, mode, overhang) => {
+    w._leads = [{ id: 'L1', name: 'Pat', address }];
+    w.JobTemplatesUI.openPicker({ leadId: 'L1' });
+    w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_storm_claim' }, checked: true });
+    w.JobTemplatesUI.openPreconfirm();
+    w.click('set-jobmode', mode);
+    [['rawSqft', 2400], ['eaveLf', 180], ['eaveOverhangIn', overhang]].forEach(([k, v]) => w.input({ dataset: { jtMeas: k }, value: String(v) }));
+    w.click('set-permit', 'no'); // the quote asks first (Joe, 2026-12-26)
+    w.click('go-preview');
+    const html = body(), paper = html.split('jt-createbar');
+    w.input({ dataset: { jtAction: 'toggle-select', id: 'jt_fr_storm_claim' }, checked: false });
+    return { paper: paper[0], bar: paper[1] || '' };
+  };
+  const a = preview('1 Main St, Cincinnati, OH 45202', 'insurance', 0);
+  ok('Job Templates: a blank overhang shows beside Create, never on the customer paper', /overhang is blank/.test(a.bar) && !/overhang/i.test(a.paper) && /create-estimate/.test(a.bar), a.bar.slice(0, 200));
+  ok('...and Create still works', !/create-estimate"[^>]*disabled/.test(a.bar));
+  ok('...it goes once the overhang is typed', !/overhang/i.test(preview('1 Main St, Cincinnati, OH 45202', 'insurance', 12).bar));
+  ok('...cash shows nothing', !/overhang/i.test(preview('1 Main St, Cincinnati, OH 45202', 'cash', 0).bar));
+  ok('...a Kentucky customer gets the Kentucky note', /Kentucky’s residential code/.test(preview('1 Main St, Covington, KY 41011', 'insurance', 0).bar));
+}
 
 console.log('\n' + pass + ' passed, ' + fails.length + ' failed');
 if (fails.length) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }

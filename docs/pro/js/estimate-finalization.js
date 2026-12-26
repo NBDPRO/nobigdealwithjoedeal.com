@@ -68,6 +68,12 @@
     beyond:  'TAMKO HailGuard'
   };
   function _tierCardSub(key, lines) {
+    // Another company: its own warranty words, or none. NBD's labor years
+    // printed on every company's cards (2026-12-26).
+    const own = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    if (own && typeof own.isPlatformTenant === 'function' && !own.isPlatformTenant()) {
+      return [_TIER_MATERIAL[key] || 'Custom Scope', own.warrantyBlurbOverride(key)].filter(Boolean).join(' · ');
+    }
     const cfg = (typeof window !== 'undefined') ? window.NBD_ESTIMATE_CONFIG : null;
     const disp = cfg && cfg.TIER_DISPLAY && cfg.TIER_DISPLAY[key];
     const w = disp ? disp.warranty : ({
@@ -222,12 +228,13 @@
       </div>`;
   }
 
-  function fmtCodeRefs(refs) {
+  // `state` is the house's: an Ohio or Kentucky scope cites that state's code
+  // and no other. With no state read, no code section prints until it is known.
+  function fmtCodeRefs(refs, state) {
     if (!refs || !Object.keys(refs).length) return '';
     const parts = [];
-    if (refs.oh)   parts.push(`OH ${refs.oh}`);
-    if (refs.ky)   parts.push(`KY ${refs.ky}`);
-    if (refs.irc)  parts.push(`IRC ${refs.irc}`);
+    if (refs.oh && state === 'OH') parts.push(`OH ${refs.oh}`);
+    if (refs.ky && state === 'KY') parts.push(`KY ${refs.ky}`);
     if (refs.nrca) parts.push(`NRCA`);
     if (refs.ul)   parts.push(`UL ${refs.ul}`);
     if (refs.osha) parts.push(`OSHA ${refs.osha}`);
@@ -866,6 +873,14 @@
     const markup = Number(estimate.materialMarkupPct != null ? estimate.materialMarkupPct : 0.25);
     let scopeTables = '';
     let scopeGrand = 0;
+    const J = window.NBDJurisdiction;
+    const houseState = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
+    const inKentucky = houseState === 'KY';
+    // The eave ice & water items say Ohio's code requires them. Kentucky's does
+    // not (Formal Interpretation 2021-1), so any scope but an Ohio one says what
+    // the item is.
+    const reasonOf = (line) => (houseState !== 'OH' && /^Required at the eaves by Ohio's residential code/.test(line.reason || ''))
+      ? 'Ice and water shield at the eaves and valleys.' : line.reason;
     categorySections(groups).forEach(catDef => {
       const lines = catDef.lines;
 
@@ -873,7 +888,7 @@
       const rows = lines.map(line => {
         catSubtotal += lineRetailTotal(line, markup);
         const reason = line.reason
-          ? `<div class="reason">${escapeHtml(line.reason)}</div>`
+          ? `<div class="reason">${escapeHtml(reasonOf(line))}</div>`
           : '';
         // Per-line rep note (V2 builder overrides.note → line.repNote).
         // Distinct styling from the catalog reason so the adjuster can
@@ -881,14 +896,14 @@
         const repNote = line.repNote
           ? `<div style="font-size:10px;color:#92400e;background:#fffbeb;border-left:2px solid #f59e0b;padding:3px 6px;margin-top:3px;">📝 ${escapeHtml(line.repNote)}</div>`
           : '';
-        const codeRefs = fmtCodeRefs(line.codeRefs);
+        const codeRefs = fmtCodeRefs(line.codeRefs, houseState);
         const codeRefsHtml = codeRefs
           ? `<div class="code-refs">${escapeHtml(codeRefs)}</div>`
           : '';
         const photoFlag = line.requiresPhoto
           ? `<span class="photo-req">PHOTO REQ</span>`
           : '';
-        const codeFlag = (line.codeRefs && line.codeRefs.oh && /required/i.test(line.reason || ''))
+        const codeFlag = (line.codeRefs && (houseState === 'OH' || houseState === 'KY') && line.codeRefs[inKentucky ? 'ky' : 'oh'] && /required/i.test(line.reason || ''))
           ? `<span class="code-req">CODE</span>`
           : '';
 
@@ -1030,7 +1045,9 @@
     `;
 
     // Code-required items summary (if any)
-    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length);
+    // Only lines the house's own state has a section for.
+    const codeRequired = (estimate.lines || []).filter(l => l.codeRefs && Object.keys(l.codeRefs).length &&
+      (houseState === 'OH' ? l.codeRefs.oh : inKentucky && l.codeRefs.ky));
     const codeSummary = codeRequired.length ? `
       <h2>Building Code Justification Summary</h2>
       <table>
@@ -1038,9 +1055,9 @@
         <tbody>
           ${codeRequired.map(l => `
             <tr>
-              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs))}</td>
+              <td class="code">${escapeHtml(fmtCodeRefs(l.codeRefs, houseState))}</td>
               <td>${escapeHtml(l.name || '')}</td>
-              <td style="font-size:10px;color:#555;">${escapeHtml(l.reason || '')}</td>
+              <td style="font-size:10px;color:#555;">${escapeHtml(reasonOf(l) || '')}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -1053,7 +1070,7 @@
       <h2>Photo Documentation Required</h2>
       <p style="font-size:11px;color:#555;margin-bottom:10px;">The following scope items require photographic documentation per code${insurance ? ' or adjuster review' : ''}:</p>
       <ul style="font-size:11px;color:#555;margin-left:20px;">
-        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs) || 'documentation')}</li>`).join('')}
+        ${photoItems.map(l => `<li>${escapeHtml(l.name || '')} — ${escapeHtml(fmtCodeRefs(l.codeRefs, houseState) || 'documentation')}</li>`).join('')}
       </ul>
     ` : '';
 
@@ -1076,6 +1093,18 @@
         </div>
       </div>
 `;
+    // The terms name the house's own code. Ohio houses fall under the Residential
+    // Code (RCO), commercial work under the Building Code (OBC). A line saved
+    // before 2026-12-26 says "OBC R...", so its paper keeps the sentence it had.
+    const ohCites = (re) => (estimate.lines || []).some(l => re.test((l.codeRefs && l.codeRefs.oh) || ''));
+    const codeTerms = inKentucky ? 'Code-required items cite the Kentucky Residential Code (KRC) where applicable.'
+      : houseState !== 'OH' ? ''
+      : ohCites(/^OBC R/) ? `Code-required items cite Ohio Residential Code (OBC), Kentucky Residential Code (KRC),
+        and International Residential Code (IRC) where applicable.`
+      : ohCites(/^OBC \d/) ? (ohCites(/^RCO /)
+        ? 'Code-required items cite the Residential Code of Ohio (RCO) and the Ohio Building Code (OBC) where applicable.'
+        : 'Code-required items cite the Ohio Building Code (OBC) where applicable.')
+      : 'Code-required items cite the Residential Code of Ohio (RCO) where applicable.';
     const footer = `${signatures}
       <div class="terms">
         ${!insurance ? `<strong>Estimate Terms:</strong> This estimate is dated ${fmtDate(est.date)} and is ${validityText(est, 'valid for 30 days')}.
@@ -1084,8 +1113,7 @@
         ${_b.isNbd
           ? `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the Cincinnati / Northern Kentucky market.
-        Code-required items cite Ohio Residential Code (OBC), Kentucky Residential Code (KRC),
-        and International Residential Code (IRC) where applicable.`
+        ${codeTerms}`
           : `All line items reference industry-standard pricing (RSMeans / Xactimate equivalent)
         for the local market.
         Code-required items cite applicable state and local residential codes and the
@@ -1143,6 +1171,46 @@ ${footer}
   // ═════════════════════════════════════════════════════════
   // 2. RETAIL QUOTE FORMATTER
   // ═════════════════════════════════════════════════════════
+
+  // "Option 1 or Option 2" on a quote (2026-12-26). Each option with the whole
+  // total it makes, so the no-line-prices copy stays that way; beside package
+  // cards, where each package has its own total, the difference instead. null
+  // when there is nothing to choose, so every other quote prints as it did.
+  // The itemized insurance copy never calls this.
+  function optionRows(estimate, withPackages) {
+    const list = estimate && Array.isArray(estimate.quoteOptions) ? estimate.quoteOptions : [];
+    const on = list.find(o => o && o.picked);
+    if (!on || list.length < 2) return null;
+    const abs = (c) => fmtMoneyBig(Math.abs(c) / 100);
+    return {
+      note: 'This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.',
+      rows: list.map(o => ({
+        name: 'Option ' + o.n + ': ' + o.name,
+        value: !withPackages ? 'Total ' + abs(o.totalCents)
+          : o.picked ? 'In this estimate' : o.diffCents === 0 ? 'Same price' : abs(o.diffCents) + (o.diffCents > 0 ? ' more' : ' less'),
+        picked: !!o.picked,
+        // Beside package cards the value already says "In this estimate".
+        tag: !!o.picked && !withPackages
+      }))
+    };
+  }
+  function _optionsHtml(estimate, withPackages) {
+    const o = optionRows(estimate, withPackages);
+    if (!o) return '';
+    return `
+      <h2>Your Options</h2>
+      <table>
+        <tbody>
+          ${o.rows.map(r => `
+          <tr>
+            <td>${r.picked ? '<strong>' + escapeHtml(r.name) + '</strong>' + (r.tag ? ' (in this estimate)' : '') : escapeHtml(r.name)}</td>
+            <td class="num"><strong>${escapeHtml(r.value)}</strong></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <style>.opt-note{font-size:12px;color:#444;margin-top:8px;}</style><p class="opt-note">${escapeHtml(o.note)}</p>
+    `;
+  }
 
   function formatRetailQuote(estimate, meta) {
     meta = meta || {};
@@ -1352,7 +1420,7 @@ ${footer}
       <ul style="list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         ${bulletHtml}
       </ul>
-    `;
+    ` + _optionsHtml(estimate, !!tiers);
 
     const footer = `
       <h2>Acceptance</h2>
@@ -1720,6 +1788,7 @@ ${orderLines}
     formatRetailQuote,
     formatSingleQuote,
     formatInternalView,
+    optionRows,
     openInNewWindow,
 
     // Helpers (exposed for reuse)
