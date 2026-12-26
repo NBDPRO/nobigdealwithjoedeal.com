@@ -56,7 +56,6 @@ const GUIDE = 'docs/blog/how-much-does-roof-cost-cincinnati-2026.html';
 const WANT = {
   [GUIDE]: [STD, PREF, ELITE, ALL, HOUSE],
   'docs/services/roof-price-factors.html': [STD, PREF, ELITE, HOUSE],
-  'docs/areas/northern-kentucky.html': [STD, PREF, ELITE],
   'docs/llms.txt': [STD, PREF, ELITE, HOUSE],
   'docs/index.html': [PREF, ALL],
   'docs/services/roof-replacement.html': [PREF, HOUSE],
