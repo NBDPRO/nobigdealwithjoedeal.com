@@ -423,11 +423,11 @@
    * whether the member gets the app. They go after the view apps; the dock
    * keeps its defaults (it only takes one when the member puts it there).
    */
-  var LINK_APPS = [{ id: 'daily-success', label: 'Daily Success', icon: '📅', nav: 'nav-daily', href: '/pro/daily-success/' }];
+  var LINK_APPS = [{ id: 'daily-success', label: 'Daily Success', ic: 'check', nav: 'nav-daily', href: '/pro/daily-success/' }];
   /** The link apps whose sidebar item `shown(navId)` says this member has. */
   function linkApps(shown) {
     return LINK_APPS.filter(function (a) { return typeof shown === 'function' && shown(a.nav) === true; })
-      .map(function (a) { return { id: a.id, label: a.label, icon: a.icon, href: a.href }; });
+      .map(function (a) { return { id: a.id, label: a.label, ic: a.ic, href: a.href }; });
   }
 
   var api = {
