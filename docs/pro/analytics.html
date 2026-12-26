@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#0A0C0F">
 <script src="js/standalone-compat.js?v=3"></script>
 <title>API Analytics — NBD Pro</title>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <!-- Auth Gate -->
 <script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
@@ -44,29 +44,7 @@
 body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;min-height:100dvh}
 body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;background-image:linear-gradient(rgba(78,155,245,.015) 1px,transparent 1px),linear-gradient(90deg,rgba(78,155,245,.015) 1px,transparent 1px);background-size:48px 48px;pointer-events:none}
 
-/* TOPBAR */
-.topbar{min-height:56px;flex-wrap:wrap;padding-top:8px!important;padding-bottom:8px!important;background:rgba(5,6,8,.97);border-bottom:1px solid var(--border);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);position:sticky;top:0;z-index:200;display:flex;align-items:center;padding:0 24px;gap:16px}
-.tb-brand{display:flex;align-items:center;gap:10px;text-decoration:none}
-.tb-mark{width:32px;height:32px;background:var(--orange);border-radius:5px;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:16px;color:#fff}
-.tb-title{font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:2px;color:var(--text)}
-.tb-title span{color:var(--orange)}
-/* flex-wrap: nine links (the "Back to Dashboard" text link + eight .tb-link
-   chips) share one margin-left:auto row with no horizontal scroller of its own,
-   so on a narrow viewport the tail of the row — Understand / Project /
-   Analytics / Account — ran past the body's right edge and became genuinely
-   UNREACHABLE, not merely clipped, and dragged the whole document into
-   horizontal scroll. min-width:0 was measured and rejected: it only relocates
-   the overflow onto the a.tb-link children (scrollWidth stays 738px). Wrapping
-   is the only thing that actually removes it. */
-.tb-links{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;align-items:center}
-/* Inside the dashboard (an iframe), the dashboard's own nav is already on
-   screen: this one only duplicated it and wrapped over the title on a phone.
-   pro-analytics-gate.js sets the class. */
-html.nbd-embedded .topbar{display:none}
 html.nbd-embedded .container{padding-top:16px}
-.tb-link{padding:5px 12px;border-radius:var(--r);border:1px solid var(--border);background:transparent;color:var(--text3);font-family:'JetBrains Mono',monospace;font-size:10px;text-decoration:none;transition:all var(--dur) var(--ease);letter-spacing:.5px}
-.tb-link:hover{border-color:var(--orange);color:var(--orange-text)}
-.tb-link.active{background:var(--orange-d);border-color:rgba(189,87,40,.4);color:var(--orange-text)}
 
 /* LAYOUT */
 .container{max-width:1300px;margin:0 auto;padding:28px 32px}
@@ -75,7 +53,7 @@ html.nbd-embedded .container{padding-top:16px}
 /* HEADER */
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
 .ph-eyebrow{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;color:var(--orange-text);margin-bottom:4px}
-.ph-title{font-family:'Barlow Condensed',sans-serif;font-size:clamp(28px,4vw,42px);letter-spacing:2px;line-height:.95}
+.ph-title{font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;font-size:clamp(28px,4vw,42px);letter-spacing:1px;line-height:.95}
 .ph-sub{font-size:13px;color:var(--text3);margin-top:4px}
 
 /* TIME TABS */
@@ -149,6 +127,8 @@ html.nbd-embedded .container{padding-top:16px}
 </style>
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/analytics">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
@@ -161,23 +141,20 @@ html.nbd-embedded .container{padding-top:16px}
 <div id="app" style="display:none">
 
 <!-- TOPBAR -->
-<nav class="topbar">
-  <a class="tb-brand" href="/pro/">
-    <div class="tb-mark">NBD</div>
-    <div class="tb-title"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-  </a>
-  <div class="tb-links">
-    <a href="/pro/dashboard.html" style="color:#BD5728;text-decoration:none;font-size:13px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.04em;">&#8592; Back to Dashboard</a>
-    <a class="tb-link" href="/pro/dashboard.html">📋 CRM</a>
-    <a class="tb-link" href="/pro/daily-success/">📊 Daily</a>
-    <a class="tb-link" href="/pro/ai-tree.html">🛠 AI Tree</a>
-    <a class="tb-link" href="/pro/ai-tool-finder.html">⬛ Codex</a>
-    <a class="tb-link" href="/pro/understand.html">🔮 Understand</a>
-    <a class="tb-link" href="/pro/project-codex.html">📦 Project</a>
-    <a class="tb-link active" href="/pro/analytics.html">💰 Analytics</a>
-    <a class="tb-link" href="/pro/login.html">👤 Account</a>
-  </div>
-</nav>
+<!-- nbd:partial nav-pro-tools here="analytics" -->
+<header class="ntb" data-here="analytics">
+  <a class="ntb-back" href="/pro/dashboard">&larr; Dashboard</a>
+  <a class="nbdp nbdp--sm" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <nav class="ntb-links" aria-label="NBD Pro tools">
+    <a data-tool="ai-tree" href="/pro/ai-tree">AI Tree</a>
+    <a data-tool="understand" href="/pro/understand">Understand</a>
+    <a data-tool="project-codex" href="/pro/project-codex">Project Codex</a>
+    <a data-tool="analytics" href="/pro/analytics">Analytics</a>
+    <a data-tool="ask-joe" href="/pro/ask-joe">Ask Joe</a>
+    <a data-tool="leaderboard" href="/pro/leaderboard">Leaderboard</a>
+  </nav>
+</header>
+<!-- /nbd:partial nav-pro-tools -->
 
 <div class="container">
 
@@ -186,7 +163,7 @@ html.nbd-embedded .container{padding-top:16px}
     <div>
       <div class="ph-eyebrow">API Cost Intelligence</div>
       <div class="ph-title">ANALYTICS DASHBOARD</div>
-      <div class="ph-sub">Real-time usage and cost tracking from Firestore <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--blue)">api_usage</code> collection</div>
+      <div class="ph-sub">What your AI tools used, and what it cost</div>
     </div>
     <!-- flex-wrap: .time-tabs is flex-shrink:0 with a 303px min-content width
          and sits beside the Refresh button, so at 375px this pair could not fit

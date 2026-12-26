@@ -167,15 +167,9 @@ header {
   padding-top:env(safe-area-inset-top, 0px);
   height:calc(52px + env(safe-area-inset-top, 0px));
 }
-.logo { font-family:'Barlow Condensed',sans-serif; font-size:17px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; display:flex; align-items:center; gap:10px; }
-.logo span { color:var(--orange); }
-/* Same mark as dashboard.html/login.html — a theme-aware CSS badge, not the
-   illustrated marketing wordmark. That image is tuned for full-width public
-   pages; shrunk to a 52px header bar it read as a blank/illegible smear
-   (also its white-on-dark recolor from #1572 goes invisible on any theme
-   whose header isn't dark navy). This badge uses the same --orange /
-   --accent-fg contract every dashboard theme already guarantees. */
-.logo-mark { width:32px; height:32px; background:var(--orange); border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:'Barlow Condensed',sans-serif; font-size:13px; font-weight:800; color:var(--accent-fg); letter-spacing:.5px; flex-shrink:0; }
+/* The NBD Pro name (roof over NBD PRO), same mark as the dashboard: css/nbd-pro-chrome.css. */
+.logo { --nbdp-ink:var(--t); }
+[data-theme="presentation"] .logo { --nbdp-accent:#BD5728; }
 .back-btn {
   display:flex; align-items:center; gap:8px; padding:6px 12px;
   background:var(--s2); border:1px solid var(--br); border-radius:6px;
@@ -1652,7 +1646,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/quick-capture-view.css?v=2">
 <link rel="stylesheet" href="css/quick-capture-inbox-view.css?v=1">
 <link rel="stylesheet" href="css/job-templates-view.css?v=1">
-<link rel="stylesheet" href="css/my-skin.css?v=7">
+<link rel="stylesheet" href="css/my-skin.css?v=8">
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/customer">
 <link rel="stylesheet" href="css/photo-editor.css?v=7">
 <link rel="stylesheet" href="css/voice-intelligence.css?v=4">
@@ -1668,11 +1662,12 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
      so it wins over nbd-mobile.css's !important button sizes. -->
 <link rel="stylesheet" href="css/customer-phone-order.css?v=1">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
 <header>
-  <div class="logo"><div class="logo-mark">NBD</div>NBD <span>PRO</span></div>
+  <div class="logo nbdp nbdp--sm"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></div>
   <!-- Audit batch 8: Presentation Mode toggle. When ON, the customer
        page renders in light NBD brand instead of the rep's chosen
        dashboard theme. Useful when the rep is showing the homeowner
@@ -2995,7 +2990,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=17"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=79"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=80"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
