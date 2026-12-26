@@ -1,0 +1,106 @@
+diff --git a/docs/pro/js/close-board.js b/docs/pro/js/close-board.js
+index c9b282528..1602f5750 100644
+--- a/docs/pro/js/close-board.js
++++ b/docs/pro/js/close-board.js
+@@ -1603,7 +1603,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
+       _serverSmsOk = !!(res && res.data && res.data.a2pApproved === true);
+       // The server says when the add-ons could not go on this link.
+       const blocked = res && res.data && res.data.choices && res.data.choices.blocked;
+-      if (blocked && window.showToast) window.showToast('The link is ready without add-ons. ' + ((window.NBDDealChoices && window.NBDDealChoices.why(blocked)) || ''), 'warning');
++      if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
+       if (acceptUrl) {
+         deal.acceptUrl = acceptUrl;
+         // This link's own last day, so the board and the page name the same one.
+@@ -1850,12 +1850,30 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
+     `).join('');
+   }
+ 
+-  // What the homeowner picked online, on a signed deal (deal-choices.js).
+-  function _pickedLine(d) { return window.NBDDealChoices ? window.NBDDealChoices.pickedLine(d) : ''; }
+-  function editChoices(dealId) {
++  // What the homeowner picked online, on a signed deal.
++  function _pickedLine(d) {
++    const a = Array.isArray(d && d.acceptedAddOns) ? d.acceptedAddOns : [];
++    return [a.length ? 'Add-ons: ' + a.map((x) => x.name).join(', ') : '', d && d.acceptedColor ? 'Color: ' + d.acceptedColor : ''].filter(Boolean).join(' · ');
++  }
++  // The add-ons & color sheet, fetched on the first tap. The two upgrade files
++  // are the estimates bundle's; the loader runs each file once.
++  let _choicesLoad = null;
++  function _loadChoices() {
++    if (window.NBDDealChoices) return Promise.resolve(window.NBDDealChoices);
++    if (!window.ScriptLoader) return Promise.reject(new Error('no loader'));
++    if (!_choicesLoad) {
++      _choicesLoad = Promise.all(['css/deal-choices.css?v=1', 'js/upgrade-library.js?v=2', 'js/upgrade-pricing.js?v=3', 'js/shingle-colors.js?v=1', 'js/deal-choices.js?v=1']
++        .map((f) => window.ScriptLoader.load(f))).then(() => window.NBDDealChoices);
++      _choicesLoad.catch(() => { _choicesLoad = null; });
++    }
++    return _choicesLoad;
++  }
++  async function editChoices(dealId) {
++    const C = await _loadChoices().catch(() => null);
++    if (!C) { if (window.showToast) window.showToast('Add-ons did not load. Check your connection and tap again.', 'error'); return; }
+     const deal = _findDeal(dealId);
+-    if (!deal || _isClosedDeal(deal) || !window.NBDDealChoices) return;
+-    window.NBDDealChoices.open(deal, (choices) => {
++    if (!deal || _isClosedDeal(deal)) return;
++    C.open(deal, (choices) => {
+       const had = !!deal.acceptUrl;
+       updateDeal(dealId, { choices });
+       if (window.showToast) window.showToast(had ? 'Saved. Send the link again so the customer sees the change.' : 'Saved. The customer sees it on the link you send.', 'success');
+diff --git a/docs/pro/js/deal-choices.js b/docs/pro/js/deal-choices.js
+index ab707e7c1..9354bdd34 100644
+--- a/docs/pro/js/deal-choices.js
++++ b/docs/pro/js/deal-choices.js
+@@ -136,12 +136,6 @@
+     return { choices: { v: 1, addOns, colors, colorLine }, error: null };
+   }
+ 
+-  /** What a signed deal's customer picked, one line ('' when nothing). */
+-  function pickedLine(deal) {
+-    const a = Array.isArray(deal && deal.acceptedAddOns) ? deal.acceptedAddOns : [];
+-    return [a.length ? 'Add-ons: ' + a.map((x) => x.name).join(', ') : '', deal && deal.acceptedColor ? 'Color: ' + deal.acceptedColor : ''].filter(Boolean).join(' · ');
+-  }
+-
+   // ═══ the sheet ═════════════════════════════════════════════════════════
+   const S = { deal: null, est: null, offers: [], onSave: null };
+   const newId = () => 'own_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+@@ -260,7 +254,7 @@
+     dlg.showModal();
+   }
+ 
+-  const API = { MAX_ADD_ONS, why, centsOf, pricedTiers, blockedFor, libraryOffers, libraryAddOn, lineFor, splitColors, build, pickedLine, open };
++  const API = { MAX_ADD_ONS, why, centsOf, pricedTiers, blockedFor, libraryOffers, libraryAddOn, lineFor, splitColors, build, open };
+   if (root) root.NBDDealChoices = API;
+   if (typeof module !== 'undefined' && module.exports) module.exports = API;
+ })(typeof window !== 'undefined' ? window : null);
+diff --git a/docs/pro/js/script-loader.js b/docs/pro/js/script-loader.js
+index c9c590ead..fd3ca99ac 100644
+--- a/docs/pro/js/script-loader.js
++++ b/docs/pro/js/script-loader.js
+@@ -99,13 +99,6 @@
+       // Full packet / Paperwork only (2026-10-04) — also in the estimates
+       // bundle; the loader runs it once.
+       'js/deal-packet.js?v=1',
+-      // Add-ons & color the customer picks on the deal page (2026-12-25). The
+-      // two upgrade files are the estimates bundle's; the loader runs them once.
+-      'css/deal-choices.css?v=1',
+-      'js/upgrade-library.js?v=2',
+-      'js/upgrade-pricing.js?v=3',
+-      'js/shingle-colors.js?v=1',
+-      'js/deal-choices.js?v=1',
+       'js/close-board.js?v=43'
+     ],
+     // Expenses & supplier-spend view — only loaded on the Expenses tab.
+diff --git a/tests/deal-check-rate-2026-10-15.test.js b/tests/deal-check-rate-2026-10-15.test.js
+index ef7154f30..f9645a64d 100644
+--- a/tests/deal-check-rate-2026-10-15.test.js
++++ b/tests/deal-check-rate-2026-10-15.test.js
+@@ -152,7 +152,7 @@ const acts = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1/a
+     /soft credit check through Acorn Finance and does not affect your credit score/.test(visible) && /hard credit check only if you choose an offer and proceed/.test(visible));
+   ok('no monthly payment under any tier (Reg Z, dropped 2026-12-02)', !/\/mo\b/.test(visible) && visible.indexOf('Estimated payment') === -1 && visible.indexOf(OLD_LABEL) === -1);
+   ok('no APR and no specific rate printed anywhere on the page', !/\d+(\.\d+)?\s*%/.test(visible) && !/11\.49|19\.99/.test(visible));
+-  ok('the page loads deal-room.js?v=8', /deal-room\.js\?v=8/.test(html));
++  ok('the page loads deal-room.js?v=9', /deal-room\.js\?v=9/.test(html));
+ 
+   console.log('\nD. the homeowner script');
+   {
