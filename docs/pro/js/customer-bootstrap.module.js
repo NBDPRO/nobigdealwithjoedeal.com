@@ -4260,8 +4260,9 @@ window.generateCertFromEstimate = async function(estimateId) {
   const _certNbd = !(_TRc && typeof _TRc.isPlatformTenant === 'function' && _TRc.isPlatformTenant() === false);
   const _certOwnW = (!_certNbd && typeof _TRc.ownWarrantyText === 'function') ? (_TRc.ownWarrantyText(_tierKey) || '') : '';
   const _certPledge = !_certNbd ? ''
-    : ((_TRc && typeof _TRc.pledgeLine === 'function' && _TRc.pledgeLine()) || (_cfg && _cfg.PLEDGE_PROMISE)
-      || 'NBD Pledge: for as long as you own the home, we\'ll come back and make it right.');
+    // Joe, 2026-12-25; same text as warranty-cert.js. No package on a gutter or repair job.
+    : (_jobW ? 'NBD Pledge: Written workmanship warranty for your job, spelled out clearly on this certificate.'
+      : 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.');
   const _roofPeriod = !_certNbd ? (_certOwnW ? 'As stated below' : '')
     : (_tierYears ? _tierYears + '-Year Written Workmanship (Labor)' : 'Written Workmanship (Labor) — see your estimate');
   const _roofBody = !_certNbd ? _certOwnW
