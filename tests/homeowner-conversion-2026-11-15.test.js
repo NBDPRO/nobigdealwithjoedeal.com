@@ -111,7 +111,7 @@ ok('"Book a free estimate" buttons found (36 expected)', estimateCtas >= 36, est
 ok('each goes to #quote, a quick form tagged with the service', badCta.length === 0, badCta.join(', '));
 
 // ── #4 nav, #15 tel hrefs (one pass over the public site) ──────────────────
-section('#4 nav "Book Inspection" → /roof-health-report · #15 every tel: link has +1');
+section('#4 nav CTA "Free Roof Check" (Joe 2026-12-25; was "Book Inspection") → /roof-health-report · #15 every tel: link has +1');
 const navBad = [], telBad = [];
 let navCount = 0;
 for (const abs of walk(DOCS, [])) {
@@ -122,11 +122,11 @@ for (const abs of walk(DOCS, [])) {
   const doc = K.parseTags(fs.readFileSync(abs, 'utf8'));
   for (const a of doc.$$('a')) {
     const href = a.attr('href') || '';
-    if (/^Book Inspection/.test(a.text.trim())) { navCount++; if (href !== '/roof-health-report' && href !== '#quote') navBad.push(r + ' → ' + href); }
+    if (/\b(nav-cta|mobile-cta-book)\b/.test(a.attr('class') || '') && /^Free Roof Check/.test(a.text.trim())) { navCount++; if (href !== '/roof-health-report' && href !== '#quote' && !(r === 'docs/roof-health-report.html' && href === '#inspectForm')) navBad.push(r + ' → ' + href); }
     if (/^tel:/i.test(href) && !/^tel:\+1/.test(href)) telBad.push(r + ' ' + href);
   }
 }
-ok('"Book Inspection" links found (' + navCount + ')', navCount > 200);
+ok('"Free Roof Check" nav CTA links found (' + navCount + ')', navCount > 200);
 ok('none goes to the long homepage form (/#contact)', navBad.length === 0, navBad.slice(0, 5).join(' | '));
 ok('every tel: href starts tel:+1', telBad.length === 0, telBad.slice(0, 5).join(' | '));
 for (const p of ['docs/services/lumanail/index.html', 'docs/index.html']) {
