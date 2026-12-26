@@ -81,3 +81,15 @@ Totals on the made-up roofs, insurance mode, catalog costs, no company book:
 A saved estimate keeps the lines it was saved with.
 
 Tests: `tests/whole-roof-counts-2026-12-25.test.js`.
+
+## Update 2026-12-26: a scope cites one state's code (Lincoln's check)
+
+A Kentucky insurance scope still printed "Required at the eaves by Ohio's residential code" under the eave ice & water,
+and listed it in the code summary with the Ohio section. Now (`estimate-finalization.js`):
+
+- each line prints the code section of the house's own state and no other; with no state in the address, all of them;
+- the "Building Code Justification Summary" lists only lines that state has a section for;
+- on a Kentucky scope the eave ice & water line says "Ice and water shield at the eaves and valleys."
+
+Lincoln read Ohio's 905.1.2 and Table 301.2(1) (required statewide) and Kentucky's Formal Interpretation 2021-1 (not
+required) at the source. Two live website pages still say otherwise and are a separate change.
