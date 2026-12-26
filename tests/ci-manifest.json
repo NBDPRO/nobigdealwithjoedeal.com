@@ -295,6 +295,7 @@
     "events-not-open-tasks-2026-09-28.test.js",
     "stripe-payoff-advance-guard-2026-09-28.test.js",
     "job-spine-2026-10-03.test.js",
+    "job-statement-2026-12-26.test.js",
     "active-leads-open-only-2026-10-26.test.js",
     "paid-in-full-not-on-deposit-2026-10-05.test.js",
     "remote-signing-record-and-path-2026-10-05.test.js",
@@ -1050,6 +1051,7 @@
     "quick-quote-fee-off-job-2026-12-21.test.js",
     "thumbtack-backfill-price-2026-12-15.test.js",
     "customer-output-no-op-no-hours-2026-12-14.test.js",
+    "customer-report-private-2026-12-26.test.js",
     "crm-email-send-2026-12-14.test.js",
     "crm-lead-email-2026-12-14.test.js",
     "crm-log-estimate-lines-2026-12-14.test.js",
@@ -1554,6 +1556,7 @@
     "jt-package-tier-pitch-2026-12-21.test.js",
     "roof-health-photos-2026-12-16.test.js",
     "jt-package-joe-calls-2026-12-21.test.js",
+    "site-look-2026-12-25.test.js",
     "review-count-size-2026-12-22.test.js"
   ],
   "smoke": {
