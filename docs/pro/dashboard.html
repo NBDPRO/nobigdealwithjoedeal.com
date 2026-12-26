@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=426"></script>
+<script src="js/script-loader.js?v=436"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -6465,7 +6465,7 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=15"></script>
+<script defer src="js/customer-estimate-rows.js?v=16"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
 <script defer src="js/customer-photo-hub.js?v=4"></script>
@@ -6475,8 +6475,8 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=22"></script>
-<script defer src="js/dashboard-ui.js?v=21"></script>
-<script defer src="js/dashboard-actions.js?v=42"></script>
+<script defer src="js/dashboard-ui.js?v=22"></script>
+<script defer src="js/dashboard-actions.js?v=44"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
 <!-- DOC VIEWER MODAL -->
@@ -7397,7 +7397,7 @@
      doc-phone-layout.js (2026-09-25) is its phone reading layout for a
      generated document, shared with sign.html and the portal. -->
 <script defer src="js/doc-phone-layout.js?v=1"></script>
-<script defer src="js/nbd-doc-viewer.js?v=15"></script>
+<script defer src="js/nbd-doc-viewer.js?v=16"></script>
 <!-- Talk Tank: unified voice-capture inbox under #/talk-tank. Reads
      users/<uid>/captures (written by quick-capture.js). REC button on
      the page invokes window.NBDQuickCapture.open() — no duplicate
@@ -7566,7 +7566,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=50"></script>
+<script defer src="js/invoice-pipeline.js?v=53"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7597,7 +7597,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/production-logic.js?v=5"></script>
-<script defer src="js/production.js?v=16"></script>
+<script defer src="js/production.js?v=20"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7618,7 +7618,7 @@
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
      the Close Board deal room all read it. -->
-<script defer src="js/ky-insurance-law.js?v=10"></script>
+<script defer src="js/ky-insurance-law.js?v=11"></script>
 <script defer src="js/job-classification.js?v=1"></script>
 <!-- LAZY: estimates.js + the rest of the estimate engine load via ScriptLoader's
      `estimates` bundle (PR 2c). estimate-config stays eager (prerequisite read
@@ -7636,7 +7636,7 @@
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
      estimate-config.js and deposit-rule.js ask it first. -->
-<script defer src="js/tenant-rules.js?v=5"></script>
+<script defer src="js/tenant-rules.js?v=6"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
