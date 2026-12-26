@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: look
+  group: look-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   look:
@@ -15,13 +15,11 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         include:
-          - { name: carrier, ref: claude/project-thread-o24yxt-carrier }
-          - { name: templates, ref: claude/project-thread-o24yxt-cotemplates }
-          - { name: prices, ref: claude/project-thread-o24yxt-quotecosts }
-          - { name: choices, ref: claude/project-thread-o24yxt-choices }
+          - { name: crew, ref: claude/project-thread-o24yxt-crewday }
+          - { name: paper, ref: claude/project-thread-o24yxt-signedpaper }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: look, persist-credentials: false }
@@ -54,16 +52,3 @@ jobs:
             out/
             out.log
           retention-days: 3
-  size:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: look, persist-credentials: false }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: repo, ref: claude/project-thread-o24yxt-spanish, persist-credentials: false }
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '22' }
-      - run: |
-          cd repo && git apply ../look/look/spanish.patch && node scripts/minify-shipped.js --install
-          node tests/dashboard-boot-budget-2026-10-03.test.js | grep -iE "shipped|passed"
