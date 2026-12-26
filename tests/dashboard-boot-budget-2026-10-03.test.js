@@ -577,6 +577,10 @@ CUSTOMER_CEILING.htmlBytes += 512;
 // +681 B shipped, deliberate (2026-12-25, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 25
 // item 1 on the customer page (notPlatform in its renderers). Pinned esbuild: main e2bb90909 1,463,247 B -> 1,463,977 B (+730 B). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 681;
+// +7 B shipped, deliberate (2026-12-26, Joe: "Raise for all" 2026-12-21, "Raise both" 2026-12-22 for sweep fixes): #3576, Lincoln's Dec 26
+// rows (the neutral secure-link sentence in customer-documents.js / doc-link-copy.js). Pinned esbuild: main 2f0db6728 1,466,551 B ->
+// 1,468,336 B (+1,785 B; the line above and main's spare cover all but 7 B). Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 7;
 // +512 B shipped, deliberate (2026-12-21, Joe: "Yes to all three"): #3555, the share-link files on the customer page,
 // about +844 B shipped with the pinned esbuild; main had 707 B of room. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
