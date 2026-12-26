@@ -142,7 +142,7 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     const env = stack();
     const JT = env.win.JobTemplates;
     const all = JT.list();
-    ok('115 templates load', all.length === 115, all.length);
+    ok('116 templates load', all.length === 116, all.length);
     const ids = (q) => JT.search(q).map((t) => t.id);
     ok('a word in the name finds it ("fastener")', ids('fastener').indexOf(FASTENER) !== -1);
     ok('a word only in the description finds it ("punctures")', ids('punctures').indexOf(FASTENER) !== -1,
@@ -157,7 +157,7 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     ok('...and the closest templates come first (all of "roof leak")',
       cabana.length > 0 && /roof/i.test(JSON.stringify(JT.get(cabana[0]))) && /leak/i.test(JSON.stringify(JT.get(cabana[0]))));
     ok('no match at all is empty ("zzzqqq")', ids('zzzqqq').length === 0);
-    ok('empty query lists every template', ids('   ').length === 115);
+    ok('empty query lists every template', ids('   ').length === 116);
     ok('filters still apply', JT.search('repair', { category: 'gutters' }).every((t) => t.category === 'gutters'));
   }
 
@@ -176,7 +176,7 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
       const hits = QQ.scanForbidden(String(t.name || '') + '\n' + String(t.description || '') + '\n' + custom).filter((h) => h.id !== 'hourly');
       if (hits.length) bad.push(t.id + ': ' + hits.map((h) => h.word).join(','));
     });
-    ok('control: the check reads all 115 templates', all.length === 115, all.length);
+    ok('control: the check reads all 116 templates', all.length === 116, all.length);
     ok('no template name, description or custom item carries a banned word', bad.length === 0, bad.length + ' — ' + bad.slice(0, 6).join(' | '));
     ok('control: the check does catch a banned word', QQ.scanForbidden('a free inspection').length === 1);
 

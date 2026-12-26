@@ -309,6 +309,17 @@
     return Number(v);
   }
 
+  // The floor a template puts under the job. A template marked ownMin lets the
+  // company set it under Company prices (2026-12-26); blank keeps the shipped one.
+  // It is kept as line 9000: lines count up from 0, so no real line gets there.
+  const MIN_SLOT = 9000;   // MUST equal company-prices.js
+  function templateMin(tpl) {
+    const cc = window.NBDCatalogCosts;
+    const own = tpl.ownMin && cc && typeof cc.jobRetail === 'function'
+      ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, MIN_SLOT))) : null;
+    return own != null ? own : _templateMinOrNaN(tpl.minJobCharge);
+  }
+
   function list() {
     const customs = loadCustoms();
     const usage = loadUsage();
@@ -660,6 +671,7 @@
         if (own != null) item.custom.fixedRetail = own;
       });
     }
+    if (src.ownMin) copy.minJobCharge = templateMin(src);   // the company's minimum goes along too
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
@@ -1447,7 +1459,7 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
@@ -2228,7 +2240,7 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }

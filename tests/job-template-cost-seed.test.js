@@ -174,11 +174,11 @@ test('the guard is non-vacuous — the pre-strip fixture IS flagged', () => {
   ok(flagged >= 40, 'only ' + flagged + ' pre-strip templates flagged (expected >= 40)');
 });
 
-test('every custom item is covered by exactly one overlay entry (104 of them)', () => {
+test('every custom item is covered by exactly one overlay entry (107 of them)', () => {
   let customs = 0;
   PUBLIC.forEach((t) => (t.items || []).forEach((it) => { if (it && it.custom && it.custom.name) customs++; }));
-  eq(customs, 104, 'live custom items');
-  eq(Object.keys(BOOK.jtCosts).length, 104, 'overlay entries');
+  eq(customs, 107, 'live custom items');
+  eq(Object.keys(BOOK.jtCosts).length, 107, 'overlay entries');
 });
 
 test('extractJtCosts returns NULL for a template with no cost data (no invented zeroes)', () => {
@@ -785,10 +785,10 @@ test('the full key set is unchanged (a silent re-key orphans every tenant\'s boo
     if (it && it.custom && it.custom.name) keys.push(jtKey(t.id, i));
   }));
   keys.sort();
-  // 2026-12-26: seven new templates bring 9 keys of their own. The hash below
+  // 2026-12-26: seven new templates bring 9 keys of their own, and LP siding 3. The hash below
   // is still the older 94, so no tenant book is re-keyed.
-  const NEW = /(whole.?house|epdm.?flat.?full|metal.?repair|tearoff.?only)/i;
-  eq(keys.filter((k) => NEW.test(k)).length, 9, 'new key count');
+  const NEW = /(whole.?house|lp.?smartside|epdm.?flat.?full|metal.?repair|tearoff.?only)/i;
+  eq(keys.filter((k) => NEW.test(k)).length, 12, 'new key count');
   keys.splice(0, keys.length, ...keys.filter((k) => !NEW.test(k)));
   // 2026-12-26: +1 key, the downspout template's 2-story height line, appended
   // after its last item. The hash below is still the older 94, so no tenant

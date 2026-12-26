@@ -626,6 +626,8 @@
     if (!B || typeof B.effectiveAddonPrices !== 'function') return;
     let p;
     try { p = B.effectiveAddonPrices() || {}; } catch (_) { return; }
+    // Two stories or more: the label shows the price those gutters are charged at.
+    if (typeof B.gutterRateFor === 'function') p = Object.assign({}, p, { guttersLf: B.gutterRateFor(p, (state.measurements || {}).stories) });
     document.querySelectorAll('#estV2Modal [data-addon-price]').forEach(el => {
       const v = p[el.getAttribute('data-addon-price')];
       if (v != null && v !== '' && Number.isFinite(Number(v))) el.textContent = _fmtTotal(v);
@@ -5050,6 +5052,7 @@
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
     }
+    _refreshAddonPriceLabels();   // the gutter price follows the stories (2026-12-26)
   }
 
   // ═════════════════════════════════════════════════════════

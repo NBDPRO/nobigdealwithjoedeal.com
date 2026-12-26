@@ -10,7 +10,7 @@
  *
  *   1. RULE       address → Ohio's line, Kentucky's line, or no state named
  *   2. BUILDER    presets, a typed address, a saved estimate
- *   3. TEMPLATES  all 21 templates that carry a permit
+ *   3. TEMPLATES  all 22 templates that carry a permit
  *
  * Run: node tests/permit-line-2026-12-25.test.js
  */
@@ -91,7 +91,7 @@ section('3. Every job template');
   const JT = W.NBDJobTemplates || W.JobTemplates;
   const withPermit = W.NBD_JOB_TEMPLATES.filter((t) => t.items.some((i) => i.code === 'PRM RES-OH'));
   const got = (t, addr) => permits(JT.resolveSelection([{ templateId: t.id, itemChoices: t.items.map(() => ({ include: true })) }], { tier: 'better', jobMode: 'cash', addr }).lines).join();
-  ok('21 templates carry a permit line', withPermit.length === 21, withPermit.length);
+  ok('22 templates carry a permit line', withPermit.length === 22, withPermit.length);
   ok('Kentucky job: Kentucky\'s line on all of them', withPermit.every((t) => got(t, KY) === ONLY_KY), withPermit.filter((t) => got(t, KY) !== ONLY_KY).map((t) => t.id + ' ' + got(t, KY)));
   ok('Ohio job: Ohio\'s line on all of them', withPermit.every((t) => got(t, OH) === ONLY_OH));
   ok('no customer yet: no state named', withPermit.every((t) => got(t, '') === NO_STATE));
