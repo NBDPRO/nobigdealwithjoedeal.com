@@ -2241,6 +2241,41 @@ async function run() {
   await assertSucceeds(getDoc(doc(admin, 'users/alice/jobTemplates/jt_custom_deck_x1')));
   // ✅ owner delete (JobTemplates.remove() cloud cleanup path)
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/jobTemplates/jt_custom_deck_x1')));
+  // 29b. COMPANY JOB TEMPLATES (2026-12-25, J-060): companies/{cid}/jobTemplates/{id}.
+  //      Only the owner writes (uid == company id, or the uid the company doc names);
+  //      everyone in the company reads. version + 1 on every write. Never deleted.
+  {
+    const { serverTimestamp } = require('firebase/firestore');
+    const PT = 'companies/co-jt/jobTemplates/jt_x';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-jt', { role: 'company_admin', companyId: 'co-jt' });
+    const cadm = as('jt-adm', { role: 'company_admin', companyId: 'co-jt' });
+    const jrep = as('jt-rep', { role: 'sales_rep', companyId: 'co-jt' });
+    const jvic = as('jt-vic', { role: 'viewer', companyId: 'co-jt' });
+    const tpl = (name) => ({ id: 'jt_x', name, items: [{ code: 'RFG X' }] });
+    const v = (uid, version, extra) => Object.assign({ id: 'jt_x', tpl: tpl('v' + version), prev: null, version, updatedAt: serverTimestamp(), updatedBy: uid }, extra || {});
+    await assertFails(setDoc(doc(cadm, PT), v('jt-adm', 1)));
+    await assertFails(setDoc(doc(jrep, PT), v('jt-rep', 1)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 2)));                       // a first write is version 1
+    await assertFails(setDoc(doc(boss, PT), v('someone', 1)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1, { cost: 5 })));          // no extra field
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1, { tpl: 'x' })));
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-jt', 1)));                    // control
+    await assertSucceeds(getDoc(doc(jrep, PT)));
+    await assertSucceeds(getDoc(doc(jvic, PT)));
+    await assertFails(getDoc(doc(bob, PT)));
+    await assertFails(getDoc(doc(anon, PT)));
+    await assertFails(setDoc(doc(cadm, PT), v('jt-adm', 2)));
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 1)));                       // a stale device
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 3)));
+    await assertSucceeds(setDoc(doc(boss, PT), v('co-jt', 2, { tpl: null, prev: tpl('v1') })));   // stop sharing
+    await assertFails(deleteDoc(doc(boss, PT)));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-jt'), { ownerId: 'jt-new' }); });
+    const next = as('jt-new', { role: 'company_admin', companyId: 'co-jt' });
+    await assertFails(setDoc(doc(boss, PT), v('co-jt', 3)));
+    await assertSucceeds(setDoc(doc(next, PT), v('jt-new', 3)));
+  }
   // …and the /templates twin (template-suite mirror — writes there were
   // silently denied by the same missing-match class of bug):
   await assertSucceeds(setDoc(doc(alice, 'users/alice/templates/tpl1'),

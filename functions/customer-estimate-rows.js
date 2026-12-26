@@ -146,6 +146,11 @@
     // With a package row on the estimate, the homeowner's paper never lists a covered row at $0.00.
     if (rows.some(function (r) { return /^JT PKG-/.test(r.code); })) rows = rows.filter(function (r) { return !r._in; });
 
+    // A line saved at quantity 0 with no price is not work included: it used to
+    // print as "1 EA $0.00" on the contract, proposal and invoice (2026-12-22).
+    // Same rule as EstimateFinalization.isZeroLine and the e-sign contract.
+    rows = rows.filter(function (r) { return !(numFrom(r.qty) === 0 && r.total === 0); });
+
     // O&P is internal (Joe 2026-12-14): spread it into the line prices so the
     // lines still foot to the subtotal, and print no O&P row.
     const ohp = (Number(est.overhead) || 0) + (Number(est.profit) || 0);
@@ -299,6 +304,7 @@
         const amt = numFrom(it.amount != null ? it.amount : it.total);
         const rate = numFrom(it.unitPrice != null ? it.unitPrice : it.rate);
         const q = Number.isFinite(qty) && qty !== 0 ? qty : 1;
+        if (qty === 0 && !(Number.isFinite(amt) && amt !== 0)) return null; // quantity 0, no price: not included work
         const t = Number.isFinite(amt) ? amt : (Number.isFinite(rate) ? rate * q : 0);
         return shape({
           code: it.code, desc: it.description || it.name, unit: it.unit,

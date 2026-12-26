@@ -64,7 +64,11 @@
     'structures',       // Number of roof structures (main house + garage)
     // Construction details
     'tearOffLayers',
-    'deckReplacePct'    // Default 0.15 (15%)
+    'deckReplacePct',   // Default 0.15 (15%)
+    // Set by resolveEstimate from the scope itself, never typed: 1 when the
+    // scope bills hip cap / gutter apron on a line of its own.
+    'ownHipCap',
+    'ownApron'
   ];
 
   /**
@@ -120,7 +124,11 @@
       skylights:       Number(input.skylights) || 0,
       structures:      Number(input.structures) || 1,
       tearOffLayers:   Number(input.tearOffLayers) || 1,
-      deckReplacePct:  Number(input.deckReplacePct != null ? input.deckReplacePct : 0.15)
+      deckReplacePct:  Number(input.deckReplacePct != null ? input.deckReplacePct : 0.15),
+      ownHipCap:       input.ownHipCap ? 1 : 0,
+      ownApron:        input.ownApron ? 1 : 0,
+      // Which counting rules this estimate uses (QTY_RULES below).
+      qtyRules:        Number(input.qtyRules) === 1 ? 1 : QTY_RULES
     };
   }
 
@@ -594,6 +602,7 @@
     if (item.laborId) return item.laborId;
     // Per-code override
     if (LABOR_BY_CODE[item.code]) return LABOR_BY_CODE[item.code];
+    if (item.costLike && LABOR_BY_CODE[item.costLike]) return LABOR_BY_CODE[item.costLike];
     // Subcategory default
     if (item.sub && LABOR_BY_SUB[item.sub] !== undefined) return LABOR_BY_SUB[item.sub];
     // Category default
@@ -632,6 +641,35 @@
   // a gutter measurement are unchanged.
   const GUTTER_LF = 'guttersLf > 0 ? guttersLf : eaveLf';
 
+  // Counting rules, version 2 (Joe, 2026-12-25; J-060). Five real supplier
+  // orders were compared with what this engine counted
+  // (documentation/projects/SUPPLIER-PRICING-SWEEP-2026-11-09.md): hips, rakes
+  // and valleys were missing from ridge cap, starter and ice & water. The
+  // quantities here stay the MEASURED feet and squares, because an insurance
+  // scope bills what is on the roof. Rounding up to whole bundles and rolls is
+  // the buy list's job (materials-list.js).
+  //
+  // An estimate saved under version 1 keeps version 1 when it is reopened
+  // (measurements.qtyRules === 1), so a later edit never moves a price the
+  // customer already has.
+  const QTY_RULES = 2;
+  // 3 ft of membrane up every valley, on top of the eaves and penetrations.
+  const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 / 100) + valleyLf * 3 / 100';
+  // One piece per course: 5-5/8 in of exposure.
+  const STEP_PIECES = 'Math.ceil(wallLf * 12 / 5.625)';
+  const RIDGE_CAP = 'ownHipCap ? ridgeLf : ridgeLf + hipLf';
+  // An eave gets one metal: apron when the scope carries it, else drip edge.
+  const DRIP_EDGE = 'ownApron ? rakeLf : eaveLf + rakeLf';
+
+  // Version 1, for the lines version 2 changed. Keyed by code, then by sub.
+  const _ICE_WATER_1 = 'max(sq * 0.10, eaveLf * 3 / 100)';
+  const QTY_RULES_1 = {
+    'starter': 'eaveLf', 'ridge': 'ridgeLf', 'drip-edge': 'eaveLf + rakeLf',
+    'RFG STPF-AL': 'wallLf', 'RFG STPF-CU': 'wallLf', 'RFG CAP-P': 'sq * 40',
+    'RFG IWS': _ICE_WATER_1, 'RFG IWS-HT': _ICE_WATER_1, 'RFG IWS-TAMKO': _ICE_WATER_1,
+    'RFG IWS-GAF-WW': _ICE_WATER_1, 'RFG IWS-GAF-SG': _ICE_WATER_1, 'RFG RNB-MEM': _ICE_WATER_1
+  };
+
   const QTY_BY_SUB = {
     'shingles-3tab':     'sq',
     'shingles-arch':     'sq',
@@ -644,10 +682,10 @@
     'slate':             'sq',
     'low-slope':         'sq',
     'underlayment':      'sq',
-    'starter':           'eaveLf',
-    'ridge':             'ridgeLf',
+    'starter':           'eaveLf + rakeLf',
+    'ridge':             RIDGE_CAP,
     'hip':               'hipLf',
-    'drip-edge':         'eaveLf + rakeLf',
+    'drip-edge':         DRIP_EDGE,
     'rake':              'rakeLf',
     'gutter-apron':      'eaveLf',
     'valley':            'valleyLf',
@@ -689,8 +727,8 @@
     // and hip seams use hip cap, neither needs step flashing. If
     // wallLf is 0 the line correctly resolves to 0 (no walls, no
     // step flashing). User can still override via the pencil.
-    'RFG STPF-AL':     'wallLf',
-    'RFG STPF-CU':     'wallLf',
+    'RFG STPF-AL':     STEP_PIECES,
+    'RFG STPF-CU':     STEP_PIECES,
     'RFG CHIM-STD':    'chimneys',
     'RFG CHIM-SAD':    'chimneys',
     'RFG SKY-STD':     'skylights',
@@ -700,6 +738,8 @@
     'RFG PIPE-RTR':    'pipes',
     'RFG KICK':        'max(1, structures)',
     // Ventilation rules
+    'RFG VNT-FLOW':    '2',                                  // Joe's vent plan (roof-systems.js)
+    'RFG VNT-ROTO':    '1',
     'RFG BOX-STD':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG BOX-PRE':     'max(1, Math.ceil(adjustedSqft / 300))',
     'RFG PWR':         '1',
@@ -711,16 +751,19 @@
     'RFG GBL-RND':     '2',
     'RFG CUP':         '1',
     // Underlayment specifics
-    'RFG IWS':         'max(sq * 0.10, eaveLf * 3 / 100)', // 10% of sq OR 3ft band at eaves
+    'RFG IWS':         ICE_WATER, // 10% of sq OR 3ft band at eaves, plus the valleys
     // Same eave band for the other ice & water / ice barrier variants. With no
     // entry they fell through QTY_BY_SUB.underlayment = 'sq' and billed the
     // WHOLE deck — in the Best template the IWS slot defaults to IWS-HT, so the
     // default doubled the deck coverage and the brand toggle to RFG IWS swung
     // the quantity ~10x (CRM audit 2026-11-06, OR-F06 / ED-F03).
-    'RFG IWS-HT':      'max(sq * 0.10, eaveLf * 3 / 100)', // high-temp: valleys/penetrations, not the deck
-    'RFG IWS-TAMKO':   'max(sq * 0.10, eaveLf * 3 / 100)', // TAMKO Moisture Guard
-    'RFG RNB-MEM':     'max(sq * 0.10, eaveLf * 3 / 100)', // rain & ice barrier: eaves, valleys, penetrations
+    'RFG IWS-HT':      ICE_WATER, // high-temp: valleys/penetrations, not the deck
+    'RFG IWS-TAMKO':   ICE_WATER, // TAMKO Moisture Guard
+    'RFG IWS-GAF-WW':  ICE_WATER, // GAF WeatherWatch
+    'RFG IWS-GAF-SG':  ICE_WATER, // GAF StormGuard
+    'RFG RNB-MEM':     ICE_WATER, // rain & ice barrier: eaves, valleys, penetrations
     'RFG IWS-FC':      'sq',                                // full coverage
+    'RFG IWS-TAMKO-FC': 'sq',                               // Moisture Guard over the whole deck (Beyond)
     // Decking replacement
     'RFG OSB716':      'adjustedSqft * deckReplacePct',
     'RFG OSB12':       'adjustedSqft * deckReplacePct',
@@ -796,12 +839,23 @@
     'RFG NAIL-LUMA':   'sq',
     'RFG NAIL-SS':     'sq',
     'RFG SCRW-M':      'sq * 80',   // ~80 screws per SQ for metal
-    'RFG CAP-P':       'sq * 40'    // ~40 cap nails per SQ for IWS
+    'RFG CAP-P':       'sq * 100'   // 12 in on the laps, 24 in in the field: a box of 2,000 per 20 SQ
   };
 
-  function inferQtyFormula(item) {
+  // Labor for a second story, a steep pitch or a cut-up roof. A preset or a
+  // template loads these with autoCharge set; one that does not apply to the
+  // roof is left out of the lines (never a "0 SQ" row on the customer's or the
+  // insurer's paper) and comes back when the pitch or stories change.
+  const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS', 'LAB ADR-CU'];
+
+  // rules: 1 = the counts an older saved estimate was quoted with.
+  function inferQtyFormula(item, rules) {
     if (!item) return '0';
     if (item.qtyFormula) return item.qtyFormula;
+    if (rules === 1) {
+      const old = QTY_RULES_1[item.code] || (!QTY_BY_CODE[item.code] && QTY_RULES_1[item.sub]);
+      if (old) return old;
+    }
     if (QTY_BY_CODE[item.code]) return QTY_BY_CODE[item.code];
     if (item.sub && QTY_BY_SUB[item.sub]) return QTY_BY_SUB[item.sub];
     if (item.category && QTY_BY_SUB[item.category]) return QTY_BY_SUB[item.category];
@@ -832,7 +886,7 @@
     //    patch) can bypass the measurement-based formulas entirely.
     //    Override must be a finite non-negative number; anything else
     //    falls back to the formula path so we never silently NaN.
-    const formula = item.qtyFormula || inferQtyFormula(item);
+    const formula = item.qtyFormula || inferQtyFormula(item, context.qtyRules);
     let quantity;
     const rawOverride = (item._qtyOverride != null ? item._qtyOverride : item.qtyOverride);
     const numOverride = Number(rawOverride);
@@ -936,6 +990,10 @@
     settings = settings || {};
     const context = buildContext(measurements);
     context.__resolved = true;
+    (lineItems || []).forEach(l => {
+      if (l && l.sub === 'hip') context.ownHipCap = 1;
+      if (l && l.sub === 'gutter-apron') context.ownApron = 1;
+    });
 
     const tier = settings.tier || 'better';
     const mode = settings.mode || 'cash';
@@ -965,7 +1023,12 @@
     const roundTo      = Number(settings.roundTo || 25);
 
     // Resolve each line
-    const resolved = (lineItems || []).map(item => resolveLineItem(item, context, { tier, mode }));
+    const autoCodes = (lineItems || []).filter(l => l && l.autoCharge && !l.includedInPackage).map(l => l.code);
+    const resolved = (lineItems || []).map(item => {
+      const line = resolveLineItem(item, context, { tier, mode });
+      const idle = item && item.autoCharge && !line.qtyOverridden;
+      return (idle && (context.qtyRules === 1 || !(line.quantity > 0))) ? null : line;
+    }).filter(Boolean);
 
     // Roll up totals — and stamp each line's RETAIL price alongside its cost
     // basis. Material carries the shop markup; labor is priced as-is (its
@@ -1174,7 +1237,10 @@
     // The two per-estimate choices (2026-12-17) are stamped only when on, so
     // an estimate that did not ask for either keeps exactly today's shape.
     ohpInPrices ? { ohpInPrices: true, ohpInPricesAmount: ohpInPricesAmount } : {},
-    noSalesTax ? { noSalesTax: true } : {});
+    noSalesTax ? { noSalesTax: true } : {},
+    // Every height / pitch line loaded, on the estimate or not (a saved
+    // estimate keeps the list; one inside a roof package price is not billed).
+    autoCodes.length ? { autoCodes: autoCodes } : {});
   }
 
   // ═════════════════════════════════════════════════════════
@@ -1218,6 +1284,8 @@
     LABOR_BY_CODE,
     QTY_BY_SUB,
     QTY_BY_CODE,
+    QTY_RULES,
+    HEIGHT_PITCH,
 
     buildContext,
     calcQuantity,

@@ -299,7 +299,7 @@ const openDeal = async (fns, token) => {
     return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + portalSrc.slice(s0, s1) + '\nreturn { estimate: safeEstimate, company };\n})()', {
       db, tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: 'nbd', PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
       logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, hasSignedPrice: CER.hasSignedPrice, KyLaw,
-      safeDepositPlan: () => null, String, RegExp, Number, Array, Object, Set, require: freq });
+      safeDepositPlan: () => null, estimatePricePending: async () => false, String, RegExp, Number, Array, Object, Set, require: freq });
   };
   const render = async (payload) => {
     const root = { _h: '', set innerHTML(v) { this._h = String(v); }, get innerHTML() { return this._h; }, addEventListener() {}, querySelector() { return null; } };
@@ -342,7 +342,7 @@ const openDeal = async (fns, token) => {
       const made = [];
       const ids = {};
       const c = { document: { createElement: node, getElementById: (id) => made.find((m) => m.id === id) || (ids[id] = ids[id] || null), body: { appendChild() {} }, activeElement: null }, location: { hostname: 'x' }, console,
-        NBDQuickQuote: QQ, nbdModal: { open() {}, close() {} }, showToast: (m) => toasts.push(m), auth: { currentUser: { uid: 'U1' } }, db: {}, _customerId: 'L1', _currentLead: { firstName: 'Dana' }, _userClaims: { companyId: 'U1' },
+        NBDQuickQuote: QQ, NBDTenantRules: { depositConfig: () => ({ CASH_DEPOSIT_PCT: 50 }) }, nbdModal: { open() {}, close() {} }, showToast: (m) => toasts.push(m), auth: { currentUser: { uid: 'U1' } }, db: {}, _customerId: 'L1', _currentLead: { firstName: 'Dana' }, _userClaims: { companyId: 'U1' },
         doc: (d, coll, id) => db.doc(coll + '/' + id), updateDoc: (ref, patch) => ref.update(patch), setDoc: (ref, d) => ref.set(d), serverTimestamp: () => 'now' };
       c.window = c;
       vm.runInNewContext(src, c);

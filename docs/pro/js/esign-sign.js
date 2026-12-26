@@ -819,6 +819,18 @@ el.submit.addEventListener('click', async () => {
       showMsg('🎉', 'All done — thank you!',
         'Your signature has been recorded and your rep has been told. Your rep will get you a signed copy. You can close this page.');
     }
+    // The pages below still carry what this person entered: shown again as they stand, no field open to a tap. The guard
+    // is for an esign.html from before after-signing.js, still in a browser's cache.
+    if (window.NBDAfterSigning) {
+      el.doc.inert = true;
+      el.scroll.style.visibility = 'hidden';   // under the notice: out of reach of Tab and a screen reader too
+      window.NBDAfterSigning.show({
+        panel: el.msg, card: el.msg.querySelector('.es-card'), title: el.msgTitle,
+        next: r.data.next, portalUrl: r.data.portalUrl,
+        onView: () => { hideMsg(); el.zoomCtl.hidden = false; el.scroll.style.visibility = ''; el.scroll.tabIndex = 0; },   // arrow keys scroll it
+        onBack: () => { el.zoomCtl.hidden = true; el.scroll.style.visibility = 'hidden'; el.msg.style.display = 'flex'; },
+      });
+    }
     return;
   }
 

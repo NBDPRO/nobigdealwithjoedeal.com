@@ -393,6 +393,10 @@ test.describe('phone signing: in-person contract in the rep\'s doc viewer @audit
           await p.waitForFunction(() => window.__e2eDoc.persisted.length >= 1, null, { timeout: 15_000 });
           await press('Download PDF');
           await p.waitForFunction(() => !!window.__e2eDoc.pdf, null, { timeout: 20_000 });
+          // The second window opens only when the document's own frame did not
+          // print (2026-12-22), so this frame can't: the fallback copy is what
+          // is compared below.
+          await f.evaluate(() => { window.print = () => {}; });
           await press('Print');
           await p.waitForFunction(() => !!window.__e2eDoc.print, null, { timeout: 15_000 });
           const got = await p.evaluate(() => window.__e2eDoc);

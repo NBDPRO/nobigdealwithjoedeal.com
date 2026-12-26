@@ -15,6 +15,10 @@ line, narrow tests then the full suite before a PR, and never skip security
 checks. Its "no comments", "at most one test" and "3-line final reply" rules
 were left out because they work against PR review and QA.
 
+> **Update 2026-12-25:** Joe asked for a shorter `CLAUDE.md` for newer models. The five
+> token-saving lines and the "Working lean" heading came out; the never-skip-security line
+> stays word for word, under "Security and tenants".
+
 ## claude-code-templates @ `e91df4f`
 
 MIT licence (Copyright (c) 2025 Daniel (San) Ávila), copied to

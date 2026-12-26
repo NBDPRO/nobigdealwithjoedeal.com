@@ -114,7 +114,7 @@
         const about = !isRep && m.label
           ? '<div style="font-size:12px;font-weight:700;margin-bottom:4px;">' + (m.kind === 'change_request' ? '✏️ ' : '❓ ') + escMsg(m.label) + '</div>' : '';
         const noPage = !isRep && m.projectPage === false
-          ? '<div style="font-size:12px;margin-top:6px;">' + escMsg(NO_PAGE) + '</div>' : '';
+          ? '<small>' + escMsg(NO_PAGE) + '</small>' : '';
         bubble.innerHTML = about +
           '<div' + (about ? ' style="white-space:pre-wrap;"' : '') + '>' + escMsg(m.text) + '</div>' + noPage +
           '<div style="font-size:10px;opacity:0.75;margin-top:4px;text-align:' +
