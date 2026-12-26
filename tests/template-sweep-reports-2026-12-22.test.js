@@ -53,9 +53,9 @@ async function customerReport(over, legal) {
   const at = (ms) => ({ toDate: () => new Date(ms), toMillis: () => ms });
   const T = Date.UTC(2026, 10, 6, 15);
   const est = [
-    { id: 'E1', name: 'Standard roof', grandTotal: 1234.5, createdAt: at(T) },
-    { id: 'E2', title: 'Gutters', total: 600, createdAt: at(T) },
-    { id: 'E3', title: 'Not priced yet', createdAt: at(T) },
+    { id: 'E1', name: 'Standard roof', grandTotal: 1234.5, signatureStatus: 'signed', createdAt: at(T) },
+    { id: 'E2', title: 'Gutters', total: 600, signatureStatus: 'signed', createdAt: at(T) },
+    { id: 'E3', title: 'Not priced yet', signatureStatus: 'signed', createdAt: at(T) },
   ];
   const w = clientWindow(Object.assign({
     _customerId: 'L1', _customerEstimates: est, auth: { currentUser: { uid: 'u1' } }, stageLabel: (k) => k,
@@ -80,6 +80,7 @@ async function customerReport(over, legal) {
     + 'const _getEstimateDocsForLead = async () => (await window.getDocs({ path: "estimates" })).docs;'
     + 'const _stageHistoryRow = () => ({ time: new Date(' + T + '), timeKnown: true, desc: "You · dragged on the board" });'
     + 'async function _overlayCallText(_l, docs) { return docs; }\n'
+    + cutFrom(boot, 'const _REPORT_STAGES', '\n}\n') + cutFrom(boot, 'function _reportSignedEstimates', '\n}\n')
     + cutFrom(boot, 'window.exportCustomerPDF = async', '\n};\n') + cutFrom(boot, 'async function _gatherTimelineForReport', '\n}\n')
     + cutFrom(boot, 'function _reportEstimatePrice', '\n}\n') + cutFrom(boot, 'function _sortReportTimeline', '\n}\n') + cutFrom(boot, 'async function _gatherNotesForReport', '\n}\n'), w);
   let sent = null;
