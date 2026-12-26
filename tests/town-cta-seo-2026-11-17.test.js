@@ -64,15 +64,15 @@ section('1. one booking path on area and service pages');
   ok('no /#contact estimate button', bad.contact.length === 0, bad.contact.slice(0, 3).join(', '));
   const lexBad = [...LEX].filter((r) => {
     const a = docs.get(r).$$('.cta-section a, .final-cta a').filter((x) => (x.attr('href') || '') === LEX_CAL);
-    return a.length !== 1 || squash(a[0].text) !== 'Book a free inspection' || a[0].attr('target') !== '_blank' || !a[0].attr('rel').includes('noopener');
+    return a.length !== 1 || squash(a[0].text) !== 'Free Roof Check' || a[0].attr('target') !== '_blank' || !a[0].attr('rel').includes('noopener');
   });
   ok('the 10 Central KY pages book on the Lexington cal.com event (/roof-health-report cannot route Lexington)', LEX.size === 10 && lexBad.length === 0, lexBad.join(', '));
   const fl = docs.get('docs/areas/florence-ky.html').$$('.cta-section a').map((a) => (a.attr('href') || '') + ' | ' + squash(a.text));
-  ok('Florence final CTA is the phone link then /roof-health-report "Book a free inspection"',
-    fl.length === 2 && fl[0].startsWith('tel:+18594207382') && fl[1] === '/roof-health-report | Book a free inspection', fl.join(' ;; '));
+  ok('Florence final CTA is the phone link then /roof-health-report "Free Roof Check"',
+    fl.length === 2 && fl[0].startsWith('tel:+18594207382') && fl[1] === '/roof-health-report | Free Roof Check', fl.join(' ;; '));
   const ri = docs.get('docs/services/roof-inspection.html').$$('.final-cta a').map((a) => (a.attr('href') || '') + ' | ' + squash(a.text));
   ok('roof-inspection final CTA is /roof-health-report then the phone link',
-    ri.length === 2 && ri[0] === '/roof-health-report | Book a free inspection →' && ri[1].startsWith('tel:+18594207382'), ri.join(' ;; '));
+    ri.length === 2 && ri[0] === '/roof-health-report | Free Roof Check →' && ri[1].startsWith('tel:+18594207382'), ri.join(' ;; '));
 }
 
 section('2. announcement bar: no free-roof slide on the swept pages');
@@ -162,8 +162,9 @@ section('6. follow-ups: unsourced / outcome wording, breadcrumbs, remaining book
   const ic = docs.get('docs/services/hail-damage-insurance-claim.html').$$('.final-cta a').map((a) => a.attr('href'));
   ok('hail-damage-insurance-claim final CTA books through /roof-health-report, not /book', ic.includes('/roof-health-report') && !ic.includes('/book'), ic.join(', '));
   const cp = docs.get('docs/services/roof-care-plan.html');
-  const cpBook = cp.$$('a').filter((a) => squash(a.text) === 'Book a free inspection');
-  ok('roof-care-plan "start with an inspection" links are /roof-health-report "Book a free inspection"', cpBook.length === 3 && cpBook.every((a) => a.attr('href') === '/roof-health-report') && !cp.$$('a').some((a) => squash(a.text).startsWith('Start with a free inspection')), String(cpBook.length));
+  // The menu, footer and phone bar say "Free Roof Check" too (2026-12-26); count the page's own three.
+  const cpBook = cp.$$('a').filter((a) => squash(a.text) === 'Free Roof Check' && a.attr('href') === '/roof-health-report' && !/mobile-cta-book/.test(a.attr('class') || '') && !!(a.attr('class') || a.attr('style')));
+  ok('roof-care-plan "start with an inspection" links are /roof-health-report "Free Roof Check"', cpBook.length === 3 && cpBook.every((a) => a.attr('href') === '/roof-health-report') && !cp.$$('a').some((a) => squash(a.text).startsWith('Start with a free inspection')), String(cpBook.length));
   ok('roof-care-plan keeps its plan sign-up buttons', cp.$$('a[data-careplan-cta]').length >= 2);
 }
 
