@@ -47,7 +47,8 @@ ok('control: six homeowner guides have a PDF slot', pagesWithPdf.length === 6, p
 ok('GUIDES == inject script list == pages with a PDF slot',
   JSON.stringify(G.GUIDE_SLUGS.slice().sort()) === JSON.stringify(pagesWithPdf) && JSON.stringify(scriptSlugs.slice().sort()) === JSON.stringify(pagesWithPdf),
   { logic: G.GUIDE_SLUGS, script: scriptSlugs });
-ok('every guide PDF exists under docs/guides/pdf', G.GUIDE_SLUGS.every((s) => fs.existsSync(path.join(ROOT, 'docs/guides/pdf', s + '.pdf'))));
+// 2026-12-22 (J-046): four PDFs are down for a rebuild. A slug is in PDF_DOWN exactly when its PDF is missing.
+ok('every guide PDF exists under docs/guides/pdf, except the ones marked down for a rebuild', G.GUIDE_SLUGS.every((s) => fs.existsSync(path.join(ROOT, 'docs/guides/pdf', s + '.pdf')) === !G.PDF_DOWN.has(s)), [...G.PDF_DOWN]);
 ok('the Pro playbook is not offered here', !G.isGuideSlug('nbd-pro-playbook') && !G.isGuideSlug('how-a-roof-works'));
 ok('isGuideSlug refuses prototype keys and junk', !G.isGuideSlug('constructor') && !G.isGuideSlug('__proto__') && !G.isGuideSlug('../x') && !G.isGuideSlug(null));
 ok('isValidEmail: shape + length', G.isValidEmail('a@b.co') && !G.isValidEmail('a@b') && !G.isValidEmail('a b@c.d') && !G.isValidEmail('x'.repeat(195) + '@b.com'));
@@ -116,7 +117,7 @@ function loadEmail(opts) {
     ok('nothing typed is echoed (no utm, no address text)', !/evil|home@owner/.test(m.html));
     ok('claimed (guideEmailedAt) and the send id stored', !!doc.guideEmailedAt && doc.guideEmailId === 'em_1');
     ok('per-inbox cap is spent under its own key', t.capped.join() === 'guideCopy');
-    ok('reply-to is Joe', m.reply_to === 'jd@nobigdealwithjoedeal.com');
+    ok("reply-to is info@, the address its footer prints (Joe, 2026-12-14)", m.reply_to === 'info@nobigdealwithjoedeal.com');
   }
   {
     const t = loadEmail();
@@ -125,6 +126,11 @@ function loadEmail(opts) {
     await t.run({ email: 'a@b.com', guide: 'hail-photo-baseline-sheet', source: 'x', alertSuppressed: 'volume' });
     await t.run({ email: 'a@b.com', guide: 'hail-photo-baseline-sheet', source: 'x', guideEmailedAt: 'earlier' });
     ok('unknown guide, bad email, intake-suppressed and already-claimed docs send nothing', t.sent.length === 0);
+  }
+  {
+    const t = loadEmail();
+    const doc = await t.run({ email: 'a@b.com', guide: 'home-care-warranty-card', source: 'x' });
+    ok('a guide whose PDF is down for a rebuild: nothing sent, not claimed, marked held', t.sent.length === 0 && !doc.guideEmailedAt && doc.guideEmailHeld === 'pdf_rebuilding');
   }
   {
     const t = loadEmail({ paused: true });
@@ -223,7 +229,7 @@ function loadEmail(opts) {
     const scripts = tail.split('<script defer src="').slice(1).map((x) => x.split('"')[0]);
     ok(slug + ': exactly the injected (hidden) box right after the generated body, with its scripts',
       parts.length === 2 && tail.slice(0, want.length) === want && page.split('data-guide-copy=').length === 2 &&
-      scripts.indexOf('/assets/js/public-lead-submit.js') !== -1 && scripts.indexOf('/assets/js/guide-email-copy.js?v=2') !== -1,
+      scripts.indexOf('/assets/js/public-lead-submit.js') !== -1 && scripts.indexOf('/assets/js/guide-email-copy.js?v=3') !== -1,
       { parts: parts.length, scripts });
   }
   ok('how-a-roof-works (no PDF) has no box', fs.readFileSync(path.join(ROOT, 'docs/guides/how-a-roof-works.html'), 'utf8').split('data-guide-copy').length === 1);
@@ -233,7 +239,7 @@ function loadEmail(opts) {
     const vm = require('vm');
     const mkEl = (extra) => Object.assign({ hidden: true, value: '', checked: false, textContent: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; } }, extra || {});
     const SRC = fs.readFileSync(path.join(ROOT, 'docs/assets/js/guide-email-copy.js'), 'utf8');
-    const boot = (result) => {
+    const boot = async (result, pdf) => {
       const calls = [];
       const box = mkEl(); box.attrs['data-guide-copy'] = 'home-care-warranty-card';
       const msg = mkEl(); const btn = mkEl({ textContent: 'Email me the PDF', disabled: false });
@@ -242,12 +248,17 @@ function loadEmail(opts) {
       const els = { 'button[type="submit"]': btn, 'input[name="email"]': email, 'input[name="emailConsent"]': consent, 'input[name="nbd_hp"]': hp };
       const form = { querySelector: (sel) => els[sel] || null, addEventListener: (t, h) => { if (t === 'submit') onSubmit = h; }, reset: () => { resets++; email.value = ''; } };
       const win = { submitPublicLead: async (kind, fields) => { calls.push({ kind, fields }); return result; }, location: { search: '?utm_source=fb' } };
-      const ctx = { window: win, URLSearchParams, document: { querySelector: (s) => (s === '[data-guide-copy]' ? box : null), getElementById: (id) => ({ guideCopyForm: form, guideCopyMsg: msg }[id] || null) } };
+      const fetched = [];
+      const fetch = async (url, o) => { fetched.push({ url, method: o && o.method }); const okPdf = pdf !== 'missing'; return { ok: okPdf, headers: { get: () => (okPdf ? 'application/pdf' : 'text/html') } }; };
+      const ctx = { window: win, URLSearchParams, fetch, document: { querySelector: (s) => (s === '[data-guide-copy]' ? box : null), getElementById: (id) => ({ guideCopyForm: form, guideCopyMsg: msg }[id] || null) } };
       vm.runInNewContext(SRC, ctx);
-      return { box, msg, email, consent, calls, submit: async () => { await onSubmit({ preventDefault() {} }); }, resets: () => resets };
+      await new Promise((r) => setImmediate(r));
+      return { fetched, box, msg, email, consent, calls, submit: async () => { await onSubmit({ preventDefault() {} }); }, resets: () => resets };
     };
-    const a = boot({ ok: true });
-    ok('the box is revealed when the script runs', a.box.hidden === false);
+    const a = await boot({ ok: true });
+    ok('the box is revealed once the guide\'s PDF answers as a PDF', a.box.hidden === false && a.fetched.length === 1 && a.fetched[0].url === '/guides/pdf/home-care-warranty-card.pdf' && a.fetched[0].method === 'HEAD');
+    const z = await boot({ ok: true }, 'missing');
+    ok('a PDF taken down for a rebuild keeps the box hidden (nothing to email yet)', z.box.hidden === true);
     a.email.value = 'nope'; await a.submit();
     ok('a bad email shows an error and posts nothing', a.calls.length === 0 && a.msg.attrs['data-kind'] === 'err');
     a.email.value = ' home@owner.com '; a.consent.checked = true; await a.submit();
@@ -256,7 +267,7 @@ function loadEmail(opts) {
       c.kind === 'guide_copy' && c.fields.email === 'home@owner.com' && c.fields.guide === 'home-care-warranty-card' &&
       c.fields.source === '/guides/home-care-warranty-card' && c.fields.emailConsent === true && c.fields.utm_source === 'fb', c);
     ok('success only after ok: form reset and the ok message', a.resets() === 1 && a.msg.attrs['data-kind'] === 'ok');
-    const b = boot({ ok: false });
+    const b = await boot({ ok: false });
     b.email.value = 'home@owner.com'; await b.submit();
     ok('a failed save is never shown as success (no reset, error message)', b.resets() === 0 && b.msg.attrs['data-kind'] === 'err');
   }

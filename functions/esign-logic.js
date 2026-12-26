@@ -112,6 +112,23 @@ function nextPendingSigner(env) {
   return normalizeSigners(env).find((s) => s.status !== 'signed') || null;
 }
 
+/**
+ * When the price an estimate envelope prints was fixed (ms): pricedAtMs, stamped with the snapshot; an envelope
+ * sent before that field existed has its first send, else its creation. 0 = no time on record.
+ */
+function envelopeOfferMs(env) {
+  const e = env || {};
+  const c = e.createdAt;
+  return Number(e.pricedAtMs) || Number(e.sentAtMs) || (c && typeof c.toMillis === 'function' ? c.toMillis() : Number(c)) || 0;
+}
+
+/** What a homeowner reads on a signing link we retired: why it was retired, never "already signed" ('' = no reason on record). */
+function replacedLinkMessage(why) {
+  if (why === 'new_link') return 'This signing link was replaced by a newer one. Use the latest link from your rep.';
+  if (why === 'contract_signed') return 'This signing link was closed because another contract from your contractor has since been signed. Contact your rep with any questions.';
+  return '';
+}
+
 /** The signer a token belongs to (tokens minted before multi-signer carry no signerId). */
 function signerForToken(env, tok) {
   const signers = normalizeSigners(env);
@@ -378,7 +395,7 @@ module.exports = {
   SIGN_EMAIL_DAILY_CAP, SIGN_LINK_ONLY_DAILY_CAP, SIGN_EMAIL_NOT_ON_RECORD, emailsOnRecord, recipientOnRecord,
   MAX_SIGNERS, DEFAULT_SIGNER_ID, CONSENT_TEXT, REMINDER_EVERY_MS, REMINDER_MAX, REQUIRED_EVIDENCE, EMAIL_RE,
   normalizeSigners, fieldsForSigner, nextPendingSigner, signerForToken, sanitizeSignerInput,
-  validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor,
+  validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor, envelopeOfferMs, replacedLinkMessage,
   utcStamp, zonedStamp, certificateLines, escHtml, linkEmail, signedCopyEmail, senderName,
   cleanLabel: AR.cleanLabel,
   // Team access (2026-12-10): a company_admin / manager of a record's company. Defined in portal-authz.js.
