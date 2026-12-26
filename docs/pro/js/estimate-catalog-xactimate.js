@@ -120,9 +120,9 @@
       reason:'Premium laminated asphalt shingles with enhanced UV resistance.',
       tags:['shingle','gaf','architectural','premium'] });
   A({ code:'RFG ARM-GAF', name:'GAF Timberline Armorshield II (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:72,
-      desc:'Class 4 impact-rated shingle. UL 2218 tested for hail resistance. Insurance premium discount.', tier:'best',
+      desc:'Class 4 impact-rated shingle. UL 2218 tested for hail resistance.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles required for hail-prone region. Qualifies for homeowner insurance discount.',
+      reason:'Impact-rated (Class 4) shingles for hail-prone region.',
       tags:['shingle','gaf','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-GAF-CS', name:'GAF Timberline CS Cool Roof', sub:'shingles-cool', cat:'roofing', unit:'SQ', mat:135, lab:68,
       desc:'Cool roof shingle with ENERGY STAR reflectivity rating.', tier:'better',
@@ -145,14 +145,14 @@
       reason:'Impact-rated (Class 3) shingles for hail-prone region.',
       tags:['shingle','tamko','impact','class3','wind-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-TAMKO-SFFLEX', name:'TAMKO StormFighter Flex (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:72,
-      desc:'TAMKO polymer-modified, UL 2218 Class 4. 160mph WindGuard with TAMKO starter + hip & ridge. Insurance premium discount.', tier:'best',
+      desc:'TAMKO polymer-modified, UL 2218 Class 4. 160mph WindGuard with TAMKO starter + hip & ridge.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles for hail-prone region. Qualifies for homeowner insurance discount.',
+      reason:'Impact-rated (Class 4) shingles for hail-prone region.',
       tags:['shingle','tamko','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-TAMKO-HAIL', name:'TAMKO HailGuard (Class 4, tested beyond)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:75,
       desc:'TAMKO ImpactCore, UL 2218 Class 4 (tested beyond). First asphalt shingle with a hail warranty. Requires TAMKO Synthetic Guard + Moisture Guard for warranty.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles with hail warranty. Qualifies for homeowner insurance discount.',
+      reason:'Impact-rated (Class 4) shingles with hail warranty.',
       tags:['shingle','tamko','impact','class4','hail-resistant','hail-warranty'], insuranceDefault:true });
   // TAMKO warranty-required accessories
   A({ code:'RFG SYN-TAMKO', name:'TAMKO Synthetic Guard Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:22, lab:12,
@@ -190,7 +190,7 @@
   A({ code:'RFG CAM2-GAF', name:'GAF Camelot II Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:195, lab:85,
       desc:'Luxury designer shingle with artisan-crafted dimensional depth. Lifetime warranty.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury designer shingle replacement matching original specification.',
+      reason:'Luxury designer shingle replacement.',
       tags:['shingle','gaf','designer','luxury'] });
   A({ code:'RFG GS-GAF', name:'GAF Grand Sequoia', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:205, lab:88,
       tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
@@ -199,7 +199,7 @@
   A({ code:'RFG SL-GAF', name:'GAF Slateline', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:245, lab:95,
       desc:'Slate-look designer shingle with deep shadow lines.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Slate-appearance shingle, matches original slate roof aesthetic.',
+      reason:'Slate-appearance shingle.',
       tags:['shingle','gaf','designer','slate-look'] });
 
   // Owens Corning
@@ -217,9 +217,9 @@
       reason:'Premium color-blended architectural shingle.',
       tags:['shingle','oc','architectural','premium'] });
   A({ code:'RFG ARM-OC', name:'OC Duration Storm (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:150, lab:72,
-      desc:'Class 4 impact-rated with SureNail. Insurance premium discount qualifier.', tier:'best',
+      desc:'Class 4 impact-rated with SureNail.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated shingle qualifies for insurance premium discount (UL 2218 Class 4).',
+      reason:'Impact-rated shingle (UL 2218 Class 4).',
       tags:['shingle','oc','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG BK-OC', name:'OC Berkshire Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:220, lab:90,
       desc:'Slate-inspired luxury shingle.', tier:'best',
@@ -239,7 +239,7 @@
       tags:['shingle','certainteed','architectural','premium'] });
   A({ code:'RFG ARM-CT', name:'CertainTeed Landmark IR (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:155, lab:72,
       tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated shingle for hail-prone region. Insurance discount eligible.',
+      reason:'Impact-rated shingle for hail-prone region.',
       tags:['shingle','certainteed','impact','class4'], insuranceDefault:true });
   A({ code:'RFG PRES-CT', name:'CertainTeed Presidential Shake', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:225, lab:95,
       tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
@@ -248,7 +248,7 @@
   A({ code:'RFG GM-CT', name:'CertainTeed Grand Manor', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:265, lab:110,
       desc:'Top-tier luxury multi-layer shingle.', tier:'best',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury multi-layer shingle, matching original specification.',
+      reason:'Luxury multi-layer shingle.',
       tags:['shingle','certainteed','designer','luxury','multi-layer'] });
 
   // Atlas
@@ -309,11 +309,11 @@
 
   // Wood / Slate / Tile
   A({ code:'RFG CEDAR-SHK', name:'Cedar Shake (Hand-Split)', sub:'wood', cat:'roofing', unit:'SQ', mat:325, lab:225,
-      tier:'best', oh:'RCO R905.8', ky:'KRC R905.7', irc:'IRC R905.8',
+      tier:'best', oh:'RCO R905.8', ky:'KRC R905.8', irc:'IRC R905.8',
       reason:'Cedar shakes, the primary roof covering.',
       tags:['cedar','shake','wood'] });
   A({ code:'RFG CEDAR-SHG', name:'Cedar Shingle (Sawn)', sub:'wood', cat:'roofing', unit:'SQ', mat:285, lab:185,
-      tier:'better', oh:'RCO R905.7', ky:'KRC R905.8', irc:'IRC R905.7',
+      tier:'better', oh:'RCO R905.7', ky:'KRC R905.7', irc:'IRC R905.7',
       reason:'Cedar shingles, the primary roof covering.',
       tags:['cedar','shingle','wood'] });
   A({ code:'RFG TILE-CLAY', name:'Clay Tile Roofing', sub:'tile', cat:'roofing', unit:'SQ', mat:525, lab:325,
@@ -338,7 +338,7 @@
   // Membranes
   A({ code:'RFG TPO 60', name:'TPO Single-Ply Membrane 60mil', sub:'low-slope', cat:'roofing', unit:'SQ', mat:285, lab:185,
       desc:'Heat-welded seams. Energy Star white reflective.', tier:'better',
-      oh:'RCO R905.13', ky:'KRC R905.11', irc:'IRC R905.13',
+      oh:'RCO R905.13', ky:'KRC R905.13', irc:'IRC R905.13',
       reason:'Single-ply TPO for low-slope roofs.',
       tags:['low-slope','tpo','membrane','60mil'] });
   A({ code:'RFG EPDM 60', name:'EPDM Rubber Roofing 60mil', sub:'low-slope', cat:'roofing', unit:'SQ', mat:225, lab:165,
@@ -346,7 +346,7 @@
       reason:'EPDM rubber membrane for low-slope roofs.',
       tags:['low-slope','epdm','rubber','60mil'] });
   A({ code:'RFG MOD-BIT', name:'Modified Bitumen 2-Ply', sub:'low-slope', cat:'roofing', unit:'SQ', mat:285, lab:185,
-      tier:'better', oh:'RCO R905.11', ky:'KRC R905.9', irc:'IRC R905.11',
+      tier:'better', oh:'RCO R905.11', ky:'KRC R905.11', irc:'IRC R905.11',
       reason:'Modified bitumen 2-ply system for low-slope roofs.',
       tags:['low-slope','modified-bitumen','mod-bit','2-ply'] });
   A({ code:'RFG ROLLED', name:'Rolled Roofing (Mineral Surface)', sub:'low-slope', cat:'roofing', unit:'SQ', mat:135, lab:85,
@@ -422,7 +422,7 @@
   A({ code:'RFG RIDG-ARC', name:'Ridge Cap Shingles Architectural', sub:'ridge', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       desc:'Factory-formed architectural ridge cap (TimberTex / Ridglass / Mountain Ridge).', tier:'better',
       oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Architectural ridge cap matches field shingles and provides enhanced wind warranty.',
+      reason:'Architectural ridge cap for use with compatible field shingles.',
       tags:['ridge','cap','architectural'], insuranceDefault:true });
   A({ code:'RFG RIDG-PRE', name:'Premium Designer Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
       tier:'best', reason:'Premium hip/ridge matches designer shingle field.',
@@ -537,13 +537,13 @@
       reason:'Sidewall flashing required at roof-to-wall transitions.',
       tags:['flashing','sidewall'] });
   A({ code:'RFG PARAP', name:'Parapet Cap Flashing', sub:'flashing', cat:'roofing', unit:'LF', mat:5.85, lab:6.25,
-      tier:'any', oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Parapet cap flashing required on commercial/low-slope assemblies.',
+      tier:'any', oh:'RCO R903.3', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Parapet cap flashing on parapet walls.',
       tags:['flashing','parapet','cap','commercial'] });
   A({ code:'RFG KICK', name:'Kickout Flashing (Diverter)', sub:'flashing', cat:'roofing', unit:'EA', mat:8.50, lab:28,
       desc:'Kickout diverter at lower roof/wall termination.', tier:'any',
-      oh:'RCO R905.2.8.3', ky:'KRC R903.2.1', irc:'IRC R905.2.8.3',
-      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall, onto the roof or into the gutter.',
+      oh:'RCO R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
+      reason:'Kickout flashing at lower roof-to-wall ends. Flashing is required to divert water away from where the eave of a sloped roof meets a vertical sidewall.',
       tags:['flashing','kickout','diverter','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG CORNR', name:'Corner Flashing Custom', sub:'flashing', cat:'roofing', unit:'LF', mat:4.85, lab:5.85,
       tier:'better', reason:'Custom-bent corner flashing for unique roof-to-wall conditions.',
@@ -863,7 +863,7 @@
       tier:'any', reason:'Removal of 2 layers of comp shingles (legacy roof system).',
       tags:['labor','tear-off','2-layer','shingles'], requiresPhoto:true });
   A({ code:'LAB TO3', name:'Tear Off 3 Layer Comp Shingles', sub:'labor-teardown', cat:'labor', unit:'SQ', mat:0, lab:165,
-      tier:'any', reason:'Removal of 3 layers of comp shingles. Code typically limits to 2 layers.',
+      tier:'any', reason:'Removal of 3 layers of comp shingles.',
       tags:['labor','tear-off','3-layer','shingles'], requiresPhoto:true });
   A({ code:'LAB TO-TL', name:'Tear Off Tile Roof', sub:'labor-teardown', cat:'labor', unit:'SQ', mat:0, lab:185,
       tier:'any', reason:'Heavy tile removal with structural demo considerations.',
@@ -935,7 +935,7 @@
       reason:'Two-story installation labor adder for equipment handling and fall protection.',
       tags:['labor','adder','two-story'] });
   A({ code:'LAB ADR-SS', name:'Steep Slope Labor Adder 8/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:25,
-      tier:'any', ky:'KRC R905',
+      tier:'any', 
       reason:'Steep slope labor adder (8/12 pitch or greater) for safety harness and reduced crew productivity.',
       tags:['labor','adder','steep-slope','safety'] });
   A({ code:'LAB ADR-VS', name:'Very Steep Slope Labor Adder 12/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:45,
@@ -1037,10 +1037,10 @@
       tags:['permits','ohio','residential'], insuranceDefault:true });
   A({ code:'PRM RES-KY', name:'Residential Permit — KY County', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       desc:'Average residential roofing permit for Kenton/Boone/Campbell KY.', tier:'any',
-      ky:'KRC R105', reason:'Building permit required per KRC R105 for roof replacement.',
+      ky:'KRC R105', reason:'Building permit for the roof replacement, where the local building department requires one.',
       tags:['permits','kentucky','residential'], insuranceDefault:true });
   A({ code:'PRM COM', name:'Commercial Roofing Permit', sub:'permits', cat:'permits', unit:'JOB', mat:385, lab:85,
-      tier:'any', oh:'OBC R105', ky:'KRC R105',
+      tier:'any', oh:'OBC 105', ky:'KRC R105',
       reason:'Commercial building permit required for commercial roofing.',
       tags:['permits','commercial'] });
   A({ code:'PRM HIS', name:'Historic District Permit Surcharge', sub:'permits', cat:'permits', unit:'JOB', mat:225, lab:85,
@@ -1059,7 +1059,7 @@
   A({ code:'PRM ENG', name:'Engineering Letter (Structural)', sub:'permits', cat:'permits', unit:'JOB', mat:650, lab:0,
       desc:'Engineering letter for structural framing verification.', tier:'any',
       oh:'RCO R802', ky:'KRC R802',
-      reason:'Structural engineering letter required for non-standard framing repairs or additions.',
+      reason:'Structural engineering letter for non-standard framing repairs or additions, where the building department or the framing design calls for one.',
       tags:['permits','engineering','structural'] });
 
   // ═════════════════════════════════════════════════════════
@@ -1218,16 +1218,16 @@
       tier:'best', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
       reason:'Enhanced decking fastener schedule for wind zones.',
       tags:['code-upgrade','decking','wind-resistant'] });
-  A({ code:'CUP KICK', name:'Kickout Flashing at Roof/Wall Junction (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:8.50, lab:28,
-      tier:'any', oh:'RCO R905.2.8.3', ky:'KRC R903.2.1', irc:'IRC R905.2.8.3',
-      reason:'Kickout flashing at lower roof-to-wall ends. The wall flashing is required to direct water away from the wall, onto the roof or into the gutter.',
-      tags:['code-upgrade','kickout','flashing','required','rco-r9052'], insuranceDefault:true });
+  A({ code:'CUP KICK', name:'Kickout Flashing at Roof/Wall Junction', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:8.50, lab:28,
+      tier:'any', oh:'RCO R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
+      reason:'Kickout flashing at lower roof-to-wall ends. Flashing is required to divert water away from where the eave of a sloped roof meets a vertical sidewall.',
+      tags:['code-upgrade','kickout','flashing','required','rco-r9032'], insuranceDefault:true });
   A({ code:'CUP RB', name:'Radiant Barrier Decking', sub:'code-upgrade', cat:'code-upgrade', unit:'SF', mat:0.45, lab:0.15,
       tier:'best', reason:'Radiant barrier decking reduces cooling load.',
       tags:['code-upgrade','radiant-barrier','energy-code'] });
   A({ code:'CUP FNR', name:'Fastener Upgrade (6 per shingle)', sub:'code-upgrade', cat:'code-upgrade', unit:'SQ', mat:2.25, lab:15,
       desc:'Upgrade to 6 nails per shingle for wind zones.', tier:'best',
-      oh:'RCO R905.2.6', ky:'KRC R905.2.5', irc:'IRC R905.2.6',
+      oh:'RCO R905.2.6', ky:'KRC R905.2.6', irc:'IRC R905.2.6',
       reason:'6 nails per shingle, where the shingle maker\'s instructions call for it.',
       tags:['code-upgrade','fasteners','wind-resistant'] });
 
@@ -1239,7 +1239,7 @@
       tier:'best', reason:'Chimney cap prevents rain/snow entry.',
       tags:['specialty','chimney','cap','stainless'] });
   A({ code:'SPC CHM-CR', name:'Chimney Crown Repair', sub:'specialty', cat:'specialty', unit:'EA', mat:185, lab:385,
-      tier:'any', oh:'RCO R1003.9.1', ky:'KRC R1003.9',
+      tier:'any', oh:'RCO R1003.9.1', 
       reason:'Chimney crown repair.',
       tags:['specialty','chimney','crown','repair'] });
   A({ code:'SPC SNW-G', name:'Snow Guards (Pad-Style, per LF)', sub:'specialty', cat:'specialty', unit:'LF', mat:18, lab:12,

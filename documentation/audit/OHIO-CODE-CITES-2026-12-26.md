@@ -5,8 +5,8 @@ the Residential Code of Ohio (RCO, rule 4101:8). The cites print on insurance sc
 sentence beside many of them ("per OBC R905.2") printed on Kentucky scopes too.
 
 **Now.** House lines cite RCO, after each section was read in the state's rule. The sentence beside the cite no longer
-names a section: the cite has its own column, which prints only the state the house is in. No price, quantity, line
-code or Kentucky cite changed. A scope saved with the old cites still prints as it did, terms line included.
+names a section: the cite has its own column, which prints only the state the house is in. No price, quantity or line
+code changed. An Ohio scope saved with the old cites still prints as it did, terms line included.
 
 ## Read, all effective July 1, 2019
 
@@ -28,7 +28,7 @@ The state's August and September 2026 proposal to amend the RCO lists chapters 8
 | Cedar shingle | 905.8 | 905.7 | 905.8 is wood shakes |
 | TPO | 905.11 | 905.13 | 905.11 is modified bitumen |
 | Modified bitumen | 905.9 | 905.11 | 905.9 is built-up roofs |
-| Kickout flashing (two lines) | 903.2.1 | 905.2.8.3 | the sidewall section says to direct water away from the wall |
+| Parapet cap | 903.2 | 903.3 | the coping section |
 | 6 nails per shingle | 905.2.5 | 905.2.6 | 905.2.5 is the nail itself; 905.2.6 asks for at least four, or what the maker says |
 | Full-deck self-adhered membrane (two lines) | 905.1.2 | 905.1.1 | 905.1.2 is the eave barrier; 905.1.1 allows it as the underlayment |
 | Stone-coated steel, synthetic slate | 905.10, 905.6 | 905.1 | the text names neither product |
@@ -44,11 +44,16 @@ water at valleys. Nothing in the code asks for them.
 ## The CODE mark
 
 "Required" beside a cite prints the CODE mark. It came off architectural shingles, H-clips, hurricane clips, 6 nails,
-high-temp underlayment and membrane, and the Ohio permit line, because the code does not require those outright.
+high-temp underlayment and membrane, parapet caps, the engineering letter, and both residential permit lines, because the code does not require those outright.
 
-## Left alone
+## Lincoln's check (2026-12-26)
 
-- The commercial permit line keeps the OBC.
-- Kentucky cites. Some name the same wrong sections (cedar, TPO, modified bitumen, kickouts, the inspection fee).
+- Kickouts stay on 903.2.1, which requires flashing to divert water where an eave meets a sidewall.
+- Kentucky cites that named the wrong section are right now: cedar shake 905.8, cedar shingle 905.7, TPO 905.13, modified
+  bitumen 905.11, 6 nails 905.2.6. Steep labor and the chimney crown cite no Kentucky section.
+- With no state in the address, no code section, CODE mark or code summary prints until the state is known.
+- The scope's terms name only the house's own code.
+- The insurance discount promises and "matching" sentences on eight shingle lines are off.
+- The commercial permit line cites OBC 105, which the state numbers without an R.
 
 Guard: `tests/ohio-code-cites-2026-12-26.test.js` allows only the sections that were read.
