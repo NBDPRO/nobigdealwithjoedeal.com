@@ -3377,6 +3377,18 @@ service cloud.firestore {
       allow read: if plAdmin(companyId);
       allow write: if false;
     }
+    // Product Library Phase 1 (2026-12-26, J-073): products a supplier file named that the
+    // company's Product Library does not hold yet, and the record of each file imported.
+    // Products: owner / company_admin / manager (a sales_rep gets a cost-free copy in a later
+    // phase, never this). Import records carry the price changes, so they read like priceDocs.
+    match /priceBook/{companyId}/canonicalProducts/{productId} {
+      allow read: if plStaff(companyId);
+      allow write: if false;
+    }
+    match /priceBook/{companyId}/priceImports/{importId} {
+      allow read: if plAdmin(companyId);
+      allow write: if false;
+    }
     match /priceBook/{companyId}/productLinks/{productId} {
       allow read: if plMember(companyId);
       allow write: if false;
