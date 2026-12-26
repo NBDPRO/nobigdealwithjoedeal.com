@@ -78,8 +78,10 @@ const DOCS = {
   warranty: Object.assign(cover('', '', [['Installed', DAY], ['Certificate', 'S-6'], ['Package', 'Preferred']]), { owner: 'Pat Sample', address: '123 Example Street, Cincinnati, OH 45202', dateFormatted: DAY, work: 'Roof replacement', tier: 'preferred', tierLabel: 'Preferred', tierLabelLong: 'Preferred', tierTerms: 'Sample terms.', certNumber: 'S-6', isPreferred: true, manufacturerLine: 'Per manufacturer.', workmanshipLine: 'Sample line.' }),
   inspection: Object.assign(cover('Your roof,<br>top to bottom.', 'What was seen, with photos.', [['Inspection Date', DAY], ['Report No.', 'S-7'], ['Claim No.', '—']]), { leadName: 'Pat Sample', address: '123 Example Street', inspectionDate: '2026-12-22', inspectorName: 'Sam Rep', reportNumber: 'S-7', summary: SUM, stats: [{ label: 'Slopes', value: '4' }], property: [{ label: 'Stories', value: '2' }], findings: [{ component: 'Shingles', condition: 'Fair', notes: 'Some wear.' }], photos: pics, recommendations: 'Sample text.' }),
   photoReport: Object.assign(cover('Your project,<br>in photos.', 'Before, during and after.', [['Report Date', DAY], ['Photos', '3'], ['Job', 'S-8']]), { opts: { cover: 'hero' }, summary: SUM, stats: [{ label: 'Photos', value: '3' }], sections: [{ id: 'a', title: 'Before', photos: pics }] }),
+  // The paid-job packet's own template is its cover; the parts behind it are the documents above (job-packet.js).
+  packet: cover('Paid in full.<br>Thank you.', 'Keep this with your home records.', [['Job total', '$10,000'], ['Paid in full', DAY], ['Packet No.', 'S-9']]),
 };
-const WITH_PHOTO = ['estimate', 'inspection', 'photoReport'];
+const WITH_PHOTO = ['estimate', 'inspection', 'photoReport', 'packet'];
 const ONE_PAGE = ['receipt']; // a receipt is one page, heading and all (Joe, 2026-12-25)
 
 // ── Reading a PDF back ────────────────────────────────────────────
@@ -138,11 +140,11 @@ window.ready = true;
 
   section('Every document');
   ok('one browser printed all of them', launches === 1, String(launches));
-  ok('all eight are here', new Set(Object.keys(out).map((k) => out[k].key)).size === 8 && Object.keys(DOCS).length === Object.keys(R.TEMPLATES).length);
+  ok('all nine are here', new Set(Object.keys(out).map((k) => out[k].key)).size === 9 && Object.keys(DOCS).length === Object.keys(R.TEMPLATES).length);
   for (const k of Object.keys(out)) {
     const ps = out[k].pages, name = /-other/.test(k) ? 'GreaterExample' : 'NoBigDeal', last = DOCS[out[k].key].projectMeta[2].value.replace(/\s+/g, '');
     console.log(`  · ${k}: ${ps.length} pages, lowest words on page one ${ps[0].low.toFixed(0)}pt up, ${ps[0].images} pictures there`);
-    ok(`${k}: letterhead and the whole cover on page one`, isCover(ps[0]) && ps[0].text.toLowerCase().startsWith(name.toLowerCase()) && ps[0].text.includes(last) && (ONE_PAGE.includes(out[k].key) ? ps.length === 1 : !isCover(ps[1])), ps.map((p) => p.text.slice(0, 80)).join(' | '));
+    ok(`${k}: letterhead and the whole cover on page one`, isCover(ps[0]) && ps[0].text.toLowerCase().startsWith(name.toLowerCase()) && ps[0].text.includes(last) && (ONE_PAGE.includes(out[k].key) ? ps.length === 1 : !(ps[1] && isCover(ps[1]))), ps.map((p) => p.text.slice(0, 80)).join(' | '));
     ok(`${k}: no empty page, no words past an edge`, ps.every((p) => (p.images || p.body > 20) && !p.off.length), JSON.stringify(ps.map((p) => [p.body, p.off])));
     ok(`${k}: the cover stays above the footer`, ps[0].low > 60, String(ps[0].low));
     if (/-photo/.test(k)) ok(`${k}: the cover photo is there`, ps[0].images >= 2, String(ps[0].images));
