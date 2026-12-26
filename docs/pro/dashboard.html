@@ -64,7 +64,7 @@
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
 <link rel="preload" href="js/crm-leads.js?v=15" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=67" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=68" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -114,7 +114,7 @@
 -->
 <script src="js/sentry-config.js?v=2"></script>
 <!-- Safari standalone (Add to Home Screen) compat — must load FIRST -->
-<script src="js/standalone-compat.js?v=3"></script>
+<script src="js/standalone-compat.js?v=4"></script>
 <!-- Escape helpers for user-controlled strings: exposes window.nbdEsc -->
 <script type="module" src="js/dom-safe.js"></script>
 <!-- Client error reporter — no-op when __NBD_SENTRY_DSN is empty. -->
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=435"></script>
+<script src="js/script-loader.js?v=436"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=90"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=91"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -7443,7 +7443,7 @@
 <script defer src="js/jobs-store.js?v=9"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=67"></script>
+<script defer src="js/crm-pipeline.js?v=68"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7470,7 +7470,7 @@
 <script defer src="js/customer-match-client.js?v=1"></script>
 <script defer src="js/lead-dedup.js?v=5"></script>
 <script defer src="js/dup-review.js?v=2"></script>
-<script defer src="js/global-search.js?v=3"></script>
+<script defer src="js/global-search.js?v=4"></script>
 <script defer src="js/bottleneck-widget.js?v=3"></script>
 <script defer src="js/pwa-install-nudge.js?v=7"></script>
 <!-- Offline edits: "N changes waiting to sync" badge + honest Saved toasts (2026-10-04). -->
@@ -7724,7 +7724,7 @@
 <!-- W132: Quick Capture inbox — past captures, search, re-link, archive -->
 <script defer src="js/quick-capture-inbox.js?v=4"></script>
 <!-- W133: Cmd+K command palette — fuzzy search leads, actions, views -->
-<script defer src="js/command-palette.js?v=10"></script>
+<script defer src="js/command-palette.js?v=11"></script>
 <!-- Visit recorder launcher (2026-10-13): entry points only; the recorder, its
      IndexedDB store and screens load on the first tap or when a recording is
      still on the phone. -->

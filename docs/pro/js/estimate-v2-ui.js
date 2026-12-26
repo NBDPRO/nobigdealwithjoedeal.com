@@ -5161,20 +5161,34 @@
     if (state.customer && state.customer.leadId) loadLeadPhotos();
   }
 
-  function _unsavedBody(work) {
+  // The caller's customer, when the unsaved work is for nobody at all (no name,
+  // address, phone, email or link). A typed person is never swapped for another.
+  function _adoptLead(work, opts) {
+    const c = (work.draft && work.draft.customer) || {};
+    const typed = ['name', 'address', 'phone', 'email', 'leadId'].some((k) => String(c[k] || '').trim());
+    return (opts.leadId && !typed && !work.wasSaved) ? opts.leadId : null;
+  }
+  function _leadWords(id) {
+    const L = _custMod();
+    const lead = (window._leads || []).find((l) => l && l.id === id);
+    return (lead && L && (L.displayName(lead) || L.displayAddress(lead))) || 'this customer';
+  }
+  function _unsavedBody(work, opts) {
     const who = _unsavedLabel(work.draft);
+    const adopt = _adoptLead(work, opts);
+    if (adopt) return 'You have an unsaved estimate with no customer yet. Continue it for ' + _leadWords(adopt) + ', or start new?';
     if (work.wasSaved) return 'You have unsaved changes to the estimate for ' + (who || 'this customer') + '. Continue it, or start new?';
     return who ? 'You have an unsaved estimate for ' + who + '. Continue it, or start new?'
       : 'You have an unsaved estimate with no customer yet. Continue it, or start new?';
   }
   // → 'continue' | 'new'. No answer (Esc, a tap outside) = continue.
-  function _askUnsaved(work) {
+  function _askUnsaved(work, opts) {
     const L = _linkMod();
     let p;
     try {
       p = L.ask({
         title: 'Unsaved estimate',
-        body: _unsavedBody(work),
+        body: _unsavedBody(work, opts),
         note: 'Start new keeps this one as a draft on this device.',
         buttons: [{ id: 'continue', label: 'Continue it', primary: true }, { id: 'new', label: 'Start new' }],
         escId: 'continue',
@@ -5189,12 +5203,14 @@
   // this estimate is already for (its choices are marked "from call" and are
   // undone if the builder is closed untouched, as before).
   function _continueWork(work, opts, reopenV3) {
+    const adopt = _adoptLead(work, opts);
     if (work.kind !== 'memory') {
       _resetEstimateState();
       _markClean();
       _applyDraft(work.draft);
       if (reopenV3) _v3Open(false);
     }
+    if (adopt) prefillFromLead(adopt);
     const lead = work.kind === 'memory' ? ((state.customer && state.customer.leadId) || state.leadId || null) : null;
     const callSrc = (lead && opts.leadId === lead) ? _callPrefillSource(lead, opts) : null;
     if (callSrc) {
@@ -5242,7 +5258,7 @@
     syncCustomerInputs();
     render();
     _asking = true;
-    _askUnsaved(work).then((choice) => {
+    _askUnsaved(work, opts).then((choice) => {
       _asking = false;
       // (true: that render used up the step layer's "customer already filled" skip.)
       _settleWork(work, opts, choice, () => startNew(true), true);
