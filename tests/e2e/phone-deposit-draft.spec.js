@@ -138,7 +138,8 @@ test.describe('phone deposit draft: review & send chip on the customer page @sha
     await page.screenshot({ path: test.info().outputPath('deposit-draft-row-390.png') });
 
     // Review & send → the existing invoice detail, with its own Send button.
-    const review = page.locator('#invoiceList [data-action="NBDCustomerInvoices.review"]');
+    // The sent $2,000 invoice has its own "Open invoice" (2026-12-22), so look on the draft's row.
+    const review = page.locator('#invoiceList .is-deposit-draft [data-action="NBDCustomerInvoices.review"]');
     await expect(review).toHaveCount(1);
     const rb = await review.boundingBox();
     expect(rb && rb.height >= 44).toBeTruthy(); // a thumb-sized tap
