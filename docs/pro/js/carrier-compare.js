@@ -138,7 +138,7 @@
     // Not read back means not known: adding one now could write over what is saved.
     if (S.lost) return '<p class="cc-err" role="alert">What you saved for this customer did not load. Close this and open it again.</p>';
     const err = '<p class="cc-err" role="alert">' + esc(S.err || '') + '</p>';
-    if (!S.paper || !S.paper.lines.length) return err + '<p>Choose the carrier’s estimate for this customer. It is read on this device, and the file is not uploaded or kept.</p>' + readCard(false);
+    if (!S.paper || !S.paper.lines.length) return err + '<p>Choose the carrier’s estimate for this customer. It is read on this device, and the file is not uploaded or kept. Only its lines and totals are saved, for you.</p>' + readCard(false);
     const o = ours(), c = L().compare(o, S.paper), is = (f) => c.rows.filter(f);
     return err + readNote(S.paper)
       + (S.paper.skipped ? '<p class="cc-warn">' + S.paper.skipped + ' more lines were left out. This holds ' + L().MAX_LINES + '.</p>' : '')

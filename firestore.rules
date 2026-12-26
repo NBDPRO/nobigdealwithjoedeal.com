@@ -4067,6 +4067,38 @@ service cloud.firestore {
         allow create, update: if ccDocOk() && ccOwner();
       }
 
+      // ── COMPANY JOB TEMPLATES (2026-12-25, J-060) ──
+      // companies/{companyId}/jobTemplates/{templateId}: the job templates the owner
+      // shared with the team (job-templates-shared.js). Joe: "Only the owner" edits
+      // them, so not a company_admin, manager, rep or viewer; everyone in the company
+      // reads them. The owner is the uid the company is keyed by, or the uid the
+      // company doc names (as owner_numbers above). `version` goes up by one on every
+      // write, so two devices cannot overwrite each other. Never deleted: Stop sharing
+      // writes tpl: null. No cost is kept here (catalogCosts/{companyId}.jtCosts).
+      match /jobTemplates/{tplId} {
+        function jtOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function jtDocOk(lastVersion) {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.id == tplId && tplId.size() <= 200
+            && (d.tpl == null || (d.tpl is map && d.tpl.id == tplId && d.tpl.name is string && d.tpl.items is list && d.tpl.items.size() <= 300))
+            && (d.prev == null || (d.prev is map && d.prev.id == tplId))
+            && d.version == lastVersion + 1
+            && d.updatedAt == request.time
+            && d.updatedBy == request.auth.uid;
+        }
+        allow read: if ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create: if jtDocOk(0) && jtOwner();
+        allow update: if jtDocOk(resource.data.version) && jtOwner();
+        allow delete: if false;
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.

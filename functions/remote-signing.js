@@ -848,17 +848,22 @@ exports.createSignRequest = onCall(
       const fromEmail = secretOr(EMAIL_FROM, 'noreply@nobigdealwithjoedeal.com');
       const link = SIGN_URL_BASE + token;
       const docName = escHtml(docMeta.typeName || docMeta.type || 'document');
-      const repName = escHtml(tenantName || lead.repName || 'No Big Deal Home Solutions');
+      // NBD's name is for NBD only (ESL.senderName, keyed on the tenant); a
+      // company that set none gets the e-sign envelope's nameless wording. The
+      // From name and Reply-To are the company's own, as in sendEmail.
+      const repName = escHtml(tenantName || lead.repName || ESL.senderName('', tenantKey));
+      const sender = ESL.senderFor(tenantKey, tenantProfile, fromEmail);
       // Email category: TRANSACTIONAL — a document signing link. Not gated by the unsubscribe register (email-suppression.js SEND_PATHS).
       const response = await MessagingControls.guardResend(getFirestore(), resend).emails.send({
-        from: fromEmail,
+        from: sender.from,
+        ...(sender.replyTo ? { reply_to: sender.replyTo } : {}),
         to: signerEmail,
         // Subject is plain text: the tenant-written type name is cleaned, NOT
         // HTML-escaped (docName above is the escaped body copy).
         subject: `Please sign your ${ESL.cleanLabel(docMeta.typeName || docMeta.type || 'document', 60) || 'document'}`,
         html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#12223d;">
           <p>Hi ${escHtml(signerName || lead.firstName || 'there')},</p>
-          <p>${repName} has a <strong>${docName}</strong> ready for your signature. It only takes a minute — just tap the button, sign on your phone, and you're done.</p>
+          <p>${repName ? `${repName} has a <strong>${docName}</strong> ready` : `Your <strong>${docName}</strong> is ready`} for your signature. It only takes a minute — just tap the button, sign on your phone, and you're done.</p>
           <p style="text-align:center;margin:28px 0;">
             <a href="${escHtml(link)}" style="background:#bd5728;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:700;display:inline-block;">Review &amp; Sign</a>
           </p>
@@ -922,9 +927,11 @@ exports.getSignDocument = onRequest(
 
     // Re-check the path on every use: a token minted before the 2026-10-05
     // fix may name an object outside its lead.
+    let tenantKey = tok.ownerUid || null;
     {
       let lead = null;
       try { const ls = await db.doc(`leads/${tok.leadId}`).get(); lead = ls.exists ? ls.data() : null; } catch (_) { lead = null; }
+      if (lead) tenantKey = lead.companyId || lead.userId || tenantKey;
       if (!(await signablePathOwner(db, tok.htmlPath, tok.leadId, lead, tok, false))) {
         logger.error('[getSignDocument] htmlPath outside lead prefix — refusing', { token: token.slice(0, 6), leadId: tok.leadId || null });
         res.status(410).json({ error: LINK_INVALID_MSG, reason: 'inactive' }); return;
@@ -989,6 +996,8 @@ exports.getSignDocument = onRequest(
       signerName: tok.signerName || '',
       // '' for NBD (page keeps its NBD chrome); tenant name for white-label.
       companyName: tok.companyName || '',
+      // The name to show: NBD's for NBD, '' for a company that set none (as getEsignEnvelope answers).
+      senderName: ESL.senderName(tok.companyName, tenantKey),
     });
   }
 );
@@ -1235,6 +1244,7 @@ exports.submitSignature = onRequest(
           }),
         });
         return { leadId: t.leadId, docId: t.docId, ownerUid: t.ownerUid, htmlPath: t.htmlPath, signerName: t.signerName || '',
+          signerEmail: t.signerEmail || '', docTypeName: t.docTypeName || '',
           docType: t.docType || null,
           clauseSetVersion: t.clauseSetVersion || null, clauseIds: Array.isArray(t.clauseIds) ? t.clauseIds : [],
           clauseRefsMismatch: t.clauseRefsMismatch === true,
@@ -1479,6 +1489,7 @@ exports.submitSignature = onRequest(
     // is recorded; a failure here only leaves the card where it was.
     // Only a STORED signed copy moves the job (Joe 2026-11-14, #3053) and retires the customer's other pending
     // contract links (#3055 review H1); an unsaved one leaves both as they were, so the re-sent link can finish it.
+    let after = {};
     if (recordSaved) {
       const spineOut = await spineAfterRemoteSign(db, info);
       if (CW.isContractDocType(info.docType) || (spineOut && spineOut.spine)) {
@@ -1501,6 +1512,22 @@ exports.submitSignature = onRequest(
           + '), so bills follow the estimate as it stood at signing — check it.';
       }
       note.message += moved;
+      // What the page may say comes next, and (switch signedCopyEmail, default off) the signed copy as a draft for the rep.
+      try {
+        await awaitBriefly([require('./after-signing').afterSigning(db, {
+          leadId: info.leadId, spine: spineOut, emailedTo: info.signerEmail,
+          isContract: CW.isContractDocType(info.docType) || !!(spineOut && spineOut.spine),
+          contractorSigns: companyBlocks(signatureBlocks(recordHtml) || []).some((b) => !blockIsFinal(b.open)),
+        }).then((a) => { after = a; })]);
+      } catch (e) { logger.warn('[submitSignature] next steps left out', { msg: e.message }); }
+      try {
+        const SC = require('./signed-copy-draft');
+        // The person the link went to (the customer, when it was handed over another way), then a co-owner who signed on the same page.
+        const signers = [{ name: info.signerName, email: info.signerEmail, isCustomer: !info.signerEmail }]
+          .concat(DE.signedRoles(recordHtml).filter((r) => r.role === 'homeowner2').map(() => ({ name: '', email: '' })));
+        const sc = await SC.draftSignedCopy(db, { leadId: info.leadId, sourceId: 'doc-' + info.docId, docId: info.docId, title: info.docTypeName, signers });
+        note.message += SC.bellText(sc);
+      } catch (e) { logger.warn('[submitSignature] signed copy draft left out', { msg: e.message }); }
     }
     if (!notified) {
       try { await db.collection('notifications').add(note); } catch (e) {
@@ -1510,6 +1537,6 @@ exports.submitSignature = onRequest(
     }
     try { await require('./customer-action-push').pushCustomerAction(db, { kind: note.title === 'Document signed' ? 'signed' : 'signed_problem', leadId: info.leadId, ownerUid: info.ownerUid, name: info.signerName }); } catch (_) { /* the bell above stands */ }
 
-    res.status(200).json(recordSaved ? { ok: true } : { ok: true, saved: false });
+    res.status(200).json(recordSaved ? { ok: true, ...after } : { ok: true, saved: false });
   }
 );
