@@ -392,8 +392,14 @@
     if (!main) return;
     main.innerHTML = '<div class="error-state" data-transient="' + (state.transient ? '1' : '0') + '">'
       + '<h2>' + esc(state.title) + '</h2>'
-      + '<div>' + esc(state.body) + '</div></div>';
+      + '<div>' + esc(state.body) + '</div>'
+      + (state.transient ? '<button type="button" class="btn" data-portal-retry>Try again</button>' : '') + '</div>';
   }
+  document.addEventListener('click', function (e) {
+    if (!(e.target && e.target.closest && e.target.closest('[data-portal-retry]'))) return;
+    document.getElementById('mainWrap').innerHTML = '<div class="loading-state">Loading your project...</div>';
+    loadView();
+  });
 
   async function loadView() {
     const token = getToken().trim();
@@ -516,15 +522,19 @@
   // ─── Banner UI ──────────────────────────────────────────────────
   // One banner at a time, slides in from the top of the page. Auto-
   // dismisses after 8s; clicking it dismisses immediately.
+  // kind 'link_dead' (the link stopped working) is not good news: red, read out
+  // at once, and it stays until tapped away.
   function _showUpdateBanner(events) {
     if (!Array.isArray(events) || !events.length) return;
+    const linkDead = events[0].kind === 'link_dead';
+    if (linkDead) { const pill = document.getElementById('livePill'); if (pill) pill.remove(); }   // no longer "Live"
     const existing = document.getElementById('liveBanner');
     if (existing) existing.remove();
     const banner = document.createElement('div');
     banner.id = 'liveBanner';
-    banner.setAttribute('role', 'status');
-    banner.setAttribute('aria-live', 'polite');
-    banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translate(-50%, -120%);background:var(--green, #2ecc8a);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
+    banner.setAttribute('role', linkDead ? 'alert' : 'status');
+    if (!linkDead) banner.setAttribute('aria-live', 'polite');
+    banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translate(-50%, -120%);background:' + (linkDead ? 'var(--nbd-danger, #dc2626)' : 'var(--green, #2ecc8a)') + ';color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:var(--z-toast, 10002);cursor:pointer;max-width:90vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);';
     // Stack the messages — typically 1-2; cap at 3 lines so it can't
     // grow off-screen if a slow homeowner returns to a much-updated page.
     events.slice(0, 3).forEach((e) => {
@@ -536,7 +546,7 @@
     document.body.appendChild(banner);
     // Trigger the slide-in via rAF so the initial off-screen style applies first.
     requestAnimationFrame(() => { banner.style.transform = 'translate(-50%, 0)'; });
-    setTimeout(() => {
+    if (!linkDead) setTimeout(() => {
       if (banner.parentNode) {
         banner.style.transform = 'translate(-50%, -120%)';
         setTimeout(() => banner.remove(), 400);
@@ -635,7 +645,7 @@
         _pollStopped = true;
         clearTimeout(_pollTimer);
         _pollTimer = null;
-        _showUpdateBanner([{ msg: 'This link is no longer valid. Contact your rep for a fresh link.' }]);
+        _showUpdateBanner([{ kind: 'link_dead', msg: 'This link is no longer valid. Contact your rep for a fresh link.' }]);
         return;
       }
       if (!res.ok) return; // transient failure — try again on next tick
@@ -935,10 +945,46 @@
     });
   } catch (_) { /* printing is best-effort */ }
 
+  // ─── A repaint never takes what the customer is writing (2026-12-22) ───
+  // The 30s poll repaints the whole page when something changed. A card with a
+  // half-written message, a picked time, stars or a photo in it stays where it
+  // is, focus and all, and only the rest of the page is redrawn around it.
+  // Card id → the control its new version must still have: once the server
+  // answers with another card there (a rating saved, a claim open), that wins.
+  const KEEP_CARDS = { 'cuh-card': 'cuh-pick', 'cr-card': 'cr-send', 'pm-card': 'pm-text', 'cb-card': 'cb-send', 'wc-card': 'wc-send' };
+  function _markInUse(id, on) {
+    const card = document.getElementById(id);
+    if (card && card.dataset) card.dataset.inUse = on ? '1' : '';
+  }
+  function _cardsInUse() {
+    return Object.keys(KEEP_CARDS).map(function (id) { return document.getElementById(id); }).filter(function (card) {
+      if (!card || !card.dataset || typeof card.contains !== 'function') return false;
+      return card.dataset.inUse === '1' || card.contains(document.activeElement)
+        || (card.id === 'pm-card' && _pmPending.size > 0)
+        || Array.from(card.querySelectorAll('input, textarea')).some(function (f) { return String(f.value || '').trim() !== ''; });
+    });
+  }
+  // Redraws main around the cards in use; returns the ids it kept.
+  function _redrawAround(main, html, cards) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    const keep = cards.filter(function (c) { return !!box.querySelector('#' + c.id + ' #' + KEEP_CARDS[c.id]); });
+    if (!keep.length) return [];
+    const mark = keep.find(function (c) { return c.contains(document.activeElement); }) || keep[0];
+    const top = mark.getBoundingClientRect().top;
+    Array.from(main.children).forEach(function (el) { if (keep.indexOf(el) === -1) el.remove(); });
+    let at = main.firstChild;
+    Array.from(box.children).forEach(function (el) {
+      const mine = keep.find(function (c) { return c.id === el.id; });
+      if (mine) at = mine.nextSibling;
+      else main.insertBefore(el, at);
+    });
+    window.scrollBy(0, mark.getBoundingClientRect().top - top);   // cards above may have grown
+    return keep.map(function (c) { return c.id; });
+  }
+
   function renderView(view) {
     const firstName = (view.homeowner && view.homeowner.firstName) || '';
-    const lastName  = (view.homeowner && view.homeowner.lastName)  || '';
-    const fullName = (firstName + ' ' + lastName).trim();
     const address = (view.homeowner && view.homeowner.address) || '';
     repName = (view.rep && view.rep.displayName) || 'Your Rep';
     // NBD-gate for the few customer-visible fallback labels that hardcode the
@@ -1035,6 +1081,15 @@
           }
           var _safeLum = _relLum(_hexToRgb(safeAccent));
           var _fg = _contrast(_safeLum, 1) >= _contrast(_safeLum, DARK_INK_LUM) ? '#ffffff' : '#12223D';
+          // The same colour as TEXT on this page's cream and white (the total,
+          // "See all steps", outline buttons): darker until it reads. A light
+          // colour that works under dark ink on a button does not work as type.
+          var PAGE_LUM = _relLum(_hexToRgb('#f0ede7'));   // --nbd-bg-sunken, the darkest of them
+          var _asText = function (k) {
+            var c = _hexToRgb(safeAccent).map(function (v) { return v * k; });
+            for (var j = 0; j < 60 && _contrast(_relLum(c), PAGE_LUM) < AA; j++) c = c.map(function (v) { return v * 0.95; });
+            return _rgbToHex(c);
+          };
 
           // Override the whole orange RAMP, not just the base token — the
           // tenant drill showed mixed blue/orange (progress dots, eyebrow,
@@ -1047,9 +1102,13 @@
           var _apply = function (st) {
             st.setProperty('--nbd-orange', safeAccent);
             st.setProperty('--accent', safeAccent);
-            st.setProperty('--nbd-orange-deep', 'color-mix(in srgb, ' + safeAccent + ' 78%, #000)');
+            st.setProperty('--nbd-orange-cta', safeAccent);
+            // Pressed: away from the ink on it, so the label stays readable.
+            st.setProperty('--nbd-orange-cta-deep', 'color-mix(in srgb, ' + safeAccent + ' 85%, ' + (_fg === '#ffffff' ? '#000' : '#fff') + ')');
+            st.setProperty('--nbd-orange-text', _asText(1));
+            st.setProperty('--nbd-orange-deep', _asText(0.78));
             st.setProperty('--nbd-orange-medium', 'color-mix(in srgb, ' + safeAccent + ' 88%, #000)');
-            st.setProperty('--nbd-orange-ink', 'color-mix(in srgb, ' + safeAccent + ' 60%, #000)');
+            st.setProperty('--nbd-orange-ink', _asText(0.6));
             st.setProperty('--nbd-orange-soft', 'color-mix(in srgb, ' + safeAccent + ' 12%, transparent)');
             st.setProperty('--nbd-orange-glow', 'color-mix(in srgb, ' + safeAccent + ' 30%, transparent)');
             st.setProperty('--nbd-ink-on-orange', _fg);
@@ -1071,7 +1130,7 @@
     // Hero
     document.getElementById('heroWrap').style.display = '';
     document.getElementById('heroCompany').textContent = companyName;
-    document.getElementById('heroTitle').textContent = fullName
+    document.getElementById('heroTitle').textContent = firstName
       ? 'Hey ' + firstName + ', here\'s your project'
       : 'Your project';
     document.getElementById('heroSub').textContent = address
@@ -1145,10 +1204,12 @@
       const _curPos = steps.findIndex(function (s) { return s.state === 'current'; });
       const stepOfText = copy.stepOf && _curPos >= 0 ? _fillCopy(copy.stepOf, { n: _curPos + 1, total: total }) : '';
 
-      // One segment per step; the state rides on a data attribute for CSS.
+      // One segment per step; the state rides on a data attribute for CSS. As
+      // many green ones as "N of M done" says: the server counts the step the job
+      // is on once it is reached and waits on nothing.
       const bar = '<div class="progress-bar" aria-hidden="true">' +
-        steps.map(function (s) {
-          return '<span class="progress-seg" data-state="' + esc(s.state) + '"></span>';
+        steps.map(function (s, i) {
+          return '<span class="progress-seg" data-state="' + esc(i < doneCount ? 'done' : s.state) + '"></span>';
         }).join('') +
       '</div>';
 
@@ -1608,7 +1669,10 @@
           '</div>'
         : '';
 
-      parts.push(
+      // A signed job's slot is a call about the build ("Questions before your
+      // build?"), so it goes once the build has started (2026-12-22).
+      const buildStep = _progressSteps((view.progress || {}).milestones, (view.progress || {}).currentIndex).find((s) => s.key === 'build');
+      if (!signedNow || !buildStep || buildStep.state === 'upcoming') parts.push(
         '<div class="card" id="book-card" style="' + borderCss + '">' +
           '<div class="card-label">' + esc(label) + '</div>' +
           '<div class="card-title">' + esc(title) + '</div>' +
@@ -1681,8 +1745,8 @@
         '<div class="card-label">📸 Show Us What You See</div>' +
         '<div class="card-title">Upload a photo</div>' +
         '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Spotted storm damage? Mid-job concern? Want to show us the finished work? Snap a photo — your rep gets it in seconds.</p>' +
-        '<input id="cuh-file" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" style="display:none;">' +
-        '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
+        '<input id="cuh-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;">' +
+        '<button id="cuh-pick" type="button" class="btn" style="width:100%;padding:14px;font-size:15px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;">📷 Choose a photo</button>' +
         '<div id="cuh-preview" style="display:none;margin-top:12px;"></div>' +
         '<div id="cuh-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
       '</div>'
@@ -1737,11 +1801,11 @@
             : '<p style="color:var(--muted);margin:0 0 14px;font-size:14px;line-height:1.5;">Your rep would love to hear how the project went. It only takes a tap.</p>') +
           '<div id="cr-stars" style="display:flex;justify-content:space-between;gap:6px;margin-bottom:14px;">' +
             [1,2,3,4,5].map(n =>
-              '<button type="button" class="cr-star" data-stars="' + n + '" aria-label="' + n + ' stars" style="flex:1;padding:14px 0;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:#888;font-size:24px;cursor:pointer;transition:all 120ms ease;-webkit-tap-highlight-color:transparent;">☆</button>'
+              '<button type="button" class="cr-star" data-stars="' + n + '" aria-label="' + n + ' stars" style="flex:1;min-width:0;padding:14px 0;border-radius:8px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:#888;font-size:24px;cursor:pointer;transition:all 120ms ease;-webkit-tap-highlight-color:transparent;">☆</button>'
             ).join('') +
           '</div>' +
           '<textarea id="cr-comment" rows="2" maxlength="500" placeholder="Tell us a bit more (optional)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;resize:vertical;margin-bottom:10px;display:none;"></textarea>' +
-          '<button id="cr-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;display:none;">Send rating</button>' +
+          '<button id="cr-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;display:none;">Send rating</button>' +
           '<div id="cr-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
           '<div id="cr-thanks" style="display:none;margin-top:8px;padding:14px;border-radius:8px;background:rgba(46,204,138,0.08);border:1px solid rgba(46,204,138,0.45);"></div>' +
         '</div>'
@@ -1784,7 +1848,7 @@
       '<div class="card" id="pm-card">' +
         '<div class="card-label">💬 Message Your Rep</div>' +
         '<div class="card-title">Quick questions, anytime</div>' +
-        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see this in their CRM.</p>' +
+        '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">No phone tag. ' + esc(repFirst(true)) + ' will see your message.</p>' +
         '<div id="pm-thread" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:var(--bg, #0a1424);border-radius:8px;border:1px solid var(--br, #2a3344);margin-bottom:12px;">' +
           '<div id="pm-empty" style="color:var(--muted);font-size:13px;text-align:center;padding:18px 8px;line-height:1.5;">' +
             '<div style="font-size:28px;margin-bottom:6px;">💬</div>' +
@@ -1796,11 +1860,11 @@
         // these himself; a tenant's turnaround is theirs to state, so a
         // tenant portal shows nothing here.
         (isNbdCompany ? '<p class="pm-reply-line" data-pm-reply-line>Joe usually answers the same day.</p>' : '') +
-        '<textarea id="pm-text" rows="2" maxlength="2000" placeholder="Type your message… (Enter to send · Shift+Enter for new line)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:6px;"></textarea>' +
+        '<textarea id="pm-text" rows="2" maxlength="2000" placeholder="Type your message…' + (_enterSends() ? ' (Enter to send · Shift+Enter for new line)' : '') + '" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;margin-bottom:6px;"></textarea>' +
         '<div style="display:flex;align-items:center;justify-content:flex-end;margin-bottom:8px;">' +
           '<div id="pm-counter" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;">0 / 2000</div>' +
         '</div>' +
-        '<button id="pm-send" type="button" class="btn" disabled style="width:100%;padding:12px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Send</button>' +
+        '<button id="pm-send" type="button" class="btn" disabled style="width:100%;padding:12px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Send</button>' +
         '<div id="pm-status" style="display:none;margin-top:8px;padding:8px;border-radius:6px;font-size:12px;"></div>' +
       '</div>'
     );
@@ -1823,7 +1887,7 @@
           '<button type="button" class="cb-slot" data-slot="anytime">Anytime this week</button>' +
         '</div>' +
         '<textarea id="cb-note" rows="2" maxlength="280" placeholder="What\'s the best way to reach you? (optional)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;resize:vertical;margin-bottom:10px;"></textarea>' +
-        '<button id="cb-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Pick a time first</button>' +
+        '<button id="cb-send" type="button" class="btn" disabled style="width:100%;padding:13px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;cursor:pointer;opacity:0.55;">Pick a time first</button>' +
         '<div id="cb-status" style="display:none;margin-top:10px;padding:10px;border-radius:6px;font-size:13px;"></div>' +
       '</div>'
     );
@@ -1861,7 +1925,7 @@
           '<div id="wc-form">' +
             '<textarea id="wc-issue" rows="2" maxlength="2000" placeholder="What\'s going on? (e.g. leak near the chimney, missing shingle)" ' +
               'style="width:100%;background:var(--bg,#0a1424);border:1px solid var(--br,#2a3344);border-radius:8px;padding:10px 12px;color:inherit;font:inherit;font-size:13px;resize:vertical;margin-bottom:10px;box-sizing:border-box;"></textarea>' +
-            '<button type="button" id="wc-send" style="display:block;width:100%;text-align:center;padding:12px;background:var(--accent,#A14A22);color:#fff;border:none;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;">🛟 Start a warranty claim</button>' +
+            '<button type="button" id="wc-send" style="display:block;width:100%;text-align:center;padding:12px;background:var(--accent,#A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;">🛟 Start a warranty claim</button>' +
             '<div id="wc-status" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;font-size:12px;"></div>' +
           '</div>'
         );
@@ -1869,7 +1933,7 @@
         '<div class="card" id="wc-card" style="background:linear-gradient(135deg, rgba(189,87,40,.04), rgba(189,87,40,.01)); border:1px solid rgba(189,87,40,.35);">' +
           '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;">' +
             '<div>' +
-              '<div class="card-label" style="color:var(--accent,#A14A22);">🛡️ Digital Warranty Card</div>' +
+              '<div class="card-label" style="color:var(--nbd-orange-text, var(--accent,#A14A22));">🛡️ Digital Warranty Card</div>' +
               '<div class="card-title" style="margin-top:2px;">' + esc(w.tierLabel || pledgeTitle) + '</div>' +
             '</div>' +
             '<div style="background:' + tierAccent + ';color:#fff;font-family:\'Barlow Condensed\',sans-serif;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-radius:3px;white-space:nowrap;">' + esc(w.tier || 'standard') + '</div>' +
@@ -1950,11 +2014,11 @@
           '<p style="color:var(--muted);margin:0 0 14px;font-size:13px;line-height:1.5;">Send your neighbor our way — they get a no-pressure roof check, you get our thanks.</p>' +
           (statPill ? '<div style="margin-bottom:14px;">' + statPill + '</div>' : '') +
           '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
-            '<input id="rf-link" type="text" readonly aria-label="Your referral link" value="' + esc(referLink) + '" style="flex:1;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:12px;">' +
+            '<input id="rf-link" type="text" readonly aria-label="Your referral link" value="' + esc(referLink) + '" style="flex:1;min-width:0;padding:10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:12px;">' +
             '<button id="rf-copy" type="button" style="padding:0 14px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--surface-2,#13243d);color:var(--text);border:1px solid var(--br, #2a3344);border-radius:6px;cursor:pointer;white-space:nowrap;">Copy</button>' +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<a href="sms:?&body=' + smsBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--accent, #A14A22);color:#fff;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">💬 Text it</a>' +
+            '<a href="sms:?&body=' + smsBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">💬 Text it</a>' +
             '<a href="mailto:?subject=' + emailSubject + '&body=' + emailBody + '" style="flex:1;min-width:120px;text-align:center;padding:10px;background:var(--surface-2,#13243d);color:var(--text);border:1px solid var(--br, #2a3344);border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.04em;">✉️ Email it</a>' +
           '</div>' +
           '<div id="rf-status" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;font-size:12px;background:rgba(46,204,138,.12);color:var(--nbd-success);border:1px solid rgba(46,204,138,.4);text-align:center;"></div>' +
@@ -2026,7 +2090,13 @@
       );
     }
 
-    document.getElementById('mainWrap').innerHTML = parts.join('');
+    const inUse = _cardsInUse();
+    const kept = inUse.length ? _redrawAround(document.getElementById('mainWrap'), parts.join(''), inUse) : [];
+    if (!kept.length) document.getElementById('mainWrap').innerHTML = parts.join('');
+
+    // Each card's label is a heading a screen reader can jump to (the page had
+    // only its h1).
+    document.querySelectorAll('#mainWrap .card-label').forEach(function (h) { h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '2'); });
 
     // Thursday card: built once, moved into each re-render's slot.
     const thursdaySlot = document.getElementById('thursdayVideoSlot');
@@ -2036,20 +2106,21 @@
     // interval closed over the OLD (now-detached) node — rep replies would
     // append into an orphan and never show. Kill the stale interval so
     // wireMessagingCard() below rebinds it to the fresh node (QA finding).
-    if (_pmPollHandle) { clearInterval(_pmPollHandle); _pmPollHandle = null; }
+    // A card kept as it was (_redrawAround) is still wired: never twice.
+    if (_pmPollHandle && kept.indexOf('pm-card') === -1) { clearInterval(_pmPollHandle); _pmPollHandle = null; }
 
     // Wave 118: wire up the customer photo upload card.
-    wireUploadCard();
+    if (kept.indexOf('cuh-card') === -1) wireUploadCard();
     // Wave 119: wire up the callback request card.
-    wireCallbackCard();
+    if (kept.indexOf('cb-card') === -1) wireCallbackCard();
     // 2026-09-15 (Warranty Claim lane): wire up the warranty claim form
     // (no-op if not rendered — hidden entirely without a warranty cert, and
     // replaced with a status line instead of a form once a claim is open).
-    wireWarrantyClaimCard();
+    if (kept.indexOf('wc-card') === -1) wireWarrantyClaimCard();
     // Wave 121: wire up the rating card (no-op if not rendered).
-    wireRatingCard(view);
+    if (kept.indexOf('cr-card') === -1) wireRatingCard(view);
     // Wave 123: wire up the messaging thread + compose.
-    wireMessagingCard();
+    if (kept.indexOf('pm-card') === -1) wireMessagingCard();
     // D-2.7: hydrate each before/after slot with the slider widget.
     wireBeforeAfterSliders(view);
     // Step 16: wire the Refer-a-friend Copy button (no-op when card
@@ -2379,6 +2450,11 @@
   //     "burst" (>5 min gap from previous message)
   let _pmPollHandle = null;
   let _pmLastFetch = 0;
+  // On a touch screen Return starts a new line, as it does everywhere else on
+  // the phone; only a keyboard and mouse get Enter to send.
+  function _enterSends() {
+    try { return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { return true; }
+  }
   let _pmVisWired = false; // visibilitychange listener registered once, not per re-render
   // Locally-tracked outgoing messages waiting for the server roundtrip
   // to surface them in the next fetched thread. Keyed by client-side
@@ -2439,9 +2515,9 @@
       const time = escMsg(fmtTime(m.createdAt || (m._pending ? Date.now() : 0)));
       if (!isYou) return time;
       if (m._pending && !m._failed) return '<span style="opacity:.7;">Sending…</span>';
-      if (m._failed)                 return '<span style="color:var(--nbd-danger);">Tap to retry</span>';
+      if (m._failed)                 return '<span style="font-weight:700;text-decoration:underline;">Tap to retry</span>';
       const readMark = m.readByRecipient
-        ? '<span style="color:#fff;letter-spacing:-3px;">✓✓</span>'
+        ? '<span style="letter-spacing:-3px;">✓✓</span>'
         : '<span style="opacity:.7;">✓</span>';
       return time + ' · ' + readMark;
     }
@@ -2496,13 +2572,14 @@
           'max-width:80%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.4;' +
           'word-wrap:break-word;align-self:' + (isYou ? 'flex-end' : 'flex-start') + ';' +
           'background:' + (isYou ? accent : 'var(--nbd-bg-tint)') + ';' +
-          'color:' + (isYou ? '#fff' : 'inherit') + ';' +
+          'color:' + (isYou ? 'var(--nbd-ink-on-orange, #fff)' : 'inherit') + ';' +
           'opacity:' + dim + ';' +
           'border-bottom-' + (isYou ? 'right' : 'left') + '-radius:4px;';
 
-        const showTime = shouldShowTime(prev, m);
+        // A message that did not go says so, even right under the one before it.
+        const showTime = m._failed || shouldShowTime(prev, m);
         const statusLine = showTime
-          ? '<div style="font-size:10px;opacity:0.7;margin-top:4px;text-align:' + (isYou ? 'right' : 'left') + ';">' +
+          ? '<div style="font-size:10px;opacity:' + (m._failed ? '1' : '0.7') + ';margin-top:4px;text-align:' + (isYou ? 'right' : 'left') + ';">' +
               (isYou ? 'You' : esc(repFirst(true))) + ' · ' + bubbleStatusLine(m, isYou) +
             '</div>'
           : '';
@@ -2589,7 +2666,7 @@
     // the convention every messaging app on the planet uses; the help
     // text is in the textarea placeholder.
     textEl.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && !ev.shiftKey) {
+      if (ev.key === 'Enter' && !ev.shiftKey && _enterSends()) {
         ev.preventDefault();
         if (!sendBtn.disabled) sendBtn.click();
       }
@@ -2713,6 +2790,7 @@
     Array.from(starsWrap.querySelectorAll('.cr-star')).forEach(b => {
       b.addEventListener('click', () => {
         chosenStars = Number(b.dataset.stars) || 0;
+        _markInUse('cr-card', true);
         paintStars(chosenStars);
         // Reveal comment + submit on first pick.
         if (commentEl) commentEl.style.display = 'block';
@@ -2807,7 +2885,7 @@
             thanksEl.style.background = 'rgba(251,191,36,0.08)';
             thanksEl.style.borderColor = 'rgba(251,191,36,0.45)';
             thanksEl.innerHTML =
-              '<div style="font-size:15px;font-weight:600;color:#fbbf24;margin-bottom:8px;">Thank you for the honest feedback.</div>' +
+              '<div style="font-size:15px;font-weight:600;color:var(--nbd-ink, inherit);margin-bottom:8px;">Thank you for the honest feedback.</div>' +
               '<div style="color:var(--muted);font-size:13px;line-height:1.5;">' +
               'We take this seriously. ' + esc(repFirst(true)) + ' will reach out within 24 hours to make this right.' +
               (reviewUrl ? ' You are also welcome to leave a public Google review.' : '') +
@@ -2815,7 +2893,7 @@
           }
         }
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = chosenStars >= 4 ? 'Send my rating' : 'Send feedback';
       }
@@ -2838,7 +2916,7 @@
     // Style the slot chips inline so we don't need a separate CSS bundle.
     Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
       b.style.cssText =
-        'padding:9px 14px;border-radius:999px;border:1px solid var(--br, #2a3344);' +
+        'padding:9px 14px;min-height:44px;border-radius:999px;border:1px solid var(--br, #2a3344);' +
         'background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;' +
         'cursor:pointer;-webkit-tap-highlight-color:transparent;transition:all 120ms ease;';
       b.addEventListener('click', () => selectSlot(b));
@@ -2846,11 +2924,12 @@
 
     function selectSlot(btn) {
       chosenSlot = btn.dataset.slot || null;
+      _markInUse('cb-card', true);
       Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
         const isActive = b === btn;
         b.style.background = isActive ? 'var(--accent, #A14A22)' : 'var(--bg, #0a1424)';
         b.style.borderColor = isActive ? 'var(--accent, #A14A22)' : 'var(--br, #2a3344)';
-        b.style.color = isActive ? '#fff' : 'inherit';
+        b.style.color = isActive ? 'var(--nbd-ink-on-orange, #fff)' : 'inherit';
       });
       sendBtn.disabled = false;
       sendBtn.style.opacity = '1';
@@ -2900,7 +2979,7 @@
           sendBtn.textContent = 'Send callback request';
           return;
         }
-        setStatus('✓ Got it! ' + esc(repName) + ' will reach out.', 'success');
+        setStatus('✓ Got it! ' + repName + ' will reach out.', 'success');
         // Lock the form so they don't double-send.
         Array.from(slotsWrap.querySelectorAll('.cb-slot')).forEach(b => {
           b.disabled = true; b.style.cursor = 'default'; b.style.opacity = '0.6';
@@ -2908,7 +2987,7 @@
         if (noteEl) noteEl.disabled = true;
         sendBtn.style.display = 'none';
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = 'Send callback request';
       }
@@ -2963,11 +3042,11 @@
           sendBtn.textContent = '🛟 Start a warranty claim';
           return;
         }
-        setStatus('✓ Got it! ' + esc(repName) + ' will follow up.', 'success');
+        setStatus('✓ Got it! ' + repName + ' will follow up.', 'success');
         issueEl.disabled = true;
         sendBtn.style.display = 'none';
       } catch (err) {
-        setStatus('Network error: ' + (err.message || 'try again'), 'error');
+        setStatus('Check your connection and try again.', 'error');
         sendBtn.disabled = false;
         sendBtn.textContent = '🛟 Start a warranty claim';
       }
@@ -2985,7 +3064,8 @@
     const status = document.getElementById('cuh-status');
     if (!pickBtn || !fileInput) return;
 
-    pickBtn.addEventListener('click', () => fileInput.click());
+    // In use from the tap: the phone's photo picker can stay open past a poll.
+    pickBtn.addEventListener('click', () => { _markInUse('cuh-card', true); fileInput.click(); });
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
@@ -3059,7 +3139,7 @@
             '<img src="' + dataUrl + '" alt="Photo preview" style="width:80px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">' +
             '<div style="flex:1;">' +
               '<input id="cuh-caption" type="text" placeholder="Optional note (e.g. \'Spot in the back\')" maxlength="280" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--br, #2a3344);background:var(--bg, #0a1424);color:inherit;font:inherit;font-size:13px;box-sizing:border-box;">' +
-              '<button id="cuh-send" type="button" class="btn" style="margin-top:8px;width:100%;padding:11px;font-size:14px;background:var(--accent, #A14A22);color:#fff;border:none;border-radius:6px;cursor:pointer;">Send to your rep</button>' +
+              '<button id="cuh-send" type="button" class="btn" style="margin-top:8px;width:100%;padding:11px;font-size:14px;background:var(--accent, #A14A22);color:var(--nbd-ink-on-orange, #fff);border:none;border-radius:6px;cursor:pointer;">Send to your rep</button>' +
             '</div>' +
           '</div>';
         setStatus('Add an optional note, then send.', 'info');
@@ -3104,10 +3184,11 @@
               preview.style.display = 'none';
               preview.innerHTML = '';
               fileInput.value = '';
+              _markInUse('cuh-card', false);
               setStatus('Got more? Upload another.', 'info');
             }, 1500);
           } catch (err) {
-            setStatus('Network error: ' + (err.message || 'try again'), 'error');
+            setStatus('Check your connection and try again.', 'error');
             sendBtn.disabled = false;
             sendBtn.textContent = 'Send to your rep';
           }

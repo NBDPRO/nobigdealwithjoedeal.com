@@ -57,6 +57,8 @@
     border-bottom: 3px solid var(--nbd-orange);
     margin-bottom: var(--nbd-space-6);
   }
+  /* A wide logo gives way to the title on a phone, never the other way round. */
+  .ev-header > div { min-width: 0; }
   .ev-brand {
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-xl);
@@ -150,7 +152,7 @@
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-4xl);
     font-weight: 800;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (estimate-view.js) */
     margin-top: var(--nbd-space-2);
   }
   .ev-line-list {
@@ -224,6 +226,8 @@
     padding: var(--nbd-space-5) var(--nbd-space-6);
     margin-bottom: var(--nbd-space-6);
     display: flex;
+    flex-wrap: wrap;   /* large text: the amount goes under its label, not off the screen */
+    gap: 0 var(--nbd-space-4);
     justify-content: space-between;
     align-items: center;
   }
@@ -240,6 +244,7 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
+  .ev-grand-note { font-size: var(--nbd-text-md); font-weight: 600; }
   .ev-cta-row {
     display: flex;
     flex-wrap: wrap;
@@ -327,6 +332,7 @@
     font-size: var(--nbd-text-xs);
     color: var(--nbd-ink-subtle);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   /* Loading placeholder (Grok QA 2026-12-20, 4D): grey bars in the estimate's
      shape while it loads, instead of one line of text. */
@@ -359,6 +365,6 @@
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
-<script src="js/estimate-view.js?v=13" defer></script>
+<script src="js/estimate-view.js?v=14" defer></script>
 </body>
 </html>

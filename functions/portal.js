@@ -2784,6 +2784,34 @@ exports.getPortalMessages = onRequest(
 //
 // Auth: portal_tokens entry validates the lead context. The
 // estimate must belong to the same lead as the token.
+// Signed, with no signed price on file, on the portal card's own rule
+// (_pricePending): the saved total may be a later edit, so the estimate page
+// shows no amount either (2026-12-22). A failed read shows it as before.
+async function estimatePricePending(db, tok, lead, est) {
+  if (hasSignedPrice(est) || est.signatureStatus === 'sent' || est.signatureStatus === 'viewed') return false;
+  if (est.signatureStatus === 'signed') return true;
+  try {
+    const tenant = portalTenant(tok, lead);
+    const mine = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => recordInPortalTenant(r, ['userId'], tenant));
+    const byLead = (name) => db.collection(name).where('leadId', '==', tok.leadId).limit(PORTAL_READ_LIMIT).get();
+    const deals = mine(await byLead('deal_rooms'));
+    const progress = resolveHomeownerProgress(lead || {}, {});
+    if (progress.currentIndex < 2 && !deals.some(PAS.dealIsAccepted)) return false;
+    const all = mine(await byLead('estimates')).filter((e) => e.deleted !== true)
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    // One beside the card keeps its amount there, so it does here.
+    const card = PAS.pickPortalEstimate(all, isSharedEstimate, deals);
+    if (!card || card.id !== est.id) return false;
+    return !!PAS.signedVia({
+      estimate: est, deals, progress, primaryEstimateId: (lead || {}).primaryEstimateId || null,
+      signedElsewhere: all.some((e) => e.id !== est.id && PAS.estimateIsSigned(e)),
+    });
+  } catch (e) {
+    logger.warn('[getEstimateForView] signed price check failed', { msg: e && e.message });
+    return false;
+  }
+}
+
 exports.getEstimateForView = onRequest(
   {
     region: 'us-central1',
@@ -2958,6 +2986,7 @@ exports.getEstimateForView = onRequest(
       tier:        tierApplies(priced) ? (priced.tier || null) : null,
       mode:        priced.mode || null,
       grandTotal:  priced.grandTotal ?? priced.total ?? null,
+      pricePending: await estimatePricePending(db, tok, tokLead, { ...est, id: estSnap.id }),
       total:       priced.total ?? priced.grandTotal ?? null,
       // Same whitelist for both readers — name / quantity / unit / lineTotal
       // only, so no material or labor cost key can ride along from either.
@@ -3085,6 +3114,15 @@ exports.getEstimateForView = onRequest(
       shownTiers.forEach((k) => { keptTiers[k] = safeEstimate.tiers[k]; });
       safeEstimate.tiers = keptTiers;
       safeEstimate.tierOrder = shownTiers;
+    }
+
+    // No amount means none anywhere: not in the lines, the packages or the terms.
+    if (safeEstimate.pricePending) {
+      Object.assign(safeEstimate, {
+        grandTotal: null, total: null, tiers: null, depositPlan: null,
+        quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
+        lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
+      });
     }
 
     // How to reach the company (Grok QA 2026-12-20, 4D): the tenant's own
