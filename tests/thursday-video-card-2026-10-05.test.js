@@ -218,15 +218,15 @@ const CONFIGURED = {
     ok('NBD deal: marker meta + card script injected in <head>',
       body.includes('<meta name="nbd-thursday" content="1">') && /<script src="\/pro\/js\/thursday-video\.js\?v=\d+" defer><\/script><\/head>/.test(body), body.slice(0, 600));
     const sN = (cN['script-src'] || []).concat(cN['script-src-elem'] || []);
-    ok('NBD deal CSP: scripts are deal-room.js + thursday-video.js by exact path only',
-      sN.length > 0 && sN.every((s) => /^https:\/\/[a-z.-]+\/pro\/(deal-room\.js|js\/thursday-video\.js)$/.test(s)) && sN.some((s) => /thursday-video/.test(s)), sN.join(' '));
+    ok('NBD deal CSP: scripts are deal-room.js + quote-question.js + thursday-video.js by exact path only',
+      sN.length > 0 && sN.every((s) => /^https:\/\/[a-z.-]+\/pro\/(deal-room\.js|js\/quote-question\.js|js\/thursday-video\.js)$/.test(s)) && sN.some((s) => /thursday-video/.test(s)), sN.join(' '));
     ok("NBD deal CSP: media-src 'self' only", (cN['media-src'] || []).join(' ') === "'self'", JSON.stringify(cN['media-src']));
     ok("NBD deal CSP keeps default-src 'none', form-action 'none', connect-src 'self'",
       (cN['default-src'] || []).join(' ') === "'none'" && (cN['form-action'] || []).join(' ') === "'none'" && (cN['connect-src'] || []).join(' ') === "'self'");
     ok('other tenant: no marker, no card script', !String(other.body).includes('nbd-thursday') && !String(other.body).includes('thursday-video.js'));
     const sO = (cO['script-src'] || []).concat(cO['script-src-elem'] || []);
-    ok('other tenant CSP: deal-room.js only, no media-src',
-      sO.length > 0 && sO.every((s) => /^https:\/\/[a-z.-]+\/pro\/deal-room\.js$/.test(s)) && !('media-src' in cO), other.headers['content-security-policy']);
+    ok('other tenant CSP: deal-room.js + quote-question.js only, no media-src',
+      sO.length > 0 && sO.every((s) => /^https:\/\/[a-z.-]+\/pro\/(deal-room|js\/quote-question)\.js$/.test(s)) && !('media-src' in cO), other.headers['content-security-policy']);
   } finally {
     stubs = null; Module._load = realLoad;
   }
