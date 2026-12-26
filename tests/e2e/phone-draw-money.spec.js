@@ -82,18 +82,14 @@ async function returningUser(context) {
     } catch (e) { /* storage blocked */ }
   });
 }
-// Native dialogs: accept (clearDraw's confirm, Save's lead confirmation) —
-// except when a test asks to dismiss the next one (main's "Classic" = Cancel).
+// Native dialogs: accept (clearDraw's confirm, Save's lead confirmation).
 async function dialogs(page) {
   const dlg = await autoDialogs(page); // the in-tab twin of the native handler below
   page.__dlg = dlg;
   page.__dialogLog = dlg.log; // in-tab dialogs log here as 'confirm: …'
-  Object.defineProperty(page, '__dismissNext', { configurable: true, get: () => dlg.dismissNext, set: (v) => { dlg.dismissNext = v; } });
   page.on('dialog', (d) => {
     page.__dialogLog.push(d.message());
-    const dismiss = page.__dismissNext;
-    page.__dismissNext = false;
-    (dismiss ? d.dismiss() : d.accept()).catch(() => {});
+    d.accept().catch(() => {});
   });
 }
 
@@ -166,37 +162,34 @@ function suite(label, ctxOpts, opts) {
       await page.evaluate((k) => document.querySelector(`#accessoryPanel [data-mr-action="toggleAccessoryMode"][data-mr-id="${k}"]`).click(), kind);
       await quiet();
     }
-    // Generate Estimate the way a rep does. The L2 in-page chooser names both
-    // builders; main's native confirm is answered by the dialog handler.
-    async function generate(builder, o) {
+    // Generate Estimate the way a rep does: the in-page review, then its one
+    // builder button.
+    async function generate(o) {
       o = o || {};
       const before = await page.evaluate(() => (window.__imports || []).length);
-      if (builder === 'classic') page.__dismissNext = true;
       await page.evaluate(() => { window.importToEstimate(); });
       const chooser = page.locator('#drawEstChooser.open');
       const shown = await chooser.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false);
-      page.__dismissNext = false;
       const info = { chooser: shown };
       if (shown) {
         await page.waitForTimeout(350); // .modal scales in; measure it settled
         info.text = await chooser.innerText();
         info.warning = (await chooser.locator('[data-role="est-warning"]').count()) > 0 ? await chooser.locator('[data-role="est-warning"]').innerText() : null;
         info.v2Disabled = await chooser.locator('[data-role="est-v2"]').isDisabled();
+        info.buttons = await chooser.locator('button').evaluateAll((els) => els.map((b) => b.dataset.role));
         const btns = await chooser.locator('button').evaluateAll((els) => els.map((b) => b.getBoundingClientRect().height));
         info.minButtonH = Math.min(...btns);
         const r = await chooser.locator('.modal').boundingBox();
         info.fits = !!r && r.x >= 0 && r.x + r.width <= (page.viewportSize().width + 0.5);
         if (o.ack) await chooser.locator('#drawEstAck').check();
-        const btn = chooser.locator(builder === 'classic' ? '[data-role="est-classic"]' : '[data-role="est-v2"]');
+        const btn = chooser.locator('[data-role="est-v2"]');
         // Nothing (a toast sits above modals) may cover the button a rep taps.
         const covered = await btn.evaluate((b) => { const r = b.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return h && !(h === b || b.contains(h)) ? (h.className || h.tagName) : ''; });
         expect(covered, 'the builder button is not covered').toBe('');
         if (touch) await btn.tap(); else await btn.click();
       }
-      if (builder !== 'classic') {
-        await expect.poll(() => page.evaluate(() => (window.__imports || []).length), { message: 'the V2 builder received an import' }).toBe(before + 1);
-        info.imp = await page.evaluate(() => window.__imports[window.__imports.length - 1].importMeasurements);
-      }
+      await expect.poll(() => page.evaluate(() => (window.__imports || []).length), { message: 'the V2 builder received an import' }).toBe(before + 1);
+      info.imp = await page.evaluate(() => window.__imports[window.__imports.length - 1].importMeasurements);
       return info;
     }
     const lineSum = (lines, t) => lines.filter((l) => l.type === t).reduce((s, l) => s + l.dist, 0);
@@ -241,7 +234,7 @@ function suite(label, ctxOpts, opts) {
       expect(s2.text.sq, '#cr-sq').toBe(s1.text.sq);
       expect(s2.saved.facets.length, 'sections saved').toBe(1);
       await stubImport();
-      const g = await generate('v2');
+      const g = await generate();
       expect(g.imp.rawSqft, 'V2 rawSqft = the one section, pitched').toBe(Math.round(parseFloat(s1.text.pitched)));
     });
 
@@ -324,7 +317,7 @@ function suite(label, ctxOpts, opts) {
       }
       Object.keys(want).forEach((k) => { want[k] = Math.round(want[k]); });
       await stubImport();
-      const g = await generate('v2', { ack: true });
+      const g = await generate({ ack: true });
       const imp = g.imp;
       for (const k of Object.keys(want)) expect(imp[k], `import ${k}`).toBe(want[k]);
       if (types.includes(1)) expect(imp.ridgeLf || 0, 'Ridge Vent is not ridge cap (ridgeLf = Ridge lines only)').toBe(want.ridgeLf || 0);
@@ -345,11 +338,11 @@ function suite(label, ctxOpts, opts) {
       expect(await page.evaluate(() => document.getElementById('lineList').textContent), 'sloped feet beside the flat chips').toMatch(/sloped/);
       // Slope switch OFF -> flat feet; Flat pitch -> 3/12, never the steep 8.
       await page.evaluate(() => { const b = document.getElementById('slopeLfToggle'); b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); });
-      const flat = (await generate('v2', { ack: true })).imp;
+      const flat = (await generate({ ack: true })).imp;
       expect(flat.rakeLf, 'slope off: rakeLf flat').toBe(Math.round(lineSum(st.saved.lines, 4)));
       await page.evaluate(() => { const b = document.getElementById('slopeLfToggle'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
       await page.evaluate(() => { const p = document.getElementById('pitchSel'); p.value = '1.0'; p.dispatchEvent(new Event('change', { bubbles: true })); });
-      const fl = (await generate('v2', { ack: true })).imp;
+      const fl = (await generate({ ack: true })).imp;
       expect(fl.pitch, 'a Flat drawing goes as 3/12 (the builder\'s lowest), not the steep 8/12').toBe(3);
       await page.evaluate(() => { const p = document.getElementById('pitchSel'); p.value = '1.202'; p.dispatchEvent(new Event('change', { bubbles: true })); });
     });
@@ -363,7 +356,7 @@ function suite(label, ctxOpts, opts) {
       await stubImport();
       // (The overlap itself reproduced only in WebKit's iPhone layout — see
       // the PR; here generate() asserts nothing covers the button it taps.)
-      const g = await generate('v2', { ack: true });
+      const g = await generate({ ack: true });
       expect(g.chooser && g.warning, 'the chooser warns').toMatch(/No roof area drawn/);
       expect(g.v2Disabled, 'V2 is disabled until the rep acknowledges').toBe(true);
       expect(g.imp.guttersLf, 'drawn gutter feet').toBe(Math.round(G.hav(WING.D, WING.C) + G.hav(WING.C, WING.B)));
@@ -384,14 +377,14 @@ function suite(label, ctxOpts, opts) {
       await placeAccessories('pipe', 2, at(WING.view, -22, 38));
       await placeAccessories('skylight', 1, at(WING.view, 8, 38));
       await stubImport();
-      const a = (await generate('v2')).imp;
+      const a = (await generate()).imp;
       expect(a.guttersLf, 'job A: drawn gutter feet').toBe(gutterTruth);
       expect([a.pipes, a.skylights], 'job A: pipes, skylights').toEqual([2, 1]);
       // Job B: the wing only, at 4/12 (so its import is told apart from A's).
       await fresh('perim');
       await page.evaluate(() => { const p = document.getElementById('pitchSel'); p.value = '1.054'; p.dispatchEvent(new Event('change', { bubbles: true })); });
       await closeWing();
-      const gb = await generate('v2');
+      const gb = await generate();
       const b = gb.imp;
       expect(b.guttersLf, 'job B, no gutters drawn: guttersLf is sent as 0 (the engine then prices from eave), never omitted').toBe(0);
       expect(b.pipes, 'job B: A\'s pipe count is cleared').toBe(0);
@@ -577,7 +570,7 @@ function suite(label, ctxOpts, opts) {
       expect(Math.abs(perS[0] - wing), `structure 1 ${perS[0]} sf`).toBeLessThanOrEqual(6);
       expect(Math.abs(perS[1] - garage), `garage ${perS[1]} sf`).toBeLessThanOrEqual(6);
       await stubImport();
-      const g = await generate('v2');
+      const g = await generate();
       expect(g.imp.rawSqft, 'the estimate gets the combined pitched area').toBe(Math.round(parseFloat(st.text.pitched)));
       expect(g.text, 'the chooser breaks it down by structure').toMatch(/By structure[\s\S]*Garage/i);
       expect(g.warning, 'both structures are measured: nothing to acknowledge').toBe(null);
@@ -595,7 +588,7 @@ function suite(label, ctxOpts, opts) {
       const s3 = await T.drawState(page);
       const shedLines = s3.saved.lines.filter((l) => !l.isPerim);
       const shedSf = Math.round(lineSum(shedLines, 5) * lineSum(shedLines, 4));
-      const g3 = await generate('v2', { ack: true });
+      const g3 = await generate({ ack: true });
       expect(g3.warning, 'the warning names the guessed structure').toMatch(/Shed has no closed section/);
       expect(g3.warning, `...and only its own guessed ${shedSf} sf`).toContain(shedSf + ' sf footprint is guessed');
       expect(g3.warning, 'the measured structures are said to be measured').toMatch(/the rest is measured/);
@@ -727,35 +720,19 @@ function suite(label, ctxOpts, opts) {
       });
     }
 
-    // Last: it navigates to the estimates view.
-    only('classic', 'Classic builder: fills its fields (gutters included) and throws nothing', async () => {
+    // 2026-12-26: the Classic builder button is gone (it priced a drawn roof
+    // from rates typed in the code, not the company's own prices).
+    only('oneBuilder', 'Generate Estimate offers one builder, and the drawn roof reaches it with its measurements', async () => {
       await fresh('perim');
       await closeWing();
       await T.arm(page, 'gutter');
       await tapLL(WING.D, 'D'); await tapLL(WING.C, 'C'); await tapLL(WING.B, 'B');
       const st = await T.drawState(page);
-      const errsBefore = pageErrors.length;
-      await generate('classic');
-      await expect.poll(() => page.evaluate(() => (document.getElementById('estRawSqft') || {}).value || ''), { message: 'the classic form was filled', timeout: 10_000 }).toBe(String(Math.round(parseFloat(st.text.pitched))));
-      const f = await page.evaluate(() => ({
-        gutter: document.getElementById('estGutterLF').value, pitch: document.getElementById('estPitch').value,
-        eave: document.getElementById('estEave').value, raw: (document.getElementById('ec-raw') || {}).textContent,
-      }));
-      expect(pageErrors.slice(errsBefore), 'page errors (was: ReferenceError updateEstCalc)').toEqual([]);
-      expect(f.gutter, 'estGutterLF = drawn gutter feet').toBe(String(Math.round(G.hav(WING.D, WING.C) + G.hav(WING.C, WING.B))));
-      expect(f.pitch).toBe('1.0|Flat');
-      expect(f.raw, 'updateEstCalc ran').toBe(Math.round(parseFloat(st.text.pitched)) + ' sf');
-      // L2 review (blocking): the next drawing, with no gutters, must not
-      // keep these feet — startNewEstimateOriginal() never clears the field,
-      // and it used to be set only when > 0 ($960.50 on a job with none).
-      await T.openDraw(page);
-      if (touch) { await touch.detach(); touch = await T.touchSession(page); }
-      await fresh('perim');
-      await closeWing();
-      await page.evaluate(() => { document.getElementById('estRawSqft').value = ''; });
-      await generate('classic');
-      await expect.poll(() => page.evaluate(() => (document.getElementById('estRawSqft') || {}).value || ''), { message: 'the classic form was filled again', timeout: 10_000 }).toBe(String(Math.round(parseFloat(st.text.pitched))));
-      expect(await page.evaluate(() => document.getElementById('estGutterLF').value), 'estGutterLF after a drawing with no gutters (was the previous drawing\'s feet)').toBe('');
+      const r = await generate();
+      expect(r.chooser, 'the review opened').toBe(true);
+      expect(r.buttons, 'one way out, plus Cancel').toEqual(['est-cancel', 'est-v2']);
+      expect(r.imp.rawSqft, 'the pitched roof area').toBe(Math.round(parseFloat(st.text.pitched)));
+      expect(r.imp.guttersLf, 'the drawn gutter feet').toBe(Math.round(G.hav(WING.D, WING.C) + G.hav(WING.C, WING.B)));
       expect(pageErrors, 'uncaught page errors while drawing').toEqual([]);
     });
   });
@@ -767,7 +744,7 @@ function suite(label, ctxOpts, opts) {
 // basics. Keeps the file near 3 minutes for @shard3.
 suite('412px', T.phoneContextOptions(412), {
   phone: true, fullTypes: true,
-  tests: ['b4', 'ghost', 'b5', 'b7', 'gutterOnly', 'carry', 'lineGutter', 'b3', 'b8', 'b9', 'undo', 'structures', 'h4', 'timers', 'saveLoad', 'reload', 'classic'],
+  tests: ['b4', 'ghost', 'b5', 'b7', 'gutterOnly', 'carry', 'lineGutter', 'b3', 'b8', 'b9', 'undo', 'structures', 'h4', 'timers', 'saveLoad', 'reload', 'oneBuilder'],
 });
 suite('360px', T.phoneContextOptions(360), {
   phone: true, fullTypes: false,
