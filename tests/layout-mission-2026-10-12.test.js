@@ -14,6 +14,7 @@
  *   7. wording: the script and every string in the layout go through the
  *      claim-wording filter (with a control that it can fail)
  *   8. registry + lazy assets, and the draft hand-off sends nothing
+ *   9. the map stays where the rep put it (2026-12-26), on the real mission.js
  *
  * Run: node tests/layout-mission-2026-10-12.test.js
  */
@@ -196,5 +197,31 @@ console.log('\n8. registry, lazy assets, nothing is sent');
   ok('turf sheet is plain text with the draft caveat', /draft, review before sharing/.test(sheet) && /Turf A - Sam: 12 known doors/.test(sheet));
 }
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+(async () => {
+  console.log('\n9. the map stays where you put it');
+  const { mission } = require('./lib/mission-harness');
+  const L = (id, lat, lng) => ({ id, lat, lng, firstName: 'Pat', lastName: id, address: id + ' Main St, Mason, OH', phone: '5135550101', _stageKey: 'new' });
+  const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime(); };
+  const m = await mission({
+    leads: [L('A', 39.1, -84.5), L('B', 39.2, -84.6), L('C', 39.3, -84.4)],
+    appointments: [{ leadId: 'A', name: 'Pat A', sortMs: at(9), timeLabel: '9 AM' }, { leadId: 'B', name: 'Pat B', sortMs: at(11), timeLabel: '11 AM' }],
+  });
+  ok('opening frames everyone once', m.map.moves.join() === 'fit', m.map.moves.join());
+  await m.click({ 'data-mc': 'pick', 'data-id': 'C' });
+  ok('picking a customer from a list brings the map to them, once', m.map.moves.join() === 'fit,pan:L:C', m.map.moves.join());
+  m.map.moves.length = 0; m.map.calls.length = 0;
+  await m.tick(2 * 60 * 1000); await m.tick(10 * 60 * 1000); await m.fire('nbd:data-refreshed');
+  await m.click({ 'data-mc': 'menu' }); await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+  ok('polls, a data refresh, the menu and a tab change never move it', m.map.moves.length === 0, m.map.moves.join());
+  ok('...and the customer stays highlighted', m.map.calls.length > 0 && m.map.calls.every((c) => c[1] === 'L:C' && c[2] && c[2].pan === false), JSON.stringify(m.map.calls[0]));
+  m.map.on_pinclick({ pin: { id: 'L:B' } }); await m.settle();
+  ok('tapping a pin selects it without moving the map', m.map.moves.length === 0 && /Pat B/.test(m.slot('left')), m.map.moves.join());
+  await m.click({ 'data-mc': 'tab', 'data-to': 'route' });
+  ok('Day route draws its line and frames the stops', m.map.routes.length === 1 && m.map.moves.indexOf('fit') !== -1, JSON.stringify(m.map.routes));
+  await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+  ok('leaving Day route clears the line', m.map.routes.length === 0);
+  m.unmount();
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

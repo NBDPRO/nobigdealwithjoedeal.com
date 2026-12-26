@@ -129,6 +129,8 @@ console.log('\n4. instance against a fake Leaflet');
   ok('one valid route drawn', routeG.bucket.length === 1);
   ok('fit frames the drawn things', inst.fit() === true && mapObj.bounds.length === 1);
   ok('select a pin pans there and re-icons', inst.select('p1') === true && mapObj.panned[0] === 39.1 && calls.indexOf('setIcon') !== -1);
+  mapObj.panned = null;
+  ok('select with pan:false highlights and leaves the map where it is', inst.select('p1', { pan: false }) === true && mapObj.panned === null);
   ok('select unknown id is false', inst.select('nope') === false);
   const node = { nodeType: 1 };
   ok('popup takes a node for a known pin', inst.popup('p1', node) === true && L.lastPopup.content === node && L.lastPopup.opened);

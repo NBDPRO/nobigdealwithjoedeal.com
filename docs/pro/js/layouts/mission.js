@@ -236,7 +236,8 @@
           else if (id.indexOf('L:') === 0) { S.route.peek = id.slice(2); S.route.sel = null; S.route.omw = null; render(); }
           return;
         }
-        if (id.indexOf('L:') === 0) selectLead(id.slice(2));
+        // a tapped pin is already where the rep is looking: no pan
+        if (id.indexOf('L:') === 0) selectLead(id.slice(2), false);
       });
       drawMap(true);
     }, function () {
@@ -276,8 +277,11 @@
       turfs().list.forEach(function (t) { t.rings.forEach(function (r, j) { sw.push({ id: 'T:' + t.index + ':' + j, rings: [r], level: 'turf', title: t.name }); }); });
     }
     map.setSwaths(sw.concat(S.mesh || []));
+    map.setRoutes([]);   // Day route's line stayed on the map after leaving it
     if (fit) map.fit(60);
-    if (S.sel) map.select('L:' + S.sel);
+    // Highlight only. This runs on every poll and tab repaint: panning here pulled
+    // the map back to the customer each time the rep moved it (2026-12-26).
+    if (S.sel) map.select('L:' + S.sel, { pan: false });
   }
 
   // ── day route (M3) ───────────────────────────────────────────────────
@@ -789,11 +793,11 @@
   function homeActive() { var a = activeView(); return !a || a === 'home'; }
 
   // ── actions ──────────────────────────────────────────────────────────
-  function selectLead(id) {
+  function selectLead(id, pan) {
     S.sel = String(id);
     if (S.tab === 'watch') S.tab = 'customer';
     render();
-    if (map) map.select('L:' + S.sel);
+    if (map && pan !== false) map.select('L:' + S.sel);
   }
   function stopPlay() { S.playing = false; }
   function tick() {

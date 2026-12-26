@@ -24,7 +24,7 @@
  *                            'turf' (a crew's canvass area) is --orange, never danger-coloured.
  *   inst.setRoutes(routes)   [{ id, points:[[lat,lng],...], color?, dashed? }]   (--orange)
  *   inst.fit(pad?)           frame everything drawn
- *   inst.select(id)          highlight + pan to a pin
+ *   inst.select(id, opt)     highlight + pan to a pin; opt.pan === false only highlights
  *   inst.popup(id, node)     open a DOM node (NOT an html string) over a pin
  *   inst.on(name, fn)        'pinclick' -> {pin}, 'swathclick' -> {swath}, 'mapclick' -> {lat,lng}
  *   inst.setTiles(mode)      'streets' | 'sat' | 'plain'
@@ -299,7 +299,7 @@
       map.fitBounds(b, { padding: [pad == null ? 40 : pad, pad == null ? 40 : pad], maxZoom: 16 });
       return true;
     }
-    function select(id) {
+    function select(id, opt) {
       selectedId = id == null ? null : String(id);
       Object.keys(pinIndex).forEach(function (k) {
         var e = pinIndex[k];
@@ -310,7 +310,7 @@
         e.sig = pinSig(e.pin);
       });
       var hit = selectedId && pinIndex[selectedId];
-      if (hit) map.panTo([hit.pin.lat, hit.pin.lng]);
+      if (hit && !(opt && opt.pan === false)) map.panTo([hit.pin.lat, hit.pin.lng]);
       return !!hit;
     }
     function popup(id, node) {
