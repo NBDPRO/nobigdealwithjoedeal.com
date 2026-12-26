@@ -342,6 +342,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024 + 768;
 // template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
 // as it is. The rest of the raise lands with #3628. Own line.
 SHIPPED_CEILING.localBytes += 1024;
+// +4.5 KB shipped local, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): the rule for
+// "no working link", the plain-words refusal and the Send Invoice choice (invoice-pipeline.js). 2,706,081 B, 4,461 B over
+// with the pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024 + 512;
 // +0.25 KB dashboard, +0.75 KB customer page, deliberate (2026-12-22, customer portal sweep, documents): the Share button and
 // its rule on generated documents (customer-documents.js, dashboard-actions.js). 56 B and 533 B over with the pinned esbuild. Own line.
 SHIPPED_CEILING.localBytes += 256;
@@ -556,6 +560,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 3 * 1024;
 CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +0.5 KB shipped, deliberate (2026-12-22, customer portal sweep, invoices): deposit-rule.js chargeDueNow and the
 // "nothing is due yet" half of the overdue rule (ky-insurance-law.js). 419 B over with the pinned esbuild. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 512;
+// +512 B shipped, deliberate (2026-12-22, customer portal sweep, a pay link for every unpaid invoice): Open invoice on an
+// unpaid row (customer-tasks-ui.js). 365 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 512;
 // +512 B customer.html, deliberate (2026-12-21, Joe: "Raise for all"): #3573 SWP-034/035, the tab-bar scroll cue and the
 // phone Void spacing CSS, 202,108 B vs the 201,728 B ceiling (380 B over; main had 341 B of room). Own line.
