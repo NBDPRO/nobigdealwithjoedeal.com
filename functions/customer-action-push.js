@@ -31,7 +31,7 @@ const { uidInLeadTenant } = require('./lead-artifact-paths');
 
 const WAIT_MS = 3000;
 const THROTTLE_MS = 10 * 60 * 1000;
-const THROTTLED = ['message', 'photo', 'warranty', 'referral'];
+const THROTTLED = ['message', 'question', 'change_request', 'photo', 'warranty', 'referral'];
 // A bank payment is dated the day it was started and settles about a week later.
 const PAYMENT_NEWS_MS = 10 * 24 * 3600 * 1000;
 
@@ -47,6 +47,8 @@ function safeName(name) {
 function actionMessage(kind, who, a) {
   switch (kind) {
     case 'message': return { title: 'New message 💬', body: `${who} sent you a message.` };
+    case 'question': return { title: 'New question ❓', body: `${who} asked a question about their quote.` };
+    case 'change_request': return { title: 'Change requested ✏️', body: `${who} asked for a change to their quote.` };
     case 'photo': return { title: 'New photo 📷', body: `${who} sent you a photo.` };
     case 'callback': return { title: 'Callback requested 📞', body: `${who} asked for a call back. Best time: ${a.when || 'anytime'}.` };
     case 'warranty': return { title: 'Warranty issue reported 🛟', body: `${who} reported a warranty issue.` };

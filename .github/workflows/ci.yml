@@ -1422,6 +1422,10 @@ jobs:
   #   esign-setup-void          — the rep's "Void this link" button: shown only
   #                               for a live (sent/viewed) link, calls
   #                               voidEsignEnvelope, hides itself once voided.
+  #   portal-page-polish        — the customer's project, estimate and signing
+  #                               pages on a phone (needs functions/ and Chromium).
+  #   portal-jump-bar           — the project page's Sign / Pay / Photos / Message bar
+  #                               and its folded photo gallery.
   esign-suites:
     name: E-sign suites (Chromium)
     runs-on: ubuntu-latest
@@ -1477,6 +1481,8 @@ jobs:
           node esign-setup-placement.test.js
           node esign-setup-void-2026-09-16.test.js
           node esign-signature-reachable.test.js
+          node portal-page-polish-2026-12-22.test.js
+          node portal-jump-bar-2026-12-22.test.js
       # An estimate with the company's own pages around it (2026-12-22, J-055): renderPdf
       # itself on real Handlebars, Chromium and pdf-lib, read back page by page. It rides in
       # this job because it needs the same two installs. The PDFs are kept a week so a

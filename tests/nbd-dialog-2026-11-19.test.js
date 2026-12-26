@@ -70,7 +70,7 @@ const ALLOW = {
   // Last-resort tails after a typeof window.nbdPrompt === 'function' branch.
   'js/customer-gallery-share.js': 1, 'js/estimate-crm-ops.js': 1, 'js/invoice-pipeline.js': 1,
   // Public, customer-facing deal-room page: carries no CRM scripts, not agent-driven.
-  'deal-room.js': 2,
+  'deal-room.js': 1,
   // alert() is rerouted globally (standalone-compat.js on dashboard/customer, nbd-dialog.js
   // elsewhere), so these never reach a native alert on a page that loads a provider.
   'js/data-import.js': 1, 'js/document-generator.js': 1, 'js/email_system.js': 5, 'js/pricing-page.module.js': 1,
