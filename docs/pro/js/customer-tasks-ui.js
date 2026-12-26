@@ -85,7 +85,7 @@ window.setCoverPhotoFromPopup = async function (idx) {
     if (typeof window._closePhotoActionPopup === 'function') window._closePhotoActionPopup();
   } catch (e) {
     console.error('Set cover failed:', e);
-    if (typeof window.showToast === 'function') window.showToast('Could not set cover: ' + e.message, 'error');
+    showToast('Could not set cover: ' + e.message, 'error');
   }
 };
 
@@ -580,7 +580,7 @@ window.saveTask = async function() {
     try { sync = await _settle(promise); }
     catch (e) {
       console.error('[open-tasks] write failed:', e);
-      if (typeof window.showToast === 'function') window.showToast('Not saved: ' + ((e && e.message) || 'try again'), 'error');
+      showToast('Not saved: ' + ((e && e.message) || 'try again'), 'error');
       return false;
     }
     if (typeof window.showToast === 'function') {
@@ -959,7 +959,7 @@ async function _nbdInvoicePipeline(fnName) {
   if (!window._auth && window.auth) window._auth = window.auth;
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-    await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
+    await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
   }
   if (!(window.InvoicePipeline && typeof window.InvoicePipeline[fnName] === 'function')) {
     throw new Error('InvoicePipeline.' + fnName + ' missing after load');
@@ -991,7 +991,7 @@ window.NBDCustomerInvoices = {
       if (paid && window.NBDJobClosePrompts) await window.NBDJobClosePrompts.afterPayment(leadId, _before);
     } catch (err) {
       console.error('[invoices] recordPayment failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the payment form. Reload and try again.', 'error');
+      showToast('Could not open the payment form. Reload and try again.', 'error');
     }
   },
   // New invoice (2026-12-20, Grok QA P0): the panel had no way to start an
@@ -1007,7 +1007,7 @@ window.NBDCustomerInvoices = {
       if (typeof reload === 'function') await reload(leadId);
     } catch (err) {
       console.error('[invoices] newInvoice failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the invoice form. Reload and try again.', 'error');
+      showToast('Could not open the invoice form. Reload and try again.', 'error');
     }
   },
   // Link outside invoice (2026-12-16): an invoice made outside the CRM goes
@@ -1027,7 +1027,7 @@ window.NBDCustomerInvoices = {
       if (linked && typeof reloadInvoices === 'function') await reloadInvoices(leadId);
     } catch (err) {
       console.error('[invoices] linkExternal failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
+      showToast('Could not open the outside-invoice form. Reload and try again.', 'error');
     }
   },
   // "Send receipt" (2026-10-04): ONE tap sends that payment's drafted
@@ -1048,7 +1048,7 @@ window.NBDCustomerInvoices = {
       }
     } catch (err) {
       console.error('[invoices] sendReceipt failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not send the receipt. Reload and try again.', 'error');
+      showToast('Could not send the receipt. Reload and try again.', 'error');
     }
   },
   // "Send balance" on a part-paid invoice: the existing send sheet (email /
@@ -1062,7 +1062,7 @@ window.NBDCustomerInvoices = {
       if (typeof reload === 'function' && window._customerId) await reload(window._customerId);
     } catch (err) {
       console.error('[invoices] sendBalance failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the send form. Reload and try again.', 'error');
+      showToast('Could not open the send form. Reload and try again.', 'error');
     }
   },
   // "Draft deposit — review & send" (2026-10-03): the draft deposit invoice
@@ -1077,7 +1077,7 @@ window.NBDCustomerInvoices = {
       if (!window._auth && window.auth) window._auth = window.auth;
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) throw new Error('ScriptLoader unavailable');
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.showInvoiceDetailModal === 'function')) {
         throw new Error('InvoicePipeline.showInvoiceDetailModal missing after load');
@@ -1085,7 +1085,7 @@ window.NBDCustomerInvoices = {
       window.InvoicePipeline.showInvoiceDetailModal(invoiceId);
     } catch (err) {
       console.error('[invoices] review failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not open the invoice. Reload and try again.', 'error');
+      showToast('Could not open the invoice. Reload and try again.', 'error');
     }
   },
   // Void (2026-11-16): the owner side voids an ordinary invoice that has no
@@ -1110,7 +1110,7 @@ window.NBDCustomerInvoices = {
       if (done && typeof reload === 'function' && window._customerId) await reload(window._customerId);
     } catch (err) {
       console.error('[invoices] voidInvoice failed', err);
-      if (typeof window.showToast === 'function') window.showToast('Could not void the invoice. Reload and try again.', 'error');
+      showToast('Could not void the invoice. Reload and try again.', 'error');
     }
   },
   markPaid: async function (invoiceId) {
@@ -1130,7 +1130,7 @@ window.NBDCustomerInvoices = {
         if (!(window.ScriptLoader && typeof window.ScriptLoader.load === 'function')) {
           throw new Error('ScriptLoader unavailable');
         }
-        await window.ScriptLoader.load('js/invoice-pipeline.js?v=54');
+        await window.ScriptLoader.load('js/invoice-pipeline.js?v=55');
       }
       if (!(window.InvoicePipeline && typeof window.InvoicePipeline.markPaidUI === 'function')) {
         throw new Error('InvoicePipeline.markPaidUI missing after load');
@@ -1635,7 +1635,7 @@ window.toggleHomeownerShare = async function (photoId) {
     photo.sharedWithHomeowner = prev;
     if (typeof updatePhotoTile === 'function') updatePhotoTile(photoId);
     console.error('toggleHomeownerShare failed:', err);
-    if (window.showToast) window.showToast('Could not update share state', 'error');
+    showToast('Could not update share state', 'error');
   }
 };
 
@@ -1858,7 +1858,7 @@ window.applyBulkPhotoUpdate = async function(field, rawValue) {
     }
   } catch (err) {
     console.error('Bulk photo update failed:', err);
-    if (window.showToast) window.showToast('Bulk update failed: ' + (err && err.message || 'unknown error'), 'error');
+    showToast('Bulk update failed: ' + (err && err.message || 'unknown error'), 'error');
   }
 };
 
@@ -1896,10 +1896,10 @@ window.applyBulkPhotoDelete = async function() {
     // delete until that fix).
     try { await window.__NBD_CALL_REGISTRY.loadPhotos(window._customerId); } catch(e) {}
 
-    if (window.showToast) window.showToast('✓ Deleted ' + ids.length + ' photo' + (ids.length === 1 ? '' : 's'), 'success');
+    showToast('✓ Deleted ' + ids.length + ' photo' + (ids.length === 1 ? '' : 's'), 'success');
   } catch (err) {
     console.error('Bulk photo delete failed:', err);
-    if (window.showToast) window.showToast('Bulk delete failed: ' + (err && err.message || 'unknown error'), 'error');
+    showToast('Bulk delete failed: ' + (err && err.message || 'unknown error'), 'error');
   }
 };
 
@@ -2370,17 +2370,17 @@ document.addEventListener('click', async function (ev) {
   ev.preventDefault();
   if (window.NBDRole && typeof window.NBDRole.guard === 'function' && !window.NBDRole.guard()) return;
   const PS = window.NBDPhoneShare;
-  if (!PS || typeof PS.reportStop !== 'function') { if (window.showToast) window.showToast('Still loading — try again in a moment', 'error'); return; }
+  if (!PS || typeof PS.reportStop !== 'function') { showToast('Still loading — try again in a moment', 'error'); return; }
   const ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
   if (!(await ask('Record that this customer replied STOP? Nobody at your company will be able to text this number again (they can text START to resume).'))) return;
   btn.disabled = true;
   const r = await PS.reportStop({ leadId: btn.getAttribute('data-comm-lead'), logId: btn.getAttribute('data-comm-stop') });
   if (r && r.ok) {
     btn.textContent = 'STOP recorded';
-    if (window.showToast) window.showToast('Recorded — this customer won’t be texted again', 'success');
+    showToast('Recorded — this customer won’t be texted again', 'success');
   } else {
     btn.disabled = false;
-    if (window.showToast) window.showToast('Could not record it: ' + ((r && r.reason) || 'error'), 'error');
+    showToast('Could not record it: ' + ((r && r.reason) || 'error'), 'error');
   }
 });
 
@@ -2603,10 +2603,10 @@ window.quickSaveMeta = async function() {
       renderPhotoGrid();
     }
 
-    if (window.showToast) window.showToast('Photo updated', 'success');
+    showToast('Photo updated', 'success');
   } catch (error) {
     console.error('Error saving photo metadata:', error);
-    if (window.showToast) window.showToast('Failed to save: ' + error.message, 'error');
+    showToast('Failed to save: ' + error.message, 'error');
   }
 };
 
@@ -2638,10 +2638,10 @@ window.deletePhoto = async function(photoId) {
     // see the bulk-delete handler's comment above for why.
     try { await window.__NBD_CALL_REGISTRY.loadPhotos(window._customerId); } catch(e) {}
 
-    if (window.showToast) window.showToast('Photo deleted', 'success');
+    showToast('Photo deleted', 'success');
   } catch (error) {
     console.error('Error deleting photo:', error);
-    if (window.showToast) window.showToast('Failed to delete: ' + error.message, 'error');
+    showToast('Failed to delete: ' + error.message, 'error');
   }
 };
 

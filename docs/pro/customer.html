@@ -1652,7 +1652,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/voice-intelligence.css?v=4">
 <link rel="stylesheet" href="css/phone-calls.css?v=21">
 <link rel="stylesheet" href="css/google-calendar.css?v=8">
-<link rel="stylesheet" href="css/production.css?v=2">
+<link rel="stylesheet" href="css/production.css?v=3">
 <link rel="stylesheet" href="css/stage-gate-sheet.css?v=1">
 <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
 <!-- Numbers panel + required lost-reason sheet (2026-10-04). -->
@@ -1661,7 +1661,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
 <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
      so it wins over nbd-mobile.css's !important button sizes. -->
-<link rel="stylesheet" href="css/customer-phone-order.css?v=1">
+<link rel="stylesheet" href="css/customer-phone-order.css?v=2">
 <link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
@@ -2990,7 +2990,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=17"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=81"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=82"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -3028,13 +3028,13 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      the bootstrap calls from loadCustomerData once the lead resolves. Must
      load before the upload modules that call NBDCustomerDocs.refresh(). -->
 <script defer src="js/feature-flags.js?v=3"></script>
-<script defer src="js/doc-link-copy.js?v=1"></script>
-<script defer src="js/customer-documents.js?v=25"></script>
+<script defer src="js/doc-link-copy.js?v=2"></script>
+<script defer src="js/customer-documents.js?v=26"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=10"></script>
 <script defer src="js/estimate-followups.js?v=5"></script>
 <script defer src="js/customer-signed-doc-upload.js?v=9"></script>
-<script defer src="js/customer-portal.js?v=8"></script>
+<script defer src="js/customer-portal.js?v=9"></script>
 <script defer src="js/clipboard-fix.js?v=2"></script>
 <!-- Stripe ledger (2026-09-29): pure display rules, then the Stripe Payments
      section; the rules also draw the "From Stripe" chip in the invoice list. -->
@@ -3137,14 +3137,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/signed-image-url.js?v=1"></script>
 <!-- tenant-rules.js (2026-10-04): each company's own business rules — the
      deposit rule and the tier names / warranty sentences documents print. -->
-<script defer src="js/tenant-rules.js?v=8"></script>
+<script defer src="js/tenant-rules.js?v=9"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=3"></script>
 <!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
      above, which it needs) loads on the first photo tap (2026-12-12, boot
      weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
-<script defer src="js/company-profile.js?v=19"></script>
+<script defer src="js/company-profile.js?v=20"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it
@@ -3349,8 +3349,8 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/po-name.js?v=1"></script>
-<script defer src="js/production-logic.js?v=4"></script>
-<script defer src="js/production.js?v=19"></script>
+<script defer src="js/production-logic.js?v=5"></script>
+<script defer src="js/production.js?v=20"></script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      Voice Intelligence mount (C4)
@@ -3400,7 +3400,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=9"></script>
+<script defer src="/pro/js/supplement-ui.js?v=10"></script>
 
 </body>
 </html>

@@ -90,7 +90,11 @@ async function run() {
     await setDoc(doc(db, 'priceBook/co-h/productLinks/shingle_001'), { v: 1 });
     await setDoc(doc(db, BASE + 'priceDocs/d_1'), { v: 1, state: 'read' });
     await setDoc(doc(db, 'priceBook/co-h/priceDocs/d_1'), { v: 1, state: 'read' });
-    for (const p of ['priceAlerts/x', 'priceImports/x', 'priceConfig/main', 'priceConfig/seen', 'productLinks/shingle_001', 'priceNotices/x', 'priceRollups/2026-11', 'leadSkus/lead1']) await setDoc(doc(db, BASE + p), { v: 1 });
+    await setDoc(doc(db, BASE + 'canonicalProducts/cp_0'), { v: 1, name: 'Testco Example' });
+    await setDoc(doc(db, 'priceBook/co-h/canonicalProducts/cp_0'), { v: 1, name: 'Testco Example' });
+    await setDoc(doc(db, BASE + 'priceImports/i_1'), { v: 1, state: 'complete' });
+    await setDoc(doc(db, 'priceBook/co-h/priceImports/i_1'), { v: 1, state: 'complete' });
+    for (const p of ['priceAlerts/x', 'priceConfig/main', 'priceConfig/seen', 'productLinks/shingle_001', 'priceNotices/x', 'priceRollups/2026-11', 'leadSkus/lead1']) await setDoc(doc(db, BASE + p), { v: 1 });
     await setDoc(doc(db, 'retail_shelf_cache/x'), { v: 1 });
     await setDoc(doc(db, 'price_check_global/day_2026-11-17'), { v: 1 });
     await setDoc(doc(db, 'integrations/pricing/companies/co-a'), { enabled: false });
@@ -178,7 +182,7 @@ async function run() {
   }
 
   // 10. paths later slices add are denied to everyone today (each line goes when its slice lands)
-  for (const p of ['priceAlerts/x', 'priceImports/x', 'priceNotices/x', 'priceRollups/2026-11', 'leadSkus/lead1']) {
+  for (const p of ['priceAlerts/x', 'materialTemplates/x', 'materialLists/x', 'estimateCosts/x', 'priceNotices/x', 'priceRollups/2026-11', 'leadSkus/lead1']) {
     await check('10. the owner can not read ' + p + ' yet', 'deny', getDoc(doc(WHO['solo owner (uid is the company)'], BASE + p)));
     await check('10. a company_admin can not read ' + p + ' yet', 'deny', getDoc(doc(WHO.company_admin, BASE + p)));
   }
@@ -222,6 +226,24 @@ async function run() {
     }
     await check('13. a removed former owner can not read a read document', 'deny', getDoc(doc(removed, H + 'priceDocs/d_1')));
     await check('13. a former owner kept as company_admin reads it', 'allow', getDoc(doc(kept, H + 'priceDocs/d_1')));
+  }
+
+  // 14. Product Library Phase 1 (2026-12-26): products a supplier file named (owner, company_admin,
+  // manager) and the import records (owner, company_admin). A sales_rep reads neither; nobody writes
+  for (const [p, readers] of [['canonicalProducts/cp_0', ['solo owner (uid is the company)', 'company_admin', 'manager']], ['priceImports/i_1', ['solo owner (uid is the company)', 'company_admin']]]) {
+    for (const w of Object.keys(WHO).filter((x) => x !== 'platform admin')) {
+      await check('14. ' + w + (readers.includes(w) ? ' reads ' : ' can not read ') + p, readers.includes(w) ? 'allow' : 'deny', getDoc(doc(WHO[w], BASE + p)));
+    }
+    for (const w of Object.keys(WHO)) {
+      await check('14. ' + w + ' can not change ' + p, 'deny', updateDoc(doc(WHO[w], BASE + p), { touched: true }));
+      await check('14. ' + w + ' can not create beside ' + p, 'deny', setDoc(doc(WHO[w], BASE + p + '_new'), { v: 1 }));
+      await check('14. ' + w + ' can not delete ' + p, 'deny', deleteDoc(doc(WHO[w], BASE + p)));
+    }
+    await check('14. an anonymous-provider token can not read ' + p, 'deny', getDoc(doc(anon, BASE + p)));
+    await check('14. a signed-out browser can not read ' + p, 'deny', getDoc(doc(signedOut, BASE + p)));
+    await check('14. a removed former owner can not read ' + p, 'deny', getDoc(doc(removed, H + p)));
+    await check('14. a former owner demoted to sales_rep can not read ' + p, 'deny', getDoc(doc(demoted, H + p)));
+    await check('14. the new owner reads ' + p, 'allow', getDoc(doc(newOwner, H + p)));
   }
 
   await env.cleanup();

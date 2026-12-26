@@ -1283,7 +1283,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     const b = brand || null;
     const c = (b && b.contact) || {};
     const platform = (typeof isPlatform === 'boolean') ? isPlatform : _platformTenant();
-    const nbdLooking = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const nbdLooking = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     // An NBD-looking brand carries NBD's deep-merged defaults (company-profile
     // _resolveBrand), so from any other identity it gets no Zelle line at all.
     if (nbdLooking && !platform) return '';
@@ -3385,7 +3385,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const _invoiceBrandName = () => {
         try {
           const b = (typeof window !== 'undefined' && window._brand) ? (window._brand() || {}) : {};
-          return b.displayName || b.legalName || 'No Big Deal Home Solutions';
+          return b.displayName || b.legalName || (b.notPlatform ? '' : 'No Big Deal Home Solutions');
         } catch (_) { return 'No Big Deal Home Solutions'; }
       };
 

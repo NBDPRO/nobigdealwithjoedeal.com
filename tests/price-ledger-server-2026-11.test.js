@@ -20,6 +20,8 @@
  *   - limits: 500 rows a call, 5000 a company a day
  *   - the write path is idempotent: duplicates, a retry, two appends at once, a void
  *     and a re-record
+ *   - a file of several suppliers' prices is saved once, refused to everyone but the owner and
+ *     company admins, and undone as one, with nothing done since then lost
  *   - the save operations write named fields, never `latest`, and audit what they should
  *
  * Needs functions/node_modules. Run: node tests/price-ledger-server-2026-11.test.js
@@ -91,7 +93,7 @@ function query(colPath, filters, order, lim) {
     limit: (n) => query(colPath, filters, order, n),
     get: async () => {
       let paths = Object.keys(W.docs).filter((p) => p.indexOf(colPath + '/') === 0 && p.slice(colPath.length + 1).indexOf('/') === -1);
-      paths = paths.filter((p) => filters.every(([f, , v]) => W.docs[p][f] === v));
+      paths = paths.filter((p) => filters.every(([f, , v]) => f.split('.').reduce((o, k) => (o == null ? undefined : o[k]), W.docs[p]) === v));
       if (order) paths.sort((a, b) => { const x = msOf(W.docs[a][order[0]]), y = msOf(W.docs[b][order[0]]); return order[1] === 'desc' ? y - x : x - y; });
       if (lim) paths = paths.slice(0, lim);
       const docs = paths.map(snapOf);
@@ -499,6 +501,151 @@ const typed = (patch) => Object.assign({ offerId: OFFER, kind: 'paid', priceMicr
     const reasons = ['changed', 'no_lines', 'bad_tier', 'bad_product', 'no_price', 'not_paperwork', 'price_type', 'delivered', 'not_comparable', 'unit_suspect', 'stale', 'needs_pack', 'unit_changed', 'needs_tax_rate', 'no_cost_book', 'below_one_cent', 'no_change', 'confirm_floor', 'confirm_above_sell'];
     const missing = reasons.filter((k) => typeof mod._internal.REASONS[k] !== 'string' || !mod._internal.REASONS[k]);
     ok('every refusal an approval can give has a plain message', missing.length === 0, missing);
+  }
+
+  console.log('\nProduct Library Phase 1A (2026-12-26): a supplier sweep in the store, and products only a file knows');
+  {
+    reset(); await seed('ca');
+    const NOW = Date.now();
+    const sweep = (rows, role, nowMs) => Store.appendObservations(DB, 'co-a', rows, { origin: 'callable', channel: L.SWEEP_CHANNEL, actor: { uid: 'u_ca', role: role || 'company_admin', fn: 'test' }, nowMs: nowMs || NOW });
+    const look = (patch) => typed(Object.assign({ kind: 'portal_read', priceStatus: 'verified_live', availability: 'in_stock', locationId: 'main', doc: { type: 'portal', ref: 'main' } }, patch || {}));
+    const quiet = (patch) => look(Object.assign({ kind: 'portal_check', priceStatus: 'call_branch', priceMicros: undefined, availability: 'unknown' }, patch || {}));
+
+    const before = writes().length;
+    ok('the store refuses a sweep from a manager before any write', await sweep([look()], 'manager').then(() => false, (e) => e.code === 'permission-denied') && writes().length === before);
+    const viaCall = await record('ca', [look()], { channel: 'supplier_sweep' });
+    const asTyped = obsDocs().map((p) => W.docs[p]);
+    ok('the callable does not take the sweep channel yet: the row is a typed price', viaCall.value && viaCall.value.written === 1 && asTyped[0].source.channel === 'manual' && !('priceStatus' in asTyped[0]), viaCall);
+
+    reset(); await seed('ca');
+    const one = await sweep([look()]);
+    const offerDoc = () => W.docs[CO_A + 'priceOffers/' + OFFER];
+    const row = W.docs[CO_A + 'priceObservations/' + one.results[0].obsId];
+    ok('a site price is stored as read, with its status and stock, and never as a note', one.written === 1 && row.kind === 'portal_read' && row.claimedKind === null && row.attested === true && row.priceStatus === 'verified_live' && row.availability === 'in_stock' && row.discontinued === false, row);
+    ok('the item carries what the branch showed', offerDoc().latest.branches.main.priceMicros === 11110000 && offerDoc().latest.branches.main.checkedOn === TODAY);
+    const again = await sweep([look()]);
+    ok('the same sweep again writes nothing', again.written === 0 && again.duplicates === 1 && obsDocs().length === 1);
+
+    const q = await sweep([quiet()], 'company_admin', NOW + 1000);
+    const st = offerDoc().latest;
+    ok('a look with no price is written, is not a zero, and is not counted as missing its unit', q.written === 1 && q.needsUnit === 0 && W.docs[CO_A + 'priceObservations/' + q.results[0].obsId].priceMicros === null, q);
+    ok('...the item no longer offers the old price, and keeps it as history', st.best === null && st.branches.main.priceMicros === null && st.branches.main.priceStatus === 'call_branch' && st.branches.main.lastPrice.priceMicros === 11110000, st);
+    const v = await save('ca', 'voidObservation', { obsId: q.results[0].obsId, reason: 'test' });
+    ok('...voiding it puts the price back', v.value && offerDoc().latest.best.priceMicros === 11110000 && offerDoc().latest.branches.main.priceStatus === 'verified_live');
+    const badLoc = await sweep([look({ locationId: 'nowhere' })]);
+    ok('a branch the account does not list is refused', badLoc.results[0].reason === 'unknown_location');
+
+    const CP = L.catalogProductIdFor(OFFER);
+    const setCodes = () => save('ca', 'setEstimateCodes', { productId: CP, codes: ['RFG TEST'] });
+    ok('a product no file has named is not recognised', (await setCodes()).details.reason === 'bad_product');
+    W.docs[CO_A + 'canonicalProducts/' + CP] = Object.assign({ companyId: 'co-a' }, L.sanitizeCatalogProduct({ name: 'Testco Example', catalogUnit: 'SQ' }).value);
+    ok('a product a file named can take estimate codes', (await setCodes()).value && W.docs[CO_A + 'productLinks/' + CP].estimateCodes[0] === 'RFG TEST');
+    ok('...from its own company only', (await save('owner', 'setEstimateCodes', { productId: CP, codes: ['RFG TEST'] })).details.reason === 'bad_product');
+    W.docs[CO_A + 'canonicalProducts/' + CP].status = 'archived';
+    ok('...and not once it is archived', (await setCodes()).details.reason === 'bad_product');
+    ok('a library product is still found the way it was', (await Store._internal.knownProduct(DB, 'co-a', 'shingle_001')).unit === 'SQ' && (await Store._internal.knownProduct(DB, 'co-a', 'nope')) === null);
+  }
+
+  console.log('\nA file of several suppliers\' prices (J-073): saved once, taken back as one');
+  {
+    const SW = require(path.join(__dirname, '..', 'docs', 'pro', 'js', 'price-sweep.js'));
+    SW.useLogic(L);
+    const HEAD = ['category', 'item_name', 'supplier', 'branch', 'sku', 'brand', 'unit', 'live_price', 'price_status', 'last_verified_date', 'notes'];
+    const dayAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const D1 = dayAgo(40), D2 = dayAgo(5);
+    const line = (name, sup, num, unit, price, on, st, notes) => ['Shingles', name, sup, sup === 'Testco Supply' ? 'Branch 91' : 'North yard', num, 'Exampleton', unit, price, st || (price ? 'verified_live' : 'call_branch'), on, notes || ''];
+    const ONE = [HEAD, line('Exampleton Ridge', 'Testco Supply', '000TEST1 / TESTPART9', 'BD', '11.11', D1, '', '3 BD/SQ'), line('Exampleton Ridge', 'Fakeco Roofing', 'TEST-7', 'BDL', '22.22', D1),
+      line('Exampleton Vent', 'Testco Supply', 'TEST-V1', 'EA', '', D1), line('Exampleton Tape', 'Testco Supply', 'TEST-T1', 'PA', '4.44', D1), line('Exampleton Tape', 'Testco Supply', 'TEST-T1', 'PA', '4.44', D1)];
+    const col = (name, co) => Object.keys(W.docs).filter((p) => p.indexOf((co || CO_A) + name + '/') === 0).map((p) => Object.assign({ id: p.split('/').pop() }, W.docs[p]));
+    const known = () => ({ accounts: col('supplierAccounts'), offers: col('priceOffers'), catalog: col('canonicalProducts'), products: [] });
+    const SHA = (c) => c.repeat(64);
+    async function importFile(who, table, sha, choices) {
+      const k = known(), nowMs = Date.now();
+      const p = SW.plan(SW.readRows(table, 0, { accounts: k.accounts, nowMs }).rows, k, { nowMs });
+      const send = SW.payload(p, Object.assign({ taxIncluded: false }, choices || {}));
+      for (const a of send.accounts) { const r = await save(who, 'upsertSupplierAccount', a); if (!r.value) return r; }
+      const open = await save(who, 'importStart', { sha256: sha, fileName: 'sweep.csv', rows: table.length - 1, taxIncluded: false });
+      if (!open.value) return open;
+      const rows = await save(who, 'importRows', { importId: open.value.id, items: send.items });
+      if (!rows.value) return rows;
+      const fin = await save(who, 'importFinish', { importId: open.value.id });
+      return { id: open.value.id, plan: p, send, rows: rows.value.result, counts: fin.value && fin.value.result };
+    }
+    const live = () => col('priceObservations').filter((d) => d.voided !== true);
+    const RIDGE = 'other_testcosupply_000TEST1';
+    const offerAt = (id) => W.docs[CO_A + 'priceOffers/' + id];
+    const branchAt = (id) => { const b = offerAt(id).latest.branches; return b[Object.keys(b)[0]]; };
+
+    reset();
+    const a = await importFile('ca', ONE, SHA('a'), { confirmPacks: true });
+    ok('the first file: four items, two suppliers, three products, one check with no price', a.rows && a.rows.written === 4 && a.rows.items === 4 && a.rows.products === 3 && a.rows.rejected === 0 && a.counts.prices === 3 && a.counts.checks === 1 && col('supplierAccounts').length === 2, a);
+    const o1 = offerAt(RIDGE);
+    ok('an item keeps its number as text, the maker\'s part, its product and its ticked pack size', o1.sku === '000TEST1' && o1.altIds.mfrPart === 'TESTPART9' && L.isCatalogProductId(o1.productId) && o1.pack.den === 3 && o1.pack.verified === true && o1.pack.verifiedBy === 'u_ca', o1);
+    ok('the same product at the other supplier is linked to it', offerAt('other_fakecoroofing_TEST-7').productId === o1.productId && offerAt('other_fakecoroofing_TEST-7').match !== o1.match);
+    ok('the price is dated by the file, not today, and per square it is three bundles', branchAt(RIDGE).verifiedOn === D1 && o1.latest.best.catalogMicros === 33330000, o1.latest.best); // derived
+    ok('a check with no price is not zero', branchAt('other_testcosupply_TEST-V1').priceMicros === null && branchAt('other_testcosupply_TEST-V1').priceStatus === 'call_branch');
+    ok('a unit nobody knows is kept as printed', branchAt('other_testcosupply_TEST-T1').uomRaw === 'PA' && branchAt('other_testcosupply_TEST-T1').catalogMicros === null && offerAt('other_testcosupply_TEST-T1').pack.status === 'unknown');
+    ok('the import record holds counts, never a price', (() => { const d = W.docs[CO_A + 'priceImports/' + a.id]; return d.state === 'complete' && d.counts.items === 4 && !/Micros|11\.11/.test(JSON.stringify(d)); })());
+    ok('no log line holds a price, an item number or a supplier', !LOGS.some((l) => /TEST-|000TEST|Testco|1111|11\.11/.test(l)), LOGS);
+    ok('costs, products and estimates are untouched', !writes().some((e) => /:(catalogCosts|productLibrary|estimates|companyProfile)\//.test(e)));
+
+    const before = JSON.stringify([col('priceOffers').map((x) => x.id), col('canonicalProducts').map((x) => x.id), live().length]);
+    const again = await importFile('ca', ONE, SHA('a'), { confirmPacks: true });
+    ok('the same file again adds nothing', again.rows.written === 0 && again.rows.duplicates === 4 && again.rows.items === 0 && again.rows.products === 0 && again.plan.counts.same === 4 && JSON.stringify([col('priceOffers').map((x) => x.id), col('canonicalProducts').map((x) => x.id), live().length]) === before, again.rows);
+    const renamed = await importFile('ca', ONE.slice(), SHA('b'));
+    ok('...nor under another file name', renamed.rows.written === 0 && live().length === 4);
+
+    const TWO = [HEAD, line('Exampleton Ridge', 'Testco Supply', '000TEST1 / TESTPART9', 'BD', '12.22', D2), line('Exampleton Ridge', 'Fakeco Roofing', 'TEST-7', 'BDL', '', D2), line('Exampleton Cap', 'Testco Supply', 'TEST-C1', 'BD', '5.55', D2)];
+    const b = await importFile('ca', TWO, SHA('c'));
+    ok('a newer file: up, gone, new', b.plan.counts.up === 1 && b.plan.counts.nowUnpriced === 1 && b.rows.items === 1 && branchAt(RIDGE).priceMicros === 12220000 && branchAt('other_fakecoroofing_TEST-7').lastPrice.priceMicros === 22220000, b.plan.counts); // derived
+    ok('an item the newer file leaves out keeps its price', branchAt('other_testcosupply_TEST-T1').priceMicros === 4440000 && offerAt('other_testcosupply_TEST-T1').active === true); // derived
+    ok('the pack size a person ticked stays ticked', offerAt(RIDGE).pack.verified === true);
+
+    const early = await save('ca', 'importUndo', { importId: a.id });
+    ok('undoing the older file first is asked about', early.details && early.details.reason === 'later_import');
+    const u = await save('ca', 'importUndo', { importId: b.id });
+    ok('undo: the old price and the old state are back', u.value && u.value.result.voided === 3 && branchAt(RIDGE).priceMicros === 11110000 && branchAt(RIDGE).verifiedOn === D1 && branchAt('other_fakecoroofing_TEST-7').priceMicros === 22220000, u); // derived
+    ok('...what only that file added is put away, and nothing else', offerAt('other_testcosupply_TEST-C1').active === false && offerAt(RIDGE).active === true && col('canonicalProducts').filter((x) => x.status === 'archived').length === 1);
+    ok('...the rows stay in the history, crossed out', col('priceObservations').length === 7 && live().length === 4);
+    ok('undoing twice is harmless', (await save('ca', 'importUndo', { importId: b.id })).value.result.voided === 0);
+    const redo = await importFile('ca', TWO, SHA('c'));
+    ok('importing it again after the undo brings all of it back', redo.rows.written === 3 && offerAt('other_testcosupply_TEST-C1').active === true && col('canonicalProducts').every((x) => x.status === 'active') && branchAt(RIDGE).priceMicros === 12220000, redo.rows); // derived
+    ok('undone again, it is gone again', (await save('ca', 'importUndo', { importId: b.id })).value && branchAt(RIDGE).priceMicros === 11110000); // derived
+
+    // Something a person did since is kept.
+    await importFile('ca', TWO, SHA('c'));
+    await record('ca', [{ offerId: 'other_testcosupply_TEST-C1', kind: 'paid', priceMicros: 66660000, per: 1, statedUnit: 'BDL', priceType: 'net', taxIncluded: false, observedOn: TODAY }]);
+    await save('ca', 'importUndo', { importId: b.id });
+    ok('an item with a receipt since then is not put away by an undo', offerAt('other_testcosupply_TEST-C1').active === true && offerAt('other_testcosupply_TEST-C1').latest.lastPaid.priceMicros === 66660000);
+    await save('ca', 'archiveOffer', { offerId: RIDGE, active: false });
+    await importFile('ca', TWO, SHA('d'));
+    ok('an item a person archived stays archived', offerAt(RIDGE).active === false);
+
+    reset();
+    const roles = {};
+    for (const who of ['mgr', 'rep', 'member', 'viewer', null]) for (const op of ['importStart', 'importRows', 'importFinish', 'importUndo']) roles[who + op] = (await save(who, op, { sha256: SHA('a'), rows: 1, taxIncluded: false, importId: a.id, items: [] })).code;
+    ok('a manager, a rep, a member, a viewer and nobody are all refused, with no write', Object.keys(roles).every((k) => /permission-denied|unauthenticated/.test(roles[k])) && writes().length === 0, roles);
+    const mine = await importFile('ca', ONE, SHA('a'));
+    ok('one company\'s import is not found by another', (await save('owner', 'importUndo', { importId: mine.id })).code === 'not-found' && (await save('owner', 'importRows', { importId: mine.id, items: mine.send.items })).code === 'not-found' && writesUnder('priceBook/u_owner').length === 0);
+    ok('rows can not be added to a finished import', (await save('ca', 'importRows', { importId: mine.id, items: mine.send.items })).details.reason === 'import_closed');
+    const bads = [[{ sha256: 'nope', rows: 1, taxIncluded: false }, 'bad_file'], [{ sha256: SHA('e'), rows: 5001, taxIncluded: false }, 'too_many_rows'], [{ sha256: SHA('e'), rows: 1 }, 'tax_required']];
+    for (const [d, why] of bads) ok('a start with ' + why + ' is refused', (await save('ca', 'importStart', d)).details.reason === why);
+
+    // The browser's word is checked: ids, products, provenance.
+    const open = (await save('ca', 'importStart', { sha256: SHA('e'), rows: 3, taxIncluded: false })).value.id;
+    const item = (patch, rowPatch) => { const it = JSON.parse(JSON.stringify(mine.send.items[0])); Object.assign(it.offer, { existing: false }, patch); it.rows = it.rows.map((r) => Object.assign(r, { observedOn: D2 }, rowPatch)); return it; };
+    const send1 = async (it) => (await save('ca', 'importRows', { importId: open, items: [it] })).value.result;
+    ok('an id that is not this item\'s own is refused', (await send1(item({ offerId: 'other_testcosupply_TEST-OTHER' }))).reasons.bad_offer === 1);
+    ok('an item said to exist that does not is refused', (await send1(item({ existing: true, offerId: 'other_testcosupply_TEST-GONE' }))).reasons.unknown_offer === 1);
+    ok('a supplier the company has not added is refused', (await send1(item({ supplierId: 'other_nobody', offerId: 'other_nobody_000TEST1' }))).reasons.unknown_supplier_account === 1);
+    const forged = item({ title: 'Exampleton Forged', offerId: 'other_testcosupply_TEST-F1' }); forged.offer.sku = 'TEST-F1'; forged.productId = 'cp_0123456789abcdef';
+    const f = await send1(forged);
+    ok('a product id that does not come from its item is not created or linked', f.written === 1 && offerAt('other_testcosupply_TEST-F1').productId === null && !W.docs[CO_A + 'canonicalProducts/cp_0123456789abcdef']);
+    const sly = await send1(item({}, { kind: 'paid', compare: true }));
+    ok('a file can not pass a site price off as a receipt', sly.reasons.bad_kind === 1);
+    const tagged = await send1(item({}, { doc: { type: 'receipt', ref: 'x', importId: 'i_' + 'f'.repeat(32) } }));
+    ok('a row belongs to the import that sent it, whatever it says', tagged.written === 1 && col('priceObservations').filter((d) => d.doc.importId === open).length === 2 && !col('priceObservations').some((d) => d.doc.type === 'receipt'));
+    ok('101 items a call are refused', (await save('ca', 'importRows', { importId: open, items: new Array(101).fill(item({})) })).details.reason === 'too_many_rows');
   }
 
   console.log('\nThe store builds every path itself');
