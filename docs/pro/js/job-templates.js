@@ -56,7 +56,7 @@
   }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
-    'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
+    'PRM RES-OH': 1, 'PRM RES-KY': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
     // MAT DEL is a per-JOB supplier delivery + fuel charge (2026-08-19). It has
     // to be a singleton for the same reason LAB MOB is: merging a reroof with a
     // gutter job into one estimate is ONE trip to the site, not two, and
@@ -1487,7 +1487,10 @@
         }
 
         if (!item.code) return;
-        const code = pickBrandCode(item, choice);
+        const picked = pickBrandCode(item, choice);
+        // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
+        const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
+        const code = permit ? permit.code : picked;
         const rawQty = (choice && choice.qty != null) ? choice.qty
           : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
@@ -1525,6 +1528,7 @@
         // Non-destructive — spread a fresh object so the catalog's
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
+        if (permit) line.name = permit.name;
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
         } else if (autoCharge(code)) line.autoCharge = true;

@@ -324,7 +324,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=9',
+      'js/estimate-catalog-xactimate.js?v=10',
       'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -352,7 +352,7 @@
       'js/estimate-finalization.js?v=34',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=135',
+      'js/estimate-v2-ui.js?v=136',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=16',
@@ -369,9 +369,9 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=18',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=26',
+      'js/job-templates.js?v=27',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=54',
+      'js/job-templates-ui.js?v=55',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
