@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=42'
+      'js/close-board.js?v=43'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=9',
+      'js/invoice-reminder.js?v=10',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -243,7 +243,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=23',
+      'js/customer-documents.js?v=24',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.

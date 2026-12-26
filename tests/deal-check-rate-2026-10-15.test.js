@@ -152,7 +152,7 @@ const acts = (db) => [...db.store.keys()].filter((k) => k.startsWith('leads/L1/a
     /soft credit check through Acorn Finance and does not affect your credit score/.test(visible) && /hard credit check only if you choose an offer and proceed/.test(visible));
   ok('no monthly payment under any tier (Reg Z, dropped 2026-12-02)', !/\/mo\b/.test(visible) && visible.indexOf('Estimated payment') === -1 && visible.indexOf(OLD_LABEL) === -1);
   ok('no APR and no specific rate printed anywhere on the page', !/\d+(\.\d+)?\s*%/.test(visible) && !/11\.49|19\.99/.test(visible));
-  ok('the page loads deal-room.js?v=7', /deal-room\.js\?v=7/.test(html));
+  ok('the page loads deal-room.js?v=8', /deal-room\.js\?v=8/.test(html));
 
   console.log('\nD. the homeowner script');
   {

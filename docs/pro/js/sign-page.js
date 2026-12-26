@@ -70,7 +70,10 @@
     return L ? L.stripPhoneLayout(html) : html;
   }
 
+  // A notice takes the whole panel: the contract is never left showing (or
+  // reachable by a screen reader) underneath it (2026-12-22).
   function msg(icon, title, body) {
+    frame.style.display = 'none';
     document.getElementById('spMsg').style.display = 'flex';
     document.getElementById('spMsgIcon').innerHTML = icon;
     document.getElementById('spMsgTitle').textContent = title;
@@ -220,6 +223,17 @@
       frame.style.display = 'none';
       foot.style.display = 'none';
       msg('🎉', 'All done — thank you!', 'Your signature has been recorded and sent to your rep. You can close this page.');
+      // The document in the frame is the one just signed, signature drawn in: it is shown again as it stands. The guard is
+      // for a sign.html from before after-signing.js, still in a browser's cache.
+      if (window.NBDAfterSigning) {
+        var panel = document.getElementById('spMsg');
+        window.NBDAfterSigning.show({
+          panel: panel, card: panel.querySelector('.card'), title: document.getElementById('spMsgTitle'),
+          next: r.data.next, portalUrl: r.data.portalUrl,
+          onView: function () { hideMsg(); frame.style.display = 'block'; },
+          onBack: function () { frame.style.display = 'none'; panel.style.display = 'flex'; },
+        });
+      }
     } else {
       submitBtn.disabled = false; submitBtn.textContent = orig;
       if (r.status === 409 || r.status === 410) {
