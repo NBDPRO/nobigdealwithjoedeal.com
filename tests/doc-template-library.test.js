@@ -56,8 +56,8 @@ const ATTORNEY = ['lien_waiver', 'change_order', 'right_to_cancel'];
 const MAILING = '4400 Test Pike, Cincinnati, OH 45202';
 function loadEnv(opts) {
   opts = opts || {};
-  const brand = { legalName: 'No Big Deal Home Solutions', colors: {}, contact: { mailingAddress: MAILING } };
-  const win = { _brand: () => brand, _leadDoc: opts.lead || null };
+  const brand = { legalName: opts.legalName || 'No Big Deal Home Solutions', colors: {}, contact: { mailingAddress: MAILING } };
+  const win = { _brand: () => brand, _leadDoc: opts.lead || null, _userClaims: opts.claims || {} };
   win.window = win;
   const noop = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {}, classList: { add() {}, remove() {} } });
   const sb = {
@@ -206,6 +206,11 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
     /Economy \$9,680\.00.*Standard \$12,100\.00.*Preferred (As quoted )?\$14,520\.00.*Elite \$16,940\.00.*Beyond \$19,360\.00/.test(tx));
   ok('options: the quoted package is marked', /data-tier="better"/.test(html) && /lib-tier lib-quoted" data-tier="better"/.test(html) && tx.includes('As quoted'));
   ok('options: Economy = 1-year labor + no system warranty; Beyond = TAMKO HailGuard', tx.includes('1-year written workmanship (labor) warranty') && /no system warranty/i.test(tx) && tx.includes('TAMKO HailGuard shingles') && !/lifetime/i.test(tx));
+  // Economy names no shingle line (Joe, 2026-12-22); another company keeps its own words.
+  const eco = (h) => text((h.match(/data-tier="economy">([\s\S]*?)<\/dl><\/div>/) || [])[1] || '');
+  ok('options: the Economy card says Joe\'s words', eco(html).includes('Shingles Economy shingles, three colors to pick from') && !/economy-grade/i.test(tx), eco(html));
+  const other = eco(render('renderProposalOptions', Object.assign({}, OH, { tierPrices: ESTIMATE.prices }), loadEnv({ legalName: 'Acme Roofing', claims: { companyId: 'acme1' } })));
+  ok('options: another company\'s Economy card keeps the wording it had', /Economy-grade architectural shingles \(never a 3-tab\)/.test(other) && !/three colors/.test(other), other);
   // The figure is deposit-rule.js's own (50%, rounded to its step) — asked of
   // the rule here, never re-derived.
   const dep = env.win.NBDDepositRule.fromEstimate({}, { totalCents: 1452000 });
