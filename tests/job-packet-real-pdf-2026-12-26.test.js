@@ -117,7 +117,7 @@ window.ready = true;
 
   // ── The rep's side: the real card, dialog and certificate wording, on a phone and a desktop ──
   const lead = Object.assign({ id: 'lead1' }, W.lead({ companyId: W.NBD, stageRole: 'won', stageHistory: [{ to: 'install_complete', timestamp: Date.parse('2026-10-01T16:00:00Z') }] }));
-  const est = Object.assign({ id: 'e1' }, W.estimate(W.NBD), { rows: [{ code: 'SHNG', name: 'GAF Timberline HDZ shingles' }] });
+  const est = Object.assign({ id: 'e1' }, W.estimate(W.NBD));
   const pics = W.photos(7).map((p, i) => ({ id: 'p' + i, urls: { full: p.url, med: p.url }, phase: p.phase, description: p.caption, location: p.location, damageType: 'hail', takenAt: Date.parse('2026-09-1' + i + 'T16:00:00Z') }));
   const HOST = `<!doctype html><html lang="en" data-theme="nbd-original"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     ${['theme-system', 'ui-primitives', 'job-closeout'].map((c) => `<link rel="stylesheet" href="/pro/css/${c}.css">`).join('')}<body style="background:var(--bg);margin:0;padding:12px"><div id="closeoutPanel" class="panel"></div>
@@ -199,7 +199,8 @@ window.ready = true;
     section('From the Finished-job card, ' + size);
     ok('the dialog fits the screen, nothing cut off, every button a full tap', u.fits && u.wide <= 0 && !u.small.length, JSON.stringify([u.fits, u.wide, u.small]));
     ok('the install date is the day the job was finished, and the work is not the damage', u.date === '2026-10-01' && u.work === 'Roof replacement', u.date + ' ' + u.work);
-    ok('it shows the server\'s money and the package\'s own years', /\$8,400\.00, paid in full/.test(u.words) && /Written workmanship \(labor\) warranty: 10 years/.test(u.words), u.words);
+    ok('it shows the server\'s money and the package\'s own years', /\$8,400\.00, paid in full/.test(u.words) && /Written workmanship \(labor\) warranty: 10 years/.test(u.words) && /subject to registration with GAF/.test(u.words), u.words);
+    ok('the printed certificate says the same, and claims no registration or filing', /subjecttoregistrationwithGAF/.test(all(o)) && /onesubsequentownerwithin30daysofsale/.test(all(o)) && !/registeredwith|Recordedonfile/i.test(all(o)));
     ok('it opens the PDF and says nothing was sent', !!u.opened && /^NBD-Paid-job-packet-Pat-Sample\.pdf$/.test(u.opened.filename) && /hasn’t been sent/.test(u.toast) && !u.left, JSON.stringify(u));
     ok('the photo tapped off is not in it, the other six are', u.on === 7 && !!o && o.pages.filter((p) => kind(p) === 'photos').reduce((n, p) => n + p.images, 0) === 6 && !/BACKSLOPE/i.test(all(o)));
     ok('no page errors', !u.errors.length, u.errors.join(' | '));

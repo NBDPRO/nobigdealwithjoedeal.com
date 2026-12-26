@@ -12,7 +12,8 @@ const CLAIM = { claimNumber: 'ZX-4477-A', insCarrier: 'Example Mutual', damageTy
 const PRIVATE = /ZX-?4477|Example\s*Mutual|\bhail\b|insurance|adjuster|deductible|date\s*of\s*loss/i;
 
 const lead = (more) => Object.assign({ firstName: 'Pat', lastName: 'Sample', address: '123 Example Street, Cincinnati, OH 45202', userId: 'own', companyId: 'co', stage: 'closed', primaryEstimateId: 'e1' }, CLAIM, more);
-const estimate = (co) => ({ leadId: co === NBD ? 'lead1' : 'lead2', companyId: co, tier: 'better', name: 'Roof replacement', grandTotal: 8400, createdAt: at('2026-08-28'), signedAt: at('2026-08-30'), signedPrice: { totalCents: 840000, fields: { tier: 'better' } } });
+const ROWS = [{ code: 'RFG 240-GAF-HDZ', name: 'GAF Timberline HDZ' }];
+const estimate = (co) => ({ rows: ROWS, leadId: co === NBD ? 'lead1' : 'lead2', companyId: co, tier: 'better', name: 'Roof replacement', grandTotal: 8400, createdAt: at('2026-08-28'), signedAt: at('2026-08-30'), signedPrice: { totalCents: 840000, fields: { tier: 'better', rows: ROWS } } });
 /** A paid deposit invoice, then the final one that takes the deposit off. */
 const invoices = (co) => {
   const base = { leadId: co === NBD ? 'lead1' : 'lead2', companyId: co, status: 'paid', balanceDue: 0 };
