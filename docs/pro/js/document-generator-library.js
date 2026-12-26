@@ -299,9 +299,12 @@
   // FAIL CLOSED (2026-12-19): the notice is never made with a blank, bracketed
   // placeholder or SAMPLE homeowner, property, contract date or last day to
   // cancel. functions/cancel-notice-pdf.js cancelNoticeBlockers is the server twin.
+  // A placeholder, not a person or street really called Sample ("Robin Sample",
+  // "1420 Sample Ridge Rd", 2026-12-22): the same pattern as the server twin.
+  var PLACEHOLDER_RE = /^sample$|\bsample\s+(?:customer|client|homeowner|owner|name|person|address|property|date|data|text|value)s?\b|^(?:123\d{0,2}\s+)?sample\s+(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane)\b|\(sample\)|\bsample(?::|\s+[-–—]\s)/i;
   function cancelBlank(v) {
     var t = String(v == null ? '' : v).trim();
-    return t === '' || t === '-' || /\bsample\b/i.test(t) || /^\[.*\]$/.test(t);
+    return t === '' || t === '-' || PLACEHOLDER_RE.test(t) || /^\[.*\]$/.test(t);
   }
   DG.cancelNoticeBlockers = function (data, tz) {
     var d = data || {};
@@ -497,6 +500,8 @@
       var work = tenant ? ((wl && wl.workmanship) || '') : warranty(t);
       var mfg = wl ? String(wl.manufacturer).replace(/^Manufacturer warranty:\s*/, '') : '';
       var due = '';
+      // NBD's Economy names no shingle line (Joe, 2026-12-22).
+      var shingle = (t === 'economy' && !tenant) ? 'Economy shingles, three colors to pick from' : TIER_SHINGLE[t];
       if (R && typeof R.fromEstimate === 'function') {
         try {
           var plan = R.fromEstimate({ mode: insurance ? 'insurance' : '', claim: { deductible: d.deductible } },
@@ -515,7 +520,7 @@
         (t === quoted ? '<div class="lib-tier-flag">As quoted</div>' : '') +
         '<div class="lib-tier-price">' + esc(T.centsText(c)) + '</div>' +
         '<dl>' +
-          (TIER_SHINGLE[t] ? '<dt>Shingles</dt><dd>' + esc(TIER_SHINGLE[t]) + '</dd>' : '') +
+          (shingle ? '<dt>Shingles</dt><dd>' + esc(shingle) + '</dd>' : '') +
           // NBD: the Pledge (a promise) and the package's WRITTEN labor
           // warranty, as separate rows (Jo, 2026-10-06).
           ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc(wl.pledge) + '</dd>' : '') +

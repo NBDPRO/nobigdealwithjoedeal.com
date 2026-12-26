@@ -74,7 +74,7 @@ console.log('DEAL ROOM — sibling links can\'t undo an acceptance (source contr
   const subGuard = sub.search(/DONE_STATUSES\.includes\(\(dealRoomSnap\.data\(\) \|\| \{\}\)\.status\)/);
   const firstWrite = sub.indexOf('tx.update(');
   ok('submitDealAcceptance checks the deal status inside the transaction', txStart > 0 && subGuard > txStart);
-  ok('…with a 409', subGuard > 0 && /_http = 409/.test(sub.slice(subGuard, subGuard + 160)));
+  ok('…with a 409', subGuard > 0 && /_http = 409|throw alreadyDone\(/.test(sub.slice(subGuard, subGuard + 160)));
   ok('…before either transactional write', subGuard > 0 && firstWrite > subGuard);
 }
 

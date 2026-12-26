@@ -16,7 +16,7 @@ Settings > Company Profile > **Legal name & d/b/a** (built by `docs/pro/js/legal
 | `dbaPrint` | the switch | absent = **off** |
 | `dbaOn` | papers it prints on: `contract`, `cancelNotice`, `forms` | absent = all three (only matters with the switch on) |
 
-Every new key is in `company-profile.js` `_IDENTITY_TOP`, so another company never inherits NBD's values.
+None of the new keys has an NBD default in `company-profile.js`, so another company never inherits NBD's values. (Updated 2026-12-26: they were in `_IDENTITY_TOP` until Dec 25, where blanking a key with no default did nothing; they came out to keep the boot pages' byte budget. `tests/legal-identity-dba-2026-12-21.test.js` pins that no default exists.)
 
 ## The rule (clause-set.js, both copies)
 

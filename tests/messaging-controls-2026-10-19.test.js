@@ -180,7 +180,7 @@ function mc(opts) {
     ok('a NON-legal email stays blocked when controls are unreadable', (await t.m.guardEmail(t.db, msg)).send === false);
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'esign-envelope.js'), 'utf8');
     ok('esign-envelope: the signed copy is sent with { legal: true } and a failed copy raises a high "NOT emailed" bell',
-      /\{ legal: true \}\);/.test(src) && /Signed copy NOT emailed/.test(src));
+      /\{ legal: true, tenantKey: [^}]+ \}\);/.test(src) && /Signed copy NOT emailed/.test(src));
   }
 
   console.log('D. internal alerts');

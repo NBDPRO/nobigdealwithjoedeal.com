@@ -42,13 +42,14 @@ const answer = (req) => {
   if (!fs.existsSync(file)) return req.abort();
   return req.respond({ status: 200, contentType: { '.webp': 'image/webp', '.png': 'image/png' }[path.extname(file)] || 'image/jpeg', body: fs.readFileSync(file) });
 };
-let running = null;
+let running = null, launches = 0;
 const realLoad = Module._load;
 const stubs = {
   'firebase-functions/v2/https': { onCall: (_o, fn) => fn, HttpsError }, 'firebase-functions/v2': { logger: quiet },
   'firebase-admin/firestore': { getFirestore: () => db, FieldValue: {} }, 'firebase-admin/storage': { getStorage: () => ({}) },
   './shared': { callableRateLimit: async () => {}, assertNotViewer() {} }, './integrations/sentry': { withSentry: (_n, fn) => fn },
   'puppeteer-core': { launch: async (o) => {
+    launches++;
     running = await realLoad(path.join(FN, 'node_modules', 'puppeteer-core'), module, false).launch(o);
     const newPage = running.newPage.bind(running);
     running.newPage = async () => { const page = await newPage(); await page.setRequestInterception(true); page.on('request', (r) => { Promise.resolve(answer(r)).catch(() => {}); }); return page; };
@@ -135,6 +136,7 @@ window.ready = true;
   delete out.control;
 
   section('Every document');
+  ok('one browser printed all of them', launches === 1, String(launches));
   ok('all eight are here', new Set(Object.keys(out).map((k) => out[k].key)).size === 8 && Object.keys(DOCS).length === Object.keys(R.TEMPLATES).length);
   for (const k of Object.keys(out)) {
     const ps = out[k].pages, name = /-other/.test(k) ? 'GreaterExample' : 'NoBigDeal', last = DOCS[out[k].key].projectMeta[2].value.replace(/\s+/g, '');
