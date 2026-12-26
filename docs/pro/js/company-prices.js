@@ -74,6 +74,7 @@
           name: c.name,
           unit: c.unit || 'EA',
           preset: preset,
+          ownPrice: c.ownPrice === true,
           adder: !!it.adder
         });
       });
@@ -262,11 +263,13 @@
     const lines = linesFrom(templates(), { presetOnly: !ui.showAll });
     const vals = companyValues();
     // Lines the company already priced always show, even under "preset lines only".
+    // So do the jobs sold at one all-in price (custom.ownPrice, 2026-12-26): no
+    // preset ships with them, and a blank box is how the owner finds them.
     if (!ui.showAll) {
       const keys = {};
       lines.forEach(function (l) { keys[l.key] = 1; });
       linesFrom(templates()).forEach(function (l) {
-        if (!keys[l.key] && Object.prototype.hasOwnProperty.call(vals, l.key)) lines.push(l);
+        if (!keys[l.key] && (l.ownPrice || Object.prototype.hasOwnProperty.call(vals, l.key))) lines.push(l);
       });
       lines.sort(function (a, b) { return a.templateName < b.templateName ? -1 : (a.templateName > b.templateName ? 1 : 0); });
     }

@@ -282,7 +282,7 @@ section('DATA VALIDATION — ' + TPLS.length + ' templates');
 const SPEC_CATEGORIES = [
   'roof_repair', 'leak_flashing', 'gutters_repair', 'gutters_install',
   'soffit_fascia', 'ventilation', 'roof_replacement', 'specialty_roofing',
-  'storm_emergency', 'exterior', 'maintenance',
+  'storm_emergency', 'exterior', 'interior', 'maintenance',
 ];
 const JOB_TYPES = ['repair', 'replacement', 'install', 'maintenance', 'inspection', 'emergency'];
 // Read the whitelist straight off the engine export (estimate-logic-engine.js).

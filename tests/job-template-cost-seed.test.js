@@ -174,11 +174,11 @@ test('the guard is non-vacuous — the pre-strip fixture IS flagged', () => {
   ok(flagged >= 40, 'only ' + flagged + ' pre-strip templates flagged (expected >= 40)');
 });
 
-test('every custom item is covered by exactly one overlay entry (94 of them)', () => {
+test('every custom item is covered by exactly one overlay entry (106 of them)', () => {
   let customs = 0;
   PUBLIC.forEach((t) => (t.items || []).forEach((it) => { if (it && it.custom && it.custom.name) customs++; }));
-  eq(customs, 94, 'live custom items');
-  eq(Object.keys(BOOK.jtCosts).length, 94, 'overlay entries');
+  eq(customs, 106, 'live custom items');
+  eq(Object.keys(BOOK.jtCosts).length, 106, 'overlay entries');
 });
 
 test('extractJtCosts returns NULL for a template with no cost data (no invented zeroes)', () => {
@@ -785,6 +785,11 @@ test('the full key set is unchanged (a silent re-key orphans every tenant\'s boo
     if (it && it.custom && it.custom.name) keys.push(jtKey(t.id, i));
   }));
   keys.sort();
+  // 2026-12-26: seven new templates bring 9 keys of their own, and LP siding 3. The hash below
+  // is still the older 94, so no tenant book is re-keyed.
+  const NEW = /(whole.?house|lp.?smartside|epdm.?flat.?full|metal.?repair|tearoff.?only)/i;
+  eq(keys.filter((k) => NEW.test(k)).length, 12, 'new key count');
+  keys.splice(0, keys.length, ...keys.filter((k) => !NEW.test(k)));
   eq(keys.length, 94, 'key count');
   const hash = crypto.createHash('sha256').update(keys.join('\n')).digest('hex');
   // 2026-12-14: +1 key (jt_gr_guard_reset item 1, gutter review bug 7). All 84

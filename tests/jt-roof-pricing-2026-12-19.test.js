@@ -62,7 +62,7 @@ const book = (crew) => ({ jobItem: () => ({ materialCost: FAKE.mat, laborCost: F
     const win = boot(book(null));
     const JT = win.JobTemplates;
     const fr = win.NBD_JOB_TEMPLATES.filter((t) => /^jt_fr_/.test(t.id));
-    ok('all ten jt_fr_* templates are tier-rate priced', fr.length === 10 && fr.every((t) => JT.perSqPriced(t)), fr.map((t) => t.id));
+    ok('all eleven jt_fr_* templates are tier-rate priced', fr.length === 11 && fr.every((t) => JT.perSqPriced(t)), fr.map((t) => t.id));
     ok('no other template is tier-rate priced', win.NBD_JOB_TEMPLATES.filter((t) => !/^jt_fr_/.test(t.id)).every((t) => !JT.perSqPriced(t)));
     const r = JT.resolveSelection([{ templateId: 'jt_fr_asphalt_better' }], {});
     const pkg = r.lines.filter((l) => /^JT PKG-/.test(l.code));

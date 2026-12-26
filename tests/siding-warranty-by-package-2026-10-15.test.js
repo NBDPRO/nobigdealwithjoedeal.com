@@ -161,7 +161,7 @@ section('1. DATA — siding replacement is its own kind');
     byId[SIDING] && byId[SIDING].warrantyKind);
   ok('the vinyl siding REPAIR template stays kind "repair"', byId[SIDING_REPAIR] && byId[SIDING_REPAIR].warrantyKind === 'repair');
   const sidingKinds = TPLS.filter((t) => t.warrantyKind === 'siding').map((t) => t.id);
-  ok('only siding replacement carries the siding kind', JSON.stringify(sidingKinds) === JSON.stringify([SIDING]), sidingKinds.join(','));
+  ok('only siding replacement carries the siding kind', JSON.stringify(sidingKinds) === JSON.stringify([SIDING, 'jt_ex_siding_whole_house', 'jt_ex_siding_lp_smartside']), sidingKinds.join(','));
   ok('the engine knows the kind and the three packages',
     JT.WARRANTY_KINDS.indexOf('siding') !== -1 && JSON.stringify(JT.WARRANTY_PACKAGES) === '["standard","preferred","elite"]');
   ok('no siding template is tier-priced (warranty terms only)', !byId[SIDING].tierPriced);

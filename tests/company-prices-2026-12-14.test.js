@@ -383,7 +383,7 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
     const doc3 = K.parseTags(s.els.cpSetup.innerHTML);
     const radios = doc3.$$('input').filter((i) => i.attr('name') === 'cpMode');
     ok('reaching the review step shows the choice, loading the template list only then',
-      radios.length === 2 && s.loaded.join() === 'js/job-templates-data.js?v=17,js/company-prices.js?v=2', j(s.loaded));
+      radios.length === 2 && s.loaded.join() === 'js/job-templates-data.js?v=24,js/company-prices.js?v=3', j(s.loaded));
     ok('"Use the preset prices" is picked by default; the price list starts hidden',
       radios[0].attr('value') === 'preset' && radios[0].has('checked') && radios[1].attr('value') === 'own' && !radios[1].has('checked') &&
       !!doc3.byId('cpSetupList') && doc3.byId('cpSetupList').has('hidden'));
@@ -453,7 +453,7 @@ const SEVERE_KEY = 'jt-jtgrreseal-4';      // its "severe failure" adder, preset
     ocpCtx.o();
     await new Promise((res) => setTimeout(res, 0));
     ok('first tap loads the stylesheet, then the editor, then opens it',
-      j(loads) === j(['/pro/css/company-prices.css?v=1', '/pro/js/company-prices.js?v=2']) && opened.length === 1 &&
+      j(loads) === j(['/pro/css/company-prices.css?v=1', '/pro/js/company-prices.js?v=3']) && opened.length === 1 &&
       loads.every((p) => fs.existsSync(path.join(ROOT, 'docs', p.replace(/\?.*$/, '')))));
     ocpCtx.o();
     ok('later taps open it without loading again', loads.length === 2 && opened.length === 2);

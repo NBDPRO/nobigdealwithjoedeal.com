@@ -42,6 +42,7 @@
     specialty_roofing: { label: 'Specialty Roofing' },
     storm_emergency:   { label: 'Storm / Emergency / Insurance' },
     exterior:          { label: 'Siding, Windows & Exterior' },
+    interior:          { label: 'Interior Repairs' },
     maintenance:       { label: 'Maintenance & Inspection' }
   };
 
@@ -587,12 +588,19 @@
   // library shipped 84 contractor cost pairs to anyone who fetched the URL.
   // See documentation/audit/JOB-TEMPLATE-COST-LEAK-2026-08-18.md.
   function customLineItem(custom, templateId, itemIndex) {
-    const key = jtCostKey(templateId, itemIndex);
     let mat = null, lab = null, costSource = null;
 
+    // custom.priceLike ('<template id>:<item index>', 2026-12-26): the same work
+    // sold in another size (one elevation, whole house). Until the company
+    // prices this line itself it uses that line's private price.
     const cc = window.NBDCatalogCosts;
-    const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
-    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
+    const like = String(custom.priceLike || '').split(':');
+    let entry = null, companyRetail = null;
+    [jtCostKey(templateId, itemIndex), like[1] ? jtCostKey(like[0], like[1]) : null].forEach(key => {
+      if (!key || !cc || entry || companyRetail != null) return;
+      entry = typeof cc.jobItem === 'function' ? cc.jobItem(key) : null;
+      companyRetail = typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(key)) : null;
+    });
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);

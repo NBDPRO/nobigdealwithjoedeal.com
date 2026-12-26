@@ -172,16 +172,19 @@ const payloadFor = (ids, opts, env) => {
 section('1. DATA — explicit warranty kind per template');
 // ════════════════════════════════════════════════════════════════════
 {
+  // Added 2026-12-26: no estimate from before 2026-09-25 can name them, so the
+  // two legacy id tables (for estimates saved without a kind) leave them out.
+  const NEWER = ['jt_sp_epdm_flat_full', 'jt_ex_siding_whole_house', 'jt_ex_siding_lp_smartside'];
   const bad = TPLS.filter((t) => KINDS.indexOf(t.warrantyKind) === -1).map((t) => t.id);
   ok('every default template declares a valid warrantyKind', bad.length === 0, bad.slice(0, 8).join(', '));
   ok('the engine exports the same kind list', JSON.stringify(JT.WARRANTY_KINDS) === JSON.stringify(KINDS));
-  // Joe 2026-12-19: the ten jt_fr_* roof replacements price on the tier rates
+  // Joe 2026-12-19: the ten (eleven with the garage, 2026-12-26) jt_fr_* roof replacements price on the tier rates
   // (pricing 'tierRates'), so they, and only they, set tierPriced.
   const flagged = TPLS.filter((t) => t.tierPriced === true).map((t) => t.id).sort();
   const perSqIds = TPLS.filter((t) => t.pricing === 'tierRates').map((t) => t.id).sort();
-  ok('tierPriced is set exactly on the tier-rate templates (the ten jt_fr_* roofs)', JSON.stringify(flagged) === JSON.stringify(perSqIds)
-    && perSqIds.length === 10 && perSqIds.every((id) => /^jt_fr_/.test(id)), flagged.join(', '));
-  const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof').map((t) => t.id).sort();
+  ok('tierPriced is set exactly on the tier-rate templates (the eleven jt_fr_* roofs)', JSON.stringify(flagged) === JSON.stringify(perSqIds)
+    && perSqIds.length === 11 && perSqIds.every((id) => /^jt_fr_/.test(id)), flagged.join(', '));
+  const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof' && NEWER.indexOf(t.id) === -1).map((t) => t.id).sort();
   const reIds = TPLS.filter((t) => ROWS.ROOFING_TEMPLATE_ID_RE.test(t.id)).map((t) => t.id).sort();
   ok('legacy roofing id rule == the roof kind, both ways (' + roofIds.length + ' ids)',
     JSON.stringify(roofIds) === JSON.stringify(reIds), 'kind: ' + roofIds.join(',') + ' | rule: ' + reIds.join(','));
@@ -210,7 +213,7 @@ section('1. DATA — explicit warranty kind per template');
   // its kind and name — and nothing else (no repair, none, roof or unknown id).
   // Siding replacement (kind 'siding' since 2026-10-15) printed 2 years before
   // then, so its legacy row stays install_default (old paperwork unchanged).
-  const want = TPLS.filter((t) => ['gutter_system', 'guard_only', 'install_default', 'siding'].indexOf(t.warrantyKind) !== -1)
+  const want = TPLS.filter((t) => NEWER.indexOf(t.id) === -1 && ['gutter_system', 'guard_only', 'install_default', 'siding'].indexOf(t.warrantyKind) !== -1)
     .map((t) => t.id + '=' + (t.warrantyKind === 'siding' ? 'install_default' : t.warrantyKind) + '|' + t.name).sort();
   const have = Object.keys(ROWS.LEGACY_WARRANTY_BY_ID)
     .map((id) => id + '=' + ROWS.LEGACY_WARRANTY_BY_ID[id][0] + '|' + ROWS.LEGACY_WARRANTY_BY_ID[id][1]).sort();
@@ -557,7 +560,8 @@ function throughPreflight(env, type, est) {
     const env = docStack(withConfig);
     // The tier-rate roofs now save their real package (and price on it), so
     // the byte-for-byte check covers the roofing templates still on the old path.
-    const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof' && t.pricing !== 'tierRates').map((t) => t.id);
+    const roofIds = TPLS.filter((t) => t.warrantyKind === 'roof' && t.pricing !== 'tierRates'
+      && t.id !== 'jt_sp_epdm_flat_full').map((t) => t.id);   // added 2026-12-26, no pre-change estimate exists
     let identical = 0; const diffs = [];
     for (const id of roofIds) {
       const fresh = payloadFor([id]);
