@@ -4150,7 +4150,7 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
     }).join('');
 
     const serviceArea = esc(cp.serviceArea || '');
-    const disclaimer = cp.cancellationProposalShort ? esc(cp.cancellationProposalShort) : '';
+    // No right-to-cancel line in the footer: this report is not an agreement.
     const customerRowsFinal = customerRowsHtml || `<tr><td class="kv-k">Customer</td><td class="kv-v">${esc(fullName)}</td></tr>`;
 
     return `<!DOCTYPE html>
@@ -4201,7 +4201,6 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
 
   .doc-ftr{margin-top:24px;padding:14px 36px 18px 36px;background:linear-gradient(180deg,${C.colors.secondary} 0%,${C.colors.primary} 100%);color:rgba(255,255,255,.92);border-top:4px solid ${C.colors.accent};text-align:center;font:600 10px/1.5 Barlow,sans-serif;letter-spacing:.04em;}
   .doc-ftr .ftr-brand{display:block;font:800 11px/1.2 Barlow,sans-serif;color:#fff;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px;}
-  .doc-ftr .ftr-disc{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-top:6px;line-height:1.4;font-style:italic;}
   /* Credential badge row — same markup/asset lookup as affiliateRow() in
      document-generator-templates.js (window.NBD_BADGE_ASSETS), re-skinned
      to this template's palette since it doesn't share a stylesheet. */
@@ -4271,7 +4270,6 @@ ${price ? '<div style="text-align:right;margin:24px 0;"><span style="font-size:1
   <div class="doc-ftr">
     <span class="ftr-brand">${L.name}</span>
     <span>${[L.phone, L.email, L.website].filter(Boolean).join(' &nbsp;|&nbsp; ')}</span>
-    ${disclaimer ? `<span class="ftr-disc">${disclaimer}</span>` : ''}
   </div>
 </div>
 </body></html>`;

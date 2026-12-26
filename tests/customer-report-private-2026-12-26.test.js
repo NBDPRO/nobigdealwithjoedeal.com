@@ -3,7 +3,8 @@
  * Customer Report, the customer's copy (2026-12-26). The real export code in a
  * vm with a made-up customer: claim details, job value, crew, lead source,
  * office stages, estimate notes and unsigned estimates never print; the signed
- * estimate prints at its signed price.
+ * estimate prints at its signed price. The footer carries no right-to-cancel
+ * line, because the report is not an agreement.
  *
  * Run: node tests/customer-report-private-2026-12-26.test.js
  */
@@ -80,6 +81,7 @@ async function report(estimates, over, withoutRows) {
   ok('no insurer, claim number or status, crew, lead source, note, unsigned estimate or custom stage', !leaks.length, [...new Set(leaks)].join(', '));
   ok('no deductible and no job value', !/Deductible|Job value|2,?512|14,?999/i.test(r.text + r.sent));
   ok('no unsigned, re-priced or deleted price, in the list or the timeline', !/18,?900|17,?100|16,?100|15,?250/.test(r.text + r.sent));
+  ok('no right-to-cancel line: this report is not an agreement', !/right to cancel|Residential Finance/i.test(r.text), (r.text.match(/.{0,40}right to cancel.{0,60}/i) || [])[0]);
   ok('no claim, supplement or collections stage', !/claim_filed|supplement|collections/.test(r.text + r.sent));
 
   console.log('\nWhat still does');
