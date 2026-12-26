@@ -65,7 +65,7 @@
 :root .b-goals{background:#15803d;}
 :root .footer{color:var(--footer,#7f92ab);}
 :root .tx{color:var(--muted,#8793a4);}
-:root .nbd-logo .pro,:root .topbar .btn.pdf,:root .tab:not(.active) .tlbl,:root .cover-eyebrow,
+:root .topbar .btn.pdf,:root .tab:not(.active) .tlbl,:root .cover-eyebrow,
 :root .cover-title span,:root .cover-date{color:var(--ac-on-dark);}
 [data-theme="light"]{
   --bg:#e8f0f8;--bar:#12223D;--tabbar:#1A3057;--taboff:#1a3260;
@@ -86,8 +86,7 @@ body{background:var(--bg);font-family:'Barlow',sans-serif;color:var(--page-ink,v
    Switched from DM Mono to Barlow family to match the main
    NBD Pro dashboard. Orange accent, dark bg, Barlow Condensed
    headings, Barlow body — same visual language everywhere. */
-.nbd-logo{font-family:'Barlow Condensed',sans-serif;font-size:14px;color:#E8EAF0;letter-spacing:.1em;white-space:nowrap;font-weight:800;text-transform:uppercase;}
-.nbd-logo .pro{color:var(--ac-text,var(--ac));}
+.nbd-logo{--nbdp-ink:#E8EAF0;--nbdp-accent:var(--ac-on-dark,var(--ac-text,var(--ac)));}
 .tbtitle{font-family:'Barlow Condensed',sans-serif;font-size:20px;color:#f4efe6;letter-spacing:.06em;white-space:nowrap;font-weight:700;text-transform:uppercase;}
 .tbl-divider{width:1px;height:22px;background:rgba(189,87,40,.3);flex-shrink:0;}
 .sdot{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.08em;transition:color .25s;white-space:nowrap;font-weight:600;}
@@ -552,6 +551,7 @@ canvas{max-width:100%;display:block;}
 <link rel="stylesheet" href="/pro/daily-success/css/dashboard.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/focus.css?v=2">
 <link rel="stylesheet" href="/pro/daily-success/css/food-log.css?v=1">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- ═══════════════════════════════════════════════════════════════
@@ -810,7 +810,7 @@ body.has-banner .today-bar{top:calc(148px + var(--sat));}
   .tx::after{content:"";position:absolute;left:-15px;right:-15px;top:-15px;bottom:-15px;}
   .tx{position:relative;}
   .btn{min-width:44px;}
-  .nbd-logo{display:inline-flex;align-items:center;min-height:44px;}
+  .nbd-logo{justify-content:center;min-height:44px;}
   .addbtn{min-height:44px;}
   .pc a{display:inline-block;padding:15px 0;}
 }
@@ -980,7 +980,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
   ">
     <!-- Logo + badge -->
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
-      <div style="background:var(--ac,#BD5728);border-radius:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:22px;color:#fff;flex-shrink:0;">NBD</div>
+      <div class="nbdp nbdp--sm"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></div>
       <div>
         <div style="font-weight:800;font-size:1rem;color:#fff;letter-spacing:.04em;">DAILY SUCCESS PROGRAM</div>
         <div style="font-size:.72rem;color:var(--ac-on-dark,var(--ac,#BD5728));font-weight:700;letter-spacing:.1em;text-transform:uppercase;">by No Big Deal with Joe Deal</div>
@@ -1076,7 +1076,7 @@ button:focus-visible,[role="button"]:focus-visible,[tabindex]:focus-visible,a:fo
 
 <div class="topbar">
   <div class="tbl">
-    <a href="/pro/dashboard.html" class="nbd-logo" style="text-decoration:none;color:#E8EAF0;cursor:pointer;" title="Back to NBD Pro Dashboard">NBD <span class="pro">PRO</span></a>
+    <a href="/pro/dashboard.html" class="nbd-logo nbdp nbdp--sm" title="Back to NBD Pro Dashboard"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
     <div class="tbl-divider"></div>
     <div class="tbtitle">DAILY SUCCESS</div>
     <span class="sdot neu" id="sdot">● READY</span>
