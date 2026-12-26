@@ -67,7 +67,7 @@ ok('the old page directory is deleted (a live page behind a redirect is unreacha
 
 const page = fs.readFileSync(path.join(DOCS, NEW, 'index.html'), 'utf8');
 ok('new page canonical names the new URL', page.includes(`<link rel="canonical" href="https://nobigdealwithjoedeal.com${NEW}">`));
-ok('new page nav partial focuses the new URL', page.includes(`focus_href="${NEW}"`));
+ok('new page carries the shared header, and the shared footer links the new URL', /<!-- nbd:partial nav-standard\b/.test(page) && page.includes(`<li><a href="${NEW}">TAMKO Shingles</a></li>`));
 
 // ── 3. No surface still links the old URL ────────────────────────────
 const TEXT_EXT = new Set(['.html', '.xml', '.txt', '.json', '.js', '.mjs', '.css', '.md', '.webmanifest']);

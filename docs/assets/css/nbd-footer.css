@@ -19,7 +19,7 @@ footer.nf .nf-desc{margin:0 0 16px!important;padding:0!important;font-size:.86re
 footer.nf .nf-badge{display:inline-block;border:1px solid rgba(255,255,255,.22);border-radius:100px;padding:4px 12px;font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.85)}
 footer.nf .nf-title{margin:0 0 14px!important;padding:0!important;border:0!important;font-family:'Montserrat',"Segoe UI",-apple-system,sans-serif!important;font-size:.74rem!important;font-weight:800!important;line-height:1.4!important;letter-spacing:.14em!important;text-transform:uppercase!important;color:#dd875f!important}
 footer.nf ul{list-style:none!important;margin:0!important;padding:0!important;display:block!important}
-footer.nf li{margin:0 0 9px!important;padding:0!important;font-size:.86rem!important;line-height:1.5!important;color:rgba(255,255,255,.72)!important}
+footer.nf li{margin:0 0 9px!important;padding:0!important;font-size:.86rem!important;line-height:1.5!important;color:rgba(255,255,255,.78)!important}
 footer.nf li::before,footer.nf li::marker{content:none!important}
 footer.nf li a{display:inline-block;min-height:0;line-height:1.5!important;font-size:inherit!important;font-weight:500!important;padding:0!important;border:0!important}
 footer.nf .nf-contact li:nth-child(2) a{white-space:nowrap;font-size:.82rem!important}
@@ -29,9 +29,9 @@ footer.nf .nf-cert{display:flex!important;align-items:center;gap:10px;background
 footer.nf .nf-cert img{height:40px!important;width:auto!important;display:block}
 footer.nf .nf-cert small{font-size:.7rem!important;font-weight:600!important;color:inherit!important}
 footer.nf .nf-operator img{height:44px!important;width:auto!important;border-radius:6px;display:block}
-footer.nf .nf-legal{flex:1 1 320px;margin:0!important;padding:0!important;font-size:.64rem!important;line-height:1.6!important;color:rgba(255,255,255,.7)!important}
+footer.nf .nf-legal{flex:1 1 320px;margin:0!important;padding:0!important;font-size:.64rem!important;line-height:1.6!important;color:rgba(255,255,255,.78)!important}
 footer.nf .nf-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px 28px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.1);padding:18px 0 0!important}
-footer.nf .nf-bottom p{margin:0!important;padding:0!important;font-size:.78rem!important;line-height:1.7!important;color:rgba(255,255,255,.7)!important}
+footer.nf .nf-bottom p{margin:0!important;padding:0!important;font-size:.78rem!important;line-height:1.7!important;color:rgba(255,255,255,.78)!important}
 footer.nf .nf-bottom p a{display:inline!important;min-height:0;padding:0!important;font-size:inherit!important;line-height:inherit!important}
 footer.nf .nf-copy{font-weight:400}
 footer.nf .nbd-social{display:flex!important;flex-wrap:wrap;gap:8px!important;margin:0!important}
