@@ -37,6 +37,13 @@ const GUIDES = {
 };
 const GUIDE_SLUGS = Object.keys(GUIDES);
 
+// PDFs taken down until Docs Studio rebuilds them (2026-12-22, J-046: the old
+// copies printed warranty years and the old Pledge). The page hides its email
+// box when the PDF is missing, and guideCopyEmail sends nothing for these.
+// Take a slug out of this set when its rebuilt PDF is back under docs/guides/pdf.
+const PDF_DOWN = new Set(['compare-roofing-quotes-checklist', 'home-care-warranty-card', 'kentucky-ohio-storm-claim-guide', 'siding-gutter-buyers-guide']);
+function pdfReady(s) { return isGuideSlug(s) && !PDF_DOWN.has(s); }
+
 function isGuideSlug(s) {
   return typeof s === 'string' && Object.prototype.hasOwnProperty.call(GUIDES, s);
 }
@@ -130,6 +137,6 @@ function crmNoteLines(data) {
 }
 
 module.exports = {
-  SITE, REPLY_TO, GUIDES, GUIDE_SLUGS, STORM_TIPS_CONSENT_VERSION, GUIDE_COPY_RECIPIENT_DAILY_CAP,
+  SITE, REPLY_TO, GUIDES, GUIDE_SLUGS, PDF_DOWN, pdfReady, STORM_TIPS_CONSENT_VERSION, GUIDE_COPY_RECIPIENT_DAILY_CAP,
   isGuideSlug, isValidEmail, guideUrl, pdfUrl, subjectFor, attachmentFor, emailHtml, crmNoteLines,
 };

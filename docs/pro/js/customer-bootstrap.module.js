@@ -108,7 +108,7 @@ window._leadPipelineFor = (lead) => { try { return _pipelineFor(lead).pipeline; 
 // Quick Quote (J-021) is not a boot script (dashboard-boot-budget): this stand-in
 // fetches quick-quote.js on the first open, and that file replaces it. A Job
 // Templates hand-off waiting in sessionStorage fetches it at once.
-const QQ_SRC = '/pro/js/quick-quote.js?v=9';
+const QQ_SRC = '/pro/js/quick-quote.js?v=11';
 function _loadQuickQuote() {
   const SL = window.ScriptLoader;
   return (SL && typeof SL.load === 'function') ? SL.load(QQ_SRC) : Promise.reject(new Error('no loader'));

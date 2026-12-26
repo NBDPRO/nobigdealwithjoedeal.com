@@ -4,9 +4,14 @@
  * Stripe, no Chromium: functions/money-paper.js does the I/O and is thin.
  *
  * A CRM invoice (invoices/{id}) on the NBD tenant produces:
- *   - an NBD-500 INVOICE document when a Stripe invoice is attached to it
- *     (stripe-crm-invoice.js sets stripeInvoiceId + stripeHostedUrl), filed
- *     on the lead's Documents tab. A re-minted Stripe invoice (new balance
+ *   - its own INVOICE NUMBER (invoiceNumber, the same NBD-YYYY-MMDD-XXXX
+ *     counter) when it is made, or at its first send if it has none
+ *     (2026-12-22).
+ *   - an NBD-500 INVOICE document when it goes out, and again for each new
+ *     bill attached to it: a Stripe invoice (stripeInvoiceId in_… +
+ *     stripeHostedUrl) or a CRM pay link (plink_… + stripePaymentLink). Until
+ *     2026-12-22 only a Stripe invoice counted; NBD bills by pay link since
+ *     2026-11-27, so nothing was numbered or filed. A new bill (new balance
  *     after a deposit) files a fresh NBD-500 for the new amount.
  *   - an NBD-510 RECEIPT once the invoice is PAID IN FULL (status 'paid'),
  *     whichever way it got there: a Stripe payment, or Mark Paid for Zelle /
@@ -26,7 +31,6 @@
 
 // The ONE invoice due-date rule (deposit-rule.js INVOICE_DUE_DAYS).
 const DR = require('./deposit-rule');
-const { chargeDueNow } = require('./invoice-charge');
 const LAP = require('./lead-artifact-paths');
 const KyLaw = require('./ky-insurance-law');
 
@@ -48,6 +52,24 @@ function instanceId(ms, seq) {
 
 const toCents = (v) => Math.round((Number(v) || 0) * 100);
 const isStripeInv = (id) => typeof id === 'string' && id.startsWith('in_');
+/** Never sent yet: a draft, or a draft whose first send is still running. Pure. */
+const isUnsent = (inv) => !!inv && (inv.status === 'draft' || (inv.status === 'sending' && (inv.sendingPriorStatus || 'draft') === 'draft'));
+
+/** The id of the bill a customer can pay online right now, or null. Pure. */
+function liveBillId(inv) {
+  const i = inv || {};
+  const id = String(i.stripeInvoiceId || '');
+  if (isStripeInv(id)) return i.stripeHostedUrl ? id : null;
+  return id.startsWith('plink_') && /^https:/i.test(String(i.stripePaymentLink || '')) && i.payLinkClosedId !== id ? id : null;
+}
+
+const NUMBER_RE = /^NBD-\d{4}-\d{4}-\d{4}$/;
+/** Does this NBD invoice still need its own number? Not one billed elsewhere (a mirrored Stripe invoice, a linked outside one). Pure. */
+function needsNumber(inv, ownerUid) {
+  if (!inv || inv.deleted === true || inv.status === 'void' || (inv.companyId || inv.userId) !== ownerUid) return false;
+  if (inv.source === 'stripe' || inv.source === 'external') return false;
+  return !(inv.invoiceNumber || inv.nbdInvoiceNumber || (paper(inv).invoice && paper(inv).invoice.instanceId));
+}
 const paper = (inv) => (inv && inv.paper && typeof inv.paper === 'object') ? inv.paper : {};
 
 function lastPayment(inv) {
@@ -66,15 +88,14 @@ function decide(after, opts) {
   // NBD tenant only (Jo's rule, NBD's own Stripe account). A contractor
   // tenant's invoices are untouched.
   if (o.ownerUid && (after.companyId || after.userId) !== o.ownerUid) return out;
-  if (after.status === 'void' || after.status === 'draft') return out;
+  if (after.status === 'void' || isUnsent(after)) return out;
   const pp = paper(after);
   const paidInFull = after.status === 'paid' && toCents(after.total) > 0 && toCents(after.balanceDue) <= 0;
 
-  // NBD-500: a live Stripe invoice we have not filed yet (by Stripe id).
-  if (!paidInFull && isStripeInv(after.stripeInvoiceId) && after.stripeHostedUrl
-      && !(pp.invoice && pp.invoice.stripeInvoiceId === after.stripeInvoiceId)) {
-    out.fileInvoice = true;
-  }
+  // NBD-500: a bill we have not filed yet (by its Stripe id), or an invoice
+  // that went out with no way to pay online and has no document at all.
+  const bill = liveBillId(after);
+  if (!paidInFull && (bill ? !(pp.invoice && pp.invoice.stripeInvoiceId === bill) : !pp.invoice)) out.fileInvoice = true;
   // NBD-510: paid in full, once.
   if (paidInFull && !pp.receipt) out.fileReceipt = true;
   // Out of band: paid in full by a NON-Stripe payment while a Stripe invoice
@@ -210,31 +231,38 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     : (inv.tax != null ? (Number(inv.tax) || 0) : Math.max(0, Math.round((total - subtotal) * 100) / 100));
   const paid = Number(inv.amountPaid) || 0;
   const balanceDue = Math.max(0, Math.round((total - paid) * 100) / 100);
+  const number = inv.invoiceNumber || id;   // one number for the invoice, however often it is filed
+  // The link of the bill attached now: a pay link, else the Stripe invoice (a stripeHostedUrl left
+  // beside a pay link belongs to an older, voided one). Never a used up or switched-off link.
+  const isLink = String(inv.stripeInvoiceId || '').startsWith('plink_');
+  const closed = !!inv.payLinkClosedId && inv.payLinkClosedId === inv.stripeInvoiceId;
+  // Nothing may be asked for yet (the Ohio next payment is not released, or the
+  // carrier's numbers are missing): the paper carries no pay link (2026-12-22).
+  const ask = DR.chargeDueNow(inv);
+  const noAsk = ask.kind === 'scheduled' || ask.kind === 'awaiting';
+  const payUrl = (closed || noAsk) ? '' : KyLaw.payUrlUnlessHeld(lead || null,
+    Object.assign({}, inv, isLink ? { stripeHostedUrl: null } : { stripePaymentLink: null }), nowMs);
+  const asked = ask.chargeCents;
   // The stored due date; the 7-day rule only when the invoice has none
   // (review round 4 R4-6-5: the PDF printed render time + 7).
   const due = storedDueText(inv.dueDate) || fmtDate(DR.invoiceDueDateMs(nowMs));
-  const held = KyLaw.payLinkHold(lead || null, inv, nowMs).held;
-  // Only part of the balance is due now (the deposit, the Ohio next payment),
-  // or none of it yet: the big figure is what the pay button charges, and the
-  // whole balance is a row above it (2026-12-22: "Balance Due $12,375" over a
-  // button that charged the $6,187.50 deposit). Kentucky hold: as before.
-  const ask = chargeDueNow(inv);
-  const dueNow = (!held && ask.kind !== 'balance' && ask.kind !== 'none') ? { amount: ask.chargeCents / 100 } : null;
-  const noAsk = !!dueNow && !(dueNow.amount > 0);
   const noDate = noAsk || ask.kind === 'milestone';   // due on release, not on the invoice's date
   return {
     docNumber: id,
     coverTagline: 'Invoice for<br>your project.',
-    coverSub: 'Itemized invoice with payment detail and remaining balance. Pay online with the button, by Zelle, or by check.',
+    // The button is named only when the page prints one.
+    coverSub: 'Itemized invoice with payment detail and remaining balance.' + (payUrl ? ' Pay online with the button, by Zelle, or by check.' : ''),
     preparedFor: preparedFor(inv, lead),
     preparedBy: PREPARED_BY,
     projectMeta: [
       { label: 'Document', value: CODES.invoice },
-      { label: 'Invoice No.', value: id },
+      { label: 'Invoice No.', value: number },
     ].concat(noDate ? [] : [{ label: 'Due', value: due }]),
     summary: { headline: 'Invoice for your project.', body: inv.notes || null },
-    invoice: { number: id, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
-    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue, dueNow,
+    invoice: { number, date: fmtDate(nowMs), dueDate: noDate ? '' : due, status: paid > 0 ? 'partial' : 'due' },
+    lines, subtotal, tax, paymentsReceived: paid, total, balanceDue,
+    // What the pay button charges, printed only when it is less than the balance (a deposit, Ohio's second payment).
+    dueNow: payUrl && asked > 0 && asked < toCents(balanceDue) ? asked / 100 : null,
     // Rounding row + deposit credits (invoice.hbs prints them between Tax
     // and Total, so the PDF's rows add up to its Total).
     rounding: footed ? footed.rounding : 0,
@@ -249,7 +277,7 @@ function invoicePayload(inv, lead, id, nowMs, plate) {
     // 3-day right to cancel — ky-insurance-law.js payLinkHold, 2026-10-08)
     // the paper carries no link: a Stripe invoice mirrored in from the
     // dashboard never passed createStripePaymentLink's gate.
-    payUrl: (inv.stripeHostedUrl && !held && !noAsk) ? inv.stripeHostedUrl : null,
+    payUrl: payUrl || null,
     photoPlate: plate || null,
     refs: { crmInvoice: inv.invoiceNumber || null, stripeInvoice: inv.stripeInvoiceNumber || null },
   };
@@ -314,7 +342,9 @@ function receiptPayload(inv, lead, id, nowMs, plate, opts) {
 /** The Documents-tab row (leads/{leadId}/documents/{rowId}). */
 function documentRow(kind, id, inv, pdfPath, bytes, extra) {
   return Object.assign({
-    name: (kind === 'invoice' ? 'Invoice ' : 'Receipt ') + id,
+    name: kind === 'invoice'
+      ? 'Invoice ' + (inv.invoiceNumber || id) + (inv.invoiceNumber && inv.invoiceNumber !== id ? ' (updated)' : '')
+      : 'Receipt ' + id,
     typeName: kind === 'invoice' ? 'Invoice' : 'Payment Receipt',
     type: 'application/pdf',
     source: kind === 'invoice' ? 'nbd_invoice' : 'nbd_receipt',
@@ -384,4 +414,4 @@ function paidNotClosedTaskId(invoiceId) {
   return 'paid-not-closed-' + String(invoiceId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
 }
 
-module.exports = { CODES, etParts, instanceId, decide, pickPlatePhoto, platePhotosForLead, plateObjectPath, invoicePayload, receiptPayload, documentRow, pdfPathFor, filedPdfMetadata, lastPayment, toCents, paidNotClosedTask, paidNotClosedTaskId };
+module.exports = { CODES, etParts, instanceId, NUMBER_RE, isUnsent, liveBillId, needsNumber, decide, pickPlatePhoto, platePhotosForLead, plateObjectPath, invoicePayload, receiptPayload, documentRow, pdfPathFor, filedPdfMetadata, lastPayment, toCents, paidNotClosedTask, paidNotClosedTaskId };

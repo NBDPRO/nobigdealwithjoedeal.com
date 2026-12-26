@@ -21,6 +21,7 @@ const { logger } = require('firebase-functions/v2');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getSecret, hasSecret, SECRETS } = require('./_shared');
 const { reserveOnce } = require('../storm-sms-guard');
+const { isNbdLead } = require('./slack-scope');
 
 // One Slack post per storm alert: storm_alert_slack_posts/{hash(alertId)}.
 const STORM_SLACK_POSTS = 'storm_alert_slack_posts';
@@ -63,6 +64,8 @@ exports.slack_onLeadWon = onDocumentWritten(
     const after = event.data && event.data.after && event.data.after.exists
       ? event.data.after.data() : null;
     if (!after) return;
+    // NBD's ops channel: another company's signed job never posts here.
+    if (!isNbdLead(after)) return;
 
     const prevStage = (before && before.stage || '').toLowerCase().replace(/\s+/g, '_');
     const nextStage = (after.stage || '').toLowerCase().replace(/\s+/g, '_');

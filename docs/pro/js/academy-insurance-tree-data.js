@@ -243,7 +243,7 @@
 
         <p><strong>Objection #5: "This sounds like a sales pitch."</strong> Response: "I get it. Here's the deal: I don't benefit from inspecting your roof unless you decide to move forward. I'm just checking if there's damage. If there isn't, I move on. If there is, then we talk about next steps. Fair?"</p>
 
-        <p><strong>Objection #6: "How do I know you're legit?"</strong> Response: "Great question. You can check us out: [website], [license number], [reviews]. Here's a card. Or, ask your neighbors—we've been working in this area since [date/reference]. I can also give you references if you want."</p>
+        <p><strong>Objection #6: "How do I know you're legit?"</strong> Response: "Great question. You can check us out: [website], [insurance certificate], [reviews]. Here's a card. Or, ask your neighbors—we've been working in this area since [date/reference]. I can also give you references if you want."</p>
 
         <p><strong>Objection #7: "I can't afford a new roof."</strong> Response: "I understand. That's actually why insurance is so important. If there's damage from the storm, your insurance might cover it. We just need to find out if there's damage first. And the inspection is free—no cost, no obligation."</p>
 
@@ -2108,7 +2108,7 @@
 
         <p><strong>Completion Packet Contents:</strong> (1) Completion certificate from your company, (2) Before/after photos (roof during tear-off, completed roof), (3) Material specifications document (what was installed), (4) Manufacturer warranty information, (5) Your workmanship warranty, (6) Final invoice showing line items and total cost, (7) Proof of permits and code inspection (if applicable), (8) Homeowner sign-off on completion.</p>
 
-        <p><strong>The Completion Certificate:</strong> A simple document: "[Company Name] certifies that roofing work at [address] has been completed on [date] per the approved insurance estimate and work agreement. Work includes: [brief scope]. All work performed by licensed contractors per applicable building code. Quality inspected and approved. Signed: [your name/title], [date]." Professional, factual, official.</p>
+        <p><strong>The Completion Certificate:</strong> A simple document: "[Company Name] certifies that roofing work at [address] has been completed on [date] per the approved insurance estimate and work agreement. Work includes: [brief scope]. All work performed per applicable building code. Quality inspected and approved. Signed: [your name/title], [date]." Professional, factual, official.</p>
 
         <p><strong>Before/After Photos:</strong> Select 5-10 key photos: (1) House exterior before tear-off, (2) Tear-off in progress showing old material, (3) Deck exposed (showing inspection), (4) New underlayment/ice & water shield, (5) Field shingles installation, (6) Ridge cap complete, (7) Final completed roof (wide shot), (8) Final completed roof (detail shots), (9) Cleanup complete. Organize chronologically. These photos tell the story of the job.</p>
 
@@ -2116,7 +2116,7 @@
 
         <p><strong>Final Invoice Breakdown:</strong> Show line-item costs that match the insurance estimate and supplements. Example: "Roof tear-off (1,800 sq ft): $3,600. New roof installation (1,800 sq ft): $7,200. Drip edge (350 LF): $525. Ice & water shield (800 sq ft): $200. Labor (8 days × $400): $3,200. Total: $14,725." This matches insurance approval + supplements. If homeowner paid for upgrades, show those separately: "Ice & water shield perimeter (homeowner upgrade): $300."</p>
 
-        <p><strong>Warranty Documents:**</strong> Include original manufacturer warranty for the shingles (you got this in the bundle or from supplier). Also include your workmanship warranty. "Installation warranty: lifetime. Covers repair or replacement of any materials if installation defect is discovered."</p>
+        <p><strong>Warranty Documents:**</strong> Include original manufacturer warranty for the shingles (you got this in the bundle or from supplier). Also include your workmanship warranty. "Installation warranty: as written in your signed agreement. Covers repair or replacement of any materials if installation defect is discovered."</p>
 
         <p><strong>Permits & Code Inspection:**</strong> Include copies of permit approval and final code inspection (if applicable). This documents compliance.</p>
 
