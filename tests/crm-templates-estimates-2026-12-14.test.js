@@ -152,10 +152,10 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
       ids('roof leak').length > 2, ids('roof leak').length);
     ok('extra spaces and capitals do not matter ("  Chimney   REFLASH ")', ids('  Chimney   REFLASH ').indexOf('jt_rr_chimney_reflash') !== -1 || ids('  Chimney   REFLASH ').length > 0, ids('  Chimney   REFLASH '));
     ok('a plural finds the singular ("leaks")', ids('leaks').length >= ids('leak').length && ids('leaks').length > 0);
-    const garage = ids('garage roof leak');
-    ok('a word no template uses ("garage") does not empty the list', garage.length > 0, garage.length);
+    const cabana = ids('cabana roof leak');
+    ok('a word no template uses ("cabana") does not empty the list', cabana.length > 0, cabana.length);
     ok('...and the closest templates come first (all of "roof leak")',
-      garage.length > 0 && /roof/i.test(JSON.stringify(JT.get(garage[0]))) && /leak/i.test(JSON.stringify(JT.get(garage[0]))));
+      cabana.length > 0 && /roof/i.test(JSON.stringify(JT.get(cabana[0]))) && /leak/i.test(JSON.stringify(JT.get(cabana[0]))));
     ok('no match at all is empty ("zzzqqq")', ids('zzzqqq').length === 0);
     ok('empty query lists every template', ids('   ').length === 115);
     ok('filters still apply', JT.search('repair', { category: 'gutters' }).every((t) => t.category === 'gutters'));
