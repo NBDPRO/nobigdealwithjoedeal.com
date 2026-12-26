@@ -59,6 +59,12 @@ exports.guideCopyEmail = onDocumentCreated(
       logger.info('guideCopyEmail: skip — unknown guide', { reqId });
       return;
     }
+    if (!G.pdfReady(d.guide)) {
+      // The PDF is down for a rebuild: no attachment to send. Marked so the copy can go by hand later.
+      logger.info('guideCopyEmail: held — guide PDF is being rebuilt', { reqId, guide: d.guide });
+      await ref.update({ guideEmailHeld: 'pdf_rebuilding' }).catch(() => {});
+      return;
+    }
     if (!G.isValidEmail(d.email)) {
       logger.info('guideCopyEmail: skip — no/invalid email', { reqId });
       return;

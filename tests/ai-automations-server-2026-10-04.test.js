@@ -6,7 +6,7 @@
  *
  *   1. Model ids: claudeProxy's allowlist (no deprecated Sonnet 4, Haiku 4.5 +
  *      Sonnet 5.5 allowed), Sonnet 5.5 shaping (thinking off, no
- *      temperature), tools.js asks for an allowed model
+ *      temperature), quickmeasure-import.js asks for an allowed model
  *   2. AI spend in one place: cost math, one counter row per call (daily +
  *      monthly, by feature), never throws, the health-digest line, and every
  *      listed server AI call site records
@@ -175,10 +175,10 @@ const DAY = 24 * 3600 * 1000;
     ok('Sonnet 5.5 through the proxy: thinking off (between_tools), temperature dropped', son.thinking && son.thinking.type === 'between_tools' && !('temperature' in son) && son.system === 's', son);
     const hai = AI._shapeForModel({ model: 'claude-haiku-4-5-20251001', max_tokens: 600, messages: [], temperature: 0.4 });
     ok('Haiku 4.5 keeps the request as the browser shaped it (temperature, no thinking)', hai.temperature === 0.4 && !('thinking' in hai));
-    const tools = stripComments(read('docs/pro/js/tools.js'));
+    const tools = stripComments(read('docs/pro/js/quickmeasure-import.js'));
     const asked = [...tools.matchAll(/model:\s*'([^']+)'/g)].map((m) => m[1]);
-    ok('tools.js (Quick Measure import) asks for a model the proxy allows', asked.length > 0 && asked.every((m) => Shared.ALLOWED_CLAUDE_MODELS.has(m)), asked);
-    ok('tools.js reads the first TEXT block, not content[0]', /filter\(\(c\) => c && c\.type === 'text'\)/.test(tools) && !/content\?\.\[0\]\?\.text/.test(tools));
+    ok('quickmeasure-import.js asks for a model the proxy allows', asked.length > 0 && asked.every((m) => Shared.ALLOWED_CLAUDE_MODELS.has(m)), asked);
+    ok('quickmeasure-import.js reads the first TEXT block, not content[0]', /filter\(\(c\) => c && c\.type === 'text'\)/.test(tools) && !/content\?\.\[0\]\?\.text/.test(tools));
     const photo = read('functions/handlers/photo.js');
     ok("analyzeRoofPhoto pins claude-sonnet-5-5 with thinking off", /ROOF_ANALYSIS_MODEL = 'claude-sonnet-5-5'/.test(photo) && /thinking: \{ type: 'between_tools' \}/.test(photo));
     const th = req('integrations/thursday-logic.js');
