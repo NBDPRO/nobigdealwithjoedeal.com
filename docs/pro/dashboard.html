@@ -78,7 +78,7 @@
 <link rel="modulepreload" href="js/crm-stages.js">
 <link rel="modulepreload" href="js/estimate-lead-sync.js">
 <link rel="preload" href="js/crm-snooze.js?v=6" as="script">
-<link rel="preload" href="js/crm-portal-bridge.js?v=64" as="script">
+<link rel="preload" href="js/crm-portal-bridge.js?v=65" as="script">
 <link rel="preload" href="js/crm.js?v=40" as="script">
 <link rel="preload" href="js/maps.js?v=12" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=439"></script>
+<script src="js/script-loader.js?v=444"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=89"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=90"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4398,21 +4398,21 @@
             </div>
             <div class="sf-row">
               <div class="sf"><label>Letterhead Address (one line, optional)</label>
-                <input type="text" id="cp_businessAddress" placeholder="123 Main St, Goshen OH 45122"></div>
+                <input type="text" id="cp_businessAddress" placeholder="Street, city, state ZIP"></div>
               <div class="sf"><label>License # (shown in footer disclaimer)</label>
-                <input type="text" id="cp_businessLicense" placeholder="OH-HIC-12345 / KY-CON-98765"></div>
+                <input type="text" id="cp_businessLicense" placeholder="Your license or registration numbers"></div>
             </div>
           </div>
         </div>
 
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">Edit the boilerplate that ships on every contract, AOB, work-auth, and payment agreement.</div><div class="panel-title">Legal Text</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">Edit the boilerplate that ships on every contract, work-auth, and payment agreement.</div><div class="panel-title">Legal Text</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Cancellation Window (short phrase used inline)</label>
                 <input type="text" id="cp_cancellationWindowText" placeholder="three (3) business days"></div>
               <div class="sf"><label>State Statute Reference</label>
-                <input type="text" id="cp_cancellationStatute" placeholder="Kentucky Revised Statutes § 367.390"></div>
+                <input type="text" id="cp_cancellationStatute" placeholder="The cancellation law for your state"></div>
             </div>
             <div class="sf"><label>Cancellation / Rescission Rights — Contract clause</label>
               <textarea id="cp_cancellationContractClause" rows="3"></textarea></div>
@@ -4470,7 +4470,7 @@
           <div class="panel-hdr"><div><div class="panel-label">Three tiers shown on every Financing Options document.</div><div class="panel-title">Financing</div></div></div>
           <div class="panel-body">
             <div class="sf"><label>Financing Partner Name</label>
-              <input type="text" id="cp_financePartner" placeholder="Acorn Finance"></div>
+              <input type="text" id="cp_financePartner" placeholder="Your financing partner, if any"></div>
             <div class="sf-row" style="margin-top:8px;">
               <div class="sf" style="flex:0 0 80px;"><label>APR % (Tier 1)</label>
                 <input type="number" id="cp_tier0_apr" placeholder="0" step="0.01" min="0" max="99"></div>
@@ -4577,7 +4577,7 @@
               <div class="sf"><label>Code Cycle</label>
                 <input type="text" id="cp_codeCycle" placeholder="2021 International Building Code (IBC)"></div>
               <div class="sf"><label>Jurisdictional Code</label>
-                <input type="text" id="cp_codeJurisdiction" placeholder="Kentucky Building Code (KBC)"></div>
+                <input type="text" id="cp_codeJurisdiction" placeholder="Your local building code"></div>
             </div>
           </div>
         </div>
@@ -5005,7 +5005,7 @@
         <div class="panel mb-md">
           <div class="panel-hdr"><div><div class="panel-label">Platform</div><div class="panel-title">Ask Joe AI Usage</div></div></div>
           <div class="panel-body">
-            <p class="meta-12-mb14">Anthropic API charges pass through directly to your key. We don't mark up AI calls.</p>
+            <p class="meta-12-mb14">Ask Joe AI runs through the NBD server. No API key is needed.</p>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
               <div class="ui-panel" style="padding:12px;text-align:center;">
                 <div style="font-size:9px;color:var(--m);text-transform:uppercase;letter-spacing:.1em;">This Month</div>
@@ -6469,7 +6469,7 @@
 <script type="module" src="js/voice-intel-dashboard-bridge.module.js?v=1"></script>
 <script defer src="js/estimate-preview.js?v=3"></script>
 <script defer src="js/dashboard-widgets.js?v=22"></script>
-<script defer src="js/dashboard-ui.js?v=22"></script>
+<script defer src="js/dashboard-ui.js?v=23"></script>
 <script defer src="js/dashboard-actions.js?v=44"></script>
 <script defer src="js/dashboard-main.js?v=10"></script>
 
@@ -7451,7 +7451,7 @@
      No-ops until window.__NBD_VAPID_KEY is set (dashboard-fcm-config.js). -->
 <script defer src="js/push-registration.js?v=10"></script>
 <script defer src="js/push-actions.js?v=3"></script>
-<script defer src="js/crm-portal-bridge.js?v=64"></script>
+<script defer src="js/crm-portal-bridge.js?v=65"></script>
 <script defer src="js/triage-deck.js?v=2"></script>
 <script defer src="js/followup-deck.js?v=2"></script>
 <!-- "Sort my customers" (js/sort-customers.js) is a ScriptLoader bundle since 2026-11-08: crm-pipeline.js loads it
@@ -7493,7 +7493,7 @@
      flag is on, so a boot with the flags off ships none of them. -->
 <script defer src="js/dark-features.js?v=28"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
-<script defer src="js/lead-snooze.js?v=6"></script>
+<script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
 <!-- Wave 42: portal-link helpers feed the kanban card menu's Copy/Text Portal
      Link items. LAZY (2026-11-08): the menu, kanban-context-menu.js, is the
@@ -7504,7 +7504,7 @@
 <script defer src="js/portal-link-helpers.js?v=13"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
-<script defer src="js/templates-library.js?v=5"></script>
+<script defer src="js/templates-library.js?v=6"></script>
 <script defer src="js/smart-followup.js?v=8"></script>
 <!-- W135: Lead Intelligence — unified 0-100 score engine -->
 <script defer src="js/lead-score.js?v=3"></script>
@@ -7546,7 +7546,7 @@
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
 <script defer src="js/icons.js?v=4"></script>
-<script defer src="js/nbd-comms.js?v=29"></script>
+<script defer src="js/nbd-comms.js?v=30"></script>
 <script defer src="js/sms-outbox.js?v=3"></script>
 <script defer src="js/stage-checklist.js?v=3"></script>
 <script defer src="js/paperwork-write.js?v=1"></script>
@@ -7560,7 +7560,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=54"></script>
+<script defer src="js/invoice-pipeline.js?v=55"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7602,7 +7602,7 @@
 <script defer src="js/voicemail.js?v=8"></script>
 <!-- estimate-config.js MUST load before estimates.js + estimate-builder-v2.js;
      it exposes window.NBD_ESTIMATE_CONFIG which both engines read. -->
-<script defer src="js/estimate-config.js?v=11"></script>
+<script defer src="js/estimate-config.js?v=12"></script>
 <!-- deposit-rule.js (2026-09-25): the ONE deposit rule every quote, contract,
      invoice, Job Template and Close Board deal reads. Eager and small; after
      estimate-config (its thresholds) and before company-profile.js (whose
@@ -7612,7 +7612,7 @@
      Kentucky insurance jobs get the KRS 367.624 notices + detachable Notice of
      Cancellation, no AOB. Eager: the docgen bundle, the Next Actions panel and
      the Close Board deal room all read it. -->
-<script defer src="js/ky-insurance-law.js?v=11"></script>
+<script defer src="js/ky-insurance-law.js?v=12"></script>
 <script defer src="js/job-classification.js?v=1"></script>
 <!-- LAZY: estimates.js + the rest of the estimate engine load via ScriptLoader's
      `estimates` bundle (PR 2c). estimate-config stays eager (prerequisite read
@@ -7622,15 +7622,15 @@
 <!-- LAZY: ask-joe-actions.js (Ask Joe's tools + confirm cards) is ScriptLoader's `askjoe` bundle since
      2026-11-08: ai.js registers it and the Ask Joe view fetches it. Its stylesheet stays a late link above. -->
 <script defer src="js/ai.js?v=14"></script>
-<script defer src="js/review-engine.js?v=13"></script>
+<script defer src="js/review-engine.js?v=14"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=17"></script>
+<script defer src="js/company-profile.js?v=19"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
      estimate-config.js and deposit-rule.js ask it first. -->
-<script defer src="js/tenant-rules.js?v=7"></script>
+<script defer src="js/tenant-rules.js?v=8"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>

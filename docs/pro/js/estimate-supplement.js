@@ -502,7 +502,7 @@
     const _TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
     const isNbd = (_TR && typeof _TR.isPlatformTenant === 'function')
       ? _TR.isPlatformTenant()
-      : (!_rawBrand.legalName || _rawBrand.legalName === 'No Big Deal Home Solutions');
+      : ((!_rawBrand.legalName && !_rawBrand.notPlatform) || _rawBrand.legalName === 'No Big Deal Home Solutions');
     if (!isNbd && _rawBrand.legalName === 'No Big Deal Home Solutions') _rawBrand = {};
     const _bc = _rawBrand.contact || {};
     const _b = {
