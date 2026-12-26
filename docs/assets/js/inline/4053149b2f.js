@@ -141,7 +141,7 @@ const PRICING = {
   // homeowner and their insurer. Storm selections show STORM_NOTE instead.
 };
 // The one storm-damage line, shown wherever another service shows a range.
-const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free inspection and I\'ll document the damage.';
+const STORM_NOTE = 'If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free roof check and I\'ll document the damage.';
 const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
@@ -1567,7 +1567,7 @@ function buildServiceEstimate() {
   var label = SERVICE_LABELS[funnelData.service] || funnelData.service;
   var joesTake;
   if (funnelData.service === 'storm-damage') {
-    joesTake = funnelData.firstName + ", with storm damage I won't guess at a number. If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free inspection and I'll document the damage, no obligation.";
+    joesTake = funnelData.firstName + ", with storm damage I won't guess at a number. If you file and the claim is approved, your deductible is yours to pay — what the claim covers is up to your insurer. Book a free roof check and I'll document the damage, no obligation.";
   } else {
     joesTake = funnelData.firstName + ', the range above is what ' + label.toLowerCase() + ' typically runs for a ' + sizeShortLabel(size) + ' home in your area. I\'d rather see it in person and give you the exact number — free, no obligation.';
   }
