@@ -553,7 +553,7 @@ const settle = () => new Promise((r) => setImmediate(r));
     ok('the offer is re-judged at tap time (a stale row cannot move a lead that already moved)', /if \(!offerCompleted\(lead\)\)/.test(ui));
     ok('it says out loud that no final invoice was drafted', /No final invoice was drafted for this one/.test(ui));
     // 2026-11-08: schedule-planner.js is a lazy bundle registered in production.js, no longer a dashboard.html tag.
-    ok('cache-busters were bumped for every changed served script', ['schedule-planner-logic.js?v=5', 'production.js?v=14', 'review-engine.js?v=13', 'review-deck.js?v=3', 'ask-joe-proactive.js?v=6']
+    ok('cache-busters were bumped for every changed served script', ['schedule-planner-logic.js?v=5', 'production.js?v=14', 'review-engine.js?v=14', 'review-deck.js?v=3', 'ask-joe-proactive.js?v=6']
       .every((x) => read('docs/pro/dashboard.html').includes(x)) && read('docs/pro/js/production.js').includes('schedule-planner.js?v=16')
       && read('docs/pro/customer.html').includes('review-engine.js?v=14') && read('docs/pro/customer.html').includes('schedule-planner-logic.js?v=5')
       && read('docs/pro/js/script-loader.js').includes('winback-logic.js?v=2'));

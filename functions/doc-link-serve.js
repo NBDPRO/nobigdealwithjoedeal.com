@@ -138,7 +138,7 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
   const exp = L.ms(tok.expiresAt);
   html(res, 200, L.shellHtml({
     token, viewId, docLabel: tok.docLabel || tok.filename,
-    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: tok.noticeRep, expiresAtMs: exp }),
+    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: tok.noticeRep, neutral: tok.noticeNeutral === true, expiresAtMs: exp }),
   }), L.SHELL_CSP);
 }
 

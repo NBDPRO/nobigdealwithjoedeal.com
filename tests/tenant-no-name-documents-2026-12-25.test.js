@@ -80,5 +80,22 @@ const eA = email(acme), eN = email(nbd);
 ok('customer email: no NBD name, phone, email or site for that company', eA && leaks(eA.subject + eA.body).length === 0, eA && leaks(eA.subject + eA.body).join(', '));
 ok('customer email: NBD\'s still names NBD', eN && (eN.subject + eN.body).indexOf('No Big Deal') !== -1);
 
+// ── Lincoln, 2026-12-26 recheck ──────────────────────────────────────────
+console.log('\nThe options page, the proposal note and the signing email');
+// 1-7: job-templates-ui.js companyName() (the homeowner options page and the
+// "Prepared with ..." proposal note). Its two functions, run against each _brand().
+function jtCompanyName(pw) {
+  const src = K.read('docs/pro/js/job-templates-ui.js');
+  const grab = (name) => { const a = src.indexOf('  function ' + name + '()'); return src.slice(a, src.indexOf('\n  }\n', a) + 4); };
+  return vm.runInNewContext('var window = this.win;\n' + grab('brandCtx') + grab('companyName') + '\ncompanyName();', { win: { _brand: () => pw._brand(), _companyProfile: pw._companyProfile } });
+}
+ok('options page / proposal note: no company name for that company, never NBD\'s', jtCompanyName(acme) === '', jtCompanyName(acme));
+ok('options page / proposal note: NBD keeps its name', /No Big Deal/.test(jtCompanyName(nbd)), jtCompanyName(nbd));
+// Signing email (remote-signing.js): with no tenant name and no rep name it falls
+// to esign-logic senderName(), which names NBD only for NBD's own key.
+const ESL = require('../functions/esign-logic');
+ok('signing email: a company with no name and no rep is not given NBD\'s name', ESL.senderName('', 'acme1') === '');
+ok('signing email: NBD keeps its name', ESL.senderName('', OWNER) === 'No Big Deal Home Solutions');
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);

@@ -2630,7 +2630,8 @@
     var b = brandCtx();
     if (b && (b.entityName || b.legalName || b.displayName)) return b.entityName || b.legalName || b.displayName;
     var cp = window._companyProfile;
-    return (cp && (cp.companyName || cp.name)) || 'No Big Deal Solutions LLC';
+    // Another company that has not named itself gets no name, never NBD's (Lincoln, 2026-12-26).
+    return (cp && (cp.companyName || cp.name)) || ((b && b.notPlatform) ? '' : 'No Big Deal Solutions LLC');
   }
 
   // Logo src for the proposal letterhead (white paper). Same rule as

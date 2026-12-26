@@ -30,6 +30,9 @@ function ok(name, cond, detail) {
   else { failed++; fails.push(name); console.log('  ✗ ' + name + (detail ? ' — ' + detail : '')); }
 }
 
+// This world is NBD's own: u1 is the platform tenant (Joe), so its links keep the approved notice.
+// estimate-send.js gives a company that is not NBD and has no name the neutral notice (2026-12-26).
+process.env.NBD_OWNER_UID = 'u1';
 const L = require(fnPath('doc-link-logic.js'));
 const SEND = require(fnPath('estimate-send.js'));
 const SHARE = require(fnPath('report-sharing.js'));
@@ -255,6 +258,17 @@ function beacon(token, viewId, k, s, ua, extra) {
     ON(); baseWorld({ 'companyProfile/u1': { brand: { legalName: 'Acme Roofing LLC' } } });
     const r = await mintSecure();
     ok('another tenant\'s brand rides on the token for the notice', r.value && W.docs['report_share_tokens/' + r.value.token].noticeBrand === 'Acme Roofing LLC');
+  }
+  {
+    // A company that is not NBD and never set a legal name: the neutral notice, never NBD's name (Lincoln, 2026-12-26).
+    ON(); baseWorld();
+    W.docs['leads/lead-1'].companyId = 'acme1';
+    const r = await call(SEND.createEstimateReviewLink, { leadId: 'lead-1', documentId: 'doc-1', secure: true }, { uid: 'a1', role: 'company_admin', companyId: 'acme1', name: 'Dana Smith' });
+    const t = r.value && W.docs['report_share_tokens/' + r.value.token];
+    ok('a company with no legal name: the link is marked neutral and names no company', !!t && t.noticeNeutral === true && !t.noticeBrand && r.value.noticeNeutral === true, r.err ? r.err.message : JSON.stringify(t && { b: t.noticeBrand, n: t.noticeNeutral }));
+    const n = L.trackingNotice({ brand: t && t.noticeBrand, rep: t && t.noticeRep, neutral: !!(t && t.noticeNeutral), expiresAtMs: W.now });
+    ok('...and its notice reads as the neutral sentence, with no NBD name', n.indexOf('This is a private link to your estimate. ') === 0 && n.indexOf('No Big Deal') === -1 && n.indexOf('Joe') === -1, n);
+    ok('the client builds the same neutral sentence', COPY.trackingNotice({ rep: 'Dana', neutral: true, expiresAtMs: W.now }) === L.trackingNotice({ rep: 'Dana', neutral: true, expiresAtMs: W.now }));
   }
   {
     ON(); baseWorld();
