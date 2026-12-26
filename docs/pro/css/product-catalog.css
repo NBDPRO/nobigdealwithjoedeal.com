@@ -149,6 +149,7 @@
 .pct-table .pct-price, .pct-table .pct-per, .pct-table .pct-noprice { display: block; text-align: left; }
 .pct-table td .pct-pill, .pct-table td .pct-win { margin-top: 5px; }
 .pct-table .is-win { background: color-mix(in srgb, var(--pct-good) 8%, transparent); }
+.pct-clean { margin: 0 0 12px; }
 .pct-dash { color: var(--m); }
 .pct-cnarrow { display: none; }
 .pct-day { white-space: nowrap; }

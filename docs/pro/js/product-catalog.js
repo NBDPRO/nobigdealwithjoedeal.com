@@ -20,7 +20,7 @@
   'use strict';
   if (typeof window === 'undefined' || window.NBDProductCatalog) return;
   const w = window;
-  const FLAG = 'productLibraryQxo';
+  var FLAG = 'productLibraryQxo';
   const LG = () => w.NBDPriceLogic, PL = () => w.NBDPriceLedger, CL = () => w.NBDProductCatalogLogic;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, k) => { if (typeof w.showToast === 'function') w.showToast(m, k || 'info'); };
@@ -403,6 +403,7 @@
     if (l.packState === 'needs') return 'Not set';
     if (l.packState === 'changed') return 'Set for another unit. Set it again';
     const p = l.pack;
+    if (p.basis === 'same_unit' && p.num === p.den) return 'Sold by the ' + unitWord(p.catalogUnit);
     return '1 ' + unitWord(p.purchaseUnit) + ' = ' + (p.num === 1 && p.den > 1 ? '1/' + p.den + ' ' + unitWord(p.catalogUnit) : LG().ratioText(p) + ' ' + unitWord(p.catalogUnit, p.num !== p.den)) + (l.packConfirmed || p.basis === 'same_unit' ? '' : ' (not confirmed)');
   }
   function lineBlock(r, l) {
@@ -429,7 +430,7 @@
     const have = r.suppliers, missing = S.accounts.filter((a) => a && a.active !== false && have.indexOf(a.supplierId || a.id) === -1);
     const w1 = r.win.kind === 'lowest' && r.win.saves > 0 ? '<p class="pct-sum"><strong>' + esc((r.lines.find((l) => isWin(r, l)) || {}).supplier) + '</strong> is ' + esc(LG().tenthsText(r.win.saves)) + ' under the next price, per ' + esc(unitWord(r.unit)) + '.</p>' : '';
     return w1 + (r.win.needsTax ? '<p class="pct-why">Some of these prices have sales tax in them and some do not. Set your purchase tax rate in Company Settings, Supplier Price Compare, to compare them.</p>' : '') +
-      (r.review.length ? '<p class="pct-why">Needs cleanup: ' + esc(r.review.map((k) => REVIEW[k]).filter(Boolean).join(', ')) + '.</p>' : '') +
+      (r.review.length ? '<p class="pct-why pct-clean">Needs cleanup: ' + esc(r.review.map((k) => REVIEW[k]).filter(Boolean).join(', ')) + '.</p>' : '') +
       (r.lines.length ? r.lines.map((l) => lineBlock(r, l)).join('') : '<p class="pct-none">No supplier prices yet. Add one with the button below.</p>') +
       (missing.length ? '<div class="pct-dline"><h3 class="pct-sup">Not recorded</h3><p class="pct-why">' + esc(missing.map((a) => a.label || a.supplierId || a.id).join(', ')) + '. That means no price here yet, not that they don\'t carry it.</p></div>' : '');
   }
