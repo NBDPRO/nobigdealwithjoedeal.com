@@ -71,5 +71,27 @@ for (const p of Object.keys(WANT)) {
   ok(p, odd.length === 0, odd.join(', '));
 }
 
+// A range right after its package name, in a caption, a table cell or a sentence
+// (Lincoln, 1-1: the size table's caption kept two old ones). Every public page.
+console.log('\nA package name is always followed by its own range\n');
+const OWN = { Standard: STD, Preferred: PREF, Elite: ELITE };
+const pages = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = dir + '/' + e.name;
+    if (e.isDirectory()) { if (rel !== 'docs/pro' && rel !== 'docs/assets') walk(rel); } else if (/\.(html|txt)$/.test(e.name) && rel !== 'docs/llms-full.txt') pages.push(rel);   // llms-full is rebuilt from the pages at every deploy
+  }
+})('docs');
+const wrong = []; let named = 0;
+for (const p of pages) {
+  for (const [, name, range] of text(p).matchAll(/\b(Standard|Preferred|Elite)[\s:(]*(\$\d[\d,]*–\$\d[\d,]*\d)/g)) {
+    if (Number(range.split('–')[0].replace(/[$,]/g, '')) >= 2000) continue;   // a whole-roof total, not a per-square range
+    named++;
+    if (range !== OWN[name]) wrong.push(p + ': ' + name + ' ' + range);
+  }
+}
+ok('found them to check (' + named + ' on ' + pages.length + ' pages)', named >= 3);
+ok('none is out of date', wrong.length === 0, wrong.join('; '));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) process.exit(1);
