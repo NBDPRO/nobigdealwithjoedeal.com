@@ -697,6 +697,7 @@
       }
       .v2-pane.right { border-right:none; border-left:1px solid var(--br,#2a2f35); background:var(--s,#111418); }
 
+      .v2-qm { min-height:44px; width:100%; margin-bottom:10px; justify-content:center; }
       /* ── Mobile responsive ── Stack the 3 panes vertically
          under 1000px so the modal stays usable on tablets in
          portrait, small laptops, and phones. */
@@ -1399,6 +1400,10 @@
             <label>Raw Roof Area (SF)</label>
             <input type="number" id="v2rawSqft" placeholder="e.g. 3900" data-field="rawSqft">
           </div>
+          <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
+          <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
+            📎 Import a QuickMeasure PDF
+          </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
             <select id="v2pitch" data-field="pitch">
@@ -1438,6 +1443,10 @@
           <div class="v2-field">
             <label>Valley LF</label>
             <input type="number" id="v2valleyLf" placeholder="e.g. 32" data-field="valleyLf">
+          </div>
+          <div class="v2-field">
+            <label>Wall LF (roof meets a wall)</label>
+            <input type="number" id="v2wallLf" placeholder="e.g. 24" data-field="wallLf">
           </div>
           <div class="v2-field">
             <label>Pipes (count)</label>
@@ -1980,6 +1989,9 @@
         case 'auto-measure':
           autoMeasure();
           break;
+        case 'import-quickmeasure':
+          importQuickMeasure();
+          break;
         case 'send-for-signature':
           sendForSignature();
           break;
@@ -2226,16 +2238,22 @@
     // (correct) waste the per-SQ engine derives. measurements.pitch is the RISE
     // integer, so the rise/run ratio is pitch/12. Without this, waste stayed stuck
     // at the initial default (1.17) regardless of the chosen pitch.
-    if (key === 'pitch' || key === 'cutUpRoof') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-        let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-        if (state.measurements.cutUpRoof) w += 0.03;
-        state.measurements.waste = w;
-      }
-    }
+    if (key === 'pitch' || key === 'cutUpRoof') _syncWaste();
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
     render();
+  }
+
+  // The waste factor in use: the pitch's own (plus 3% on a cut-up roof), or the
+  // one a QuickMeasure report recommends when that is higher (Joe: always use
+  // the report's; 2026-12-21: never below the pitch's own).
+  function _pitchWaste() {
+    const m = state.measurements;
+    const ratio = (Number(m.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
+    return window.EstimateBuilderV2.wasteFactorForPitch(ratio) + (m.cutUpRoof ? 0.03 : 0);
+  }
+  function _syncWaste() {
+    if (!window.EstimateBuilderV2 || typeof window.EstimateBuilderV2.wasteFactorForPitch !== 'function') return;
+    state.measurements.waste = Math.max(_pitchWaste(), Number(state.measurements.reportWaste) || 0);
   }
 
   function setSearch(q) {
@@ -2702,7 +2720,9 @@
       next.stories = Math.min(3, Math.max(1, Math.round(vendorStories)));
     }
 
-    state.measurements = Object.assign({}, state.measurements, next);
+    // A new measure replaces a QuickMeasure report, its waste included.
+    state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
+    _syncWaste();
 
     // A measurement change has to re-resolve the document live, exactly as
     // updateMeasurement (:1202) and applyImportedMeasurements (:3741) already
@@ -2759,7 +2779,7 @@
     const map = {
       rawSqft: 'v2rawSqft', pitch: 'v2pitch', eaveLf: 'v2eaveLf',
       rakeLf: 'v2rakeLf', ridgeLf: 'v2ridgeLf', hipLf: 'v2hipLf',
-      valleyLf: 'v2valleyLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
+      valleyLf: 'v2valleyLf', wallLf: 'v2wallLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
       skylights: 'v2skylights', tearOffLayers: 'v2layers', stories: 'v2stories',
       accessLevel: 'v2access'
     };
@@ -3017,6 +3037,8 @@
       rawSqft:          m.rawSqft,
       pitch:            (Number(m.pitch) || 6) + '/12',   // unknown pitch → 6/12 (non-steep), never auto-charge steep
       cutUpRoof:        m.cutUpRoof,
+      // Set only when the report's waste is the higher one; the engine adds the cut-up 3% itself.
+      wasteFactorOverride: (Number(m.reportWaste) > 0 && Number(m.reportWaste) > _pitchWaste()) ? Number(m.reportWaste) - (m.cutUpRoof ? 0.03 : 0) : undefined,
       ridgeLf:          m.ridgeLf,
       eaveLf:           m.eaveLf,
       hipLf:            m.hipLf,
@@ -5864,6 +5886,13 @@
         buildTier('beyond', _v2TierLabel('beyond'), 'TAMKO HailGuard Class 4 · hail warranty',
           ['TAMKO HailGuard — the only shingle with a manufacturer hail warranty'].concat(_rsc ? _rsc.beyondParts(estimate.lines).concat(_rsc.isPlatform() ? _rsc.ventText('beyond', estimate.lines, _onJob === 'beyond') : []) : [], ['Labor warranty: ' + _ly('beyond') + ', fully transferable', 'Annual courtesy inspection'])),
       ].filter(Boolean);
+      // "Packages to show" and the order (Settings, tenant-rules.js presentTiers): the
+      // same cards as the on-screen quote. The PDF used to print all five (2026-12-22).
+      const _priced = ['economy', 'good', 'better', 'best', 'beyond'].filter((k) => meta.tiers[k]); // tierList's own order
+      const _keepTier = meta.tiers.recommended || _priced.find((k) => meta.tiers[k].total === estimate.total) || null;
+      const _trSp = window.NBDTenantRules;
+      const _shownKeys = (_trSp && typeof _trSp.presentTiers === 'function') ? _trSp.presentTiers(_priced, { keep: _keepTier }) : _priced;
+      tierList = _shownKeys.map((k) => tierList[_priced.indexOf(k)]);
     }
 
     // Line items mapped to the template shape — priced at RETAIL. The old map
@@ -6347,6 +6376,7 @@
       rakeLf:           num(state.measurements.rakeLf),
       valleyLf:         num(state.measurements.valleyLf),
       wallLf:           num(state.measurements.wallLf),
+      reportWaste:      Number(state.measurements.reportWaste) || 0,
       chimneys:         num(state.measurements.chimneys),
       skylights:        num(state.measurements.skylights),
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
@@ -6733,6 +6763,7 @@
       rakeLf:          Number(doc.rakeLf) || 0,
       valleyLf:        Number(doc.valleyLf) || 0,
       wallLf:          Number(doc.wallLf) || 0,
+      reportWaste:     Number(doc.reportWaste) || 0,
       chimneys:        Number(doc.chimneys) || 0,
       skylights:       Number(doc.skylights) || 0,
       stories:         Number(doc.stories) || 1,
@@ -7860,15 +7891,29 @@
       state.measurements[k] = Number(imp[k]) || 0;
     });
     // Same pitch→waste rule as updateMeasurement so the imported pitch
-    // doesn't leave a stale waste factor behind.
-    if (window.EstimateBuilderV2 && typeof EstimateBuilderV2.wasteFactorForPitch === 'function') {
-      const ratio = (Number(state.measurements.pitch) || 6) / 12;   // blank = 6/12, as priced and saved (2026-11-14)
-      let w = EstimateBuilderV2.wasteFactorForPitch(ratio);
-      if (state.measurements.cutUpRoof) w += 0.03;
-      state.measurements.waste = w;
-    }
+    // doesn't leave a stale waste factor behind. A drawing brings no
+    // recommended waste, so an earlier report's goes with the report.
+    if (imp.reportWaste == null) state.measurements.reportWaste = 0;
+    _syncWaste();
     state._reopenedClean = false;
     syncMeasurementInputs();
+  }
+
+  // "Import a QuickMeasure PDF" (quickmeasure-import.js, loaded on first tap).
+  // The report belongs to the estimate the rep tapped it on: if another one
+  // opened while the PDF was being read, nothing is applied.
+  async function importQuickMeasure() {
+    const say = (msg) => { const el = document.getElementById('v2measureStatus'); if (el) el.textContent = msg; };
+    const gen = _openGen;
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    const QM = window.NBDQuickMeasure;
+    if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
+    QM.open({ onApply: (meas) => {
+      if (gen !== _openGen) return;
+      applyImportedMeasurements(meas);
+      render();
+      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+    } });
   }
 
   // Put the builder back to a NEW estimate (2026-09-25, estimate#8 sibling).
@@ -7916,6 +7961,8 @@
     });
     syncCustomerInputs();
     ['v2measureAddr'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const ms = document.getElementById('v2measureStatus');
+    if (ms) ms.textContent = '';   // it speaks of the last estimate's measure
     // The last estimate's link box, status lines and co-owner fields, and a
     // Draw trip that started from it.
     _clearSendUi();
@@ -8981,6 +9028,7 @@
       effectiveEstimate: effectiveEstimate,
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
+      importQuickMeasure: importQuickMeasure,   // tests/quickmeasure-import-2026-12-25.test.js
       applyMeasurementResult: applyMeasurementResult,   // the one place a vendor report enters the builder; tests/estimate-two-copies-2026-12-10.test.js
       marginLineHtml: _marginLineHtml,   // tests/margin-floor-display-2026-11-17.test.js
       marginBuildupHtml: _marginBuildupHtml,   // tests/margin-check-quote-2026-12-16.test.js

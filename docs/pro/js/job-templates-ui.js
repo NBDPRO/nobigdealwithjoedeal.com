@@ -218,7 +218,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
-      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false,
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -639,6 +639,26 @@
     state.measOpen = anyMeasurementDriven();
   }
 
+  // A QuickMeasure PDF fills the panel as if the rep had typed it, so a template
+  // added later keeps these numbers. Waste: the report's, never below the pitch's.
+  async function importQuickMeasure() {
+    var seedKey = state.measSeedKey;
+    if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
+    var QM = window.NBDQuickMeasure;
+    if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
+    QM.open({ onApply: function (meas) {
+      if (state.measSeedKey !== seedKey) return;   // the picks changed while the PDF was read
+      var m = Object.assign({}, state.measurements, meas), v2 = window.EstimateBuilderV2;
+      var own = (v2 && v2.wasteFactorForPitch) ? v2.wasteFactorForPitch((Number(m.pitch) || 6) / 12) : 1.15;
+      m.waste = Math.max(own, Number(meas.reportWaste) || 0);
+      Object.keys(MEAS_DEFAULTS).forEach(function (k) {
+        if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
+      });
+      state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
+      paintModal();
+    } });
+  }
+
   function anyMeasurementDriven() {
     return state.selected.some(function (tid) {
       var t = getTpl(tid);
@@ -739,12 +759,15 @@
     if (!res || !res.totals || !JT || typeof JT.buildEstimatePayload !== 'function'
         || !rows || typeof rows.estimateWarranty !== 'function') return '';
     try {
-      var w = rows.estimateWarranty(JT.buildEstimatePayload(res, warrantyOpts()));
+      var payload = JT.buildEstimatePayload(res, warrantyOpts());
+      var w = rows.estimateWarranty(payload);
       if (!w) return '';
       if (w.text !== null) return w.text;
       var cfg = window.NBD_ESTIMATE_CONFIG;
       var tierText = (cfg && typeof cfg.tierWarrantyText === 'function') ? cfg.tierWarrantyText(w.wordingTier) : '';
-      return roofSys() ? roofSys().warrantySentence(tierText, res.lines) : tierText;
+      if (roofSys()) tierText = roofSys().warrantySentence(tierText, res.lines);
+      var TR = window.NBDTenantRules;   // no GAF System Plus on a metal, flat or cedar roof either
+      return (TR && typeof TR.gafSystemPlusFits === 'function' && !TR.gafSystemPlusFits(payload.rows)) ? TR.withoutSystemPlus(tierText) : tierText;
     } catch (e) { return ''; }
   }
 
@@ -1734,6 +1757,8 @@
       (driven ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
       '<div class="jt-meas-grid">' + fields + '</div>' +
+      '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
+      '<div role="status">' + esc(state.qmNote || '') + '</div>' +
       '</div>';
   }
 
@@ -3676,6 +3701,11 @@
   // opens it from the sessionStorage hand-off below. Quick Quote saves the
   // quote when the rep saves or sends it there; nothing is saved here.
   var QQ_PREFILL_SLOT = 'nbd_qq_prefill_v1';
+  // How much of it, as the paper's Qty and Unit columns say; a one-job line says nothing.
+  function qtyWords(r) {
+    if (!r.qty || (r.qty === 1 && /^job$/i.test(r.unit))) return '';
+    return ', ' + (r.qty % 1 ? r.qty.toFixed(1) : r.qty) + (r.unit ? ' ' + r.unit : '');
+  }
   function quickQuoteRecord() {
     var paper = state.lastPaper;
     if (!paper || !paper.totals || paper.totals.total == null) return null;
@@ -3684,7 +3714,7 @@
     var targetC = Math.round(Number(t.total) * 100) - taxC;
     var lines = paper.rows
       .filter(function (r) { return !r.unset && r.total != null && Math.round(r.total * 100) > 0; })
-      .map(function (r) { return { text: r.name, cents: Math.round(r.total * 100) }; });
+      .map(function (r) { return { text: r.name + qtyWords(r), cents: Math.round(r.total * 100) }; });
     if (!lines.length) return null;
     // A quick quote's lines must foot to its price, and it takes no negative
     // line: the Rounding / minimum job charge row and a member discount ride
@@ -3698,6 +3728,10 @@
       var tpl = getTpl(tid);
       return tpl && tpl.description ? String(tpl.description) : '';
     }).filter(Boolean).join(' ');
+    // The scope lines a roof package price includes have no price of their own,
+    // so they go in the note above the lines, never as $0.00 rows.
+    var included = paper.rows.filter(inRoofPackage).map(function (r) { return '• ' + r.name + qtyWords(r); });
+    if (included.length) intro += (intro ? '\n\n' : '') + 'Included:\n' + included.join('\n');
     return {
       type: 'quick_quote',
       quickQuote: {
@@ -3867,6 +3901,7 @@
           if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;
         case 'toggle-meas': state.measOpen = !state.measOpen; paintModal(); break;
+        case 'import-qm': importQuickMeasure(); break;
 
         // ── Upgrades card + Show homeowner ──
         case 'upg-pick':
