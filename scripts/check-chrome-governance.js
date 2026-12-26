@@ -74,33 +74,7 @@ const EXEMPT = {
   'sites/oaks/services/siding-replacement.html': 'Oaks client microsite — separate brand + design system, portable hand-off deliverable',
   'sites/oaks/services/siding-repair.html': 'Oaks client microsite — separate brand + design system, portable hand-off deliverable',
   'sites/oaks/services/gutter-replacement.html': 'Oaks client microsite — separate brand + design system, portable hand-off deliverable',
-
-  // --- hub pages that predate the partial migration ---
-  'index.html': 'homepage — hand-built nav mirrors nav-blog; predates the partials',
-  'areas/index.html': 'areas hub — 4-column grid footer, no partial variant covers it yet',
-  'services/index.html': 'services hub (2026-12-03) — built from the areas hub shell by scripts/build-services-hub-2026-12-03.js, same 4-column grid footer',
-  'privacy.html': 'legal page — hand-built grid footer',
-  'review.html': 'reviews hub — hand-built grid footer',
-  'the-pledge/index.html': 'pledge landing — hand-built grid footer + its own sticky CTA',
-  'visualizer.html': 'tool page — hand-built grid footer',
-
-  // --- funnel pages whose footer is still hand-built ---
-  'estimate.html': 'slim one-line funnel footer; nav IS nav-tool-governed. No footer partial variant covers this shape',
-  'roof-health-report.html': 'QR-code capture funnel — the header is deliberately logo-only, on record in the page: "no nav (QR funnel: keep them on the page)". nav-tool would add Back-to-site + a 32-link menu, so it is NOT stamped here',
-  'storm-alerts.html': 'slim one-line funnel footer; nav IS nav-tool-governed. No footer partial variant covers this shape',
-
-  // --- brand microsites (nav-microsite stamped 2026-08-19; only the
-  //     4-column grid footer is still hand-built) ---
-  'services/attic-ventilation/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',  // LumaNail-page shape (2026-11-28)
-  'services/drip-edge-and-starter-strip/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',  // LumaNail-page shape (2026-11-27)
-  'services/gaf-pivot-boot/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/ice-and-water-shield/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',  // LumaNail-page shape (2026-11-27)
-  'services/gaf-timberline/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/lumanail/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/roofivent/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/tamko-impact-resistant-shingles/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/the-nbd-build/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
-  'services/the-nbd-guarantee/index.html': '4-column grid footer; nav IS nav-microsite-governed. No footer partial variant covers this shape',
+  // (The 20 homeowner pages that were listed here, homepage included, got the shared header and footer on 2026-12-25.)
 };
 
 function walk(dir, acc) {

@@ -3009,10 +3009,10 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;text
 </div>
 
 <h2>Scope of Work</h2>
-<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Remove existing roof covering (tear-off 1 layer)</span><span class="scope-qty">${sq}</span></div>
+<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Remove existing roof covering</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install synthetic underlayment over entire deck</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ice & water shield at eaves and valleys</span><span class="scope-qty">${eaveLF} LF + ${valleyLF} LF</span></div>
-<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install architectural shingles (GAF Timberline series)</span><span class="scope-qty">${sq}</span></div>
+<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install architectural shingles</span><span class="scope-qty">${sq}</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install starter strip at eaves</span><span class="scope-qty">${eaveLF} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install drip edge at eaves and rakes</span><span class="scope-qty">${(parseFloat(eaveLF) + parseFloat(rakeLF)).toFixed(0)} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ridge cap shingles</span><span class="scope-qty">${ridgeLF} LF</span></div>
@@ -3409,7 +3409,9 @@ function generateMaterialTakeoff() {
   }
   // Always add nails + pipe boots
   materials.push({ name: 'Roofing Nails (coil)', qty: Math.ceil(squares / 4), unit: 'box', note: '~4 sq per box' });
-  materials.push({ name: 'Pipe Boots', qty: M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
+  // The boots marked on the drawing; the default only when none are marked.
+  const pipesDrawn = getAccessoryCounts().pipe;
+  materials.push({ name: 'Pipe Boots', qty: pipesDrawn > 0 ? pipesDrawn : M.pipeBootCount, unit: 'pc', note: 'Verify on-site' });
 
   return { materials, squares, wasteInfo: sw };
 }
@@ -4666,7 +4668,7 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After conducting our own detailed field measurements at the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
 <h2>Measurement Comparison</h2>
 <table><thead><tr><th>Measurement</th><th style="text-align:right;">Report Value</th><th style="text-align:right;">Our Measurement</th><th style="text-align:right;">Difference</th></tr></thead><tbody>${diffRows}</tbody></table>
-<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool and verified against on-site inspection. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
+<div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>
 <p style="font-size:13px;line-height:1.6;margin-top:16px;">We kindly request that the scope be adjusted to reflect the accurate measurements documented above. We are available to meet with the adjuster on-site to verify these measurements if needed.</p>
 <div class="sig"><div><div class="sig-line">Contractor Signature</div></div><div><div class="sig-line">Date</div></div></div>
 <div class="foot"><span>${_mrFootFull(_t)}</span></div>
