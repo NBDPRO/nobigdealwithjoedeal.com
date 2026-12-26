@@ -1,0 +1,36 @@
+{"size":"phone","what":"fit cc-row","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok button on the estimate row"}
+{"size":"phone","what":"fit cc-empty","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok opens"}
+{"size":"phone","what":"fit cc-result","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok reads the PDF"}
+{"size":"phone","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"phone","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"phone","what":"fit cc-lines","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"words","data":"Your estimate beside the carrier’s\n\nOnly you can see this. It lists differences and nothing else.\n\n✕\n\n7 lines read. They add up to the total on the carrier’s paper.\n\nLine prices are before overhead, profit and tax. Your quantities can include waste.\n\nOn yours, not on the carrier’s (1)\nIce and water\nYours\n6 SQ\n$400.00\nCarrier\nNot on it\nSee the lines\nYours: Ice & Water Shield (Eave Protection)\n6 SQ, $400.00\nKind of work\nTear off old roof\nSteep roof charge\nTwo story charge\nIce and water\nTarps and protection\nNails and fasteners\nStarter\nRidge vent\nHip and ridge cap\nGutter apron\nDrip edge\nValley\nChimney\nSkylight\nPipe boots\nStep flashing\nWall and counter flashing\nGutter guards\nGutters and downspouts\nRoof vents\nUnderlayment\nRoof decking\nPermits and inspections\nDumpster and hauling\nShingles\nFascia and soffit\nSiding and house wrap\nDetach and reset\nInside the house\nEquipment\nLabor and set up\nNot sorted yet\nOn both, and different (2)\nUnderlayment\n\n3 SQ more on yours. $100.00 lower on yours\n\nYours\n28 SQ\n$650.00\nCarrier\n25 SQ\n$750.00\nSee the lines\nShingles\n\n2 SQ more on yours. $600.00 lower on yours\n\nYours\n30 SQ\n$5,000.00\nCarrier\n28 SQ\n$5,600.00\nSee the lines\nOn the carrier’s, not on yours (3)\nStarter\nYours\nNot on it\nCarrier\n150 LF\n$300.00\nSee the lines\nPipe boots\nYours\nNot on it\nCarrier\n3 EA\n$120.00\nSee the lines\nDetach and reset\nYours\nNot on it\nCarrier\n1 EA\n$60.00\nSee the lines\nOn both, and the same (2)\nTear off old roof\n\nSame quantity and price\n\nYours\n25 SQ\n$1,250.00\nCarrier\n25 SQ\n$1,250.00\nSee the lines\nDrip edge\n\nSame quantity and price\n\nYours\n150 LF\n$300.00\nCarrier\n150 LF\n$300.00\nSee the lines\nTotals\nLines, before overhead, profit and tax\nYours\n$7,600.00\nCarrier\n$8,380.00\nOverhead and profit\nYours\n$1,520.00\nCarrier\n$237.50\nTax\nYours\n$0.00\nCarrier\n$0.00\nRounding or minimum charge\nYours\n$5.00\nCarrier\nNone\nTotal\nYours\n$9,125.00\nCarrier\n$10,341.00\nDepreciation\nYours\nNone\nCarrier\n$1,936.67\nChange the carrier’s estimate\nRead another PDF\nPaste the text instead\nAdd a line by hand\nDelete the carrier’s lines"}
+{"size":"phone","what":"ok lines and totals"}
+{"size":"phone","what":"fit cc-moved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"saved","data":{"lines":7,"last":"labor","keys":["leadId","lines","totals","skipped","moves","updatedBy","updatedAt"]}}
+{"size":"phone","what":"ok moving a line keeps the place on screen"}
+{"size":"phone","what":"fit cc-add","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok by hand, and a wrong price"}
+{"size":"phone","what":"print hides it","data":"none"}
+{"size":"phone","what":"ok closes and opens again with it saved"}
+{"size":"desk","what":"fit cc-row","data":{"pageWide":0,"inner":0,"off":[],"small":["📤 PDF 50x22","🔗 Link 51x22","🛡️ Warranty 73x22","+ Supplement 103x23","Carrier compare 126x23"]}}
+{"size":"desk","what":"ok button on the estimate row"}
+{"size":"desk","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"desk","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"desk","what":"fit cc-empty","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok opens"}
+{"size":"desk","what":"fit cc-result","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok reads the PDF"}
+{"size":"desk","what":"fit cc-lines","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"words","data":"Your estimate beside the carrier’s\n\nOnly you can see this. It lists differences and nothing else.\n\n✕\n\n7 lines read. They add up to the total on the carrier’s paper.\n\nLine prices are before overhead, profit and tax. Your quantities can include waste.\n\nOn yours, not on the carrier’s (1)\nIce and water\nYours\n6 SQ\n$400.00\nCarrier\nNot on it\nSee the lines\nYours: Ice & Water Shield (Eave Protection)\n6 SQ, $400.00\nKind of work\nTear off old roof\nSteep roof charge\nTwo story charge\nIce and water\nTarps and protection\nNails and fasteners\nStarter\nRidge vent\nHip and ridge cap\nGutter apron\nDrip edge\nValley\nChimney\nSkylight\nPipe boots\nStep flashing\nWall and counter flashing\nGutter guards\nGutters and downspouts\nRoof vents\nUnderlayment\nRoof decking\nPermits and inspections\nDumpster and hauling\nShingles\nFascia and soffit\nSiding and house wrap\nDetach and reset\nInside the house\nEquipment\nLabor and set up\nNot sorted yet\nOn both, and different (2)\nUnderlayment\n\n3 SQ more on yours. $100.00 lower on yours\n\nYours\n28 SQ\n$650.00\nCarrier\n25 SQ\n$750.00\nSee the lines\nShingles\n\n2 SQ more on yours. $600.00 lower on yours\n\nYours\n30 SQ\n$5,000.00\nCarrier\n28 SQ\n$5,600.00\nSee the lines\nOn the carrier’s, not on yours (3)\nStarter\nYours\nNot on it\nCarrier\n150 LF\n$300.00\nSee the lines\nPipe boots\nYours\nNot on it\nCarrier\n3 EA\n$120.00\nSee the lines\nDetach and reset\nYours\nNot on it\nCarrier\n1 EA\n$60.00\nSee the lines\nOn both, and the same (2)\nTear off old roof\n\nSame quantity and price\n\nYours\n25 SQ\n$1,250.00\nCarrier\n25 SQ\n$1,250.00\nSee the lines\nDrip edge\n\nSame quantity and price\n\nYours\n150 LF\n$300.00\nCarrier\n150 LF\n$300.00\nSee the lines\nTotals\nLines, before overhead, profit and tax\nYours\n$7,600.00\nCarrier\n$8,380.00\nOverhead and profit\nYours\n$1,520.00\nCarrier\n$237.50\nTax\nYours\n$0.00\nCarrier\n$0.00\nRounding or minimum charge\nYours\n$5.00\nCarrier\nNone\nTotal\nYours\n$9,125.00\nCarrier\n$10,341.00\nDepreciation\nYours\nNone\nCarrier\n$1,936.67\nChange the carrier’s estimate\nRead another PDF\nPaste the text instead\nAdd a line by hand\nDelete the carrier’s lines"}
+{"size":"desk","what":"ok lines and totals"}
+{"size":"desk","what":"fit cc-moved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"saved","data":{"lines":7,"last":"labor","keys":["leadId","lines","totals","skipped","moves","updatedBy","updatedAt"]}}
+{"size":"desk","what":"ok moving a line keeps the place on screen"}
+{"size":"desk","what":"fit cc-add","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok by hand, and a wrong price"}
+{"size":"desk","what":"print hides it","data":"none"}
+{"size":"desk","what":"ok closes and opens again with it saved"}

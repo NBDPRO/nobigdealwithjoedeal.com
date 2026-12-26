@@ -1,0 +1,38 @@
+{"size":"phone","what":"ok the company supplier in Settings"}
+{"size":"phone","what":"fit pw-panel","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok the panel shows"}
+{"size":"phone","what":"fit pw-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"sheet","data":["sheet.sq=27.6","sheet.pitch=9/12","sheet.stories=2","sheet.layers=1","sheet.shingle=TAMKO HailGuard (Class 4, tested beyond)","sheet.color=Made Up Grey","sheet.work=Tear Off 1 Layer Comp Shingles, 24 SQ\nTAMKO HailGuard (Class 4, tested beyond), 27.6 SQ\nInstall Shingles (Labor Only), 27.6 SQ\nIce & Water Shield (Eave Protection), 6 SQ\nSynthetic Underlayment Standard, 27 SQ\nDrip Edge Aluminum (F-Style), 150 LF","sheet.access=Gate code 0000, dog in the yard","sheet.notes="]}
+{"size":"phone","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"phone","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"phone","what":"crew text","data":"Roof: 27.6 SQ with waste, 9/12 pitch, 2 stories, 1 layer to tear off\nShingle: TAMKO HailGuard (Class 4, tested beyond)\nColor: Made Up Grey\nWork:\n- Tear Off 1 Layer Comp Shingles, 24 SQ\n- TAMKO HailGuard (Class 4, tested beyond), 27.6 SQ\n- Install Shingles (Labor Only), 27.6 SQ\n- Ice & Water Shield (Eave Protection), 6 SQ\n- Synthetic Underlayment Standard, 27 SQ\n- Drip Edge Aluminum (F-Style), 150 LF"}
+{"size":"phone","what":"ok crew sheet"}
+{"size":"phone","what":"fit pw-order","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"order","data":["TAMKO HailGuard (Class 4, tested beyond)","111","bundles","","Ice & Water Shield (Eave Protection)","3","rolls","","Synthetic Underlayment Standard","3","rolls","","Drip Edge Aluminum (F-Style)","15","10-ft pieces",""]}
+{"size":"phone","what":"message","data":"QXO may not carry TAMKO HailGuard. Type a supplier on that line: another one, or QXO again to keep it."}
+{"size":"phone","what":"fit pw-order-saved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"orders","data":[["QXO","planned",3],["ABC Supply","planned",1]]}
+{"size":"phone","what":"ok material order, and the HailGuard question"}
+{"size":"phone","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"phone","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"phone","what":"fit pw-production","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok it lands in the production strip"}
+{"size":"desk","what":"ok the company supplier in Settings"}
+{"size":"desk","what":"fit pw-panel","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok the panel shows"}
+{"size":"desk","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"desk","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"desk","what":"fit pw-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"sheet","data":["sheet.sq=27.6","sheet.pitch=9/12","sheet.stories=2","sheet.layers=1","sheet.shingle=TAMKO HailGuard (Class 4, tested beyond)","sheet.color=Made Up Grey","sheet.work=Tear Off 1 Layer Comp Shingles, 24 SQ\nTAMKO HailGuard (Class 4, tested beyond), 27.6 SQ\nInstall Shingles (Labor Only), 27.6 SQ\nIce & Water Shield (Eave Protection), 6 SQ\nSynthetic Underlayment Standard, 27 SQ\nDrip Edge Aluminum (F-Style), 150 LF","sheet.access=Gate code 0000, dog in the yard","sheet.notes="]}
+{"size":"desk","what":"crew text","data":"Roof: 27.6 SQ with waste, 9/12 pitch, 2 stories, 1 layer to tear off\nShingle: TAMKO HailGuard (Class 4, tested beyond)\nColor: Made Up Grey\nWork:\n- Tear Off 1 Layer Comp Shingles, 24 SQ\n- TAMKO HailGuard (Class 4, tested beyond), 27.6 SQ\n- Install Shingles (Labor Only), 27.6 SQ\n- Ice & Water Shield (Eave Protection), 6 SQ\n- Synthetic Underlayment Standard, 27 SQ\n- Drip Edge Aluminum (F-Style), 150 LF"}
+{"size":"desk","what":"ok crew sheet"}
+{"size":"desk","what":"fit pw-order","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"order","data":["TAMKO HailGuard (Class 4, tested beyond)","111","bundles","","Ice & Water Shield (Eave Protection)","3","rolls","","Synthetic Underlayment Standard","3","rolls","","Drip Edge Aluminum (F-Style)","15","10-ft pieces",""]}
+{"size":"desk","what":"message","data":"QXO may not carry TAMKO HailGuard. Type a supplier on that line: another one, or QXO again to keep it."}
+{"size":"desk","what":"fit pw-order-saved","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"orders","data":[["QXO","planned",3],["ABC Supply","planned",1]]}
+{"size":"desk","what":"ok material order, and the HailGuard question"}
+{"size":"desk","what":"http 401","data":"http://127.0.0.1:5001/nobigdeal-pro/us-central1/claudeProxy"}
+{"size":"desk","what":"console error","data":"Failed to load resource: the server responded with a status of 401 (Unauthorized)"}
+{"size":"desk","what":"fit pw-production","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok it lands in the production strip"}
