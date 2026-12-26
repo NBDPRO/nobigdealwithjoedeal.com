@@ -16,11 +16,15 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
         include:
           - { name: carrier, ref: claude/project-thread-o24yxt-carrier }
           - { name: paper, ref: claude/project-thread-o24yxt-signedpaper }
+          - { name: prices, ref: claude/project-thread-o24yxt-quotecosts }
+          - { name: choices, ref: claude/project-thread-o24yxt-choices }
+          - { name: crew, ref: claude/project-thread-o24yxt-crewday }
+          - { name: templates, ref: claude/project-thread-o24yxt-cotemplates }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: look, persist-credentials: false }
@@ -41,6 +45,7 @@ jobs:
           cd repo/tests && bash ../scripts/ci-apt-ready.sh && npx playwright install --with-deps chromium
       - name: Look
         run: |
+          [ -f "look/look/${{ matrix.name }}.patch" ] && git -C repo apply "$GITHUB_WORKSPACE/look/look/${{ matrix.name }}.patch" || true
           cp look/look/lib.js repo/tests/e2e/look-lib.js && cp "look/look/${{ matrix.name }}.spec.js" repo/tests/e2e/zz-look.spec.js
           cd repo/tests && export LOOK_OUT="$GITHUB_WORKSPACE/out" && node ./e2e/fixtures/ensure-emulator-env.js
           npx firebase emulators:exec --only auth,firestore,storage,hosting,functions --project nobigdeal-pro "node ./e2e/fixtures/seed-emulator.js && PLAYWRIGHT_BASE_URL=http://127.0.0.1:5000 PLAYWRIGHT_TEST_USER_EMAIL=playwright-e2e@nbd.test PLAYWRIGHT_TEST_USER_PASSWORD=nbd-e2e-password-1 npx playwright test --config=playwright.config.js --project=chromium --workers=1 --retries=0 zz-look.spec.js" 2>&1 | grep --line-buffered -Ev 'hosting:.{0,20}127\.0\.0\.1 - - \[' | cut -c1-1500 | tee "$GITHUB_WORKSPACE/out.log" | grep -vE '^\S*[iv⚠].*functions' | tail -400

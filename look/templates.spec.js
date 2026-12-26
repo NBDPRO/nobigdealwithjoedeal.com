@@ -9,9 +9,9 @@ async function openLib(page, find) {
 }
 for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }) => {
   test.setTimeout(300000);
-  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)), page = await ctx.newPage();
+  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)); await K.calm(ctx); const page = await ctx.newPage();
   const uid = await K.ownerUid(), name = 'Made up gutter job ' + size;
-  await loginAs(page, K.creds); K.watch(page, size);
+  await loginAs(page, K.creds); K.watch(page, size); await K.started(page);
   let id = null;
   const card = page.locator('.jt-card', { hasText: name });
   await K.step(page, size, 'the owner has a template of their own', async () => {
@@ -20,12 +20,12 @@ for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }
     await page.locator('#jtSearch').fill(name); await expect(card).toBeVisible({ timeout: 10000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-mine', '#jtModal .jt-card'); K.note(size, 'card', await card.innerText());
   });
   const act = (a) => card.locator('[data-jt-action="' + a + '"]');
-  const yes = async () => { const b = page.locator('.nbd-confirm button, dialog[open] button, [role=dialog] button').filter({ hasText: /share|yes|ok|stop|undo|confirm/i }).last(); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
+  const yes = async () => { const b = page.locator('.nbd-confirm-ok'); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
   await K.step(page, size, 'share with team', async () => { await act('share-template').click(); await page.waitForTimeout(600); await yes(); await expect(card).toContainText('Shared with your team', { timeout: 15000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-shared', '#jtModal'); });
   const rep = await K.auth.createUser({ email: 'rep-' + size + Date.now() + '@nbd.test', password: 'look-password-1', emailVerified: true, displayName: 'Rep Sample' });
   await K.auth.setCustomUserClaims(rep.uid, { companyId: uid, role: 'sales_rep' });
   await K.db.doc('users/' + rep.uid).set({ firstName: 'Rep', lastName: 'Sample', email: rep.email, company: 'E2E Test Roofing', companyId: uid, onboarded: true, createdAt: K.now() });
-  const c2 = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)), p2 = await c2.newPage();
+  const c2 = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)); await K.calm(c2); const p2 = await c2.newPage();
   await K.step(p2, size, 'a rep sees it and cannot edit it', async () => {
     await loginAs(p2, { email: rep.email, password: 'look-password-1' }); await openLib(p2, name);
     const c = p2.locator('.jt-card', { hasText: name }); await expect(c).toBeVisible({ timeout: 15000 }); await c.scrollIntoViewIfNeeded(); await K.shot(p2, size, 'jt-rep', '#jtModal'); K.note(size, 'rep card', await c.innerText());

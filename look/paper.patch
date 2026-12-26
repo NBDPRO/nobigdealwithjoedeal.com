@@ -1,0 +1,89 @@
+diff --git a/docs/pro/css/customer-phone-order.css b/docs/pro/css/customer-phone-order.css
+index 7c43d1cc7..6ca4b8a0f 100644
+--- a/docs/pro/css/customer-phone-order.css
++++ b/docs/pro/css/customer-phone-order.css
+@@ -70,6 +70,7 @@
+   .cpo-overview .cpo-stripe { order: 8; }
+   .cpo-overview .cpo-photos { order: 9; }
+   .cpo-overview #productionPanel,
++  .cpo-overview #signedPaperwork,
+   .cpo-overview #jobsPanel { order: 10; }
+   .cpo-overview .cpo-files { order: 11; }
+   .cpo-overview .cpo-info { order: 12; }
+diff --git a/docs/pro/css/production.css b/docs/pro/css/production.css
+index bf92d7f6b..e89210c3c 100644
+--- a/docs/pro/css/production.css
++++ b/docs/pro/css/production.css
+@@ -29,6 +29,7 @@
+ .pr-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--m); flex: 1 1 140px; min-width: 0; }
+ .pr-field input, .pr-field select, .pr-field textarea { font: inherit; font-size: 16px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--br); border-radius: 6px; background: var(--s2); color: var(--t); width: 100%; box-sizing: border-box; }
+ .pr-field textarea { min-height: 64px; }
++.pr-field-wide { flex-basis: 100%; }
+ .pr-radios { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+ .pr-radio, .pr-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--t); flex: 1 1 100%; }
+ .pr-radio { flex: 0 1 auto; padding: 0 12px; border: 1px solid var(--br); border-radius: 22px; }
+@@ -36,6 +37,7 @@
+ .pr-save { min-height: 44px; font-size: 14px; padding: 10px 16px; }
+ .pr-small { min-height: 44px; font-size: 13px; padding: 8px 12px; }
+ .pr-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 100%; }
++#signedPaperwork .pr-warn + .pr-row, #signedPaperwork .pr-muted + .pr-row { margin-top: 8px; }
+ .pr-msg { font-size: 12px; color: var(--gold, #f59e0b); margin-top: 6px; }
+ .pr-msg:empty { margin: 0; }
+ .pr-muted { font-size: 12px; color: var(--m); line-height: 1.45; flex: 1 1 100%; }
+diff --git a/docs/pro/customer.html b/docs/pro/customer.html
+index fd40dc9b1..3b588ab2b 100644
+--- a/docs/pro/customer.html
++++ b/docs/pro/customer.html
+@@ -1658,7 +1658,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
+ <link rel="stylesheet" href="css/voice-intelligence.css?v=4">
+ <link rel="stylesheet" href="css/phone-calls.css?v=21">
+ <link rel="stylesheet" href="css/google-calendar.css?v=8">
+-<link rel="stylesheet" href="css/production.css?v=2">
++<link rel="stylesheet" href="css/production.css?v=3">
+ <link rel="stylesheet" href="css/stage-gate-sheet.css?v=1">
+ <link rel="stylesheet" href="css/pwa-install-nudge.css?v=1">
+ <!-- Numbers panel + required lost-reason sheet (2026-10-04). -->
+@@ -1667,7 +1667,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
+ <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+ <!-- Roof-day action row, phone order, folds, 44px targets (2026-10-08). Last,
+      so it wins over nbd-mobile.css's !important button sizes. -->
+-<link rel="stylesheet" href="css/customer-phone-order.css?v=1">
++<link rel="stylesheet" href="css/customer-phone-order.css?v=2">
+ </head>
+ <body>
+ 
+diff --git a/docs/pro/dashboard.html b/docs/pro/dashboard.html
+index b4420f759..45c7b9b23 100644
+--- a/docs/pro/dashboard.html
++++ b/docs/pro/dashboard.html
+@@ -240,7 +240,7 @@
+ <link rel="stylesheet" href="css/dashboard-nav.css?v=2">
+ <link rel="stylesheet" media="print" data-late-css href="css/dashboard-bootstrap-view.css?v=1">
+ <link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=11">
+-<link rel="stylesheet" href="css/production.css?v=2">
++<link rel="stylesheet" href="css/production.css?v=3">
+ <link rel="stylesheet" media="print" data-late-css href="css/ask-joe-actions.css?v=1">
+ <link rel="stylesheet" href="css/game-card.css?v=5">
+ <link rel="stylesheet" media="print" data-late-css href="css/estimate-send.css?v=31">
+diff --git a/docs/pro/js/signed-paperwork.js b/docs/pro/js/signed-paperwork.js
+index 1fcbb2338..834428c3a 100644
+--- a/docs/pro/js/signed-paperwork.js
++++ b/docs/pro/js/signed-paperwork.js
+@@ -165,7 +165,7 @@
+     }
+   }
+ 
+-  const field = (label, name, value, extra) => '<label class="pr-field">' + label + '<input type="text" data-pw="' + name + '" value="' + esc(value) + '" ' + (extra || '') + '></label>';
++  const field = (label, name, value, extra, wide) => '<label class="pr-field' + (wide ? ' pr-field-wide' : '') + '">' + label + '<input type="text" data-pw="' + name + '" value="' + esc(value) + '" ' + (extra || '') + '></label>';
+   const area = (label, name, value, rows) => '<label class="pr-field">' + label + '<textarea data-pw="' + name + '" rows="' + rows + '" maxlength="4000">' + esc(value) + '</textarea></label>';
+   const btn = (act, label, cls, extra) => '<button type="button" class="btn ' + (cls || 'btn-ghost pr-small') + '" data-pw-act="' + act + '" ' + (extra || '') + '>' + label + '</button>';
+ 
+@@ -180,7 +180,7 @@
+       + '<div class="pr-muted">Saved work shows on the job sheet under Send to sub. No prices go on it.</div></div>';
+   }
+   function lineHtml(x, i) {
+-    const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra);
++    const f = (label, k, v, extra) => field(label, 'line.' + i + '.' + k, v, extra, k === 'name');
+     return '<div class="pr-order">' + f('Material', 'name', x.name, 'maxlength="120"') + f('Quantity', 'qty', x.qty, 'inputmode="decimal"') + f('Unit', 'unit', x.unit, 'maxlength="30"')
+       + f('Supplier, if not the order\'s', 'store', x.store, 'list="pwSuppliers" maxlength="80"') + btn('drop', 'Remove', '', 'data-pw-i="' + i + '" aria-label="Remove ' + esc(x.name || 'this line') + '"')
+       + '<div class="pr-warn" data-pw-warn="' + i + '">' + esc(warnOf(x)) + '</div></div>';

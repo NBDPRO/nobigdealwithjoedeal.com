@@ -3,10 +3,10 @@ const { loginAs } = require('./fixtures/auth');
 const K = require('./look-lib');
 for (const [size, opts] of K.SIZES) test('choices ' + size, async ({ browser }) => {
   test.setTimeout(300000);
-  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)), page = await ctx.newPage();
+  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)); await K.calm(ctx); const page = await ctx.newPage();
   const uid = await K.ownerUid();
   const s = await K.seed(uid, { lead: { jobType: 'cash', jobValue: 12000 }, est: { mode: 'cash', subtotal: 11215, tax: 785.05, taxRate: 0.07, grandTotal: 12000, deposit: 6000, rows: [K.row('RFG 240-GAF-HDZ', 'GAF Timberline HDZ', 30, 'SQ', 7215), K.row('LAB INST-SH', 'Install Shingles (Labor Only)', 30, 'SQ', 4000)] } });
-  await loginAs(page, K.creds); K.watch(page, size);
+  await loginAs(page, K.creds); K.watch(page, size); await K.started(page);
   let deal = null, url = null;
   await K.step(page, size, 'a deal on the Close Board', async () => {
     await page.waitForFunction(() => window.ScriptLoader && window._user && window.goTo, null, { timeout: 40000 });
@@ -27,7 +27,7 @@ for (const [size, opts] of K.SIZES) test('choices ' + size, async ({ browser }) 
   });
   await K.step(page, size, 'make the link', async () => { url = await page.evaluate(async (id) => window.CloseBoard.getAcceptLink(window.CloseBoard.getDeals().find((d) => d.id === id)), deal.id); K.note(size, 'link made', !!url); expect(url).toBeTruthy(); });
   if (url) {
-    const c2 = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL, bypassCSP: true }, opts)), cp = await c2.newPage(); K.watch(cp, size + ' customer');
+    const c2 = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL, bypassCSP: true }, opts)); await K.calm(c2); const cp = await c2.newPage(); K.watch(cp, size + ' customer');
     await c2.route('https://nobigdealwithjoedeal.com/**', async (r) => { const u = new URL(r.request().url()); r.fulfill({ response: await c2.request.get(process.env.PLAYWRIGHT_BASE_URL + u.pathname + u.search) }); });
     await K.step(cp, size, 'the customer page', async () => { const u = new URL(url); await cp.goto(u.pathname + u.search); await K.shot(cp, size, 'cu-top', 'body'); await cp.locator('.tier-card').first().click().catch(() => {}); const box = cp.locator('#dealChoices'); await box.waitFor({ timeout: 15000 }); await box.scrollIntoViewIfNeeded(); await K.shot(cp, size, 'cu-choices', '#dealChoices'); K.note(size, 'choices words', await box.innerText()); await expect(box.locator('input[type=checkbox]:checked')).toHaveCount(0); });
     await K.step(cp, size, 'tick and pick', async () => { const b = cp.locator('#dealChoices input[type=checkbox]'); await b.nth(0).check(); await b.nth(1).check(); const sel = cp.locator('#dealColor'); await sel.selectOption({ index: 2 }); await cp.locator('#dealAddOnTotal').scrollIntoViewIfNeeded(); await K.shot(cp, size, 'cu-ticked', '#dealChoices'); K.note(size, 'total line', await cp.locator('#dealAddOnTotal').innerText()); });

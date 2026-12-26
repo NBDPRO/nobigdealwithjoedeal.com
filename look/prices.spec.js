@@ -3,11 +3,11 @@ const { loginAs } = require('./fixtures/auth');
 const K = require('./look-lib');
 for (const [size, opts] of K.SIZES) test('prices ' + size, async ({ browser }) => {
   test.setTimeout(300000);
-  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)), page = await ctx.newPage();
+  const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)); await K.calm(ctx); const page = await ctx.newPage();
   const uid = await K.ownerUid(), pid = size === 'phone' ? 'flash_003' : 'under_005';
   await K.db.doc('feature_flags/_default').set({ supplierPricing: true });
   await K.db.doc('companyProfile/' + uid).set({ taxSettings: { materialsTaxPct: 7 } }, { merge: true });
-  await loginAs(page, K.creds); K.watch(page, size);
+  await loginAs(page, K.creds); K.watch(page, size); await K.started(page);
   const body = page.locator('#prlOverlay');
   await K.step(page, size, 'the product library has Stores & prices', async () => {
     await page.waitForFunction(() => window.NBDFlags && window.NBDFlags.enabled('supplierPricing') && window.goTo, null, { timeout: 40000 });

@@ -47,4 +47,11 @@ async function seed(uid, more) {
   await est.set(Object.assign({ userId: uid, companyId: uid, leadId: lead.id, builder: 'v2', owner: 'Pat Sample', addr, name: 'Made up roof', priceMode: 'line-item', prices: null, tier: 'better', selectedTier: 'better', materialMarkupPct: 0.25, overhead: 0, profit: 0, minJobApplied: false, createdAt: now(), updatedAt: now(), e2eTestData: true }, more.est));
   return { leadId: lead.id, estId: est.id };
 }
-module.exports = { db, auth, now, OUT, PHONE, DESK, SIZES, creds, ownerUid, note, watch, shot, step, row, seed, FieldValue };
+/** First-run tour off, nothing sent out to error or map services. */
+async function calm(ctx) {
+  await ctx.addInitScript(() => { try { localStorage.setItem('nbd-onboarding-complete', '1'); } catch (e) { /* none */ } });
+  await ctx.route(/sentry\.io|nominatim\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+}
+/** The start screen has gone and the page can be seen. */
+const started = (page) => page.waitForFunction(() => { const e = [...document.querySelectorAll('body *')].find((x) => x.children.length === 0 && /Starting your workspace/.test(x.textContent)); return !e || !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }); }, null, { timeout: 40000 });
+module.exports = { calm, started, db, auth, now, OUT, PHONE, DESK, SIZES, creds, ownerUid, note, watch, shot, step, row, seed, FieldValue };
