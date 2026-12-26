@@ -44,7 +44,7 @@
   //
   // Gate on isNbd instead: NBD keeps its literals byte-identical, a tenant gets
   // theirs, and a tenant with nothing set gets blank rather than Joe's.
-  function _isNbdBrand()  { const b = _b(); return !b.legalName || b.legalName === 'No Big Deal Home Solutions'; }
+  function _isNbdBrand()  { const b = _b(); return (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions'; }
   function brandName()    { const b = _b(); return b.legalName || b.displayName || (_isNbdBrand() ? BRAND.name : ''); }
   function brandPhone()   { const b = _b(); return (b.contact && b.contact.phone) || (_isNbdBrand() ? BRAND.phone : ''); }
   function brandSignOff() {

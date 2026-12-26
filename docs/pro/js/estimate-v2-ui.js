@@ -36,7 +36,7 @@
   function _v2Brand() {
     let b = null;
     try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { b: b || {}, isNbd };
   }
   function _v2PreparedBy() {

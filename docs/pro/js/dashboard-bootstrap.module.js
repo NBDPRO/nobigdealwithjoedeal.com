@@ -6432,7 +6432,35 @@
   // output stay byte-identical. Mutates + returns `out`. (Editing a
   // previously-custom field back to the exact default won't clear the old stored
   // override under merge:true — accepted edge for now.)
+  // Another contractor's Settings (J-006 sweep SWP-007). The profile is NBD's
+  // defaults deep-merged under the tenant's own values, so a new company's
+  // Company Profile opened full of NBD's tagline, service area, finance
+  // partner and NBD-named clauses, as if they were its own. For a company
+  // that is not the platform tenant, a field still equal to NBD's default
+  // shows blank, with the standard wording as its placeholder; and a blank
+  // box saves nothing, so its documents keep the standard (tenant-resolved)
+  // wording. NBD itself, and any page with no tenant rules loaded, is as before.
+  function _cpNeutralForm() {
+    try {
+      const TR = window.NBDTenantRules;
+      return !!(TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false);
+    } catch (_) { return false; }
+  }
+  function _cpStillDefault(stored, dv) {
+    try { return JSON.stringify(stored == null ? '' : stored) === JSON.stringify(dv == null ? '' : dv); } catch (_) { return false; }
+  }
+
   function _cpStripDefaults(out, defaults) {
+    if (typeof _cpNeutralForm === 'function' && _cpNeutralForm()) {
+      const cur = window._companyProfile || {};
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays' || !(k in out)) return;
+        if (out[k] === '' && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+      ['services', 'valueProps'].forEach(k => {
+        if (Array.isArray(out[k]) && out[k].length === 0 && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+    }
     _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).concat(_CP_LETTERHEAD_FIELDS).forEach(k => {
       if (!(k in out)) return;
       const dv = defaults[k];
@@ -6654,6 +6682,22 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // typeof: a test harness may cut this function out without its helpers.
+    const _neutral = typeof _cpNeutralForm === 'function' && _cpNeutralForm();
+    if (_neutral) {
+      let resolved = {};
+      try { resolved = (typeof window._legal === 'function' && window._legal()) || {}; } catch (_) { resolved = {}; }
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays') return;
+        const el = document.getElementById('cp_' + k);
+        if (!el || !_cpStillDefault(p[k], defaults[k])) return;
+        el.value = '';
+        // The standard wording as it prints for THIS company (_legal swaps
+        // NBD's name and statutes out); nothing when it would still be NBD's.
+        const hint = resolved[k];
+        if (typeof hint === 'string' && hint && !_cpStillDefault(hint, defaults[k]) && !/\bNBD\b|No Big Deal/.test(hint)) el.placeholder = hint;
+      });
+    }
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
     if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
@@ -6665,14 +6709,16 @@
       const label = document.getElementById('cp_tier' + i + '_label');   if (label)  label.value = t.label || '';
       const badge = document.getElementById('cp_tier' + i + '_badge');   if (badge)  badge.value = t.badge || '';
     });
-    const services = (Array.isArray(p.services) ? p.services : (defaults.services || []));
+    const services = (_neutral && _cpStillDefault(p.services, defaults.services)) ? []
+      : (Array.isArray(p.services) ? p.services : (defaults.services || []));
     for (let i = 0; i < 6; i++) {
       const s = services[i] || {};
       const iconEl = document.getElementById('cp_svc' + i + '_icon'); if (iconEl) iconEl.value = s.icon || '';
       const nameEl = document.getElementById('cp_svc' + i + '_name'); if (nameEl) nameEl.value = s.name || '';
       const descEl = document.getElementById('cp_svc' + i + '_desc'); if (descEl) descEl.value = s.desc || '';
     }
-    const valueProps = (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
+    const valueProps = (_neutral && _cpStillDefault(p.valueProps, defaults.valueProps)) ? []
+      : (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
     for (let i = 0; i < 4; i++) {
       const v = valueProps[i] || {};
       const iconEl = document.getElementById('cp_vp' + i + '_icon');   if (iconEl)  iconEl.value = v.icon || '';

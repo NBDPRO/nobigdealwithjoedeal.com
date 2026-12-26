@@ -138,7 +138,9 @@ async function serveSecureDoc({ req, res, db, token, tok, sub, errPage, streamLe
   const exp = L.ms(tok.expiresAt);
   html(res, 200, L.shellHtml({
     token, viewId, docLabel: tok.docLabel || tok.filename,
-    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: tok.noticeRep, expiresAtMs: exp }),
+    // An older link minted before noticeNeutral existed: any company but NBD's own key reads neutral
+    // (a named company's link keeps its stored brand; Lincoln, 2026-12-26).
+    notice: L.trackingNotice({ brand: tok.noticeBrand, rep: tok.noticeRep, neutral: tok.noticeNeutral === true || (!!tok.companyId && String(tok.companyId) !== (process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1')), expiresAtMs: exp }),
   }), L.SHELL_CSP);
 }
 

@@ -47,6 +47,7 @@ const { callableRateLimit, assertNotViewer } = require('./shared');
 const L = require('./estimate-send-logic');
 const PO = require('./path-owner');
 const DLL = require('./doc-link-logic');
+const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
 const CORS_ORIGINS = [
   'https://nobigdealwithjoedeal.com',
@@ -216,13 +217,18 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
     Object.assign(extra, await DLL.hashPassword(plain), { passwordRequired: true, passwordSetAt: FieldValue.serverTimestamp() });
   }
   // Another tenant's customers see THEIR name in the tracking notice; NBD keeps the approved wording.
+  // A company that is not NBD and has no legal name gets the neutral notice, never NBD's name (Lincoln, 2026-12-26).
+  const noticeKey = String(lead.companyId || lead.userId || uid || '');
+  const repFirst = () => String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
+  if (noticeKey && noticeKey !== NBD_OWNER_UID) { extra.noticeNeutral = true; extra.noticeRep = repFirst(); }
   try {
     const key = lead.companyId || lead.userId || uid;
     const cp = await db.doc(`companyProfile/${key}`).get();
     const ln = cp.exists ? String(((cp.data() || {}).brand || {}).legalName || '').trim().slice(0, 60) : '';
     if (ln && ln !== 'No Big Deal Home Solutions') {
       extra.noticeBrand = ln;
-      extra.noticeRep = String((request.auth.token || {}).name || '').trim().split(/\s+/)[0].slice(0, 40) || 'your contractor';
+      extra.noticeRep = repFirst();
+      delete extra.noticeNeutral;
     }
   } catch (_) { /* default wording */ }
   const { token, expiresAt } = await mintReviewToken(db, { uid, lead, leadId, documentId, pdf }, now, { ttlDays: days, extra });
@@ -248,6 +254,7 @@ async function _secureLink(db, request, { uid, lead, leadId, documentId, pdf, no
     password: generated || null,
     noticeBrand: extra.noticeBrand || null,
     noticeRep: extra.noticeRep || null,
+    noticeNeutral: extra.noticeNeutral === true,
   };
 }
 

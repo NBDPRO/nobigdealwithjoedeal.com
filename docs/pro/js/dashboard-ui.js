@@ -1036,7 +1036,7 @@ const shareCalViaSMS = function() {
 function _calSignOff() {
   let b = null;
   try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return '\n\n- No Big Deal Exteriors';
   return b.legalName ? '\n\n- ' + b.legalName : '';
 }
@@ -1731,7 +1731,7 @@ function _nbdRepName(){
 function _nbdDocCompany(){
   let b = null;
   try { if (typeof window._brand === 'function') b = window._brand() || null; } catch(e){ b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return { name: 'No Big Deal Home Solutions', phone: '(859) 420-7382' };
   const c = (b && b.contact) || {};
   // Never `|| NBD-literal` — an unset tenant field must render blank (the

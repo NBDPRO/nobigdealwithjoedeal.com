@@ -1078,7 +1078,7 @@ window._repBookingUrl = function () {
   // see the !url guards in dashboard-ui.js shareCalViaSMS / shareCalViaEmail.
   try {
     const _b = (typeof window._brand === 'function') ? (window._brand() || null) : null;
-    const _isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+    const _isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
     if (!_isNbd) return '';
   } catch (e) { /* fall through to the house account */ }
   return 'https://cal.com/nobigdeal/roof-inspection';
@@ -1118,7 +1118,7 @@ window.sendBookingSMS = async function(leadId, phone, firstName) {
   // 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its own smsSignOff
   // (or its legalName if unset) — never NBD's name in another company's SMS.
   const _b = (window._brand && window._brand()) || {};
-  const signOff = _b.smsSignOff || ((!_b.legalName || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
+  const signOff = _b.smsSignOff || (((!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _b.legalName);
   const body = encodeURIComponent(`Hey${firstName ? ' ' + firstName : ''}, this is ${signOff}! I'd love to set up a free roof inspection at your convenience. Pick a time that works for you here: ${bookingUrl}`);
   if (!(await _okToTextFromPhone(leadId, phone))) return;
   window.open(`sms:${cleanPhone}?&body=${body}`, '_self');
@@ -1139,7 +1139,7 @@ window.sendFollowUpSMS = async function(leadId) {
   // Solutions", so a contractor's follow-up introduced him as the platform
   // owner. Same resolution sendBookingSMS directly above already does.
   const _b = (window._brand && window._brand()) || {};
-  const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const signOff = _b.smsSignOff || (_isNbd ? 'Joe from No Big Deal Home Solutions' : (_b.legalName || ''));
   // The booking link is optional here (the message stands without it), unlike
   // sendBookingSMS whose entire purpose is the link.

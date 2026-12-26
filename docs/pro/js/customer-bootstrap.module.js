@@ -980,7 +980,7 @@ async function loadCustomerData(id) {
       // M1: NBD keeps 'Joe from No Big Deal Roofing'; a non-NBD tenant uses its
       // own smsSignOff, or its legalName if unset — never NBD's sign-off.
       const _bSms = (window._brand && window._brand()) || {};
-      const _signOff = _bSms.smsSignOff || ((!_bSms.legalName || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
+      const _signOff = _bSms.smsSignOff || (((!_bSms.legalName && !_bSms.notPlatform) || _bSms.legalName === 'No Big Deal Home Solutions') ? 'Joe from No Big Deal Roofing' : _bSms.legalName);
 
       // One line per visit type, so the text reads like the thing being booked
       // instead of always offering "a free roof inspection".
@@ -2358,6 +2358,14 @@ async function loadEstimates(leadId) {
 // up tokens.
 // Already in front of the customer: shared before, sent for signature, or a
 // status past draft. Anything else is a Draft as far as the homeowner knows.
+// Share-sheet title: NBD keeps "No Big Deal"; another company that has not
+// named itself gets a plain title, never NBD's name (Lincoln, 2026-12-25).
+function _estShareTitle() {
+  let b = null;
+  try { b = (window._brand && window._brand()) || null; } catch (_) { b = null; }
+  const name = (b && b.displayName) || ((b && b.notPlatform) ? '' : 'No Big Deal');
+  return name ? 'Your estimate from ' + name : 'Your estimate';
+}
 function _estimateAlreadyOut(est) {
   const e = est || {};
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
@@ -2478,7 +2486,7 @@ window.shareEstimateViewLink = async function(estId) {
   if (navigator.share && (/Mobi|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
     try {
       await navigator.share({
-        title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'),
+        title: _estShareTitle(),
         text: 'Here’s your estimate. Tap the link to review:',
         url,
       });
@@ -2489,7 +2497,7 @@ window.shareEstimateViewLink = async function(estId) {
       // copy box). One more tap on the confirm gives Safari a fresh gesture.
       const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
       if (e && e.name === 'NotAllowedError' && await ask('Your estimate link is ready. Share it now?')) {
-        try { await navigator.share({ title: 'Your estimate from ' + ((window._brand && window._brand().displayName) || 'No Big Deal'), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
+        try { await navigator.share({ title: _estShareTitle(), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
         catch (_) { /* cancelled: fall through to clipboard */ }
       }
       /* user cancelled; fall through to clipboard */
