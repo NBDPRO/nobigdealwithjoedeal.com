@@ -639,6 +639,13 @@
     if (W.NBDStormMode && !W.NBDStormMode.isEnabled()) h += '<p class="mc-note">Storm Mode is off, so nothing switches by itself. Turn it on in Settings > Appearance to be offered this screen when a warning fires.</p>';
     return h;
   }
+  // Nothing warned and nobody in a path: "In the path" would be an empty 320 px
+  // column, so the map takes it. The chip in the top bar already says it, with the
+  // time. A feed that failed or went stale is NOT calm: the panel stays and says so.
+  function calm() {
+    return (S.tab === 'watch' || S.tab === 'customer') && !S.warnings.length &&
+      (S.warnState === 'ok' || S.warnState === 'loading' || S.warnState === 'nocoords');
+  }
   function pathList() {
     var path = inPath();
     var h = '<h2 class="mc-h">In the path <span class="mc-count">' + path.length + '</span></h2>';
@@ -661,7 +668,7 @@
   }
   function customerPanel() {
     var l = S.sel ? leadById(S.sel) : null;
-    if (!l) return '<h2 class="mc-h">Customer</h2><p class="mc-note">Pick a customer from the map or the In the path list.</p>';
+    if (!l) return '<h2 class="mc-h">Customer</h2><p class="mc-note">Pick a customer ' + (calm() ? 'on the map' : 'from the map or the In the path list') + '.</p>';
     var pt = ML.leadPoint(l);
     var item = K.fromLead(l);
     var hail = pt ? ML.hailAtPoint(pt.lat, pt.lng, S.warnings, S.reports, Date.now()) : { warnedIn: null, report: null };
@@ -672,10 +679,13 @@
     var next = ML.nextActionText(l.id, l._stageKey || l.stage, plan());
     return '<h2 class="mc-h">Customer</h2>' +
       '<div class="mc-cust"><div class="mc-cust-name">' + esc(item.name) + '</div><div class="mc-cust-addr">' + esc(item.address) + '</div></div>' +
+      // Under the name, ahead of the reading: they used to sit below it, five
+      // across in a 276 px rail, so Navigate and Open ran out of their buttons.
+      '<div class="mc-acts">' + K.actionBar(item, ['call', 'text', 'navigate', 'open'], { size: 'lg' }) + '</div>' +
       '<div class="mc-block"><div class="mc-label">Hail at this address</div>' + lines.map(function (t) { return '<p class="mc-line">' + esc(t) + '</p>'; }).join('') +
       '<p class="mc-fine">Reports are weather data, not an inspection finding.</p></div>' +
       '<div class="mc-block"><div class="mc-label">Next action</div><p class="mc-line">' + esc(next) + '</p></div>' +
-      K.actionBar(item, ['call', 'text', 'navigate', 'open', 'snooze'], { size: 'lg' }) +
+      '<div class="mc-acts">' + K.actionBar(item, ['snooze'], { size: 'lg' }) + '</div>' +
       K.recordEntry({ source: 'mission', leadId: l.id, cls: 'mc-rec' });
   }
   function canvassPanel() {
@@ -746,7 +756,9 @@
       // "What closes this week" (js/closes-week.js): its own cell, never the map
       // column. Under the left rail on a laptop, last on a phone. In the map
       // column it squeezed the phone's map to 0 px and slid over Alerts (D2).
-      '<div class="mc-side mc-cwk" data-cwk-slot="mission"></div></div></div>';
+      // One line that opens (2026-12-26): in full it took 42% of the rail and cut
+      // the customer above it off.
+      '<div class="mc-side mc-cwk" data-cwk-slot="mission" data-cwk-compact="1"></div></div></div>';
     built = true;
     ensureMap();
   }
@@ -763,6 +775,7 @@
     if (!rootEl || !mounted) return;
     if (!built) shell();
     rootEl.setAttribute('data-tab', S.tab);
+    rootEl.setAttribute('data-calm', calm() ? '1' : '0');
     slot('top', topBar());
     if (S.tab === 'customer') { slot('left', customerPanel()); slot('right', pathList()); }
     else if (S.tab === 'canvass') { slot('left', canvassPanel()); slot('right', scriptPanel()); }
