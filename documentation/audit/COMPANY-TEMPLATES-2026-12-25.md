@@ -27,4 +27,12 @@ first edit after reopening dropped such a line when its template was gone, and a
 reach an old quote. Checked with 1,024 made-up estimates against the code live before this work: none moved, clean,
 signed or edited.
 
+## Found in the browser (phone and desktop, made-up data)
+
+- **A lost first tap.** The search box redrew the list on "change", which fires as the box loses focus: between the press
+  on a card and its release. The pressed button was gone, so the browser sent no click. Every card button had this after a
+  search, on main too. The box now ignores a "change" that brings the same words.
+- **An empty first read.** With no connection yet, Firestore answers from the device's empty cache, and the two-minute
+  limit then hid the team's templates. That answer, or a failed read, is now asked again up to three times.
+
 Guards: `tests/company-templates-2026-12-25.test.js`, section 29b of `tests/firestore-rules.test.js`.
