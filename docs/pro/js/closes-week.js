@@ -196,7 +196,7 @@
   }
   function staleHtml(list, byId) {
     var d = staleDays(), opts = DAYS.indexOf(d) === -1 ? DAYS.concat([d]).sort(function (a, b) { return a - b; }) : DAYS;
-    var out = '<section class="cwk-stale" aria-label="Stale deals"><div class="cwk-hdr"><h4 class="cwk-title cwk-title-2">Stale: ' + list.length + '</h4>' +
+    var out = '<div class="cwk-stale" role="region" aria-label="Stale deals"><div class="cwk-hdr"><h4 class="cwk-title cwk-title-2">Stale: ' + list.length + '</h4>' +
       '<span class="cwk-aside">' + esc(money(sum(list))) + ' projected, weighted</span></div>' +
       (canSetDays()
         ? '<label class="cwk-days">No reply, call or estimate opened in <select data-cwk-days="1">' + opts.map(function (n) { return '<option value="' + n + '"' + (n === d ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select> days</label>'
@@ -206,7 +206,7 @@
           '<span class="cwk-meta">' + esc(r.stageLabel) + ' · ' + esc(money(r.projectedValue)) + ' projected · quiet ' + Number(r.quietDays) + ' days</span></a>' + staleActions(r, byId[r.leadId]) + '</li>';
       }).join('') + '</ul>';
     if (list.length > STALE_CAP) out += '<button type="button" class="cwk-more" data-cwk-stale-more="1">' + (staleAll ? 'Show fewer' : 'Show all ' + list.length + ' stale') + '</button>';
-    return out + '</section>';
+    return out + '</div>';   // not <section>: nbd-mobile.css pads every one 5% a side
   }
 
   /** Compact slots (Crew, Inbox): one line that opens the full card. */

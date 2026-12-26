@@ -209,7 +209,7 @@ console.log('\nG. stale deals');
   const c = { window: win, document: doc, location: {}, localStorage: { getItem: () => null }, setTimeout: () => 0, Promise, Math, JSON, Date, encodeURIComponent, String, Number, Array, Object, MutationObserver: function () { this.observe = () => {}; } };
   vm.createContext(c);
   vm.runInContext(read('docs/pro/js/closes-week.js'), c);
-  const [open, stale] = [host.h.split('<section class="cwk-stale"')[0], host.h.split('<section class="cwk-stale"')[1] || ''];
+  const [open, stale] = [host.h.split('<div class="cwk-stale"')[0], host.h.split('<div class="cwk-stale"')[1] || ''];
   ok('two lists: what can close, and stale', /leadId|id=f1/.test(open) && /id=f2/.test(open) && !/id=s1|id=old/.test(open) && /Stale: 5</.test(stale) && /id=s1|id=old/.test(stale), host.h.slice(0, 300));
   const usd = (n) => '$' + n.toLocaleString('en-US');
   const all = CW.rank(mix, { nowMs: NOW }), tot = (f) => all.filter(f).reduce((s, r) => s + r.score, 0);
