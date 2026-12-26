@@ -1035,8 +1035,8 @@ const shareCalViaSMS = function() {
 // hasn't set one gets no sign-off rather than the owner's.
 function _calSignOff() {
   let b = null;
-  try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return '\n\n- No Big Deal Exteriors';
   return b.legalName ? '\n\n- ' + b.legalName : '';
 }
@@ -1595,7 +1595,7 @@ const DOC_TEMPLATES = {
   <div class="doc-check-item"><span class="doc-checkbox"></span>Preferred — 10-year written labor warranty (transferable to 1 subsequent owner within 30 days of sale)</div>
   <div class="doc-check-item"><span class="doc-checkbox"></span>Elite — 20-year written labor warranty (fully transferable + annual courtesy inspection)</div>
 </div>
-<p style="font-size:12px;color:#555;margin-top:12px;line-height:1.7;">NBD Pledge: for as long as you own the home, we'll come back and make it right. In writing, {{COMPANY}} guarantees all labor performed under this installation against defects in workmanship for the term of the tier checked above, beginning on the installation date. This guarantee covers labor costs to repair or correct any installation defect at no charge to the homeowner. It does not cover damage caused by acts of nature, improper maintenance, or alterations made by others. Manufacturer shingle warranty is separate and provided by the manufacturer directly.</p>
+<p style="font-size:12px;color:#555;margin-top:12px;line-height:1.7;">NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate. In writing, {{COMPANY}} guarantees all labor performed under this installation against defects in workmanship for the term of the tier checked above, beginning on the installation date. This guarantee covers labor costs to repair or correct any installation defect at no charge to the homeowner. It does not cover damage caused by acts of nature, improper maintenance, or alterations made by others. Manufacturer shingle warranty is separate and provided by the manufacturer directly.</p>
 <h2>Transferability</h2>
 <p style="font-size:12px;color:#555;line-height:1.7;">Preferred and Elite guarantees are transferable as noted above. To transfer, notify {{COMPANY}} in writing within 30 days of property sale. A transfer fee of $0 applies. New owner receives the remaining written workmanship coverage in writing.</p>
 <div class="doc-sig-block">
@@ -1731,7 +1731,7 @@ function _nbdRepName(){
 function _nbdDocCompany(){
   let b = null;
   try { if (typeof window._brand === 'function') b = window._brand() || null; } catch(e){ b = null; }
-  const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   if (isNbd) return { name: 'No Big Deal Home Solutions', phone: '(859) 420-7382' };
   const c = (b && b.contact) || {};
   // Never `|| NBD-literal` — an unset tenant field must render blank (the

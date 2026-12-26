@@ -8,13 +8,18 @@
  *     voidObservation; markSeen (slice 3: the shared "seen" list for on-screen alerts,
  *     priceBook/{companyId}/priceConfig/seen); approveCost and undoCost (slice 4: a
  *     supplier price into the company's cost book, one tier at a time; the only
- *     callable path that writes catalogCosts, and only costs.<productId>.cost.<tier>);
+ *     callable path that writes catalogCosts: costs.<productId>.cost.<tier> and, since
+ *     2026-12-25, xactCosts.<code>.materialCost for the product's linked estimate codes,
+ *     so new quotes use the approved price); undoQuoteCost (the same, one code back);
  *     savePhoto (2026-11-18: a product's or an item's photo, re-encoded, in Storage
  *     product-photos/{companyId}/…; 20 an hour per person); setEstimateCodes (2026-11-18:
  *     which estimate codes price from a product on the materials list); removeDocument (slice 9:
  *     voids a read document's price rows, deletes its stored original); setCodeRatio
  *     (2026-11-18: one product unit in a code's estimate unit, e.g. 1 roll = 10 squares).
- *     Answers { ok, id }, plus `applied` for approveCost and undoCost.
+ *     importStart, importRows, importFinish, importUndo (2026-12-26, price-ledger-import.js):
+ *     a file of prices read off several suppliers' sites, saved 100 items a call after a
+ *     person confirms the preview, and taken back as one.
+ *     Answers { ok, id }, plus `applied` and `quoted` for the three cost ops, `result` (counts) for the import ops.
  *   priceLedgerRecord  { rows: [1..500], channel? }   owner / company_admin / manager
  *     Typed prices into the dated, append-only history. A manager's row is stored
  *     as a note (`manual`, unattested) until an owner or company_admin confirms it.
@@ -26,9 +31,9 @@
  *     paperwork kinds only, a quote needs its good-through date. The file is not kept.
  *     Answers { results, written, duplicates, rejected, needsUnit, alertsOpened }.
  *
- * Nothing here changes a sell price or an estimate, and nothing calls a vendor.
- * The cost book changes only through approveCost / undoCost, one tier a person
- * approved at a time. Otherwise: a person types their own price. So there is no kill switch and no plan
+ * Nothing here changes a sell price or a saved estimate, and nothing calls a vendor.
+ * The cost book changes only through approveCost / undoCost / undoQuoteCost, on lines a
+ * person approved. Otherwise: a person types their own price. So there is no kill switch and no plan
  * gate in this slice; the per-person flag is the allowlist.
  *
  * Who is calling, and for which tenant, is decided by priceCaller and nowhere else.
@@ -99,6 +104,8 @@ const REASONS = {
   no_cost_book: 'Open the Product Library once on the owner\'s device so your costs are saved, then try again.',
   below_one_cent: 'That cost rounds to less than one cent.',
   no_change: 'Your cost book already has this cost.',
+  code_elsewhere: 'That estimate code is not linked to this product any more. Look again.',
+  needs_ratio: 'Set how many estimate units one product unit is first.',
   confirm_floor: 'This takes the margin under your floor. Approve it again to confirm.',
   confirm_above_sell: 'This cost is above the sell price. Approve it again to confirm.',
   // product photos (2026-11-18)
@@ -109,6 +116,12 @@ const REASONS = {
   bad_codes: 'Check the estimate codes: letters, numbers, spaces and dashes, up to 40 codes.',
   bad_ratio: 'Type how many estimate units one product unit is, as a number like 10 or 33.3.',
   // supplier documents (slice 9, 2026-11-18)
+  // a file of several suppliers' prices (2026-12-26)
+  bad_file: 'That file could not be read. Choose it again.',
+  too_many_rows: 'That file has more than 5,000 rows. Split it into smaller files.',
+  tax_required: 'Say whether sales tax is in these prices.',
+  import_closed: 'This import was finished or undone. Choose the file again to start over.',
+  later_import: 'You have imported another file since. Undoing this one can bring back older prices.',
   not_removed: 'The document file could not be deleted just now. Its prices are voided; try Remove again.',
 };
 
@@ -127,7 +140,10 @@ async function priceLedgerSave(request) {
     throw new HttpsError(out.reason === 'not_found' ? 'not-found' : (out.reason === 'changed' ? 'aborted' : 'invalid-argument'), REASONS[out.reason] || 'That could not be saved.', details);
   }
   logger.info('[priceLedgerSave] done', Array.isArray(out.applied) ? { op, lines: out.applied.length } : { op });
-  return Array.isArray(out.applied) ? { ok: true, id: out.id, applied: out.applied } : { ok: true, id: out.id };
+  const answer = { ok: true, id: out.id };
+  if (Array.isArray(out.applied)) { answer.applied = out.applied; answer.quoted = out.quoted || []; }
+  if (out.result) answer.result = out.result;
+  return answer;
 }
 
 async function priceLedgerRecord(request) {

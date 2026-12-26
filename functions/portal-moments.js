@@ -47,6 +47,8 @@ const LINK_MIN_LIFE_MS = 7 * 86_400_000;
 const MOMENT_COPY = Object.freeze({
   booked: Object.freeze({
     subject: 'Your inspection is booked: here is your project page',
+    // Any other Cal.com event (a question call, an estimate walkthrough, 2026-12-22).
+    subjectOther: 'Your appointment is booked: here is your project page',
     lines: Object.freeze([
       'Hi {first},',
       'Thanks for booking. Your project page shows your appointment, and you can pick a new time there if you need to.',
@@ -113,7 +115,8 @@ function momentFromAppointment(appt, nowMs) {
   const start = x.startTime && typeof x.startTime.toMillis === 'function' ? x.startTime.toMillis() : NaN;
   if (x.source !== 'calcom' || x.status !== 'booked' || typeof x.leadId !== 'string' || !x.leadId) return null;
   if (!(start > nowMs)) return null;
-  return { moment: 'booked', key: String(x.bookingId || 'booking').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'booking' };
+  return { moment: 'booked', key: String(x.bookingId || 'booking').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) || 'booking',
+    inspection: /\binspection\b/i.test(String(x.title || '')) };
 }
 
 /** Pure. { subject, html, text } for a moment. */
@@ -129,7 +132,7 @@ function buildMomentEmail(moment, vars) {
     '<p style="margin:0 0 14px">' + esc(v.rep) + '<br>No Big Deal Home Solutions</p>' +
     '</div>';
   const text = lines.join('\n\n') + '\n\n' + c.button + ': ' + url + '\n\n' + v.rep + '\nNo Big Deal Home Solutions';
-  return { subject: fill(c.subject, v), html, text };
+  return { subject: fill((v.inspection === false && c.subjectOther) || c.subject, v), html, text };
 }
 
 /** Claim doc id: one per lead + moment + key. */
@@ -206,14 +209,14 @@ async function draftMoment(leadId, m, deps) {
     const url = await portalLinkFor(db, leadId, lead);
     const first = String(lead.firstName || '').trim().split(/\s+/)[0] || 'there';
     const rep = String(lead.repName || '').trim().split(/\s+/)[0] || 'Joe';
-    const built = buildMomentEmail(m.moment, { first, rep, url, date: dayLabel(m.key) });
+    const built = buildMomentEmail(m.moment, { first, rep, url, date: dayLabel(m.key), inspection: m.inspection });
     const draftId = ('pmoment_' + claimId(leadId, m)).slice(0, 128);
     const customerName = String(lead.name || [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.customerName || '')
       .replace(/\s+/g, ' ').trim().slice(0, 100);
     await db.doc('leads/' + leadId + '/doc_drafts/' + draftId).create({
       status: 'draft',
       kind,
-      label: require('./doc-drafts-logic').PORTAL_MOMENT_KINDS[kind].label,
+      label: m.inspection === false ? 'Project page link: appointment booked' : require('./doc-drafts-logic').PORTAL_MOMENT_KINDS[kind].label,
       emailKind: '',            // commercial: unsubscribe register + footer at send, as before
       event: 'portal_moment',
       channel: 'email',

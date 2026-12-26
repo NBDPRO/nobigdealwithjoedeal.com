@@ -60,3 +60,15 @@ Joe, 2026-12-25: "Roof over the name", picked from three styles.
 
 Two first readings were wrong and are corrected here: the New Estimate button does not wrap on the live site, and the
 public pages used two headline fonts, not three. Both came from a test copy that could not load Google Fonts.
+
+## Follow-up, 2026-12-26: NBD Pro menu icons
+
+The side menu, the phone's All Tools menu, the phone's tab bar and its customizer, the What's New button and the OS
+layout's app icons were emoji, which draw differently on every device. They are now one outline set in
+`docs/pro/css/nav-icons.css`: a menu item names its drawing with `data-ic="home"`, the file holds the drawing as a mask
+filled with the row's own color. To add a menu item, reuse a name or add one line there.
+`tests/nav-icons-2026-12-26.test.js` fails on an emoji in those menus and on a name with no drawing. The OS layout reads
+the name from the side menu (`os/system-logic.js` readNav), so a new item needs no second icon.
+
+Also fixed: at 341 to 410 px wide the header's control button sat over the NBD PRO name. Up to 420 px the name is now the
+roof over NBD (`css/os/system.css`).
