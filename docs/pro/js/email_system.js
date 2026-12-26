@@ -101,7 +101,7 @@ See you then!
     // identical); a non-NBD tenant → '<their legalName> Team', never 'NBD'.
     try {
       const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+      const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
       if (!isNbd) return b.legalName + ' Team';
     } catch (e) {}
     return 'The NBD Team';
@@ -114,10 +114,10 @@ See you then!
   // legalName) resolves to the current literals → byte-identical output.
   _brandFields() {
     let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
+    const isNbd = this._isNbdBrand();
     const c = (b && b.contact) || {};
-    const legalName = (b && b.legalName) || 'No Big Deal Home Solutions';
+    const legalName = isNbd ? 'No Big Deal Home Solutions' : (b.legalName || b.displayName || '');
     return {
       companyName:      legalName,
       // Short-form NBD signature ('NBD Home Solutions') stays byte-identical for
@@ -133,16 +133,24 @@ See you then!
     };
   },
 
+  // A company that set no name: the template without the name, never NBD's
+  // and never a gap ("Your Estimate from ", "trusting ."). 2026-12-22.
+  _withoutName(t) {
+    return t.replace(/ (?:from|—) \{companyName(?:Short)?\}/g, '')
+      .replace(/\n\{companyName\}/g, '')
+      .replace(/(C?)(hoosing|rusting) \{companyName(?:Short)?\}/g, (m, c, w) => c + w + (c ? ' Us' : ' us'));
+  },
+
   // Is the active brand NBD? Same test as _brandFields.
   _isNbdBrand() {
     let b = null;
-    try { if (typeof window._brand === 'function') b = window._brand() || null; } catch (e) { b = null; }
-    return !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    try { if (typeof window._brand === 'function') b = (window._msgBrand || window._brand)() || null; } catch (e) { b = null; }
+    return !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
   },
 
   // NBD-only sentences → what another company's homeowners get instead.
   _NBD_ONLY: [
-    ['This includes all materials and labor, a written labor warranty of up to 20 years depending on the package, and the NBD Pledge: for as long as you own the home, we\'ll come back and make it right. We offer Standard, Preferred, and Elite options to fit your budget.',
+    ['This includes all materials and labor. NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. We offer Standard, Preferred, and Elite options to fit your budget.',
      'This includes all materials and labor. Your estimate lists the warranty and package options.'],
     ['Multiple lenders compete for your approval through the Acorn Finance marketplace, so you\'ll see the rates and terms you qualify for. Rates and terms vary by credit.',
      'You\'ll see the rates and terms you qualify for. Rates and terms vary by credit.'],
@@ -163,6 +171,8 @@ See you then!
     // {company*} placeholders below substitute the tenant's identity. Caller
     // data still wins over both defaults.
     const merged = Object.assign({ repName: this._repName() }, this._brandFields(), data || {});
+
+    if (!merged.companyName) { subject = this._withoutName(subject); body = this._withoutName(body); }
 
     // Replace placeholders
     Object.keys(merged).forEach(key => {
@@ -676,7 +686,7 @@ Thank you for requesting an estimate for your project at {address}.
 
 Your estimate total: {estimateAmount}
 
-This includes all materials and labor, a written labor warranty of up to 20 years depending on the package, and the NBD Pledge: for as long as you own the home, we'll come back and make it right. We offer Standard, Preferred, and Elite options to fit your budget.
+This includes all materials and labor. NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate. We offer Standard, Preferred, and Elite options to fit your budget.
 
 I'd love to walk you through the options. When's a good time to chat?
 
@@ -752,6 +762,7 @@ window.emailSystem.buildStageEmail = async function(leadId) {
 
   let subject = template.subject;
   let body = template.body;
+  if (!data.companyName) { subject = window.emailSystem._withoutName(subject); body = window.emailSystem._withoutName(body); }
   Object.keys(data).forEach(key => {
     subject = subject.replace(new RegExp(`\\{${key}\\}`, 'g'), data[key]);
     body = body.replace(new RegExp(`\\{${key}\\}`, 'g'), data[key]);

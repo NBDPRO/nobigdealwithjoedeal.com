@@ -741,7 +741,7 @@
 
   function reminderCtx() {
     let company = 'No Big Deal Home Solutions';
-    try { const b = typeof window._brand === 'function' ? window._brand() : null; if (b && b.legalName) company = b.legalName; } catch (_) {}
+    try { const b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; if (b && (b.legalName || b.notPlatform)) company = b.legalName; } catch (_) {}
     const u = window._user || {};
     const rep = String(u.displayName || '').trim().split(' ')[0] || '';
     return { repName: rep, companyName: company };

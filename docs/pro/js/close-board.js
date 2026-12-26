@@ -847,7 +847,7 @@
   function _dealBrand() {
     let b = {};
     try { if (typeof window._brand === 'function') b = window._brand() || {}; } catch (_) {}
-    const isNbd = !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     const tones = _accentTones((!isNbd && b.colors && /^#[0-9a-f]{3,8}$/i.test(b.colors.accent || '')) ? b.colors.accent : '');
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const logo = (!isNbd && typeof b.logoUrl === 'string' && /^https:\/\//i.test(b.logoUrl)) ? b.logoUrl : '';

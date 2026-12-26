@@ -157,6 +157,17 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
     };
   }
 
+  // A template blank still in the rep's words ("[pending]", "[their town]"):
+  // refused before it leaves (2026-12-22), the same words and rule as the
+  // Re-engage queue. Plain words only, so "[GAF HDZ]" or "[24x10]" is fine.
+  // mode 'platform' = final: no caller opens the mail or Messages app instead.
+  function _unfilled(text) {
+    if (!/\[[A-Za-z][a-z' ]{2,60}\]/.test(String(text || ''))) return null;
+    const msg = 'Fill in the parts in [brackets] first.';
+    if (window.showToast) window.showToast(msg, 'error');
+    return { success: false, mode: 'platform', error: 'unfilled', message: msg };
+  }
+
   function _currentUser() {
     return window._user
       || (window.auth && window.auth.currentUser)
@@ -442,6 +453,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         if (window.showToast) window.showToast('Email body is empty.', 'error');
         return { success: false, mode: 'mailto', error: 'no-body' };
       }
+      const blank = _unfilled(subject + '\n' + (html ? '' : body)); // html = a built document, not typed words
+      if (blank) return blank;
 
       if (!forceHandoff) {
         const plat = await _platformPost('sendEmail', {
@@ -556,6 +569,8 @@ let _NBD_NC_DELEGATE; // module-local (globals Tranche 1 — was window.*)
         if (window.showToast) window.showToast('Message body is empty.', 'error');
         return { success: false, mode: 'sms', error: 'no-body' };
       }
+      const blank = _unfilled(body);
+      if (blank) return blank;
 
       if (!forceHandoff) {
         // Taken BEFORE the attempt: the outbox's replay is checked against
