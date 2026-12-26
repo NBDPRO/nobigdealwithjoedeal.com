@@ -3052,7 +3052,19 @@ exports.getEstimateForView = onRequest(
     // terms. Signed, it stays on the signed copy (portalPriced above).
     if (est.type === 'quick_quote' && est.quickQuote && !hasSignedPrice(est)) {
       const QQ = require('./quick-quote-logic');
-      const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), { kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true }));
+      // The payment terms the PDF prints (quick-quote.js modelFor): the job's
+      // address sets Ohio's deposit cap, and another company has its own deposit
+      // rule and no NBD card fee line.
+      const qKey = String((tokLead && tokLead.companyId) || tok.ownerUid || '');
+      let qProfile = null;
+      if (qKey && qKey !== PORTAL_NBD_OWNER_UID) {
+        try { const p = await db.doc(`companyProfile/${qKey}`).get(); qProfile = p.exists ? p.data() : null; } catch (_) { qProfile = null; }
+      }
+      const depositConfig = require('./tenant-ops-logic').depositConfigFor(qKey, qProfile);
+      const m = QQ.buildModel(Object.assign(QQ.inputFromRecord(est), {
+        kyInsurance: KyLaw.classifyLead(tokLead || {}, {}).kyInsurance === true,
+        lead: tokLead || {}, depositConfig, cardFee: !depositConfig,
+      }));
       const t = m.totals;
       const line = (name, cents) => ({ name, quantity: null, unit: '', lineTotal: cents / 100 });
       const taxName = 'Sales tax (' + t.taxPct + '%)';

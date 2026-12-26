@@ -589,6 +589,29 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('nothing signed yet: one card, the newest, as before', v.estimate.id === 'b' && v.otherEstimates.length === 0);
   }
 
+  console.log('\n12. A Quick Quote on the customer page states the payment terms its PDF prints (J-075)');
+  {
+    const QQ = require(fnPath('quick-quote-logic.js'));
+    const NBD = QQ.NBD_OWNER_UID;
+    const page = async (dollars, lead, company, profile) => {
+      const rec = QQ.toEstimateRecord(QQ.buildModel({ lines: [{ text: 'New roof', price: String(dollars) }], lead }), {});
+      world(Object.assign({ 'estimates/q': Object.assign(rec, { userId: REP, companyId: company, leadId: 'lead-1', sharedWithHomeowner: true, createdAt: ago(1) }) },
+        profile ? { ['companyProfile/' + company]: profile } : {}), Object.assign({ companyId: company, stage: 'new' }, lead), { companyId: company });
+      return ((await post('getEstimateForView', { token: TOK, estimateId: 'q' })).body.estimate || {}).quote || {};
+    };
+    const OH = { address: '1 Test St, Cincinnati, OH 45202', state: 'OH' };
+    let q = await page(30000, OH, NBD);
+    ok('NBD, Ohio, over $25,000: the 10% deposit, not half', /10% deposit \(\$3,000\.00\)/.test(q.terms) && !/50%/.test(q.terms), q.terms);
+    q = await page(10000, OH, NBD);
+    ok('NBD, Ohio, $10,000: half, with the card fee line', /50% deposit \(\$5,000\.00\)/.test(q.terms) && /3% card processing fee/.test(q.cardFeeNote), JSON.stringify(q));
+    q = await page(10000, OH, CO);
+    ok('another company with no deposit rule: no deposit and no NBD card fee', /in full/.test(q.terms) && !/deposit/i.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
+    q = await page(10000, OH, CO, { businessRules: { deposit: { depositPct: 25 } } });
+    ok('another company\'s own deposit rule', /25% deposit \(\$2,500\.00\)/.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
+    q = await page(10000, { address: '1 Test St, Covington, KY 41011', state: 'KY', claimNumber: 'X1', jobType: 'insurance' }, NBD);
+    ok('Kentucky insurance: nothing due at signing, no card fee', /Nothing is due at signing/.test(q.terms) && !q.cardFeeNote, JSON.stringify(q));
+  }
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log(fails.map((f) => '  - ' + f).join('\n')); process.exit(1); }
 })().catch((e) => { console.error(e); process.exit(1); });
