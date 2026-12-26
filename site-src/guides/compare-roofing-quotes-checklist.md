@@ -106,6 +106,6 @@ My inspection is free and includes photos, which I show or text you. If you want
 
 # Next step
 
-For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free inspection at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll answer every question on this list.
+For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free roof check at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll answer every question on this list.
 
 Joe Deal, No Big Deal Home Solutions
