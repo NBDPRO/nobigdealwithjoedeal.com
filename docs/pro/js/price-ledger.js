@@ -246,7 +246,12 @@
   // ── Slice 4: approve a supplier price into the cost book ──────────────
 
   /** Show an approved (or undone) cost on this device: its copy of the book, and the product. */
-  function applyHere(productId, applied) {
+  function applyHere(productId, applied, quoted) {
+    (quoted || []).forEach((q) => {
+      if (!q || !q.code) return;
+      const entry = typeof q.dollars === 'number' ? { materialCost: q.dollars, laborCost: q.laborDollars } : null;
+      try { if (w.NBDCatalogCosts && typeof w.NBDCatalogCosts.noteQuoteCost === 'function') w.NBDCatalogCosts.noteQuoteCost(q.code, entry); } catch (e) { warn('noteQuoteCost', e); }
+    });
     (applied || []).forEach((a) => {
       if (!a || !a.tier) return;
       const dollars = typeof a.dollars === 'number' ? a.dollars : null;
@@ -258,13 +263,14 @@
   /**
    * Approve one supplier price into the cost book, the ticked tiers at once.
    * data: { productId, offerId, obsId, lines: [{ tier, fromCents, toCents }],
+   * quotes: [{ code, unit, fromCents, toCents, laborDollars }] (the estimate codes new quotes price from),
    * confirmBelowFloor, confirmAboveSell, note }. The server rebuilds every line and
    * writes all of them or none. On success this device shows the new cost at once.
    */
   async function approveCost(data) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can update a cost.' };
     const r = await save('approveCost', data);
-    if (r.ok) { applyHere(data.productId, r.applied); markApplied(data.productId, r.applied); }
+    if (r.ok) { applyHere(data.productId, r.applied, r.quoted); markApplied(data.productId, r.applied); }
     return r;
   }
   /** Undo the last approved change on one tier, while the cost book still holds it. */
@@ -272,6 +278,14 @@
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can undo a cost change.' };
     const r = await save('undoCost', { productId, tier, auditId });
     if (r.ok) { applyHere(productId, r.applied); markApplied(productId, r.applied); }
+    return r;
+  }
+
+  /** Undo the last approval on one estimate code, so new quotes use the cost they had before. */
+  async function undoQuoteCost(productId, code, auditId) {
+    if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can undo a cost change.' };
+    const r = await save('undoQuoteCost', { productId, code, auditId });
+    if (r.ok) applyHere(productId, [], r.quoted);
     return r;
   }
 
@@ -476,7 +490,7 @@
     suppliers, offersFor, history, unlinked, allOffers, seenMarks, compareSettings,
     setEstimateCodes, resetEstimateCodes, setCodeRatio,
     saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, record, recordHdReceipts, importRows, markSeen,
-    approveCost, undoCost, productLinks, syncApplied, observation,
+    approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
     savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
     readDocument, priceDocs, removeDocument, documentUrl,
   };
