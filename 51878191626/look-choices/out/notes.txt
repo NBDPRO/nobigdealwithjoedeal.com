@@ -1,0 +1,40 @@
+{"size":"phone","what":"deal","data":{"id":"dr_my3r77z9k08t6c","leadId":"C3xx1JsT0yZBJwhdOI5P","estimateId":"LBgkgAOyh9Jid9vn1Zv3"}}
+{"size":"phone","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok a deal on the Close Board"}
+{"size":"phone","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"colors offered","data":23}
+{"size":"phone","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"ok offer add-ons and colors"}
+{"size":"phone","what":"link made","data":true}
+{"size":"phone","what":"ok make the link"}
+{"size":"phone","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"fit cu-choices","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"choices words","data":"OPTIONAL ADD-ONS\n\nChoose a package first."}
+{"size":"phone","what":"ok the customer page"}
+{"size":"phone","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+{"size":"phone","what":"fit cu-ready","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"FAILED sign and accept","data":"expect(locator).toBeEnabled() failed\n\nLocator:  locator('#submitBtn')\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n  - Expect \"toBeEnabled\" locator('#submitBtn') with timeout 5000ms\n  - waiting for locator('#submitBtn')\n    14 × locator resolved to <button disabled type=\"button\" id=\"submitBtn\" class=\"sign-btn\" data-deal-action=\"submit\">✓ ACCEPT & SIGN</button>\n       - unexpected value \"disabled\"\n"}
+{"size":"phone","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"phone","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n1\nACTIVE DEALS\n0\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample84248\n348 Made Up Ln, Milford, OH 45150\nSENT\n$12,000.00\n📤 via link\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 1m ago · Expires Jan 9, 2027"}
+{"size":"phone","what":"ok the board says what they picked"}
+{"size":"desk","what":"deal","data":{"id":"dr_my3r8rwqx2dzji","leadId":"WKI6IWy6XbhYtO05Ehjo","estimateId":"64bwsREzD8J8zKkHEohK"}}
+{"size":"desk","what":"fit ch-board","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+{"size":"desk","what":"fit ch-sheet","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok a deal on the Close Board"}
+{"size":"desk","what":"fit ch-addons","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"colors offered","data":23}
+{"size":"desk","what":"fit ch-colors","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"ok offer add-ons and colors"}
+{"size":"desk","what":"link made","data":true}
+{"size":"desk","what":"ok make the link"}
+{"size":"desk","what":"fit cu-top","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"fit cu-choices","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"choices words","data":"OPTIONAL ADD-ONS\n\nChoose a package first."}
+{"size":"desk","what":"ok the customer page"}
+{"size":"desk","what":"FAILED tick and pick","data":"locator.check: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#dealChoices input[type=checkbox]').first()\n"}
+{"size":"desk","what":"fit cu-ready","data":{"pageWide":0,"inner":0,"off":[],"small":[]}}
+{"size":"desk","what":"FAILED sign and accept","data":"expect(locator).toBeEnabled() failed\n\nLocator:  locator('#submitBtn')\nExpected: enabled\nReceived: disabled\nTimeout:  5000ms\n\nCall log:\n  - Expect \"toBeEnabled\" locator('#submitBtn') with timeout 5000ms\n  - waiting for locator('#submitBtn')\n    14 × locator resolved to <button disabled type=\"button\" id=\"submitBtn\" class=\"sign-btn\" data-deal-action=\"submit\">✓ ACCEPT & SIGN</button>\n       - unexpected value \"disabled\"\n"}
+{"size":"desk","what":"fit ch-after","data":{"pageWide":0,"inner":0,"off":[],"small":["+ NEW DEAL 87x30","📋 Active Deals 107x31","➕ New Deal 91x31","📊 Analytics 89x31","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24","🎨 Add-ons & color 108x24","🗑 Delete 108x24","👁 Preview 108x24","📱 Text 108x24","📧 Email 108x22","🔗 Copy 108x24"]}}
+{"size":"desk","what":"board words","data":"📋 CLOSE BOARD\nShareable deal rooms — one link to close\n+ NEW DEAL\n2\nACTIVE DEALS\n1\nVIEWED\n0\nSIGNED\n$0.00\nCLOSED VALUE\n📋 Active Deals\n➕ New Deal\n📊 Analytics\nPat Sample61221\n5321 Made Up Ln, Milford, OH 45150\nSENT\n$12,000.00\n📤 via link\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 0m ago · Expires Jan 9, 2027\nPat Sample84248\n348 Made Up Ln, Milford, OH 45150\nVIEWED\n$12,000.00\n👁 Viewed\n📤 via link\n👁 Preview\n📱 Text\n📧 Email\n🔗 Copy\n🎨 Add-ons & color\n🗑 Delete\nCreated 2m ago · Expires Jan 9, 2027"}
+{"size":"desk","what":"ok the board says what they picked"}
