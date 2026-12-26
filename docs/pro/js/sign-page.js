@@ -129,12 +129,14 @@
     // the tenant's name (server-resolved, '' for NBD -> literals untouched).
     var brandEl = document.getElementById('spBrand');
     if (r.data.companyName && brandEl) brandEl.textContent = r.data.companyName;
+    // senderName '' = another company that set no name: show none, never NBD's.
+    if (r.data.senderName === '' && !r.data.companyName && brandEl) { brandEl.textContent = ''; brandEl.hidden = true; }
     // sign.html now ships a neutral title and a hidden brand span (another
     // contractor's homeowner saw NBD's name while the document loaded). Once
     // the company is known — the tenant's, or the page's NBD default — show it.
     if (brandEl) {
       brandEl.style.visibility = '';
-      try { document.title = 'Review & Sign · ' + brandEl.textContent; } catch (e) {}
+      try { document.title = 'Review & Sign' + (brandEl.textContent ? ' · ' + brandEl.textContent : ''); } catch (e) {}
     }
     // Consent (feature flag docEvidenceFoundation, server-driven): shown only when the server
     // sends its consent sentence, and then required before Submit. Set as text, never HTML.

@@ -158,7 +158,7 @@
       // Invoices made outside the CRM (2026-12-16): A/R dedupe + aging rules money-dashboard.js reads.
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
-      'js/invoice-reminder.js?v=10',
+      'js/invoice-reminder.js?v=11',
       'js/money-dashboard.js?v=19'
     ],
     repos: [
@@ -235,15 +235,15 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=70',
-      'js/document-generator-templates.js?v=41',
-      'js/document-generator-library.js?v=29', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=51',
+      'js/document-generator.js?v=71',
+      'js/document-generator-templates.js?v=42',
+      'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=24',
+      'js/customer-documents.js?v=25',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -324,7 +324,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=8',
+      'js/estimate-catalog-xactimate.js?v=9',
       'js/estimate-logic-engine.js?v=14',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -359,8 +359,8 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=9',
-      'js/supplement-ui.js?v=8',
+      'js/estimate-supplement.js?v=10',
+      'js/supplement-ui.js?v=9',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -412,8 +412,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=13',
-      'js/photo-report.js?v=8'
+      'js/inspection-report-engine.js?v=14',
+      'js/photo-report.js?v=9'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -451,7 +451,7 @@
     // (standalone-compat.js) and the export file asks for it again if that
     // tag failed, so no other platform downloads it for a Download PDF.
     docexport: [
-      'js/nbd-doc-viewer-export.js?v=1'
+      'js/nbd-doc-viewer-export.js?v=2'
     ],
     // Warranty cert wizard — opened from the Docs view only.
     warranty: [
@@ -603,7 +603,7 @@
     closesweek: [
       'css/closes-week.css?v=2',
       'js/closes-week-logic.js?v=1',
-      'js/closes-week.js?v=2'
+      'js/closes-week.js?v=3'
     ],
     // Next stop (2026-10-15): the next appointment, drive time, Navigate and a
     // checked "On my way", in every layout. Kicked by today-home.js at Home boot
@@ -745,8 +745,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=8`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=8`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=9`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=9`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body
