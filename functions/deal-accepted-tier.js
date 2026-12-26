@@ -230,7 +230,8 @@ function planAcceptedTier(o) {
   if (lead.deleted === true) return { reason: 'lead-deleted', lead: null, estimate: null };
   if (!ownerUid || lead.userId !== ownerUid) return { reason: 'not-owner', lead: null, estimate: null };
   const p = cents(price);
-  const stamp = { acceptedTier: tier, acceptedPrice: p, acceptedAt: now, acceptedDealId: dealId || null };
+  const addOns = Array.isArray(o.addOns) && o.addOns.length ? o.addOns : null;
+  const stamp = Object.assign({ acceptedTier: tier, acceptedPrice: p, acceptedAt: now, acceptedDealId: dealId || null }, addOns ? { acceptedAddOns: addOns } : {});
   const leadUpd = { acceptedTier: tier, acceptedPrice: p, acceptedTierAt: now };
 
   const estOk = estimate && estimate.deleted !== true && estimate.userId === ownerUid
@@ -276,6 +277,16 @@ function planAcceptedTier(o) {
     }
     return { reason: isPrimary ? 'applied' : 'applied-estimate-only', lead: leadUpd, estimate: estUpd };
   }
+  // Add-ons ticked online, on the package the estimate is already at: they go
+  // onto its rows and every total here, in the same write as the acceptance.
+  // The price they signed for must come out to the cent, or only the record is
+  // kept and the price is not locked (signed-price.js _acceptanceNotApplied).
+  if (addOns && chosen === tier) {
+    const f = require('./deal-choices').fold(estimate, addOns, { lead, depositRule: o.depositRule || DR, depositCollected: o.depositCollected === true, depositConfig: o.depositConfig });
+    if (!f || f.totalCents !== Math.round(p * 100)) return { reason: 'addons-not-applied', lead: leadUpd, estimate: stamp };
+    if (!lead.primaryEstimateId || lead.primaryEstimateId === estimateId) leadUpd.jobValue = p;
+    return { reason: 'addons-applied', lead: leadUpd, estimate: Object.assign({}, stamp, f.fields) };
+  }
   // The rep already chose: keep it, record the homeowner's pick beside it.
   return { reason: chosen === tier ? 'same-tier' : 'recorded-differs', lead: leadUpd, estimate: stamp };
 }
@@ -317,7 +328,7 @@ async function applyAcceptedTier(db, info, tier, price, deps) {
       }
       const depositConfig = estimate ? await tenantDepositConfig(db, tx, lead, estimate) : undefined;
       const at = now();
-      const plan = planAcceptedTier({ lead, estimate, estimateId, leadId: info.leadId, ownerUid: info.ownerUid, tier, price, dealId: info.dealId, now: at,
+      const plan = planAcceptedTier({ lead, estimate, estimateId, leadId: info.leadId, ownerUid: info.ownerUid, tier, price, dealId: info.dealId, now: at, addOns: info.addOns,
         depositCollected: depositCollected(invoices, estimateId), depositConfig });
       if (plan.estimate && estRef) tx.update(estRef, Object.assign({}, plan.estimate, { updatedAt: at }));
       if (plan.lead) tx.update(leadRef, Object.assign({}, plan.lead, { updatedAt: at }));
@@ -372,14 +383,18 @@ function planUseAcceptedTier(o) {
   } else {
     const build = tierBuild(est, tier);
     if (!build) return { reason: 'needs-builder', estimate: null, lead: null };
-    if (Math.round(Number(build.grandTotal) * 100) !== Math.round(Number(est.acceptedPrice) * 100)) {
+    // Add-ons ticked with the pick go onto that package's rows with it.
+    const picks = Array.isArray(est.acceptedAddOns) && est.acceptedAddOns.length ? est.acceptedAddOns : null;
+    const added = picks ? require('./deal-choices').fold(Object.assign({}, est, build), picks, { lead: l, depositRule: R, depositCollected: kept, depositConfig: o.depositConfig }) : null;
+    if ((picks && !added) || Math.round(Number(added ? added.fields.grandTotal : build.grandTotal) * 100) !== Math.round(Number(est.acceptedPrice) * 100)) {
       return { reason: 'price-moved', estimate: null, lead: null, price: Number(build.grandTotal) };
     }
     fields = {};
     TIER_BUILD_FIELDS.forEach((k) => { fields[k] = build[k] === undefined ? null : build[k]; });
+    if (added) Object.assign(fields, added.fields);
     if (est.taxAmount != null) fields.taxAmount = fields.tax;
     if (est.total != null) fields.total = fields.grandTotal;
-    const totalCents = Math.round(Number(build.grandTotal) * 100);
+    const totalCents = Math.round(Number(fields.grandTotal) * 100);
     if (kept || !R) {
       fields.acceptedTierDepositKept = true;
     } else {

@@ -1,0 +1,31 @@
+/* "Add-ons & color" sheet (js/deal-choices.js, 2026-12-25), Close Board bundle.
+   Theme tokens only, one column, 44px targets, 16px inputs (no zoom on a phone). */
+.dc-dialog { box-sizing: border-box; width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); margin: auto; padding: 0; overflow-y: auto;
+  background: var(--s); color: var(--t); border: 1px solid var(--br); border-radius: 14px; }
+.dc-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.dc-form { box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dc-form *, .dc-form *::before { box-sizing: border-box; }
+.dc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dc-form h2 { margin: 0; font-size: 18px; }
+.dc-form h3 { margin: 8px 0 0; font-size: 15px; }
+.dc-x { min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--t); font-size: 18px; cursor: pointer; }
+.dc-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--m); }
+.dc-form fieldset { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--br); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.dc-form fieldset + fieldset { margin-top: 10px; }
+.dc-form legend { padding: 0 4px; font-size: 14px; font-weight: 700; }
+.dc-lab { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--m); min-width: 0; }
+.dc-in { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); color: var(--t); font: inherit; font-size: 16px; }
+.dc-offer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--br); }
+.dc-check { flex: 1 1 220px; min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; overflow-wrap: anywhere; }
+.dc-check input, .dc-chip input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
+.dc-qty { flex: 0 1 130px; }
+.dc-form small { color: var(--m); font-size: 12px; }
+.dc-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; }
+.dc-chip { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.dc-wide { grid-column: 1 / -1; }
+.dc-err { margin: 0; font-size: 14px; color: var(--red); }
+.dc-err:empty { display: none; }
+.dc-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dc-btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--br); border-radius: 10px; background: var(--s2); color: var(--t); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.dc-save { background: var(--orange); border-color: var(--orange); color: var(--accent-fg, #fff); }
+.dc-dialog :focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }

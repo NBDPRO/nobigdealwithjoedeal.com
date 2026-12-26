@@ -9,7 +9,7 @@
 //   - Insurance-scope justification text per item
 //   - Tier assignment (good / better / best / any)
 //
-// Source: NRCA Guidelines + Ohio Residential Code (OBC) +
+// Source: NRCA Guidelines + Residential Code of Ohio (RCO) +
 // Kentucky Residential Code (KRC) + 2021 IRC + regional supplier
 // pricing and in-house productivity data.
 //
@@ -60,12 +60,12 @@
   // 3-Tab (legacy / rentals)
   A({ code:'RFG 3T20', name:'3-Tab Shingles 20yr', sub:'shingles-3tab', cat:'roofing', unit:'SQ', mat:75, lab:55,
       desc:'Basic 3-tab asphalt shingle. Entry-level option.', tier:'good',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Primary roof covering — asphalt shingles allowed per OBC R905.2.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Asphalt shingles, the primary roof covering.',
       tags:['shingle','3-tab','economy'] });
   A({ code:'RFG 3T25', name:'3-Tab Shingles 25yr', sub:'shingles-3tab', cat:'roofing', unit:'SQ', mat:85, lab:55,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Primary roof covering — asphalt shingles allowed per OBC R905.2.',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Asphalt shingles, the primary roof covering.',
       tags:['shingle','3-tab','economy'] });
 
   // GAF, the lines it sells today (Joe, 2026-12-22): NS, HDZ, UHDZ. Which
@@ -75,27 +75,27 @@
   // or a price history that names one still reads the same.
   A({ code:'RFG 240-GAF-NS', name:'GAF Timberline NS', sub:'shingles-arch', cat:'roofing', unit:'SQ', costLike:'RFG 240-GAF-HD',
       desc:'GAF Timberline Natural Shadow architectural laminate shingle.', tier:'good',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Laminated asphalt shingles required per OBC R905.2.1 minimum 4 fasteners per shingle.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Laminated asphalt shingles, the primary roof covering, with at least 4 nails in each shingle.',
       tags:['shingle','gaf','architectural','laminated'] });
   A({ code:'RFG 240-GAF-UHDZ', name:'GAF Timberline UHDZ (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', costLike:'RFG ARM-GAF',
       desc:'GAF premium Timberline with LayerLock. UL 2218 Class 4 impact-rated.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
       reason:'Impact-rated (Class 4) shingles for hail-prone region.',
       tags:['shingle','gaf','impact','class4','hail-resistant','premium'], insuranceDefault:true });
   // GAF accessories (each counts toward GAF System Plus)
   A({ code:'RFG SYN-GAF-FB', name:'GAF FeltBuster Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN',
-      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','gaf'] });
+      tier:'any', oh:'RCO R905.1.1', reason:'Underlayment required under the shingles.', tags:['underlayment','synthetic','gaf'] });
   A({ code:'RFG SYN-GAF-TP', name:'GAF Tiger Paw Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN',
-      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','gaf'] });
+      tier:'any', oh:'RCO R905.1.1', reason:'Underlayment required under the shingles.', tags:['underlayment','synthetic','gaf'] });
   A({ code:'RFG SYN-GAF-DA', name:'GAF Deck-Armor Breathable Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN-P',
-      tier:'any', oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.', tags:['underlayment','synthetic','premium','gaf'] });
+      tier:'any', oh:'RCO R905.1.1', reason:'Underlayment required under the shingles.', tags:['underlayment','synthetic','premium','gaf'] });
   A({ code:'RFG IWS-GAF-WW', name:'GAF WeatherWatch Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS',
       desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+      oh:'RCO R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.', tags:['underlayment','ice-water','gaf'] });
   A({ code:'RFG IWS-GAF-SG', name:'GAF StormGuard Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS-HT',
       desc:'Self-adhering leak barrier at eaves, valleys and penetrations.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.', tags:['underlayment','ice-water','gaf'] });
+      oh:'RCO R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.', tags:['underlayment','ice-water','gaf'] });
   A({ code:'RFG STRT-GAF', name:'GAF Pro-Start Starter Strip', sub:'starter', cat:'roofing', unit:'LF', costLike:'RFG STRT',
       tier:'any', reason:'Starter course required per shingle manufacturer specification for wind warranty.', tags:['starter','gaf'] });
   A({ code:'RFG RIDG-GAF', name:'GAF Seal-A-Ridge Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-ARC',
@@ -106,28 +106,28 @@
   // GAF Architectural
   A({ code:'RFG 240-GAF-HD', name:'GAF Timberline HD Architectural', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:95, lab:62,
       desc:'Budget architectural laminate shingle, 20yr limited.', tier:'good',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Laminated asphalt shingles required per OBC R905.2.1 minimum 4 fasteners per shingle.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Laminated asphalt shingles, the primary roof covering, with at least 4 nails in each shingle.',
       tags:['shingle','gaf','architectural','laminated'] });
   A({ code:'RFG 240-GAF-HDZ', name:'GAF Timberline HDZ', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:115, lab:65,
       desc:'Architectural laminate with LayerLock + StainGuard Plus. 130mph wind rating.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4',
       reason:'Wind-resistant laminated asphalt shingles installed per manufacturer spec with 130mph wind warranty.',
       tags:['shingle','gaf','architectural','laminated','wind-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-GAF-UHD', name:'GAF Timberline UHD', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:135, lab:68,
       desc:'Premium architectural with Ultra High Definition color platform.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Premium laminated asphalt shingles with enhanced UV resistance.',
       tags:['shingle','gaf','architectural','premium'] });
   A({ code:'RFG ARM-GAF', name:'GAF Timberline Armorshield II (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:72,
-      desc:'Class 4 impact-rated shingle. UL 2218 tested for hail resistance. Insurance premium discount.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles required for hail-prone region. Qualifies for homeowner insurance discount.',
+      desc:'Class 4 impact-rated shingle. UL 2218 tested for hail resistance.', tier:'best',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated (Class 4) shingles for hail-prone region.',
       tags:['shingle','gaf','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-GAF-CS', name:'GAF Timberline CS Cool Roof', sub:'shingles-cool', cat:'roofing', unit:'SQ', mat:135, lab:68,
       desc:'Cool roof shingle with ENERGY STAR reflectivity rating.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'ENERGY STAR rated cool roof reduces cooling loads per OBC energy code.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'ENERGY STAR rated cool roof, which reduces cooling loads.',
       tags:['shingle','gaf','cool','energy-star'] });
 
   // ── TAMKO impact-resistant lines (Titan XT / StormFighter FLEX / HailGuard) ──  PRICING TODO: mat/lab MIRRORED from the closest
@@ -136,32 +136,32 @@
   // pricing is set. Codes contain "TAMKO" so generated docs detect manufacturer.
   A({ code:'RFG 240-TAMKO-HERITAGE', name:'TAMKO Heritage', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:95, lab:62,
       desc:'TAMKO architectural laminate (TriShield) — value tier.', tier:'good',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Laminated asphalt shingles required per OBC R905.2.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Laminated asphalt shingles, the primary roof covering.',
       tags:['shingle','tamko','architectural','laminated'] });
   A({ code:'RFG 240-TAMKO-TITAN', name:'TAMKO Titan XT (Impact Class 3)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:115, lab:65,
       desc:'TAMKO impact-rated, UL 2218 Class 3. 160mph WindGuard with TAMKO starter + hip & ridge.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4', ul:'UL 2218 Class 3',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4', ul:'UL 2218 Class 3',
       reason:'Impact-rated (Class 3) shingles for hail-prone region.',
       tags:['shingle','tamko','impact','class3','wind-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-TAMKO-SFFLEX', name:'TAMKO StormFighter Flex (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:72,
-      desc:'TAMKO polymer-modified, UL 2218 Class 4. 160mph WindGuard with TAMKO starter + hip & ridge. Insurance premium discount.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles for hail-prone region. Qualifies for homeowner insurance discount.',
+      desc:'TAMKO polymer-modified, UL 2218 Class 4. 160mph WindGuard with TAMKO starter + hip & ridge.', tier:'best',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated (Class 4) shingles for hail-prone region.',
       tags:['shingle','tamko','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG 240-TAMKO-HAIL', name:'TAMKO HailGuard (Class 4, tested beyond)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:165, lab:75,
       desc:'TAMKO ImpactCore, UL 2218 Class 4 (tested beyond). First asphalt shingle with a hail warranty. Requires TAMKO Synthetic Guard + Moisture Guard for warranty.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated (Class 4) shingles with hail warranty. Qualifies for homeowner insurance discount.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated (Class 4) shingles with hail warranty.',
       tags:['shingle','tamko','impact','class4','hail-resistant','hail-warranty'], insuranceDefault:true });
   // TAMKO warranty-required accessories
   A({ code:'RFG SYN-TAMKO', name:'TAMKO Synthetic Guard Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:22, lab:12,
       desc:'TAMKO synthetic underlayment — required for TAMKO system warranties.', tier:'any',
-      oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.',
+      oh:'RCO R905.1.1', reason:'Underlayment required under the shingles.',
       tags:['underlayment','synthetic','tamko'] });
   A({ code:'RFG IWS-TAMKO', name:'TAMKO Moisture Guard Ice & Water', sub:'underlayment', cat:'roofing', unit:'SQ', mat:85, lab:22,
       desc:'TAMKO ice & water shield — required for HailGuard warranty.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Ice barrier at eaves required per OBC R905.1.2.',
+      oh:'RCO R905.1.2', reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['underlayment','ice-shield','tamko'] });
   A({ code:'RFG STRT-TAMKO', name:'TAMKO Starter Strip', sub:'starter', cat:'roofing', unit:'LF', mat:1.85, lab:0.80,
       desc:'TAMKO starter strip — required for TAMKO 160mph wind warranty.', tier:'any',
@@ -174,12 +174,12 @@
 
   A({ code:'RFG SYN-TAMKO-PLUS', name:'TAMKO Synthetic Guard Plus Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG SYN-P',
       desc:'TAMKO premium synthetic underlayment.', tier:'any',
-      oh:'OBC R905.1.1', reason:'Underlayment required per OBC R905.1.1.',
+      oh:'RCO R905.1.1', reason:'Underlayment required under the shingles.',
       tags:['underlayment','synthetic','premium','tamko'] });
   // Whole deck, so its quantity is the roof area (estimate-logic-engine.js), not the eaves.
   A({ code:'RFG IWS-TAMKO-FC', name:'TAMKO Moisture Guard Ice & Water, Full Deck', sub:'underlayment', cat:'roofing', unit:'SQ', costLike:'RFG IWS-TAMKO',
       desc:'TAMKO ice & water shield over the whole roof deck — meets the HailGuard warranty requirement.', tier:'any',
-      oh:'OBC R905.1.2', reason:'Full-coverage self-adhered membrane under the HailGuard system.',
+      oh:'RCO R905.1.1', reason:'Full-coverage self-adhered membrane under the HailGuard system.',
       tags:['underlayment','ice-shield','full-coverage','tamko'] });
   A({ code:'RFG RIDG-TAMKO-PL', name:'TAMKO Proline Hip & Ridge', sub:'ridge', cat:'roofing', unit:'LF', costLike:'RFG RIDG-TAMKO',
       desc:'TAMKO Class 4 hip & ridge cap.', tier:'any',
@@ -189,169 +189,169 @@
   // GAF Designer
   A({ code:'RFG CAM2-GAF', name:'GAF Camelot II Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:195, lab:85,
       desc:'Luxury designer shingle with artisan-crafted dimensional depth. Lifetime warranty.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury designer shingle replacement matching original specification.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Luxury designer shingle replacement.',
       tags:['shingle','gaf','designer','luxury'] });
   A({ code:'RFG GS-GAF', name:'GAF Grand Sequoia', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:205, lab:88,
-      tier:'best', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Rugged wood-shake appearance shingle, lifetime limited warranty.',
       tags:['shingle','gaf','designer','wood-shake'] });
   A({ code:'RFG SL-GAF', name:'GAF Slateline', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:245, lab:95,
       desc:'Slate-look designer shingle with deep shadow lines.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Slate-appearance shingle, matches original slate roof aesthetic.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Slate-appearance shingle.',
       tags:['shingle','gaf','designer','slate-look'] });
 
   // Owens Corning
   A({ code:'RFG 240-OC-OAK', name:'Owens Corning Oakridge', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:95, lab:60,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Basic architectural shingle replacement.',
       tags:['shingle','oc','architectural'] });
   A({ code:'RFG 240-OC-DUR', name:'Owens Corning Duration', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:110, lab:65,
       desc:'SureNail Technology for 130mph wind rating.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2.4',
       reason:'SureNail wind-resistant shingle installed per manufacturer spec.',
       tags:['shingle','oc','architectural','surenail'], insuranceDefault:true });
   A({ code:'RFG 240-OC-TRU', name:'Owens Corning TruDefinition Duration', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:120, lab:65,
-      tier:'better', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'better', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Premium color-blended architectural shingle.',
       tags:['shingle','oc','architectural','premium'] });
   A({ code:'RFG ARM-OC', name:'OC Duration Storm (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:150, lab:72,
-      desc:'Class 4 impact-rated with SureNail. Insurance premium discount qualifier.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated shingle qualifies for insurance premium discount (UL 2218 Class 4).',
+      desc:'Class 4 impact-rated with SureNail.', tier:'best',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated shingle (UL 2218 Class 4).',
       tags:['shingle','oc','impact','class4','hail-resistant'], insuranceDefault:true });
   A({ code:'RFG BK-OC', name:'OC Berkshire Designer', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:220, lab:90,
       desc:'Slate-inspired luxury shingle.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Luxury designer slate-look shingle.',
       tags:['shingle','oc','designer','luxury'] });
 
   // CertainTeed
   A({ code:'RFG 240-CT-LM', name:'CertainTeed Landmark', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:105, lab:62,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Standard architectural shingle replacement.',
       tags:['shingle','certainteed','architectural'] });
   A({ code:'RFG 240-CT-LMP', name:'CertainTeed Landmark Pro', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:130, lab:68,
       desc:'Heavier weight architectural with Max Def colors.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Heavy-weight architectural shingle, enhanced UV stability.',
       tags:['shingle','certainteed','architectural','premium'] });
   A({ code:'RFG ARM-CT', name:'CertainTeed Landmark IR (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:155, lab:72,
-      tier:'best', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
-      reason:'Impact-rated shingle for hail-prone region. Insurance discount eligible.',
+      tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      reason:'Impact-rated shingle for hail-prone region.',
       tags:['shingle','certainteed','impact','class4'], insuranceDefault:true });
   A({ code:'RFG PRES-CT', name:'CertainTeed Presidential Shake', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:225, lab:95,
-      tier:'best', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Premium shake-profile designer shingle.',
       tags:['shingle','certainteed','designer','shake'] });
   A({ code:'RFG GM-CT', name:'CertainTeed Grand Manor', sub:'shingles-designer', cat:'roofing', unit:'SQ', mat:265, lab:110,
       desc:'Top-tier luxury multi-layer shingle.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Luxury multi-layer shingle, matching original specification.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Luxury multi-layer shingle.',
       tags:['shingle','certainteed','designer','luxury','multi-layer'] });
 
   // Atlas
   A({ code:'RFG 240-ATL', name:'Atlas Pinnacle Pristine', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:115, lab:65,
-      tier:'better', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'better', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Scotchgard-protected architectural shingle resists algae staining.',
       tags:['shingle','atlas','architectural','scotchgard'] });
   A({ code:'RFG ARM-ATL', name:'Atlas StormMaster Shake (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:160, lab:72,
-      tier:'best', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      tier:'best', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
       reason:'Impact-rated polymer-modified shingle.',
       tags:['shingle','atlas','impact','class4'], insuranceDefault:true });
 
   // Malarkey
   A({ code:'RFG 240-MAL', name:'Malarkey Vista Architectural', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:100, lab:62,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'NEX polymer-modified asphalt shingle.',
       tags:['shingle','malarkey','architectural'] });
   A({ code:'RFG ARM-MAL', name:'Malarkey Highlander NEX (Impact Class 4)', sub:'shingles-impact', cat:'roofing', unit:'SQ', mat:155, lab:72,
       desc:'NEX rubberized asphalt, Class 4 impact resistance.', tier:'best',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2', ul:'UL 2218 Class 4',
       reason:'Class 4 impact-rated shingle with polymer-modified asphalt for hail resistance.',
       tags:['shingle','malarkey','impact','class4','polymer'], insuranceDefault:true });
 
   // IKO
   A({ code:'RFG 240-IKO', name:'IKO Cambridge Architectural', sub:'shingles-arch', cat:'roofing', unit:'SQ', mat:90, lab:60,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Economy architectural shingle replacement.',
       tags:['shingle','iko','architectural','economy'] });
 
   // Metal roofing
   A({ code:'RFG METAL-SS24', name:'Standing Seam Metal 24ga Steel', sub:'metal', cat:'roofing', unit:'SQ', mat:385, lab:225,
       desc:'Kynar-coated 24ga standing seam panels. 40yr finish warranty.', tier:'best',
-      oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
-      reason:'Standing seam metal roof installed per OBC R905.10 for metal panel roofing.',
+      oh:'RCO R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      reason:'Standing seam metal panels, the primary roof covering.',
       tags:['metal','standing-seam','steel','24ga'] });
   A({ code:'RFG METAL-SSAL', name:'Standing Seam Aluminum', sub:'metal', cat:'roofing', unit:'SQ', mat:425, lab:240,
-      tier:'best', oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      tier:'best', oh:'RCO R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
       reason:'Aluminum standing seam for coastal/corrosion zones.',
       tags:['metal','standing-seam','aluminum'] });
   A({ code:'RFG METAL-GAL', name:'Standing Seam Galvalume', sub:'metal', cat:'roofing', unit:'SQ', mat:365, lab:225,
-      tier:'better', oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      tier:'better', oh:'RCO R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
       reason:'Galvalume standing seam, budget metal option.',
       tags:['metal','standing-seam','galvalume'] });
   A({ code:'RFG METAL-SD', name:'Screw-Down Metal Panel 29ga', sub:'metal', cat:'roofing', unit:'SQ', mat:225, lab:165,
       desc:'Exposed fastener screw-down panel. Economical metal option.', tier:'good',
-      oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
-      reason:'Exposed-fastener metal roofing per OBC R905.10.',
+      oh:'RCO R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      reason:'Exposed-fastener metal panels, the primary roof covering.',
       tags:['metal','screw-down','exposed-fastener','economy'] });
   A({ code:'RFG METAL-CORR', name:'Corrugated Metal 29ga', sub:'metal', cat:'roofing', unit:'SQ', mat:185, lab:155,
-      tier:'good', oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      tier:'good', oh:'RCO R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
       reason:'Corrugated metal panel for outbuilding or agricultural use.',
       tags:['metal','corrugated','agricultural'] });
   A({ code:'RFG METAL-STN', name:'Stone-Coated Steel Tile', sub:'metal', cat:'roofing', unit:'SQ', mat:385, lab:245,
       desc:'Stone-chip-coated steel with tile profile. Lifetime warranty.', tier:'best',
-      oh:'OBC R905.10', ky:'KRC R905.10', irc:'IRC R905.10',
+      oh:'RCO R905.1', ky:'KRC R905.10', irc:'IRC R905.1',
       reason:'Stone-coated steel roof provides impact resistance + tile aesthetic.',
       tags:['metal','stone-coated','tile-profile'] });
 
   // Wood / Slate / Tile
   A({ code:'RFG CEDAR-SHK', name:'Cedar Shake (Hand-Split)', sub:'wood', cat:'roofing', unit:'SQ', mat:325, lab:225,
-      tier:'best', oh:'OBC R905.7', ky:'KRC R905.7', irc:'IRC R905.7',
-      reason:'Cedar shake roofing installed per OBC R905.7 with approved fire treatment.',
+      tier:'best', oh:'RCO R905.8', ky:'KRC R905.8', irc:'IRC R905.8',
+      reason:'Cedar shakes, the primary roof covering.',
       tags:['cedar','shake','wood'] });
   A({ code:'RFG CEDAR-SHG', name:'Cedar Shingle (Sawn)', sub:'wood', cat:'roofing', unit:'SQ', mat:285, lab:185,
-      tier:'better', oh:'OBC R905.8', ky:'KRC R905.8', irc:'IRC R905.8',
-      reason:'Cedar shingle roofing per OBC R905.8.',
+      tier:'better', oh:'RCO R905.7', ky:'KRC R905.7', irc:'IRC R905.7',
+      reason:'Cedar shingles, the primary roof covering.',
       tags:['cedar','shingle','wood'] });
   A({ code:'RFG TILE-CLAY', name:'Clay Tile Roofing', sub:'tile', cat:'roofing', unit:'SQ', mat:525, lab:325,
       desc:'Natural clay tile. 50+ year lifespan.', tier:'best',
-      oh:'OBC R905.3', ky:'KRC R905.3', irc:'IRC R905.3',
-      reason:'Clay tile installed per OBC R905.3 structural loading requirements.',
+      oh:'RCO R905.3', ky:'KRC R905.3', irc:'IRC R905.3',
+      reason:'Clay tile, the primary roof covering.',
       tags:['tile','clay','natural'] });
   A({ code:'RFG TILE-CON', name:'Concrete Tile Roofing', sub:'tile', cat:'roofing', unit:'SQ', mat:385, lab:285,
-      tier:'best', oh:'OBC R905.3', ky:'KRC R905.3', irc:'IRC R905.3',
-      reason:'Concrete tile installed per OBC R905.3.',
+      tier:'best', oh:'RCO R905.3', ky:'KRC R905.3', irc:'IRC R905.3',
+      reason:'Concrete tile, the primary roof covering.',
       tags:['tile','concrete'] });
   A({ code:'RFG SLATE-NAT', name:'Natural Slate Roofing', sub:'slate', cat:'roofing', unit:'SQ', mat:785, lab:525,
       desc:'Premium natural slate, 100+ year lifespan.', tier:'best',
-      oh:'OBC R905.6', ky:'KRC R905.6', irc:'IRC R905.6',
-      reason:'Natural slate installed per OBC R905.6 with copper flashing.',
+      oh:'RCO R905.6', ky:'KRC R905.6', irc:'IRC R905.6',
+      reason:'Natural slate with copper flashing, the primary roof covering.',
       tags:['slate','natural','luxury'] });
   A({ code:'RFG SLATE-SYN', name:'Synthetic Slate (Composite)', sub:'slate', cat:'roofing', unit:'SQ', mat:335, lab:195,
-      tier:'best', oh:'OBC R905.6', ky:'KRC R905.6', irc:'IRC R905.6',
+      tier:'best', oh:'RCO R905.1', ky:'KRC R905.6', irc:'IRC R905.1',
       reason:'Composite slate replicates natural slate at lower weight.',
       tags:['slate','synthetic','composite'] });
 
   // Membranes
   A({ code:'RFG TPO 60', name:'TPO Single-Ply Membrane 60mil', sub:'low-slope', cat:'roofing', unit:'SQ', mat:285, lab:185,
       desc:'Heat-welded seams. Energy Star white reflective.', tier:'better',
-      oh:'OBC R905.11', ky:'KRC R905.11', irc:'IRC R905.11',
-      reason:'Single-ply TPO for low-slope applications per OBC R905.11.',
+      oh:'RCO R905.13', ky:'KRC R905.13', irc:'IRC R905.13',
+      reason:'Single-ply TPO for low-slope roofs.',
       tags:['low-slope','tpo','membrane','60mil'] });
   A({ code:'RFG EPDM 60', name:'EPDM Rubber Roofing 60mil', sub:'low-slope', cat:'roofing', unit:'SQ', mat:225, lab:165,
-      tier:'better', oh:'OBC R905.12', ky:'KRC R905.12', irc:'IRC R905.12',
-      reason:'EPDM rubber membrane for low-slope per OBC R905.12.',
+      tier:'better', oh:'RCO R905.12', ky:'KRC R905.12', irc:'IRC R905.12',
+      reason:'EPDM rubber membrane for low-slope roofs.',
       tags:['low-slope','epdm','rubber','60mil'] });
   A({ code:'RFG MOD-BIT', name:'Modified Bitumen 2-Ply', sub:'low-slope', cat:'roofing', unit:'SQ', mat:285, lab:185,
-      tier:'better', oh:'OBC R905.9', ky:'KRC R905.9', irc:'IRC R905.9',
-      reason:'Modified bitumen 2-ply system per OBC R905.9.',
+      tier:'better', oh:'RCO R905.11', ky:'KRC R905.11', irc:'IRC R905.11',
+      reason:'Modified bitumen 2-ply system for low-slope roofs.',
       tags:['low-slope','modified-bitumen','mod-bit','2-ply'] });
   A({ code:'RFG ROLLED', name:'Rolled Roofing (Mineral Surface)', sub:'low-slope', cat:'roofing', unit:'SQ', mat:135, lab:85,
-      tier:'good', oh:'OBC R905.5', ky:'KRC R905.5', irc:'IRC R905.5',
-      reason:'Mineral-surface rolled roofing for minimal slope per OBC R905.5.',
+      tier:'good', oh:'RCO R905.5', ky:'KRC R905.5', irc:'IRC R905.5',
+      reason:'Mineral-surface rolled roofing for minimal slope.',
       tags:['low-slope','rolled','budget'] });
 
   // ═════════════════════════════════════════════════════════
@@ -359,47 +359,47 @@
   // ═════════════════════════════════════════════════════════
 
   A({ code:'RFG 15F', name:'15lb Asphalt-Saturated Felt', sub:'underlayment', cat:'roofing', unit:'SQ', mat:15, lab:10,
-      tier:'good', oh:'OBC R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
-      reason:'Minimum underlayment per OBC R905.1.1 for slopes 4:12 and greater.',
+      tier:'good', oh:'RCO R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
+      reason:'Underlayment for the roof covering. One layer is the minimum at slopes of 4:12 and greater.',
       tags:['underlayment','felt','15lb','budget'] });
   A({ code:'RFG 30F', name:'30lb Asphalt-Saturated Felt', sub:'underlayment', cat:'roofing', unit:'SQ', mat:22, lab:10,
-      tier:'good', oh:'OBC R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
-      reason:'Heavy-duty felt for low-slope applications per OBC R905.1.1.',
+      tier:'good', oh:'RCO R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
+      reason:'Heavy-duty felt underlayment for low-slope applications.',
       tags:['underlayment','felt','30lb'] });
   A({ code:'RFG SYN', name:'Synthetic Underlayment Standard', sub:'underlayment', cat:'roofing', unit:'SQ', mat:22, lab:12,
       desc:'Tear-resistant synthetic, replaces felt.', tier:'better',
-      oh:'OBC R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
-      reason:'Synthetic underlayment meets OBC R905.1.1 requirements with enhanced tear strength.',
+      oh:'RCO R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
+      reason:'Synthetic underlayment with enhanced tear strength.',
       tags:['underlayment','synthetic'], insuranceDefault:true });
   A({ code:'RFG SYN-P', name:'Premium Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:28, lab:12,
       desc:'GAF FeltBuster or equivalent. Enhanced walkability + UV stability.', tier:'better',
-      oh:'OBC R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
+      oh:'RCO R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
       reason:'Premium synthetic with OC Deck Defense or GAF Tiger Paw walking grip.',
       tags:['underlayment','synthetic','premium'] });
   A({ code:'RFG SYN-HT', name:'High-Temperature Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:38, lab:12,
-      tier:'best', oh:'OBC R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
-      reason:'High-temp synthetic required under metal roofing applications.',
+      tier:'best', oh:'RCO R905.1.1', ky:'KRC R905.1.1', irc:'IRC R905.1.1',
+      reason:'High-temp synthetic underlayment for metal roofing.',
       tags:['underlayment','synthetic','high-temp','metal'] });
   A({ code:'RFG IWS', name:'Ice & Water Shield (Eave Protection)', sub:'underlayment', cat:'roofing', unit:'SQ', mat:85, lab:22,
       desc:'Self-adhering rubberized asphalt membrane.', tier:'any',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
-      reason:'REQUIRED by OBC R905.1.2: Ice barrier extending from eave to at least 24" inside the exterior wall line in areas where average January temperature ≤ 25°F. Cincinnati qualifies.',
+      oh:'RCO R905.1.2', irc:'IRC R905.1.2',
+      reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
       tags:['underlayment','ice-water','membrane','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG IWS-HT', name:'Ice & Water Shield High-Temp', sub:'underlayment', cat:'roofing', unit:'SQ', mat:110, lab:22,
-      tier:'best', oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
-      reason:'High-temp ice & water shield required at valleys and penetrations on metal roof systems.',
+      tier:'best',
+      reason:'High-temp ice & water shield for valleys and penetrations on metal roof systems.',
       tags:['underlayment','ice-water','high-temp','metal'] });
   A({ code:'RFG IWS-FC', name:'Full-Coverage Self-Adhered Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:125, lab:25,
       desc:'100% self-adhered coverage for extreme weather or low-slope conditions.', tier:'best',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
+      oh:'RCO R905.1.1', irc:'IRC R905.1.1',
       reason:'Full-coverage self-adhered underlayment for high-wind zones and low-slope shingle applications.',
       tags:['underlayment','full-coverage','self-adhered','extreme'] });
   A({ code:'RFG VB-SYN', name:'Vapor-Barrier Synthetic Underlayment', sub:'underlayment', cat:'roofing', unit:'SQ', mat:32, lab:14,
-      tier:'better', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      tier:'better', oh:'RCO R806.5', ky:'KRC R806', irc:'IRC R806.5',
       reason:'Vapor-barrier synthetic prevents moisture migration in unvented attic assemblies.',
       tags:['underlayment','synthetic','vapor-barrier'] });
   A({ code:'RFG RNB-MEM', name:'Rain & Ice Barrier Membrane', sub:'underlayment', cat:'roofing', unit:'SQ', mat:95, lab:22,
-      tier:'best', oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
+      tier:'best', oh:'RCO R905.1.2', irc:'IRC R905.1.2',
       reason:'Rain and ice barrier installed at eaves, valleys, and penetrations for enhanced leak protection.',
       tags:['underlayment','rain-ice','membrane'] });
 
@@ -409,56 +409,60 @@
 
   A({ code:'RFG STRT', name:'Starter Strip Shingles', sub:'starter', cat:'roofing', unit:'LF', mat:1.85, lab:0.80,
       desc:'Factory-cut starter strip with peel-and-stick adhesive.', tier:'any',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Starter course required per shingle manufacturer specification for wind warranty.',
       tags:['starter','accessories'], insuranceDefault:true });
   A({ code:'RFG STRT-PS', name:'Peel-and-Stick Starter Strip Premium', sub:'starter', cat:'roofing', unit:'LF', mat:2.15, lab:0.80,
       tier:'better', reason:'Premium peel-and-stick starter for enhanced wind adhesion.',
       tags:['starter','peel-stick','premium'] });
   A({ code:'RFG RIDG', name:'Ridge Cap Shingles (3-Tab Cut)', sub:'ridge', cat:'roofing', unit:'LF', mat:3.85, lab:1.85,
-      tier:'good', oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      tier:'good', oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'Ridge cap required at ridge to seal roof.',
       tags:['ridge','cap','3-tab'] });
   A({ code:'RFG RIDG-ARC', name:'Ridge Cap Shingles Architectural', sub:'ridge', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       desc:'Factory-formed architectural ridge cap (TimberTex / Ridglass / Mountain Ridge).', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
-      reason:'Architectural ridge cap matches field shingles and provides enhanced wind warranty.',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      reason:'Architectural ridge cap for use with compatible field shingles.',
       tags:['ridge','cap','architectural'], insuranceDefault:true });
   A({ code:'RFG RIDG-PRE', name:'Premium Designer Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Premium hip/ridge matches designer shingle field.',
+      tier:'best', reason:'Premium hip/ridge cap for use with compatible designer shingles.',
       tags:['ridge','cap','designer','premium'] });
   A({ code:'RFG RIDG-IMP', name:'Impact-Rated Ridge Cap', sub:'ridge', cat:'roofing', unit:'LF', mat:5.50, lab:1.85,
-      tier:'best', reason:'Impact-rated ridge cap matches Class 4 impact field shingles.',
+      tier:'best', reason:'Impact-rated ridge cap for use with compatible Class 4 impact field shingles.',
       tags:['ridge','cap','impact','class4'] });
   A({ code:'RFG HIPC', name:'Hip Cap Shingles', sub:'hip', cat:'roofing', unit:'LF', mat:4.25, lab:1.85,
       tier:'any', reason:'Hip cap required at hip junctions.',
       tags:['hip','cap'] });
   A({ code:'RFG HIPC-PRE', name:'Hip Cap Shingles Designer', sub:'hip', cat:'roofing', unit:'LF', mat:5.85, lab:1.85,
-      tier:'best', reason:'Designer hip cap matches luxury shingle field.',
+      tier:'best', reason:'Designer hip cap for use with compatible luxury shingles.',
       tags:['hip','cap','designer'] });
 
   // ═════════════════════════════════════════════════════════
   // 4. ROOFING — DRIP EDGE & RAKE METAL (6)
   // ═════════════════════════════════════════════════════════
 
+  const DRIP_REASON = 'Keeps water off the deck edge and fascia at the eaves and rakes. Kentucky’s residential code requires it. Ohio’s refers to the shingle maker’s instructions.';
   A({ code:'RFG DRPE-AL', name:'Drip Edge Aluminum (F-Style)', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
       desc:'F-style aluminum drip edge, mill finish or painted.', tier:'any',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required at eaves and rakes per OBC R905.2.8.5 (adopted 2019).',
-      tags:['drip-edge','aluminum','code-required'], insuranceDefault:true, requiresPhoto:true });
+      // No Ohio cite: Ohio's 905.2.8.5 says only "Refer to Sections 903.1 and
+      // 905.1", the shingle maker's instructions (rule 4101:8-9-01, checked
+      // 2026-12-25). Kentucky and the model code do ask for drip edge.
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['drip-edge','aluminum'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG DRPE-ST', name:'Drip Edge Galvanized Steel', sub:'drip-edge', cat:'roofing', unit:'LF', mat:1.75, lab:0.65,
-      tier:'good', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge required per OBC R905.2.8.5.',
+      tier:'good', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
       tags:['drip-edge','steel'] });
   A({ code:'RFG DRPE-CU', name:'Drip Edge Copper', sub:'drip-edge', cat:'roofing', unit:'LF', mat:8.85, lab:1.25,
       tier:'best', reason:'Copper drip edge for historic district restoration.',
       tags:['drip-edge','copper','historic'] });
   A({ code:'RFG RAKE-AL', name:'Rake Metal Aluminum', sub:'rake', cat:'roofing', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', reason:'Rake metal required at gable ends per OBC R905.2.8.5.',
+      tier:'any', reason:'Covers and protects the edge of the roof deck at the gable ends.',
       tags:['rake','metal','aluminum'] });
   A({ code:'RFG GAPR', name:'Gutter Apron (F-5 Profile)', sub:'gutter-apron', cat:'roofing', unit:'LF', mat:2.25, lab:0.85,
       desc:'F-5 profile gutter apron directs water into gutter.', tier:'better',
-      oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
       reason:'Gutter apron directs water behind drip edge into gutter, preventing fascia rot.',
       tags:['gutter-apron','f5','metal'] });
   A({ code:'RFG TMETAL', name:'T-Style Transition Metal', sub:'transition', cat:'roofing', unit:'LF', mat:3.85, lab:1.25,
@@ -471,37 +475,37 @@
 
   A({ code:'RFG STPF-AL', name:'Step Flashing Aluminum', sub:'flashing', cat:'roofing', unit:'EA', mat:0.75, lab:1.25,
       desc:'Pre-bent L-shaped aluminum step flashing 4"x4"x8".', tier:'any',
-      oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Step flashing required at roof-to-wall intersections per OBC R903.2.',
+      oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Step flashing at roof-to-wall intersections, where flashing is required.',
       tags:['flashing','step','aluminum','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG STPF-CU', name:'Step Flashing Copper', sub:'flashing', cat:'roofing', unit:'EA', mat:4.85, lab:1.85,
       tier:'best', reason:'Copper step flashing for historic or slate installations.',
       tags:['flashing','step','copper','historic'] });
   A({ code:'RFG CNTR', name:'Counter Flashing', sub:'flashing', cat:'roofing', unit:'LF', mat:3.85, lab:4.65,
       desc:'Reglet counter-flashing set into masonry mortar joint.', tier:'any',
-      oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Counter-flashing required over step flashing at masonry walls per OBC R903.2.',
+      oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Counter-flashing over step flashing at masonry walls, where flashing is required.',
       tags:['flashing','counter','masonry'], insuranceDefault:true });
   A({ code:'RFG CHIM-STD', name:'Chimney Flashing Kit (Standard)', sub:'flashing', cat:'roofing', unit:'EA', mat:125, lab:160,
       desc:'Full chimney flash kit: apron, step, counter, saddle.', tier:'any',
-      oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Complete chimney flashing per OBC R903.2 required to prevent leaks.',
+      oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Complete chimney flashing, required to keep water out.',
       tags:['flashing','chimney','kit'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG CHIM-SAD', name:'Chimney Saddle / Cricket (24" wide)', sub:'flashing', cat:'roofing', unit:'EA', mat:185, lab:225,
       desc:'Custom-fab chimney saddle (cricket) required for chimneys >30" wide.', tier:'any',
-      oh:'OBC R1003.20', ky:'KRC R1003.20', irc:'IRC R1003.20',
-      reason:'Chimney cricket REQUIRED per OBC R1003.20 for chimneys greater than 30 inches wide measured perpendicular to the slope.',
+      oh:'RCO R1003.20', ky:'KRC R1003.20', irc:'IRC R1003.20',
+      reason:'Chimney cricket REQUIRED for chimneys greater than 30 inches wide measured perpendicular to the slope.',
       tags:['flashing','chimney','cricket','saddle','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG SKY-STD', name:'Skylight Flashing Kit (Standard)', sub:'flashing', cat:'roofing', unit:'EA', mat:165, lab:185,
-      tier:'any', oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Skylight flashing required per manufacturer specification and OBC R903.2.',
+      tier:'any', oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Skylight flashing required, installed to the manufacturer specification.',
       tags:['flashing','skylight','kit'], insuranceDefault:true });
   A({ code:'RFG SKY-CUS', name:'Skylight Flashing Custom (Tempered)', sub:'flashing', cat:'roofing', unit:'EA', mat:285, lab:225,
       tier:'best', reason:'Custom-fab flashing for non-standard skylight sizes.',
       tags:['flashing','skylight','custom','tempered'] });
   A({ code:'RFG VLY-W', name:'Valley Metal W-Profile', sub:'valley', cat:'roofing', unit:'LF', mat:3.85, lab:4.65,
       desc:'Galvanized W-profile open valley metal.', tier:'better',
-      oh:'OBC R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
+      oh:'RCO R905.2', ky:'KRC R905.2', irc:'IRC R905.2',
       reason:'W-profile valley metal provides positive watershed per NRCA guidelines.',
       tags:['valley','metal','w-profile'], insuranceDefault:true });
   A({ code:'RFG VLY-OPN', name:'Valley Metal Open-Style Aluminum', sub:'valley', cat:'roofing', unit:'LF', mat:4.25, lab:4.65,
@@ -513,8 +517,8 @@
       tags:['valley','closed','woven','labor-only'] });
   A({ code:'RFG PIPE-STD', name:'Pipe Boot / Plumbing Vent Flashing', sub:'flashing', cat:'roofing', unit:'EA', mat:18, lab:28,
       desc:'Standard neoprene-collared aluminum pipe flashing.', tier:'good',
-      oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Pipe flashing required at plumbing penetrations per OBC R903.2.',
+      oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Pipe flashing required at plumbing penetrations.',
       tags:['flashing','pipe','boot','neoprene'] });
   A({ code:'RFG PIPE-LD', name:'Pipe Boot Lead', sub:'flashing', cat:'roofing', unit:'EA', mat:42, lab:32,
       tier:'better', reason:'Lead pipe flashing for longevity and hail resistance.',
@@ -525,21 +529,21 @@
       tags:['flashing','pipe','retrofit','repair'] });
   A({ code:'RFG HDWL', name:'Headwall Flashing (Apron)', sub:'flashing', cat:'roofing', unit:'LF', mat:3.85, lab:4.65,
       desc:'Apron/headwall flashing at roof-to-vertical-wall transition.', tier:'any',
-      oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Headwall flashing required where roof abuts vertical wall per OBC R903.2.',
+      oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Headwall flashing required where roof abuts vertical wall.',
       tags:['flashing','headwall','apron'], insuranceDefault:true });
   A({ code:'RFG SDWL', name:'Sidewall Flashing', sub:'flashing', cat:'roofing', unit:'LF', mat:3.25, lab:4.25,
-      tier:'any', oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
+      tier:'any', oh:'RCO R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
       reason:'Sidewall flashing required at roof-to-wall transitions.',
       tags:['flashing','sidewall'] });
   A({ code:'RFG PARAP', name:'Parapet Cap Flashing', sub:'flashing', cat:'roofing', unit:'LF', mat:5.85, lab:6.25,
-      tier:'any', oh:'OBC R903.2', ky:'KRC R903.2', irc:'IRC R903.2',
-      reason:'Parapet cap flashing required on commercial/low-slope assemblies.',
+      tier:'any', oh:'RCO R903.3', ky:'KRC R903.2', irc:'IRC R903.2',
+      reason:'Parapet cap flashing on parapet walls.',
       tags:['flashing','parapet','cap','commercial'] });
   A({ code:'RFG KICK', name:'Kickout Flashing (Diverter)', sub:'flashing', cat:'roofing', unit:'EA', mat:8.50, lab:28,
       desc:'Kickout diverter at lower roof/wall termination.', tier:'any',
-      oh:'OBC R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
-      reason:'REQUIRED by OBC R903.2.1: Kickout flashing at lower roof-to-wall terminations to prevent water intrusion behind siding.',
+      oh:'RCO R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
+      reason:'Kickout flashing at lower roof-to-wall ends. Flashing is required to divert water away from where the eave of a sloped roof meets a vertical sidewall.',
       tags:['flashing','kickout','diverter','code-required'], insuranceDefault:true, requiresPhoto:true });
   A({ code:'RFG CORNR', name:'Corner Flashing Custom', sub:'flashing', cat:'roofing', unit:'LF', mat:4.85, lab:5.85,
       tier:'better', reason:'Custom-bent corner flashing for unique roof-to-wall conditions.',
@@ -551,20 +555,20 @@
 
   A({ code:'RFG RIDG-VNT', name:'Ridge Vent Aluminum', sub:'ventilation', cat:'roofing', unit:'LF', mat:3.25, lab:1.50,
       desc:'Continuous aluminum ridge vent with external baffle.', tier:'any',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Required attic ventilation per OBC R806 — 1 sq ft NFA per 150 sq ft attic (1:150 ratio) or 1:300 with balanced intake/exhaust.',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Required attic ventilation: 1 sq ft NFA per 150 sq ft attic (1:150 ratio) or 1:300 with balanced intake/exhaust.',
       tags:['ventilation','ridge-vent','aluminum','code-required'], insuranceDefault:true });
   A({ code:'RFG RIDG-VNT-PL', name:'Ridge Vent Plastic (Low-Profile)', sub:'ventilation', cat:'roofing', unit:'LF', mat:2.85, lab:1.50,
-      tier:'good', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Low-profile ridge vent meets OBC R806 attic ventilation requirements.',
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Low-profile ridge vent for attic exhaust ventilation.',
       tags:['ventilation','ridge-vent','plastic'] });
   A({ code:'RFG RIDG-VNT-PR', name:'Premium Ridge Vent (Hail-Resistant)', sub:'ventilation', cat:'roofing', unit:'LF', mat:6.50, lab:1.50,
       desc:'Hail-resistant ridge vent (RoofIVent FLOW or GAF Cobra).', tier:'best',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Premium hail-resistant ridge vent for impact-prone region.',
       tags:['ventilation','ridge-vent','premium','hail-resistant'] });
   A({ code:'RFG BOX-STD', name:'Box Vent / Turtle Vent (Standard)', sub:'ventilation', cat:'roofing', unit:'EA', mat:18, lab:25,
-      tier:'good', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Static box vents for attic exhaust ventilation.',
       tags:['ventilation','box-vent','turtle'] });
   A({ code:'RFG BOX-PRE', name:'Premium Hail-Resistant Box Vent', sub:'ventilation', cat:'roofing', unit:'EA', mat:42, lab:25,
@@ -573,22 +577,22 @@
   // Joe's vent plan by package (roof-systems.js VENTS).
   A({ code:'RFG VNT-FLOW', name:'Roofivent Flow Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG BOX-PRE', store:'Roofivent (order direct)',
       desc:'Low-profile passive attic vent.', tier:'any',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Attic exhaust ventilation.',
       tags:['ventilation','flow-vent','roofivent','passive'] });
   A({ code:'RFG VNT-ROTO', name:'Roofivent Roto Attic Turbine', sub:'ventilation', cat:'roofing', unit:'EA', costLike:'RFG TURB14', store:'Roofivent (order direct)',
       desc:'Wind-driven attic turbine.', tier:'any',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Wind-driven attic exhaust ventilation.',
       tags:['ventilation','turbine','roto','roofivent','wind-driven'] });
   A({ code:'RFG PWR', name:'Power Vent Roof-Mounted', sub:'ventilation', cat:'roofing', unit:'EA', mat:185, lab:125,
       desc:'Thermostat-controlled power attic ventilator.', tier:'better',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Active power ventilation meets OBC R806 attic cooling requirements.',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Active power ventilation for attic exhaust.',
       tags:['ventilation','power-vent','active','electrical'] });
   A({ code:'RFG SOLAR', name:'Solar Attic Vent', sub:'ventilation', cat:'roofing', unit:'EA', mat:285, lab:125,
       desc:'Solar-powered attic fan, no electrical hookup required.', tier:'best',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Solar attic fan — energy-efficient alternative to power vent, no electrician needed.',
       tags:['ventilation','solar','active','energy-star'] });
   A({ code:'RFG TURB', name:'Turbine Vent 12" Wind-Driven', sub:'ventilation', cat:'roofing', unit:'EA', mat:45, lab:45,
@@ -599,16 +603,16 @@
       tags:['ventilation','turbine','14-inch'] });
   A({ code:'RFG SFT-C', name:'Soffit Vent Continuous (8" strip)', sub:'ventilation', cat:'roofing', unit:'LF', mat:2.85, lab:1.85,
       desc:'Continuous aluminum soffit vent strip.', tier:'any',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Continuous soffit intake ventilation required for balanced 1:300 ventilation ratio per OBC R806.',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Continuous soffit intake ventilation required for a balanced 1:300 ventilation ratio.',
       tags:['ventilation','soffit','continuous','intake'], insuranceDefault:true });
   A({ code:'RFG SFT-I', name:'Soffit Vent Individual 8x16', sub:'ventilation', cat:'roofing', unit:'EA', mat:8.50, lab:12,
-      tier:'good', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Individual soffit vents for balanced intake ventilation.',
       tags:['ventilation','soffit','individual','8x16'] });
   A({ code:'RFG SMT', name:'SmartVent / EdgeVent Intake (Shingle-Over)', sub:'ventilation', cat:'roofing', unit:'LF', mat:8.50, lab:2.25,
       desc:'Shingle-over intake vent for homes without soffits.', tier:'best',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Shingle-over intake vent provides R806 intake ventilation where soffits are absent.',
       tags:['ventilation','smartvent','edgevent','intake','shingle-over'] });
   A({ code:'RFG GBL', name:'Gable Vent Rectangular (12x18)', sub:'ventilation', cat:'roofing', unit:'EA', mat:35, lab:45,
@@ -636,23 +640,23 @@
   // ═════════════════════════════════════════════════════════
 
   A({ code:'RFG OSB716', name:'OSB Decking 7/16" × 4×8 Sheet', sub:'decking', cat:'roofing', unit:'SF', mat:0.85, lab:0.85,
-      tier:'good', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
-      reason:'Roof deck replacement per OBC R803 minimum sheathing thickness.',
+      tier:'good', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
+      reason:'Roof deck replacement with panels rated for the rafter spacing.',
       tags:['decking','osb','7/16','sheathing'], insuranceDefault:true });
   A({ code:'RFG OSB12', name:'OSB Decking 1/2" × 4×8 Sheet', sub:'decking', cat:'roofing', unit:'SF', mat:0.95, lab:0.85,
-      tier:'better', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
-      reason:'1/2" OSB exceeds minimum sheathing per OBC R803 for enhanced nail holding.',
+      tier:'better', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
+      reason:'1/2" OSB roof sheathing for enhanced nail holding.',
       tags:['decking','osb','1/2','sheathing'] });
   A({ code:'RFG OSB58', name:'OSB Decking 5/8" × 4×8 Sheet', sub:'decking', cat:'roofing', unit:'SF', mat:1.15, lab:0.95,
-      tier:'best', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
+      tier:'best', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
       reason:'5/8" OSB for enhanced structural integrity in high-wind zones.',
       tags:['decking','osb','5/8','structural'] });
   A({ code:'RFG PLY12', name:'Plywood 1/2" CDX × 4×8 Sheet', sub:'decking', cat:'roofing', unit:'SF', mat:1.45, lab:0.85,
-      tier:'better', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
+      tier:'better', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
       reason:'CDX plywood sheathing, enhanced nail retention vs OSB.',
       tags:['decking','plywood','cdx','1/2'] });
   A({ code:'RFG PLY58', name:'Plywood 5/8" CDX', sub:'decking', cat:'roofing', unit:'SF', mat:1.85, lab:0.95,
-      tier:'best', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
+      tier:'best', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
       reason:'5/8" CDX plywood for structural repairs.',
       tags:['decking','plywood','cdx','5/8'] });
   A({ code:'RFG PLY34', name:'Plywood 3/4" CDX', sub:'decking', cat:'roofing', unit:'SF', mat:2.25, lab:1.15,
@@ -662,24 +666,24 @@
       tier:'best', reason:'Tongue & groove plywood for enhanced seam strength.',
       tags:['decking','plywood','tongue-groove','t&g'] });
   A({ code:'RFG BRD', name:'Board Decking Replacement (1x6 Pine)', sub:'decking', cat:'roofing', unit:'LF', mat:2.25, lab:1.85,
-      tier:'any', reason:'Board decking replacement matching existing construction.',
+      tier:'any', reason:'Board decking replacement.',
       tags:['decking','board','pine','legacy'] });
   A({ code:'RFG STRUCT', name:'Structural Repair (Rafter/Truss)', sub:'decking', cat:'roofing', unit:'HR', mat:15, lab:85,
       desc:'Sistering or replacing damaged rafter / truss member.', tier:'any',
-      oh:'OBC R802', ky:'KRC R802', irc:'IRC R802',
-      reason:'Structural framing repair required per OBC R802 for damaged rafters or trusses. Engineering letter may be required.',
+      oh:'RCO R802', ky:'KRC R802', irc:'IRC R802',
+      reason:'Structural framing repair required for damaged rafters or trusses. Engineering letter may be required.',
       tags:['decking','structural','rafter','truss','framing'], requiresPhoto:true });
   A({ code:'RFG ROTR', name:'Rot Repair Decking (Per SF Extra)', sub:'decking', cat:'roofing', unit:'SF', mat:0.50, lab:1.85,
       desc:'Additional labor for cutting out and replacing rotted deck.', tier:'any',
       reason:'Rot repair charge for additional removal/prep labor on deteriorated sheathing.',
       tags:['decking','rot','repair','demo'], requiresPhoto:true });
   A({ code:'RFG CLIPS', name:'H-Clips Sheathing Clips', sub:'decking', cat:'roofing', unit:'EA', mat:0.15, lab:0.05,
-      tier:'any', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
-      reason:'H-clips required between rafters per OBC R803 for sheathing span support.',
+      tier:'any', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
+      reason:'H-clips between rafters, where the panel span rating calls for edge support.',
       tags:['decking','clips','h-clip'] });
   A({ code:'RFG FBLK', name:'Fire Blocking at Roof Transitions', sub:'decking', cat:'roofing', unit:'LF', mat:1.85, lab:3.25,
-      tier:'any', oh:'OBC R302.11', ky:'KRC R302.11', irc:'IRC R302.11',
-      reason:'Fire blocking required at roof transitions per OBC R302.11.',
+      tier:'any', oh:'RCO R302.11', ky:'KRC R302.11', irc:'IRC R302.11',
+      reason:'Fire blocking required in concealed spaces, including between the top story and the roof space.',
       tags:['decking','fire-blocking','code-required'] });
 
   // ═════════════════════════════════════════════════════════
@@ -687,8 +691,8 @@
   // ═════════════════════════════════════════════════════════
 
   A({ code:'RFG NAIL-C', name:'Coil Roofing Nails Standard', sub:'fasteners', cat:'roofing', unit:'SQ', mat:4.50, lab:0,
-      tier:'any', oh:'OBC R905.2.5', ky:'KRC R905.2.5', irc:'IRC R905.2.5',
-      reason:'Corrosion-resistant roofing nails required per OBC R905.2.5 minimum 6 nails per shingle for high-wind zones.',
+      tier:'any', oh:'RCO R905.2.5', ky:'KRC R905.2.5', irc:'IRC R905.2.5',
+      reason:'Corrosion-resistant roofing nails required for asphalt shingles.',
       tags:['fasteners','nails','coil'] });
   A({ code:'RFG NAIL-CAP', name:'Cap Nails for Synthetic Underlayment', sub:'fasteners', cat:'roofing', unit:'SQ', mat:3.25, lab:0,
       tier:'better', reason:'Plastic cap nails required by most synthetic underlayment manufacturers.',
@@ -812,14 +816,14 @@
       tags:['fascia','pvc','trim','rot-proof'] });
   A({ code:'SFT AL-VC', name:'Soffit Aluminum Vented Continuous', sub:'soffit', cat:'exterior', unit:'LF', mat:3.85, lab:2.85,
       desc:'Continuous vented aluminum soffit, baked enamel finish.', tier:'better',
-      oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Vented aluminum soffit provides intake ventilation per OBC R806.',
+      oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Vented aluminum soffit for attic intake ventilation.',
       tags:['soffit','aluminum','vented','continuous'] });
   A({ code:'SFT AL-SC', name:'Soffit Aluminum Solid', sub:'soffit', cat:'exterior', unit:'LF', mat:3.25, lab:2.85,
       tier:'good', reason:'Solid aluminum soffit (non-vented areas).',
       tags:['soffit','aluminum','solid'] });
   A({ code:'SFT VNL-V', name:'Soffit Vinyl Vented', sub:'soffit', cat:'exterior', unit:'LF', mat:2.85, lab:2.65,
-      tier:'good', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
+      tier:'good', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
       reason:'Vinyl vented soffit, budget ventilation option.',
       tags:['soffit','vinyl','vented'] });
   A({ code:'SFT VNL-S', name:'Soffit Vinyl Solid', sub:'soffit', cat:'exterior', unit:'LF', mat:2.25, lab:2.65,
@@ -859,7 +863,7 @@
       tier:'any', reason:'Removal of 2 layers of comp shingles (legacy roof system).',
       tags:['labor','tear-off','2-layer','shingles'], requiresPhoto:true });
   A({ code:'LAB TO3', name:'Tear Off 3 Layer Comp Shingles', sub:'labor-teardown', cat:'labor', unit:'SQ', mat:0, lab:165,
-      tier:'any', reason:'Removal of 3 layers of comp shingles. Code typically limits to 2 layers per OBC R908.',
+      tier:'any', reason:'Removal of 3 layers of comp shingles.',
       tags:['labor','tear-off','3-layer','shingles'], requiresPhoto:true });
   A({ code:'LAB TO-TL', name:'Tear Off Tile Roof', sub:'labor-teardown', cat:'labor', unit:'SQ', mat:0, lab:185,
       tier:'any', reason:'Heavy tile removal with structural demo considerations.',
@@ -923,15 +927,15 @@
       tier:'any', reason:'General carpentry repair labor for decking, fascia, trim.',
       tags:['labor','carpentry','repair'] });
   A({ code:'LAB STR', name:'Structural Repair Labor (HR)', sub:'labor-carpentry', cat:'labor', unit:'HR', mat:15, lab:95,
-      tier:'any', oh:'OBC R802', ky:'KRC R802', irc:'IRC R802',
-      reason:'Structural framing repair labor per OBC R802 (rafter/truss work).',
+      tier:'any', oh:'RCO R802', ky:'KRC R802', irc:'IRC R802',
+      reason:'Structural framing repair labor (rafter/truss work).',
       tags:['labor','structural','framing'], requiresPhoto:true });
   A({ code:'LAB ADR-2S', name:'Two-Story Labor Adder (per SQ)', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:12,
       desc:'Labor adder for 2-story installations.', tier:'any',
       reason:'Two-story installation labor adder for equipment handling and fall protection.',
       tags:['labor','adder','two-story'] });
   A({ code:'LAB ADR-SS', name:'Steep Slope Labor Adder 8/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:25,
-      tier:'any', oh:'OBC R905', ky:'KRC R905',
+      tier:'any',
       reason:'Steep slope labor adder (8/12 pitch or greater) for safety harness and reduced crew productivity.',
       tags:['labor','adder','steep-slope','safety'] });
   A({ code:'LAB ADR-VS', name:'Very Steep Slope Labor Adder 12/12+', sub:'labor-adder', cat:'labor', unit:'SQ', mat:0, lab:45,
@@ -1029,33 +1033,33 @@
 
   A({ code:'PRM RES-OH', name:'Residential Permit — OH County', sub:'permits', cat:'permits', unit:'JOB', mat:165, lab:45,
       desc:'Average residential roofing permit for Hamilton/Butler/Warren/Clermont OH.', tier:'any',
-      oh:'OBC R105', reason:'Building permit required per OBC R105 for roof replacement.',
+      oh:'RCO R105', reason:'Building permit for the roof replacement, where the local building department requires one.',
       tags:['permits','ohio','residential'], insuranceDefault:true });
   A({ code:'PRM RES-KY', name:'Residential Permit — KY County', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       desc:'Average residential roofing permit for Kenton/Boone/Campbell KY.', tier:'any',
-      ky:'KRC R105', reason:'Building permit required per KRC R105 for roof replacement.',
+      ky:'KRC R105', reason:'Building permit for the roof replacement, where the local building department requires one.',
       tags:['permits','kentucky','residential'], insuranceDefault:true });
   A({ code:'PRM COM', name:'Commercial Roofing Permit', sub:'permits', cat:'permits', unit:'JOB', mat:385, lab:85,
-      tier:'any', oh:'OBC R105', ky:'KRC R105',
+      tier:'any', oh:'OBC 105', ky:'KRC R105',
       reason:'Commercial building permit required for commercial roofing.',
       tags:['permits','commercial'] });
   A({ code:'PRM HIS', name:'Historic District Permit Surcharge', sub:'permits', cat:'permits', unit:'JOB', mat:225, lab:85,
-      tier:'any', reason:'Historic district review surcharge for approved material matching.',
+      tier:'any', reason:'Historic district review surcharge for approved materials.',
       tags:['permits','historic','surcharge'] });
   A({ code:'PRM HOA', name:'HOA Architectural Review Fee', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:45,
       tier:'any', reason:'HOA architectural review fee and documentation submission.',
       tags:['permits','hoa','review'] });
   A({ code:'PRM INS', name:'Building Inspection Fee', sub:'permits', cat:'permits', unit:'JOB', mat:85, lab:0,
-      tier:'any', oh:'OBC R109', ky:'KRC R109',
-      reason:'Final inspection fee per OBC R109 for residential roofing.',
+      tier:'any', oh:'RCO R108', ky:'KRC R109',
+      reason:'Final inspection fee for residential roofing.',
       tags:['permits','inspection'] });
   A({ code:'PRM REINS', name:'Re-Inspection Fee', sub:'permits', cat:'permits', unit:'JOB', mat:125, lab:0,
       tier:'any', reason:'Re-inspection fee if initial inspection fails.',
       tags:['permits','re-inspection'] });
   A({ code:'PRM ENG', name:'Engineering Letter (Structural)', sub:'permits', cat:'permits', unit:'JOB', mat:650, lab:0,
       desc:'Engineering letter for structural framing verification.', tier:'any',
-      oh:'OBC R802', ky:'KRC R802',
-      reason:'Structural engineering letter required for non-standard framing repairs or additions per OBC R802.',
+      oh:'RCO R802', ky:'KRC R802',
+      reason:'Structural engineering letter for non-standard framing repairs or additions, where the building department or the framing design calls for one.',
       tags:['permits','engineering','structural'] });
 
   // ═════════════════════════════════════════════════════════
@@ -1140,8 +1144,8 @@
       tier:'any', reason:'Water extraction from interior after roof leak.',
       tags:['emergency','water','extraction','mitigation'] });
   A({ code:'EMR STR', name:'Structural Bracing Emergency', sub:'emergency', cat:'emergency', unit:'JOB', mat:225, lab:485,
-      tier:'any', oh:'OBC R802', ky:'KRC R802',
-      reason:'Emergency structural bracing for damaged rafters per OBC R802.',
+      tier:'any', oh:'RCO R802', ky:'KRC R802',
+      reason:'Emergency structural bracing for damaged rafters.',
       tags:['emergency','structural','bracing'] });
   A({ code:'EMR DBR', name:'Emergency Debris Removal', sub:'emergency', cat:'emergency', unit:'JOB', mat:85, lab:325,
       tier:'any', reason:'Emergency debris removal from roof and yard.',
@@ -1194,37 +1198,37 @@
 
   A({ code:'CUP IWS-E', name:'Ice & Water Shield at Eaves (Code Upgrade)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:8.50, lab:2.25,
       desc:'Code-required ice & water shield from eave to 24" inside exterior wall.', tier:'any',
-      oh:'OBC R905.1.2', ky:'KRC R905.1.2', irc:'IRC R905.1.2',
-      reason:'REQUIRED per OBC R905.1.2: Ice barrier extending from eave edge to at least 24" inside the exterior wall line where the average January temperature is 25°F or less. Cincinnati/NKY requires this.',
-      tags:['code-upgrade','ice-water','eave','required','obc-r9051'], insuranceDefault:true, requiresPhoto:true });
-  A({ code:'CUP DRPE', name:'Drip Edge Upgrade (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
-      tier:'any', oh:'OBC R905.2.8.5', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
-      reason:'Drip edge at eaves and rakes required per OBC R905.2.8.5 (2019 adoption).',
-      tags:['code-upgrade','drip-edge','code-required'], insuranceDefault:true });
+      oh:'RCO R905.1.2', irc:'IRC R905.1.2',
+      reason:'Required at the eaves by Ohio\'s residential code, from the eave edge to 24 in inside the exterior wall line.',
+      tags:['code-upgrade','ice-water','eave','required','rco-r9051'], insuranceDefault:true, requiresPhoto:true });
+  A({ code:'CUP DRPE', name:'Drip Edge (Where Local Code Requires It)', sub:'code-upgrade', cat:'code-upgrade', unit:'LF', mat:1.95, lab:0.65,
+      tier:'any', ky:'KRC R905.2.8.5', irc:'IRC R905.2.8.5',
+      reason:DRIP_REASON,
+      tags:['code-upgrade','drip-edge'], insuranceDefault:true });
   A({ code:'CUP VNT-R', name:'Ventilation Ratio 1:150 (Code Upgrade)', sub:'code-upgrade', cat:'code-upgrade', unit:'JOB', mat:185, lab:125,
-      tier:'any', oh:'OBC R806', ky:'KRC R806', irc:'IRC R806',
-      reason:'Attic ventilation minimum 1:150 NFA ratio per OBC R806, or 1:300 with balanced intake/exhaust.',
-      tags:['code-upgrade','ventilation','required','obc-r806'], insuranceDefault:true });
+      tier:'any', oh:'RCO R806', ky:'KRC R806', irc:'IRC R806',
+      reason:'Attic ventilation minimum 1:150 NFA ratio, or 1:300 with balanced intake/exhaust.',
+      tags:['code-upgrade','ventilation','required','rco-r806'], insuranceDefault:true });
   A({ code:'CUP HC', name:'Hurricane Clip / H2.5 Installation', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:3.85, lab:4.25,
       desc:'H2.5 Simpson Strong-Tie hurricane clip at rafter-to-top-plate connection.', tier:'best',
-      oh:'OBC R802.11', ky:'KRC R802.11', irc:'IRC R802.11',
-      reason:'Hurricane clip required for high-wind zones per OBC R802.11 rafter-to-top-plate connection.',
+      oh:'RCO R802.11', ky:'KRC R802.11', irc:'IRC R802.11',
+      reason:'Hurricane clip at the rafter-to-top-plate connection, where the wind uplift load calls for more than standard nailing.',
       tags:['code-upgrade','hurricane-clip','h2.5','wind-resistant'], insuranceDefault:true });
   A({ code:'CUP DCK-R', name:'Reinforced Decking (Wind Zone)', sub:'code-upgrade', cat:'code-upgrade', unit:'SF', mat:0.35, lab:0.45,
-      tier:'best', oh:'OBC R803', ky:'KRC R803', irc:'IRC R803',
-      reason:'Enhanced decking fastener schedule for wind zones per OBC R803.2.3.1.',
+      tier:'best', oh:'RCO R803', ky:'KRC R803', irc:'IRC R803',
+      reason:'Enhanced decking fastener schedule for wind zones.',
       tags:['code-upgrade','decking','wind-resistant'] });
-  A({ code:'CUP KICK', name:'Kickout Flashing at Roof/Wall Junction (Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:8.50, lab:28,
-      tier:'any', oh:'OBC R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
-      reason:'REQUIRED per OBC R903.2.1: Kickout flashing at roof-wall intersections where gutter or wall terminates above grade.',
-      tags:['code-upgrade','kickout','flashing','required','obc-r9032'], insuranceDefault:true });
-  A({ code:'CUP RB', name:'Radiant Barrier Decking (Energy Code)', sub:'code-upgrade', cat:'code-upgrade', unit:'SF', mat:0.45, lab:0.15,
-      tier:'best', oh:'OEC R402', reason:'Radiant barrier decking reduces cooling load per OEC R402 energy code.',
+  A({ code:'CUP KICK', name:'Kickout Flashing at Roof/Wall Junction', sub:'code-upgrade', cat:'code-upgrade', unit:'EA', mat:8.50, lab:28,
+      tier:'any', oh:'RCO R903.2.1', ky:'KRC R903.2.1', irc:'IRC R903.2.1',
+      reason:'Kickout flashing at lower roof-to-wall ends. Flashing is required to divert water away from where the eave of a sloped roof meets a vertical sidewall.',
+      tags:['code-upgrade','kickout','flashing','required','rco-r9032'], insuranceDefault:true });
+  A({ code:'CUP RB', name:'Radiant Barrier Decking', sub:'code-upgrade', cat:'code-upgrade', unit:'SF', mat:0.45, lab:0.15,
+      tier:'best', reason:'Radiant barrier decking reduces cooling load.',
       tags:['code-upgrade','radiant-barrier','energy-code'] });
   A({ code:'CUP FNR', name:'Fastener Upgrade (6 per shingle)', sub:'code-upgrade', cat:'code-upgrade', unit:'SQ', mat:2.25, lab:15,
       desc:'Upgrade to 6 nails per shingle for wind zones.', tier:'best',
-      oh:'OBC R905.2.5', ky:'KRC R905.2.5', irc:'IRC R905.2.5',
-      reason:'6 nails per shingle required for high-wind zones per OBC R905.2.5.',
+      oh:'RCO R905.2.6', ky:'KRC R905.2.6', irc:'IRC R905.2.6',
+      reason:'6 nails per shingle, where the shingle maker\'s instructions call for it.',
       tags:['code-upgrade','fasteners','wind-resistant'] });
 
   // ═════════════════════════════════════════════════════════
@@ -1232,11 +1236,11 @@
   // ═════════════════════════════════════════════════════════
 
   A({ code:'SPC CHM-C', name:'Chimney Cap Stainless Steel', sub:'specialty', cat:'specialty', unit:'EA', mat:285, lab:185,
-      tier:'best', oh:'OBC R1003.9', reason:'Chimney cap per OBC R1003.9 prevents rain/snow entry.',
+      tier:'best', reason:'Chimney cap prevents rain/snow entry.',
       tags:['specialty','chimney','cap','stainless'] });
   A({ code:'SPC CHM-CR', name:'Chimney Crown Repair', sub:'specialty', cat:'specialty', unit:'EA', mat:185, lab:385,
-      tier:'any', oh:'OBC R1003.9', ky:'KRC R1003.9',
-      reason:'Chimney crown repair per OBC R1003.9.',
+      tier:'any', oh:'RCO R1003.9.1',
+      reason:'Chimney crown repair.',
       tags:['specialty','chimney','crown','repair'] });
   A({ code:'SPC SNW-G', name:'Snow Guards (Pad-Style, per LF)', sub:'specialty', cat:'specialty', unit:'LF', mat:18, lab:12,
       tier:'better', reason:'Snow guards prevent avalanching on metal roofs.',
@@ -1248,8 +1252,8 @@
       tier:'best', reason:'Lightning protection system per NFPA 780.',
       tags:['specialty','lightning','nfpa-780'] });
   A({ code:'SPC CRK', name:'Cricket Saddle (Custom)', sub:'specialty', cat:'specialty', unit:'EA', mat:185, lab:285,
-      tier:'any', oh:'OBC R1003.20', ky:'KRC R1003.20',
-      reason:'Custom cricket saddle for chimneys >30" wide per OBC R1003.20.',
+      tier:'any', oh:'RCO R1003.20', ky:'KRC R1003.20',
+      reason:'Custom cricket saddle for chimneys >30" wide.',
       tags:['specialty','cricket','saddle','chimney','custom'] });
   A({ code:'SPC DRM', name:'Dormer Detail Work (HR)', sub:'specialty', cat:'specialty', unit:'HR', mat:25, lab:95,
       tier:'any', reason:'Custom dormer detail labor for complex roof features.',
