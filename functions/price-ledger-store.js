@@ -11,6 +11,8 @@
  *   recomputeLatest(db, companyId, offerId, nowMs)  the only writer of an offer's `latest`
  *   writeAudit(db, companyId, entry)
  *   saveOps.<op>(db, companyId, data, caller, nowMs)  the priceLedgerSave operations
+ *     (importStart, importRows, importFinish and importUndo live in price-ledger-import.js,
+ *     which works through the helpers this file hands it)
  *
  * An append is not atomic across rows, by design (500 rows and their summaries do not
  * fit one transaction). Every step is idempotent instead: a retry finds the rows that
@@ -861,6 +863,12 @@ const saveOps = {
     return { ok: true, id: snap.id };
   },
 };
+
+// A price file that covers several suppliers (J-073): saved and undone through the same helpers.
+Object.assign(saveOps, require('./price-ledger-import')({
+  accountRef, offerRef, catalogRef, obsCol, getMany, inPool, alreadyExists, productOf,
+  appendObservations, recomputeLatest, writeAudit, MAX_ROWS_PER_CALL, WRITE_PARALLEL, RECOMPUTE_PARALLEL,
+}));
 
 module.exports = {
   appendObservations, recomputeLatest, writeAudit, saveOps,

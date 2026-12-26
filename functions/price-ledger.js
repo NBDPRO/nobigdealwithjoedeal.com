@@ -14,7 +14,10 @@
  *     which estimate codes price from a product on the materials list); removeDocument (slice 9:
  *     voids a read document's price rows, deletes its stored original); setCodeRatio
  *     (2026-11-18: one product unit in a code's estimate unit, e.g. 1 roll = 10 squares).
- *     Answers { ok, id }, plus `applied` for approveCost and undoCost.
+ *     importStart, importRows, importFinish, importUndo (2026-12-26, price-ledger-import.js):
+ *     a file of prices read off several suppliers' sites, saved 100 items a call after a
+ *     person confirms the preview, and taken back as one.
+ *     Answers { ok, id }, plus `applied` for approveCost and undoCost, `result` (counts) for the import ops.
  *   priceLedgerRecord  { rows: [1..500], channel? }   owner / company_admin / manager
  *     Typed prices into the dated, append-only history. A manager's row is stored
  *     as a note (`manual`, unattested) until an owner or company_admin confirms it.
@@ -109,6 +112,12 @@ const REASONS = {
   bad_codes: 'Check the estimate codes: letters, numbers, spaces and dashes, up to 40 codes.',
   bad_ratio: 'Type how many estimate units one product unit is, as a number like 10 or 33.3.',
   // supplier documents (slice 9, 2026-11-18)
+  // a file of several suppliers' prices (2026-12-26)
+  bad_file: 'That file could not be read. Choose it again.',
+  too_many_rows: 'That file has more than 5,000 rows. Split it into smaller files.',
+  tax_required: 'Say whether sales tax is in these prices.',
+  import_closed: 'This import was finished or undone. Choose the file again to start over.',
+  later_import: 'You have imported another file since. Undoing this one can bring back older prices.',
   not_removed: 'The document file could not be deleted just now. Its prices are voided; try Remove again.',
 };
 
@@ -127,7 +136,10 @@ async function priceLedgerSave(request) {
     throw new HttpsError(out.reason === 'not_found' ? 'not-found' : (out.reason === 'changed' ? 'aborted' : 'invalid-argument'), REASONS[out.reason] || 'That could not be saved.', details);
   }
   logger.info('[priceLedgerSave] done', Array.isArray(out.applied) ? { op, lines: out.applied.length } : { op });
-  return Array.isArray(out.applied) ? { ok: true, id: out.id, applied: out.applied } : { ok: true, id: out.id };
+  const answer = { ok: true, id: out.id };
+  if (Array.isArray(out.applied)) answer.applied = out.applied;
+  if (out.result) answer.result = out.result;
+  return answer;
 }
 
 async function priceLedgerRecord(request) {

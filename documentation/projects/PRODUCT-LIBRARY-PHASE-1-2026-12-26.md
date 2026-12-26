@@ -9,9 +9,9 @@ The goal of the whole build: one catalog that shows what each of a company's sup
 charges for the same product, with the date each price was checked. Phase 1 is the data
 under it. The new look, material templates, estimates and price history are Phases 2 to 4.
 
-- **1A, this note's first part:** the shared rules, units, access and export.
-- **1B, a second PR:** reading one file that covers several suppliers, with a preview
-  before anything is saved, and an Undo.
+- **1A:** the shared rules, units, access and export.
+- **1B:** reading one file that covers several suppliers, with a preview before anything is
+  saved, and an Undo.
 
 No real supplier price, SKU or file is in this repo. Tests use a made-up supplier. Each
 company imports its own file; nothing is a default for anyone.
@@ -28,7 +28,52 @@ company imports its own file; nothing is a default for anyone.
 | Both new collections are in a company's data export. Erasure already deletes the whole `priceBook/{companyId}` tree | `functions/tenant-ops.js` |
 | `scripts/sync-price-logic.js`: copies the shared block to the screen copy. Two headers named it and it did not exist | `scripts/` |
 
-Nothing sends a sweep yet: the callable does not accept that channel until 1B.
+The typed-price callable (`priceLedgerRecord`) does not accept the sweep channel. Only 1B's
+import does.
+
+## What 1B adds
+
+**Import prices** (Product Library) recognizes a CSV with these columns, in any order:
+`category, item_name, supplier, branch, sku, brand, unit, live_price, price_status,
+last_verified_date, notes`. One-supplier CSVs, PDFs and photos work as before.
+
+1. **Suppliers and tax.** It lists the suppliers in the file, matched to the company's own
+   where it can, with any new branch. It asks once about sales tax, and what an unknown unit
+   means.
+2. **The changes.** New products, new from a supplier, price up, price down, no change, now
+   no price, older than what you have, listed twice, needs a look, can't be read. Each line
+   has a tick. Nothing has been written yet.
+3. **Save**, 100 items a call. A failed save carries on from where it stopped.
+4. **Undo this import**, on the result and in the list under the form.
+
+| Piece | Where |
+|---|---|
+| Reading the file and working out the changes. Pure | `docs/pro/js/price-sweep.js` |
+| The screens | `docs/pro/js/price-sweep-ui.js`, opened by `price-import.js` |
+| Saving and undoing: `importStart`, `importRows`, `importFinish`, `importUndo` on `priceLedgerSave` (owner and company admin) | `functions/price-ledger-import.js` |
+| Tests | `tests/price-import-sweep-2026-12-26.test.js`, and the J-073 parts of `tests/price-ledger-server-2026-11.test.js` |
+
+How it decides:
+
+- **The date is the file's**, never the day of the import. An older look goes into the
+  history and does not touch the current price.
+- **The same file twice adds nothing**, whatever it is called. An item's id comes from its
+  supplier and number, a price's from what was seen, where and when.
+- **Rows that say the same thing are saved once**, with every name and note kept. Two
+  different prices for one item on one day wait for a pick.
+- **One product at several suppliers** needs the same maker's part number, or the same exact
+  name and brand with no clash in pack size. "White" never joins anything. A close name is
+  offered as a tick.
+- **A pack size the notes print** ("3 BD/SQ") is used only when the person ticks it, and is
+  then stored as confirmed by them.
+- **A different unit from last time**, or a jump that looks like a bundle price typed as a
+  square, is left out until it is ticked.
+- **An existing item keeps its name, brand and pack size.** An import adds prices to it and
+  links it to a product only when it has none.
+- **What the file leaves out is not touched.** Costs, sell prices and estimates never change.
+- **Undo** crosses out the prices, works out each item again, and archives the items and
+  products only that import added, unless something was recorded on them since. The suppliers
+  and branches it added stay. It asks first when a newer file was imported.
 
 ## Rules worth knowing
 
@@ -61,6 +106,11 @@ Nothing sends a sweep yet: the callable does not accept that channel until 1B.
 
 ## Owed later
 
+- **A product only a supplier file knows has no screen until Phase 2.** Its items are
+  linked to it, so they are not under "Unlinked items" either. Until then the import list is
+  where such a file can be seen and undone.
+- **An item that exists with no pack size does not take one from a file.** Set it in Stores &
+  prices.
 - The plan's 30 / 60 day freshness colors are Phase 2. Until then **Compare suppliers calls
   a site price old after 7 days**, as it always has, so a monthly sweep looks stale there
   for most of the month.
