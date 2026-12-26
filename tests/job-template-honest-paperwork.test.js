@@ -174,7 +174,7 @@ section('1. DATA — explicit warranty kind per template');
 {
   // Added 2026-12-26: no estimate from before 2026-09-25 can name them, so the
   // two legacy id tables (for estimates saved without a kind) leave them out.
-  const NEWER = ['jt_sp_epdm_flat_full', 'jt_ex_siding_whole_house'];
+  const NEWER = ['jt_sp_epdm_flat_full', 'jt_ex_siding_whole_house', 'jt_ex_siding_lp_smartside'];
   const bad = TPLS.filter((t) => KINDS.indexOf(t.warrantyKind) === -1).map((t) => t.id);
   ok('every default template declares a valid warrantyKind', bad.length === 0, bad.slice(0, 8).join(', '));
   ok('the engine exports the same kind list', JSON.stringify(JT.WARRANTY_KINDS) === JSON.stringify(KINDS));

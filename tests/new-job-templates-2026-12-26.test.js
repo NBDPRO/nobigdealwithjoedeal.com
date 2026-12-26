@@ -70,7 +70,7 @@ T.forEach((t) => { if (NEW.indexOf(t.id) === -1) (t.items || []).forEach((it, i)
 const priced = boot(book).JobTemplates;
 const open = {}; NEW.forEach((id) => { const u = unpriced(lines(priced, id)); if (u.length) open[id] = u; });
 ok('with today\'s lines priced, only two lines have no price', JSON.stringify(open) === JSON.stringify({
-  jt_sp_epdm_flat_full: ['EPDM rubber roof, 60 mil, with tear-off and insulation'], jt_gr_tearoff_only: ['Remove existing gutters and downspouts'] }), open);
+  jt_sp_epdm_flat_full: ['EPDM rubber roof, 60 mil, with tear-off and insulation'], jt_gr_tearoff_only: ['Remove and haul away old gutters and downspouts'] }), open);
 ok('the others total more than zero', NEW.filter((id) => !open[id]).every((id) => lines(priced, id).totals.total > 0));
 
 console.log('\n4. The garage prices like the other roofs');
