@@ -1071,7 +1071,7 @@
   A({ code:'INT DW-L', name:'Drywall Patch Large (8+ SF)', sub:'interior-drywall', cat:'interior', unit:'SF', mat:4.25, lab:12.50,
       tier:'any', reason:'Large drywall replacement with framing if needed.',
       tags:['interior','drywall','patch','large'] });
-  A({ code:'INT CLG-P', name:'Ceiling Patch & Texture Match', sub:'interior-ceiling', cat:'interior', unit:'EA', mat:45, lab:195,
+  A({ code:'INT CLG-P', name:'Ceiling Patch & Texture', sub:'interior-ceiling', cat:'interior', unit:'EA', mat:45, lab:195,
       tier:'any', reason:'Ceiling patch with texture match (orange peel / knockdown).',
       tags:['interior','ceiling','patch','texture'] });
   A({ code:'INT PNT-T', name:'Paint Touch-Up (per spot)', sub:'interior-paint', cat:'interior', unit:'EA', mat:8, lab:45,
@@ -1086,7 +1086,7 @@
   A({ code:'INT PNT-R', name:'Paint Room (Walls + Ceiling)', sub:'interior-paint', cat:'interior', unit:'RM', mat:125, lab:425,
       tier:'any', reason:'Complete room repaint (walls + ceiling) after drywall repair.',
       tags:['interior','paint','room'] });
-  A({ code:'INT TEX', name:'Texture Match (Orange Peel / Knockdown)', sub:'interior-texture', cat:'interior', unit:'SF', mat:0.85, lab:1.85,
+  A({ code:'INT TEX', name:'Ceiling Texture (Orange Peel / Knockdown)', sub:'interior-texture', cat:'interior', unit:'SF', mat:0.85, lab:1.85,
       tier:'any', reason:'Texture match for patched drywall areas.',
       tags:['interior','texture','match'] });
   A({ code:'INT FLR-R', name:'Flooring Repair Spot (HR)', sub:'interior-flooring', cat:'interior', unit:'HR', mat:15, lab:65,
