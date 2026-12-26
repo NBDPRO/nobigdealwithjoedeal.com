@@ -30,47 +30,10 @@
       flex-direction: column;
     }
     
-    /* HEADER */
-    header {
-      background: rgba(10,12,15,.97);
-      -webkit-backdrop-filter:blur(20px);backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--br);
-      padding: 0 20px;
-      height: 56px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
-    }
     
-    .logo {
-      font-family: 'Barlow Condensed', sans-serif;
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--t);
-    }
     
-    .logo span {
-      color: var(--orange);
-      font-weight: 400;
-    }
     
-    .back-btn {
-      background: var(--s2);
-      border: 1px solid var(--br);
-      color: var(--t);
-      padding: 8px 16px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 600;
-      transition: all .15s;
-    }
     
-    .back-btn:hover {
-      background: var(--s3);
-      border-color: var(--orange);
-    }
     
     /* CHAT CONTAINER */
     .chat-container {
@@ -278,13 +241,25 @@
   <script type="module" src="js/pages/ask-joe-gate.js"></script>
   <meta property="og:url" content="https://nobigdealwithjoedeal.com/pro/ask-joe">
 <link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 
-<header>
-  <div class="logo"><span style="color:#E8EAF0;">NBD</span> <span style="color:#BD5728;">PRO</span></div>
-  <a class="back-btn" href="/pro/dashboard.html" role="button">← Back to Dashboard</a>
+<!-- nbd:partial nav-pro-tools here="ask-joe" -->
+<header class="ntb" data-here="ask-joe">
+  <a class="ntb-back" href="/pro/dashboard">&larr; Dashboard</a>
+  <a class="nbdp nbdp--sm" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <nav class="ntb-links" aria-label="NBD Pro tools">
+    <a data-tool="ai-tree" href="/pro/ai-tree">AI Tree</a>
+    <a data-tool="understand" href="/pro/understand">Understand</a>
+    <a data-tool="project-codex" href="/pro/project-codex">Project Codex</a>
+    <a data-tool="analytics" href="/pro/analytics">Analytics</a>
+    <a data-tool="ask-joe" href="/pro/ask-joe">Ask Joe</a>
+    <a data-tool="leaderboard" href="/pro/leaderboard">Leaderboard</a>
+  </nav>
 </header>
+<!-- /nbd:partial nav-pro-tools -->
 
 <div class="chat-container">
   <div class="messages" id="messages">

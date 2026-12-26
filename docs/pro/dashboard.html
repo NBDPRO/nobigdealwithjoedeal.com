@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=433"></script>
+<script src="js/script-loader.js?v=434"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -167,7 +167,7 @@
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
      /pro/css revalidation policy instead of shipping in every HTML load. -->
-<link rel="stylesheet" href="css/dashboard-app.css?v=38">
+<link rel="stylesheet" href="css/dashboard-app.css?v=39">
 <link rel="stylesheet" href="css/ui-primitives.css?v=20">
 <link rel="stylesheet" href="css/care-plan.css?v=1">
 <link rel="stylesheet" media="print" data-late-css href="css/invoice-pipeline.css?v=8">
@@ -201,7 +201,7 @@
 <link rel="stylesheet" href="css/widgets-home.css?v=3">
 <link rel="stylesheet" href="css/d2d-tracker.css?v=4">
 <link rel="stylesheet" media="print" data-late-css href="css/storm-center.css?v=7">
-<link rel="stylesheet" href="css/my-skin.css?v=7">
+<link rel="stylesheet" href="css/my-skin.css?v=8">
 <!-- Kanban force CSS — extracted to css/kanban-force.css (Rock 4 Phase 2c). -->
 <link rel="stylesheet" href="css/kanban-force.css?v=19" id="kanban-force-css-link">
 <!-- v5→DS theme bridge — extracted to css/theme-bridge.css (Rock 4 Phase 2d). -->
@@ -218,12 +218,13 @@
 <!-- Layout system (2026-10-11): the --tap token. The pre-paint layout stamp lives in
      js/shape-preboot.js (one blocking tag); Classic = no attribute, no extra sheet. -->
 <link rel="stylesheet" href="css/layout-system.css?v=2">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
 </head>
 <body>
 <!-- NBD Pro loading spinner — shown until DOMContentLoaded fires,
      then fades out. Makes the 75-script load feel instant. -->
 <div id="nbd-loader" style="position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;transition:opacity .4s;">
-  <div style="font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:800;color:var(--t);letter-spacing:.06em;">NBD <span class="fg-orange">PRO</span></div>
+  <div class="nbdp"><svg viewBox="0 0 556 123" aria-hidden="true"><use href="#nbd-roof"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></div>
   <div style="width:120px;height:3px;background:#1e2228;border-radius:2px;overflow:hidden;">
     <div style="width:40%;height:100%;background:var(--orange);border-radius:2px;animation:nbd-load-bar 1.2s ease-in-out infinite;"></div>
   </div>
@@ -231,11 +232,7 @@
 </div>
 <script src="js/dashboard-loader-fadeout.js?v=1"></script>
 <script src="js/dashboard-ui-prefs-boot.js?v=8"></script>
-<!-- ═══════════════════════════════════════════════════════════════
-     NBD PRO UNIVERSAL NAV BAR v1.0
-     Drop this block into any NBD Pro tool page.
-     Config: edit NBD_NAV_CONFIG below to change behavior.
-     ═══════════════════════════════════════════════════════════════ -->
+<!-- Older top menu: hidden on this page (css/dashboard-nav.css); the header below carries the name. -->
 <!-- Nav + print CSS — extracted to css/dashboard-nav.css (Rock 4 Phase 2e). -->
 <link rel="stylesheet" href="css/dashboard-nav.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dashboard-bootstrap-view.css?v=1">
@@ -256,10 +253,7 @@
 <!-- NAV HTML -->
 <nav id="nbd-pro-nav">
   <a href="/pro" class="nnav-logo">
-    <div class="nnav-mark">NBD</div>
-    <div>
-      <div class="nnav-wordmark"><span style="color:#f5f7fa;">NBD</span> <span class="fg-orange">PRO</span></div>
-    </div>
+    NBD PRO
   </a>
 
   <div class="nnav-links" id="nnav-links">
@@ -400,13 +394,13 @@
       <circle cx="15" cy="14.5" r="2"/>
       <path d="M7 9l6.5-2.8M7 11l6.5 2.8"/>
     </symbol>
+    <symbol id="nbd-roof" viewBox="0 0 556 123"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></symbol>
   </defs>
 </svg>
 
 <header>
   <div class="brand-wrap">
-    <div class="logo-mark">NBD</div>
-    <div class="logo">NBD <span>PRO</span></div>
+    <div class="logo nbdp nbdp--sm nbdp--app"><svg viewBox="0 0 556 123" aria-hidden="true"><use href="#nbd-roof"/></svg><span class="nbdp-t"><span class="logo-mark">NBD</span> <b>PRO</b></span></div>
   </div>
   <div class="hright">
   <div style="display:flex;align-items:center;gap:2px;margin-right:8px;">
@@ -6465,7 +6459,7 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=16"></script>
+<script defer src="js/customer-estimate-rows.js?v=17"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
 <script defer src="js/customer-photo-hub.js?v=4"></script>
@@ -7507,7 +7501,7 @@
      Pipeline is entered or a card / chip menu is first opened, so this tag has
      always run first. Keep this one eager: the deploy joins eager tags, so a
      bundle entry for it would run it twice. -->
-<script defer src="js/portal-link-helpers.js?v=12"></script>
+<script defer src="js/portal-link-helpers.js?v=13"></script>
 <script defer src="js/customer-engagement-score.js?v=3"></script>
 <script defer src="js/engagement-cohort-widget.js?v=2"></script>
 <script defer src="js/templates-library.js?v=5"></script>
@@ -7547,7 +7541,7 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=12"></script>
+<script defer src="js/layout-system.js?v=13"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
@@ -7566,7 +7560,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=53"></script>
+<script defer src="js/invoice-pipeline.js?v=54"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7636,7 +7630,7 @@
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);
      estimate-config.js and deposit-rule.js ask it first. -->
-<script defer src="js/tenant-rules.js?v=6"></script>
+<script defer src="js/tenant-rules.js?v=7"></script>
 <!-- Roof Care Plan (2026-10-05): member badge, nav reveal, invite / billing
      link dialog. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
