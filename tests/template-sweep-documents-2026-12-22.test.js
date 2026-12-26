@@ -177,6 +177,10 @@ section('5. Quick Quote: the deposit follows deposit-rule.js and the company\'s 
   ok('the rep\'s own wording is kept', again(Object.assign({}, old, { termsText: 'Half when the dumpster lands, half at the end.' })) === 'Half when the dumpster lands, half at the end.');
   ok('a new record says its terms are the default', QQ.toEstimateRecord(oh).quickQuote.termsDefault === true && QQ.toEstimateRecord(quote(30000, { termsText: 'My words.' })).quickQuote.termsDefault === false);
 
+  // A card link was made for one deposit: a new percentage drops it, the same one keeps it.
+  const at = (pct) => QQ.toEstimateRecord(quote(9000, { depositConfig: { CASH_DEPOSIT_PCT: pct } }));
+  ok('a changed deposit percentage drops the card link made for the old one', QQ.moneyKey(at(30)) !== QQ.moneyKey(at(40)) && QQ.moneyKey(at(30)) === QQ.moneyKey(at(30)), QQ.moneyKey(at(30)));
+
   // Another company, through the real server endpoint: its saved rule, or none.
   const preview = async (profile) => {
     const docs = { 'estimates/q1': Object.assign({ userId: 'u1', companyId: 'oaks1', leadId: 'L1' }, QQ.toEstimateRecord(quote(10000))),

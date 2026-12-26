@@ -1,19 +1,19 @@
 ---
 title: Siding and Gutter Buyer's Guide
 short_title: Siding & Gutter Guide
-subtitle: Materials, what drives the price, what a good quote includes, and what the warranty years actually mean.
+subtitle: Materials, what drives the price, what a good quote includes, and what the warranties actually mean.
 eyebrow: Free homeowner guide · Siding · Gutters · 2026 edition
 slug: siding-gutter-buyers-guide
 url: https://nobigdealwithjoedeal.com/guides/siding-gutter-buyers-guide
 pdf_url: https://nobigdealwithjoedeal.com/guides/pdf/siding-gutter-buyers-guide.pdf
 audience: Homeowners in Greater Cincinnati and Northern Kentucky shopping for new siding or gutters.
 author: Joe Deal
-description: A homeowner's buyer's guide to siding and gutters - vinyl, fiber cement and engineered wood siding, seamless aluminum gutters, guards, what drives the price and what the warranty years mean.
+description: A homeowner's buyer's guide to siding and gutters - vinyl, fiber cement and engineered wood siding, seamless aluminum gutters, guards, what drives the price and what the warranties mean.
 keywords: [siding replacement, vinyl siding, fiber cement, James Hardie, seamless gutters, gutter guards, Cincinnati]
 date: 2026-10-16
 compliance:
   - James Hardie Alliance member, never "Hardie certified". "Fully insured", never "licensed".
-  - Labor warranty - siding by package (Standard 5, Preferred 10, Elite 20 years); gutter system 5 years; guards only 2 years; repairs 1 year when written on the invoice. Manufacturer warranties are separate and set by the manufacturer.
+  - Labor warranty - siding by package, gutter system, guards only, and repairs when written on the invoice. Never print a warranty length (Joe 2026-12-21): say "manufacturer-backed warranty options, spelled out in your written estimate". Manufacturer warranties are separate and set by the manufacturer.
   - Price ranges are the ones already published on the site's service pages; the written estimate is the real number.
 ---
 
@@ -77,26 +77,26 @@ Gutter guards keep leaves out but add cost, and they aren't needed everywhere. A
 - [ ] Removal and disposal of the old gutters
 - [ ] The written labor warranty
 
-# What the warranty years mean
+# What the warranties mean
 
 Two warranties usually apply: the manufacturer's on the material, and the contractor's on the installation. They're separate, and you want both in writing.
 
 ::: compare caption="No Big Deal written labor warranties"
 | | Standard | Preferred | Elite |
 |---|---|---|---|
-| Siding replacement | 5 years | 10 years | 20 years |
+| Siding replacement | In your estimate | In your estimate | In your estimate |
 :::
 
 | Job | Written labor warranty |
 |---|---|
-| Gutter system | 5 years |
-| Gutter guards only | 2 years |
-| Repairs | 1 year, when it's written on your invoice |
+| Gutter system | Yes, in your estimate |
+| Gutter guards only | Yes, in your estimate |
+| Repairs | When it's written on your invoice |
 
 The manufacturer's warranty on siding or gutter material is set by the manufacturer, and its terms (and any registration it needs) are in their documents. Your contract and warranty certificate are the final word on your job.
 
-> [!PLEDGE] A promise, not a warranty term
-> On every job and every package: for as long as you own the home, we'll come back and make it right.
+> [!PLEDGE] The NBD Pledge
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
 
 # Questions to ask any installer
 
