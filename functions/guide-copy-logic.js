@@ -37,11 +37,11 @@ const GUIDES = {
 };
 const GUIDE_SLUGS = Object.keys(GUIDES);
 
-// PDFs taken down until Docs Studio rebuilds them (2026-12-22, J-046: the old
-// copies printed warranty years and the old Pledge). The page hides its email
+// PDFs taken down until Docs Studio rebuilds them. The page hides its email
 // box when the PDF is missing, and guideCopyEmail sends nothing for these.
 // Take a slug out of this set when its rebuilt PDF is back under docs/guides/pdf.
-const PDF_DOWN = new Set(['compare-roofing-quotes-checklist', 'home-care-warranty-card', 'kentucky-ohio-storm-claim-guide', 'siding-gutter-buyers-guide']);
+// Empty since 2026-12-25: the four taken down on 2026-12-22 (J-046) are rebuilt.
+const PDF_DOWN = new Set([]);
 function pdfReady(s) { return isGuideSlug(s) && !PDF_DOWN.has(s); }
 
 function isGuideSlug(s) {
