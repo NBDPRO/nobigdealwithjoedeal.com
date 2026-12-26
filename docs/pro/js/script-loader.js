@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=73',
+      'js/document-generator.js?v=77',
       'js/document-generator-templates.js?v=43',
       'js/document-generator-library.js?v=30', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
@@ -243,7 +243,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=25',
+      'js/customer-documents.js?v=28',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
