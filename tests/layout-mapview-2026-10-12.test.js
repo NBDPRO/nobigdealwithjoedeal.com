@@ -152,6 +152,56 @@ console.log('\n4. instance against a fake Leaflet');
   ok('destroy removes the map, the theme listener and the classes', mapObj.removed === true && !docH.themechange && !classes.has('nbd-mv'));
 }
 
+console.log('\n4b. crowded pins and the heat map');
+{
+  const mkLayer = () => ({ items: new Set(), addTo() { return this; }, addLayer(m) { this.items.add(m); }, addLayers(a) { this.bulk = (this.bulk || 0) + 1; a.forEach((m) => this.items.add(m)); }, removeLayer(m) { if (!this.items.delete(m)) throw new Error('removed from the wrong layer'); }, clearLayers() { this.items.clear(); } });
+  const run = (withPlugins, size) => {
+    const heats = []; let groupOpt = null; const layers = []; let cluster = null; let mapOpt = null;
+    const marker = (ll, opts) => ({ opts, on() { return this; }, addTo(g) { g.addLayer(this); return this; }, bindTooltip() { return this; }, setIcon(i) { this.opts.icon = i; } });
+    const m = { on() { return this; }, setView() { return this; }, removeLayer(x) { x.gone = true; }, getZoom: () => 11, getSize: () => size || { x: 800, y: 600 }, fitBounds() {}, panTo() {}, invalidateSize() {}, remove() {} };
+    const LL = { map: (e, o) => { mapOpt = o; return m; }, layerGroup: () => { const g = mkLayer(); layers.push(g); return g; }, tileLayer: () => ({ addTo() {} }), divIcon: (o) => o, marker, circleMarker: marker, polygon: marker, polyline: marker };
+    if (withPlugins) {
+      LL.markerClusterGroup = (o) => { groupOpt = o; cluster = mkLayer(); return cluster; };
+      LL.heatLayer = (pts, o) => { const h = { pts, o, addTo() { return h; } }; heats.push(h); return h; };
+    }
+    const inst = M._build({ L: LL, doc: { createElement: () => ({ style: {}, setAttribute() {} }), addEventListener() {}, removeEventListener() {} }, win: { getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(1, 2, 3)' }) } },
+      { classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, appendChild() {} }, {});
+    return { inst, heats, pins: layers[0], get cluster() { return cluster; }, get groupOpt() { return groupOpt; }, get mapOpt() { return mapOpt; } };
+  };
+  const pins = Array.from({ length: 30 }, (_, i) => ({ id: 'c' + i, lat: 39 + i / 1000, lng: -84.5, kind: 'lead', cluster: true })).concat([{ id: 'hot', lat: 39, lng: -84, kind: 'lead', color: 'red' }]);
+  const r = run(true);
+  r.inst.setPins(pins);
+  ok('grouped pins go in the group layer in one go, a storm pin stays on its own', r.cluster.items.size === 30 && r.cluster.bulk === 1 && r.pins.items.size === 1);
+  ok('the count is a number with words for it', /mv-group" title="12 customers here[^"]*">12</.test(r.groupOpt.iconCreateFunction({ getChildCount: () => 12 }).html));
+  ok('the map has a deepest zoom (the group layer refuses one without)', r.mapOpt.maxZoom === 21);
+  r.inst.select('c3', { pan: false });
+  ok('a picked customer comes out of the count', r.cluster.items.size === 29 && r.pins.items.size === 2);
+  r.inst.setPins(pins);
+  ok('...and stays out on the next repaint', r.cluster.items.size === 29 && r.pins.items.size === 2);
+  r.inst.select('c4', { pan: false });
+  ok('...and goes back when another is picked', r.cluster.items.size === 29 && r.pins.items.size === 2);
+  r.inst.setPins([]);
+  ok('everything can be taken off again', r.cluster.items.size === 0 && r.pins.items.size === 0);
+  r.inst.setHeat([[39, -84], ['x', 1], [39.1, -84.1]]);
+  ok('heat map: valid points only, theme colours', r.heats.length === 1 && r.heats[0].pts.length === 2 && r.heats[0].o.gradient[0.3] === 'rgb(1,2,3)');
+  r.inst.setHeat([[39, -84], [39.1, -84.1]]);
+  ok('the same points are not redrawn', r.heats.length === 1);
+  r.inst.setHeat([]);
+  ok('off takes it away', r.heats[0].gone === true);
+  const z = run(true, { x: 0, y: 0 });
+  z.inst.setHeat([[39, -84]]);
+  ok('a hidden (0 px) map draws no heat, which would throw', z.heats.length === 0);
+  const n = run(false);
+  n.inst.setPins(pins); n.inst.setHeat([[39, -84]]); n.inst.select('c1');
+  ok('without the add-ons every pin is still drawn', n.pins.items.size === 31);
+}
+
+console.log('\n4c. the map code we ship carries its license');
+['leaflet', 'leaflet-markercluster', 'leaflet-heat'].forEach((d) => {
+  const f = path.join(ROOT, 'docs/assets/vendor', d, 'LICENSE.txt');
+  ok(d, fs.existsSync(f) && /Copyright/.test(fs.readFileSync(f, 'utf8')));
+});
+
 console.log('\n5. css contract');
 {
   const css = read('docs/pro/css/layouts/mapview.css').replace(/\/\*[\s\S]*?\*\//g, '');

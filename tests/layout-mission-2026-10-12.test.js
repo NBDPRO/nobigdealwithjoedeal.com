@@ -14,6 +14,8 @@
  *   7. wording: the script and every string in the layout go through the
  *      claim-wording filter (with a control that it can fail)
  *   8. registry + lazy assets, and the draft hand-off sends nothing
+ *  11. pins you can read (2026-12-26): stage colours with a key, closed ones off,
+ *      a heat map to switch on
  *  10. honest weather (2026-12-26): how old the reports are, "could not load" is
  *      never "no storms", the timeline only with a storm to play, Refresh is everything
  *   9. the map stays where the rep put it (2026-12-26), on the real mission.js
@@ -293,6 +295,49 @@ console.log('\n8. registry, lazy assets, nothing is sent');
     sky = null;
     await m.click({ 'data-mc': 'refresh' });
     ok('...and names what did not come back', /Could not refresh storm warnings\. What is shown is from before/.test((m.w.toasts.pop() || [])[0]), JSON.stringify(m.w.toasts));
+    m.unmount();
+  }
+
+  console.log('\n11. pins you can read');
+  {
+    const at = (id, stage, i) => Object.assign(L(id, 39.1 + i / 100, -84.5), { _stageKey: stage });
+    const book = [at('new', 'new', 1), at('est', 'estimate_sent_cash', 2), at('ins', 'claim_filed', 3), at('job', 'crew_scheduled', 4), at('odd', 'warranty', 5), at('lost', 'lost', 6), at('done', 'closed', 7), { id: 'nopin', _stageKey: 'new' }];
+    const pin = (m, id) => m.map.pins.find((p) => p.id === 'L:' + id);
+    let m = await mission({ leads: book });
+    ok('each stage has its own colour', pin(m, 'new').color === 'blue' && pin(m, 'est').color === 'orange' && pin(m, 'ins').color === 'purple' && pin(m, 'job').color === 'green');
+    ok('no pin borrows a hail colour', m.map.pins.every((p) => p.color !== 'red' && p.color !== 'gold'));
+    ok('closed and lost customers start off the map', !pin(m, 'lost') && !pin(m, 'done'));
+    const key = m.slot('keys');
+    ok('the key names every colour in use, with a count', /Leads <b>1</.test(key) && /Estimate out <b>1</.test(key) && /Insurance <b>1</.test(key) && /Jobs <b>1</.test(key) && /Other <b>1</.test(key) && /Closed or lost <b>2</.test(key), key);
+    ok('...and says who has no map location', /1 with no map location/.test(key));
+    ok('crowded pins may be grouped into a count', m.map.pins.every((p) => p.cluster === true));
+    await m.click({ 'data-mc': 'show', 'data-g': 'closed' });
+    ok('one tap shows them, drawn as an outline', pin(m, 'lost') && pin(m, 'lost').kind === 'past' && /data-g="closed" aria-pressed="true"/.test(m.slot('keys')));
+    await m.click({ 'data-mc': 'show', 'data-g': 'closed' });
+    await m.click({ 'data-mc': 'pick', 'data-id': 'lost' });
+    ok('a customer you picked is on the map even when that stage is off', !!pin(m, 'lost') && !pin(m, 'done'));
+    await m.click({ 'data-mc': 'heat' });
+    ok('heat map on: the pins give way to it, the picked customer stays', m.map.heat.length === 6 && m.map.pins.length === 1 && m.map.pins[0].id === 'L:lost', m.map.heat.length + ' / ' + m.map.pins.length);
+    await m.click({ 'data-mc': 'tab', 'data-to': 'route' });
+    ok('Day route has neither the heat map nor this key', m.map.heat.length === 0 && m.slot('keys') === '');
+    await m.click({ 'data-mc': 'tab', 'data-to': 'watch' });
+    await m.click({ 'data-mc': 'heat' });
+    m.map.moves.length = 0;
+    await m.click({ 'data-mc': 'show', 'data-g': 'job' });
+    ok('a switch never moves the map; Show all does', m.map.moves.length === 0 && !pin(m, 'job'));
+    await m.click({ 'data-mc': 'fit' });
+    ok('...', m.map.moves.join() === 'fit');
+    m.unmount();
+
+    const storm = { hailIn: 2, event: 'Severe Thunderstorm Warning', rings: [[[38, -86], [38, -83], [41, -83], [41, -86]]] };
+    m = await mission({ leads: book, warnings: [storm] });
+    ok('in the storm path: always shown, never grouped, in the hail colour', m.map.pins.filter((p) => p.id.startsWith('L:')).length === 7 && pin(m, 'lost').color === 'red' && !pin(m, 'lost').cluster && /In the storm.s path, always shown/.test(m.slot('keys')));
+    m.unmount();
+    m = await mission({ leads: book, saved: { tab: 'watch', show: { closed: true, job: false, evil: true }, heat: 'yes' } });
+    ok('your switches come back, junk does not', !!pin(m, 'lost') && !pin(m, 'job') && m.map.heat.length === 0);
+    m.unmount();
+    m = await mission({ leads: Array.from({ length: 900 }, (_, i) => at('n' + i, 'new', i / 100)) });
+    ok('900 customers are 900 pins (it used to stop at 500 without a word)', m.map.pins.length === 900, m.map.pins.length);
     m.unmount();
   }
 

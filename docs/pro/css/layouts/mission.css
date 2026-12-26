@@ -124,6 +124,18 @@ html[data-layout="mission"] #nbdMissionRoot .mc-sheet-act { display: flex; gap: 
 html[data-layout="mission"] #nbdMissionRoot .mc-script { list-style: none; margin: 0; padding: 0; }
 html[data-layout="mission"] #nbdMissionRoot .mc-script li, html[data-layout="mission"] #nbdMissionRoot .mc-obj { border-bottom: 1px solid var(--rule); padding: 6px 0; }
 
+/* the map's key: what each pin colour means, and the switch for it */
+html[data-layout="mission"] #nbdMissionRoot .mc-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: var(--s); border-top: 1px solid var(--rule); }
+html[data-layout="mission"] #nbdMissionRoot .mc-key {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--rule);
+  background: var(--s2); color: var(--t); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+html[data-layout="mission"] #nbdMissionRoot .mc-key-off { background: none; border-style: dashed; color: var(--m); }
+html[data-layout="mission"] #nbdMissionRoot .mc-key-on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+html[data-layout="mission"] #nbdMissionRoot .mc-key-pin { flex: none; width: 13px; height: 13px; border-radius: 4px; background: var(--mv-c, var(--m)); }
+html[data-layout="mission"] #nbdMissionRoot .mc-key-past, html[data-layout="mission"] #nbdMissionRoot .mc-key-off .mc-key-pin { box-sizing: border-box; background: none; border: 3px solid var(--mv-c, var(--m)); }
+html[data-layout="mission"] #nbdMissionRoot .mc-key-note { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--m); padding: 0 4px; }
+
 /* timeline */
 html[data-layout="mission"] #nbdMissionRoot .mc-tl { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--s); border-top: 1px solid var(--rule); flex-wrap: wrap; }
 /* a 44px-tall input: the thumb looks the same, the finger target is not 16px (audit D8) */

@@ -47,7 +47,8 @@
   var POLL_MS = 2 * 60 * 1000;
   var REPORTS_MS = 10 * 60 * 1000;
   var MATRIX_RETRY_MS = 60 * 1000;   // a failed drive-time matrix ask is asked again after this long (route-drive.js's own retry window)
-  var MAX_PINS = 500;
+  var MAX_PINS = 500;                // day route: every pin on its own
+  var MAX_GROUPED = 2000;            // the other tabs: crowded pins are one count
   var RECENT_H = 72;                 // a storm this fresh is played on the timeline (hailAtPoint's own limit)
   var OLD_MS = 90 * 60 * 1000;       // reports that stop longer ago than this say so
   var REFRESH_MS = 20 * 1000;        // the Refresh button never stays busy longer
@@ -66,6 +67,7 @@
       reports: [], reportState: 'loading', through: undefined, reportsAt: 0, busy: false, win: { start: null, end: null, items: [] }, cursor: null, playing: false,
       turfN: 3, reps: {}, sheet: false,
       knocks: [], knockState: 'idle',
+      show: { lead: true, selling: true, insurance: true, job: true, other: true, closed: false }, heat: false,
       route: { mode: 'time', layers: { jobs: false, leads: false, swaths: true, roofage: false }, extra: [], sel: null, peek: null, omw: null, real: null, matrix: null },
     };
   }
@@ -296,9 +298,43 @@
       mapFailed(mapEl());
     });
   }
+  /** Every customer with a place on the map, by stage; and how many have none. */
+  function customers() {
+    var out = { list: [], count: {}, nowhere: 0 };
+    leads().forEach(function (l) {
+      if (!l) return;
+      var pt = ML.leadPoint(l), g = RP.stageGroup(l._stageKey || l.stage);
+      if (!pt) { if (g.group !== 'closed') out.nowhere++; return; }
+      out.count[g.group] = (out.count[g.group] || 0) + 1;
+      out.list.push({ lead: l, pt: pt, g: g });
+    });
+    return out;
+  }
+  // The map's key. Each entry is also the switch for its pins: closed and lost
+  // customers start off. Day route has its own Layers.
+  var GROUPS = [['lead', 'Leads', 'blue'], ['selling', 'Estimate out', 'orange'], ['insurance', 'Insurance', 'purple'], ['job', 'Jobs', 'green'], ['other', 'Other', 'muted'], ['closed', 'Closed or lost', 'past']];
+  function legend() {
+    if (S.tab === 'route' || W._leadsLoaded !== true) return '';
+    var c = customers();
+    if (!c.list.length) return '';
+    var h = '';
+    GROUPS.forEach(function (g) {
+      var n = c.count[g[0]];
+      if (!n) return;
+      var on = S.show[g[0]];
+      h += '<button type="button" class="mc-key' + (on ? '' : ' mc-key-off') + '" data-mc="show" data-g="' + g[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (on ? 'Hide' : 'Show') + ' on the map">' +
+        '<i class="mc-key-pin mc-key-' + g[2] + ' mv-c-' + (g[2] === 'past' ? 'muted' : g[2]) + '" aria-hidden="true"></i>' + esc(g[1]) + ' <b>' + n + '</b></button>';
+    });
+    h += '<button type="button" class="mc-key' + (S.heat ? ' mc-key-on' : '') + '" data-mc="heat" aria-pressed="' + (S.heat ? 'true' : 'false') + '">Heat map</button>' +
+      '<button type="button" class="mc-key" data-mc="fit">Show all</button>';
+    var path = inPath().length, notes = [];
+    if (path) notes.push('<span class="mc-key-note"><i class="mc-key-pin mv-c-red" aria-hidden="true"></i><i class="mc-key-pin mv-c-gold" aria-hidden="true"></i>In the storm\'s path, always shown</span>');
+    if (c.nowhere) notes.push('<span class="mc-key-note">' + c.nowhere + ' with no map location</span>');
+    return '<div class="mc-keys" role="group" aria-label="Customers on the map">' + h + notes.join('') + '</div>';
+  }
   function drawMap(fit) {
     if (!map) return;
-    if (S.tab === 'route') { drawRoute(fit); return; }
+    if (S.tab === 'route') { if (map.setHeat) map.setHeat([]); drawRoute(fit); return; }
     var path = inPath(), pathById = {};
     path.forEach(function (p) { pathById[p.leadId] = p; });
     var pins = [];
@@ -306,14 +342,16 @@
       var l = leadById(p.leadId);
       pins.push({ id: 'L:' + p.leadId, lat: p.lat, lng: p.lng, kind: 'lead', color: hailClass(p.hailIn), title: l ? K.leadName(l) : 'Customer' });
     });
-    var others = 0;
-    leads().forEach(function (l) {
-      if (others >= MAX_PINS || pathById[String(l.id)]) return;
-      var pt = ML.leadPoint(l);
-      if (!pt) return;
+    var others = 0, spots = [];
+    customers().list.forEach(function (c) {
+      var l = c.lead, sel = String(l.id) === S.sel;
+      if (pathById[String(l.id)] || (!sel && !S.show[c.g.group])) return;
+      spots.push([c.pt.lat, c.pt.lng]);
+      if (!sel && (S.heat || others >= MAX_GROUPED)) return;
       others++;
-      pins.push({ id: 'L:' + l.id, lat: pt.lat, lng: pt.lng, kind: 'lead', color: 'muted', title: K.leadName(l) });
+      pins.push({ id: 'L:' + l.id, lat: c.pt.lat, lng: c.pt.lng, kind: c.g.group === 'closed' ? 'past' : c.g.group === 'job' ? 'job' : 'lead', color: c.g.color, cluster: true, title: K.leadName(l) });
     });
+    if (map.setHeat) map.setHeat(S.heat ? spots : []);
     shownReports().forEach(function (r, i) {
       var col = r.type === 'tornado' ? 'red' : r.type === 'hail' ? hailClass(r.magnitude || 0) : 'blue';
       pins.push({ id: 'R:' + i, lat: r.lat, lng: r.lon, kind: 'dot', color: col, size: r.type === 'hail' && r.magnitude ? 4 + r.magnitude * 3 : 5,
@@ -824,7 +862,7 @@
     // Next stop (js/next-stop.js, 2026-10-15) and Cash (js/cash-card.js): strips under the header.
     rootEl.innerHTML = '<div class="mc-wrap"><div data-mc-slot="top"></div><div class="mc-ns" data-ns-slot="mission" data-ns-variant="compact"></div><div class="mc-cash" data-cash-slot="mission" data-cash-variant="compact"></div><div class="mc-ny" data-ny-slot="mission"></div>' +
       '<div class="mc-body"><aside class="mc-side mc-left" data-mc-slot="left"></aside>' +
-      '<section class="mc-center"><div class="mc-map" aria-label="Storm map"></div><div data-mc-slot="tl"></div></section>' +
+      '<section class="mc-center"><div class="mc-map" aria-label="Storm map"></div><div data-mc-slot="keys"></div><div data-mc-slot="tl"></div></section>' +
       '<aside class="mc-side mc-right" data-mc-slot="right"></aside>' +
       // "What closes this week" (js/closes-week.js): its own cell, never the map
       // column. Under the left rail on a laptop, last on a phone. In the map
@@ -854,6 +892,7 @@
     else if (S.tab === 'canvass') { slot('left', canvassPanel()); slot('right', scriptPanel()); }
     else if (S.tab === 'route') { slot('left', routeLeft()); slot('right', routeRight()); }
     else { slot('left', alertRail()); slot('right', pathList()); }
+    slot('keys', legend());
     slot('tl', timeline());
     drawMap(false);
     K.setOverlay(rootEl, homeActive());
@@ -907,6 +946,9 @@
     }
     if (a === 'tab') { goTab(t.getAttribute('data-to') || 'watch'); saveState(); return; }
     if (a === 'mode') { S.route.mode = t.getAttribute('data-m') === 'short' ? 'short' : 'time'; render(); saveState(); return; }
+    if (a === 'show') { var g = t.getAttribute('data-g'); if (S.show.hasOwnProperty(g)) { S.show[g] = !S.show[g]; render(); saveState(); } return; }
+    if (a === 'heat') { S.heat = !S.heat; render(); saveState(); return; }
+    if (a === 'fit') { if (map) map.fit(60); return; }
     if (a === 'layer') { var lid = t.getAttribute('data-l'); if (S.route.layers.hasOwnProperty(lid)) { S.route.layersTouched = true; S.route.layers[lid] = !S.route.layers[lid]; render(); saveState(); } return; }
     if (a === 'stop') { S.route.sel = t.getAttribute('data-key'); S.route.peek = null; S.route.omw = null; render(); var sp = stopByKey(S.route.sel); if (map && sp && sp.lat != null) map.select('S:' + sp.key); return; }
     if (a === 'addstop') { var aid = t.getAttribute('data-id'); if (aid && S.route.extra.indexOf(aid) === -1) S.route.extra.push(aid); S.route.peek = null; render(); return; }
@@ -967,7 +1009,8 @@
   var LAYERS = ['jobs', 'leads', 'swaths', 'roofage'];
   function cleanState(raw) {
     var r = raw && typeof raw === 'object' ? raw : {};
-    var out = { tab: TABS.indexOf(r.tab) !== -1 ? r.tab : 'watch', mode: r.mode === 'short' ? 'short' : 'time', layers: null };
+    var out = { tab: TABS.indexOf(r.tab) !== -1 ? r.tab : 'watch', mode: r.mode === 'short' ? 'short' : 'time', layers: null, show: {}, heat: r.heat === true };
+    if (r.show && typeof r.show === 'object') GROUPS.forEach(function (g) { if (typeof r.show[g[0]] === 'boolean') out.show[g[0]] = r.show[g[0]]; });
     if (r.layers && typeof r.layers === 'object') {
       out.layers = {};
       LAYERS.forEach(function (k) { if (typeof r.layers[k] === 'boolean') out.layers[k] = r.layers[k]; });
@@ -987,7 +1030,7 @@
       if (!S) return;
       var layers = {};
       LAYERS.forEach(function (k) { layers[k] = !!S.route.layers[k]; });
-      Promise.resolve(E.saveUser({ layoutState: { mission: { tab: S.tab, mode: S.route.mode, layers: layers } } })).catch(function () {});
+      Promise.resolve(E.saveUser({ layoutState: { mission: { tab: S.tab, mode: S.route.mode, layers: layers, show: S.show, heat: S.heat } } })).catch(function () {});
     }, 800);
   }
   function restoreState() {
@@ -996,6 +1039,8 @@
     if (!saved) return null;
     var st = cleanState(saved);
     S.route.mode = st.mode;
+    S.heat = st.heat;
+    Object.keys(st.show).forEach(function (k) { S.show[k] = st.show[k]; });
     if (st.layers) { Object.keys(st.layers).forEach(function (k) { S.route.layers[k] = st.layers[k]; }); S.route.layersTouched = true; }
     return st.tab;
   }

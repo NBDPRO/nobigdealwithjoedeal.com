@@ -42,6 +42,15 @@
 .mv-pin b { font-weight: 800; }
 .mv-pin--stop { width: 30px; height: 30px; font-size: 14px; }
 .mv-pin--lead { border-radius: 8px; }
+/* a closed or lost customer: an outline, so it never reads as a live one */
+.mv-pin--past { width: 22px; height: 22px; border-radius: 8px; background: var(--s); border: 3px solid var(--mv-c, var(--m)); }
+/* several customers too close to tap: how many. Not a stage, so no stage colour. */
+.mv-group {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--s); color: var(--t); border: 3px solid var(--t); font-weight: 800; font-size: 15px; line-height: 1; box-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+}
+/* the heat canvas is a picture: taps go through it to the map and the swaths */
+.nbd-mv .leaflet-heatmap-layer { pointer-events: none; }
 .mv-pin--crew { border-radius: 8px; transform: rotate(45deg); }
 .mv-pin--crew b { transform: rotate(-45deg); }
 .mv-pin--hail { background: var(--mv-c, var(--gold)); }

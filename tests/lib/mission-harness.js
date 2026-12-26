@@ -31,8 +31,9 @@ function node(tag) {
 /** A map that keeps the last of everything and a log of the calls that move it. */
 function fakeMap() {
   const m = {
-    pins: [], swaths: [], routes: [], moves: [], calls: [], on: (n, f) => { m['on_' + n] = f; },
+    heat: [], fits: 0, pins: [], swaths: [], routes: [], moves: [], calls: [], on: (n, f) => { m['on_' + n] = f; },
     setPins: (p) => { m.pins = p; }, setSwaths: (s) => { m.swaths = s; }, setRoutes: (r) => { m.routes = r; },
+    setHeat: (h) => { m.heat = h; },
     fit: () => { m.moves.push('fit'); return true; },
     select: (id, opt) => { m.calls.push(['select', id, opt]); if (!(opt && opt.pan === false)) m.moves.push('pan:' + id); return true; },
     invalidate() {}, destroy() { m.destroyed = true; }, setTiles() {}, retheme() {},
@@ -62,7 +63,7 @@ async function mission(o) {
     CustomEvent: class { constructor(n, x) { this.type = n; this.detail = x && x.detail; } }, MutationObserver: class { observe() {} disconnect() {} },
     addEventListener: (n, f) => { (winOn[n] = winOn[n] || []).push(f); }, removeEventListener() {}, dispatchEvent: (e) => { (winOn[e.type] || []).forEach((f) => f(e)); },
     setTimeout: (f, ms) => (ms > 500 ? 0 : setTimeout(f, 0)), clearTimeout, setInterval: (f, ms) => { every.push({ f, ms }); return every.length; }, clearInterval() {},
-    LayoutEngine: { implement: (id, x) => { impl = x; }, prefs: () => null, current: () => ({ id: 'mission', source: 'user' }), resolve: () => ({ id: 'mission' }), saveUser: () => Promise.resolve() },
+    LayoutEngine: { implement: (id, x) => { impl = x; }, prefs: () => (opt.saved ? { user: { layoutState: { mission: opt.saved } } } : null), current: () => ({ id: 'mission', source: 'user' }), resolve: () => ({ id: 'mission' }), saveUser: (x) => { w._saved = x; return Promise.resolve(); } },
     _leads: opt.leads || [], _leadsLoaded: opt.leadsLoaded !== false, _user: { uid: 'u1' }, _userClaims: { companyId: 'c1', role: 'owner' },
     NBDToday: { compute: () => ({ appointments: opt.appointments || [], rows: [] }), refreshAppointments() {} },
     NBDStormMode: { isEnabled: () => true, observeWarnings: () => Promise.resolve(typeof opt.warnings === 'function' ? opt.warnings() : (opt.warnings || [])) },
