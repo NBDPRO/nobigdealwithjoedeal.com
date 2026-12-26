@@ -919,6 +919,8 @@
     "five-tier-paperwork-2026-10-02.test.js",
     "estimate-scope-standard-2026-12-09.test.js",
     "estimate-scope-settings-glue-2026-12-10.test.js",
+    "tenant-settings-neutral-defaults-2026-12-21.test.js",
+    "tenant-no-name-documents-2026-12-25.test.js",
     "monthly-payment-line-2026-12-17.test.js",
     "estimate-two-copies-2026-12-10.test.js",
     "estimate-paper-info-email-2026-12-17.test.js",

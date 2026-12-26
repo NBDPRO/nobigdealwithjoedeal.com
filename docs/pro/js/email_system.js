@@ -101,7 +101,7 @@ See you then!
     // identical); a non-NBD tenant → '<their legalName> Team', never 'NBD'.
     try {
       const b = (typeof window._brand === 'function') ? window._brand() : null;
-      const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+      const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
       if (!isNbd) return b.legalName + ' Team';
     } catch (e) {}
     return 'The NBD Team';

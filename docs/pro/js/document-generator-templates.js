@@ -528,6 +528,8 @@
   // same way it neutralizes the legal text — and these fallbacks follow suit,
   // so the financing / services / value blocks are simply left out.
   function isNbdDoc() {
+    // A company with no name of its own is still not NBD (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return false; } catch (_) {}
     return !C || !C.name || C.name === 'No Big Deal Home Solutions';
   }
   // The company profile a renderer should read: the caller's explicit copy,
@@ -2537,7 +2539,7 @@
     // otherwise no region at all (just the insurance line).
     let _mb = null;
     try { _mb = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; } catch (_) { _mb = null; }
-    const _isNbd = !_mb || !_mb.legalName || _mb.legalName === 'No Big Deal Home Solutions';
+    const _isNbd = !_mb || (!_mb.legalName && !_mb.notPlatform) || _mb.legalName === 'No Big Deal Home Solutions';
     const _svcArea = String((cp && cp.serviceArea) || '').trim();
     const _KY_DEFAULT = 'Greater Cincinnati & Northern Kentucky';
     const mailerRegion = _isNbd
@@ -2812,9 +2814,9 @@
         <div class="section-title">Terms and Conditions</div>
         <ol style="font-size:13px;line-height:2;padding-left:24px;color:#444;">
           <li>All payments are due as specified above. ${_paLateLine ? esc(_paLateLine) : 'Late payments may be subject to a ' + esc(latePaymentText) + '.'}</li>
-          <li>Checks should be made payable to <strong>${C.name}</strong>.</li>
+          <li>Checks should be made payable to <strong>${C.name || 'the Contractor'}</strong>.</li>
           ${zelleTo() ? `<li>For Zelle payments, send to <strong>${esc(zelleTo())}</strong>.</li>` : ''}
-          <li>Credit card payments are accepted via secure link provided by ${C.name}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
+          <li>Credit card payments are accepted via secure link provided by ${C.name || 'the Contractor'}.${_paLateLine ? '' : ' A convenience fee may apply.'}</li>
           ${financePartner ? `<li>Financing is available through ${esc(financePartner)}, subject to credit approval and separate terms.</li>` : ''}
           <li>Work will not commence until the deposit payment has been received and verified.</li>
           <li>Final payment is due upon completion of the project and successful final walkthrough.</li>
@@ -2906,7 +2908,7 @@
       // 'Authorized NBD Representative' (review M1 — '' is falsy, so a plain
       // `|| 'NBD'` would re-leak NBD onto the tenant's signed docs).
       SEAL = (_b && _b.seal) ? _b.seal
-           : (_b && _b.legalName && _b.legalName !== 'No Big Deal Home Solutions') ? ''
+           : (_b && (_b.notPlatform || (_b.legalName && _b.legalName !== 'No Big Deal Home Solutions'))) ? ''
            : 'NBD';
       // Document faces from brand.fonts.docDisplay/docBody. A fallback STACK is
       // always appended — neither Montserrat nor Lato is a system font, and a

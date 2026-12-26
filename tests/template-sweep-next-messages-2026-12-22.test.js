@@ -202,10 +202,10 @@ test('no name set: the secure link notice (server)', async () => {
     profile = prof; const extra = {};
     await new Function('require', 'db', 'lead', 'uid', 'request', 'extra', 'return (async () => {' + src.slice(a, b) + '})()')(
       (m) => require(path.join(ROOT, 'functions', m)), { doc: () => ({ get: async () => ({ exists: true, data: () => profile }) }) }, { companyId: key }, 'u1', { auth: { token: claims } }, extra);
-    return require(path.join(ROOT, 'functions/doc-link-logic.js')).trackingNotice({ brand: extra.noticeBrand, rep: extra.noticeRep, expiresAtMs: 1.8e12 });
+    return require(path.join(ROOT, 'functions/doc-link-logic.js')).trackingNotice({ brand: extra.noticeBrand, rep: extra.noticeRep, neutral: extra.noticeNeutral === true, expiresAtMs: 1.8e12 });
   };
   const u = await run('blank1', {}, { companyId: 'blank1', name: 'Pat Sample' });
-  ok('unnamed: "from your contractor", the rep\'s own first name', /from your contractor\. It's tracked: Pat can see/.test(u), u);
+  ok('unnamed: no company name, the rep\'s own first name (Lincoln\'s neutral notice, 2026-12-26)', /private link to your estimate\. It's tracked: Pat can see/.test(u), u);
   ok('NBD wording unchanged', /from No Big Deal\. It's tracked: Joe can see/.test(await run(NBD, {}, { companyId: NBD, name: 'Joe Deal' })));
   ok('an NBD rep on a lead with no company id: unchanged', /from No Big Deal\. /.test(await run('rep-uid', {}, { companyId: NBD, name: 'Sam Rep' })));
   ok('named company unchanged', /from Sample Oaks Roofing LLC\. It's tracked: Pat/.test(await run('oaks1', OAKS.profile, { companyId: 'oaks1', name: 'Pat Sample' })));

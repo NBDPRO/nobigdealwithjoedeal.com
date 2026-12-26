@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=43'
+      'js/close-board.js?v=44'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -243,7 +243,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=25',
+      'js/customer-documents.js?v=26',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -362,8 +362,8 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=10',
-      'js/supplement-ui.js?v=9',
+      'js/estimate-supplement.js?v=11',
+      'js/supplement-ui.js?v=10',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
@@ -374,7 +374,7 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=23',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=52',
+      'js/job-templates-ui.js?v=53',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -415,8 +415,8 @@
       // KY claim-wording filter (2026-10-04) — BEFORE the two report
       // builders, which run every caption / report string through it.
       'js/claim-wording-filter.js?v=1',
-      'js/inspection-report-engine.js?v=14',
-      'js/photo-report.js?v=9'
+      'js/inspection-report-engine.js?v=15',
+      'js/photo-report.js?v=10'
     ],
     // D2D tracker (PR 2e). The door-to-door knock tracker — only the D2D
     // view uses it. ~180 KB off boot. Load order locked: core publishes
@@ -542,7 +542,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=22',
+      'js/maps-routing.js?v=23',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -573,7 +573,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=5',
+      'js/tenant-rules-settings.js?v=6',
       'js/tenant-account-ui.js?v=32',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
@@ -748,8 +748,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=9`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=9`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=10`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=10`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body

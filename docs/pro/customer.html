@@ -3028,13 +3028,13 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      the bootstrap calls from loadCustomerData once the lead resolves. Must
      load before the upload modules that call NBDCustomerDocs.refresh(). -->
 <script defer src="js/feature-flags.js?v=3"></script>
-<script defer src="js/doc-link-copy.js?v=1"></script>
-<script defer src="js/customer-documents.js?v=25"></script>
+<script defer src="js/doc-link-copy.js?v=2"></script>
+<script defer src="js/customer-documents.js?v=26"></script>
 <!-- Send for review (2026-10-03): the share sheet + the message copy. -->
 <script defer src="js/phone-share.js?v=9"></script>
 <script defer src="js/estimate-followups.js?v=4"></script>
 <script defer src="js/customer-signed-doc-upload.js?v=9"></script>
-<script defer src="js/customer-portal.js?v=8"></script>
+<script defer src="js/customer-portal.js?v=9"></script>
 <script defer src="js/clipboard-fix.js?v=2"></script>
 <!-- Stripe ledger (2026-09-29): pure display rules, then the Stripe Payments
      section; the rules also draw the "From Stripe" chip in the invoice list. -->
@@ -3137,14 +3137,14 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/signed-image-url.js?v=1"></script>
 <!-- tenant-rules.js (2026-10-04): each company's own business rules — the
      deposit rule and the tier names / warranty sentences documents print. -->
-<script defer src="js/tenant-rules.js?v=7"></script>
+<script defer src="js/tenant-rules.js?v=8"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=2"></script>
 <!-- The inspection photo editor (photo-editor.js, after signed-image-url.js
      above, which it needs) loads on the first photo tap (2026-12-12, boot
      weight): customer-photo-report-lazy.js holds the NBDPhotoEditor stand-in. -->
-<script defer src="js/company-profile.js?v=18"></script>
+<script defer src="js/company-profile.js?v=19"></script>
 <!-- 2026-09-06 boot weight: the doc-generation cluster (nbd-logo-asset,
      document-generator, document-generator-templates, doc-preflight —
      498.7 KiB raw) was eager here while dashboard.html has shipped it
@@ -3400,7 +3400,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=9"></script>
+<script defer src="/pro/js/supplement-ui.js?v=10"></script>
 
 </body>
 </html>

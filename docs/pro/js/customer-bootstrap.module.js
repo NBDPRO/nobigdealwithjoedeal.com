@@ -2359,6 +2359,14 @@ async function loadEstimates(leadId) {
 // up tokens.
 // Already in front of the customer: shared before, sent for signature, or a
 // status past draft. Anything else is a Draft as far as the homeowner knows.
+// Share-sheet title: NBD keeps "No Big Deal"; another company that has not
+// named itself gets a plain title, never NBD's name (Lincoln, 2026-12-25).
+function _estShareTitle() {
+  let b = null;
+  try { b = (window._brand && (window._msgBrand || window._brand)()) || null; } catch (_) { b = null; }
+  const name = (b && b.displayName) || ((b && b.notPlatform) ? '' : 'No Big Deal');
+  return name ? 'Your estimate from ' + name : 'Your estimate';
+}
 function _estimateAlreadyOut(est) {
   const e = est || {};
   if (e.sharedWithHomeowner === true || e.signatureSentAt || e.sentAt) return true;
@@ -2476,12 +2484,10 @@ window.shareEstimateViewLink = async function(estId) {
   // sheet straight to SMS/Messenger/email). Fall back to clipboard
   // copy for desktop. Final fallback: prompt() for legacy browsers.
   // iPadOS reports itself as a Mac: a Mac with touch points is an iPad (2026-11-25).
-  const _co = window._brand ? (window._msgBrand || window._brand)() : {};
-  const _shareFrom = _co.displayName || (_co.notPlatform ? '' : 'No Big Deal');   // no name set: no name (2026-12-22)
   if (navigator.share && (/Mobi|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
     try {
       await navigator.share({
-        title: 'Your estimate' + (_shareFrom && ' from ' + _shareFrom),
+        title: _estShareTitle(),
         text: 'Here’s your estimate. Tap the link to review:',
         url,
       });
@@ -2492,7 +2498,7 @@ window.shareEstimateViewLink = async function(estId) {
       // copy box). One more tap on the confirm gives Safari a fresh gesture.
       const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
       if (e && e.name === 'NotAllowedError' && await ask('Your estimate link is ready. Share it now?')) {
-        try { await navigator.share({ title: 'Your estimate' + (_shareFrom && ' from ' + _shareFrom), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
+        try { await navigator.share({ title: _estShareTitle(), text: 'Here’s your estimate. Tap the link to review:', url }); return; }
         catch (_) { /* cancelled: fall through to clipboard */ }
       }
       /* user cancelled; fall through to clipboard */
@@ -4041,7 +4047,7 @@ window.exportCustomerEstimate = async function(estimateId) {
     // Joe's company. Same resolver + hex idiom as customer-photo-report-generator.js;
     // NBD renders byte-identical (its own colors ARE #1A3057 / #BD5728).
     const _b = (window._brand && window._brand()) || {};
-    const _isNbd = !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+    const _isNbd = (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
     const _hx = (h) => { const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(h || '')); return m ? [parseInt(m[1],16), parseInt(m[2],16), parseInt(m[3],16)] : null; };
     const _pri = (!_isNbd && _hx(_b.colors && _b.colors.primary)) || [26, 48, 87];   // #1A3057 navy
     const _acc = (!_isNbd && _hx(_b.colors && _b.colors.accent)) || [189, 87, 40];  // #BD5728 orange

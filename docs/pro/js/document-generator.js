@@ -81,15 +81,18 @@ window.NBDDocGen = {
     const base = platform ? this.COMPANY : Object.assign({}, this.COMPANY, { zelleEmail: '', zellePhone: '' });
     try {
       const b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null;
-      if (b && b.legalName) {
-        const isNbd = b.legalName === base.name;
+      // A signed-in company that never set a legal name is still another
+      // company (notPlatform, company-profile.js): it takes the tenant
+      // branch with blank fallbacks, never NBD's base (Lincoln, 2026-12-25).
+      if (b && (b.legalName || b.notPlatform)) {
+        const isNbd = !b.notPlatform && b.legalName === base.name;
         const c = b.colors || {};
         const contact = b.contact || {};
         const fb = isNbd
           ? base
           : { phone: '', email: '', website: '', tagline: '', address: '', zelleEmail: '', zellePhone: '' };
         return {
-          name:    b.legalName,
+          name:    b.legalName || b.displayName || '',
           phone:   contact.phone   || fb.phone,
           email:   contact.email   || fb.email,
           // Where Zelle goes. A tenant that set none gets '' and the
@@ -682,6 +685,8 @@ window.NBDDocGen = {
         return seal;
       }
     } catch (_) { /* ignore */ }
+    // A company with no name of its own never gets NBD's prefix (Lincoln, 2026-12-26).
+    try { const _b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; if (_b && _b.notPlatform) return 'CUS'; } catch (_) {}
     return 'NBD';
   },
 
@@ -696,7 +701,7 @@ window.NBDDocGen = {
     let b = null;
     try { b = (typeof window !== 'undefined' && window._brand) ? window._brand() : null; }
     catch (_) { b = null; }
-    const isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    const isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return { isNbd, brand: b };
   },
 

@@ -266,7 +266,7 @@ function updateCertPreview() {
   // verbatim for NBD (byte-identical), swap the tenant's seal/legal name in
   // otherwise so the wizard preview matches the de-branded cert it generates.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const raw = _wcTierDesc(tier);
   // Another company never inherits NBD's lifetime terms (2026-10-06): its own
   // configured workmanship sentence, or nothing. A job-type warranty is the
@@ -324,7 +324,7 @@ async function generateWarrantyCertPDF() {
   // a stranger tenant substitutes its own identity so the warranty cert never
   // advertises NBD / Joe Deal / Cincinnati / (859) to another company's homeowner.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const _bc = (_b && _b.contact) || {};
   // CRM audit 2026-11-06 (ED-F20): another company's certificate used NBD's
   // orange. Its accent comes from the tenant brand; NBD keeps the exact literals.
@@ -603,7 +603,7 @@ async function _tryServerRender(payload) {
   // (859) 420-7382". NBD keeps the exact literals → byte-identical. Mirrors
   // customer-photo-report-generator.js.
   const _b = (window._brand && window._brand()) || null;
-  const isNbd = !_b || !_b.legalName || _b.legalName === 'No Big Deal Home Solutions';
+  const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const _bc = (_b && _b.contact) || {};
   // Certificate-number prefix. ASYNC resolver: _custIdPrefix() answers NBD for
   // EVERY tenant until company-profile hydration completes, and this string is
