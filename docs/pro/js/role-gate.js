@@ -104,7 +104,7 @@
     // drawings + map
     'saveDrawingToCustomer', 'saveZone', 'startZoneDraw', 'commitPin', 'importToEstimate',
     // estimates
-    'startNewEstimate', 'saveEstimate', 'openQMImportModal', 'applyQMData',
+    'startNewEstimate', 'saveEstimate', 'openQMImportModal',
     // documents, invoices, voice memos
     'openUploadDoc', 'saveDocUpload', 'cdaInvoice', 'cdaVoiceMemo',
     // knocks (Prospects "+ New Knock"; D2D.openQuickKnock is guarded too),
