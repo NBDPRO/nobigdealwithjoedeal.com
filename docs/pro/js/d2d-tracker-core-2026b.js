@@ -1273,14 +1273,25 @@
   // Precise roof measurement (paid aerial report) — confirm + per-address guard
   // because each order bills a vendor $30–50 and there's no server-side dedup.
   function _measureKey(addr) { return 'nbd_d2d_measure_' + normalizeAddress(addr); }
-  function renderMeasurement(box, meas) {
+  // The company's own Preferred price per square, from Settings (2026-12-26). A
+  // company that never set one quotes at the built-in starting price, so that is
+  // its live price. If Settings can't be read, null: no figure beats an old one.
+  async function companyRatePerSq() {
+    if (window._companyProfileLoaded !== true && typeof window._loadCompanyProfile === 'function') {
+      try { await window._loadCompanyProfile(); } catch (_) {}
+    }
+    const pr = window._companyProfile && window._companyProfile.pricing;
+    const own = Number(pr && pr.tierRates && pr.tierRates.better);
+    if (own > 0) return own;
+    if (window._companyProfileLoaded !== true) return null;
+    const cfg = window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_RATES;
+    return Number(cfg && cfg.better) > 0 ? Number(cfg.better) : null;
+  }
+  function renderMeasurement(box, meas, ratePerSq) {
     if (!box) return;
     const rawSqft = Number(meas && meas.rawSqft) || 0;
     const sq = rawSqft > 0 ? (rawSqft * 1.17 / 100) : 0; // 1.17 waste factor → squares
-    // Better tier's $/SQ from estimate-config.js (was a literal 595 that
-    // outlived the 2026-10-02 repricing).
-    const _betterRate = (window.NBD_ESTIMATE_CONFIG && window.NBD_ESTIMATE_CONFIG.TIER_RATES && window.NBD_ESTIMATE_CONFIG.TIER_RATES.better) || 660;
-    const est = sq > 0 ? Math.max(2500, Math.round((sq * _betterRate) / 25) * 25) : null;
+    const est = sq > 0 && ratePerSq > 0 ? Math.max(2500, Math.round((sq * ratePerSq) / 25) * 25) : null;
     const rows = [];
     if (sq > 0) rows.push(['Roof', sq.toFixed(1) + ' squares']);
     if (meas && meas.pitch) rows.push(['Pitch', esc(String(meas.pitch))]);
@@ -1302,7 +1313,7 @@
       try {
         const snap = await window.getDoc(window.doc(window._db, 'measurements', jobId));
         const d = (snap && snap.exists && snap.exists()) ? snap.data() : null;
-        if (d && d.status === 'ready' && d.measurements) { renderMeasurement(box, d.measurements); return; }
+        if (d && d.status === 'ready' && d.measurements) { renderMeasurement(box, d.measurements, await companyRatePerSq()); return; }
       } catch (_) {}
       if (tries < 120) setTimeout(tick, 5000); // ~10 min
     };

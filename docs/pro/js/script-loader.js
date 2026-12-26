@@ -427,7 +427,7 @@
       'js/lead-events.js?v=3',
       // Door-list CSV import (2026-10-16), read by the Routes tab and the shim.
       'js/d2d-door-import.js?v=1',
-      'js/d2d-tracker-core-2026b.js?v=21',
+      'js/d2d-tracker-core-2026b.js?v=22',
       'js/d2d-tracker-ui-2026b.js?v=13',
       'js/d2d-tracker-2026b.js?v=6'
     ],
@@ -539,7 +539,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=22',
+      'js/maps-routing.js?v=23',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off

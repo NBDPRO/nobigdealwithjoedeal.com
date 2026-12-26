@@ -402,6 +402,7 @@
     "dashboard-kpi.test.js",
     "data-export.test.js",
     "warranty-accent-2026-11-06.test.js",
+    "door-knock-live-price-2026-12-26.test.js",
     "dictate-transcription-provider.test.js",
     "voice-memo-groq-2026-10-04.test.js",
     "docgen-paypanel.test.js",
