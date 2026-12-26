@@ -53,7 +53,7 @@ const STATUSES = ['active', 'pending', 'expired'];
 // Card groups, in page order. A group with no rendered rows is omitted.
 const GROUPS = [
   { type: 'manufacturer', heading: 'Manufacturer certifications', blurb: 'Roofing manufacturers certify the contractors who install their systems. Each of these is issued and kept up by the manufacturer, not by us.' },
-  { type: 'insurance', heading: 'Fully insured', blurb: null },
+  { type: 'insurance', heading: 'Insured', blurb: null },
   { type: 'membership', heading: 'Memberships', blurb: null },
   { type: 'supplier-material', heading: 'Materials we install', blurb: null },
   { type: 'training', heading: 'Training', blurb: 'Courses Joe has completed. These are certificates of completion, not certifications.' },

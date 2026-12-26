@@ -198,9 +198,9 @@ for (const r of active) {
 for (const r of rows.filter((x) => x.status !== 'active')) {
   ok(`non-active row ${r.id}: absent from the page`, !pageBody.includes(r.name) && !pageBody.includes(r.claimWording));
 }
-ok('groups in order: Manufacturer certifications, then Fully insured',
+ok('groups in order: Manufacturer certifications, then Insured',
   cardsRegion.indexOf('Manufacturer certifications') > -1
-  && cardsRegion.indexOf('Fully insured') > cardsRegion.indexOf('Manufacturer certifications'));
+  && cardsRegion.indexOf('Insured') > cardsRegion.indexOf('Manufacturer certifications'));
 ok('no empty group heading (Materials we install is omitted while no supplier-material row is active)',
   active.some((r) => r.type === 'supplier-material') === /Materials we install/.test(cardsRegion));
 
