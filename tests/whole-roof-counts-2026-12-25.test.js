@@ -167,6 +167,18 @@ console.log('\n8. On the paper and on the screen');
   ok('an Ohio scope marks the eave ice & water as code', /code-req/.test(oh) && /residential code/.test(oh), oh.slice(0, 300));
   ok('a Kentucky scope does not, and cites no Kentucky section', ky.length > 0 && !/code-req/.test(ky) && !/KRC/.test(ky), ky.slice(0, 300));
 
+
+  // Lincoln, 2026-12-26: a scope cites the code of the state the house is in.
+  const CITED = ['RFG IWS', 'RFG IWS-GAF-WW', 'RFG IWS-GAF-SG', 'RFG IWS-TAMKO', 'CUP IWS-E', 'CUP DRPE', 'CUP VNT-R'];
+  const paper = (address) => w.EstimateFinalization.formatInsuranceScope({ lines: CITED.map((c) => Object.assign({ quantity: 1 }, CAT.find(c))), total: 1, mode: 'insurance' }, { customer: { name: 'Pat', address }, claim: {}, estimate: {} }).html.replace(/&#0?39;/g, "'");
+  const summary = (html) => (html.split('Building Code Justification Summary')[1] || '').split('</table>')[0];
+  const po = paper('1 Main St, Cincinnati, OH 45202'), pk = paper('1 Main St, Covington, KY 41011'), pn = paper('');
+  ok('a Kentucky scope never says Ohio\'s code requires the eave ice & water', !/Ohio's residential code/.test(pk) && pk.split('Ice and water shield at the eaves and valleys.').length === 6, pk.split('Ice and water shield at the eaves and valleys.').length);
+  ok('...prints no code section on those lines, and leaves them out of the code summary', !/905\.1\.2/.test(pk) && !/Ice &amp; Water/.test(summary(pk)));
+  ok('...and still lists what Kentucky has a section for, citing Kentucky only', /KY KRC R806/.test(summary(pk)) && !/OH OBC|IRC IRC/.test(pk));
+  ok('an Ohio scope keeps the Ohio sentence and cites Ohio only', /Required at the eaves by Ohio's residential code/.test(po) && /OH OBC R905\.1\.2/.test(summary(po)) && !/KY KRC|IRC IRC/.test(po));
+  ok('with no state in the address, every section still prints', /OH OBC R806 · KY KRC R806 · IRC IRC R806/.test(pn));
+
   const body = () => w.document.getElementById('jtModalBody').innerHTML;
   const preview = (address, mode, overhang) => {
     w._leads = [{ id: 'L1', name: 'Pat', address }];
