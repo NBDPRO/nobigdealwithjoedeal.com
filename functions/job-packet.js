@@ -285,7 +285,7 @@ const SIZES = [0.9, 0.82, 0.74];
 /** → Buffer. deps: { doc(templateKey, payload, css) → Buffer, pdfLib }. */
 async function build(p, deps) {
   const pagesOf = async (bytes) => (await deps.pdfLib.PDFDocument.load(bytes)).getPageCount();
-  const files = await Promise.all([{ key: 'packet', payload: p.cover }].concat(p.parts).map(async (x, i) => {
+  const one = async (x, i) => {
     const css = (i ? CSS.part : '') + (i < p.parts.length ? CSS.notLast : '');
     if (x.key === 'packet' || x.key === 'photoReport') return deps.doc(x.key, x.payload, css + (CSS[x.key] || ''));
     let first = null;
@@ -295,7 +295,11 @@ async function build(p, deps) {
       first = first || bytes;
     }
     return first;
-  }));
+  };
+  // One after another: with several pages open at once Chromium now and then never
+  // reports one of them as loaded, and the whole print times out (seen in 5 of 9 runs).
+  const files = [];
+  for (const [i, x] of [{ key: 'packet', payload: p.cover }].concat(p.parts).entries()) files.push(await one(x, i));
   return join(files.map((bytes) => ({ bytes })), deps.pdfLib);
 }
 
