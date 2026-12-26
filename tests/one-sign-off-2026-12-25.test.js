@@ -57,6 +57,16 @@ function page(uid, companyId, displayName) {
   ok('another company\'s review text and email carry no Joe and no NBD', oaks.out.sent.length === 2 && !/Joe|No Big Deal(?! *\.)|NBD (?!-)/.test(oaks.out.sent.map(lines).join(' ').replace(/https:\S+/g, '')), oaks.out.sent.join('\n'));
   ok('its stage emails sign the rep, or the company', oaks.W.emailSystem._repName() === 'Sam Oak');
 
+  const blank = page('blank1', 'blank1', '').W.emailSystem;
+  ok('a company with no name typed and no rep name never signs as Joe (Lincoln, G-1)', blank._repName() === 'Team', blank._repName());
+  const named = page('oaks1', 'oaks1', '');
+  named.W._brand = named.W._msgBrand = () => ({ legalName: 'Oaks Roofing LLC', contact: {} });
+  ok('a named company with no rep name signs its own', named.W.emailSystem._repName() === 'Oaks Roofing LLC Team', named.W.emailSystem._repName());
+
+  section('The supplement letter');
+  const maps = require('fs').readFileSync(path.join(__dirname, '..', 'docs/pro/js/maps-routing.js'), 'utf8');
+  ok('says we reviewed our measurements, not that we took them on site (Lincoln, G-2)', maps.includes('After reviewing our own detailed measurements of the above property,') && !/conducting our own detailed field/.test(maps));
+
   section('What the server sends for NBD');
   const FR = require(path.join(FN, 'review-ask-auto-logic.js'));
   const m = FR.emailContent({ firstName: 'Jane' }, 'https://g.page/r/x/review');
