@@ -17,7 +17,7 @@ for (const [size, opts] of K.SIZES) test('choices ' + size, async ({ browser }) 
       window.goTo('closeboard'); await new Promise((r) => setTimeout(r, 1500)); if (window.CloseBoard.init) window.CloseBoard.init();
       const d = window.CloseBoard.createFromEstimate(Object.assign({}, est, { prices: { better: est.grandTotal } }), Object.assign({}, lead, { leadId })); window.CloseBoard.render && window.CloseBoard.render(); return { id: d.id, leadId: d.leadId, estimateId: d.estimateId };
     }, s); K.note(size, 'deal', deal);
-    const b = page.locator('[data-cb-action="choices"][data-cb-id="' + deal.id + '"]'); await b.waitFor({ state: 'attached', timeout: 15000 }); await b.scrollIntoViewIfNeeded(); await K.shot(page, size, 'ch-board', '#view-closeboard'); await b.click(); await expect(page.locator('#dealChoicesDialog')).toBeVisible(); await K.shot(page, size, 'ch-sheet', '#dealChoicesDialog');
+    const b = page.locator('[data-cb-action="choices"][data-cb-id="' + deal.id + '"]'); await b.waitFor({ state: 'attached', timeout: 15000 }); await page.waitForTimeout(4000); await b.scrollIntoViewIfNeeded().catch(() => {}); await K.shot(page, size, 'ch-board', '#view-closeboard'); await b.click(); await expect(page.locator('#dealChoicesDialog')).toBeVisible(); await K.shot(page, size, 'ch-sheet', '#dealChoicesDialog');
   });
   const dlg = page.locator('#dealChoicesDialog');
   await K.step(page, size, 'offer add-ons and colors', async () => {

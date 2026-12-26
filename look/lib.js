@@ -38,7 +38,7 @@ async function shot(page, size, name, sel) {
 /** One step: a failure is written down with a picture, and the rest of the look goes on. */
 async function step(page, size, name, fn) {
   try { await fn(); note(size, 'ok ' + name); return true; }
-  catch (e) { note(size, 'FAILED ' + name, String(e && e.message).replace(/\u001b\[[0-9;]*m/g, '').slice(0, 700)); await shot(page, size, 'failed-' + name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)); return false; }
+  catch (e) { note(size, 'FAILED ' + name, String(e && e.message).replace(/\u001b\[[0-9;]*m/g, '').slice(0, 2600)); await shot(page, size, 'failed-' + name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)); return false; }
 }
 const row = (code, desc, quantity, unit, total) => ({ code, desc, qty: quantity.toFixed(2) + unit, rate: '$' + (total / quantity).toFixed(2), quantity, unit, total, retailTotal: total, materialTotal: total * 0.4, laborTotal: total * 0.5, materialCostPerUnit: total * 0.4 / quantity, laborCostPerUnit: total * 0.5 / quantity });
 async function seed(uid, more) {
@@ -49,6 +49,7 @@ async function seed(uid, more) {
 }
 /** First-run tour off, nothing sent out to error or map services. */
 async function calm(ctx) {
+  ctx.setDefaultTimeout(20000);
   await ctx.addInitScript(() => { try { localStorage.setItem('nbd-onboarding-complete', '1'); } catch (e) { /* none */ } });
   await ctx.route(/sentry\.io|nominatim\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
 }

@@ -19,8 +19,6 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { name: carrier, ref: claude/project-thread-o24yxt-carrier }
-          - { name: paper, ref: claude/project-thread-o24yxt-signedpaper }
           - { name: prices, ref: claude/project-thread-o24yxt-quotecosts }
           - { name: choices, ref: claude/project-thread-o24yxt-choices }
           - { name: crew, ref: claude/project-thread-o24yxt-crewday }

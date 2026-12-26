@@ -6,7 +6,7 @@ for (const [size, opts] of K.SIZES) test('prices ' + size, async ({ browser }) =
   const ctx = await browser.newContext(Object.assign({ baseURL: process.env.PLAYWRIGHT_BASE_URL }, opts)); await K.calm(ctx); const page = await ctx.newPage();
   const uid = await K.ownerUid(), pid = size === 'phone' ? 'flash_003' : 'under_005';
   await K.db.doc('feature_flags/_default').set({ supplierPricing: true });
-  await K.db.doc('companyProfile/' + uid).set({ taxSettings: { materialsTaxPct: 7 } }, { merge: true });
+  await K.db.doc('companyProfile/' + uid).set({ pricing: { supplierCompare: { purchaseTaxPct: 7 } } }, { merge: true });
   await loginAs(page, K.creds); K.watch(page, size); await K.started(page);
   const body = page.locator('#prlOverlay');
   await K.step(page, size, 'the product library has Stores & prices', async () => {
@@ -15,6 +15,7 @@ for (const [size, opts] of K.SIZES) test('prices ' + size, async ({ browser }) =
     await b.waitFor({ state: 'attached', timeout: 30000 }); await b.scrollIntoViewIfNeeded(); await K.shot(page, size, 'pr-card'); await b.click(); await expect(body).toBeVisible(); await page.waitForTimeout(1500); await K.shot(page, size, 'pr-empty', '#prlOverlay');
   });
   const form = (t) => page.locator('[data-prl-form="' + t + '"]');
+  await K.step(page, size, 'one product unit in estimate units', async () => { const f = page.locator('[data-prl-form="ratio"]').first(); if (!(await f.count())) return; const r = f.locator('[name=ratio]'); if (!(await r.inputValue())) await r.fill('2'); await K.shot(page, size, 'pr-ratio', '#prlOverlay'); await f.locator('[type=submit]').click(); await page.waitForTimeout(2500); await K.shot(page, size, 'pr-ratio-saved', '#prlOverlay'); });
   await K.step(page, size, 'add a supplier', async () => { if (await page.locator('[data-prl-action="showAddOffer"]').count()) return; await page.locator('[data-prl-action="showAddSupplier"]').click(); await form('supplier').locator('[name=supplierId]').selectOption('custom'); await form('supplier').locator('[name=label]').fill('Made Up Supply'); await K.shot(page, size, 'pr-supplier', '#prlOverlay'); await form('supplier').locator('[type=submit]').click(); await expect(form('supplier')).toHaveCount(0, { timeout: 30000 }); });
   await K.step(page, size, 'add an item with its pack', async () => {
     await page.locator('[data-prl-action="showAddOffer"]').click(); const f = form('offer'); await f.locator('[name=title]').fill('Test item'); K.note(size, 'offer form', (await f.innerText()).slice(0, 900));

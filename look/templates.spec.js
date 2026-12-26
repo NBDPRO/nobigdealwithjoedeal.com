@@ -20,7 +20,7 @@ for (const [size, opts] of K.SIZES) test('templates ' + size, async ({ browser }
     await page.locator('#jtSearch').fill(name); await expect(card).toBeVisible({ timeout: 10000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-mine', '#jtModal .jt-card'); K.note(size, 'card', await card.innerText());
   });
   const act = (a) => card.locator('[data-jt-action="' + a + '"]');
-  const yes = async () => { const b = page.locator('.nbd-confirm-ok'); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
+  const yes = async () => { const b = page.locator('#nbd-dialog-confirm'); if (await b.isVisible().catch(() => false)) { await K.shot(page, size, 'jt-ask'); await b.click(); } };
   await K.step(page, size, 'share with team', async () => { await act('share-template').click(); await page.waitForTimeout(600); await yes(); await expect(card).toContainText('Shared with your team', { timeout: 15000 }); await card.scrollIntoViewIfNeeded(); await K.shot(page, size, 'jt-shared', '#jtModal'); });
   const rep = await K.auth.createUser({ email: 'rep-' + size + Date.now() + '@nbd.test', password: 'look-password-1', emailVerified: true, displayName: 'Rep Sample' });
   await K.auth.setCustomUserClaims(rep.uid, { companyId: uid, role: 'sales_rep' });
