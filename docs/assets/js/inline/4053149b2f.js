@@ -142,7 +142,7 @@ const STORM_NOTE = 'If you file and the claim is approved, your deductible is yo
 const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
-// A roof under 20 squares is at least this much, before tax: the same figure the
+// A roof replacement under 20 squares is at least this much, before tax: the same figure the
 // roof price page prints. At 20 squares and up every range is already past it.
 const ROOF_MINIMUM = 6000;
 const SIZE_SQUARES = { small: 14, typical: 20, large: 30, not_sure: 20 };
@@ -707,7 +707,7 @@ function calculateBallpark() {
     if (serviceKey === 'storm-damage') {
       contextEl.textContent = STORM_NOTE;
     } else if (serviceKey === 'roof-replacement') {
-      contextEl.textContent = 'Architectural-shingle range for a ' + sizeShortLabel(size) + ' home in your area. The next step shows tier-by-tier pricing once we have your details.';
+      contextEl.textContent = 'Architectural-shingle range for a ' + sizeShortLabel(size) + ' home in your area. Prices are before tax. The next step shows tier-by-tier pricing once we have your details.';
     } else {
       contextEl.textContent = 'Typical range for a ' + sizeShortLabel(size) + ' home in your area. The next step shows the detailed breakdown.';
     }
@@ -1467,6 +1467,12 @@ async function submitAndGetEstimate() {
       est.tiers = tiersFromSquares(est.squares);
       est._measured = true;
     }
+    // Not measured: the prices are the model's, so they get the same floor.
+    if (!_measured) {
+      ['good', 'better', 'best'].forEach(function (k) {
+        est.tiers[k] = { min: Math.max(ROOF_MINIMUM, est.tiers[k].min), max: Math.max(ROOF_MINIMUM, est.tiers[k].max) };
+      });
+    }
     funnelData.estimate = est;
 
     setTimeout(function() { showResults(est); }, 800);
@@ -1687,7 +1693,9 @@ function showResults(est) {
   if (noteEl) {
     noteEl.textContent = funnelData.service === 'storm-damage'
       ? STORM_NOTE
-      : 'Based on your property · Cincinnati-area pricing · 2026';
+      : funnelData.service === 'roof-replacement'
+        ? 'Based on your property · Cincinnati-area pricing · 2026 · Before tax'
+        : 'Based on your property · Cincinnati-area pricing · 2026';
   }
 
   // Details — roof sqft/squares only make sense for roof services

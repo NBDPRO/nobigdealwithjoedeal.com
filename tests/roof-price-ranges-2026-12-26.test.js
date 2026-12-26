@@ -95,11 +95,11 @@ ok('none is out of date', wrong.length === 0, wrong.join('; '));
 
 console.log('\nThe small-roof minimum\n');
 const FACTORS = text('docs/services/roof-price-factors.html');
-const said = /Small-roof minimum: roofs under 20 squares are at least (\$[\d,]+) before tax\./.exec(FACTORS);
+const said = /Small-roof minimum: full roof replacements under 20 squares are at least (\$[\d,]+) before tax\./.exec(FACTORS);
 const min = Number((/const ROOF_MINIMUM = (\d+);/.exec(tool) || [])[1]);
 ok('the roof price page states it, and the old job minimum is gone', !!said && !/job minimum/i.test(FACTORS));
 ok('the Instant Estimate uses the same figure', !!said && usd(min) === said[1], said && said[1] + ' vs ' + min);
-ok('every roof total in the tool has that floor, and no other', !/Math\.max\(\d/.test(tool) && (tool.match(/Math\.max\(ROOF_MINIMUM, /g) || []).length === 14);
+ok('every roof total in the tool has that floor, and no other', !/Math\.max\(\d/.test(tool) && (tool.match(/Math\.max\(ROOF_MINIMUM, /g) || []).length === 16);
 {
   const cut = (from, to) => tool.slice(tool.indexOf(from), tool.indexOf(to, tool.indexOf(from)));
   const run = new Function('funnelData', 'squares', cut('const PRICING = {', 'const SIZE_WALL_SQFT') + cut('function roundTo25', '\n}') + '\n}\n'
@@ -107,6 +107,24 @@ ok('every roof total in the tool has that floor, and no other', !/Math\.max\(\d/
   const t = (sq, type) => run({ roofType: type || 'asphalt' }, sq);
   ok('a 5 square garage never shows less', ['good', 'better', 'best'].every((k) => t(5)[k].min === min && t(5)[k].max === min), JSON.stringify(t(5)));
   ok('at 20 squares and up it changes nothing, on any roof type', ['asphalt', 'metal', 'flat'].every((r) => t(20, r).good.min > min));
+}
+
+// The AI's own prices, used when the roof could not be measured: the shipped
+// lines that follow its answer, run on a small flat roof and on a large one.
+{
+  const from = tool.indexOf('    if (_measured) {\n      est.roofSqft'), to = tool.indexOf('funnelData.estimate = est;', from);
+  const run = new Function('est', '_measured', '_meas', 'ROOF_MINIMUM', 'tiersFromSquares', tool.slice(from, to) + '\nreturn est;');
+  const ai = (lo, hi) => ({ tiers: { good: { min: lo, max: hi }, better: { min: lo + 500, max: hi + 500 }, best: { min: lo + 1000, max: hi + 1000 } }, joesTake: 'x' });
+  const small = run(ai(5200, 7000), false, null, min).tiers;
+  ok('an AI price on a roof that was not measured never shows less', from > 0 && to > from && small.good.min === min && small.better.min === min && small.best.min === 6200, JSON.stringify(small));
+  ok('... and a price already past it is left alone', small.good.max === 7000 && JSON.stringify(run(ai(15000, 18000), false, null, min).tiers) === JSON.stringify(ai(15000, 18000).tiers));
+  ok('a measured roof still uses its own prices', run(ai(1, 2), true, { sqft: 2400, squares: 24 }, min, (n) => 'from ' + n).tiers === 'from 24');
+}
+ok('the Instant Estimate says before tax on both roof replacement screens', /home in your area\. Prices are before tax\./.test(tool)
+  && /=== 'roof-replacement'\s*\? '[^']* · Before tax'/.test(tool));
+{
+  const page = text('docs/services/roof-price-factors.html');
+  ok('the roof price page says repairs are not under it', page.includes('It does not apply to repairs; only repairs have smaller minimums.'));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
