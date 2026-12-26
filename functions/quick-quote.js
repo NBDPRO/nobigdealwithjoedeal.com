@@ -26,6 +26,7 @@
 'use strict';
 
 const QQ = require('./quick-quote-logic');
+const RepEmail = require('./rep-email-html');
 
 const NBD_FROM = 'Joe Deal <jd@nobigdealwithjoedeal.com>';
 const NBD_REPLY_TO = 'jd@nobigdealwithjoedeal.com';
@@ -301,7 +302,7 @@ async function actionSend(deps, decoded, body) {
     from: sender.from,
     to,
     subject,
-    html: deps.SendGuard.plainTextToHtml(text),
+    html: RepEmail.render(text, await RepEmail.brandFor(deps.db, ctx.tenantKey)),
     text,
     attachments: [{ filename: pdfName(model), content: rendered.pdf.toString('base64') }],
   };
