@@ -13,6 +13,10 @@
  * the PDF sits at doc-templates/{uid}/{templateId}/template.pdf (storage.rules).
  * A template may stand in for the built-in Roofing Contract (replaces:
  * 'contract'); the built-in stays in code, so clearing that brings it back.
+ * Shared with the team (2026-12-22, J-055): the template's owner, when they run
+ * the company (its owner, a company_admin or a manager), can tick "Share with my
+ * team". Teammates then see it and fill copies for their own customers; only its
+ * owner edits it, sees its PDF, or uses it in place of the built-in contract.
  * Pure rules: pdf-template-logic.js.
  */
 'use strict';
@@ -24,7 +28,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 
 const { callableRateLimit, assertNotViewer } = require('./shared');
-const { stampPdf, readPdfGeometry, validateFields, winAnsiSafe } = require('./esign-stamp');
+const { stampPdf, uprightBox, fitFontSize, readPdfGeometry, validateFields, winAnsiSafe, losesLetters } = require('./esign-stamp');
 const ESL = require('./esign-logic');
 const { sha256 } = require('./esign-io');
 const PT = require('./pdf-template-logic');
@@ -43,12 +47,21 @@ function needUid(request) {
   return uid;
 }
 
-async function loadOwnedTemplate(db, templateId, uid) {
+// The caller's company: their claim, or a solo owner's own uid. '' for a former
+// owner whose uid is still the company's id after a hand-off (tenant-guard.js).
+async function teamOf(request, db) {
+  const uid = request.auth.uid, tok = request.auth.token || {};
+  if (typeof tok.companyId === 'string' && tok.companyId) return tok.companyId;
+  return (await require('./tenant-guard').isGhost(uid, tok, db)) ? '' : uid;
+}
+
+async function loadOwnedTemplate(db, templateId, uid, team) {
   if (typeof templateId !== 'string' || !PT.ID_RE.test(templateId)) throw new HttpsError('invalid-argument', 'Bad template id');
   const snap = await db.doc(`pdfTemplates/${templateId}`).get();
   if (!snap.exists) throw new HttpsError('not-found', 'Template not found');
   const t = snap.data() || {};
-  if (t.ownerUid !== uid) throw new HttpsError('permission-denied', 'Not your template');
+  // `team` is passed only where a teammate may use a shared template (filling a copy).
+  if (t.ownerUid !== uid && !PT.sharedWith(t, team)) throw new HttpsError('permission-denied', 'Not your template');
   if (!PT.isOwnTemplatePath(t.sourcePath, t.ownerUid, templateId)) throw new HttpsError('failed-precondition', 'Template file is not readable');
   return { ref: snap.ref, t };
 }
@@ -73,6 +86,49 @@ function loadCardFeeTerms() {
   }
 }
 
+/** What to call a filled box in a message to the rep. */
+function fillName(f) {
+  return (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'text').toLowerCase();
+}
+
+/**
+ * A fillable PDF's own fields are drawn over the page, so one with a background
+ * hid the text (and later the signature) written there, and stayed editable on
+ * the signed copy. They become part of the page first. A form pdf-lib cannot
+ * flatten is left as it was.
+ */
+async function flattenOwnFields(bytes) {
+  const { PDFDocument } = require('pdf-lib');
+  try {
+    const pdf = await PDFDocument.load(bytes);
+    if (!pdf.catalog.getAcroForm() || !pdf.getForm().getFields().length) return bytes;
+    pdf.getForm().flatten();
+    // pdf-lib leaves the removed fields listed on their pages; viewers call that damage.
+    for (const page of pdf.getPages()) {
+      const annots = page.node.Annots();
+      for (let i = annots ? annots.size() - 1 : -1; i >= 0; i--) if (!annots.lookup(i)) annots.remove(i);
+    }
+    return Buffer.from(await pdf.save());
+  } catch (e) {
+    logger.warn('[fillPdfTemplate] own form fields not flattened', { err: e.message });
+    return bytes;
+  }
+}
+
+/** The first one-line text that overruns its box even at the smallest size, or null. */
+async function tooLongLine(bytes, fields, values) {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const pages = pdf.getPages();
+  return fields.find((f) => {
+    const text = ((values[f.id] && values[f.id].text) || '').trim();
+    if (!text || !pages[f.page]) return false;
+    const box = uprightBox(pages[f.page], f);
+    return font.widthOfTextAtSize(text, fitFontSize(font, text, box.w, box.h)) > box.w;
+  }) || null;
+}
+
 async function drawParagraphs(bytes, fields, values) {
   const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
   const pdf = await PDFDocument.load(bytes);
@@ -82,12 +138,12 @@ async function drawParagraphs(bytes, fields, values) {
     const page = pages[f.page];
     const text = (values[f.id] && values[f.id].text) || '';
     if (!page || !text) continue;
-    const lay = PT.layoutParagraph(text, f.w - 2, f.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
-    const name = (PT.CUSTOM_FILLS.includes(f.fill) && PT.boxName(f)) || (PT.FILLS[f.fill] || 'paragraph').toLowerCase();
-    if (!lay) throw new HttpsError('invalid-argument', 'The ' + name + ' is too long for its box on the template.');
-    let y = f.y + f.h - lay.size;
+    const box = uprightBox(page, f);
+    const lay = PT.layoutParagraph(text, box.w - 2, box.h, (l, size) => font.widthOfTextAtSize(l, size), 10);
+    if (!lay) throw new HttpsError('invalid-argument', 'The ' + fillName(f) + ' is too long for its box on the template.');
+    let y = box.h - lay.size;
     for (const line of lay.lines) {
-      if (line) page.drawText(line, { x: f.x + 1, y, size: lay.size, font, color: rgb(0.10, 0.10, 0.18) });
+      if (line) page.drawText(line, { ...box.at(1, y), size: lay.size, font, color: rgb(0.10, 0.10, 0.18), ...box.turn });
       y -= lay.size * 1.2;
     }
   }
@@ -107,7 +163,7 @@ function summary(id, t) {
     secondSigner: PT.hasSecondSigner(fields),
     signerFieldCount: fields.filter((f) => !f.fill).length,
     signatory: t.signatory || '', replaces: t.replaces || null,
-    cancelFormsIncluded: t.cancelFormsIncluded === true, updatedAtMs: ms,
+    cancelFormsIncluded: t.cancelFormsIncluded === true, shared: t.shared === true, mine: true, updatedAtMs: ms,
   };
 }
 
@@ -175,6 +231,18 @@ exports.savePdfTemplate = onCall(Object.assign({ timeoutSeconds: 30, memory: '25
     patch.signatory = s;
   }
   if (typeof d.cancelFormsIncluded === 'boolean') patch.cancelFormsIncluded = d.cancelFormsIncluded;
+  if (d.shared === true || t.shared === true) {
+    const team = await teamOf(request, db);
+    if (d.shared === true) {
+      if (!PT.canShare(uid, request.auth.token, team)) throw new HttpsError('permission-denied', 'Only the company owner, an admin or a manager can share a template with the team.');
+      patch.companyId = team;
+      patch.shared = true;
+    } else if (t.companyId !== team) {
+      // Someone who left the company can't change what its team is still filling in.
+      patch.shared = false;
+    }
+  }
+  if (d.shared === false) patch.shared = false;
   if (d.replaces !== undefined) {
     if (d.replaces !== null && !PT.REPLACEABLE.includes(d.replaces)) throw new HttpsError('invalid-argument', 'That built-in cannot be replaced');
     patch.replaces = d.replaces;
@@ -194,8 +262,17 @@ exports.savePdfTemplate = onCall(Object.assign({ timeoutSeconds: 30, memory: '25
 exports.listPdfTemplates = onCall(Object.assign({ timeoutSeconds: 30, memory: '256MiB' }, OPTS), async (request) => {
   const uid = needUid(request);
   await callableRateLimit(request, 'listPdfTemplates', 60, 60_000);
-  const snap = await getFirestore().collection('pdfTemplates').where('ownerUid', '==', uid).get();
+  const db = getFirestore();
+  const [snap, team] = await Promise.all([db.collection('pdfTemplates').where('ownerUid', '==', uid).get(), teamOf(request, db)]);
   const rows = snap.docs.map((s) => summary(s.id, s.data() || {}));
+  if (team) {
+    const shared = await db.collection('pdfTemplates').where('companyId', '==', team).where('shared', '==', true).get();
+    shared.docs.forEach((s) => {
+      const t = s.data() || {};
+      // A teammate's template never takes over this person's Roofing Contract row.
+      if (t.ownerUid !== uid && PT.sharedWith(t, team)) rows.push(Object.assign(summary(s.id, t), { mine: false, replaces: null }));
+    });
+  }
   rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   return { templates: rows };
 });
@@ -220,13 +297,15 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
   const { templateId, leadId } = request.data || {};
   if (typeof leadId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(leadId)) throw new HttpsError('invalid-argument', 'Bad lead id');
   const db = getFirestore();
-  const { t } = await loadOwnedTemplate(db, templateId, uid);
+  const { t } = await loadOwnedTemplate(db, templateId, uid, await teamOf(request, db));
   const leadSnap = await db.doc(`leads/${leadId}`).get();
   if (!leadSnap.exists) throw new HttpsError('not-found', 'Customer not found');
   const lead = leadSnap.data() || {};
   if (lead.userId !== uid && !ESL.staffOfRecord(request.auth.token, lead)) throw new HttpsError('permission-denied', 'Not your customer');
 
   const tenantKey = lead.companyId || lead.userId;
+  // A shared template belongs to one company; its copies stay on that company's customers.
+  if (t.ownerUid !== uid && tenantKey !== t.companyId) throw new HttpsError('permission-denied', 'That template belongs to another company.');
   let profile = {};
   try { const cp = await db.doc(`companyProfile/${tenantKey}`).get(); profile = cp.exists ? (cp.data() || {}) : {}; }
   catch (e) { logger.warn('[fillPdfTemplate] profile read failed', { err: e.message }); }
@@ -267,18 +346,26 @@ exports.fillPdfTemplate = onCall(Object.assign({ timeoutSeconds: 120, memory: '1
     if (gaps.length) throw new HttpsError('failed-precondition', DE.describeGaps(gaps));
   }
 
-  const src = await download(t.sourcePath);
+  // A name with letters missing (or gone) is not that person's name.
+  const lost = plan.filled.find((f) => losesLetters(plan.values[f.id].text));
+  if (lost) throw new HttpsError('invalid-argument', 'The ' + fillName(lost) + ' has letters this PDF can\'t print. Type it in English letters.');
+
+  const src = await flattenOwnFields(await download(t.sourcePath));
   const values = {};
   Object.keys(plan.values).forEach((k) => {
     values[k] = plan.values[k].checked === true ? { checked: true } : { text: winAnsiSafe(plan.values[k].text) };
   });
   const isPara = (f) => PT.PARAGRAPH_FILLS.includes(f.fill);
-  let out;
-  try { out = await stampPdf(src, plan.filled.filter((f) => !isPara(f)), values); }
-  catch (e) {
+  const lines = plan.filled.filter((f) => !isPara(f));
+  let out, over;
+  try {
+    over = await tooLongLine(src, lines, values);
+    if (!over) out = await stampPdf(src, lines, values);
+  } catch (e) {
     logger.error('[fillPdfTemplate] stamp failed', { templateId, err: e.message });
     throw new HttpsError('internal', 'Could not fill the template');
   }
+  if (over) throw new HttpsError('invalid-argument', 'The ' + fillName(over) + ' is too long for its box on the template.');
   let bytes = Buffer.from(out.bytes);
   const paras = plan.filled.filter(isPara);
   if (paras.length) bytes = await drawParagraphs(bytes, paras, values);

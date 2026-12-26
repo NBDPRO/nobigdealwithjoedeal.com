@@ -31,7 +31,7 @@
   "@type": "Service",
   "serviceType": "Roof Replacement Tier System",
   "name": "The NBD Guarantee",
-  "description": "Three roof replacement tiers from NBD — Standard (GAF Timberline NS), Preferred (GAF Timberline HDZ), Elite (GAF Timberline UHDZ). Each tier includes the NBD Pledge: for as long as you own the home, we'll come back and make it right. That's a promise, not a warranty term — the written labor warranty is 5, 10 or 20 years depending on the package; the manufacturer warranty is per product/package.",
+  "description": "Three roof replacement tiers from NBD — Standard (GAF Timberline NS), Preferred (GAF Timberline HDZ), Elite (GAF Timberline UHDZ). Each tier includes the NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.",
   "provider": {"@id": "https://nobigdealwithjoedeal.com/#org"},
   "areaServed": "Greater Cincinnati, OH and Northern Kentucky",
   "url": "https://nobigdealwithjoedeal.com/services/the-nbd-guarantee"
@@ -40,8 +40,8 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://nobigdealwithjoedeal.com/"},{"@type":"ListItem","position":2,"name":"Services","item":"https://nobigdealwithjoedeal.com/services"},{"@type":"ListItem","position":3,"name":"The NBD Guarantee","item":"https://nobigdealwithjoedeal.com/services/the-nbd-guarantee"}]}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
   {"@type":"Question","name":"Why three tiers instead of one quote?","acceptedAnswer":{"@type":"Answer","text":"Because not every roof should be the same. A rental that's getting sold in 5 years doesn't need the Elite tier. A forever home does. Three tiers means the right roof for your situation, not the most expensive one I can sell you."}},
-  {"@type":"Question","name":"Is there a tier for hail-prone roofs?","acceptedAnswer":{"@type":"Answer","text":"Yes. Beyond is a fourth option above Elite for homeowners whose main worry is hail. It is built only with TAMKO HailGuard, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD's own written labor warranty on Beyond runs up to 20 years, the same term as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document, and I put its written terms in front of you at the estimate."}},
-  {"@type":"Question","name":"What GAF warranty coverage do I get?","acceptedAnswer":{"@type":"Answer","text":"Joe is a GAF® Certified Contractor, which makes enhanced manufacturer warranty coverage (including System Plus) available on qualifying full-system installs. The warranty registered at install time is what applies — once it's on the paperwork, that's the contract. The NBD Pledge — Joe coming back personally — is independent of GAF and applies for as long as Joe is in business, regardless."}},
+  {"@type":"Question","name":"Is there a tier for hail-prone roofs?","acceptedAnswer":{"@type":"Answer","text":"Yes. Beyond is a fourth option above Elite for homeowners whose main worry is hail. It is built only with TAMKO HailGuard, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD's own written labor warranty on Beyond is on the same terms as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document, and I put its written terms in front of you at the estimate."}},
+  {"@type":"Question","name":"What GAF warranty coverage do I get?","acceptedAnswer":{"@type":"Answer","text":"Joe is a GAF® Certified Contractor, which makes enhanced manufacturer warranty coverage (including System Plus) available on qualifying full-system installs. The warranty registered at install time is what applies — once it's on the paperwork, that's the contract. The NBD Pledge — Joe coming back personally — is independent of GAF and applies regardless."}},
   {"@type":"Question","name":"Can I add LumaNail to a Standard or Preferred roof?","acceptedAnswer":{"@type":"Answer","text":"LumaNail is bundled into Elite. If you want it on a Standard or Preferred build, ask me and I'll work it into the bundle as a make-or-break upgrade — but I don't lead with it as an upcharge."}},
   {"@type":"Question","name":"Why don't you publish exact tier prices?","acceptedAnswer":{"@type":"Answer","text":"Because every roof is different — pitch, square count, decking condition, accessibility, tear-off complexity, insurance documentation. Relative pricing is honest: Preferred is roughly 20% over Standard, Elite is roughly 40% over Standard. Exact numbers come from a free in-person estimate where I actually look at your roof."}}
 ]}</script>
@@ -461,7 +461,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
     <li><a href="/services">Services</a></li>
     <li><a href="/about">About Joe</a></li>
     <li><a href="/blog">Blog</a></li>
-    <li><a href="/inspect" class="nav-cta">Book Inspection &rarr;</a></li>
+    <li><a href="/roof-health-report" class="nav-cta">Book Inspection &rarr;</a></li>
   </ul>
   <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav"><span></span><span></span><span></span></button>
   <script defer src="/assets/js/nbd-nav.js"></script>
@@ -500,9 +500,9 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
   <a href="/visualizer" style="color:#dd875f">Roof Visualizer</a>
   <a href="/roof-check" style="color:#dd875f">Free Roof Check</a>
   <a href="/storm-alerts" style="color:#dd875f">Storm Alerts</a>
-  <a href="/inspect" style="color:#dd875f">Free Inspection</a>
+  <a href="/roof-health-report" style="color:#dd875f">Free Inspection</a>
   <a href="/free-tools" style="color:#dd875f">All Free Tools</a>
-  <a href="/inspect" style="color:#bd5728;font-weight:800;">Book Inspection &rarr;</a>
+  <a href="/roof-health-report" style="color:#bd5728;font-weight:800;">Book Inspection &rarr;</a>
 </div>
 
 <div class="breadcrumb">
@@ -542,8 +542,8 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
     <ul class="sb-list">
       <li><strong>Name-brand architectural shingles</strong> — GAF Timberline by default, or <a href="/services/tamko-impact-resistant-shingles">TAMKO's impact-resistant shingles</a> for hail country. No cheap off-brand substitutes.</li>
       <li><strong>GAF Certified Contractor</strong> — System Plus Limited Warranty available</li>
-      <li><strong><a href="/the-pledge">The Pledge</a> — reactive, for as long as you own the home:</strong> you call about anything I worked on, I come look, free</li>
-      <li><strong>Honest scope</strong> — written labor warranty up to 20 years, by package; manufacturer warranty per product/package; no fine print, no "ask me later"</li>
+      <li><strong><a href="/the-pledge">The Pledge</a> — reactive:</strong> you call about anything I worked on, I come look, free</li>
+      <li><strong>Honest scope</strong> — written labor warranty and manufacturer-backed warranty options, spelled out in your written estimate; no fine print, no "ask me later"</li>
     </ul>
   </div>
 
@@ -565,7 +565,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
         <li class="muted">No LumaNail™ · no GAF Pivot Boot · no proactive annual outreach</li>
       </ul>
       <div class="tc-best"><strong>Best for:</strong> rentals, planning to sell in 5 years, tight budget, "I just need a real roof."</div>
-      <a href="/inspect" class="tc-cta">Book a free inspection</a>
+      <a href="/roof-health-report" class="tc-cta">Book a free inspection</a>
     </div>
 
     <!-- PREFERRED -->
@@ -579,15 +579,15 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
       <ul class="tc-features">
         <li>GAF Timberline HDZ shingles (WindProven™ — no max wind speed with the full system)</li>
         <li>Standard galvanized roofing nails</li>
-        <li><strong>GAF Master Flow Pivot pipe boots</strong> — no parts to fail, 50-yr warranty</li>
+        <li><strong>GAF Master Flow Pivot pipe boots</strong> — no parts to fail, backed by GAF's warranty</li>
         <li>Full GAF system install (all 5 accessory categories)</li>
         <li>Roofivent iVent ECO upgraded bath/kitchen/dryer exhaust</li>
         <li><strong>GAF System Plus Limited Warranty</strong> (GAF terms apply)</li>
-        <li><strong>10-year written labor warranty</strong> — transfers to one next owner within 30 days of sale</li>
+        <li><strong>Written labor warranty</strong> — transfers to one next owner within 30 days of sale</li>
         <li class="muted">No LumaNail™ · no proactive annual outreach</li>
       </ul>
       <div class="tc-best"><strong>Best for:</strong> the forever home you might sell once. The honest middle. <em>When in doubt, this is what I'd put on my own house.</em></div>
-      <a href="/inspect" class="tc-cta">Book a free inspection</a>
+      <a href="/roof-health-report" class="tc-cta">Book a free inspection</a>
     </div>
 
     <!-- ELITE -->
@@ -598,7 +598,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
       <p class="tc-tagline">The roof you don't have to think about again. Premium shingle, the full <a href="/services/the-nbd-build" style="color:#A14A22;font-weight:700;border-bottom:1.5px solid var(--orange)">NBD Build</a> bundle as standard equipment, and the only tier where I proactively reach out every year and send you a written report on your roof.</p>
       <div class="tc-price">≈ <strong>+40% over Standard</strong> on a typical home.</div>
       <ul class="tc-features">
-        <li>GAF Timberline UHDZ shingles (Class 4 impact, 30-yr StainGuard PRO)</li>
+        <li>GAF Timberline UHDZ shingles (Class 4 impact, StainGuard PRO)</li>
         <li><strong>The full <a href="/services/the-nbd-build" style="color:var(--navy);font-weight:700;border-bottom:1.5px solid var(--orange);text-decoration:none">NBD Build</a></strong> — LumaNail™ + GAF Pivot Boot + Roofivent ECO, all standard</li>
         <li>Full GAF system install</li>
         <li><strong>GAF System Plus Limited Warranty</strong></li>
@@ -606,14 +606,14 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
         <li><strong>Signed NBD certificate</strong> — your name and roof on a numbered cert</li>
       </ul>
       <div class="tc-best"><strong>Best for:</strong> "this is the last roof I'll ever buy on this house." Forever home, maximum resale value, never wants to think about it again.</div>
-      <a href="/inspect" class="tc-cta">Book a free inspection</a>
+      <a href="/roof-health-report" class="tc-cta">Book a free inspection</a>
     </div>
   </div>
   <p style="max-width:820px;margin:20px auto 0;text-align:center;font-size:.82rem;color:#666;line-height:1.6">&ldquo;Elite&rdquo; is the name of our top <em>build</em> tier &mdash; it&rsquo;s ours, not a manufacturer program. We&rsquo;re a <strong>GAF Certified</strong> contractor; &ldquo;Master Elite&rdquo; is a separate GAF certification tier and isn&rsquo;t what we&rsquo;re describing here.</p>
   <aside class="tier-beyond" id="beyond" aria-labelledby="beyond-h">
     <p class="tb-eyebrow">A fourth option for hail-prone roofs</p>
     <h3 id="beyond-h">Beyond</h3>
-    <p>If hail is your real worry, there&rsquo;s one more option above Elite: <strong>Beyond</strong>. It&rsquo;s built only with <strong>TAMKO HailGuard</strong>, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD&rsquo;s own written labor warranty on Beyond runs up to 20 years, the same term as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document; I put its written terms in front of you at the estimate.</p>
+    <p>If hail is your real worry, there&rsquo;s one more option above Elite: <strong>Beyond</strong>. It&rsquo;s built only with <strong>TAMKO HailGuard</strong>, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD&rsquo;s own written labor warranty on Beyond is on the same terms as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document; I put its written terms in front of you at the estimate.</p>
     <p class="tb-links"><a href="/services/tamko-impact-resistant-shingles#hailguard">How HailGuard works &rarr;</a> <a href="/blog/how-much-does-roof-cost-cincinnati-2026#per-square">What Beyond costs per square &rarr;</a></p>
   </aside>
 </section>
@@ -660,9 +660,9 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
         </tr>
         <tr>
           <td>Algae warranty</td>
-          <td>StainGuard 10-yr</td>
-          <td>StainGuard Plus 25-yr</td>
-          <td>StainGuard Plus PRO 30-yr</td>
+          <td>StainGuard</td>
+          <td>StainGuard Plus</td>
+          <td>StainGuard Plus PRO</td>
         </tr>
         <tr>
           <td>Roofing fasteners</td>
@@ -701,10 +701,10 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
           <td><span class="check">✓ System Plus</span></td>
         </tr>
         <tr class="pledge-row">
-          <td><a href="/the-pledge" style="color:inherit;border-bottom:1.5px solid var(--orange);font-weight:800">The Pledge</a><br><span style="font-weight:400;font-size:.74rem;color:#666">(reactive — you call, I come)</span></td>
-          <td><span class="check">✓ While you own the home</span></td>
-          <td><span class="check">✓ While you own the home</span></td>
-          <td><span class="check">✓ While you own the home</span></td>
+          <td><a href="/the-pledge" style="color:inherit;border-bottom:1.5px solid var(--orange);font-weight:800">The Pledge</a><br><span style="font-weight:400;font-size:.74rem;color:#666">(you call, I come look, free)</span></td>
+          <td><span class="check">✓ On every job</span></td>
+          <td><span class="check">✓ On every job</span></td>
+          <td><span class="check">✓ On every job</span></td>
         </tr>
         <tr>
           <td>Proactive annual outreach<br><span style="font-weight:400;font-size:.74rem;color:#666">(I call you, walk the roof, send a written report)</span></td>
@@ -885,7 +885,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
     <div class="decide-result" id="decideResult">
       <h3 id="decideResultTitle">For your situation, I'd suggest…</h3>
       <p id="decideResultBody"></p>
-      <a href="/inspect" id="decideResultCta">Book a free inspection</a>
+      <a href="/roof-health-report" id="decideResultCta">Book a free inspection</a>
     </div>
   </div>
 </section>
@@ -913,7 +913,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
 
     <div class="faq-item">
       <div class="faq-q">Is there a tier for hail-prone roofs?</div>
-      <div class="faq-a"><p>Yes. Beyond is a fourth option above Elite for homeowners whose main worry is hail. It is built only with TAMKO HailGuard, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD&rsquo;s own written labor warranty on Beyond runs up to 20 years, the same term as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document, and I put its written terms in front of you at the estimate.</p></div>
+      <div class="faq-a"><p>Yes. Beyond is a fourth option above Elite for homeowners whose main worry is hail. It is built only with TAMKO HailGuard, which TAMKO describes as the first asphalt shingle system backed by a written hail warranty. NBD&rsquo;s own written labor warranty on Beyond is on the same terms as Elite, and its terms are in your contract. The hail warranty is a separate TAMKO document, and I put its written terms in front of you at the estimate.</p></div>
     </div>
 
     <div class="faq-item">
@@ -923,7 +923,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
 
     <div class="faq-item">
       <div class="faq-q">What GAF warranty coverage do I get?</div>
-      <div class="faq-a"><p>Joe is a <strong>GAF® Certified Contractor</strong>, which makes enhanced manufacturer warranty coverage (including System Plus) available on qualifying full-system installs. The warranty registered at install time is what applies — once it's on the paperwork, that's the contract. <strong>The NBD Pledge — Joe coming back personally — is independent of GAF and applies for as long as Joe is in business, regardless.</strong></p></div>
+      <div class="faq-a"><p>Joe is a <strong>GAF® Certified Contractor</strong>, which makes enhanced manufacturer warranty coverage (including System Plus) available on qualifying full-system installs. The warranty registered at install time is what applies — once it's on the paperwork, that's the contract. <strong>The NBD Pledge — Joe coming back personally — is independent of GAF and applies regardless.</strong></p></div>
     </div>
 
     <div class="faq-item">
@@ -1051,7 +1051,7 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
     <p style="font-size:.62rem;color:rgba(255,255,255,.62);line-height:1.6;flex:1;min-width:280px"><span data-nosnippet>Independent Contractor. Not an employee or agent of GAF Materials LLC or TAMKO Building Products LLC. Contractors enrolled in GAF or TAMKO certification programs are not employees or agents of those manufacturers, and neither controls or otherwise supervises these independent businesses. GAF® and GAF Certified™ are either registered trademarks or trademarks of BMIC LLC in the United States and/or other countries. GAF ID 1162011. TAMKO®, TAMKO Pro™, ProShield® and HailGuard™ are trademarks or registered trademarks of TAMKO Building Products LLC. TAMKO Pro ID 181382.</span></p>
   </div>
   <div class="footer-bottom">
-    <p>© 2026 No Big Deal Home Solutions. All rights reserved. No Big Deal Home Solutions is a d/b/a of No Big Deal Solutions LLC. <span style="opacity:.4">·</span> <a href="/privacy" data-nbd-privacy="1" style="color:inherit;text-decoration:none">Privacy</a> <span style="opacity:.4">·</span> <a href="/terms" data-nbd-terms="1" style="color:inherit;text-decoration:none">Terms</a> &middot; <a href="/sms-program" data-nbd-sms="1">Text Messages</a> <span style="opacity:.4">·</span> <a href="/free-roof" data-nbd-freeroof-footer="v1" style="color:inherit;text-decoration:none">Free Roof Program</a> <span class="nbd-social" data-nbd-social="v1">
+    <p>© 2026 No Big Deal Home Solutions. All rights reserved. <span style="opacity:.4">·</span> <a href="/privacy" data-nbd-privacy="1" style="color:inherit;text-decoration:none">Privacy</a> <span style="opacity:.4">·</span> <a href="/terms" data-nbd-terms="1" style="color:inherit;text-decoration:none">Terms</a> &middot; <a href="/sms-program" data-nbd-sms="1">Text Messages</a> <span style="opacity:.4">·</span> <a href="/free-roof" data-nbd-freeroof-footer="v1" style="color:inherit;text-decoration:none">Free Roof Program</a> <span class="nbd-social" data-nbd-social="v1">
   <a class="s-fb" href="https://www.facebook.com/people/No-Big-Deal-Home-Solutions/61577416645584/" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 22v-8h2.6l.4-3H13V9.1c0-.9.2-1.5 1.4-1.5H16V5c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1V11H7v3h2.6v8H13z"/></svg></a>
   <a class="s-ig" href="https://www.instagram.com/nbdhomesolutions" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg></a>
   <a class="s-gg" href="https://share.google/dHlqknguidMfhTFS9" target="_blank" rel="noopener" aria-label="Google Business Profile"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 12.23c0-.68-.06-1.34-.17-1.98H12v3.75h5.4a4.62 4.62 0 0 1-2 3.03v2.52h3.24c1.9-1.74 3-4.3 3-7.32zM12 22c2.7 0 4.97-.9 6.63-2.44l-3.24-2.52c-.9.6-2.05.96-3.39.96-2.61 0-4.82-1.76-5.6-4.13H3.05v2.6A10 10 0 0 0 12 22zm-5.6-7.13A6 6 0 0 1 6.08 12c0-.99.17-1.95.44-2.87V6.53H3.05A10 10 0 0 0 2 12c0 1.6.39 3.14 1.05 4.47l3.35-2.6zM12 5.88c1.47 0 2.8.5 3.84 1.5l2.88-2.88A10 10 0 0 0 12 2 10 10 0 0 0 3.05 7.53l3.35 2.6C7.18 7.63 9.39 5.88 12 5.88z"/></svg></a>
@@ -1071,9 +1071,9 @@ footer { background: var(--navy-dark); color: rgba(255,255,255,.72); padding: 60
 <script defer  src="/assets/js/inline/087ec489fd.js"></script>
 <script defer src="/assets/js/ann-bar.js"></script>
 <!-- STICKY MOBILE CTA STRIP (site-wide, conversion audit 2026-07-03) -->
-<!-- nbd:partial mobile-cta book_href="/inspect" -->
+<!-- nbd:partial mobile-cta book_href="/roof-health-report" -->
 <div class="mobile-cta-strip mobile-cta-bookfirst" role="region" aria-label="Quick contact options">
-  <a href="/inspect" class="mobile-cta-book">Book free inspection</a>
+  <a href="/roof-health-report" class="mobile-cta-book">Book free inspection</a>
   <a href="tel:+18594207382" class="mobile-cta-call mobile-cta-icon" aria-label="Call Joe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg><span>Call</span></a>
   <a href="sms:+18594207382" class="mobile-cta-text mobile-cta-icon" aria-label="Text Joe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg><span>Text</span></a>
 </div>

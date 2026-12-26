@@ -62,6 +62,16 @@ const OPTIONAL_FILLS = ['cosigner_name'];
 /** The two people a template's customer boxes can belong to. */
 const SIGNER_ROLES = ['signer', 'signer2'];
 const SECOND_SIGNER = 'signer2';
+/**
+ * Fills written as money ("$1,200.00"). A box marked noSymbol prints the
+ * amount without its "$", for a PDF that already prints one before the
+ * blank (2026-12-22). Unmarked boxes print the "$" as before.
+ */
+const MONEY_FILLS = ['contract_price', 'down_payment', 'balance_due', 'custom_money'];
+
+function withoutSymbol(text) {
+  return String(text).replace(/^\$/, '');
+}
 const MAX_CUSTOM_BOXES = 80;
 
 /** Fill -> the key the rep types it under when making a copy. */
@@ -221,12 +231,21 @@ function cleanSignatory(v) {
 
 function propertyAddress(lead) {
   const l = lead || {};
-  const street = String(l.address || '').trim();
-  const tail = [l.city, [l.state, l.zip].filter(Boolean).join(' ')].filter((x) => x && String(x).trim()).join(', ');
-  if (!tail) return street;
-  // An address already typed with its city (one-line entry) is not repeated.
-  if (l.city && street.toLowerCase().includes(String(l.city).toLowerCase())) return street;
-  return street ? street + ', ' + tail : tail;
+  const [street, city, state, zip] = [l.address, l.city, l.state, l.zip].map((v) => String(v == null ? '' : v).trim());
+  const stateZip = [state, zip].filter(Boolean).join(' ');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (street && !city && stateZip && new RegExp('\\b' + esc(state || zip) + '\\b[\\s\\d-]*$', 'i').test(street)) return street;
+  if (street && city) {
+    // An address already typed with its city (one-line entry) is not repeated.
+    // A street named after the city ("12 Newport Ave", Newport) is not that.
+    const c = esc(city);
+    const after = '[\\s,]+(?:' + (state ? esc(state) + '\\b|' : '') + '(?:[a-z]+\\.?[\\s,]+)?\\d{5}\\b)';
+    if (new RegExp('(?:^|[\\s,])' + c + after, 'i').test(street)) return street;
+    // Its city, but nothing after it: only the state and zip are added.
+    if (new RegExp('(?:,\\s*|^\\S+\\s+\\S+\\s+\\S.*\\s)' + c + '\\s*$', 'i').test(street)) return stateZip ? street + ', ' + stateZip : street;
+    if (new RegExp(',\\s*' + c + '\\s*,', 'i').test(street)) return street;
+  }
+  return [street, city, stateZip].filter(Boolean).join(', ');
 }
 
 function formatToday(nowMs, timeZone) {
@@ -259,6 +278,7 @@ function sanitizeTemplateFields(fields) {
       }
       out.fill = f.fill;
       out.role = 'signer';
+      if (MONEY_FILLS.includes(f.fill) && f.noSymbol === true) out.noSymbol = true;
       // A named box keeps REQ (the rep must type it) or OPT (may stay blank);
       // every other fill is checked by planFill and a ticked box is never required.
       out.required = CUSTOM_FILLS.includes(f.fill) ? f.required === true : false;
@@ -303,7 +323,11 @@ function planFill(template, lead, opts) {
   for (const f of fields) {
     if (CUSTOM_FILLS.includes(f.fill) || f.fill === CHECK_FILL) {
       // readCustom checked these; a blank or unticked box stays empty.
-      if (custom[f.id]) { values[f.id] = custom[f.id]; filled.push(f); }
+      if (custom[f.id]) {
+        const v = custom[f.id];
+        values[f.id] = f.noSymbol === true && v.text ? { text: withoutSymbol(v.text) } : v;
+        filled.push(f);
+      }
       continue;
     }
     if (f.fill) {
@@ -312,7 +336,7 @@ function planFill(template, lead, opts) {
         if (!OPTIONAL_FILLS.includes(f.fill) && !missing.includes(f.fill)) missing.push(f.fill);
         continue;
       }
-      values[f.id] = { text: v };
+      values[f.id] = { text: f.noSymbol === true && MONEY_FILLS.includes(f.fill) ? withoutSymbol(v) : v };
       filled.push(f);
     } else if (f.role === SECOND_SIGNER && !secondSigner) {
       continue;
@@ -389,8 +413,20 @@ function fillsUsed(fields) {
   return Object.keys(FILLS).filter((k) => used.has(k));
 }
 
+/** May someone in `team` use this template because its owner shared it? */
+function sharedWith(t, team) {
+  return !!(t && t.shared === true && typeof team === 'string' && team && t.companyId === team);
+}
+/** Sharing is for whoever runs the company: its owner, a company_admin or a manager. */
+function canShare(uid, claims, team) {
+  const role = (claims && claims.role) || '';
+  if (!team || role === 'viewer') return false;
+  return team === uid || role === 'company_admin' || role === 'manager';
+}
+
 module.exports = {
-  FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, CUSTOM_FILLS, CHECK_FILL, OPTIONAL_FILLS, SIGNER_ROLES, SECOND_SIGNER, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
+  sharedWith, canShare,
+  FILLS, ENTRY_FILLS, PARAGRAPH_FILLS, CUSTOM_FILLS, CHECK_FILL, OPTIONAL_FILLS, SIGNER_ROLES, SECOND_SIGNER, MONEY_FILLS, REPLACEABLE, ID_RE, isOwnTemplatePath, cleanSignatory,
   propertyAddress, formatToday, sanitizeTemplateFields, planFill, describeMissing,
   parseDollars, formatCents, readEntries, layoutParagraph, fillsUsed, signerOf, withCardFeeAddendum,
   readCustom, signersOf, customBoxes, hasSecondSigner, boxName,

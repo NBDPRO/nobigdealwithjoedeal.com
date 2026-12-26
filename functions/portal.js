@@ -1762,6 +1762,7 @@ exports.uploadHomeownerPhoto = onRequest(
       } catch (notifErr) {
         logger.warn('[uploadHomeownerPhoto] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'photo', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({
         ok: true,
@@ -1989,6 +1990,7 @@ exports.requestCallback = onRequest(
       } catch (notifErr) {
         logger.warn('[requestCallback] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'callback', leadId: tok.leadId, ownerUid: tok.ownerUid, when: label });
 
       res.status(200).json({
         ok: true,
@@ -2129,6 +2131,7 @@ exports.reportWarrantyClaim = onRequest(
       } catch (notifErr) {
         logger.warn('[reportWarrantyClaim] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'warranty', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({ ok: true });
     } catch (err) {
@@ -2322,6 +2325,7 @@ exports.submitCustomerRating = onRequest(
       } catch (notifErr) {
         logger.warn('[submitCustomerRating] notification create failed', { msg: notifErr.message });
       }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'rating', leadId: tok.leadId, ownerUid: tok.ownerUid, stars: starsNum });
 
       // Return the Google review URL so the portal can offer the public
       // review. Resolve from the rep's user doc — same field surfaced in
@@ -2516,6 +2520,7 @@ exports.sendPortalMessage = onRequest(
           createdAt: FieldValue.serverTimestamp(),
         });
       } catch (_) { /* non-critical */ }
+      await require('./customer-action-push').pushCustomerAction(db, { kind: 'message', leadId: tok.leadId, ownerUid: tok.ownerUid });
 
       res.status(200).json({
         ok: true,
@@ -2788,6 +2793,10 @@ exports.getEstimateForView = onRequest(
     } catch (e) {
       logger.warn('[getEstimateForView] activity log failed', { msg: e.message });
     }
+    // The same "they opened it" alert every other page sends (one per lead per 6h).
+    if (!isPreviewTok) {
+      await awaitBriefly([EVA.recordEstimateView(db, { leadId: String(tok.leadId), ownerUid: tok.ownerUid || null, source: 'review_link' })]);
+    }
 
     // Return a redacted view of the estimate. We strip internal
     // fields (margin, costBasis, internalNotes) that the homeowner
@@ -2882,6 +2891,9 @@ exports.getEstimateForView = onRequest(
       owner:       est.owner || evLeadText(tokLead && (tokLead.name || [tokLead.firstName, tokLead.lastName].filter(Boolean).join(' ')), 120) || null,
       createdAt:   est.createdAt?.toDate?.()?.toISOString() || null,
       number:      est.number || null,
+      // CRM-046 follow-up (2026-12-14): the saved valid-through date
+      // ('YYYY-MM-DD' only), so estimate-view.js states it.
+      validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
       meas:        est.meas || est.measurements || null,
       tiers:       safeTiers,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see

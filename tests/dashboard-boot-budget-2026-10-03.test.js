@@ -334,6 +334,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // export changes). Measured with the pinned esbuild against main f82b511: main 2,680,615 B (102 B of room), #3564
 // 2,690,229 B (+9,614 B), 9,512 B over. Own line.
 SHIPPED_CEILING.localBytes += 9 * 1024 + 512;
+// +1 KB shipped local, deliberate (2026-12-22, Joe: "Raise both", up to 6 KB dashboard and 2 KB customer page for the
+// template sweep, J-056): the money and privacy half. Measured 2,699,728 B against 2,699,060 B; the customer page fits
+// as it is. The rest of the raise lands with #3628. Own line.
+SHIPPED_CEILING.localBytes += 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -451,6 +455,7 @@ CEILING.htmlBytes += 1 * 1024;
 console.log('\nDASHBOARD BOOT BUDGET');
 const m = measure(fs.readFileSync(path.join(PRO, 'dashboard.html'), 'utf8'), PRO);
 const kb = (n) => Math.round(n / 1024) + ' KB';
+const spare = (got, ceil) => ' (' + (ceil - got) + ' B to spare)'; // whole KB hides which side of the line a page is on
 // Readable-source byte gates: enforced only when the shipped gates cannot run (laptop without esbuild).
 const SHIPPED_GATES = !!ESBUILD;
 function srcBytes(name, got, ceil) {
@@ -478,9 +483,9 @@ if (!SHIPPED_GATES) {
   if (process.env.CI) ok('shipped-byte gates can run (pinned esbuild installed)', false, why);
   else console.log('  ! SKIPPED: ' + why + ' (the readable gates above were enforced instead)');
 } else {
-  ok('shipped blocking bytes: ' + kb(m.shippedBlockingBytes) + ' ≤ ' + kb(SHIPPED_CEILING.blockingBytes), m.shippedBlockingBytes <= SHIPPED_CEILING.blockingBytes);
+  ok('shipped blocking bytes: ' + kb(m.shippedBlockingBytes) + ' ≤ ' + kb(SHIPPED_CEILING.blockingBytes) + spare(m.shippedBlockingBytes, SHIPPED_CEILING.blockingBytes), m.shippedBlockingBytes <= SHIPPED_CEILING.blockingBytes);
   ok('shipped template-deferred bytes: ' + kb(m.shippedTemplateBytes) + ' ≤ ' + kb(SHIPPED_CEILING.templateBytes), m.shippedTemplateBytes <= SHIPPED_CEILING.templateBytes);
-  ok('shipped local script bytes: ' + kb(m.shippedLocalBytes) + ' ≤ ' + kb(SHIPPED_CEILING.localBytes), m.shippedLocalBytes <= SHIPPED_CEILING.localBytes);
+  ok('shipped local script bytes: ' + kb(m.shippedLocalBytes) + ' ≤ ' + kb(SHIPPED_CEILING.localBytes) + spare(m.shippedLocalBytes, SHIPPED_CEILING.localBytes), m.shippedLocalBytes <= SHIPPED_CEILING.localBytes);
   // Controls: the shipped measure really is the minified output, and minifying keeps what the CRM relies on.
   ok('control: shipped bytes are the minified bytes (well under the readable bytes)', m.shippedLocalBytes > 0 && m.shippedLocalBytes < m.localBytes * 0.8,
     kb(m.shippedLocalBytes) + ' vs ' + kb(m.localBytes));
@@ -577,7 +582,7 @@ srcBytes('customer blocking bytes', cm.blockingBytes, CUSTOMER_CEILING.blockingB
 srcBytes('customer local script bytes', cm.localBytes, CUSTOMER_CEILING.localBytes);
 if (SHIPPED_GATES) {
   ok('customer: shipped blocking bytes: ' + kb(cm.shippedBlockingBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedBlockingBytes), cm.shippedBlockingBytes <= CUSTOMER_CEILING.shippedBlockingBytes);
-  ok('customer: shipped local script bytes: ' + kb(cm.shippedLocalBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedLocalBytes), cm.shippedLocalBytes <= CUSTOMER_CEILING.shippedLocalBytes);
+  ok('customer: shipped local script bytes: ' + kb(cm.shippedLocalBytes) + ' ≤ ' + kb(CUSTOMER_CEILING.shippedLocalBytes) + spare(cm.shippedLocalBytes, CUSTOMER_CEILING.shippedLocalBytes), cm.shippedLocalBytes <= CUSTOMER_CEILING.shippedLocalBytes);
 }
 
 // Positive controls: the counter must see what it claims to count.

@@ -694,6 +694,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-cdocs-test 'node firestore-rules.company-docs.test.js'
+      # Template Builder (2026-12-22, J-055): companies/{cid}/docFormats. Own file (positive controls inside).
+      - name: Run template-builder rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-tplbuild-test 'node firestore-rules.template-builder.test.js'
       # Sub paperwork tracker (2026-10-19): companies/{cid}/subs paperwork fields + subs/{id}/papers pointers. Own file.
       - name: Run sub-paperwork rules tests under emulator
         run: |
@@ -1446,6 +1451,21 @@ jobs:
         run: |
           cd tests
           npx playwright install --with-deps chromium
+      # A GAF quote and a TAMKO quote (2026-12-22, J-059): the builder's own payload printed by
+      # render-pdf.js on real Handlebars and Chromium, read back page by page. It rides in this
+      # job because it needs the same two installs. The PDFs are kept a week; the customer and
+      # the job are made up.
+      - name: Print a GAF and a TAMKO quote
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/roof-brand-pdf" node roof-brand-real-pdf-2026-12-22.test.js
+      - name: Keep the printed quotes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roof-brand-pdf
+          path: tests/roof-brand-pdf/
+          retention-days: 7
       # Run from tests/ so `require('playwright')` resolves, and run each
       # explicitly — no glob, so a renamed file fails loudly here rather than
       # silently dropping out of the run.
@@ -1457,6 +1477,35 @@ jobs:
           node esign-setup-placement.test.js
           node esign-setup-void-2026-09-16.test.js
           node esign-signature-reachable.test.js
+      # An estimate with the company's own pages around it (2026-12-22, J-055): renderPdf
+      # itself on real Handlebars, Chromium and pdf-lib, read back page by page. It rides in
+      # this job because it needs the same two installs. The PDFs are kept a week so a
+      # person can look at them; every name and price in them is made up.
+      - name: Print an estimate with the company's own pages
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/estimate-pages-pdf" node estimate-pages-real-pdf-2026-12-22.test.js
+      - name: Keep the printed estimates
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: estimate-pages-pdf
+          path: tests/estimate-pages-pdf/
+          retention-days: 7
+      # Page one of all eight server PDFs (2026-12-22): render-pdf.js on real Handlebars and
+      # the function's own Chromium, read back page by page. It rides in this job because it
+      # needs the same two installs. The PDFs are kept a week; everything in them is made up.
+      - name: Print every server PDF and read page one
+        run: |
+          cd tests
+          NBD_PDF_OUT="$PWD/server-pdfs" node server-pdf-page-one-2026-12-22.test.js
+      - name: Keep the server PDFs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-pdfs
+          path: tests/server-pdfs/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no

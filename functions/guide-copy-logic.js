@@ -20,7 +20,7 @@
 const SITE = 'https://nobigdealwithjoedeal.com';
 const PHONE_DISPLAY = '(859) 420-7382';
 const PHONE_TEL = 'tel:+18594207382';
-const REPLY_TO = 'jd@nobigdealwithjoedeal.com';
+const REPLY_TO = 'info@nobigdealwithjoedeal.com';
 
 // The wording the checkbox shows, versioned so a stored yes says what it agreed to.
 const STORM_TIPS_CONSENT_VERSION = 'guide-storm-tips-2026-11-26';
@@ -36,6 +36,13 @@ const GUIDES = {
   'siding-gutter-buyers-guide':       { title: "Siding & Gutter Buyer's Guide", file: 'NBD-Siding-Gutter-Buyers-Guide.pdf' },
 };
 const GUIDE_SLUGS = Object.keys(GUIDES);
+
+// PDFs taken down until Docs Studio rebuilds them (2026-12-22, J-046: the old
+// copies printed warranty years and the old Pledge). The page hides its email
+// box when the PDF is missing, and guideCopyEmail sends nothing for these.
+// Take a slug out of this set when its rebuilt PDF is back under docs/guides/pdf.
+const PDF_DOWN = new Set(['compare-roofing-quotes-checklist', 'home-care-warranty-card', 'kentucky-ohio-storm-claim-guide', 'siding-gutter-buyers-guide']);
+function pdfReady(s) { return isGuideSlug(s) && !PDF_DOWN.has(s); }
 
 function isGuideSlug(s) {
   return typeof s === 'string' && Object.prototype.hasOwnProperty.call(GUIDES, s);
@@ -102,7 +109,7 @@ function emailHtml({ slug, postalAddress }) {
       <p>You can also read it any time on the website: <a href="${guideUrl(slug)}" style="color:#BD5728; font-weight:600;">${title} &rarr;</a></p>
       <p>If something in it doesn't match what you're seeing on your house, I'm happy to come take a look. The inspection is free.</p>
       <p style="text-align:center;">
-        <a class="cta-button" href="${SITE}/inspect">Book a free inspection</a>
+        <a class="cta-button" href="${SITE}/roof-health-report">Book a free inspection</a>
       </p>
       <p class="muted" style="text-align:center;">Or call or text me at <a href="${PHONE_TEL}" style="color:#BD5728;">${PHONE_DISPLAY}</a>, or just reply to this email.</p>
       <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>
@@ -130,6 +137,6 @@ function crmNoteLines(data) {
 }
 
 module.exports = {
-  SITE, REPLY_TO, GUIDES, GUIDE_SLUGS, STORM_TIPS_CONSENT_VERSION, GUIDE_COPY_RECIPIENT_DAILY_CAP,
+  SITE, REPLY_TO, GUIDES, GUIDE_SLUGS, PDF_DOWN, pdfReady, STORM_TIPS_CONSENT_VERSION, GUIDE_COPY_RECIPIENT_DAILY_CAP,
   isGuideSlug, isValidEmail, guideUrl, pdfUrl, subjectFor, attachmentFor, emailHtml, crmNoteLines,
 };

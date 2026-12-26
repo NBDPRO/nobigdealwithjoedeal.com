@@ -13,9 +13,9 @@ keywords: [compare roofing quotes, roof replacement, roofing estimate, roof warr
 date: 2026-10-16
 compliance:
   - '"Fully insured", never "licensed". GAF Certified (not Master Elite); TAMKO Pro Gold; IKO ROOFPRO Advantage; James Hardie Alliance member (never "certified").'
-  - Labor warranty by package - Standard 5 years (not transferable), Preferred 10 (transferable once, within 30 days of the sale), Elite 20 (fully transferable). GAF System Plus on Standard and up; it covers materials, not workmanship.
+  - Labor warranty by package - Standard not transferable, Preferred transferable once (within 30 days of the sale), Elite fully transferable. Never print a warranty length (Joe 2026-12-21): say "manufacturer-backed warranty options, spelled out in your written estimate". GAF System Plus on Standard and up; it covers materials, not workmanship.
   - GAF Timberline UHDZ is UL 2218 Class 4, stated plainly.
-  - $150 written photo report. The NBD Pledge is a promise, not a warranty term.
+  - $150 written photo report. The NBD Pledge line is Joe's pick (2026-12-25): "Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate."
   - No prices quoted beyond pointing to /estimate. No star ratings or review counts.
 ---
 
@@ -57,7 +57,7 @@ Here's how ours compares by package, so you know what to ask other roofers:
 ::: compare caption="No Big Deal roof packages"
 | | Standard | Preferred | Elite |
 |---|---|---|---|
-| Written labor warranty | 5 years | 10 years | 20 years |
+| Written labor warranty | In your estimate | In your estimate | In your estimate |
 | Transfers when you sell | No | Once, within 30 days of the sale | Fully |
 | GAF System Plus | Yes | Yes | Yes |
 | Annual inspection | No | No | Yes |
@@ -66,8 +66,8 @@ Here's how ours compares by package, so you know what to ask other roofers:
 
 GAF System Plus covers GAF shingles and qualifying GAF accessories. It doesn't cover workmanship; that's what the written labor warranty is for. The GAF Timberline UHDZ shingle on our Elite package is UL 2218 Class 4 impact-rated.
 
-> [!PLEDGE] A promise, not a warranty term
-> On every job and every package: for as long as you own the home, we'll come back and make it right.
+> [!PLEDGE] The NBD Pledge
+> Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.
 
 # Questions to ask every roofer
 
@@ -106,6 +106,6 @@ My inspection is free and includes photos, which I show or text you. If you want
 
 # Next step
 
-For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free inspection at nobigdealwithjoedeal.com/inspect, or call or text me at (859) 420-7382. I'll answer every question on this list.
+For a quick ballpark before anyone comes out, try the free instant estimate at nobigdealwithjoedeal.com/estimate. For a written, itemized quote with photos, book a free inspection at nobigdealwithjoedeal.com/roof-health-report, or call or text me at (859) 420-7382. I'll answer every question on this list.
 
 Joe Deal, No Big Deal Home Solutions
