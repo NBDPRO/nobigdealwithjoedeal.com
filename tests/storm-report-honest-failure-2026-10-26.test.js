@@ -316,7 +316,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     await g.unlock();
     ok('…the result, its storm table source line and the lead story carry the real numbers', g.active === 'rc-result'
       && g.posted && g.posted.payload.story === 'ROOF CHECK | 3 events/5yr (2 hail, 1 wind, 0 tornado, max 1.5″) | roof age: 5-10 (asphalt) | signs: none'
-      && /Report range: 5 years within 30 miles\.$/.test(g.el('rc-rep-source').textContent), g.posted && g.posted.payload.story);
+      && /Report range: 5 years within 30 miles\. The list shows 1 of the 3 reports\.$/.test(g.el('rc-rep-source').textContent), g.posted && g.posted.payload.story);
   }
 
   console.log('\nPAGE — Retry runs the lookup again and restores the normal teaser when it works');
@@ -376,7 +376,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     ok('without AbortController the lookup still works (no signal passed)', u.fetchOpts[0] === undefined && u.el('rc-teaser-headline').textContent === 'We found 3 storm events near this address', u.fetchOpts[0]);
   }
 
-  console.log('\nPAGE — a partial lookup that did find storms keeps them and says it may be incomplete');
+  console.log('\nPAGE — a partial lookup that did find storms keeps them and says there may be more');
   {
     const PART = Object.assign({}, GOOD, { partial: true, failedYears: 2 });
     const p = loadPage(respond(200, PART));
@@ -386,7 +386,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     ok('…with Retry offered', p.el('rc-retry').hidden === false);
     await p.unlock();
     ok('full report: the table and stats are the real ones', /storm events/.test(p.el('rc-rep-summary').innerHTML) && /rc-tag rc-hail/.test(p.el('rc-rep-rows').innerHTML));
-    ok('full report: the source line no longer claims a clean five-year range', /may be incomplete/.test(p.el('rc-rep-source').textContent) && /Source: /.test(p.el('rc-rep-source').textContent), p.el('rc-rep-source').textContent);
+    ok('full report: the source line no longer claims a clean five-year range', /there may be more/.test(p.el('rc-rep-source').textContent) && /Source: /.test(p.el('rc-rep-source').textContent), p.el('rc-rep-source').textContent);
     ok('lead story: counts the years actually checked (3, not 5)', p.posted && p.posted.payload.story === 'ROOF CHECK | 3 events/3yr (2 hail, 1 wind, 0 tornado, max 1.5″) | roof age: 5-10 (asphalt) | signs: none', p.posted && p.posted.payload.story);
     const light = loadPage(respond(200, { counts: { total: 2, hail: 0, wind: 2, tornado: 0, stormDays: 1 }, maxHail: null, years: 5, radiusMi: 30, partial: true, failedYears: 1, events: [{ date: '2026-05-17T00:25:00Z', type: 'wind', magnitude: 50, unit: 'mph', distanceMi: 4, severity: 'minor' }] }));
     await light.generate(); await light.unlock();

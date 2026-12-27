@@ -14,3 +14,5 @@
 4. Undo: `--rollback hail-backup.json --apply` puts every old mark back, except where a newer one exists. Keep the backup file: it is the only undo.
 
 **Also seen, not changed here.** `functions/storm-report.js` (the public Roof Check page) reads a year of OH, KY and IN in one request and assumes that stays under the feed's 10,000-report cap. The past year is over it: the one-request read returned 841 hail reports, the same year read in pieces 1,031. The newest year on that page can be missing reports.
+
+**2026-12-27, later the same day.** Joe asked for that fix (draft PR). A full answer is now read again in halves, and a year that still cannot be read whole shows as incomplete on the page and is not kept. "Hail within 10 miles" is counted over every report instead of the newest 200. Guard: `tests/roof-check-full-year-2026-12-27.test.js`. Answers kept before it goes live can still show a low count for up to 24 hours.
