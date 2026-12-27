@@ -1,0 +1,34 @@
+# Kitchen-Table Presentation layout (2026-12-27, J-078)
+
+The second of the ten new layouts in the all-layouts audit (spec §6.9). The rep picks a saved estimate, looks it over, and turns the screen to the homeowner: photos of their house, the packages with prices, what is included, what is due when, and the signing page. Pick it in Settings > Appearance > Layouts, or from any layout's Menu > Switch layout. Nobody is moved to it.
+
+**At the table:** Choose an estimate, type the name, tap it, check the photos, Start presenting, turn the screen. They tap a package and the total follows. Review and sign opens the signing page. Press and hold Exit to get back.
+
+**A homeowner is looking at it, so:**
+
+| Rule | How it is held |
+|---|---|
+| Costs, margins, markup, quantities and notes never show | `js/layouts/present-logic.js` `homeownerView()` builds a new object from a short list of fields. The page is drawn from that object only. A field added to an estimate later has no way in. |
+| No other customer shows | `<html class="pz-lock">` (rule in `css/layout-system.css`) hides everything in the page but the homeowner's own: the CRM, pop-up messages, search, other layouts. The tab title loses the name too. |
+| Not while it loads | The lock is remembered for the tab (`sessionStorage nbd_presenting`: ids only). `shape-preboot.js` puts it on before first paint, and `layout-system.js` applies no other layout until the rep leaves. |
+| Not when something fails | No estimate, no signal, a missing script or a crash all show the same plain "One moment" page. It tries again by itself and never falls back to Classic. |
+| A homeowner can't wander off | Exit takes a one second hold; the CRM's keys are off. Leaving lands on this customer's setup screen, not a list. |
+
+What the page can't do is stop the phone's own notifications. The setup screen says to turn on Do Not Disturb.
+
+**Same words, same numbers as the estimate page they get by link:**
+
+| Part | Where it comes from |
+|---|---|
+| Package names, words, warranty sentence | `CloseBoard.homeownerCards()`, new, read off the deal page's own functions |
+| Which packages, and their prices | `estimate.prices`, or `NBDAcceptedTier.offerableTierPrices()` for a line-by-line estimate |
+| What is due when | `NBDDepositRule.fromEstimate()` |
+| What's included | line names only (`NBDCustomerEstimateRows.buildDisplayRows()`), money words left out |
+| Optional add-ons | the ones the rep put on that estimate's signing page |
+
+- It never makes a signing page. The estimate's Send step does, after its price and margin checks. With no signing page, or one with other prices, Review and sign does not show, and the setup screen says how to make one.
+- Nothing is saved or sent. A package tapped here changes nothing on the estimate; the setup screen shows the last one picked.
+- No monthly payment (Joe, 2026-12-02). Job photos only, no supplier product photos (Joe, 2026-11-18).
+- Signed, deleted and unpriced estimates are not offered.
+
+Tests: `tests/layout-present-2026-12-27.test.js` (fills every other field with a marker and looks for it); painted checks in `tests/layouts-visual-audit/present.section.js` (every frame of a reload, a blocked script, a pop-up about another customer).

@@ -53,6 +53,16 @@
     if (localStorage.getItem('nbd_sunlight') === 'on') document.documentElement.classList.add('sun-all');
   } catch (e) {}
   try {
+    // This tab was showing a homeowner their estimate (js/layouts/present.js):
+    // cover the page before anything paints, whichever layout is saved.
+    if (sessionStorage.getItem('nbd_presenting')) {
+      document.documentElement.classList.add('pz-lock');
+      document.documentElement.setAttribute('data-layout', 'present');
+      if (document.readyState === 'loading') document.write('<link rel="stylesheet" id="nbd-layout-css" data-layout-css="present" href="/pro/css/layouts/present.css">');
+      return;
+    }
+  } catch (e) {}
+  try {
     var de = document.documentElement;
     var c = JSON.parse(localStorage.getItem('nbd_layout_resolved') || 'null');
     if (!c || typeof c !== 'object') return;

@@ -137,6 +137,17 @@
     return (w && typeof w.text === 'string') ? w.text : null;
   }
 
+  // The package cards as this page prints them, for Kitchen-Table Presentation
+  // (layouts/present-logic.js, 2026-12-27): one source for the names, the words
+  // and the warranty sentence. o: { prices: { tier: dollars }, jobType, roofMaker }.
+  function homeownerCards(o) {
+    const pr = (o && o.prices) || {};
+    const deal = { jobWarranty: _jobWarrantyOf(o), roofMaker: (o && o.roofMaker) || null };
+    return presentDealTiers(dealTiers().filter(t => Number(pr[t]) > 0)).map(t => ({
+      tier: t, label: tierDisplayLabel(t), price: Number(pr[t]), text: TIER_DESCRIPTIONS[t] || '', warranty: dealWarrantyText(deal, t)
+    }));
+  }
+
   // Per-tier card copy (2026-09-25). The cards promised scope no tier price
   // buys: Best was "Complete roof system with full deck replacement and
   // gutters", Better "adds ice & water shield, hip caps, pipe boots, partial
@@ -2141,6 +2152,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     createNew,
     createFromEstimate,
     findOpenDealForEstimate,
+    homeownerCards,
+    brandContact: _brandContact,
     // Upload the page + mint the single-use /deal/<token> accept link (null on
     // failure; the reason is already toasted).
     getAcceptLink: getDealAcceptLink,

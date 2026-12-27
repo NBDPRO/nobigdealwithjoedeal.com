@@ -292,6 +292,16 @@
     supports: { wallpaper: false, glass: false, sunlight: true },
   });
 
+  // L17 Kitchen-Table Presentation (2026-12-27). Every screen; made for a tablet or a phone turned to the homeowner.
+  register({
+    id: 'present', name: 'Kitchen-Table Presentation', version: 1,
+    blurb: 'Turn the screen to the homeowner: their photos, packages and prices, with your costs and other customers hidden.',
+    surfaces: SURFACES, tier: 'free',
+    script: 'js/layouts/present.js', css: 'css/layouts/present.css',
+    needs: { script: ['js/layouts/kit.js', 'js/accepted-tier-chip.js?v=5', 'js/roof-systems.js?v=1', 'js/deal-packet.js?v=1', 'js/layouts/present-logic.js'], css: ['css/layouts/kit.css', 'css/layouts/present.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: false },
+  });
+
   // L01 Bento Board (D5). A rearrangeable grid of widget tiles on Home, every
   // screen (a phone gets two columns). Wraps the CRM's existing widget modules;
   // its script, stylesheet and the shared kit load only while it is active.
@@ -540,8 +550,12 @@
   // opts.source: why this layout (resolve()'s source, or 'preview').
   // Returns a promise of the applied id. A newer apply() supersedes an older
   // one still loading assets (rapid picker clicks never land out of order).
+  // A homeowner has the screen (Kitchen-Table Presentation, js/layouts/present.js): until the rep takes it
+  // back no other layout goes up, and a failed load is tried again instead of showing Classic's customers.
+  function presenting() { return root.classList.contains('pz-lock'); }
   function apply(id, opts) {
     var o = opts || {};
+    if (presenting()) id = 'present';
     var def = R.get(id) || R.get(R.FALLBACK);
     var seq = ++applySeq;
     var surf = surface();
@@ -553,6 +567,7 @@
       // overlay, or the sidebar hidden with nothing in its place): show
       // Classic, say so once, and try the real pick again on the next boot.
       if (def.id !== R.FALLBACK && def.script && !impls[def.id]) {
+        if (presenting()) { setTimeout(refresh, 4000); return current.id; }
         noteLoadFailure(def);
         return apply(R.FALLBACK, { source: 'fallback' });
       }
