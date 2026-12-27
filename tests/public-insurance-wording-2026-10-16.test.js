@@ -155,5 +155,24 @@ ok('no Kentucky page has NBD sending the supplement to the carrier', !kyHits.len
   ok('Florence (KY) neighbor FAQ: new answer in JSON-LD and in the visible FAQ', page.split(want).length - 1 === 2);
 }
 
+// ── 5. No page says Joe meets or works with the adjuster ───────────────
+// 2026-12-25 (Joe, "Yes, all four"): every adjuster line comes off the public
+// pages. The hail page kept one where nobody saw it: its Service JSON-LD said
+// "Joe Deal works directly with your insurance adjuster." plain() leaves JSON-LD
+// in the text; meta descriptions live in attributes, so they are read here too.
+// terms.html keeps its line until the attorney answers (left for counsel 2026-12-25).
+{
+  const MEETS = /\b(I|we|Joe|Joe Deal|NBD)( will| can|'ll| also)? (meets?|works?|attends?|talks?|deals?)( directly)?( with)? (your|the) (insurance )?(adjuster|insurer|insurance company)|\b(meet|meeting|work directly with|works directly with) (your|the) (insurance )?adjuster\b/i;
+  const COUNSEL = new Set(['docs/terms.html']);
+  const found = FILES.filter((f) => /\.html$/.test(f) && !COUNSEL.has(rel(f))).map((f) => {
+    const src = stripComments(fs.readFileSync(f, 'utf8'), f);
+    const metas = (src.match(/<meta\b[^>]*\bcontent="[^"]*"/gi) || []).map((m) => m.replace(/^[\s\S]*\bcontent="/i, '').replace(/"$/, ''));
+    const t = plain(src + ' \n ' + metas.join(' | '));
+    const m = t.match(MEETS);
+    return m ? rel(f) + ': "' + t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40).trim() + '"' : null;
+  }).filter(Boolean);
+  ok('no public page, JSON-LD or meta description says Joe meets or works with the adjuster', !found.length, found.slice(0, 8).join('\n      '));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }
