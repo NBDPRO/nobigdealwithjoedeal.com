@@ -212,6 +212,14 @@ for (const [size, use] of [['desk', DESK], ['phone', PHONE]].filter((x) => !proc
         await page.evaluate(() => { const b = document.getElementById('v2ownPages'); for (let p = b; p; p = p.parentElement) { if (p.classList && p.classList.contains('collapsed')) p.classList.remove('collapsed'); if (p.tagName === 'DETAILS') p.open = true; } b.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(600); await shot('builder-pages');
         return st;
       });
+      if (size === 'desk') await step('stock formats on paper', async () => {
+        const core = require('../../docs/pro/js/template-builder-core.js'), fm = require('../../docs/pro/js/template-builder-formats.js');
+        const sharpLogo = await page.evaluate(() => (window._brandLogoSrc ? window._brandLogoSrc() : '')).catch(() => '');
+        const brand = { legalName: 'No Big Deal Solutions LLC', displayName: 'No Big Deal Home Solutions', tagline: 'No Big Deal, We Got You Covered', colors: { primary: '#1a3057', accent: '#BD5728' }, contact: { phone: '(859) 420-7382', email: 'info@nobigdealwithjoedeal.com', website: 'nobigdealwithjoedeal.com' } };
+        const p3 = await context.newPage(); await p3.setViewportSize({ width: 720, height: 960 }); await p3.emulateMedia({ media: 'print' }); const out = [];
+        for (const f of fm) { const t = core.sanitizeTemplate(f); await p3.setContent(core.render(t, { brand, logoSrc: sharpLogo, answers: core.startAnswers(t, {}) }), { waitUntil: 'load' }); await p3.waitForTimeout(250); out.push([f.id, (await p3.evaluate(() => document.querySelector('.tb-page').scrollHeight)) / 960]); }
+        await p3.close(); return { logo: sharpLogo.length, out };
+      });
       await step('switch off again', async () => {
         await db.doc('feature_flags/' + NBD).set({ templateBuilder: false }, { merge: true }); await page.goto('/pro/template-builder'); await expect(host).toContainText('switched on for this account yet', { timeout: 30_000 }); await shot('off');
         const t = await db.collection('companies/' + NBD + '/docFormats').get(); await db.doc('feature_flags/' + NBD).set({ templateBuilder: true }, { merge: true }); return { templatesKept: t.size };
