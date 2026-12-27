@@ -173,11 +173,13 @@ function pageHelpers() {
         const slot = document.querySelector('[data-cwk-slot="mission"]');
         const scrub = document.querySelector('.mc-scrub');
         return { map: r('.mc-map'), center: r('.mc-center'), slot: r('[data-cwk-slot="mission"]'), alerts: r('.mc-left'), path: r('.mc-right'),
+          calm: document.getElementById('nbdMissionRoot').getAttribute('data-calm') === '1', mapW: Math.round(document.querySelector('.mc-map').getBoundingClientRect().width),
           inMap: !!(slot && slot.closest('.mc-center')), card: !!(slot && slot.querySelector('.cwk-card')), scrub: scrub ? Math.round(scrub.getBoundingClientRect().height) : null };
       });
       ok('D2 Mission: the map has real height on a phone (>= 200 px)', mc.map && mc.map.h >= 200, JSON.stringify(mc.map));
       ok('D2 Mission: map, then Alerts, then In the path, then the closes-week card; nothing overlaps',
-        mc.card && !mc.inMap && mc.alerts.t >= mc.center.b - 1 && mc.path.t >= mc.alerts.b - 1 && mc.slot.t >= mc.path.b - 1, JSON.stringify(mc));
+        mc.card && !mc.inMap && mc.alerts.t >= mc.center.b - 1 && (mc.calm ? mc.path.h === 0 && mc.slot.t >= mc.alerts.b - 1 : mc.path.t >= mc.alerts.b - 1 && mc.slot.t >= mc.path.b - 1), JSON.stringify(mc));
+      ok('Mission: the map runs edge to edge on a phone', mc.mapW >= 388, String(mc.mapW));
       ok('D8 Mission: the storm scrubber (when shown) is >= 44 px tall', mc.scrub === null || mc.scrub >= 44, String(mc.scrub));
       ok('Mission: nothing scrolls sideways at 390', await noSideScroll(page));
       await shot(page, 'mission-390-' + theme);
@@ -284,9 +286,16 @@ function pageHelpers() {
       const mcL = await lp.evaluate(() => {
         const b = (s) => document.querySelector(s).getBoundingClientRect();
         const slot = document.querySelector('[data-cwk-slot="mission"]');
-        return { map: Math.round(b('.mc-map').height), card: !!(slot && slot.querySelector('.cwk-card')), underLeft: b('[data-cwk-slot="mission"]').top >= b('.mc-left').bottom - 1 && Math.abs(b('[data-cwk-slot="mission"]').left - b('.mc-left').left) < 2, scrub: (document.querySelector('.mc-scrub') || { getBoundingClientRect: () => ({ height: 44 }) }).getBoundingClientRect().height };
+        const calm = document.getElementById('nbdMissionRoot').getAttribute('data-calm') === '1', m = b('.mc-map'), rt = b('.mc-right');
+        return { gapL: Math.round(m.left - b('.mc-left').right), gapR: Math.round((calm ? innerWidth : rt.left) - m.right), rightW: Math.round(rt.width), calm, cardH: Math.round(b('[data-cwk-slot="mission"]').height),
+          map: Math.round(b('.mc-map').height), card: !!(slot && slot.querySelector('.cwk-card')), underLeft: b('[data-cwk-slot="mission"]').top >= b('.mc-left').bottom - 1 && Math.abs(b('[data-cwk-slot="mission"]').left - b('.mc-left').left) < 2, scrub: (document.querySelector('.mc-scrub') || { getBoundingClientRect: () => ({ height: 44 }) }).getBoundingClientRect().height };
       });
       ok('D2 Mission (laptop): full-height map, the card under the left rail; the scrubber is 44 px', mcL.map >= 400 && mcL.card && mcL.underLeft && mcL.scrub >= 44, JSON.stringify(mcL));
+      // 2026-12-26: 5% a side of black either side of the map, and the closes-week card took 42% of the rail
+      ok('Mission (laptop): no gap either side of the map', Math.abs(mcL.gapL) <= 1 && Math.abs(mcL.gapR) <= 1, JSON.stringify(mcL));
+      ok('Mission (laptop): "In the path" is hidden exactly when the sky is quiet', mcL.calm ? mcL.rightW === 0 : mcL.rightW >= 300, JSON.stringify(mcL));
+      ok('Mission (laptop): the closes-week card is folded to one short line', mcL.cardH > 40 && mcL.cardH <= 90, String(mcL.cardH));
+      await lp.evaluate(() => document.getElementById('nbdMissionRoot').setAttribute('data-calm', '0'));   // the chip below needs the column on screen
       // Hail chip (2026-10-16, --ui-danger-text): the red (>= 1.75") size chip in "In the path",
       // measured as painted. The sample account has no live warning, so the rail gets the exact row
       // markup mission.js writes when nothing real is listed.

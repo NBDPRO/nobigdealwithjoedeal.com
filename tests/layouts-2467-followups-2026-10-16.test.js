@@ -29,7 +29,7 @@ function ok(label, cond, detail) {
 console.log('\nA. Mission remembers its state');
 {
   const m = read('docs/pro/js/layouts/mission.js');
-  ok('tab, route mode and layers are saved through LayoutEngine.saveUser (layoutState.mission)', /E\.saveUser\(\{ layoutState: \{ mission: \{ tab: S\.tab, mode: S\.route\.mode, layers: layers \} \} \}\)/.test(m));
+  ok('tab, route mode and layers are saved through LayoutEngine.saveUser (layoutState.mission)', /E\.saveUser\(\{ layoutState: \{ mission: \{ tab: S\.tab, mode: S\.route\.mode, layers: layers, show: S\.show, heat: S\.heat \} \} \}\)/.test(m));
   ok('saved on a tab, mode or layer change, debounced', /if \(a === 'tab'\) \{ goTab\(.*?\); saveState\(\); return; \}/.test(m) && /S\.route\.mode = [^;]*; render\(\); saveState\(\);/.test(m) && /S\.route\.layers\[lid\] = !S\.route\.layers\[lid\]; render\(\); saveState\(\);/.test(m) && /setTimeout\(function \(\) \{\s*\n\s*saveT = null;/.test(m));
   ok('restored on mount: a saved tab opens through the same tab code (knocks, route kick)', /var savedTab = restoreState\(\);/.test(m) && /if \(savedTab && savedTab !== 'watch'\) goTab\(savedTab\); else render\(\);/.test(m));
   ok('never saved from a preview, a storm switch or a day/night offer (saveUser would flip the screen back)', /\['preview', 'storm', 'auto', 'fallback'\]\.indexOf\(cur\.source\) !== -1\) return;/.test(m));

@@ -17,6 +17,16 @@
 .cwk-more{display:inline-flex;align-items:center;min-height:44px;margin-top:4px;background:none;border:0;padding:0 4px;color:var(--ui-accent-text, var(--orange));font:inherit;font-weight:var(--ui-fw-bold, 700);cursor:pointer;}
 .cwk-hide{margin:0 0 0 auto;}
 .cwk-empty,.cwk-note{margin:6px 0 0;font-size:var(--ui-fs-caption, 12px);color:var(--m);line-height:1.45;}
+/* stale deals: their own list and total, quieter than what can close */
+.cwk-stale{margin-top:var(--ui-space-4, 16px);padding-top:var(--ui-space-3, 12px);border-top:2px solid var(--ui-line-hair, rgba(127,127,127,.2));}
+.cwk-title-2{font-size:var(--ui-fs-body, 15px);}
+.cwk-days{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--ui-fs-body-sm, 13px);color:var(--m);}
+.cwk-days select{min-height:44px;padding:0 8px;border-radius:8px;border:1px solid var(--ui-line-hair, rgba(127,127,127,.2));background:var(--s);color:var(--t);font:inherit;font-weight:var(--ui-fw-bold, 700);}
+.cwk-row-stale{flex-wrap:wrap;gap:8px;}
+.cwk-row-stale .cwk-main{flex:1 1 100%;}
+.cwk-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px;width:100%;}
+.cwk-row-stale .cwk-act{width:100%;justify-content:center;padding:0 8px;}
+.cwk-quiet{border-color:var(--ui-line-hair, rgba(127,127,127,.35));background:none;color:var(--m);}
 /* compact (Crew, Inbox): one line that opens the card */
 .cwk-compact{padding:0;}
 .cwk-sum{display:flex;align-items:center;gap:var(--ui-space-2, 8px) var(--ui-space-3, 12px);width:100%;min-height:44px;margin:0;padding:6px var(--ui-space-4, 16px);box-sizing:border-box;border:0;background:none;color:var(--t);font:inherit;font-size:var(--ui-fs-body-sm, 13px);text-align:left;cursor:pointer;border-radius:inherit;}

@@ -217,10 +217,10 @@ const K = require(path.join(ROOT, 'docs/pro/js/layouts/kit.js'));
       const document = {
         documentElement: { classList: { toggle: (c, on) => { if (on) cls.add(c); else cls.delete(c); } } },
         body: { appendChild(c) { root = c; c.parentNode = document.body; return c; }, removeChild(c) { if (root === c) root = null; } },
-        createElement: (t) => el(t), querySelector: (s) => (s === '.view.active' ? { id: 'view-home' } : null), hidden: false, activeElement: null,
+        addEventListener() {}, removeEventListener() {}, createElement: (t) => el(t), querySelector: (s) => (s === '.view.active' ? { id: 'view-home' } : null), hidden: false, activeElement: null,
       };
       const inst = () => ({ on() {}, setPins() {}, setSwaths() {}, setRoutes() {}, fit() {}, select() {}, invalidate() {}, destroy() { this.destroyed = true; } });
-      const anyArr = new Proxy({}, { get: (t, k) => (k === 'leadCenter' ? () => null : () => []) });
+      const anyArr = new Proxy({}, { get: (t, k) => (k === 'leadCenter' || k === 'isRecent' ? () => null : () => []) });
       const win = {
         document, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, addEventListener() {}, removeEventListener() {},
         _leads: [], _leadsLoaded: false, Promise,
