@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=6',
-      'js/tenant-account-ui.js?v=33',
+      'js/tenant-account-ui.js?v=34',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'
@@ -604,9 +604,9 @@
       'js/canvasser-ui.js?v=1'
     ],
     closesweek: [
-      'css/closes-week.css?v=2',
-      'js/closes-week-logic.js?v=1',
-      'js/closes-week.js?v=3'
+      'css/closes-week.css?v=3',
+      'js/closes-week-logic.js?v=2',
+      'js/closes-week.js?v=4'
     ],
     // Next stop (2026-10-15): the next appointment, drive time, Navigate and a
     // checked "On my way", in every layout. Kicked by today-home.js at Home boot
@@ -614,7 +614,7 @@
     // gated On my way path (Mission Control loads the same file).
     nextstop: [
       'css/next-stop.css?v=1',
-      'js/layouts/routeplan.js?v=2',
+      'js/layouts/routeplan.js?v=3',
       // Real road times (2026-10-16): routeDrive callable; the estimate stays the fallback.
       'js/route-drive.js?v=2',
       'js/next-stop.js?v=3'
@@ -624,8 +624,8 @@
     // no money (Field, Crew, Focus, Inbox, Mission) and the goal in Settings.
     // Kicked by today-home.js at Home boot. Reads NBDRevenue only.
     cashcard: [
-      'css/cash-card.css?v=1',
-      'js/cash-card.js?v=1'
+      'css/cash-card.css?v=2',
+      'js/cash-card.js?v=2'
     ],
     // Customize this screen (2026-10-15): hide / reorder each layout's cards,
     // saved on this device. Kicked by today-home.js at Home boot.
