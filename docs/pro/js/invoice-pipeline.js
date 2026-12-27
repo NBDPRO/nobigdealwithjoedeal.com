@@ -2342,16 +2342,16 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         const typed = lead && lead.docOverrides && lead.docOverrides.contract;
         const tb = typed && typed.depositAmount && typed.depositBasis;
         if (tb) {
-          const num = v => (v == null || v === '') ? null : Number(v);
           const p = depositPlan;
-          const newPrice = num(tb.totalCents) !== p.totalCents;
-          if (!newPrice && tb.mode === p.mode && num(tb.deductibleCents) === num(p.deductibleCents) && num(tb.acvCents) === num(p.acvValueCents)
-              && (tb.rule || '') === (p.rule === 'insurance-schedule' ? p.rule : '')) {
-            depositPlan = _depRule.fromEstimate(est, Object.assign({ overrideAmount: typed.depositAmount }, depOpts));
+          // join(): a missing figure and a blank one read the same.
+          if ([tb.totalCents, tb.mode, tb.deductibleCents, tb.acvCents, tb.rule].join() ===
+              [p.totalCents, p.mode, p.deductibleCents, p.acvValueCents, p.rule === 'insurance-schedule' ? p.rule : ''].join()) {
+            depOpts.overrideAmount = typed.depositAmount;
+            depositPlan = _depRule.fromEstimate(est, depOpts);
           } else {
-            p.repNote = (newPrice ? 'The saved contract has a different deposit, entered at another price.'
-              : 'The saved contract deposit was entered for a different price, job type or claim.')
-              + ' Check the deposit before you send it.' + (p.repNote ? ' ' + p.repNote : '');
+            p.repNote = 'The saved contract ' + (tb.totalCents !== p.totalCents ? 'has a different deposit, entered at another price.'
+              : 'deposit was entered for a different price, job type or claim.')
+              + ' Check the deposit before you send it. ' + p.repNote;
           }
         }
         // What this invoice asks for before the balance: on an insurance job
