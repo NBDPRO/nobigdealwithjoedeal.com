@@ -164,6 +164,8 @@ made-up customers, against `main` at `ae9da64`. Fixed from it:
   The page uses plain `div`s now. One column goes by the page's own width, so a PDF made on a
   phone keeps the letter layout. Print was right all along.
 - The Library's All and Contracts counts were one short with the row showing.
+- Three formats (Final walk-through, Site visit notes, Crew work order) put their last line on a
+  second sheet. All of them print on one page now, and a browser test keeps it so.
 - Changing the rows that are always in a table, or taking a column out, emptied the other cells.
 - A half filled form was dropped without a question, by the page's own button or the phone's Back.
   Back now goes to the list of templates, and asks first when something isn't saved.
