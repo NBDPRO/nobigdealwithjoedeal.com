@@ -624,8 +624,8 @@
     // no money (Field, Crew, Focus, Inbox, Mission) and the goal in Settings.
     // Kicked by today-home.js at Home boot. Reads NBDRevenue only.
     cashcard: [
-      'css/cash-card.css?v=1',
-      'js/cash-card.js?v=1'
+      'css/cash-card.css?v=2',
+      'js/cash-card.js?v=2'
     ],
     // Customize this screen (2026-10-15): hide / reorder each layout's cards,
     // saved on this device. Kicked by today-home.js at Home boot.
