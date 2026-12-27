@@ -8,8 +8,9 @@
  * It extends window.NBDDocPhoneLayout (doc-phone-layout.js, loaded first) the
  * same way: a screen-only sheet added to the copy a surface SHOWS, stripped
  * before anything is stored, printed or PDF'd. Letter documents still get the
- * base sheet. It lives in its own file, loaded by the homeowner pages only
- * (portal.html, sign.html), so the dashboard and customer bundles do not grow.
+ * base sheet. It lives in its own file, loaded by the homeowner pages
+ * (portal.html, sign.html), and by nbd-doc-viewer.js on a phone once the page is up
+ * (2026-12-26), so the dashboard and customer bundles do not grow.
  * Absent, documents show exactly as served.
  */
 (function () {

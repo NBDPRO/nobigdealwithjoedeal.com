@@ -362,6 +362,8 @@ const CASES = [
   { fn: 'savePdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', fields: [] } },
   { fn: 'fillPdfTemplate', file: 'pdf-templates.js', kind: 'call', data: { templateId: 'tpl-123456', leadId: 'lead-1' } },
   { fn: 'createSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', signerEmail: 'sam@example.com', signerName: 'Sam' } },
+  { fn: 'cancelSignRequest', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
+  { fn: 'countersignDocument', file: 'remote-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1', png: 'data:image/png;base64,iVBORw0KGgo=' } },
   // 2026-10-03: in-person signing moves the card + drafts the deposit invoice.
   { fn: 'recordInPersonSignature', file: 'in-person-signing.js', kind: 'call', data: { leadId: 'lead-1', docId: 'doc-1' } },
   // 2026-11-18: paper certification (a viewer is refused before anything else).
@@ -480,6 +482,8 @@ const VERDICTS = {
   createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
   recordInPersonSignature: 'refused',
+  // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
+  cancelSignRequest: 'refused', countersignDocument: 'refused',
   recordAtticOverride: 'refused',
   // 2026-11-18: paper certification (a viewer is read-only; the lead's owner or same-company staff certify).
   attestWetSigned: 'refused',

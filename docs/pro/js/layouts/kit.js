@@ -286,11 +286,28 @@
   // every layout's Menu: hide and reorder this layout's cards. card-prefs.js
   // delegates [data-hc-open] on document, so no layout wires it.
   var CUSTOMIZE_LABEL = 'Customize this screen';
+  // "Switch layout" (2026-12-26): the other layouts, folded under one line.
+  // Handled here, on document, so no layout wires it.
+  function switchItems() {
+    var E = root && root.LayoutEngine, list = E && E.choices ? E.choices().filter(function (c) { return !c.on; }) : [];
+    if (!list.length) return '';
+    return '<details class="lk-switch"><summary>Switch layout</summary><div class="lk-switch-list">' + list.map(function (c) {
+      return '<button type="button" role="menuitem" data-lk-layout="' + esc(c.id) + '">' + esc(c.name) + '</button>';
+    }).join('') + '</div></details>';
+  }
+  if (root && root.document && root.document.addEventListener) {
+    root.document.addEventListener('click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-lk-layout]') : null;
+      if (!t || !root.LayoutEngine || !root.LayoutEngine.switchTo) return;
+      ev.preventDefault();
+      root.LayoutEngine.switchTo(t.getAttribute('data-lk-layout'));
+    });
+  }
   function menuItems(prefix) {
     var p = /^[a-z]{2,4}$/.test(String(prefix)) ? prefix : 'lk';
     return MENU.map(function (m) {
       return '<button type="button" role="menuitem" data-' + p + '="goto" data-to="' + m.to + '">' + esc(m.label) + '</button>';
-    }).join('') + '<button type="button" role="menuitem" data-hc-open="">' + CUSTOMIZE_LABEL + '</button>';
+    }).join('') + switchItems() + '<button type="button" role="menuitem" data-hc-open="">' + CUSTOMIZE_LABEL + '</button>';
   }
 
   // ── full-screen overlays (Field, Focus, Inbox, Mission, Crew) ───────
@@ -359,7 +376,49 @@
   }
   if (root && root.document) startSync();
 
+  // ── "couldn't load, Retry": one message, every layout (2026-12-26) ───
+  /** text is plain; attr is the layout's own data attribute for its click handler, e.g. 'data-fo="reload"'. */
+  function failNote(text, attr) {
+    return '<p class="lk-fail" role="alert"><span>' + esc(text) + '</span> <button type="button" class="lk-retry" ' + (/^data-[a-z-]+="[a-z-]+"$/.test(attr) ? attr : '') + '>Retry</button></p>';
+  }
+  var SLOW_MS = 15000;
+  /**
+   * What is known about today's list. state:
+   *   loading / slow   the customers have not come back (slow: for 15 s)
+   *   fail             they could not load
+   *   partial          the list is up, but `missing` could not load
+   *   checking         the list is up and the calls are still being read
+   *   ok
+   */
+  function dayState(sinceMs) {
+    var w = root || {}, T = w.NBDToday, HA = w.NBDHomeAttention, c = HA && HA.lastCounts, missing = [];
+    if (w._leadsLoaded !== true) return { state: w._loadLeadsLastError ? 'fail' : Date.now() - sinceMs >= SLOW_MS ? 'slow' : 'loading', missing: [] };
+    if (w._loadLeadsLastError) missing.push('new customers');
+    if (T && typeof T.appointmentsFailed === 'function' && T.appointmentsFailed()) missing.push("today's appointments");
+    if (c && c.callsFailed) missing.push('your calls');
+    if (missing.length) return { state: 'partial', missing: missing };
+    return { state: HA && (!c || c.callsPending) ? 'checking' : 'ok', missing: [] };
+  }
+  /** That, in words; '' when there is nothing to say. */
+  function dayNote(st, attr) {
+    if (st.state === 'fail') return failNote("Your day couldn't load.", attr);
+    if (st.state === 'slow') return failNote('Still loading. The signal may be weak.', attr);
+    if (st.state !== 'partial') return '';
+    var m = st.missing, list = m.length > 1 ? m.slice(0, -1).join(', ') + ' and ' + m[m.length - 1] : m[0];
+    return failNote(list.charAt(0).toUpperCase() + list.slice(1) + " couldn't load, so someone may be missing here.", attr);
+  }
+  /** Ask again for everything the day is made of. */
+  function reloadDay() {
+    var w = root || {};
+    [function () { if (typeof w.loadLeads === 'function') return w.loadLeads(); },
+      function () { if (w.NBDToday && w.NBDToday.refreshAppointments) return w.NBDToday.refreshAppointments(); },
+      function () { if (w.NBDHomeAttention && w.NBDHomeAttention.render) return w.NBDHomeAttention.render(true); }].forEach(function (f) {
+      try { Promise.resolve(f()).catch(function () {}); } catch (e) { /* the note stays up */ }
+    });
+  }
+
   var api = {
+    failNote: failNote, dayState: dayState, dayNote: dayNote, reloadDay: reloadDay, SLOW_MS: SLOW_MS,
     esc: esc, digits10: digits10, fmtPhone: fmtPhone, leadName: leadName, customerUrl: customerUrl,
     mapsUrl: mapsUrl, telUrl: telUrl, smsUrl: smsUrl, fromLead: fromLead, icon: icon,
     ACTIONS: ACTIONS, DENSITIES: DENSITIES, SIZES: SIZES, MENU: MENU, CUSTOMIZE_LABEL: CUSTOMIZE_LABEL, RECORD_LABEL: RECORD_LABEL, RECENT_LABEL: RECENT_LABEL,

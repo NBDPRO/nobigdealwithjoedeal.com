@@ -599,7 +599,47 @@
     applyGlove();
     return apply(r.id, { source: r.source }).then(function (id) {
       writeResolvedCache(surface(), id);
+      listInSearch();
       return id;
+    });
+  }
+
+  // ── quick switch (2026-12-26): a layout's Menu and the search box ────
+  // The same saved, per-screen-size pick as Settings > Layouts, without the
+  // trip there. The customer on screen comes along: a layout may implement
+  // customer() -> id and openCustomer(id); one without them keeps the last.
+  var carried = null;
+  function choices() {
+    if (company.locked) return [];
+    return R.forSurface(surface()).filter(function (d) {
+      return R.flagOn(d) && (d.id === R.FALLBACK || !company.allowed || company.allowed.indexOf(d.id) !== -1);
+    }).map(function (d) { return { id: d.id, name: d.name, on: d.id === current.id }; });
+  }
+  function switchTo(id) {
+    function say(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t); }
+    if (!choices().some(function (c) { return c.id === id; })) {
+      say(company.locked ? 'Your company picks the layout, so it can\'t be changed here.' : 'That layout isn\'t available on this screen.', 'info');
+      return Promise.resolve(false);
+    }
+    var from = mounted && impls[mounted];
+    var who = from && from.customer ? safe(function () { return from.customer(); }, 'customer') : null;
+    if (who) carried = String(who);
+    return saveUser({ id: id, device: surface() }).then(function (r) {
+      if (r && r.blocked) { say('Your layout settings haven\'t loaded yet, so nothing changed. Check your connection and try again.', 'error'); return false; }
+      if (current.id !== id) return false;   // it did not load; apply() has said so
+      // the full-screen layouts live on Home
+      var v = document.querySelector('.view.active');
+      if (id !== R.FALLBACK && v && v.id !== 'view-home' && typeof window.goTo === 'function') window.goTo('home');
+      if (carried && impls[id] && impls[id].openCustomer) safe(function () { impls[id].openCustomer(carried); }, 'openCustomer');
+      return true;
+    });
+  }
+  function listInSearch() {
+    var C = window.NBDCommand;
+    if (!C || !C.registerAction) return;
+    R.listAll().forEach(function (d) { C.unregisterAction('layout-' + d.id); });
+    choices().forEach(function (c) {
+      if (!c.on) C.registerAction({ id: 'layout-' + c.id, label: 'Switch to ' + c.name, icon: '🖥️', group: 'Layouts', keywords: 'layout switch screen view mode', run: function () { switchTo(c.id); } });
     });
   }
 
@@ -919,6 +959,7 @@
 
   window.LayoutEngine = {
     apply: apply, refresh: refresh, implement: implement, saveUser: saveUser, saveCompany: saveCompany,
+    choices: choices, switchTo: switchTo,
     surface: surface, resolve: resolveNow, hydrate: hydrate,
     current: function () { return { id: current.id, source: current.source, surface: current.surface }; },
     prefs: function () { return { user: user, company: company, hydrated: hydrated, uid: uid }; },
