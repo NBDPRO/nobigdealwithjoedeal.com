@@ -42,7 +42,7 @@
   function btn(text, cls, fn, more) { return el('button', Object.assign({ type: 'button', cls: 'tb-btn ' + (cls || ''), text: text, on: { click: fn } }, more || {})); }
 
   function mount(host, store) {
-    var S = { screen: 'library', templates: [], looks: [], showArchived: false, cur: null, dirty: false, tab: 'edit', answers: null, customer: null, customers: null, customerErr: '', filed: null, busy: false, notes: null };
+    var S = { screen: 'library', templates: [], looks: [], showArchived: false, cur: null, dirty: false, typed: false, tab: 'edit', answers: null, customer: null, customers: null, customerErr: '', filed: null, busy: false, notes: null };
     var status = el('p', { cls: 'tb-status', role: 'status', 'aria-live': 'polite' });
     var view = el('div', { cls: 'tb-view' });
     host.textContent = '';
@@ -69,7 +69,19 @@
       frame = el('iframe', { cls: 'tb-frame', title: 'How the page will look', sandbox: 'allow-same-origin allow-modals' });
       return frame;
     }
+    // The phone's own Back goes to the list of templates, not off the page, and asks first like the button does.
+    var H = root.history && root.history.pushState ? root.history : null, inside = false, stepping = false;
+    function enter() { if (H && !inside) { inside = true; H.pushState({ tb: 1 }, ''); } }
+    function onBack() {
+      if (stepping) { stepping = false; return; }                        // our own step back, below
+      if (!inside) return;
+      inside = false;
+      leave(function () { say(''); go('library'); });
+      if (S.screen !== 'library') enter();                               // still here, being asked
+    }
     function go(screen) {
+      if (screen !== 'library') enter();
+      else if (inside) { inside = false; stepping = true; H.back(); }
       S.screen = screen; frame = null; view.textContent = '';
       if (screen === 'library') library(); else if (screen === 'edit') editor(); else if (screen === 'pages') estimatePages(); else fill();
       if (root.scrollTo) root.scrollTo(0, 0);
@@ -170,10 +182,20 @@
       if (S.busy) return Promise.resolve(false);
       S.busy = true; say('Saving…');
       var clean = EP.sanitizePages(S.pages);
-      return store.pages.save(clean).then(function () { S.busy = false; S.pages = clean; S.dirty = false; say('Saved. Your next estimate prints with these pages.'); return true; })
+      return store.pages.save(clean).then(function () { S.busy = false; S.pages = clean; S.dirty = false; var off = clean.filter(cantPrint)[0];
+        say(off ? 'Saved, but “' + off.title + '” can’t print yet. Until it can, your estimates print without your pages.' : 'Saved. Your next estimate prints with these pages.', !!off); return true; })
         .catch(function (e) { S.busy = false; say(errText(e, 'Couldn’t save. Try again.'), true); return false; });
     }
     var ABOUT = { cover: 'The first page, with the customer’s name and address.', estimate: 'Always here. It prints the way it does today.', photos: 'The photos you tap on each estimate. No photos picked, no page.', template: 'From your templates, filled in for the customer.', pdf: 'Your PDF, page for page.' };
+    // The same reasons the server gives (functions/estimate-pages.js), said while there is time to fix them.
+    function cantPrint(p) {
+      if (p.type !== 'template' || !p.on) return '';
+      var t = S.templates.filter(function (x) { return x.id === p.ref && x.status !== 'archived'; })[0];
+      if (!t) return 'It isn’t in your templates any more, so it can’t print. Remove it, or bring the template back.';
+      if (t.blocks.some(function (b) { return b.type === 'signatures' && b.labels.length; })) return 'It has signature lines, so it can’t print here. The estimate has its own place to sign.';
+      var stop = B.findProblems(t, null, { claimScan: store.claimScan }).filter(function (x) { return x.level === 'stop'; })[0];
+      return stop ? 'It can’t print yet. ' + stop.message : '';
+    }
     function estimatePages() {
       var list = el('ol', { cls: 'tb-blocks tb-pages' }), adder = el('div', { cls: 'tb-add tb-pages' });
       function changed(next, keep) { S.pages = next; S.dirty = true; draw(keep); }
@@ -182,12 +204,15 @@
         list.textContent = '';
         S.pages.forEach(function (p, i) {
           var nudge = function (by, mark, word) { return btn(mark, 'quiet', function () { changed(EP.move(S.pages, p.id, by), p.id + by); }, { 'aria-label': 'Move ' + name(p) + ' ' + word, 'data-k': p.id + by, disabled: i < 1 || i + by < 1 || i + by >= S.pages.length }); };
+          var why = el('p', { cls: 'tb-hint bad' }), warn = function () { why.textContent = cantPrint(p); why.hidden = !why.textContent; };
+          warn();
           list.appendChild(el('li', { cls: 'tb-block tb-page-row' },
             el('div', { cls: 'tb-pagehead' },
-              p.type === 'estimate' ? el('strong', { text: name(p) }) : tick(name(p), p.on, function (v) { p.on = v; S.dirty = true; mark(); }),
+              p.type === 'estimate' ? el('strong', { text: name(p) }) : tick(name(p), p.on, function (v) { p.on = v; S.dirty = true; mark(); warn(); }),
               el('div', { cls: 'tb-row' }, i ? [nudge(-1, '↑', 'up'), nudge(1, '↓', 'down')] : null,
                 (p.type === 'template' || p.type === 'pdf') && btn('Remove', 'quiet', function () { changed(S.pages.filter(function (x) { return x !== p; })); }, { 'aria-label': 'Remove ' + name(p) }))),
             el('p', { cls: 'tb-hint', text: ABOUT[p.type] }),
+            why,
             p.type === 'cover' && field('Line on the cover', input(p.line, function (v) { p.line = v; S.dirty = true; mark(); }, { maxlength: EP.MAX.line, placeholder: 'Built to last. Priced to fit.' }), 'Leave it empty to keep the usual line.')));
         });
         adder.textContent = '';
@@ -271,6 +296,17 @@
           btn('↓', 'icon', function () { move(arr, i, 1); redraw(); }, { 'aria-label': 'Move ' + label + ' down', disabled: i === arr.length - 1 }),
           btn('✕', 'icon', function () { arr.splice(i, 1); redraw(); }, { 'aria-label': 'Remove ' + label })));
     }
+    // Preset rows are typed one line each, first column only. Lines added, taken out, moved or
+    // retyped leave the rest of every row where it was.
+    function keepCells(rows, firsts) {
+      var used = {}, prev = -1, at = firsts.map(function (x) { for (var k = 0; k < rows.length; k++) if (!used[k] && rows[k].c[0] === x) { used[k] = 1; return k; } return -1; });
+      return firsts.map(function (x, i) {
+        var k = at[i];
+        if (k === -1 && prev + 1 < rows.length && !used[prev + 1]) { k = prev + 1; used[k] = 1; }   // the line that stood here, retyped
+        if (k !== -1) prev = k;
+        return { c: [x].concat(k === -1 ? [] : rows[k].c.slice(1)) };
+      });
+    }
     function move(arr, i, by) { var j = i + by; if (j < 0 || j >= arr.length) return; var x = arr[i]; arr[i] = arr[j]; arr[j] = x; }
 
     function blockForm(b, redraw) {
@@ -302,14 +338,20 @@
         add(tick('Two across', b.columns === 2, function (v) { b.columns = v ? 2 : 1; touched(); }));
       }
       if (b.type === 'table') {
+        var were = b.columns.slice(), rowsNow = b.rows;
+        // A column moved or taken out takes its own words along and leaves the rest.
+        var columnsChanged = function () {
+          b.rows = b.rows.map(function (r) { return { c: b.columns.map(function (c) { return r.c[were.indexOf(c)] || ''; }) }; }).filter(function (r) { return r.c.join('').trim(); });
+          touched(); redraw();
+        };
         b.columns.forEach(function (c, i) {
           add(itemRow([el('div', { cls: 'tb-two' },
             field('Column', input(c.label, function (v) { c.label = v; touched(); }, { maxlength: B.MAX.label })),
-            field('Kind', select(c.kind, B.COLUMN_KINDS, function (v) { c.kind = v; touched(); })))], c.label || 'column', i, b.columns, function () { b.rows = []; touched(); redraw(); }));
+            field('Kind', select(c.kind, B.COLUMN_KINDS, function (v) { c.kind = v; touched(); })))], c.label || 'column', i, b.columns, columnsChanged));
         });
         add(el('div', { cls: 'tb-row' }, btn('Add a column', '', function () { b.columns.push({ label: '', kind: 'text' }); touched(); redraw(); }, { disabled: b.columns.length >= B.MAX.cols })));
         add(field('Rows that are always there, one per line', lines(b.rows.map(function (r) { return r.c[0]; }), function (v) {
-          var old = b.rows; b.rows = v.slice(0, B.MAX.rows).map(function (x, i) { var c = (old[i] && old[i].c[0] === x) ? old[i].c.slice() : [x]; return { c: c }; }); touched();
+          b.rows = keepCells(rowsNow, v.slice(0, B.MAX.rows)); touched();
         }, { rows: 4 }), 'Fills the first column, like Shingles or Drip edge.'));
         add(field('Empty lines on a printed blank', input(String(b.blankRows), function (v) { b.blankRows = Math.min(30, Math.max(0, parseInt(v, 10) || 0)); touched(); }, { type: 'number', min: 0, max: 30, inputmode: 'numeric' })));
         add(tick('Add up the last amount column', b.total, function (v) { b.total = v; touched(); }));
@@ -394,9 +436,17 @@
       list.forEach(function (t) { bar.appendChild(el('button', { type: 'button', role: 'tab', 'data-tab': t[0], cls: 'tb-tab' + (t[2] ? ' ' + t[2] : ''), text: t[1], on: { click: function () { show(t[0]); } } })); });
       return { bar: bar, show: show };
     }
+    function unsaved() { return S.screen === 'fill' ? S.typed : S.dirty && (S.screen === 'edit' || S.screen === 'pages'); }
     function leave(then) {
       var pages = S.screen === 'pages';
-      if (!S.dirty || (S.screen !== 'edit' && !pages)) { then(); return; }
+      if (!unsaved()) { then(); return; }
+      if (S.screen === 'fill') {
+        say('What you typed isn’t saved to a customer yet.', true);
+        status.appendChild(btn('Keep going', 'link', function () { say(''); }));
+        status.appendChild(btn('Leave without saving', 'link', function () { S.typed = false; say(''); then(); }));
+        if (status.scrollIntoView) status.scrollIntoView({ block: 'center' });
+        return;
+      }
       say('Your changes to “' + (pages ? 'Pages in your estimates' : (S.cur.name || 'this template')) + '” aren’t saved.', true);
       status.appendChild(btn('Save them', 'link', function () { (pages ? savePages() : save()).then(function (ok) { if (ok) then(); }); }));
       status.appendChild(btn('Leave without saving', 'link', function () { S.dirty = false; say(''); then(); }));
@@ -461,7 +511,7 @@
     // ── Fill form ──────────────────────────────────────────────────
     function openFill(t) {
       S.cur = Object.assign(B.sanitizeTemplate(JSON.parse(JSON.stringify(t))), { id: t.id || '' });
-      S.customer = null; S.filed = null; S.dirty = false; S.tab = 'edit'; say('');
+      S.customer = null; S.filed = null; S.dirty = false; S.typed = false; S.tab = 'edit'; say('');
       S.answers = B.startAnswers(S.cur, detailsFor(null));
       go('fill');
       if (!S.customers) {
@@ -492,7 +542,7 @@
       S.customer = c; S.filed = null;
       go('fill');
     }
-    function changed() { S.filed = null; if (filedBox) filedBox.textContent = ''; draw(); drawProblems(); }
+    function changed() { S.typed = true; S.filed = null; if (filedBox) filedBox.textContent = ''; draw(); drawProblems(); }
     function readPhoto(file) {
       // Redrawn through a canvas: smaller, and the camera's location data stays behind.
       return new Promise(function (ok, no) {
@@ -591,7 +641,7 @@
       var name = B.buildDetails({ customer: S.customer })['customer name'];
       S.busy = true; say('Saving…');
       store.file(S.customer, html, { templateId: S.cur.id || '', basedOn: S.cur.basedOn || '', name: S.cur.name, customerName: name, filename: B.fileName(S.cur.name, name, store.ymd()) }).then(function (r) {
-        S.busy = false; S.filed = r || {}; say('');
+        S.busy = false; S.typed = false; S.filed = r || {}; say('');
         filedBox.textContent = '';
         filedBox.appendChild(el('p', { text: 'Saved on ' + (name || 'the customer') + '’s Documents tab. Nothing was sent.' }));
         if (r && r.href) filedBox.appendChild(el('a', { cls: 'tb-btn', href: r.href, text: 'Open their Documents' }));
@@ -608,14 +658,17 @@
         : el('div', {}, field('Customer', custSearch, 'Or skip this and type everything in.'), custBox);
       var panes = { edit: el('div', { cls: 'tb-pane', role: 'tabpanel' }, who, answersBox), page: el('div', { cls: 'tb-pane tb-pagepane', role: 'tabpanel' }, newFrame()) };
       var t = tabs([['edit', 'Fill it in', 'phone'], ['page', 'See the page', 'phone']], panes);
-      view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { say(''); go('library'); }), el('h2', { text: S.cur.name || 'Fill it in' }),
+      view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { leave(function () { say(''); go('library'); }); }), el('h2', { text: S.cur.name || 'Fill it in' }),
         el('div', { cls: 'tb-row' }, btn('Print or save PDF', '', function () { var h = ready(); if (h) { say(''); printHtml(h); } }), store.fileable && btn('Save to customer', 'main', fileIt))));
       view.appendChild(problemBox); view.appendChild(filedBox);
       view.appendChild(el('div', { cls: 'tb-split' }, el('div', { cls: 'tb-left' }, t.bar, panes.edit), panes.page));
       drawCustomers(); t.show('edit'); drawNow(); drawProblems();
     }
 
-    if (root.addEventListener) root.addEventListener('beforeunload', function (e) { if (S.dirty && (S.screen === 'edit' || S.screen === 'pages')) { e.preventDefault(); e.returnValue = ''; } });
+    if (root.addEventListener) {
+      root.addEventListener('beforeunload', function (e) { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+      root.addEventListener('popstate', onBack);
+    }
 
     say('Loading your templates…');
     return store.load().then(function (r) {

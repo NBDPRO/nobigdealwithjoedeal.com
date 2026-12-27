@@ -154,6 +154,22 @@ Set `templateBuilder: true` on `feature_flags/{uid}` for one person, or on
 `feature_flags/_default` for everyone. Off again hides the row and closes the page; saved
 templates and saved copies stay where they are.
 
+### Tryout (2026-12-27)
+
+Walked start to finish at computer and phone size on the emulators, as a company owner with
+made-up customers, against `main` at `ae9da64`. Fixed from it:
+
+- Changing the rows that are always in a table, or taking a column out, emptied the other cells.
+- A half filled form was dropped without a question, by the page's own button or the phone's Back.
+  Back now goes to the list of templates, and asks first when something isn't saved.
+- An estimate page that can't print yet (About us before its own words are in, one with
+  signature lines) says so on the setup screen, not only when an estimate is printed.
+- The customer's Documents tab offered "Share with homeowner" on these pages, but the customer's
+  page never lists them (`functions/portal-doc-policy.js`). The button is gone until that is decided.
+
+Still true: a copy saved to a customer can't be reopened in the form to change a word. It is
+filled in again.
+
 ## Not built yet
 
 Pages on the homeowner's estimate link, one look across every document, shared texts and

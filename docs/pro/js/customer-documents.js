@@ -143,7 +143,7 @@
   // the kinds a homeowner MAY see and drops every other one; this is the short
   // half of that list (page weight). tests/portal-customer-view-2026-12-22.test.js
   // fails when the two disagree about any document type.
-  var PRIVATE_TYPES = /^(lien_waiver|supplement_request|inspectionInsurance|permit|door_hanger|neighborhood_mailer|testimonial_sheet|estimate_scope|estimate|insurance|warranty)$/;
+  var PRIVATE_TYPES = /^(lien_waiver|supplement_request|inspectionInsurance|permit|door_hanger|neighborhood_mailer|testimonial_sheet|estimate_scope|estimate|insurance|warranty|custom_template)$/;
   function isShareableKind(d) {
     var type = /\//.test(d.type || '') ? '' : d.type;
     if (type || d.htmlPath) return !!type && !PRIVATE_TYPES.test(type) && d.templateId !== 'supplement';

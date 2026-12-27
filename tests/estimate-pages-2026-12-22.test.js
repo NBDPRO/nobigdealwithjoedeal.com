@@ -251,6 +251,7 @@ const fetchPages = async (flag, broken) => {
     ok('it opens on the plain estimate', a.app.state.screen === 'pages' && ids(a.app.state.pages) === 'cover,estimate,photos' && a.host.textContent.includes('stays just the estimate'));
     ok('a PDF with boxes to sign isn\'t offered', !a.host.textContent.includes('Contract (9'));
     a.pick(0, 't1'); a.pick(a.host.querySelectorAll('select').length - 1, 'p1');
+    ok('a page that can\'t print yet says why, before it is needed', a.host.textContent.includes('It can’t print yet. Add at least one block.'));
     ok('a template and a PDF go on the end', ids(a.app.state.pages) === 'cover,estimate,photos,template-t1,pdf-p1', ids(a.app.state.pages));
     a.press('Move About us up'); a.press('Move About us up');
     ok('and move above the estimate', ids(a.app.state.pages) === 'cover,template-t1,estimate,photos,pdf-p1');
@@ -259,6 +260,12 @@ const fetchPages = async (flag, broken) => {
     ok('leaving with changes asks first', a.app.state.screen === 'pages' && a.host.textContent.includes('aren’t saved'));
     a.press('Save'); await a.tick();
     ok('Save keeps the list', a.saved.length === 1 && ids(a.saved[0]) === 'cover,template-t1,estimate,photos,pdf-p1' && a.app.state.dirty === false);
+    ok('…and Save doesn\'t promise what won\'t happen', a.host.textContent.includes('Saved, but “About us” can’t print yet') && !a.host.textContent.includes('Your next estimate prints with these pages'));
+    a = await boot({ load: async () => ({ templates: [{ id: 't1', name: 'About us', blocks: [{ type: 'text', text: 'Hi' }], status: 'active' }, { id: 't2', name: 'Walk through', blocks: [{ type: 'text', text: 'Hi' }, { type: 'signatures', labels: ['Customer'] }], status: 'active' }], looks: [] }) });
+    a.press('Set up estimate pages'); await a.tick(); await a.tick(); a.pick(0, 't1');
+    ok('a finished page has nothing to say', !a.host.textContent.includes('can’t print'));
+    a.pick(0, 't2');
+    ok('one with signature lines says so', a.host.textContent.includes('It has signature lines, so it can’t print here.'));
     a = await boot({ canEdit: false });
     ok('someone who can\'t edit templates can\'t set this up', !a.btn('Set up estimate pages'));
   }

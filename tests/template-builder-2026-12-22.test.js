@@ -127,9 +127,9 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
       saveTemplate: async (x) => { saved.push(x); return x.id || 'new1'; }, setStatus: async (id, s) => { status.push([id, s]); }, saveLook: async (n, l) => { looks.push([n, l]); return 'l1'; },
       customers: async () => [{ id: 'L1', firstName: 'Pat', lastName: 'Example', address: '1 Sample St', city: 'Townsville' }], file: async (c, html, m) => { filed.push([c, html, m]); return { href: '/pro/customer.html?id=L1#documentsTab' }; }, claimScan: scanText,
     }, over || {});
-    const boot = async (over) => {
+    const boot = async (over, globals) => {
       const timers = [];
-      const ctx = loadInVm([], { setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}, Blob, DecompressionStream, TextDecoder }, { dom: true });
+      const ctx = loadInVm([], Object.assign({ setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}, Blob, DecompressionStream, TextDecoder }, globals), { dom: true });
       ctx.document.createTextNode = (s) => { const n = ctx.document.createElement('span'); n.textContent = s; return n; };
       const make = ctx.document.createElement;
       ctx.document.createElement = (tag) => { const n = make(tag); if (tag === 'iframe') frames.push(n); return n; };
@@ -189,6 +189,55 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
     ok('a failed load says so and still shows the ready-made formats', a.host.textContent.includes('Couldn’t load your saved templates') && !!a.card(FORMATS[1].name));
     a = await boot({ notice: 'Your company name isn’t set yet.' });
     ok('the library says when the company name is missing', a.host.textContent.includes('company name isn’t set'));
+
+    // The tryout of 2026-12-27: what a roofer lost, and no longer loses.
+    const TABLE = { id: 't2', name: 'Site list', status: 'active', blocks: [{ type: 'table', columns: [{ label: 'Item', kind: 'text' }, { label: 'Quantity', kind: 'qty' }, { label: 'Notes', kind: 'text' }], rows: [{ c: ['Shingles', '28', 'Driveway'] }, { c: ['Felt', '4', 'Garage'] }, { c: ['Drip edge', '20', ''] }] }] };
+    const openTable = async () => { a = await boot({ load: async () => ({ templates: [TABLE], looks: [] }) }); a.press(a.btn('Edit', a.card('Site list'))); a.press(a.all('.tb-open')[0]); };
+    const ROWS = 'Rows that are always there, one per line', cells = () => a.app.state.cur.blocks[0].rows.map((r) => r.c.map((x) => x || '').join('/').replace(/\/+$/, '')).join(' ');
+    await openTable();
+    a.type(ROWS, 'Ridge cap\nShingles\nFelt\nDrip edge');
+    ok('a row added at the top leaves the other rows whole', cells() === 'Ridge cap Shingles/28/Driveway Felt/4/Garage Drip edge/20', cells());
+    a.type(ROWS, 'Shingle\nFelt\nDrip edge');
+    ok('a row retyped keeps its other cells', cells() === 'Shingle/28/Driveway Felt/4/Garage Drip edge/20', cells());
+    a.type(ROWS, 'Drip edge\nShingles'); 
+    ok('rows put in another order take their cells along, and one taken out is gone', cells() === 'Drip edge/20 Shingles/28/Driveway', cells());
+    a.type(ROWS, ''); a.type(ROWS, 'Shingles\nFelt\nDrip edge');
+    ok('emptied and typed again, nothing is lost', cells() === 'Shingles/28/Driveway Felt/4/Garage Drip edge/20', cells());
+    const say = (x) => a.press(a.all('button').filter((b) => b.getAttribute('aria-label') === x)[0]);
+    say('Remove Quantity');
+    ok('a column taken out takes only its own words', cells() === 'Shingles/Driveway Felt/Garage Drip edge', cells());
+    say('Move Notes up');
+    ok('a column moved takes its words along', cells() === 'Driveway/Shingles Garage/Felt /Drip edge', cells());
+
+    a = await boot();
+    a.press(a.btn('Fill it in', a.card('Saved one'))); await a.tick();
+    a.press(a.btn('← Templates'));
+    ok('a form nobody typed in closes without a question', a.app.state.screen === 'library');
+    a.press(a.btn('Fill it in', a.card('Saved one'))); await a.tick(); a.type('First name', 'Pat');
+    a.press(a.btn('← Templates'));
+    ok('a form somebody typed in asks before it goes', a.app.state.screen === 'fill' && a.host.textContent.includes('isn’t saved to a customer yet') && a.app.state.answers.details['first name'] === 'Pat');
+    a.press(a.btn('Keep going'));
+    ok('Keep going keeps it', a.app.state.screen === 'fill' && !a.host.textContent.includes('isn’t saved to a customer yet'));
+    a.press(a.all('.tb-cust')[0]); a.press(a.btn('Save to customer')); await a.tick(); a.press(a.btn('← Templates'));
+    ok('once it is saved to the customer, nothing is asked', a.app.state.screen === 'library');
+
+    // The phone's own Back button. `depth` is how many steps the page has put on the browser's history.
+    const on = {}; let depth = 0;
+    const back = () => { depth--; on.popstate(); };
+    a = await boot({}, { addEventListener: (n, f) => { on[n] = f; }, history: { pushState() { depth++; }, back } });
+    a.press(a.btn('Edit', a.card('Saved one')));
+    ok('opening a template is one step in', depth === 1);
+    back();
+    ok('Back from an untouched template goes to the list', a.app.state.screen === 'library' && depth === 0);
+    a.press(a.btn('Edit', a.card('Saved one'))); a.type('Template name', 'Changed'); back();
+    ok('Back with changes stays and asks', a.app.state.screen === 'edit' && a.host.textContent.includes('aren’t saved') && depth === 1 && a.app.state.cur.name === 'Changed');
+    a.press(a.btn('Leave without saving'));
+    ok('and the page is left where it started', a.app.state.screen === 'library' && depth === 0);
+    a.press(a.btn('Edit', a.card('Saved one'))); a.press(a.btn('← Templates'));
+    ok('the button on the page takes the step back too', a.app.state.screen === 'library' && depth === 0);
+    const closing = () => { let held = false; on.beforeunload({ preventDefault() { held = true; } }); return held; };
+    a.press(a.btn('Fill it in', a.card('Saved one'))); await a.tick(); const before = closing(); a.type('First name', 'Pat');
+    ok('closing the page with a half filled form asks', !before && closing());
   }
 
   section('The page');
