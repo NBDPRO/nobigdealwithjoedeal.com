@@ -184,7 +184,7 @@ for (const [size, use] of [['desk', DESK], ['phone', PHONE]].filter((x) => !proc
       await step('estimate pages', async () => {
         page.once('dialog', (d) => d.accept().catch(() => {})); await page.goto('/pro/template-builder').catch(() => {}); await expect(host).toContainText('Ready-made formats', { timeout: 40_000 });
         // About us, written
-        await page.locator('.tb-card', { hasText: 'About us' }).first().getByRole('button', { name: 'Make it yours' }).click(); await page.waitForTimeout(300); await shot('about');
+        await page.locator('.tb-card').filter({ has: page.getByRole('heading', { name: 'About us', exact: true }) }).last().getByRole('button', { name: 'Make it yours' }).click(); await page.waitForTimeout(300); await shot('about');
         await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(status).toContainText('Saved.', { timeout: 20_000 });
         const said = await page.locator('.tb-problems').first().innerText();
         await page.getByRole('button', { name: '← Templates' }).click(); await page.getByRole('button', { name: 'Set up estimate pages' }).click();
@@ -192,7 +192,15 @@ for (const [size, use] of [['desk', DESK], ['phone', PHONE]].filter((x) => !proc
         await page.getByLabel('From your PDFs').selectOption({ label: 'Our license and insurance (2 pages)' });
         await page.getByLabel('Line on the cover').fill('Good roofs, plainly priced.'); await page.waitForTimeout(300); await shot('pages', true);
         await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(status).toContainText('Saved.', { timeout: 20_000 });
-        return { said, saysUnfinished: /Write here|not ready|can’t print/.test(warned), over: await over(), small: await small() };
+        // finish the page's words, then the list stops complaining
+        await page.goto('/pro/template-builder'); await expect(host).toContainText('Ready-made formats', { timeout: 40_000 });
+        await page.locator('.tb-card').filter({ has: page.getByRole('heading', { name: 'About us', exact: true }) }).first().getByRole('button', { name: 'Edit' }).click();
+        const opens = await page.locator('.tb-open').count(); let wrote = 0;
+        for (let i = 0; i < opens; i++) { const o = page.locator('.tb-open').nth(i); await o.click(); const w = page.getByLabel('Words'); if (!(await w.count())) continue; if (/Write here/.test(await w.first().inputValue())) { await w.first().fill(wrote ? 'We walk the roof with you, write down what we found, and clean up every day.' : 'I started this company with one truck. We work on roofs, siding and gutters close to home.'); wrote++; } }
+        await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(status).toContainText('Saved.', { timeout: 20_000 });
+        await page.getByRole('button', { name: '← Templates' }).click(); await page.getByRole('button', { name: 'Set up estimate pages' }).click(); await page.waitForTimeout(300); await shot('pages-ready', true);
+        const after = await host.innerText();
+        return { said, wrote, stillStopped: /can’t print yet/.test(after), saysUnfinished: /Write here|not ready|can’t print/.test(warned), over: await over(), small: await small() };
       });
       await step('estimate builder shows them', async () => {
         await db.doc('leads/' + lead + '').set({ primaryEstimateId: null }, { merge: true });

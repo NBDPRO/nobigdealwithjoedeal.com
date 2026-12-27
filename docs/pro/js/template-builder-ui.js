@@ -255,7 +255,7 @@
     }
     function tick(label, on, fn) { return el('label', { cls: 'tb-tick' }, el('input', { type: 'checkbox', checked: !!on, on: { change: function (e) { fn(e.target.checked); } } }), el('span', { text: label })); }
 
-    var problemBox = null, blockBox = null, savedBar = null;
+    var problemBox = null, blockBox = null, savedBar = null, title = null;
     function problems() { return B.findProblems(S.cur, S.screen === 'fill' ? S.answers : null, { claimScan: store.claimScan }); }
     function drawProblems() {
       if (!problemBox) return;
@@ -461,7 +461,7 @@
         S.busy = false; S.cur.id = id; S.dirty = false; S.notes = null; drawNotes();
         var at = S.templates.map(function (t) { return t.id; }).indexOf(id), row = Object.assign({}, clean, { id: id, updatedText: 'Saved just now' });
         if (at === -1) S.templates.unshift(row); else S.templates[at] = row;
-        say('Saved. Everyone at your company can fill it in.'); drawProblems();
+        title.textContent = 'Edit template'; say('Saved. Everyone at your company can fill it in.'); drawProblems();
         return true;
       }).catch(function (e) { S.busy = false; say(errText(e, 'Couldn’t save. Your changes are still here, so try again.'), true); return false; });
     }
@@ -472,6 +472,7 @@
       notesBox = el('div', { cls: 'tb-problems', role: 'status', hidden: true });
       blockBox = el('ol', { cls: 'tb-blocks' });
       savedBar = el('span', { cls: 'tb-saved' });
+      title = el('h2', { text: S.cur.id ? 'Edit template' : 'New template' });
       var adder = el('div', { cls: 'tb-add' }, el('h3', { text: 'Add a block' }), el('div', { cls: 'tb-chips' }, B.BLOCK_ORDER.map(function (k) {
         return el('button', { type: 'button', cls: 'tb-chip', text: B.BLOCKS[k].label, title: B.BLOCKS[k].hint, on: { click: function () {
           if (S.cur.blocks.length >= B.MAX.blocks) { say('That’s the most blocks one template can hold.', true); return; }
@@ -485,7 +486,7 @@
         page: el('div', { cls: 'tb-pane tb-pagepane', role: 'tabpanel' }, newFrame())
       };
       var t = tabs([['edit', 'Blocks'], ['look', 'Look'], ['page', 'See the page', 'phone']], panes);
-      view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { leave(function () { go('library'); }); }), el('h2', { text: S.cur.id ? 'Edit template' : 'New template' }), savedBar,
+      view.appendChild(el('div', { cls: 'tb-bar' }, btn('← Templates', 'quiet', function () { leave(function () { go('library'); }); }), title, savedBar,
         el('div', { cls: 'tb-row' }, btn('Print a blank', '', printBlank), btn('Fill it in', '', function () { leave(function () { openFill(S.cur); }); }), btn('Save', 'main', save))));
       view.appendChild(notesBox); view.appendChild(problemBox);
       view.appendChild(el('div', { cls: 'tb-split' }, el('div', { cls: 'tb-left' }, t.bar, panes.edit, panes.look), panes.page));

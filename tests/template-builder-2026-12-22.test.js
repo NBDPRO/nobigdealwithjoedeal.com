@@ -79,6 +79,10 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
     ok('a company that never saved a name gets no brand, not the platform\'s', !of({ brand: NBD }).known && JSON.stringify(of({ brand: NBD }).brand) === '{}');
     ok('a profile that did not load gets no brand either', !of({ brand: OTHER, loaded: false }).known);
     ok('the platform\'s own company keeps its brand, loaded or not', of({ brand: NBD, isPlatform: true }).known && of({ brand: NBD, isPlatform: true, loaded: false }).known);
+    // Download PDF draws the page inside the CRM, whose rules for these bare tags squashed the letterhead (2026-12-27).
+    ok('the page uses no tag the CRM styles by name', FORMATS.every((f) => !/<(header|section|footer|nav|main|article|aside)\b/i.test(B.render(B.sanitizeTemplate(f), { brand: OTHER }))));
+    const sheet = B.render(tpl([{ type: 'text', text: 'x' }]), { brand: OTHER });
+    ok('one column goes by the page\'s width, not the phone\'s', !/@media[^{]*max-width/.test(sheet) && /@container \(max-width:560px\)/.test(sheet) && /@media screen\{\.tb-sheet\{container-type:inline-size\}\}/.test(sheet));
     ok('a page with no brand still prints', /<h1>Test page<\/h1>/.test(B.render(tpl([{ type: 'text', text: 'x' }]), { brand: {} })));
   }
 
@@ -257,7 +261,7 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
   {
     const run = (on) => {
       const ctx = loadInVm([], { NBDFlags: { enabled: (n) => on && n === 'templateBuilder' } }, { dom: true });
-      ctx.document.body.innerHTML = '<div class="tl-cat"><span class="tl-cat-count">1 docs</span><div class="tl-cat-body"><a class="tl-doc-row" href="/pro/pdf-templates"><div class="tl-doc-icon">x</div><div class="tl-doc-info"><div class="tl-doc-name">Your PDF Templates</div><div class="tl-doc-desc">d</div></div></a></div></div>';
+      ctx.document.body.innerHTML = '<button class="tl-filter-btn" data-arg="all"><span class="tl-filter-count">1</span></button><button class="tl-filter-btn" data-arg="contracts"><span class="tl-filter-count">1</span></button><div id="tlCategories"><div class="tl-category" data-cat="contracts"><span class="tl-cat-count">1 docs</span><div class="tl-cat-body"><a class="tl-doc-row" href="/pro/pdf-templates"><div class="tl-doc-icon">x</div><div class="tl-doc-info"><div class="tl-doc-name">Your PDF Templates</div><div class="tl-doc-desc">d</div></div></a></div></div></div>';
       const pdf = ctx.document.querySelector('a');
       pdf.cloneNode = () => { const w = ctx.document.createElement('div'); w.innerHTML = '<a class="tl-doc-row" href="/pro/pdf-templates">' + pdf.innerHTML + '</a>'; return w.children[0]; };
       vm.runInContext(sliceFn(read('docs/pro/js/document-generator.js'), '_injectTemplateBuilderRow') + ';window._injectTemplateBuilderRow();window._injectTemplateBuilderRow();', ctx);
@@ -266,6 +270,7 @@ const codes = (ps) => ps.map((p) => p.level + ':' + p.code);
     ok('switch off: no row', run(false).querySelectorAll('a').length === 1);
     const d = run(true), rows = d.querySelectorAll('a');
     ok('switch on: one row, above Your PDF Templates, and the count follows', rows.length === 2 && rows[0].getAttribute('href') === '/pro/template-builder' && rows[0].querySelector('.tl-doc-name').textContent === 'Template Builder' && d.querySelector('.tl-cat-count').textContent === '2 docs');
+    ok('the filter chips count it too', d.querySelectorAll('.tl-filter-count').map((n) => n.textContent).join() === '2,2');
   }
   t.done();
 })().catch((e) => { console.error(e); process.exit(1); });
