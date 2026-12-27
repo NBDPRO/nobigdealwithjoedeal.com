@@ -496,6 +496,7 @@
       state.selected.splice(idx, 1);
       // Removing HailGuard must not leave the rest priced at Beyond.
       if (tierChoices().indexOf(state.tier) === -1) state.tier = 'better';
+      if (!state.selected.length) state.permit = null; // the next pick is another job: ask again
     }
   }
 
@@ -1839,7 +1840,7 @@
     }).join('');
     return '<div class="jt-meas">' +
       '<div class="jtx-fs12px-w700-corange">Measurements' +
-      (driven ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
+      (driven && fields ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
       '</div>' +
       (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
         '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
@@ -2936,7 +2937,9 @@
       // Customer preview: only lines that actually bill. Hides zero-qty
       // formula lines (incl. the self-selecting dumpster trio). A scope line
       // included in a roof package price (2026-12-19) stays, as "Included".
-      return lineQty(l) > 0 && ((lineRetailTotal(l) || 0) > 0 || inRoofPackage(l));
+      // A line with no price stays too: the chip, the note under the total and
+      // Send's check all count it here (2026-12-27).
+      return lineQty(l) > 0 && ((lineRetailTotal(l) || 0) > 0 || inRoofPackage(l) || isCostUnset(l));
     });
 
     // Upgrades (stage 2, 2026-09-25): the rows and totals of the payload
@@ -3120,7 +3123,7 @@
       '</tbody></table>' +
       '<div class="jt-prop-tots">' + totsHtml + '</div>' +
       (warranty ? '<div class="jt-prop-warranty"><b>Workmanship warranty:</b> ' + esc(warranty) + '</div>' : '') +
-      '<div class="jt-prop-note">' + (companyName() ? 'Prepared with ' + esc(companyName()) + '. ' : '') + 'Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
+      '<div class="jt-prop-note">' + (companyName() ? 'Prepared with ' + esc(companyName().replace(/\.$/, '')) + '. ' : '') + 'Pricing reflects the selected scope and is ' + esc(validity) + '. Final invoice follows the signed agreement.</div>' +
       '</div>' +
       // Create bar (rep-facing, below the paper)
       '<div class="jt-createbar">' +
