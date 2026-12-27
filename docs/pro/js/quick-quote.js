@@ -26,7 +26,7 @@
   // The shared logic (window.NBDQuickQuote) is fetched on the first open, so
   // the customer page boots without it (dashboard-boot-budget tag ceiling).
   var QQ = window.NBDQuickQuote || null;
-  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=7';
+  var LOGIC_SRC = '/pro/js/quick-quote-logic.js?v=8';
   var FUNCTIONS_BASE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname || '')
     ? 'http://127.0.0.1:5001/nobigdeal-pro/us-central1'
     : 'https://us-central1-nobigdeal-pro.cloudfunctions.net';
@@ -445,11 +445,12 @@
     include.disabled = !link;
     if (link) {
       payBox.appendChild(el('div', 'qq-v', 'Link ready: ' + QQ.fmtCents(link.amountCents) + ' + ' + QQ.fmtCents(link.feeCents) + ' card fee = ' + QQ.fmtCents(link.totalCents) + (link.livemode ? '' : ' (Stripe test mode)')));
-    } else if (p.linkStale) {
+    } else if (p.linkStale && !p.kyInsurance) {
       payBox.appendChild(el('div', 'ui-hint qq-warn', 'The quote changed after the last link was made, so that link will not be sent. Make a new one.'));
     }
-    if (p.kyInsurance) payBox.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: no card fee is added.'));
-    if (!p.linkMode || !p.linkMode.allowed) {
+    if (p.kyInsurance) {
+      payBox.appendChild(el('div', 'ui-hint', 'Kentucky insurance job: nothing is due at signing, so this quote goes out with no payment link.'));
+    } else if (!p.linkMode || !p.linkMode.allowed) {
       payBox.appendChild(el('div', 'ui-hint', p.linkMode && p.linkMode.reason === 'live_links_off'
         ? 'Stripe is on a live key and live Quick Quote links are off, so no link can be made here yet.'
         : 'Stripe is not set up, so no link can be made.'));

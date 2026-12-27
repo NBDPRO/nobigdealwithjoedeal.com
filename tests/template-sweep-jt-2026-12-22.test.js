@@ -147,7 +147,8 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     env.UI.openPicker({ leadId: 'L1' });
     env.click('quick-use', BOOT1);
     ok('the same customer after a saved quote starts clean too (template default qty, not 4)', !/value="199"/.test(env.body()));
-    ok('...and the typed roof size is gone', env.shown('rawSqft') === '10', env.shown('rawSqft'));
+    // No line in this repair reads the roof size, so once it is not typed the box is not offered.
+    ok('...and the typed roof size is gone', env.shown('rawSqft') === '', env.shown('rawSqft'));
     env.click('close-modal');
 
     // Unsaved work
