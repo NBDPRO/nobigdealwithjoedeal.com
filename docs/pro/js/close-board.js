@@ -544,6 +544,7 @@
       tiers: opts.tiers || blankTiers(),
       // The estimate's deposit inputs (review R2-2-5) — see _depositBasisOf.
       depositBasis: opts.depositBasis || null,
+      payTerms: 'contract',   // made since 2026-12-27; see _dealPayTerms
 
       // What the homeowner's link carries (2026-10-04): 'full' (default —
       // photos, scope summary, reviews) or 'paperwork' (tiers, terms,
@@ -722,34 +723,46 @@
     const mode = src.mode || src.jobMode || '';
     const ov = src.depositPlan && src.depositPlan.override;
     // An estimate on the payment terms from before 2026-12-27 keeps them on
-    // its deal page too (deposit-rule.js priorTermsStamp).
+    // its deal page too (deposit-rule.js payTermsOf).
     const DR = window.NBDDepositRule;
-    const prior = (DR && DR.priorTermsStamp) ? DR.priorTermsStamp(src.depositPlan) : null;
     const basis = {
       mode: String(mode || ''),
       claim: { deductible: _num(claim.deductible), acv: _num(claim.acv) },
       addr: String(src.addr || src.address || ''),
-      depositPlan: (ov || prior) ? Object.assign(
-        { override: ov ? { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } : null }, prior) : null,
+      depositPlan: ov ? { override: { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } } : null,
       depositPctOverride: _num(src.depositPctOverride != null ? src.depositPctOverride : src.depositOverridePct),
       // Ohio ORC 4722.04 inputs (2026-10-11), read back by fromEstimate.
       specialOrderAmount: _num(src.specialOrderAmount),
       constructionLoan: src.constructionLoan === true,
     };
     const any = basis.mode || basis.claim.deductible != null || basis.claim.acv != null || basis.depositPlan || basis.depositPctOverride != null;
-    return any ? basis : null;
+    if (!any) return null;
+    if (DR && DR.payTermsOf) basis.payTerms = DR.payTermsOf(src);
+    return basis;
+  }
+  // The payment terms a deal page states ('prior' = before 2026-12-27, else
+  // 'contract'): its estimate's own when the list has it with a stamped plan,
+  // else what the deal was made on. A deal with neither mark was made before
+  // that date, so re-sharing it never moves its homeowner to other terms.
+  function _dealPayTerms(deal) {
+    const DR = window.NBDDepositRule;
+    const est = (deal && deal.estimateId && Array.isArray(window._estimates))
+      ? window._estimates.find(e => e && e.id === deal.estimateId) : null;
+    if (est && est.depositPlan && est.depositPlan.rule && DR && DR.payTermsOf) return DR.payTermsOf(est);
+    return (deal && deal.depositBasis && deal.depositBasis.payTerms) || (deal && deal.payTerms) || 'prior';
   }
   // The basis a deal page prices its tiers from: the snapshot, else (a deal
   // made before it, or from no estimate) the deal's own claim fields.
   function _dealDepositBasis(deal, dealMode) {
     const b = deal && deal.depositBasis;
+    const payTerms = _dealPayTerms(deal);
     const claimDed = _num(deal && deal.deductible);
     if (b && typeof b === 'object') {
       const claim = Object.assign({}, b.claim || {});
       if (!(Number(claim.deductible) > 0) && claimDed > 0) claim.deductible = claimDed;
-      return Object.assign({}, b, { mode: b.mode || dealMode, claim });
+      return Object.assign({}, b, { mode: b.mode || dealMode, claim, payTerms });
     }
-    return { mode: dealMode, claim: { deductible: claimDed > 0 ? claimDed : null }, addr: (deal && deal.address) || '' };
+    return { payTerms, mode: dealMode, claim: { deductible: claimDed > 0 ? claimDed : null }, addr: (deal && deal.address) || '' };
   }
 
   function createFromEstimate(estimateData, leadData) {
@@ -1271,7 +1284,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       prices: Object.fromEntries(pricedTiers.map(t => [t, _dt[t].price])),
     }).replace(/</g, '\\u003c')
   }</script>
-<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=9"><\/script>
+<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=10"><\/script>
 </body></html>`;
   }
 

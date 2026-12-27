@@ -31,7 +31,7 @@
     const R = (typeof window !== 'undefined') && window.NBDDepositRule;
     if (R && typeof R.policyText === 'function') return R.policyText();
     return 'Cash jobs of $2,000 or less: no deposit — payment in full on completion. ' +
-      'Cash jobs over $2,000: 50% deposit before work begins in Ohio, or at contract signing in Kentucky, balance on completion. ' +
+      'Cash jobs over $2,000: 50% deposit before work begins; balance on completion. ' +
       'Ohio jobs over $25,000: the deposit before work begins is limited to 10% of the contract price ' +
       '(plus up to 75% of any special-order, non-returnable materials); a second payment of 40% is due when ' +
       'materials are delivered or work begins; the balance is due on completion. ' +

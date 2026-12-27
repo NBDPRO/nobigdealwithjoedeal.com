@@ -9127,12 +9127,12 @@
     // the same mode / claim / address the estimate, contract and invoice use.
     const _ov = estimate.depositPlan && estimate.depositPlan.override;
     const _DR = window.NBDDepositRule;
-    const _prior = (_DR && _DR.priorTermsStamp) ? _DR.priorTermsStamp(estimate.depositPlan) : null;
     const depositBasis = {
       mode: estimate.mode || state.jobMode,
       claim: { deductible: cl.deductible, acv: cl.acv },
       addr: c.address || '',
-      depositPlan: (_ov || _prior) ? Object.assign({ override: _ov || null }, _prior) : null,
+      depositPlan: _ov ? { override: _ov } : null,
+      payTerms: (_DR && _DR.payTermsOf) ? _DR.payTermsOf(estimate) : null,
       // Ohio ORC 4722.04 inputs (2026-10-11): the deal page's tier deposits
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,

@@ -3,7 +3,7 @@
  *
  * Jo's rule (2026-09-25; threshold edge 2026-12-17): cash $2,000 or less no
  * deposit; cash over $2,000 50% before work begins in Ohio (Joe, 2026-12-27) or
- * at signing in Kentucky, balance on completion; insurance the agreement's
+ * balance on completion; insurance the agreement's
  * schedule since 2026-12-27 (it was the deductible + the ACV payment), the
  * deductible the homeowner's own and never waived / reduced. Before this suite the app answered five
  * ways at once: V2's on-screen Retail Quote fell back to 50/50, the server
@@ -697,7 +697,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const o = R.compute({ total: 10000, mode: 'cash', overridePct: 25 });
     ok('classic "Override %" 25% on $10,000 → $2,500, kind "override"', o.depositCents === 250000 && o.kind === 'override');
     ok('…labelled for the rep with what the rule would ask', o.repNote === 'Rep override — the deposit rule would ask $5,000.', o.repNote);
-    ok('…and the customer sentence states the override honestly', o.summary === '25% deposit of $2,500 due at signing; balance of $7,500 due on completion.', o.summary);
+    ok('…and the customer sentence states the override honestly', o.summary === '25% deposit of $2,500 due before work begins; balance of $7,500 due on completion.', o.summary);
     const same = R.compute({ total: 10000, mode: 'cash', overridePct: 50 });
     ok('an "override" equal to the rule is not an override', same.kind === 'cash-percent' && !same.repNote);
     // On the contract's schedule the deposit is not the deductible: an override
@@ -705,7 +705,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const sched = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 1000 });
     ok('insurance override on the contract schedule: $1,000, labelled, the deductible still the homeowner\'s',
       sched.depositCents === 100000 && sched.kind === 'override' && /schedule would ask \$6,000/.test(sched.repNote)
-        && sched.summary === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,500 insurance deductible is your responsibility.', sched.summary);
+        && sched.summary === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.', sched.summary);
     const schedZero = R.compute({ total: 12000, mode: 'insurance', overridePct: 0 });
     ok('a $0 override on a claim never says "No deposit"', schedZero.depositCents === 0 && !/no deposit/i.test(schedZero.summary + schedZero.valueText + schedZero.terms));
     // The terms before 2026-12-27 (an old estimate, a company without the schedule).
@@ -1007,6 +1007,29 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('cash $10,000: Deposit $5,000 then Balance $5,000, footing to the total', !!cash.html && sameRows(agreementRows(cash.html),
       [['Deposit', '$5,000.00', 'Before work begins'], ['Balance', '$5,000.00', 'Upon project completion']]) && !/does not match the contract amount/.test(cash.html),
       cash.html && JSON.stringify(agreementRows(cash.html)));
+    // Lincoln's F3 (2026-12-27): every agreement used to save its prefilled
+    // Payment 1 Date, and the next one for the same lead printed it.
+    const due1 = (r) => agreementRows(r.html || '')[0] && agreementRows(r.html)[0][2];
+    const KY1 = { jobValue: 10000, address: '1 Main St, Covington, KY 41011' };
+    ok('an untouched Payment 1 Date is not saved', !!cash.saved && !('payment1Date' in cash.saved), JSON.stringify(cash.saved));
+    const again = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: { payment1Date: '2026-01-05' } } });
+    ok('an old prefilled date saved before this fix never prints: "Before work begins"', due1(again) === 'Before work begins' && again.opened.values.payment1Date === today, due1(again));
+    const typed = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 }, ({ type }) => type('payment1Date', '2027-02-03', 'date'));
+    ok('a date the rep enters prints, and is saved as entered', due1(typed) === '2027-02-03' && typed.saved.payment1DateEntered === true && typed.saved.payment1Date === '2027-02-03', due1(typed));
+    const reloaded = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: typed.saved } });
+    ok('…and the next agreement keeps it', due1(reloaded) === '2027-02-03' && reloaded.saved.payment1DateEntered === true, due1(reloaded));
+    const todayTyped = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 }, ({ type }) => type('payment1Date', today, 'date'));
+    ok('…today\'s date too, when the rep enters it', due1(todayTyped) === today, due1(todayTyped));
+    const kyCash = await preflight('payment_agreement', Object.assign(pfDoc(10000, 'cash'), { addr: KY1.address }), KY1);
+    ok('Kentucky cash: "Before work begins" as well', due1(kyCash) === 'Before work begins', due1(kyCash));
+    const oldTerms = Object.assign(pfDoc(10000, 'cash'), { payTerms: 'prior' });
+    const legacy1 = await preflight('payment_agreement', oldTerms, { jobValue: 10000, docOverrides: { payment_agreement: { payment1Date: '2026-01-05' } } });
+    ok('an estimate on the older terms: its saved date prints as before', due1(legacy1) === '2026-01-05', due1(legacy1));
+    const typedDep = await preflight('contract', pfDoc(12000, 'insurance', { deductible: 2000, acv: null }), { jobValue: 12000 }, ({ type }) => type('depositAmount', 1000));
+    ok('a typed deposit on an Ohio insurance job is on the contract the customer signs: $1,000 before work begins, $11,000 when the work is complete',
+      !!typedDep.payload && JSON.stringify(typedDep.payload.paymentSchedule.map((r) => [r.stage, r.amount, r.dueDescription])) === JSON.stringify([['Deposit', 1000, 'Before work begins'], ['Balance', 11000, 'When the work is complete']])
+        && typedDep.payload.paymentTerms === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.',
+      typedDep.payload && JSON.stringify([typedDep.payload.paymentSchedule, typedDep.payload.paymentTerms]));
     const noDed = await preflight('payment_agreement', pfDoc(12000, 'insurance', { deductible: null, acv: null }), { jobValue: 12000 });
     ok('insurance, no deductible entered: Payment 1 is still 50%, and the agreement is made',
       noDed.opened.values.payment1Amount === '6000.00' && !!noDed.data, JSON.stringify(noDed.opened.values.payment1Amount));
@@ -1098,7 +1121,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('insurance with NO readable state is held (fail closed, same as the contract)', R.compute({ total: 15000, mode: 'insurance', deductible: 2000, address: '' }).depositCents === 0);
     const oh = R.compute({ total: 15000, mode: 'insurance', deductible: 2000, acv: 10500, address: OHA });
     ok('OHIO insurance: the contract\'s 50% before work begins, no hold', oh.depositCents === 750000 && !oh.kyHold, oh.summary);
-    ok('KY CASH unchanged: 50% at signing', R.compute({ total: 15000, mode: 'cash', address: KY }).depositCents === 750000);
+    ok('KY CASH: still 50%, due before work begins as the Kentucky agreement says (2026-12-27)', (() => { const p = R.compute({ total: 15000, mode: 'cash', address: KY });
+      return p.depositCents === 750000 && p.summary === '50% deposit of $7,500 due before work begins; balance of $7,500 due on completion.'; })());
     ok('a caller that passes no location at all is not held (legacy)', R.compute({ total: 15000, mode: 'insurance', deductible: 2000 }).depositCents === 750000);
     ok('a stamped jurisdiction can force the hold', R.compute({ total: 15000, mode: 'insurance', deductible: 2000, jurisdiction: { kyInsurance: true } }).depositCents === 0);
     const fe = R.fromEstimate({ grandTotal: 12000, mode: 'insurance', claim: { deductible: 1000 } }, { lead: { address: KY } });
@@ -1159,7 +1183,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const oh = R.compute({ total: 15000, mode: 'cash', address: OHA, lead: { address: OHA, claimNumber: 'CLM-1' } });
     ok('OHIO lead with a claim, cash mode: 50%, not held', oh.depositCents === 750000 && !oh.kyHold, oh.summary);
     const ret = R.compute({ total: 15000, mode: 'cash', address: KY, lead: { address: KY, jobType: 'cash', claimNumber: '', insCarrier: 'none' } });
-    ok('KY RETAIL lead (no claim, cash job): unchanged (50% at signing)', ret.depositCents === 750000 && !ret.kyHold, ret.summary);
+    ok('KY RETAIL lead (no claim, cash job): 50%, not held', ret.depositCents === 750000 && !ret.kyHold, ret.summary);
     ok('no lead passed: cash mode unchanged (legacy callers)', R.compute({ total: 15000, mode: 'cash', address: KY }).depositCents === 750000);
 
     const fe = R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: KY }, { lead: kyClaimLead });

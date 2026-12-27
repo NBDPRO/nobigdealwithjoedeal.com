@@ -569,7 +569,7 @@ section('E. generate() — no AOB in Kentucky; no KY insurance contract without 
   const deal = (address, insurance) => ({
     id: 'd1', customerName: 'Jane', address, repName: 'Joe', repPhone: '1', repEmail: 'jd@x.test', warranty: 'Lifetime',
     tiers: { good: { price: 10000, description: 'g' }, better: { price: 12000, description: 'b' }, best: { price: 15000, description: 'x' } },
-    insuranceClaim: insurance, insuranceCarrier: insurance ? 'State Farm' : '', claimNumber: '', deductible: 1000, expiresAt: Date.now(),
+    insuranceClaim: insurance, insuranceCarrier: insurance ? 'State Farm' : '', claimNumber: '', deductible: 1000, expiresAt: Date.now(), payTerms: 'contract',
   });
   const CB = closeBoard(BIZ_ADDR);
   const cbKy = CB.generatePageHTML(deal(KY_ADDR, true));

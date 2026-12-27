@@ -144,11 +144,11 @@
         'Sit down with the customer and the policy declaration',
         'Show them: "You paid for RCV coverage, so insurance owes you full replacement value"',
         'Explain: "ACV is what the roof is worth TODAY. RCV is new. Depreciation is the difference."',
-        'Reassure: "We get ACV now to start work. After completion, we submit final invoice and you get depreciation check."',
+        'Reassure: "Your payments follow the payment schedule in your agreement. After completion, we send the final invoice. Your insurer decides whether it will release any recoverable depreciation."',
         // 2026-09-25 (deposit rule, deposit-rule.js): was "the 50/50 deposit
         // structure" — not the insurance rule.
-        'Walk them through the signed agreement so they see the payment schedule. In Ohio: over $2,000, 50% before work begins and the balance when the work is complete; $2,000 or less, all of it when the work is complete. In Kentucky, nothing at signing',
-        'Set expectation: "You\'ll get 2 checks from insurance and need to endorse both to us"'
+        'Walk them through the signed agreement so they see the payment schedule. In Ohio: over $2,000, 50% before work begins and the balance when the work is complete; $2,000 or less, all of it when the work is complete. For Ohio jobs over $25,000, show the customer the separate payment schedule for that job. In Kentucky, nothing at signing.',
+        'Set expectation: "Your insurer decides how many checks to send and who they are payable to. You pay according to the payment schedule in your agreement."'
       ],
       codeRefs: [],
       relatedScenarios: ['customer-deductible-waiver', 'two-check-process']

@@ -1139,17 +1139,20 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
   if (!est || est.userId !== t.ownerUid) return { ok: true, price };
   const accepted = require('./signed-price').checkDealPrice({ est, tier, offeredPrice: price, issuedFingerprint: t.estimateFingerprint || null, confirmPrice });
   if (accepted.ok) return accepted;
-  // What is due at signing at the new price — deposit-rule.js on the
-  // estimate's inputs and the lead (a Kentucky insurance job stays $0).
-  let depositDue = null;
+  // What is due first at the new price, and whether that is before work begins
+  // or at signing — deposit-rule.js on the estimate's inputs and the lead (a
+  // Kentucky insurance job stays $0).
+  let depositDue = null, depositBeforeWork = false;
   if (accepted.tierPrice != null) {
     let lead = null;
     if (okId(t.leadId)) { const ls = await tx.get(db.doc(`leads/${t.leadId}`)); lead = ls.exists ? (ls.data() || {}) : null; }
     try {
       const DAT = require('./deal-accepted-tier');
       const depositConfig = await DAT.tenantDepositConfig(db, tx, lead, est);
-      const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: require('./deposit-rule'), depositConfig });
+      const DR = require('./deposit-rule');
+      const f = DAT.retierFields(est, accepted.tierPrice, { lead, depositRule: DR, depositConfig });
       depositDue = Number.isFinite(Number(f.deposit)) ? Number(f.deposit) : null;
+      depositBeforeWork = DR.dueBeforeWork(f.depositPlan);
     } catch (_) { depositDue = null; }
   }
   const e = new Error('price_changed'); e._http = 409;
@@ -1158,7 +1161,7 @@ async function staleDealPrice(db, tx, t, room, tier, price, confirmPrice) {
       + Number(accepted.tierPrice).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       + '. Review the new price, then tap Accept again to agree to it.'
     : 'Your rep updated this estimate after this page was made, and this package needs an updated page. Please ask your rep for the new link.';
-  e._json = { error: e._msg, code: 'price_changed', tier, tierPrice: accepted.tierPrice, currentPrices: accepted.currentPrices, depositDue };
+  e._json = { error: e._msg, code: 'price_changed', tier, tierPrice: accepted.tierPrice, currentPrices: accepted.currentPrices, depositDue, depositBeforeWork };
   throw e;
 }
 

@@ -16,8 +16,11 @@
  *      keeps them on everything made from it, and the rep is told
  *   4. NBD only: another company's insurance jobs keep the deductible rule
  *   5. no other NBD Pro text still says an Ohio deductible is due at signing
- *   6. an Ohio cash deposit is due "before work begins" too: same amounts, and
- *      Kentucky, an unread state, other companies and old papers keep "at signing"
+ *   6. a cash deposit is due "before work begins" too, in Ohio, Kentucky and
+ *      where the state cannot be read: same amounts; other companies and old
+ *      papers keep "at signing"
+ *   7. the deal page's "price was updated" box names the same date, and the
+ *      claim playbook points to the payment schedule (Lincoln's F1, F4 to F6)
  *
  * Run: node tests/ohio-insurance-schedule-2026-12-27.test.js
  */
@@ -71,21 +74,23 @@ for (const [who, R] of COPIES) {
   ok('…and so is what a Kentucky invoice asks for', R.invoiceDeposit(R.compute({ total: 15000, mode: 'insurance', deductible: 2000, acv: 10500, address: KY })).depositCents === 1050000);
   ok('an insurance job whose state cannot be read is still held like Kentucky', R.compute({ total: 15000, mode: 'insurance', address: '' }).kyHold === true);
 
-  // 6. Ohio cash: the date changes, nothing else.
+  // 6. Cash: the date changes, nothing else.
   const cashJobs = [{ total: 900 }, { total: 2000 }, { total: 12000 }, { total: 30000 }, { total: 30000, specialOrder: 4000 }, { total: 12000, overrideAmount: 700 }];
   const cash = (address, k, more) => R.compute(Object.assign({ mode: 'cash', address }, k, more));
   const undated = (p) => JSON.stringify(p).replace(/before work begins/gi, (m) => (m[0] === 'B' ? 'At signing' : 'at signing'));
-  ok('Ohio cash: only "at signing" changes, to "before work begins"; every amount is the same',
-    cashJobs.every((k) => undated(cash(OH, k)) === undated(cash(OH, k, { config: off })) && !/at signing/i.test(JSON.stringify(cash(OH, k)))),
-    cashJobs.map((k) => cash(OH, k).summary));
+  for (const [where, a] of [['Ohio', OH], ['Kentucky', KY], ['no readable state', '']]) {
+    ok(where + ' cash: only "at signing" changes, to "before work begins"; every amount is the same',
+      cashJobs.every((k) => undated(cash(a, k)) === undated(cash(a, k, { config: off })) && !/at signing/i.test(JSON.stringify(cash(a, k)))),
+      cashJobs.map((k) => cash(a, k).summary));
+  }
+  const kyClaimCash = cash(KY, { total: 12000 }, { lead: { claimNumber: 'C-1', address: KY } });
+  ok('…a Kentucky claim priced as cash is still held: nothing at signing', kyClaimCash.kyHold === true && kyClaimCash.depositCents === 0 && /^Nothing is due at signing/.test(kyClaimCash.summary), kyClaimCash.summary);
   ok('…the sentence', cash(OH, { total: 12000 }).summary === '50% deposit of $6,000 due before work begins; balance of $6,000 due on completion.', cash(OH, { total: 12000 }).summary);
-  ok('Kentucky cash, and a property whose state cannot be read: the same plan, field for field',
-    [KY, ''].every((a) => cashJobs.every((k) => JSON.stringify(cash(a, k)) === JSON.stringify(cash(a, k, { config: off })))));
   const oldCash = { grandTotal: 12000, mode: 'cash', addr: OH, depositPlan: R.toStored(cash(OH, { total: 12000 }, { priorCashTerms: true })) };
   ok('an estimate stamped "at signing" keeps it, and so does its deal page', /due at signing/.test(R.fromEstimate(oldCash).summary)
-    && /due at signing/.test(R.fromEstimate(Object.assign({}, oldCash, { depositPlan: R.priorTermsStamp(oldCash.depositPlan) })).summary));
+    && /due at signing/.test(R.fromEstimate(Object.assign({}, oldCash, { depositPlan: null, payTerms: R.payTermsOf(oldCash) })).summary));
   const newCash = Object.assign({}, oldCash, { depositPlan: R.toStored(cash(OH, { total: 12000 })), status: 'sent' });
-  ok('one stamped "before work begins", then sent, keeps that', /due before work begins/.test(R.fromEstimate(newCash).summary) && R.priorTermsStamp(newCash.depositPlan) === null);
+  ok('one stamped "before work begins", then sent, keeps that', /due before work begins/.test(R.fromEstimate(newCash).summary) && R.payTermsOf(newCash) === 'contract');
 
   // 3. New documents only.
   const est = { grandTotal: 15000, mode: 'insurance', addr: OH, claim: { deductible: 2000, acv: 10500 } };
@@ -128,6 +133,28 @@ const SAYS = /deductible(?: is|<\/strong>)?[^.\n]{0,60}\b(?:due )?at (?:contract
 for (const f of texts) {
   const hits = read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).filter((l) => SAYS.test(l.replace(/Kentucky[^.]*\./g, '')));
   ok(f, hits.length === 0, hits.map((h) => h.trim().slice(0, 160)));
+}
+
+// 7. The deal page's message, from the page's own function.
+console.log('\nthe deal page and the claim playbook');
+{
+  const src = read('docs/pro/deal-room.js');
+  const fn = src.slice(src.indexOf('let confirmed = null;'), src.indexOf('\n}\n', src.indexOf('function showPriceChanged')) + 3);
+  const say = (j) => {
+    const mk = () => ({ style: {}, kids: [], textContent: '', setAttribute() {}, appendChild(k) { this.kids.push(k); } });
+    const box = mk();
+    const document = { getElementById: (id) => (id === 'dealPriceChanged' ? box : null), createElement: mk };
+    new Function('document', 'CONFIG', 'dropAddOns', 'updateFinancing', 'checkReady', 'formatCurrency', fn + '\nreturn showPriceChanged;')(
+      document, { prices: {} }, () => {}, () => {}, () => {}, (n) => '$' + Number(n).toLocaleString('en-US'))(Object.assign({ tier: 'better', tierPrice: 12000 }, j));
+    return box.kids[1].textContent;
+  };
+  ok('price updated, new terms: "$6,000 is due before work begins."', / \$6,000 is due before work begins\./.test(say({ depositDue: 6000, depositBeforeWork: true })), say({ depositDue: 6000, depositBeforeWork: true }));
+  ok('…with nothing due: "Nothing is due before work begins."', /Nothing is due before work begins\./.test(say({ depositDue: 0, depositBeforeWork: true })));
+  ok('…Kentucky insurance, another company, old terms: "at signing", as before', /\$6,000 is due at signing\./.test(say({ depositDue: 6000, depositBeforeWork: false })) && /Nothing is due at signing\./.test(say({ depositDue: 0 })));
+  const play = read('docs/pro/js/decision-engine.js');
+  const acv = play.slice(play.indexOf("id: 'acv-vs-rcv'"), play.indexOf("id: 'two-check-process'"));
+  ok('the ACV / RCV playbook no longer asks for both checks to be signed over', !/endorse|get ACV now to start work/i.test(acv)
+    && /You pay according to the payment schedule in your agreement\./.test(acv) && /For Ohio jobs over \$25,000, show the customer the separate payment schedule for that job\./.test(acv));
 }
 
 console.log('\n' + (failed ? 'FAILED: ' : '') + passed + ' passed, ' + failed + ' failed');

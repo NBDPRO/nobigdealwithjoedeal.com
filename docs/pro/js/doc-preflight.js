@@ -343,6 +343,13 @@
       && n(saved.deductibleCents) === now.deductibleCents && n(saved.acvCents) === now.acvCents;
   }
 
+  // Is the first payment of this plan due before work begins, not on a date?
+  function firstDueBeforeWork(plan) {
+    var R = window.NBDDepositRule;
+    return !!(plan && plan.totalCents > 0 && R && typeof R.dueBeforeWork === 'function' && R.dueBeforeWork(plan) &&
+      (plan.rule === 'insurance-schedule' || plan.depositCents > 0));
+  }
+
   function resolveDepositField(field, ctx) {
     var plan = depositPlanFor(ctx, ('depositTotal' in ctx) ? { total: ctx.depositTotal } : {});
     var def = depositFieldDefault(field.source, plan);
@@ -1897,9 +1904,10 @@
             // balance as the final payment so the schedule foots.
             { key: 'payment1Amount', label: 'Payment 1 Amount', type: 'currency', required: true,
               source: 'computed.depositPayment1', persist: PERSIST.DOCUMENT,
-              help: 'From the deposit rule: the deposit on a cash job, due before work begins in Ohio or at signing in Kentucky. An insurance job outside Kentucky: what the note above says is due first.' },
+              help: 'From the deposit rule: the deposit on a cash job. An insurance job outside Kentucky: what the note above says is due first.' },
             { key: 'payment1Date', label: 'Payment 1 Date', type: 'date', required: true,
-              source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
+              source: 'computed.todayISO', persist: PERSIST.DOCUMENT,
+              help: 'If the note above says “before work begins”, leave this as filled in to print “Before work begins”. A date you enter prints as the due date.' },
             { key: 'payment2Amount', label: 'Payment 2 Amount', type: 'currency',
               source: 'computed.depositPayment2', persist: PERSIST.DOCUMENT,
               help: 'An ACV check due when the carrier releases it (leave the date blank), if the note above has one. On an Ohio job over $25,000: the payment due when materials are delivered or work begins. The balance prints as the final payment.' },
@@ -1946,6 +1954,9 @@
     //                 is untouched, so it follows the price,
     //     dropped:  [{key,label,value}] saved figures that no longer apply }
     deposit: null,
+    // Payment Agreement: did the rep enter Payment 1 Date (2026-12-27)? The
+    // prefill, saved on every agreement, printed as the next one's due date.
+    payment1DateEntered: false,
     // Call to Close P1 (2026-11-09), proposal only: what a filed call said
     // the work includes that this proposal leaves out (saidVsProposal), and
     // the lead's briefs it was read from. Shown, never applied by itself.
@@ -2915,6 +2926,7 @@
         else if (el.type === 'number') v = el.value === '' ? '' : parseFloat(el.value);
         else v = el.value;
         state.values[key] = v;
+        if (key === 'payment1Date') state.payment1DateEntered = true;
         updateFieldMissingState(key);
         said.refresh();
         // Deposit rule (2026-09-25): an untouched deposit follows the price;
@@ -3401,7 +3413,12 @@
         depDefaults[field.key] = depositFieldDefault(field.source, depPlan);
       });
       state.deposit = { ctx: { lead: lead, estimate: estimate }, defaults: depDefaults, dropped: ctx.depositDropped };
+      // A saved Payment 1 Date nobody marked as entered is an old prefill.
+      if (fieldIndex.payment1Date && firstDueBeforeWork(depPlan) && overrides.payment1DateEntered !== true) {
+        values.payment1Date = resolveFieldValue(fieldIndex.payment1Date, Object.assign({}, ctx, { overrides: {} }));
+      }
     }
+    state.payment1DateEntered = !!fieldIndex.payment1Date && overrides.payment1DateEntered === true;
 
     state.open = true;
     state.type = type;
@@ -3598,6 +3615,12 @@
         if (state.fieldIndex.paymentSchedule && !_dpTouched.paymentSchedule) mergedData.paymentSchedule = _dpPlan.summary;
       }
 
+      if (state.fieldIndex.payment1Date) {
+        if (state.payment1DateEntered) docOverrides.payment1DateEntered = true;
+        else if (firstDueBeforeWork(_dpRule)) delete docOverrides.payment1Date;
+        _dpTouched.payment1Date = state.payment1DateEntered;
+      }
+
       if (state.type === 'payment_agreement' && _dpRule && _dpRule.totalCents > 0) {
         applyPaymentAgreementPlan(mergedData, _dpRule, _dpTouched);
       }
@@ -3704,12 +3727,13 @@
   function applyPaymentAgreementPlan(data, plan, touched) {
     // The contract's schedule (2026-12-27): a deposit due before work begins,
     // not a deductible due the day the paper is made.
-    // An Ohio cash deposit is due then too; its balance keeps the cash words.
+    // A cash deposit is due then too; its balance keeps the cash words.
     var schedule = plan.rule === 'insurance-schedule';
     var ins = plan.mode === 'insurance' && !schedule;
-    if (schedule || (plan.label === 'Due before work begins' && plan.depositCents > 0)) {
-      // Payment 1 Date prefills with today; a date the rep typed still wins.
-      if (data.depositDue == null && (isEmpty(data.payment1Date) || data.payment1Date === computeValue('todayISO', {}))) {
+    if (firstDueBeforeWork(plan)) {
+      // Payment 1 Date prefills with today; a date the rep entered prints as
+      // entered, today's included.
+      if (data.depositDue == null && (isEmpty(data.payment1Date) || !(touched && touched.payment1Date))) {
         data.depositDue = 'Before work begins';
       }
       if (!isEmpty(data.payment2Amount) && data.progressDue == null && !data.payment2Date) {

@@ -285,7 +285,7 @@ section('11. Builder inputs ride the V3 wizard, the save, the deal room and the 
   const ui = lf(read('docs/pro/js/estimate-v2-ui.js'));
   ok('V2 builder has the special-order and construction-loan inputs', /id="v2specialOrder"/.test(ui) && /id="v2constructionLoan"/.test(ui));
   ok('both are saved with the estimate and re-read on reopen', /specialOrderAmount: \(state\.specialOrderAmount > 0\)/.test(ui) && /state\.constructionLoan = doc\.constructionLoan === true/.test(ui));
-  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: \(_ov \|\| _prior\) \? [^\n]* : null,\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
+  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: _ov \? [^\n]* : null,\n\s*payTerms: [^\n]*\n\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
   const v3 = lf(read('docs/pro/js/estimate-v3-wizard.js'));
   ok('the V3 wizard shows the block on the Review step', /\['#v2ohioTerms', 'review'\]/.test(v3));
   ok('the inputs use delegated data-state handlers (no inline handlers)', !/on(click|change|input)=/.test(ui.slice(ui.indexOf('id="v2ohioTerms"'), ui.indexOf('id="v2ohioTerms"') + 900)));

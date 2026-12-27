@@ -192,7 +192,7 @@ const info = (extra) => Object.assign({ dealId: 'D1', leadId: 'L1', ownerUid: 'u
       const { r, e, l } = await run(cashEst(), 'best', 15000);
       ok('higher tier (cash $10,000 → $15,000): applied, total $15,000', r === 'applied' && e.grandTotal === 15000 && l.jobValue === 15000, r);
       ok('…subtotal $13,949.98 + tax $1,050.02 = the total exactly', e.subtotal === 13949.98 && e.tax === 1050.02 && Math.round((e.subtotal + e.tax) * 100) === 1500000, JSON.stringify([e.subtotal, e.tax]));
-      ok('…deposit $5,000 → $7,500 and the stored plan is on $15,000', e.deposit === 7500 && e.depositPlan.depositCents === 750000 && e.depositPlan.totalCents === 1500000 && /\$7,500 due at signing/.test(e.depositPlan.summary) && e.acceptedTierDepositKept === false, JSON.stringify([e.deposit, e.depositPlan]));
+      ok('…deposit $5,000 → $7,500 and the stored plan is on $15,000', e.deposit === 7500 && e.depositPlan.depositCents === 750000 && e.depositPlan.totalCents === 1500000 && /\$7,500 due before work begins/.test(e.depositPlan.summary) && e.acceptedTierDepositKept === false, JSON.stringify([e.deposit, e.depositPlan]));
     }
     // Lower tier, cash: $10,000 → Standard $8,000.
     // tax 8,000 × .07527 / 1.07527 = 560.0082 → $560.01; subtotal $7,439.99; deposit 50% = $4,000.
