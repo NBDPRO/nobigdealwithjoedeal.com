@@ -16,3 +16,5 @@
 **Also seen, not changed here.** `functions/storm-report.js` (the public Roof Check page) reads a year of OH, KY and IN in one request and assumes that stays under the feed's 10,000-report cap. The past year is over it: the one-request read returned 841 hail reports, the same year read in pieces 1,031. The newest year on that page can be missing reports.
 
 **2026-12-27, later the same day.** Joe asked for that fix (draft PR). A full answer is now read again in halves, and a year that still cannot be read whole shows as incomplete on the page and is not kept. "Hail within 10 miles" is counted over every report instead of the newest 200. Guard: `tests/roof-check-full-year-2026-12-27.test.js`. Answers kept before it goes live can still show a low count for up to 24 hours.
+
+**2026-12-27, 10:27 AM ET: cleared.** On Joe's OK, 257 of 257 wrong marks in NBD's own account are gone (254 on the board, 3 in the Deleted bin); none was a believable size, and a recount found 0 left. The undo file is in Joe's Cloud Shell, in `hail-2026-12-27/undo-257.json`. The daily check that ran after the fix went live added none.
