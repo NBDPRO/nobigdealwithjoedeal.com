@@ -631,7 +631,7 @@
   // sees). A phone fetches it a moment after start-up; a computer never does.
   function loadPhoneLetterhead() {
     const L = window.NBDDocPhoneLayout;
-    if (L && !L.DOC_PAGE_STYLE_ID && window.ScriptLoader && window.innerWidth <= 600) return window.ScriptLoader.load('js/doc-phone-layout-letterhead.js?v=1');
+    if (L && !L.DOC_PAGE_STYLE_ID && window.ScriptLoader && window.innerWidth <= 600) return window.ScriptLoader.load('js/doc-phone-layout-letterhead.js?v=2');
   }
   setTimeout(loadPhoneLetterhead, 1000);
 

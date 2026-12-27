@@ -69,7 +69,7 @@ for (const p of ['dashboard', 'customer']) ok(p + '.html does not load it at sta
     timers.forEach((f) => f());
     return asked;
   };
-  ok('the viewer on a phone fetches it', run(390, { STYLE_ID: 'x' }).join() === tag + '?v=1', run(390, { STYLE_ID: 'x' }).join());
+  ok('the viewer on a phone fetches it', run(390, { STYLE_ID: 'x' }).join() === tag + '?v=2', run(390, { STYLE_ID: 'x' }).join());
   ok('... once, and never on a computer', run(390, { STYLE_ID: 'x', DOC_PAGE_STYLE_ID: 'y' }).length === 0 && run(1280, { STYLE_ID: 'x' }).length === 0);
 }
 
