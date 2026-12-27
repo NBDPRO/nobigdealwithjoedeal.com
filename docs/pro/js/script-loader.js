@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=78',
+      'js/document-generator.js?v=79',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
@@ -243,7 +243,7 @@
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
       // fetch/normalize logic. Version matches customer.html's own tag.
-      'js/customer-documents.js?v=30',
+      'js/customer-documents.js?v=31',
       // Same tab's "scan/upload a signed document" rows (2026-09-17) —
       // uploadSignedDoc/handleSignedDocUpload are the exact functions
       // customer.html's Documents tab uses; no second upload path.
@@ -304,7 +304,7 @@
       'js/nbd-logo-asset.js?v=3',
       'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
-      'js/catalog-costs.js?v=9',
+      'js/catalog-costs.js?v=10',
       'js/product-library.js?v=28',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
@@ -327,14 +327,14 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
-      'js/estimate-catalog-xactimate.js?v=12',
-      'js/estimate-logic-engine.js?v=15',
+      'js/estimate-catalog-xactimate.js?v=13',
+      'js/estimate-logic-engine.js?v=16',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
       // Estimate margin floor (2026-11-17): the tax-free job margin and the
       // company's floor / target bands. Pure; off unless the company sets a floor.
-      'js/margin-floor.js?v=7',
+      'js/margin-floor.js?v=8',
       // An estimate and its customer (2026-12-10): the small dialog the
       // builder and the New Estimate chooser ask with. Called at event time.
       'js/estimate-customer-link.js?v=35',
@@ -352,7 +352,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=38',
+      'js/estimate-finalization.js?v=39',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=142',
@@ -372,7 +372,7 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=24',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=28',
+      'js/job-templates.js?v=29',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=58',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=6',
-      'js/tenant-account-ui.js?v=34',
+      'js/tenant-account-ui.js?v=35',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

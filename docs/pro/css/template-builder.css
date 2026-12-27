@@ -41,6 +41,7 @@
 .tb-card p { font-size: 14px; line-height: 1.45; }
 .tb-card .tb-row { margin-top: auto; padding-top: 8px; }
 .tb-meta, .tb-hint { font-size: 13px; line-height: 1.45; color: var(--es-muted); }
+.tb-hint.bad { color: var(--es-bad); font-weight: 700; }
 .tb-empty { font-size: 14px; line-height: 1.5; color: var(--es-muted); padding: 10px 0; }
 
 /* ── forms ───────────────────────────────────────────────── */

@@ -84,7 +84,7 @@
         T('Questions? Call or text {{company phone}}.')
       ] },
 
-    { id: 'walkthrough', name: 'Final walk-through', category: 'For the customer', desc: 'Walk the finished job together and list anything left.', look: {},
+    { id: 'walkthrough', name: 'Final walk-through', category: 'For the customer', desc: 'Walk the finished job together and list anything left.', look: { spacing: 'tight' },
       blocks: [
         F(2, CUSTOMER.concat([['Walk-through date', 'date'], ['Walked with', 'text', 'your name']])),
         H('We looked at'),
@@ -100,8 +100,7 @@
     { id: 'visit', name: 'Site visit notes', category: 'In the field', desc: 'Everything to write down at the first visit.', look: FIELD,
       blocks: [
         F(2, CUSTOMER.concat([['Phone', 'text', 'customer phone'], ['Visit date', 'date'], ['Who was there', 'text'], ['Best way to reach them', 'choice', '', ['Text', 'Call', 'Email']]])),
-        H('What they told us'),
-        F(1, [['In their words', 'long'], ['What matters most to them', 'long']]),
+        F(1, [['What they told us, in their words', 'long'], ['What matters most to them', 'text']]),
         H('The house'),
         F(2, [['Stories', 'text'], ['Roof age', 'text'], ['Layers', 'text'], ['Pitch', 'text'], ['Power for tools', 'choice', '', ['Yes', 'No']], ['Room for a trailer', 'choice', '', ['Yes', 'No']]]),
         H('Looked at'),
@@ -117,7 +116,7 @@
         H('On the truck'),
         TB([['Item'], ['Quantity', 'qty'], ['Notes']], { blankRows: 5 }),
         H('Before you leave'),
-        C(['Before, during and after photos taken', 'Ground, gutters and driveway cleaned', 'Magnet run', 'Tarps and ladders loaded', 'Customer told we are done']),
+        C(['Before, during and after photos taken', 'Ground, gutters and driveway cleaned', 'Magnet run', 'Tarps and ladders loaded', 'Customer told we are done'], { columns: 2 }),
         F(1, [['Notes for the office', 'long']])
       ] },
 
