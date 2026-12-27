@@ -137,7 +137,7 @@
   var MEAS_DEFAULTS = {
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 0, eaveLf: 0, rakeLf: 0,
     hipLf: 0, valleyLf: 0, wallLf: 0, eaveOverhangIn: 0, pipes: 0, chimneys: 0, skylights: 0,
-    stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
+    stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false, chimneyLarge: false
   };
   var MEAS_LABELS = {
     rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
@@ -145,7 +145,7 @@
     hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
-    deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof'
+    deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof', chimneyLarge: 'Large chimney'
   };
 
   // ══════════════════════════════════════════════════════════════════════
@@ -564,6 +564,18 @@
       if (!t || t.pricing !== 'tierRates') return;
       (t.items || []).forEach(function (it, i) {
         var c = (state.choices[tid] || [])[i];
+        // The intake strip is for a ridge vent. The plan's own vents replace that
+        // on a cash roof, so the strip starts off there; a rep can tick it back.
+        if (c && it && it.optional && it.code === 'RFG SMT') {
+          if (tid === seedTid) c.planVent = true;
+          if (c.planVent && !!c.intakeOff !== (want !== undefined)) {
+            if (want === undefined) c.included = true;
+            else if (!c.included) return;
+            else c.included = false;
+            c.intakeOff = want !== undefined;
+          }
+          return;
+        }
         if (!c || !it || !RS.isRidgeVent(it.code)) return;
         if (tid === seedTid) c.planVent = true;
         if (!c.planVent) return;

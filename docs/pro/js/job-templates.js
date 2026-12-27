@@ -83,7 +83,7 @@
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 40, eaveLf: 120,
     rakeLf: 60, hipLf: 0, valleyLf: 20, wallLf: 0, pipes: 3, chimneys: 1,
     skylights: 0, stories: 1, tearOffLayers: 1, deckReplacePct: 0.15,
-    cutUpRoof: false
+    cutUpRoof: false, chimneyLarge: false
   };
 
   // deckReplacePct is a share of the deck, 0 to 1 (0.15 = 15%), everywhere but
@@ -140,6 +140,7 @@
       // The roof package price (perSq below), and the gutter footage the
       // Upgrades card suggests for a leaf guard.
       if (perSqPriced(tpl)) ['rawSqft', 'pitch', 'waste', 'stories', 'tearOffLayers', 'pipes', 'chimneys', 'skylights', 'cutUpRoof'].forEach(add);
+      if (perSqPriced(tpl) && Number(((window._companyProfile && window._companyProfile.pricing || {}).addonPrices || {}).chimneyFlashLarge) > 0) add('chimneyLarge');
       if (/^gutters_/.test(String(tpl.category))) add('eaveLf');
     });
     // Saved with every roof: the crew-hours estimate reads them (job-hours-logic.js).
@@ -1317,7 +1318,7 @@
   // { days, short }: the upper end of the template's duration. Up to 4 hours
   // (or "Half day") is a short day; a longer job counts whole days.
   function crewDaysOf(tpl) {
-    if (tpl && Number(tpl.crewDays) > 0) return { days: Number(tpl.crewDays), short: false };
+    if (tpl && Number(tpl.crewDays) > 0) return { days: Number(tpl.crewDays), short: tpl.crewShort === true };
     const h = String((tpl && tpl.durationHint) || '').toLowerCase();
     if (/half\s*day/.test(h)) return { days: 1, short: true };
     const m = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(day|days|hour|hours|hr|hrs)\b/.exec(h);
@@ -1399,7 +1400,7 @@
     const sq = Math.round(Number(perSq.sq) * 100) / 100;
     return {
       code: 'JT PKG-' + String(tier).toUpperCase(),
-      name: tierLabelOf(tier) + ' roof system (' + sq + ' SQ)',
+      name: tierLabelOf(tier) + ' roof system (' + sq + ' SQ' + (perSq.minSqApplied ? ' minimum' : '') + ')',
       desc: 'Complete roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
       category: 'roofing', unit: 'JOB', qtyOverride: 1,
       // No cost of its own: the scope lines it includes carry the cost.
@@ -1420,6 +1421,36 @@
     line.fixedRetail = v;
     line.costUnset = false;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
+  }
+
+  // ─── New gutters at the company's own prices (Joe 2026-12-27) ────────
+  // A template that says `pricing: 'gutterRates'` (the full gutter job, with and
+  // without guards) is priced from the same Settings prices as every other gutter
+  // quote: feet x the per-foot price, plus each downspout, plus the company's
+  // guard price. The visit, hangers, corners and haul-away are inside the
+  // per-foot price. Only once a company set both its gutter price and its
+  // downspout price; else, and on an insurance job or steel or copper gutter,
+  // the lines keep their own prices, as before. No price lives here.
+  const PLAIN_GUTTER = 'GTR 5K-AL';
+  function gutterRates(tpl, choices, stories) {
+    if (!tpl || tpl.pricing !== 'gutterRates') return null;
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || {};
+    const p = cp.addonPrices || {}, B = window.EstimateBuilderV2;
+    if (!(Number(p.guttersLf) > 0) || !(Number(p.downspoutEach) > 0) || !B || typeof B.gutterRateFor !== 'function') return null;
+    const run = (tpl.items || []).findIndex(i => i && i.code === PLAIN_GUTTER);
+    if (run === -1 || pickBrandCode(tpl.items[run], itemChoice(choices, run)) !== PLAIN_GUTTER) return null;
+    const mesh = (cp.upgradePrices || {}).leafblaster_pro_micromesh;
+    return { foot: B.gutterRateFor(p, stories), drop: Number(p.downspoutEach),
+      mesh: mesh && Number(mesh.cents) > 0 ? Number(mesh.cents) / 100 : null };
+  }
+  function gutterPrice(line, item, rates) {
+    if (item.optional) return;                                   // an extra keeps its own price
+    if (line.code === PLAIN_GUTTER) line.fixedRetail = rates.foot;
+    // Sold by the downspout, listed by the foot: `drops` is how many the line's own footage makes.
+    else if (Number(item.drops) > 0 && Number(item.qty) > 0) line.fixedRetail = rates.drop * Number(item.drops) / Number(item.qty);
+    else if (/^GTR GG-/.test(line.code)) { if (line.code === 'GTR GG-MIC' && rates.mesh != null) line.fixedRetail = rates.mesh; else return; }
+    else { line.fixedRetail = 0; line.inGutterPrice = true; line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package'); }
+    line.costUnset = false;
   }
 
   function resolveSelection(selection, opts) {
@@ -1477,6 +1508,8 @@
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
 
+      const gutters = perSqOn ? gutterRates(tpl, entry.itemChoices,
+        (opts.measurements && opts.measurements.stories) || measurements.stories) : null;
       let resized = null; // first line that followed a measurement: its size before and after
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
@@ -1546,6 +1579,13 @@
           // order-dependent undercharge (DSP HAUL 1 vs 2).
           const eff = fixedQty != null ? fixedQty : 1;
           const prev = seenSingleton[code];
+          // The gutter price covers the gutter crew's own trip and haul, not the
+          // other job's on the same quote: that one is charged as usual.
+          if (prev.line.inGutterPrice && !gutters && !inPackage) {
+            delete prev.line.inGutterPrice;
+            prev.line.fixedRetail = prev.own;
+            prev.line.tags = prev.line.tags.filter(t => t !== 'in-roof-package');
+          }
           if (eff > prev.qty) {
             prev.qty = eff;
             prev.line.qtyOverride = eff;
@@ -1587,8 +1627,9 @@
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
         if (!inPackage) flatPrice(line, choice);
+        if (gutters && !(choice && (choice.flatPrice != null || choice.unitPriceOverride != null))) gutterPrice(line, item, gutters);
         if (SINGLETON_CODES[code]) {
-          seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1 };
+          seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1, own: base.fixedRetail };
         }
         lineItems.push(line);
       });
@@ -1658,6 +1699,7 @@
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
+        chimneyLarge: m.chimneyLarge === true, smallBuilding: usedTpls.some(t => t && t.smallBuilding === true),
         hasSkylightFlash: Number(m.skylights) > 0
       });
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
@@ -1697,7 +1739,7 @@
       ratesNote,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
-        smallRoofApplied: perSq.smallRoofApplied === true } : null,
+        smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, measuredSq: perSq.measuredSq } : null,
       // The tax choice travels to the saved estimate, so reopening it in the
       // V2 builder prices with the same choice (true / false / null = default).
       taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
@@ -1846,6 +1888,9 @@
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
+      chimneyLarge:    m.chimneyLarge === true,
+      smallBuilding:   (resolved.sourceTemplates || []).some(id => (get(id) || {}).smallBuilding === true),
+      minSqRule:       1,
       qtyRules:        ctx.qtyRules || 2,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.

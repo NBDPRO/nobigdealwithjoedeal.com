@@ -51,8 +51,15 @@
     var v = Number((p && p[key]) || (shopSettings().addonPrices || {})[key]);
     return v > 0 ? v : 0;
   }
+  // The company's own micromesh guard price, a foot (Settings, Upgrade prices).
+  function guardPerFoot() {
+    var p = window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.upgradePrices;
+    var c = p && p.leafblaster_pro_micromesh;
+    return c && Number(c.cents) > 0 ? Number(c.cents) / 100 : 0;
+  }
   function paperFor(ids) {
-    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf') });
+    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf'),
+      downspoutEach: gutterPerFoot('downspoutEach'), guardPerFoot: guardPerFoot() });
     if (!sel.picks.length) return null;
     var work = L.workOf(sel.picks.map(function (p) { return tpl(p.id); }));
     var p = window.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,

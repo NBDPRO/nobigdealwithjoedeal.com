@@ -774,6 +774,14 @@
     return { underSq: under, amount: amt };
   }
 
+  // The fewest squares this company bills a house for, or 0 when it set none
+  // (companyProfile.pricing.minHouseSq, Joe 2026-12-27): setup, the dumpster and
+  // the crew's day do not shrink with a small roof. No company's number lives here.
+  function minHouseSqOf(raw) {
+    const n = (raw == null || raw === '') ? NaN : Number(raw);
+    return (Number.isFinite(n) && n > 0 && n <= 1000) ? n : 0;
+  }
+
   function applyCompanyPricing(s) {
     const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || null;
     if (!cp) return s;
@@ -798,6 +806,7 @@
     // default in this file. Off unless both are set.
     const srm = smallRoofMinimumOf(cp.smallRoofMinimum);
     if (srm) out.smallRoofMinimum = srm;
+    if (minHouseSqOf(cp.minHouseSq)) out.minHouseSq = minHouseSqOf(cp.minHouseSq);
     // County policy (canonical overrides + custom jurisdictions) rides the same
     // at-CALC-time overlay so a late-arriving companyProfile is honored.
     return _withTenantCounties(out);
@@ -1074,6 +1083,14 @@
     return (Number(stories) >= 2 && Number.isFinite(two) && two > 0) ? two : Number(p.guttersLf);
   }
 
+  // A large chimney's flashing has its own price when the company set one
+  // (addonPrices.chimneyFlashLarge, Joe 2026-12-27); blank, it is the one price.
+  function chimneyRateFor(prices, large) {
+    const p = prices || {};
+    const big = (p.chimneyFlashLarge == null || p.chimneyFlashLarge === '') ? NaN : Number(p.chimneyFlashLarge);
+    return (large === true && Number.isFinite(big) && big > 0) ? big : p.chimneyFlash;
+  }
+
   // ═════════════════════════════════════════════════════════
   // SECTION 7 — PER-SQ MODE calculation
   // ═════════════════════════════════════════════════════════
@@ -1083,7 +1100,12 @@
     const tier = input.tier || 'better';
     const mode = input.mode || 'cash';
     const g = prepGeometry(input, s);
-    const sq = g.sq;
+    // A house under the company's minimum squares is billed at the minimum. A
+    // garage, shed or porch (input.smallBuilding), and an estimate saved before
+    // this rule (input.minSqRule 0), are billed at their own size.
+    const minSq = (input.smallBuilding === true || input.minSqRule === 0) ? 0 : minHouseSqOf(s.minHouseSq);
+    const minSqApplied = g.sq > 0 && g.sq < minSq;
+    const sq = minSqApplied ? minSq : g.sq;
 
     // Base from per-SQ flat rate. Money runs in integer cents from here to
     // the return boundary (2026-08-07) — see the cents-helpers note above.
@@ -1133,7 +1155,7 @@
       s.addonPrices.extraPipeBoot
     ));
 
-    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(s.addonPrices.chimneyFlash);
+    if (input.hasChimneyFlash)  addOnsCents.chimneyFlash  = _toCents(chimneyRateFor(s.addonPrices, input.chimneyLarge));
     if (input.hasSkylightFlash) addOnsCents.skylightFlash = _toCents(s.addonPrices.skylightFlash);
 
     if (input.valleyMetalLf) {
@@ -1251,7 +1273,9 @@
       pitchRatio: g.pitchRatio,
       waste: g.waste,
       adjustedSqft: g.adjustedSqft,
-      sq,
+      sq,                      // squares billed
+      measuredSq: g.sq,        // squares measured, waste included
+      minSqApplied,
       tier, mode, rate,
       baseTotal: _fromCents(baseTotalCents),
       addOns,
@@ -1727,6 +1751,8 @@
     effectiveTierRates,
     effectiveAddonPrices,
     gutterRateFor,
+    chimneyRateFor,
+    minHouseSqOf,
 
     // Calculation
     calcDeposit,

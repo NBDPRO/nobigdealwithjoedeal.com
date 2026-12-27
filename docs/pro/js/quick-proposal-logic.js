@@ -53,7 +53,20 @@
   var ROOF_TEMPLATE = { economy: 'jt_fr_asphalt_good', good: 'jt_fr_asphalt_good', better: 'jt_fr_asphalt_better', best: 'jt_fr_asphalt_best', beyond: 'jt_fr_tamko_hailguard' };
   var PACKAGE_NAME = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
   /** New gutters at the company's per-foot price: item slot of the gutter itself. */
-  var GUTTER_FT_SLOT = { jt_gi_k5_seamless_full: 1, jt_gi_partial_run_60: 1 };
+  // New gutters at the company's Settings prices, line by line: the feet, each
+  // downspout (`drops` = how many the line's own footage makes) and the guards.
+  // Everything else on the template is inside the per-foot price. With no
+  // downspout price set, the per-foot price is the whole job, as before; guards
+  // then keep the template's own lines.
+  function gutterFlat(items, perFoot, each, guard) {
+    var flat = {}, feet = -1, guards = false;
+    (items || []).forEach(function (it, i) {
+      if (it.code === 'GTR 5K-AL') { feet = i; flat[i] = perFoot; }
+      else if (Number(it.drops) > 0 && each > 0) flat[i] = each * Number(it.drops) / Number(it.qty);
+      else if (/^GTR GG-/.test(it.code || '')) { guards = true; flat[i] = guard; }
+    });
+    return feet === -1 || !(perFoot > 0) || (guards && !(guard > 0 && each > 0)) ? null : flat;
+  }
 
   // [template id, words:weight, questions, name when resized, [[words in the description, resized words]]]
   var JOBS = [
@@ -276,7 +289,7 @@
 
   /**
    * The ticked jobs and their answers → what JobTemplatesUI.quickPaper takes.
-   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot: Settings prices or 0 }
+   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot, downspoutEach, guardPerFoot: Settings prices or 0 }
    * → { picks, measurements, tier, brand, words: { templateId: { name, text, size: { sq, guess } } }, estimated }
    * size: the roof size a whole roof is priced at, so the paper can say it (Joe, 2026-12-27).
    */
@@ -310,7 +323,8 @@
         // The company's own per-foot price for new gutters (Settings), all in.
         // A home of two stories uses their second price when they set one, as the estimate builder does.
         var perFoot = Number(a.stories) === 2 && o.gutterTwoStoryPerFoot > 0 ? o.gutterTwoStoryPerFoot : o.gutterPerFoot;
-        if (GUTTER_FT_SLOT[tid] != null && perFoot > 0) { pick.flat = {}; pick.flat[GUTTER_FT_SLOT[tid]] = perFoot; }
+        var flat = gutterFlat(tpl.items, Number(perFoot) || 0, Number(o.downspoutEach) || 0, Number(o.guardPerFoot) || 0);
+        if (flat) pick.flat = flat;
       } else {
         if (job.resized) w.name = job.resized;
         job.q.forEach(function (q) {
