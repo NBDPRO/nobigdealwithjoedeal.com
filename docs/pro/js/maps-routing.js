@@ -2969,14 +2969,17 @@ async function generateScopeFromDrawing() {
   const sq = document.getElementById('cr-sq')?.textContent || '0 sq';
   const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
-  const ridgeLF = drawnLines.filter(l => l.type === 0).reduce((s, l) => s + l.dist, 0).toFixed(1);
-  const eaveLF = drawnLines.filter(l => l.type === 5).reduce((s, l) => s + l.dist, 0).toFixed(1);
-  const rakeLF = drawnLines.filter(l => l.type === 4).reduce((s, l) => s + l.dist, 0).toFixed(1);
-  const hipLF = drawnLines.filter(l => l.type === 2).reduce((s, l) => s + l.dist, 0).toFixed(1);
-  const valleyLF = drawnLines.filter(l => l.type === 3).reduce((s, l) => s + l.dist, 0).toFixed(1);
+  // Skip a stray tap (under half a foot), as the measurement report does: it
+  // printed "valley flashing 0.2 LF" on a roof with no valley (2026-12-26).
+  const lf = (t) => drawnLines.filter(l => l.type === t && !(l.dist < 0.5)).reduce((s, l) => s + l.dist, 0);
+  const ridgeLF = lf(0).toFixed(1);
+  const eaveLF = lf(5).toFixed(1);
+  const rakeLF = lf(4).toFixed(1);
+  const hipLF = lf(2).toFixed(1);
+  const valleyLF = lf(3).toFixed(1);
   // Ridge vent is its own line (Jo, decision 6): drawn Ridge Vent sizes the
   // ventilation; with none drawn it follows the ridge, as it always has.
-  const ventDrawn = drawnLines.filter(l => l.type === 1).reduce((s, l) => s + l.dist, 0);
+  const ventDrawn = lf(1);
   const ventLF = (ventDrawn > 0 ? ventDrawn : parseFloat(ridgeLF)).toFixed(1);
   const counts = typeof getAccessoryCounts === 'function' ? getAccessoryCounts() : {};
 
@@ -3364,7 +3367,8 @@ function generateMaterialTakeoff() {
   //   - rake / hip / valley use the slope-corrected feet while Jo's switch
   //     is on (decision 7) — the same numbers Generate Estimate sends;
   //   - downspouts are per gutter run, at least one each (decision 7).
-  const sumBy = (t, slope) => drawnLines.filter(l => l.type === t).reduce((s,l) => s + l.dist * (slope && slopeLfOn ? _slopeFactorFor(l) : 1), 0);
+  //   - a stray tap under half a foot orders nothing (2026-12-26).
+  const sumBy = (t, slope) => drawnLines.filter(l => l.type === t && !(l.dist < 0.5)).reduce((s,l) => s + l.dist * (slope && slopeLfOn ? _slopeFactorFor(l) : 1), 0);
   const ridgeLF  = sumBy(0);
   const ventDrawnLF = sumBy(1);
   const ventLF   = ventDrawnLF > 0 ? ventDrawnLF : ridgeLF;
@@ -4665,7 +4669,7 @@ td{font-size:12px;}.note{background:#fff8f0;border-left:4px solid #BD5728;paddin
 <div class="hdr"><div><div class="brand">${_mrBrandHtml(_t)}</div><div class="badge">Supplement Request</div></div>
 <div style="text-align:right;"><div style="font-size:14px;font-weight:600;">${addr}</div><div style="font-size:11px;color:#666;">${date}</div></div></div>
 <p style="font-size:13px;line-height:1.6;margin-bottom:16px;">To Whom It May Concern,</p>
-<p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After conducting our own detailed field measurements at the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
+<p style="font-size:13px;line-height:1.6;margin-bottom:16px;">After reviewing our own detailed measurements of the above property, we have identified discrepancies between our measurements and the carrier's approved scope. We respectfully request a supplemental review based on the following documented differences:</p>
 <h2>Measurement Comparison</h2>
 <table><thead><tr><th>Measurement</th><th style="text-align:right;">Report Value</th><th style="text-align:right;">Our Measurement</th><th style="text-align:right;">Difference</th></tr></thead><tbody>${diffRows}</tbody></table>
 <div class="note"><strong>Note:</strong> Our measurements were taken using satellite imagery analysis with the NBD Pro Drawing Tool. All measurements are in linear feet (LF) or square feet (SF) as indicated.</div>

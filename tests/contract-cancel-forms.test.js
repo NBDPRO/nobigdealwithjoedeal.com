@@ -181,7 +181,7 @@ function packetComplete(html) {
   ok('doc viewer: the signed copy is re-dated to the signing day BEFORE it is kept / printed / stored',
     /restampCancelPacket\(reply\.html, new Date\(\)\)/.test(fin));
   const genSrc = read('docs/pro/js/document-generator.js');
-  const opf = genSrc.slice(genSrc.indexOf('onPersistFinalized: async'), genSrc.indexOf('onPersistFinalized: async') + 7000);
+  const opf = genSrc.slice(genSrc.indexOf('async _fileSignedCopy('), genSrc.indexOf('async _fileSignedCopy(') + 7000);
   // 2026-10-08: counted from the SIGNING (signingCancelBy), never read back
   // from a packet that kept its generation date — behaviour-tested in
   // tests/cancel-paper-ky-hold-2026-10-08.test.js A3.

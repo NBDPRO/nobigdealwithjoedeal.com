@@ -149,10 +149,10 @@
     return n || String(l.name || l.address || 'Customer');
   }
 
-  /** "Joe with No Big Deal" — who the text is from. */
+  /** "Joe with No Big Deal Home Solutions": who the text is from. */
   function fromLine(user, brandName) {
     const dn = String((user && user.displayName) || '').trim().split(/\s+/)[0];
-    const brand = String(brandName || '').trim();
+    const brand = String(brandName || '').trim().replace(/^No Big Deal$/, '$& Home Solutions');
     if (dn && brand) return dn + ' with ' + brand;
     return dn || brand || '';
   }

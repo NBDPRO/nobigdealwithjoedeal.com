@@ -303,7 +303,7 @@
     ['chimney', 'Chimney flashing'],
     ['iceWater', 'Ice and water courses'],
     ['steepStoryLayer', 'Steep / story / layer charges'],
-    ['passThrough', 'Fees passed through'],
+    ['passThrough', 'Fees and flat-price lines'],
   ];
   const KIND_LABEL = COST_KINDS.reduce((o, k) => { o[k[0]] = k[1]; return o; }, {});
 
@@ -508,7 +508,8 @@
   // left blank. No customer document reads any of this.
   const DISCOUNT_BAND_DEFAULTS = Object.freeze({ targetPct: 50, floorPct: 40, dangerPct: 30 });
   const DISCOUNT_BAND_WORD = { target: 'on target', under_target: 'under target', red: 'red', danger: 'danger' };
-  const DISCOUNT_HINT = 'Instead of a discount, consider adding a costed upgrade.';
+  // Joe's pricing rule (2026-12-26): change what is in the package, never the price of it.
+  const DISCOUNT_HINT = 'Change the package, not the price: offer a smaller scope or the next package down, or add a costed upgrade.';
 
   /** { targetPct, floorPct, dangerPct } from the company's stored values, blanks filled from the defaults. */
   function discountBands(raw) {

@@ -238,7 +238,7 @@ function emailContent(lead, reviewUrl, photo) {
     + 'Would you take a minute to leave us a Google review? Honest feedback, whatever it is, helps your neighbors pick a contractor.\n\n'
     + reviewUrl + '\n\n'
     + 'If anything about the job is not right, reply to this email or call me at (859) 420-7382 and I will take care of it.\n\n'
-    + 'Thank you,\nJoe Deal\nNo Big Deal Home Solutions';
+    + 'Thank you,\nJoe Deal, Owner\nNo Big Deal Home Solutions';
   const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
     + '<title>' + esc(subject) + '</title></head>'
     + '<body style="margin:0;padding:0;background:#f5f5f5;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#1f2937;line-height:1.6;">'
@@ -250,7 +250,7 @@ function emailContent(lead, reviewUrl, photo) {
     + '<p style="text-align:center;margin:22px 0;"><a href="' + esc(reviewUrl) + '" style="display:inline-block;padding:12px 24px;background:#BD5728;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;">Leave a Google review</a></p>'
     + '<p style="font-size:13px;color:#6b7280;">Or paste this link: ' + esc(reviewUrl) + '</p>'
     + '<p>If anything about the job is not right, reply to this email or call me at (859) 420-7382 and I will take care of it.</p>'
-    + '<p>Thank you,<br>Joe Deal<br>No Big Deal Home Solutions</p>'
+    + '<p>Thank you,<br>Joe Deal, Owner<br>No Big Deal Home Solutions</p>'
     + '</div></body></html>';
   return { subject, html, text };
 }

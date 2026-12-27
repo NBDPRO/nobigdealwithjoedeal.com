@@ -39,7 +39,7 @@
   // `|| NBD-literal` is the bug pattern here. _resolveBrand() blanks an unset
   // tenant field to '', so a `||` fallback re-injects the platform owner's
   // identity exactly where a contractor left something empty — his customer got
-  // a review request signed "Joe & the NBD team" with Joe's cell number. And
+  // a review request signed as Joe, with Joe's cell number. And
   // smsSignOff has no Settings field at all, so the contractor could not fix it.
   //
   // Gate on isNbd instead: NBD keeps its literals byte-identical, a tenant gets
@@ -50,7 +50,7 @@
   function brandSignOff() {
     const b = _b();
     if (b.smsSignOff) return b.smsSignOff;
-    if (_isNbdBrand()) return 'Joe & the NBD team';
+    if (_isNbdBrand()) return 'Joe with No Big Deal Home Solutions';
     return b.legalName || b.displayName || '';
   }
 
@@ -186,7 +186,7 @@
       + (code ? '&code=' + encodeURIComponent(code) : '')
       + (co ? '&co=' + encodeURIComponent(co) : '');
   }
-  // The referral paragraph both review messages carry (tenant-neutral wording).
+  // The referral paragraph in the review email (tenant-neutral wording).
   function referralLine(link) {
     return link ? `\n\nAnd if a friend or neighbor ever needs work done, here's your own link to send them our way: ${link}` : '';
   }
@@ -208,8 +208,10 @@
     const firstName = lead.firstName || lead.fname || '';
     const phone = lead.phone.replace(/\D/g, '');
 
+    // The automatic review text's words (functions/review-ask-auto-logic.js) plus
+    // the referral link: 2 texts, not 9 (2026-12-25). The town tip stays in the email.
     const message =
-      `Hi${firstName ? ' ' + firstName : ''}, thank you so much for trusting ${brandName() || 'us'} with your project! We'd love to hear how we did. If you have 30 seconds, a Google review means the world to us: ${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nThank you!${brandSignOff() ? ' — ' + brandSignOff() : ''}\n\nReply STOP to opt out.`;
+      `Hi${firstName ? ' ' + firstName : ''}, ${brandSignOff() ? "it's " + brandSignOff() + '. T' : 't'}hank you for choosing us. Would you leave us a Google review? ${reviewLink}${referLink ? ' Your link to share with neighbors: ' + referLink : ''} Reply STOP to opt out.`;
 
     // Through the platform sender, not a raw sms: link (2026-10-01). The raw
     // link opened the phone's Messages app and skipped the server's STOP
@@ -241,7 +243,7 @@
 
     const subject = `How did we do?${brandName() ? ' — ' + brandName() : ''}`;
     const text =
-      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${brandSignOff()}\n${brandPhone()}`;
+      `Hi ${name || 'there'},\n\nThank you for choosing ${brandName() || 'us'} for your project! We truly enjoyed working with you.\n\nIf you have a moment, we'd be incredibly grateful for a Google review. It helps other homeowners find trustworthy contractors:\n\n${reviewLink}\n\nIf you mention your town and what we did (like 'roof replacement in Mason'), it helps your neighbors find us.${referralLine(referLink)}\n\nIf there's anything we could have done better, please let us know directly — we're always improving.\n\nThank you!\n${_isNbdBrand() ? 'Joe Deal, Owner\nNo Big Deal Home Solutions' : brandSignOff()}\n${brandPhone()}`;
 
     if (!lead.email) {
       if (typeof showToast === 'function') showToast('No email address for this lead', 'error');
@@ -543,7 +545,7 @@
     const firstName = lead.firstName || lead.fname || '';
     const phone = lead.phone.replace(/\D/g, '');
     const message =
-      `Hey${firstName ? ' ' + firstName : ''}, thanks again for choosing ${brandName() || 'us'}! Here's your personal referral code: ${code}\n\nShare it with friends & neighbors — they get a free Roof Check.\n\nReply STOP to opt out.`;
+      `Hi${firstName ? ' ' + firstName : ''}, thanks for choosing ${brandName() || 'us'}. Share your code ${code} with friends and neighbors for a free Roof Check. Reply STOP to opt out.`;
     // Platform sender, same as the review ask above (2026-10-01): the raw sms:
     // link skipped the server's STOP register.
     if (!window.NBDComms || typeof window.NBDComms.sendSMS !== 'function') {
