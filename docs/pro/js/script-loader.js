@@ -372,7 +372,7 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=24',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=27',
+      'js/job-templates.js?v=28',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=57',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the

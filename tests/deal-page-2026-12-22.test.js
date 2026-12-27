@@ -297,7 +297,7 @@ const openDeal = async (fns, token) => {
   const view = (e, tokLead) => {
     const db = { doc: () => ({ get: async () => ({ exists: false, data: () => null }) }) };
     return vm.runInNewContext('(async () => {\n' + helper('evLeadText') + portalSrc.slice(s0, s1) + '\nreturn { estimate: safeEstimate, company };\n})()', {
-      db, tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: 'nbd', PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
+      db, tok: { leadId: 'L1', ownerUid: 'U1' }, tokLead: Object.assign({ companyId: 'co-x' }, tokLead), est: e, estSnap: { id: 'est1' }, PORTAL_NBD_OWNER_UID: require(path.join(FN, 'quick-quote-logic.js')).NBD_OWNER_UID, PORTAL_TIERS: ['economy', 'good', 'better', 'best', 'beyond'],
       logger: { warn() {} }, portalPriced: (x) => x, buildDisplayRows: CER.buildDisplayRows, buildDocLineItems: CER.buildDocLineItems, tierApplies: CER.tierApplies, hasSignedPrice: CER.hasSignedPrice, KyLaw,
       safeDepositPlan: () => null, estimatePricePending: async () => false, String, RegExp, Number, Array, Object, Set, require: freq });
   };
@@ -324,7 +324,7 @@ const openDeal = async (fns, token) => {
   {
     const rec = QQ.toEstimateRecord(QQ.buildModel(quoteInput));
     const pdf = QQ.renderHtml(QQ.buildModel(Object.assign(QQ.inputFromRecord(rec), {})));
-    const html = await render(await view(rec, { address: '9 Elm St, Milford, OH 45150' }));
+    const html = await render(await view(rec, { companyId: QQ.NBD_OWNER_UID, address: '9 Elm St, Milford, OH 45150' }));
     const plain = html.replace(/&#39;/g, "'");
     for (const words of ['March 20, 2026', 'March 4, 2026', 'Thanks for having us out.', 'Sales tax (5%)', 'Gutter guard', 'Total with option', QQ.buildModel(quoteInput).terms.text]) {
       ok('the page and the PDF both say: ' + words.slice(0, 40), plain.includes(words) && pdf.includes(words), plain.slice(-900));

@@ -693,7 +693,8 @@
             // typed: null lets the engine use the measurement, or its own size.
             qty: (c.qty === null || c.qty === undefined || c.qty === '' || (its[i] && its[i].follows && !c.qtyTyped)) ? null : Number(c.qty),
             brandCode: c.brandCode || null,
-            unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride)
+            unitPriceOverride: (c.unitPriceOverride === null || c.unitPriceOverride === undefined || c.unitPriceOverride === '') ? null : Number(c.unitPriceOverride),
+            flatPrice: c.flatPrice == null ? null : c.flatPrice
           };
         })
       };
@@ -706,7 +707,7 @@
       // carries the 10% member line — job-templates.js applyMemberDiscount.
       leadId: state.leadId || null,
       // Their address picks the permit line (Ohio's or Kentucky's).
-      addr: leadAddress(tiedLead()),
+      addr: state.quickAddr || leadAddress(tiedLead()),
       tier: state.tier,
       repairWarranty: state.repairWarranty === true,
       warrantyPackage: state.warrantyPackage,
@@ -714,6 +715,7 @@
       county: state.county || '',
       permit: state.permit,
       taxOn: state.taxOn === true,
+      minJobCharge: state.minJob || null,
       measurements: Object.assign({}, state.measurements),
       measTyped: Object.assign({}, state.measTyped)
     };
@@ -3933,6 +3935,73 @@
     };
   }
 
+  // ── The proposal paper as data (quick proposal, 2026-12-26) ──
+  // Same picks, prices and paper rows as the build and preview screens, worked
+  // out without opening them. o = { picks: [{ id, qty: {slot: n}, flat: {slot: price}, sized }],
+  // measurements, tier, brand, jobMode, leadId, address, permit, minJobCharge }. Whatever job is
+  // on this screen is put back untouched.
+  var QUICK_KEYS = ['leadId', 'taxOn', 'repairWarranty', 'warrantyPackage', 'roofBrand', 'minJob', 'quickAddr'];
+  function quickPaper(o) {
+    var keep = {};
+    Object.keys(freshWork()).concat(QUICK_KEYS).forEach(function (k) { keep[k] = state[k]; });
+    try {
+      Object.assign(state, freshWork(), { leadId: o.leadId || null, taxOn: false, repairWarranty: false, warrantyPackage: 'standard',
+        roofBrand: null, minJob: o.minJobCharge || null, quickAddr: o.address || '',
+        permit: typeof o.permit === 'boolean' ? o.permit : null, jobMode: o.jobMode === 'insurance' ? 'insurance' : 'cash' });
+      o.picks.forEach(function (p) { toggleSelect(p.id, true); });
+      ensureChoices();
+      if (o.tier && tierChoices().indexOf(o.tier) !== -1 && o.tier !== state.tier) { var was = state.tier; state.tier = o.tier; retierRoofSystem(was); }
+      if (o.brand && roofSys() && roofSys().SYSTEMS[o.brand]) applyRoofSystem(o.brand);
+      applyVentPlan();
+      seedMeasurements();
+      Object.assign(state.measurements, o.measurements || {});
+      state.measTyped = Object.assign({}, o.measurements);
+      o.picks.forEach(function (p) {
+        var ch = state.choices[p.id] || [], its = (getTpl(p.id) || {}).items || [];
+        // A line that can follow a measurement follows only the roof this job was
+        // sized as (p.sized). Any other keeps the answer's quantity, or its own.
+        ch.forEach(function (c, i) {
+          var it = its[i];
+          if (p.qty && p.qty[i] != null) c.qty = p.qty[i];
+          else if (p.sized || !it || !it.follows) return;
+          else if (c.qty == null) c.qty = it.custom ? it.custom.qty : it.qty;
+          c.qtyTyped = c.qty != null;
+        });
+        if (p.flat) ch.forEach(function (c, i) { c.flatPrice = p.flat[i] || 0; });
+      });
+      var res = resolveCurrent(), totals = readTotals(res);
+      if (!totals || totals.total == null) return null;
+      var lines = readLines(res).filter(function (l) { return lineQty(l) > 0 && (isCostUnset(l) || (lineRetailTotal(l) || 0) > 0 || inRoofPackage(l)); });
+      // The hourly labor lines, in the order the picked templates list them, so
+      // each can be named for its job.
+      var laborOf = [], isLabor = function (l) { return l && l.code === 'LAB DTL-HR'; };
+      state.selected.forEach(function (tid) { ((getTpl(tid) || {}).items || []).filter(isLabor).forEach(function () { laborOf.push(tid); }); });
+      var labor = lines.filter(isLabor);
+      if (labor.length !== laborOf.length) laborOf = [];
+      var md = memberDiscountPreview(res, null);
+      if (md && md.memberDiscount) {
+        lines.push({ name: md.memberDiscount.label, quantity: 1, unit: 'ea', category: 'Discounts', memberDiscount: true,
+          retailPerUnit: -md.memberDiscount.preTaxCents / 100, retailTotal: -md.memberDiscount.preTaxCents / 100 });
+        totals = Object.assign({}, totals, { subtotal: Number(md.subtotal), total: Number(md.grandTotal) });
+      }
+      var JT = engine(), MF = window.NBDMarginFloor, floor = null;
+      try { floor = JT.dayRateFloor(res); } catch (e) { floor = null; }
+      return {
+        rows: paperRows(lines, totals.ohp).rows.map(function (r, i) {
+          var inc = inRoofPackage(r), li = labor.indexOf(lines[i]);
+          return { laborFor: (li !== -1 && laborOf[li]) || '', name: r.name, qty: r.qty, unit: r.unit, included: inc, unset: r.unset === true, cents: inc || r.total == null ? 0 : Math.round(r.total * 100) };
+        }),
+        totalCents: Math.round(totals.total * 100),
+        scopes: state.selected.map(function (tid) { var t = getTpl(tid) || {}; return { id: tid, name: t.name || '', text: t.description || '' }; }),
+        tier: tiersApplyNow() ? (TIER_LABELS[state.tier] || state.tier) : '',
+        warranty: warrantyNoYears(warrantySentence(res)),
+        floorNote: floor && floor.on && floor.below && MF && typeof MF.canSeeCosts === 'function' && MF.canSeeCosts() ? belowFloorFacts(floor) : '',
+        belowFloor: !!(floor && floor.on && floor.below),
+        permitAsk: !!res.permitAsk
+      };
+    } finally { Object.assign(state, keep); }
+  }
+
   function sendViaQuickQuote(floorOk) {
     if (permitOpen()) return;
     var leadEl = document.getElementById('jtLeadSel');
@@ -4381,6 +4450,7 @@
     openPicker: openPicker,
     openPickerForScope: openPickerForScope,
     openPreconfirm: openPreconfirm,
+    quickPaper: quickPaper,
     closeModal: closeModal,
     // Exported for catalog-costs.js → JobTemplates.applyJtCostSeed(): when a
     // cold device's cost book lands AFTER the library has painted, every
