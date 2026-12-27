@@ -157,12 +157,10 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
   signed.signedPrice = { fields: SERVER.signedPriceSnapshot(signed), fingerprint: SERVER.pricedFingerprint(signed), totalCents: 500000 };
   ok('the signed copy keeps its own note', SERVER.minRoofNote(SERVER.signedView(Object.assign({}, signed, { roofMin: { sq: 20, sqft: 1000 } }))) === NOTE);
   ok('no minimum is the same version as an estimate signed before this', SERVER.pricedFingerprint({ grandTotal: 5000, roofMin: null }) === SERVER.pricedFingerprint({ grandTotal: 5000 }));
-  // The pages drawn elsewhere read the one sentence.
-  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  ok('portal, estimate page, contract, deal page and exported PDF print it',
-    /roofMinNote: minRoofNote\(priced\) \|\| null/.test(src('functions/portal.js')) && /escHtml\(est\.roofMinNote\)/.test(read('estimate-view.js'))
-    && /scopeNote: .*minRoofNote\(est\)/.test(src('functions/esign-envelope.js')) && /L\.text\(i\.scopeNote/.test(src('functions/estimate-esign-pdf.js'))
-    && /esc\(deal\.roofMinNote\)/.test(read('close-board.js')) && /R\.minRoofNote\(est\)/.test(read('customer-estimate-pdf.js')) && /\{\{scope\.minimumNote\}\}/.test(src('functions/print/templates/estimate.hbs')));
+  // The PDF exported from the customer page. (estimate-view-details and close-flow run the portal, estimate page and deal page.)
+  const drawn = [], pdf = new Proxy({ internal: { pageSize: { getWidth: () => 216 } }, splitTextToSize: (x) => [String(x)], getNumberOfPages: () => 1, text: (x) => drawn.push(String(x)) }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  require(path.join(PRO_JS, 'customer-estimate-pdf.js')).draw(pdf, { grandTotal: 9000, priceMode: 'per-sq', tier: 'better', rows: [{ desc: 'x', total: 1 }], roofMin: { sq: 14, sqft: 1000 } }, { rows: BROWSER });
+  ok('the exported PDF says it once', drawn.filter((x) => x === NOTE).length === 1, drawn);
 
   // Quick Proposal: the size line names both, on the house only.
   const QQ = require('../functions/quick-quote-logic.js'), H = 'jt_fr_asphalt_better', G = 'jt_gr_guard_install_50lf';
@@ -210,5 +208,12 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
   ok('a crewDays template without crewShort still counts whole days', JT.crewDaysOf({ crewDays: 2 }).short === false);
 }
 
-console.log('company-prices-gutter-house-min-2026-12-27: ' + passed + ' passed, ' + failed + ' failed');
-if (failed) process.exit(1);
+// 6. the contract the homeowner signs (async: the PDF is built for real)
+(async () => {
+  const NOTE = 'Minimum pricing applies: priced at 14 roofing squares. Roof size used for this estimate: 1,000 square feet before waste. One roofing square = 100 square feet.';
+  const build = (scopeNote) => require('../functions/estimate-esign-pdf.js').buildEstimateContractPdf({ companyName: 'Acme', customer: { name: 'Pat', address: '1 Main St' }, lines: [], scopeNote, tierName: 'Preferred', totalCents: 900000, signers: [{ id: 's', name: 'Pat' }] });
+  const said = async (n) => JSON.stringify((await build(n)).readable).indexOf('Minimum pricing applies: priced at 14 roofing squares.') !== -1;
+  ok('the contract says it under the scope, and nothing without a minimum', await said(NOTE) && !(await said('')));
+  console.log('company-prices-gutter-house-min-2026-12-27: ' + passed + ' passed, ' + failed + ' failed');
+  if (failed) process.exit(1);
+})().catch((e) => { console.error(e); process.exit(1); });
