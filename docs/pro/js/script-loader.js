@@ -374,7 +374,7 @@
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=28',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=57',
+      'js/job-templates-ui.js?v=58',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
