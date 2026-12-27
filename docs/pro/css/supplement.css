@@ -65,6 +65,8 @@
 .sx-l { text-align: left; }
 .sx-w600 { font-weight: 600; }
 .sx-th { padding: 8px 6px; font-weight: 600; }
+/* Why a line is on the supplement (2026-12-25) */
+.sx-kind { display: block; margin-top: 5px; max-width: 100%; min-height: 36px; padding: 6px 8px; background: #13171d; color: #cbd5e1; border: 1px solid #2a3344; border-radius: 5px; font: inherit; font-size: 12px; }
 /* The rest of the fixed inline styles, same values (2026-12-26): the customer page's
    script limit was reached. What the script changes later stays inline. */
 #nbd-supplement-modal { position: fixed; inset: 0; z-index: 10015; background: rgba(10,12,15,0.92); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: flex-start; justify-content: center; padding: 20px; overflow-y: auto; }

@@ -53,7 +53,7 @@
         'Request the adjuster\'s supervisor or a second adjuster if stonewalled',
         'If denied again, escalate to public adjuster or attorney referral'
       ],
-      codeRefs: ['OBC R905.2', 'IRC R905.2.4', 'NRCA Damage Assessment Guidelines'],
+      codeRefs: ['RCO R905.2', 'IRC R905.2.4', 'NRCA Damage Assessment Guidelines'],
       relatedScenarios: ['partial-approval', 'supplement-denied', 'reinspection-request']
     },
     {
@@ -77,7 +77,7 @@
         'Submit to adjuster via email (keep email trail)',
         'Mark supplement as "submitted" in the CRM for follow-up tracking'
       ],
-      codeRefs: ['OBC R905', 'OBC R903'],
+      codeRefs: ['RCO R905', 'RCO R903'],
       relatedScenarios: ['adjuster-denied-scope', 'supplement-denied', 'discovered-damage']
     },
     {
@@ -94,13 +94,13 @@
 3. Decide if this is worth escalating to the carrier's supervisor or state insurance commissioner
 4. Suggest the exact next step with ROI analysis`,
       playbook: [
-        'Review denial reason against OH residential code (OBC) + policy language',
+        'Review denial reason against OH residential code (RCO) + policy language',
         'Gather additional photo evidence if available',
         'Write a formal rebuttal citing the specific code section',
         'If escalating: email supervisor + CC state insurance commissioner',
         'Track approval rate over time — if a carrier consistently denies fair scopes, consider filing a bad-faith claim'
       ],
-      codeRefs: ['OBC R905', 'OBC R903.2', 'OBC R1003.20 (crickets)', 'OBC R806 (ventilation)'],
+      codeRefs: ['RCO R905', 'RCO R903.2', 'RCO R1003.20 (crickets)', 'RCO R806 (ventilation)'],
       relatedScenarios: ['partial-approval', 'bad-faith-claim', 'adjuster-escalation']
     },
     {
@@ -125,7 +125,7 @@
         'Follow up by phone within 2 hours if no email response',
         'Document all attempts to contact in the customer timeline'
       ],
-      codeRefs: ['OBC R802 (framing)', 'OBC R803 (sheathing)', 'OBC R905.1 (substrate)'],
+      codeRefs: ['RCO R802 (framing)', 'RCO R803 (sheathing)', 'RCO R905.2.1 (solid deck)'],
       relatedScenarios: ['partial-approval', 'supplement-letter', 'structural-repair']
     },
     {
@@ -408,7 +408,7 @@
         'Time: 2 people full-time for 5-7 days plus planning + disposal',
         'Offer compromise: "Hire us for the critical parts (underlayment, flashing, ridge) and save on labor"'
       ],
-      codeRefs: ['OBC R105 (Permits)', 'OBC R109 (Inspection)'],
+      codeRefs: ['RCO R105 (Permits)', 'RCO R108 (Inspection)'],
       relatedScenarios: ['financing-objection', 'warranty-importance']
     },
     {
@@ -622,7 +622,7 @@
       prompt: 'I failed a roof inspection at [property]. Inspector noted: [issue]. Help me: (1) Understand the code reference they cited, (2) Decide if the fix is easy or structural, (3) Schedule the re-inspection ASAP, (4) Inform the customer without damaging trust.',
       playbook: [
         'Get the specific code reference from the inspection report',
-        'Look up the code in OBC or KRC to confirm the inspector\'s interpretation',
+        'Look up the code in RCO or KRC to confirm the inspector\'s interpretation',
         'If the inspector is wrong: politely request a supervisor review (rare but happens)',
         'If the inspector is right: schedule the fix immediately',
         'Call the customer: "We\'re addressing one small item the inspector flagged"',
@@ -630,7 +630,7 @@
         'Request the re-inspection within 3 business days',
         'Update your QC checklist to catch this issue going forward'
       ],
-      codeRefs: ['OBC R109', 'KRC R109'],
+      codeRefs: ['RCO R108', 'KRC R109'],
       relatedScenarios: ['crew-quality-issue', 'warranty-claim']
     },
     {
