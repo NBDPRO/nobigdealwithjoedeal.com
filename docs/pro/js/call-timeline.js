@@ -18,6 +18,10 @@
  * button) files { type: 'voice_memo', transcript } under an auto id. Nothing
  * else shows them, so without this row a saved memo was invisible.
  *
+ * A question or a change request a customer sent from a quote page
+ * (2026-12-22, functions/quote-question.js): { type: 'quote_question' }. The
+ * words are the customer's own and also show in the Messages tab.
+ *
  * The summary and promises are AI output from what a CUSTOMER said — treat
  * them as untrusted. This returns plain strings; the timeline escapes every
  * field before it reaches innerHTML.
@@ -41,6 +45,7 @@
     if (a && typeof a === 'object' && a.type === 'voice_memo') return fromVoiceMemo(a);
     if (a && typeof a === 'object' && a.type === 'visit' && /^visit-/.test(String(id || ''))) return fromVisit(a);
     if (a && typeof a === 'object' && a.type === 'away_handback' && /^away-/.test(String(id || ''))) return fromAwayHandBack(a);
+    if (a && typeof a === 'object' && a.type === 'quote_question') return fromQuoteQuestion(a);
     const m = /^(cube|sms)-/.exec(String(id || ''));
     if (!m || !a || typeof a !== 'object') return null;
     const text = m[1] === 'sms';
@@ -91,6 +96,18 @@
       title: (str(a.label, 120) || 'Voice memo') + (dur ? ' · ' + Math.floor(dur / 60) + 'm ' + String(dur % 60).padStart(2, '0') + 's' : ''),
       desc: str(a.transcript, 1500),
       type: 'note',
+    };
+  }
+
+  function fromQuoteQuestion(a) {
+    const change = a.kind === 'change_request';
+    return {
+      time: toDate(a.createdAt) || new Date(),
+      kind: 'question',
+      icon: change ? '✏️' : '❓',
+      title: str(a.label, 140) || (change ? 'Change request' : 'Question'),
+      desc: str(a.message, 500),
+      type: 'communication',
     };
   }
 

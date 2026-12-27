@@ -31,6 +31,8 @@
 
 'use strict';
 
+const { latinize } = require('./pdf-latin');
+
 // Lazy + memoized: pdf-lib costs ~80ms to parse, and this module's exports
 // are only ever reached from an actual sign/stamp call, never at cold-start
 // module load — same memoized-require pattern already used for Stripe in
@@ -262,19 +264,19 @@ async function readPdfGeometry(pdfBytes) {
 // The standard PDF fonts are WinAnsi: anything outside it (an emoji in a
 // user agent, a curly quote in a name) would throw inside drawText and lose
 // the whole certificate. Map the common typographic characters, print an
-// accented letter the font lacks without its accent, drop the rest.
-const PLAIN_LETTER = { 'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'ı': 'i' };
+// accented letter the font lacks without its accent, show a letter with no
+// Latin form as "?", drop the rest.
 function winAnsiSafe(s) {
   return String(s == null ? '' : s).normalize('NFC')
     .replace(/[‘’′]/g, "'").replace(/[“”″]/g, '"')
     .replace(/[–—‐‑−]/g, '-').replace(/ /g, ' ')
     .replace(/[^\x09\x0A\x0D\x20-\x7E¡-ÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ•˜™š›œžŸ]/gu,
-      (c) => PLAIN_LETTER[c] || c.normalize('NFD').replace(/[^\x20-\x7E]/g, ''));
+      (c) => latinize(c).replace(/[^\x20-\x7E¡-ÿ]/g, ''));
 }
 
 /** Whether winAnsiSafe would lose a letter or digit of `s` (a name in another alphabet). */
 function losesLetters(s) {
-  return Array.from(String(s == null ? '' : s).normalize('NFC')).some((c) => /[\p{L}\p{N}]/u.test(c) && !winAnsiSafe(c));
+  return Array.from(String(s == null ? '' : s).normalize('NFC')).some((c) => /[\p{L}\p{N}]/u.test(c) && ['', '?'].includes(winAnsiSafe(c)));
 }
 
 function wrapLine(font, text, size, width) {

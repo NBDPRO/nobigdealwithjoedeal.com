@@ -1071,6 +1071,8 @@ exports.callCenterAction = require('./call-center').callCenterAction;
 // A call's follow-up task ticked anywhere → taskDone on the call, so a kept
 // promise drops off "needs you" (Home, the Call Center, callWatch).
 exports.onCallTaskWrite = require('./call-center').onCallTaskWrite;
+// A number put on a customer → that customer's waiting calls (on nobody yet) link to them.
+exports.onLeadNumberWrite = require('./call-center').onLeadNumberWrite;
 // The Call Center "Said you'd do" deck: every open item the sweep email is
 // built from, uncapped (owner / platform admin only).
 exports.callPromisesList = require('./call-center').callPromisesList;

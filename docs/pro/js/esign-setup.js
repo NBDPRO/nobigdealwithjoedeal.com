@@ -400,14 +400,34 @@ function wireMove(node, grip, f, pv) {
 }
 
 /* ── auto-detect ───────────────────────────────────────────────────────── */
+// The names this company signs under, so a line printed for it is not handed to the homeowner. Best effort: with none
+// the form's own words ("Contractor", "Company representative", "By:") still say whose line it is.
+async function companyNames() {
+  try {
+    const u = auth.currentUser;
+    const t = await u.getIdTokenResult();
+    const fs = await import('/assets/vendor/firebase/10.12.2/firebase-firestore.js');
+    const db = fs.getFirestore(app);
+    try { await connectEmulatorsIfLocal({ db }); } catch (_) {}
+    const snap = await fs.getDoc(fs.doc(db, 'companyProfile', (t.claims && t.claims.companyId) || u.uid));
+    const b = (snap.exists() && (snap.data() || {}).brand) || {};
+    return [b.displayName, b.legalName, b.entityName].filter((n) => typeof n === 'string' && n.trim());
+  } catch (_) { return []; }
+}
+
 el.auto.addEventListener('click', async () => {
   const AD = window.NBDEsignAutodetect;
   if (!AD) { status('Auto-detect is unavailable — place fields by hand.', true); return; }
   busy('Reading the document…', 'Looking for signature, initials and date lines.');
   let added = 0;
+  const left = [];
   try {
+    const pages = [];
     for (const pv of pageViews) {
       const tc = await pv.page.getTextContent();
+      // The ruled lines a form is drawn with are not in its text. A page they cannot be read from still has its text.
+      let ruled = { lines: [], posts: [] };
+      try { ruled = AD.linesFromOps(await pv.page.getOperatorList(), pdfjsLib.OPS); } catch (_) {}
       // getTextContent() reports item positions in the page's own RAW,
       // UNROTATED user space (matching pv.page.view / the mediabox) — not
       // the rotation-aware viewport, which SWAPS width/height on a 90 or
@@ -417,18 +437,15 @@ el.auto.addEventListener('click', async () => {
       // raw space, so its own width/height are always correct regardless
       // of rotation.
       const view = pv.page.view;
-      const pageSize = { w: view[2] - view[0], h: view[3] - view[1] };
-      const found = AD.detectFields(tc.items, pageSize, {
-        pageIndex: pv.index, idPrefix: `a${pv.index}_`,
-      });
-      for (const f of found) {
-        // Never stack a proposal on a field already placed.
-        const dup = fields.some((g) => g.page === f.page
-          && Math.abs(g.x - f.x) < 24 && Math.abs(g.y - f.y) < 18);
-        if (dup) continue;
-        fields.push(Object.assign({}, f, { id: nid(), source: 'auto' }));
-        added++;
-      }
+      pages[pv.index] = { items: tc.items, size: { w: view[2] - view[0], h: view[3] - view[1] }, lines: ruled.lines, posts: ruled.posts };
+    }
+    for (const f of AD.detectDocument(pages, { company: await companyNames(), left })) {
+      // Never stack a proposal on a field already placed.
+      const dup = fields.some((g) => g.page === f.page
+        && Math.abs(g.x - f.x) < 24 && Math.abs(g.y - f.y) < 18);
+      if (dup) continue;
+      fields.push(Object.assign({}, f, { id: nid(), source: 'auto' }));
+      added++;
     }
   } catch (e) {
     idle();
@@ -437,8 +454,9 @@ el.auto.addEventListener('click', async () => {
   }
   idle();
   paintFields();
+  const ours = left.filter((l) => l.type === 'signature').length;
   status(added
-    ? `Found ${added} field${added === 1 ? '' : 's'}. Check each one, drag to adjust, then send.`
+    ? `Found ${added} field${added === 1 ? '' : 's'}. ${ours ? `Skipped ${ours === 1 ? 'the line' : `${ours} lines`} for your company. ` : ''}Check each one, drag to adjust, then send.`
     : 'No signature lines found — this may be a scan with no text layer. Place fields by hand.',
     added === 0);
 });

@@ -369,7 +369,7 @@ function preflightDeposit(lead, estimate) {
       /const _payUrl = _unpaidInvoice \? KyLaw\.payUrlUnlessHeld\(/.test(portalSrc) && /InvoiceCharge\.portalBalanceCard\(_unpaidInvoice, _payUrl, _kyHold\)/.test(portalSrc)
         && !/amountCents:\s*Math\.round\(Number\(_unpaidInvoice\.balanceDue\)/.test(portalSrc));
     const pjs = stripComments(rd('docs/pro/js/portal.js'));
-    ok('docs/pro/js/portal.js labels a deposit "Deposit Due"', /view\.balance\.kind === 'deposit'/.test(pjs) && /'Deposit Due'/.test(pjs));
+    ok('docs/pro/js/portal.js labels a deposit "Deposit Due"', /bal\.kind === 'deposit'/.test(pjs) && /'Deposit Due'/.test(pjs));
   }
 
   // ════════════════════════════════════════════════════════════════════

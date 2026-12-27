@@ -55,10 +55,10 @@
     } catch (err) { res = null; }
     if (btn) { btn.disabled = false; btn.textContent = 'Email me the playbook'; }
     if (!res || !res.ok) {
-      say('err', "That didn't go through. Try again in a minute, or email jd@nobigdealwithjoedeal.com and I'll send it.");
+      say('err', "That didn't go through. Try again in a minute, or email info@nobigdealwithjoedeal.com and I'll send it.");
       return;
     }
     form.reset();
-    say('ok', "Done. Your link is on its way. If it has not arrived in a few minutes (check spam too), email jd@nobigdealwithjoedeal.com and I will send it.");
+    say('ok', "Done. Your link is on its way. If it has not arrived in a few minutes (check spam too), email info@nobigdealwithjoedeal.com and I will send it.");
   });
 })();

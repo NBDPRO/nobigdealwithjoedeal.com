@@ -1995,7 +1995,7 @@
 
         <p><strong>Warranty Documentation:**</strong> Prepare manufacturer warranty documentation for the new shingles. Most shingles come with 20-30 year warranties. Provide homeowner with: warranty certificate, details of what's covered, how to file a warranty claim, contact information for manufacturer. "Your new shingles come with a 30-year warranty against manufacturing defects. Here's the paperwork."</p>
 
-        <p><strong>Workmanship Warranty:**</strong> Provide your own workmanship warranty. NBD backs every job with the NBD Pledge (for as long as you own the home, we'll come back and make it right) plus a written labor warranty by package — Standard 5 years (non-transferable), Preferred 10 years (transfers to one subsequent owner), Elite 20 years (fully transferable with an annual courtesy inspection). "Your written labor warranty is on your paperwork. And for as long as you own the home, we'll come back and make it right."</p>
+        <p><strong>Workmanship Warranty:**</strong> Provide your own workmanship warranty. NBD backs every job with a written labor warranty by package — Standard 5 years (non-transferable), Preferred 10 years (transfers to one subsequent owner), Elite 20 years (fully transferable with an annual courtesy inspection). "Your written workmanship warranty and the manufacturer material warranty for your package are spelled out clearly in your estimate."</p>
 
         <p><strong>Final Signoff:**</strong> Have homeowner sign a completion form. "Work completed on [date]. Quality inspected and approved. Homeowner accepts the work as completed per the work agreement." This is your final documentation.</p>
       </div>`,

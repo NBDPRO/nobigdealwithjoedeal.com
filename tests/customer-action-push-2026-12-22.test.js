@@ -93,8 +93,8 @@ function onePush(name, uid, re, leadId) {
   ok(name + ': one push, to the right person', W.pushes.length === 1 && p.uid === uid, seen());
   ok(name + ': it says who and what', re.test(p.title + ' | ' + p.body), p.title + ' | ' + p.body);
   ok(name + ': the tap opens the customer', d.type === 'customerAction' && d.leadId === (leadId || LEAD) && d.clickUrl === '/pro/customer.html?id=' + (leadId || LEAD), JSON.stringify(d));
-  const all = JSON.stringify(p);
-  ok(name + ': no contact details, token or web link', !/555|@example|Sample St|https?:|TOKEN|secret words/i.test(all), all);
+  const all = JSON.stringify(p);   // made-up numbers are 555-555-xxxx; a bare 555 also hits the clock in notificationId
+  ok(name + ': no contact details, token or web link', !/555-?555|\(555\)|@example|Sample St|https?:|TOKEN|secret words/i.test(all), all);
 }
 
 const MSG = { token: TOK, text: 'secret words, call me at 555-555-0142' };

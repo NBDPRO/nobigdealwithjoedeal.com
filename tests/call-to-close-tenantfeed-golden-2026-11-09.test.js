@@ -63,6 +63,11 @@
  * (lastContactedAt / followUp) also carries callNextStep { action, by, callId,
  * atMs } (no why text). Nothing else changed.
  *
+ * Regenerated 2026-12-26 with Joe's OK for linking a customer's earlier calls
+ * (PR #3687): SUGGEST_RULES_VERSION moved, so writes[11].data.suggestRulesV and
+ * writes[20].data.suggestRulesV go 3 -> 4. Every other write, Drive request,
+ * Storage call, model prompt and push is byte-identical.
+ *
  * Run: node tests/call-to-close-tenantfeed-golden-2026-11-09.test.js
  */
 'use strict';

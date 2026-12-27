@@ -155,7 +155,7 @@ function reminderEmail(lead, url) {
     'A short follow-up in case my last note got buried. If you have a minute, a Google review helps your neighbors pick a contractor. '
       + 'Honest feedback, whatever it is, is welcome. If you already left one, thank you.',
   ];
-  const text = hi(lead) + ',\n\n' + lines[0] + '\n\n' + url + '\n\nThis is the only reminder I will send.\n\nThank you,\nJoe Deal\nNo Big Deal Home Solutions';
+  const text = hi(lead) + ',\n\n' + lines[0] + '\n\n' + url + '\n\nThis is the only reminder I will send.\n\nThank you,\nJoe Deal, Owner\nNo Big Deal Home Solutions';
   const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
     + '<title>' + esc(subject) + '</title></head>'
     + '<body style="margin:0;padding:0;background:#f5f5f5;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#1f2937;line-height:1.6;">'
@@ -164,7 +164,7 @@ function reminderEmail(lead, url) {
     + '<p style="text-align:center;margin:22px 0;"><a href="' + esc(url) + '" style="display:inline-block;padding:12px 24px;background:#BD5728;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;">Leave a Google review</a></p>'
     + '<p style="font-size:13px;color:#6b7280;">Or paste this link: ' + esc(url) + '</p>'
     + '<p>This is the only reminder I will send.</p>'
-    + '<p>Thank you,<br>Joe Deal<br>No Big Deal Home Solutions</p>'
+    + '<p>Thank you,<br>Joe Deal, Owner<br>No Big Deal Home Solutions</p>'
     + '</div></body></html>';
   return { subject, html, text };
 }

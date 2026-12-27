@@ -29,7 +29,7 @@
   if (typeof window === 'undefined') return;
 
   var BUNDLE = 'photoreportpicker';
-  var FILES = ['js/customer-photo-report-picker.js?v=4'];
+  var FILES = ['js/customer-photo-report-picker.js?v=5'];
 
   function loader() {
     var sl = window.ScriptLoader;

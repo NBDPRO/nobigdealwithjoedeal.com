@@ -284,7 +284,7 @@
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
   function signOff() {
     var b = null;
-    try { b = typeof W._brand === 'function' ? W._brand() : null; } catch (e) {}
+    try { b = typeof W._brand === 'function' ? (W._msgBrand || W._brand)() : null; } catch (e) {}
     return String((b && (b.smsSignOff || b.legalName)) || companyName() || '').slice(0, 60);
   }
   function stopFromLead(l, extra) {

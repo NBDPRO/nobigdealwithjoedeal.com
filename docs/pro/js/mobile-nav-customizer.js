@@ -14,35 +14,35 @@ const TAB_REGISTRY = [
   // Today view (route 'home'). The tab keeps its old id 'dash' so every saved
   // bar keeps its Home tab; a saved 'home' ("Widgets") tab folds into it. The
   // old KPI dashboard (route 'dash') stays one tap away as "Dashboard".
-  { id: 'dash',       icon: '🏠', label: 'Home',        action: 'home',       category: 'Core' },
-  { id: 'home',       icon: '🏠', label: 'Home',        action: 'home',       category: 'Core', alias: 'dash' },
-  { id: 'crm',        icon: '👥', label: 'CRM',         action: 'crm',        category: 'Core',  badge: true },
-  { id: 'create',     icon: '➕', label: 'New',         action: 'create',     category: 'Core' },
-  { id: 'est',        icon: '📋', label: 'Estimates',   action: 'est',        category: 'Core' },
-  { id: 'map',        icon: '🗺️', label: 'Map',         action: 'map',        category: 'Tools' },
-  { id: 'd2d',        icon: '🚪', label: 'D2D',         action: 'd2d',        category: 'Tools' },
-  { id: 'photos',     icon: '📸', label: 'Photos',      action: 'photos',     category: 'Tools' },
-  { id: 'docs',       icon: '📁', label: 'Templates',   action: 'docs',       category: 'Tools' },
-  { id: 'products',   icon: '📦', label: 'Products',    action: 'products',   category: 'Tools' },
-  { id: 'job-templates', icon: '🧰', label: 'Job Templates', action: 'job-templates', category: 'Tools' },
-  { id: 'draw',       icon: '✏️', label: 'Draw',         action: 'draw',       category: 'Tools' },
-  { id: 'signs',      icon: '🪧', label: 'Yard Signs',  action: 'signs',      category: 'Tools' },
-  { id: 'winback',    icon: '🤝', label: 'Past Customers', action: 'winback', category: 'Tools' },
-  { id: 'schedule',   icon: '🗓️', label: 'Schedule',    action: 'schedule',   category: 'Tools' },
-  { id: 'training',   icon: '🎯', label: 'Training',    action: 'training',   category: 'Tools' },
-  { id: 'academy',    icon: '🎓', label: 'Academy',     action: 'academy',    category: 'Tools' },
-  { id: 'storm',      icon: '⛈️', label: 'Storm',        action: 'storm',      category: 'Insights' },
-  { id: 'closeboard', icon: '📋', label: 'Close Board', action: 'closeboard', category: 'Insights' },
-  { id: 'repos',      icon: '🧠', label: 'Rep OS',      action: 'repos',      category: 'Insights' },
-  { id: 'board',      icon: '🏆', label: 'Leaderboard', action: 'board',      category: 'Insights' },
+  { id: 'dash',       ic: 'home', label: 'Home',        action: 'home',       category: 'Core' },
+  { id: 'home',       ic: 'home', label: 'Home',        action: 'home',       category: 'Core', alias: 'dash' },
+  { id: 'crm',        ic: 'people', label: 'CRM',         action: 'crm',        category: 'Core',  badge: true },
+  { id: 'create',     ic: 'plus', label: 'New',         action: 'create',     category: 'Core' },
+  { id: 'est',        ic: 'doc', label: 'Estimates',   action: 'est',        category: 'Core' },
+  { id: 'map',        ic: 'map', label: 'Map',         action: 'map',        category: 'Tools' },
+  { id: 'd2d',        ic: 'door', label: 'D2D',         action: 'd2d',        category: 'Tools' },
+  { id: 'photos',     ic: 'camera', label: 'Photos',      action: 'photos',     category: 'Tools' },
+  { id: 'docs',       ic: 'folder', label: 'Templates',   action: 'docs',       category: 'Tools' },
+  { id: 'products',   ic: 'box', label: 'Products',    action: 'products',   category: 'Tools' },
+  { id: 'job-templates', ic: 'toolbox', label: 'Job Templates', action: 'job-templates', category: 'Tools' },
+  { id: 'draw',       ic: 'pencil', label: 'Draw',         action: 'draw',       category: 'Tools' },
+  { id: 'signs',      ic: 'sign', label: 'Yard Signs',  action: 'signs',      category: 'Tools' },
+  { id: 'winback',    ic: 'returning', label: 'Past Customers', action: 'winback', category: 'Tools' },
+  { id: 'schedule',   ic: 'calendar', label: 'Schedule',    action: 'schedule',   category: 'Tools' },
+  { id: 'training',   ic: 'target', label: 'Training',    action: 'training',   category: 'Tools' },
+  { id: 'academy',    ic: 'cap', label: 'Academy',     action: 'academy',    category: 'Tools' },
+  { id: 'storm',      ic: 'storm', label: 'Storm',        action: 'storm',      category: 'Insights' },
+  { id: 'closeboard', ic: 'board', label: 'Close Board', action: 'closeboard', category: 'Insights' },
+  { id: 'repos',      ic: 'layers', label: 'Rep OS',      action: 'repos',      category: 'Insights' },
+  { id: 'board',      ic: 'trophy', label: 'Leaderboard', action: 'board',      category: 'Insights' },
   // Sidebar-only until the 2026-09-25 phone audit (views#1) — no way in on a phone.
-  { id: 'reports',    icon: '📈', label: 'Reports',     action: 'reports',    category: 'Insights' },
-  { id: 'kpis',       icon: '📊', label: 'Dashboard',   action: 'dash',       category: 'Insights' },
-  { id: 'talk-tank',  icon: '🎙️', label: 'Talk Tank',   action: 'talk-tank',  category: 'Insights' },
-  { id: 'calls',      icon: '📞', label: 'Call Center', action: 'calls',      category: 'Insights' },
-  { id: 'refrewards', icon: '🎁', label: 'Referrals',   action: 'refrewards', category: 'Insights' },
-  { id: 'joe',        icon: '🤖', label: 'Ask Joe',     action: 'joe',        category: 'System' },
-  { id: 'settings',   icon: '⚙️', label: 'Settings',    action: 'settings',   category: 'System' },
+  { id: 'reports',    ic: 'trend', label: 'Reports',     action: 'reports',    category: 'Insights' },
+  { id: 'kpis',       ic: 'chart', label: 'Dashboard',   action: 'dash',       category: 'Insights' },
+  { id: 'talk-tank',  ic: 'mic', label: 'Talk Tank',   action: 'talk-tank',  category: 'Insights' },
+  { id: 'calls',      ic: 'phone', label: 'Call Center', action: 'calls',      category: 'Insights' },
+  { id: 'refrewards', ic: 'gift', label: 'Referrals',   action: 'refrewards', category: 'Insights' },
+  { id: 'joe',        ic: 'spark', label: 'Ask Joe',     action: 'joe',        category: 'System' },
+  { id: 'settings',   ic: 'gear', label: 'Settings',    action: 'settings',   category: 'System' },
 ];
 
 // Matches the original static #mobile-nav (Home, Pipeline, +, Ask Joe, More):
@@ -343,20 +343,20 @@ function renderBottomNav() {
       // (mCreateFabRoute). Keep the static markup's class/id/aria so the
       // .mn-fab CSS treatment and the onboarding-tour anchor keep working.
       html += `<div class="mn-item mn-fab" id="mni-create" data-mnc-action="create" role="button" aria-label="Create new">
-        <span class="mn-icon">${tab.icon}</span>
+        <span class="mn-icon"><span data-ic="${tab.ic}"></span></span>
         <span class="mn-lbl">${tab.label}</span>
       </div>`;
       return;
     }
     html += `<div class="mn-item" id="mni-${tab.id}" data-mnc-action="mobileNav" data-mnc-id="${tab.action}">
-      <span class="mn-icon">${tab.icon}</span>
+      <span class="mn-icon"><span data-ic="${tab.ic}"></span></span>
       <span class="mn-lbl">${tab.label}</span>
       ${tab.badge ? '<span class="mn-badge" id="mni-crm-badge" style="display:none;"></span>' : ''}
     </div>`;
   });
 
   html += `<div class="mn-item" id="mni-more" data-mnc-action="toggleMore">
-    <span class="mn-icon">⋯</span>
+    <span class="mn-icon"><span data-ic="more"></span></span>
     <span class="mn-lbl">More</span>
   </div>`;
 
@@ -502,7 +502,7 @@ function renderModal(modal) {
       const inBar = _pendingTabs.includes(t.id);
       poolHTML += `<div class="ncm-pool-item ${inBar ? 'in-bar' : ''}"
         data-tab-id="${t.id}" data-mnc-action="addTab" data-mnc-id="${t.id}">
-        <span class="ncm-pool-icon">${t.icon}</span>
+        <span class="ncm-pool-icon"><span data-ic="${t.ic}"></span></span>
         <span class="ncm-pool-name">${t.label}</span>
       </div>`;
     });
@@ -516,7 +516,7 @@ function renderModal(modal) {
     slotsHTML += `<div class="ncm-slot" draggable="true" data-slot="${i}" data-tab-id="${id}">
       <span class="ncm-slot-num">${i+1}</span>
       <span class="ncm-slot-remove" data-mnc-action="removeTab" data-mnc-id="${i}" data-mnc-stop="1">✕</span>
-      <span class="ncm-slot-icon">${tab.icon}</span>
+      <span class="ncm-slot-icon"><span data-ic="${tab.ic}"></span></span>
       <span class="ncm-slot-label">${tab.label}</span>
     </div>`;
   });
@@ -538,7 +538,7 @@ function renderModal(modal) {
       <div class="ncm-handle"></div>
       <div class="ncm-head">
         <div>
-          <div class="ncm-title">⚡ Customize Tab Bar</div>
+          <div class="ncm-title">Customize Tab Bar</div>
           <div class="ncm-subtitle">Pick 4 tabs · drag to reorder</div>
         </div>
         <button class="ncm-close" data-mnc-action="close">✕</button>
@@ -731,7 +731,7 @@ function addCustomizeToMoreMenu() {
   const item = document.createElement('div');
   item.className = 'mm-item mm-item-customize';
   item.onclick = function() { openCustomizeModal(); };
-  item.innerHTML = '<span class="mm-item-icon">⚡</span>Customize Tab Bar';
+  item.innerHTML = '<span class="mm-item-icon" data-ic="sliders"></span>Customize Tab Bar';
   moreMenu.appendChild(item);
 }
 
@@ -742,7 +742,7 @@ function addCustomizeToSettings() {
   const currentTabs = loadTabs();
   const tabLabels = currentTabs.map(id => {
     const t = TAB_REGISTRY.find(r => r.id === id);
-    return t ? t.icon + ' ' + t.label : id;
+    return t ? '<span data-ic="' + t.ic + '"></span> ' + t.label : id;
   }).join('  →  ');
 
   const section = document.createElement('div');
@@ -758,7 +758,7 @@ function addCustomizeToSettings() {
         ${tabLabels}
       </div>
       <button class="btn btn-ghost" style="width:100%;justify-content:center;font-size:12px;padding:10px 14px;" data-mnc-action="openCustomizer">
-        ⚡ Customize Tab Bar
+        Customize Tab Bar
       </button>
     </div>
   `;

@@ -94,6 +94,13 @@ function summaryLine(story) {
   return `${Number(total)} events/${Number(years)}yr (${Number(hail)} hail, ${Number(wind)} wind, ${Number(tornado)} tornado, max ${Number(maxHail)}″)`;
 }
 
+// The lookup worked and found nothing (2026-12-22: an address with no storms
+// still got "Storms like these are exactly what...").
+function noStorms(story) {
+  const m = STORY_RE.exec(String(story || '')) || ROOF_CHECK_STORY_RE.exec(String(story || ''));
+  return !!m && Number(m[1]) === 0;
+}
+
 // The street address is visitor text too: only a 5-digit ZIP found in it is
 // shown ("near ZIP 45202"), never the typed string.
 function zipLabel(address) {
@@ -107,7 +114,7 @@ const STORM_REPORT_RECIPIENT_DAILY_CAP = 1;
 
 // Branded HTML — orange header / navy footer, matching the other NBD emails.
 // First-person voice ("I'll …", "— Joe"), consistent with the marketing site.
-const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress }) => {
+const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet }) => {
   const nearLine = address ? ` near ${esc(address)}` : '';
   // "Wind measured nearby" (2026-10-06): one line for the biggest storm day,
   // nearest station only, and only when that station has a reading. Escaped
@@ -120,6 +127,12 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress }) => {
         <div class="muted" style="margin-top:6px;">${esc(GUST.GUST_CONTEXT_LINE)}</div>
         <div class="muted" style="margin-top:6px;">Wind gusts: ${esc(GUST.GUST_SOURCE_LINE)}</div>
       </div>` : '';
+  // No storms found: no storm or insurance sentence, the page's own words
+  // (docs/assets/js/roof-check.js renderTeaser) and the free look.
+  const stormCopy = quiet ? `
+      <p>That doesn't rule out damage. If you want to be sure, it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate. No obligation.</p>` : `
+      <p>Storms like these are exactly what homeowners insurance is meant to cover. The catch: hail and wind damage usually isn't visible from the ground &mdash; but it's the first thing an adjuster looks for.</p>
+      <p>The next step is simple, and it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate you can share with your insurer if you decide to file a claim.</p>`;
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -151,20 +164,18 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress }) => {
       <h2>Hi ${esc(firstName)},</h2>
       <p>Thanks for checking your address. Here's the verified storm history I pulled for your home${nearLine}, straight from National Weather Service records:</p>
       <div class="callout">
-        <div class="big">${esc(summary)}</div>
+        <div class="big">${quiet ? 'No major storm reports logged near this address' : esc(summary)}</div>
         <div class="muted" style="margin-top:6px;">Source: NWS Local Storm Reports (NOAA), last 5 years.</div>
-      </div>${gustBlock}
-      <p>Storms like these are exactly what homeowners insurance is meant to cover. The catch: hail and wind damage usually isn't visible from the ground &mdash; but it's the first thing an adjuster looks for.</p>
-      <p>The next step is simple, and it's free: I'll come out, get on the roof, and document any damage. You'll get my photos and a written repair estimate you can share with your insurer if you decide to file a claim.</p>
+      </div>${gustBlock}${stormCopy}
       <p style="text-align:center;">
         <a class="cta-button" href="${PHONE_TEL}">Call or text Joe &mdash; ${PHONE_DISPLAY}</a>
       </p>
       <p class="muted" style="text-align:center;">Or just reply to this email and I'll reach out to set up a time.</p>
-      <p style="margin-top:22px;">&mdash; Joe<br><span class="muted">No Big Deal Home Solutions</span></p>
+      <p style="margin-top:22px;">Joe Deal, Owner<br><span class="muted">No Big Deal Home Solutions</span></p>${quiet ? '' : `
       <p class="muted" style="margin-top:22px; border-top:1px solid #eee; padding-top:14px;">
         Want the full interactive version with the map and an event-by-event breakdown?
         <a href="${SITE}/roof-check" style="color:#BD5728; font-weight:600;">See your full storm report &rarr;</a>
-      </p>
+      </p>`}
     </div>
     <div class="footer">
       <p>No Big Deal Home Solutions &nbsp;|&nbsp; ${PHONE_DISPLAY} &nbsp;|&nbsp; ${REPLY_TO}</p>
@@ -283,7 +294,7 @@ exports.stormReportEmail = onDocumentCreated(
     // unreadable address never blocks this transactional send.
     const postalAddress = await Suppression.tenantPostalAddress(getFirestore(), NBD_OWNER_UID);
     if (!postalAddress) logger.warn('stormReportEmail: no mailing address on the NBD Company Profile', { leadId });
-    const html = EMAIL_HTML({ firstName, address, summary, gust, postalAddress });
+    const html = EMAIL_HTML({ firstName, address, summary, gust, postalAddress, quiet: noStorms(d.story) });
 
     try {
       const resend = new Resend(RESEND_API_KEY.value());
@@ -338,4 +349,4 @@ exports.stormReportEmail = onDocumentCreated(
 );
 
 // Pure renderers, exposed for tests only (not Cloud Functions).
-exports._test = { EMAIL_HTML, gustForLead, summaryLine, zipLabel, STORM_REPORT_RECIPIENT_DAILY_CAP, lookupFailed, STORM_REPORT_SOURCES };
+exports._test = { EMAIL_HTML, gustForLead, summaryLine, noStorms, zipLabel, STORM_REPORT_RECIPIENT_DAILY_CAP, lookupFailed, STORM_REPORT_SOURCES };

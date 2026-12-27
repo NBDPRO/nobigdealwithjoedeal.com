@@ -63,7 +63,7 @@ const ALLOWLIST = {
   'dashboard-actions.js': { count: 1, why: 'native tail of _prospectConfirm, after its nbdConfirm branch' },
   // (maps-routing.js's one site — Generate Estimate's V2-or-Classic native
   // confirm — is gone: draw lane L2, 2026-09-25, replaced it with an in-page
-  // chooser that names both builders. The list shrank, as intended.)
+  // chooser, and the Classic button on it went 2026-12-26. The list shrank, as intended.)
   // (pricing-page.module.js's one site — "Create your account to continue?"
   // before the register redirect — is gone: CRM audit ST-F63, 2026-11-08, a
   // signed-out visitor now goes straight to register. The list shrank.)

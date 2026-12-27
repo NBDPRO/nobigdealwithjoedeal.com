@@ -765,7 +765,7 @@
 
   function reminderCtx() {
     let company = 'No Big Deal Home Solutions';
-    try { const b = typeof window._brand === 'function' ? window._brand() : null; if (b && b.legalName) company = b.legalName; } catch (_) {}
+    try { const b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; if (b && (b.legalName || b.notPlatform)) company = b.legalName; } catch (_) {}
     const u = window._user || {};
     const rep = String(u.displayName || '').trim().split(' ')[0] || '';
     return { repName: rep, companyName: company };
@@ -899,7 +899,7 @@
   // file runs before DOMContentLoaded, so a #/schedule deep link finds it.
   const SL = window.ScriptLoader;
   if (SL && SL.bundles && SL.views) {
-    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=16'];
+    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=18'];
     if (!SL.views.schedule) SL.views.schedule = ['schedule'];
   }
 

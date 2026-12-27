@@ -220,20 +220,38 @@
           // an html-only override — set on BOTH roots, override the derived
           // ramp, and pick a readable foreground for accent fills (a light
           // tenant accent would render white-on-light otherwise).
-          var acc = company.colors.accent;
-          var lum = (function (h) {
+          // 2026-12-22: portal.js's rule (WCAG AA, 4.5:1) in place of a rough
+          // light/dark cut-off, so both pages show a company the same buttons.
+          var toRgb = function (h) {
             h = h.replace('#', '');
             if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
-            var r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
-            var f = function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-          })(acc);
-          var fg = lum > 0.45 ? '#12223D' : '#ffffff';
+            return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
+          };
+          var toHex = function (rgb) { return '#' + rgb.map(function (v) { return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); };
+          var lum = function (rgb) {
+            var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+          };
+          var ratio = function (a, b) { a = lum(toRgb(a)); b = lum(toRgb(b)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+          var darken = function (hex, step, ok) {
+            var c = toRgb(hex);
+            for (var i = 0; i < 60 && !ok(hex); i++) { c = c.map(function (v) { return v * step; }); hex = toHex(c); }
+            return hex;
+          };
+          var acc = darken(company.colors.accent, 0.9, function (h) { return ratio(h, '#ffffff') >= 4.5 || ratio(h, '#12223D') >= 4.5; });
+          var fg = ratio(acc, '#ffffff') >= ratio(acc, '#12223D') ? '#ffffff' : '#12223D';
+          // The accent as type on the page's cream and white: darker until it reads.
+          var asText = function (k) {
+            return darken(toHex(toRgb(acc).map(function (v) { return v * k; })), 0.95, function (h) { return ratio(h, '#f0ede7') >= 4.5; });
+          };
           var applyAccent = function (st) {
             st.setProperty('--nbd-orange', acc);
-            st.setProperty('--nbd-orange-deep', 'color-mix(in srgb, ' + acc + ' 78%, #000)');
+            st.setProperty('--nbd-orange-cta', acc);
+            st.setProperty('--nbd-orange-cta-deep', 'color-mix(in srgb, ' + acc + ' 85%, ' + (fg === '#ffffff' ? '#000' : '#fff') + ')');
+            st.setProperty('--nbd-orange-text', asText(1));
+            st.setProperty('--nbd-orange-deep', asText(0.78));
             st.setProperty('--nbd-orange-medium', 'color-mix(in srgb, ' + acc + ' 88%, #000)');
-            st.setProperty('--nbd-orange-ink', 'color-mix(in srgb, ' + acc + ' 60%, #000)');
+            st.setProperty('--nbd-orange-ink', asText(0.6));
             st.setProperty('--nbd-orange-soft', 'color-mix(in srgb, ' + acc + ' 12%, transparent)');
             st.setProperty('--nbd-orange-glow', 'color-mix(in srgb, ' + acc + ' 30%, transparent)');
             st.setProperty('--nbd-ink-on-orange', fg);
@@ -245,6 +263,10 @@
     }
 
     const total = est.grandTotal || est.total || 0;
+    // No total on file, or signed with no signed price: say so in the portal
+    // card's own words, never "$0" (2026-12-22).
+    const noTotal = est.pricePending ? 'Your rep is confirming the signed price.'
+      : (est.grandTotal == null && est.total == null) ? 'Your rep is still putting the numbers together.' : '';
     const lines = Array.isArray(est.lines) ? est.lines : [];
     const tiers = est.tiers || null;
 
@@ -255,7 +277,7 @@
       html +=   '<div class="ev-brand"><span>NBD</span> · No Big Deal</div>';
       html +=   '<div class="ev-badge">Roofing &amp; Restoration</div>';
     } else if (company && company.logoUrl) {
-      html +=   '<img class="ev-brand-logo" src="' + escHtml(company.logoUrl) + '" alt="' + escHtml(coName) + '" style="max-height:44px;max-width:220px;display:block;">';
+      html +=   '<img class="ev-brand-logo" src="' + escHtml(company.logoUrl) + '" alt="' + escHtml(coName) + '" style="max-height:44px;max-width:min(220px,100%);display:block;">';
     } else if (coName) {
       html +=   '<div class="ev-brand">' + escHtml(coName) + '</div>';
     }
@@ -289,6 +311,12 @@
       if (est.addr)  html += '<dt>Property</dt><dd>' + escHtml(est.addr) + '</dd>';
       html += '</dl>';
     }
+    // A Quick Quote prints its PDF's own note, add-ons and terms (est.quote).
+    const quote = est.quote || null;
+    const paras = function (t) {
+      return String(t || '').split(/\n{2,}/).filter(Boolean).map(function (p) { return '<p class="ev-pay-terms">' + escHtml(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+    };
+    if (quote && quote.intro) html += paras(quote.intro);
 
     // Tier comparison cards if the estimate carries a tiers object
     // Five tiers (2026-10-02): every tier in TIER_ORDER the estimate carries.
@@ -299,7 +327,7 @@
       ? est.tierOrder.filter(function (k) { return tierOrder().indexOf(k) !== -1 && tiers && tiers[k]; }) : [];
     const shownOrder = sentOrder.length ? sentOrder : tierOrder();
     if (tiers && shownOrder.some(function (k) { return tiers[k]; })) {
-      html += '<div class="ev-section-title">Choose your tier</div>';
+      html += '<h2 class="ev-section-title">Your packages</h2>';
       shownOrder.forEach(function (k) {
         const t = tiers[k];
         if (!t) return;
@@ -310,9 +338,19 @@
         html +=   '<div class="ev-tier-total">' + money(t.grandTotal || t.total || 0) + '</div>';
         html += '</div>';
       });
+      // What the packages cover (2026-12-22): names only. The page opened from
+      // "See what's included" and listed nothing but prices.
+      const names = Array.isArray(est.included) && est.included.length ? est.included
+        : lines.map(function (l) { return l && (l.name || l.description); });
+      const inc = names.filter(Boolean);
+      if (inc.length) {
+        html += '<h2 class="ev-section-title">What&#39;s included</h2><ul class="ev-line-list">';
+        inc.forEach(function (n) { html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(n) + '</span></li>'; });
+        html += '</ul>';
+      }
     } else {
       // Single-tier line-item view
-      html += '<div class="ev-section-title">Scope of work</div>';
+      html += '<h2 class="ev-section-title">Scope of work</h2>';
       if (lines.length) {
         html += '<ul class="ev-line-list">';
         lines.forEach(function (l) {
@@ -321,7 +359,7 @@
           if (l.quantity != null) {
             html += '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + ' ' + escHtml(l.unit || '') + '</span>';
           }
-          html +=   '<span class="ev-line-amt">' + money(l.lineTotal || l.amount || 0) + '</span>';
+          html +=   '<span class="ev-line-amt">' + (est.pricePending ? '' : money(l.lineTotal || l.amount || 0)) + '</span>';
           html += '</li>';
         });
         html += '</ul>';
@@ -334,7 +372,7 @@
     // view — "here's YOUR roof" right above the number. URL-only entries
     // from the server whitelist; print-safe grid.
     if (Array.isArray(est.photos) && est.photos.length) {
-      html += '<div class="ev-section-title">Your Property</div>';
+      html += '<h2 class="ev-section-title">Your Property</h2>';
       html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:10px 0 4px;">';
       est.photos.forEach(function (p) {
         if (!p || !p.url) return;
@@ -347,8 +385,21 @@
 
     html += '<div class="ev-grand">';
     html +=   '<span class="ev-grand-lbl">Project Total</span>';
-    html +=   '<span class="ev-grand-val">' + money(total) + '</span>';
+    html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
+
+    if (quote) {
+      const many = quote.optionCount > 1 ? 's' : '';
+      if (quote.optionCount > 0) {
+        html += '<h2 class="ev-section-title">Optional add-on' + many + '</h2>';
+        html += '<p class="ev-pay-terms">Not included in the total above.</p><ul class="ev-line-list">';
+        (quote.options || []).concat([{ name: 'Total with option' + many, lineTotal: quote.totalWithOption }]).forEach(function (o) {
+          html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(o.name) + '</span><span class="ev-line-amt">' + money(o.lineTotal) + '</span></li>';
+        });
+        html += '</ul>';
+      }
+      if (quote.terms) html += '<h2 class="ev-section-title">Payment terms</h2>' + paras(quote.terms) + paras(quote.cardFeeNote);
+    }
 
     // Payment terms (2026-09-25): the deposit rule's plan as the rep's builder
     // stamped it (docs/pro/js/deposit-rule.js), validated server-side by
@@ -356,7 +407,7 @@
     // contract and invoice print. Older estimates carry none: nothing prints.
     var dp = est.depositPlan;
     if (dp && dp.summary) {
-      html += '<div class="ev-section-title">Payment terms</div>';
+      html += '<h2 class="ev-section-title">Payment terms</h2>';
       if (Array.isArray(dp.rows) && dp.rows.length) {
         html += '<ul class="ev-line-list ev-pay-list">';
         dp.rows.forEach(function (r) {
@@ -420,6 +471,17 @@
     html += '</div>';
 
     root.innerHTML = html;
+
+    // "Ask a question" / "Request a change" (2026-12-22, js/quote-question.js),
+    // above Print and Back. The same thread as the project page's messages.
+    var _qq = window.NBDQuoteQuestion;
+    var _cta = root.querySelector('.ev-cta-row');
+    if (_qq && _cta) {
+      _cta.parentNode.insertBefore(_qq.build({
+        url: FUNCTIONS_BASE + '/sendPortalMessage', link: { token: token, estimateId: estimateId },
+        note: 'This does not change your estimate.', className: 'ev-ask', rowClass: 'ev-cta-row', ghostClass: 'ghost',
+      }), _cta);
+    }
 
     // ev-brand-logo error → hide (CSP-blocked/404 tenant logos must not
     // paint the broken-image icon). Property listener, not inline attr (CSP).

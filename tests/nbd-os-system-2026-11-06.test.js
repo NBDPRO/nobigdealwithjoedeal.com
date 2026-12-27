@@ -119,8 +119,8 @@ ok('logic loads before the DOM half', SYS.indexOf("loadScriptPath('js/os/system-
     && !/\.os-tray-time[^{]*\{[^}]*display: none/.test(phone), phone.slice(0, 200));
   ok('phones: an empty tray button gets a visible controls glyph in its own ink (no hex, no emoji)',
     /\.os-tray-clock::before \{[\s\S]*?currentColor[\s\S]*?\}/.test(phone) && !/#[0-9a-f]{3,8}\b/i.test(phone));
-  ok('under 380px the wordmark is hidden cleanly (the logo mark stays), not clipped mid-word',
-    /@media \(max-width: 380px\) \{\s*header \.logo \{ display: none; \}\s*\}/.test(CSS) && !/logo-mark[^{]*\{[^}]*display: none/.test(CSS));
+  ok('under 340px the name is hidden cleanly, never drawn under the tray button',
+    /@media \(max-width: 340px\) \{\s*header \.logo \{ display: none !important; \}\s*\}/.test(CSS) && !/logo-mark[^{]*\{[^}]*display: none/.test(CSS));
   ok('the time is still in the tray button\'s label', /Control Center, /.test(read('docs/pro/js/os/system.js')) || /Control Center/.test(read('docs/pro/js/os/system.js')));
 }
 ok('no <script> tag for the layer in dashboard.html', !/js\/os\//.test(HTML));

@@ -349,7 +349,7 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
     ok('…the draft row shows the "Draft deposit — review & send" chip (once — only the draft)',
       (html.match(/data-deposit-draft>Draft deposit — review &amp; send</g) || []).length === 1);
     ok('…and a Review & send button that opens the existing invoice detail (no send of its own)',
-      /data-action="NBDCustomerInvoices\.review" data-arg="d"/.test(html) && !/NBDCustomerInvoices\.review" data-arg="s"/.test(html)
+      /data-action="NBDCustomerInvoices\.review" data-arg="d"/.test(html) && (html.match(/>Review &amp; send</g) || []).length === 1
       && /review: async function[\s\S]{0,900}showInvoiceDetailModal\(invoiceId\)/.test(src)
       && !/review: async function[\s\S]{0,900}sendInvoice/.test(src));
   }

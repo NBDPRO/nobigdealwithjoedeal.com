@@ -168,6 +168,8 @@
   // (NBDDocGen.NBD_REP_SIGNER, Joe 2026-12-19), which already carries the LLC's
   // name; a tenant keeps "Authorized <seal> Representative — <company>".
   function repLine(B, co) {
+    var own = DG._companySignerLine ? DG._companySignerLine() : '';   // J-053: the company's own signer, from Settings
+    if (own) return own;
     var nbd = true;
     try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
     return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : repLabel(B) + ' — ' + co;
@@ -297,9 +299,12 @@
   // FAIL CLOSED (2026-12-19): the notice is never made with a blank, bracketed
   // placeholder or SAMPLE homeowner, property, contract date or last day to
   // cancel. functions/cancel-notice-pdf.js cancelNoticeBlockers is the server twin.
+  // A placeholder, not a person or street really called Sample ("Robin Sample",
+  // "1420 Sample Ridge Rd", 2026-12-22): the same pattern as the server twin.
+  var PLACEHOLDER_RE = /^sample$|\bsample\s+(?:customer|client|homeowner|owner|name|person|address|property|date|data|text|value)s?\b|^(?:123\d{0,2}\s+)?sample\s+(?:st|street|rd|road|ave|avenue|dr|drive|ln|lane)\b|\(sample\)|\bsample(?::|\s+[-–—]\s)/i;
   function cancelBlank(v) {
     var t = String(v == null ? '' : v).trim();
-    return t === '' || t === '-' || /\bsample\b/i.test(t) || /^\[.*\]$/.test(t);
+    return t === '' || t === '-' || PLACEHOLDER_RE.test(t) || /^\[.*\]$/.test(t);
   }
   DG.cancelNoticeBlockers = function (data, tz) {
     var d = data || {};
@@ -516,9 +521,9 @@
         '<div class="lib-tier-price">' + esc(T.centsText(c)) + '</div>' +
         '<dl>' +
           (shingle ? '<dt>Shingles</dt><dd>' + esc(shingle) + '</dd>' : '') +
-          // NBD: the Pledge (a promise) and the package's WRITTEN labor
-          // warranty, as separate rows (Jo, 2026-10-06).
-          ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc(wl.pledge) + '</dd>' : '') +
+          // NBD: the Pledge line (Joe's Dec 25 2026 sentence) and the package's
+          // WRITTEN labor warranty, as separate rows.
+          ((!tenant && wl && wl.pledge) ? '<dt>NBD Pledge</dt><dd>' + esc((window.NBD_ESTIMATE_CONFIG || {}).ESTIMATE_WARRANTY || 'Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly in your estimate.') + '</dd>' : '') +
           (work ? '<dt>' + (tenant ? 'Workmanship' : 'Written labor warranty') + '</dt><dd>' + esc(work) + '</dd>' : '') +
           (mfg ? '<dt>Manufacturer warranty</dt><dd>' + esc(mfg) + '</dd>' : '') +
           (due ? '<dt>Payment</dt><dd>' + esc(due) + '</dd>' : '') +
@@ -774,9 +779,9 @@
     if (!P || !CS || !window.NBDClauseText || !window.NBDClauseText.CLAUSES) throw new Error('The form wording did not load. Reload the page and try again.');
     var g = (typeof DG._nbdGate === 'function') ? DG._nbdGate() : { isNbd: true, brand: {} };
     var cp = d.companyProfile || {};
-    var party = CS.partyFor(g.brand || {}, g.isNbd);
-    var terms = CS.paymentTermsFor(cp.paymentTerms, g.isNbd);
     var st = stateOf(d);
+    var party = CS.partyFor(g.brand || {}, g.isNbd, { state: st, kind: 'forms' });
+    var terms = CS.paymentTermsFor(cp.paymentTerms, g.isNbd);
     var o = { state: st, paymentSource: '', terms: terms, party: party,
       facts: { ownerNames: CS.plain(d.homeownerName), propertyAddress: CS.plain(d.address), date: '{{date}}', companyPhone: '' } };
     return { P: P, CS: CS, B: T.brand(), g: g, cp: cp, party: party, terms: terms, state: st, X: P.TEXT, o: o, type: type };

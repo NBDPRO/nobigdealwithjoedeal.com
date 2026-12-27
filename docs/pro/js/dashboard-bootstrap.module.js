@@ -473,11 +473,20 @@
     // admin writable) and flow into innerHTML — escape both, same defence-in-
     // depth reasoning as buildKanbanColumns.
     const esc = window.nbdEsc || (s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+    // One stage name added to two pipelines is two stages. Say which pipeline each is in.
+    const custom = groups.custom || [];
+    const name = (k) => (META[k] || {}).label || k;
+    const nameIn = (k) => {
+      if (!custom.includes(k) || custom.filter(x => name(x) === name(k)).length < 2) return name(k);
+      const VIEWS = window.KANBAN_VIEWS || KANBAN_VIEWS;
+      const on = Object.keys(VIEWS).filter(v => (VIEWS[v].stages || []).includes(k)).map(v => VIEWS[v].label);
+      return name(k) + ' (' + (on.join(', ') || 'not on a board') + ')';
+    };
     sel.innerHTML = _STAGE_GROUPS.map(([g, label]) => {
       const keys = groups[g];
       if (!keys || !keys.length) return '';
       return `<optgroup label="${label}">` + keys.map(k =>
-        `<option value="${esc(k)}">${esc((META[k] || {}).label || k)}</option>`
+        `<option value="${esc(k)}">${esc(nameIn(k))}</option>`
       ).join('') + '</optgroup>';
     }).join('');
     if (want) sel.value = want;
@@ -4477,9 +4486,25 @@
     window._saveEstimateWarning = _LEAD_STAMP_WARN;
     try { if (typeof window.showToast === 'function') window.showToast(_LEAD_STAMP_WARN, 'warning'); } catch (_) {}
   }
+  // Firestore refuses the WHOLE document over one undefined field, so a figure a
+  // builder left out cost the rep the estimate (2026-12-26). undefined becomes
+  // null here; Timestamps, Dates and field sentinels pass through untouched.
+  function _noUndefined(v, at) {
+    if (v === undefined) { console.warn('[_saveEstimate] no value for ' + at + ', saved as null'); return null; }
+    if (Array.isArray(v)) return v.map((x, i) => _noUndefined(x, at + '[' + i + ']'));
+    if (!v || typeof v !== 'object') return v;
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) return v;
+    const out = {};
+    Object.keys(v).forEach((k) => { out[k] = _noUndefined(v[k], (at ? at + '.' : '') + k); });
+    return out;
+  }
+  // $1,250 or $525.50, never $525.5
+  const _usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   window._saveEstimate = async (data) => {
     window._saveEstimateWarning = null;
     try {
+      data = _noUndefined(data, '');
       const editId = window._editingEstimateId;
       if (editId) {
         // The estimate as it was BEFORE this write (its lead, signed price):
@@ -4616,8 +4641,9 @@
                 } else {
                   const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
                   const useNew = await ask(
-                    `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                    `Use this new estimate's $${newVal.toLocaleString()} instead?`
+                    `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                    `Use this new estimate's ${_usd(newVal)} instead? The estimate is saved either way.`,
+                    { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                   );
                   if (useNew) {
                     await updateDoc(leadRef, {
@@ -4818,8 +4844,9 @@
                 // Same amount already on the customer (whole cents, as the Save path compares): nothing to choose, move the pointer only.
                 const sameAmount = Math.round(newVal * 100) === Math.round(existingVal * 100);
                 const useNew = !sameAmount && await ask(
-                  `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-                  `Use this estimate's $${newVal.toLocaleString()} instead?`
+                  `This lead's job value is currently ${_usd(existingVal)} (from an earlier estimate). ` +
+                  `Use this estimate's ${_usd(newVal)} instead?`,
+                  { confirmText: `Use ${_usd(newVal)}`, cancelText: `Keep ${_usd(existingVal)}` }
                 );
                 if (sameAmount) {
                   await updateDoc(leadRef, {
@@ -5561,6 +5588,7 @@
     addonField('v2addonPipeBoot',        'extraPipeBoot',        null,                            85);
     addonField('v2addonValleyLf',        'valleyMetalLf',        null,                            8.5);
     addonField('v2addonGuttersLf',       'guttersLf',            null,                            8.5);
+    addonField('v2addonGutters2Lf',      'guttersTwoStoryLf',    null,                            '');
     addonField('v2addonMatDelivery',     'matDelivery',          'ADDON_MAT_DELIVERY',            150);
 
     // Remember what each company input was painted with, so a late landing
@@ -5987,6 +6015,7 @@
           extraPipeBoot:        num('v2addonPipeBoot', 85),
           valleyMetalLf:        num('v2addonValleyLf', 8.5),
           guttersLf:            num('v2addonGuttersLf', 8.5),
+          guttersTwoStoryLf:    num('v2addonGutters2Lf', null),
           matDelivery:          num('v2addonMatDelivery', 150)
         };
         // My Jurisdictions rows ride the same per-tenant save (county-
@@ -6418,7 +6447,35 @@
   // output stay byte-identical. Mutates + returns `out`. (Editing a
   // previously-custom field back to the exact default won't clear the old stored
   // override under merge:true — accepted edge for now.)
+  // Another contractor's Settings (J-006 sweep SWP-007). The profile is NBD's
+  // defaults deep-merged under the tenant's own values, so a new company's
+  // Company Profile opened full of NBD's tagline, service area, finance
+  // partner and NBD-named clauses, as if they were its own. For a company
+  // that is not the platform tenant, a field still equal to NBD's default
+  // shows blank, with the standard wording as its placeholder; and a blank
+  // box saves nothing, so its documents keep the standard (tenant-resolved)
+  // wording. NBD itself, and any page with no tenant rules loaded, is as before.
+  function _cpNeutralForm() {
+    try {
+      const TR = window.NBDTenantRules;
+      return !!(TR && typeof TR.isPlatformTenant === 'function' && TR.isPlatformTenant() === false);
+    } catch (_) { return false; }
+  }
+  function _cpStillDefault(stored, dv) {
+    try { return JSON.stringify(stored == null ? '' : stored) === JSON.stringify(dv == null ? '' : dv); } catch (_) { return false; }
+  }
+
   function _cpStripDefaults(out, defaults) {
+    if (typeof _cpNeutralForm === 'function' && _cpNeutralForm()) {
+      const cur = window._companyProfile || {};
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays' || !(k in out)) return;
+        if (out[k] === '' && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+      ['services', 'valueProps'].forEach(k => {
+        if (Array.isArray(out[k]) && out[k].length === 0 && _cpStillDefault(cur[k], defaults[k])) delete out[k];
+      });
+    }
     _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).concat(_CP_LETTERHEAD_FIELDS).forEach(k => {
       if (!(k in out)) return;
       const dv = defaults[k];
@@ -6640,6 +6697,22 @@
       const el = document.getElementById('cp_' + k);
       if (el) el.value = p[k] != null ? p[k] : (defaults[k] != null ? defaults[k] : '');
     });
+    // typeof: a test harness may cut this function out without its helpers.
+    const _neutral = typeof _cpNeutralForm === 'function' && _cpNeutralForm();
+    if (_neutral) {
+      let resolved = {};
+      try { resolved = (typeof window._legal === 'function' && window._legal()) || {}; } catch (_) { resolved = {}; }
+      _CP_LEGAL_FIELDS.concat(_CP_MARKETING_FIELDS).forEach(k => {
+        if (k === 'proposalValidityDays') return;
+        const el = document.getElementById('cp_' + k);
+        if (!el || !_cpStillDefault(p[k], defaults[k])) return;
+        el.value = '';
+        // The standard wording as it prints for THIS company (_legal swaps
+        // NBD's name and statutes out); nothing when it would still be NBD's.
+        const hint = resolved[k];
+        if (typeof hint === 'string' && hint && !_cpStillDefault(hint, defaults[k]) && !/\bNBD\b|No Big Deal/.test(hint)) el.placeholder = hint;
+      });
+    }
     // Estimate scope (2026-12-09): the lazy estimate-scope-settings.js fills its own boxes, here and when it arrives.
     if (typeof window._estimateScopeFill === 'function') window._estimateScopeFill(p);
     if (typeof window._templatePricingFill === 'function') window._templatePricingFill(p);
@@ -6651,14 +6724,16 @@
       const label = document.getElementById('cp_tier' + i + '_label');   if (label)  label.value = t.label || '';
       const badge = document.getElementById('cp_tier' + i + '_badge');   if (badge)  badge.value = t.badge || '';
     });
-    const services = (Array.isArray(p.services) ? p.services : (defaults.services || []));
+    const services = (_neutral && _cpStillDefault(p.services, defaults.services)) ? []
+      : (Array.isArray(p.services) ? p.services : (defaults.services || []));
     for (let i = 0; i < 6; i++) {
       const s = services[i] || {};
       const iconEl = document.getElementById('cp_svc' + i + '_icon'); if (iconEl) iconEl.value = s.icon || '';
       const nameEl = document.getElementById('cp_svc' + i + '_name'); if (nameEl) nameEl.value = s.name || '';
       const descEl = document.getElementById('cp_svc' + i + '_desc'); if (descEl) descEl.value = s.desc || '';
     }
-    const valueProps = (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
+    const valueProps = (_neutral && _cpStillDefault(p.valueProps, defaults.valueProps)) ? []
+      : (Array.isArray(p.valueProps) ? p.valueProps : (defaults.valueProps || []));
     for (let i = 0; i < 4; i++) {
       const v = valueProps[i] || {};
       const iconEl = document.getElementById('cp_vp' + i + '_icon');   if (iconEl)  iconEl.value = v.icon || '';

@@ -78,7 +78,7 @@ group('2. The signing link is ours or nothing (lifted and run)', () => {
 group('3. Server: first signer only, never BoldSign', () => {
   assert('getHomeownerPortalView no longer calls BoldSign', !/api\.boldsign\.com/.test(SERVER) && !/BOLDSIGN/.test(SERVER));
   assert('the link is looked up only for an in-house envelope on THIS lead',
-    /latest\.signatureProvider === 'nbd-esign'/.test(SERVER) && /e\.leadId === tok\.leadId/.test(SERVER));
+    /est\.signatureProvider === 'nbd-esign'/.test(SERVER) && /e\.leadId === tok\.leadId/.test(SERVER));
   assert('only while it is the FIRST signer\'s turn, and only that signer\'s token',
     /\(e\.currentSignerId \|\| firstId\) === firstId/.test(SERVER) && /\(t\.signerId \|\| 'signer'\) === firstId/.test(SERVER));
   assert('an expired token is never handed out', /exp > now/.test(SERVER));

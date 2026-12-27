@@ -21,7 +21,16 @@
 
   function trackingNotice(o) {
     var x = o || {};
-    var brand = String(x.brand || 'No Big Deal').trim() || 'No Big Deal';
+    var brand = String(x.brand || '').trim();
+    // A company that has not named itself (noticeNeutral on the link): no
+    // company name and no NBD default (Lincoln, 2026-12-26). NBD unchanged.
+    if (x.neutral && !brand) {
+      var who = String(x.rep || '').trim() || 'your contractor';
+      return 'This is a private link to your estimate. It\'s tracked: ' + who
+        + ' can see when it\'s opened, how many times and for how long, so they know when to follow up. It expires on '
+        + fmtDate(x.expiresAtMs, x.tz) + '.';
+    }
+    brand = brand || 'No Big Deal';
     var rep = String(x.rep || 'Joe').trim() || 'Joe';
     return 'This is a private link to your estimate from ' + brand + '. It\'s tracked: ' + rep
       + ' can see when it\'s opened, how many times and for how long, so he knows when to follow up. It expires on '

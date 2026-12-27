@@ -256,6 +256,8 @@ app.post('/esign', (req, res) => ES.getEsignEnvelope(req, res));
 app.post('/sign', (req, res) => RS.getSignDocument(req, res));
 app.get('/report/:t', (req, res) => SR.getSharedReport(req, res));
 app.get('/report/:t/file', (req, res) => SR.getSharedReport(req, res));
+// What the portal opens (2026-12-22): a shared document of a kind a homeowner may see.
+const SHARED = { type: 'contract', sharedWithHomeowner: true };
 app.post('/portaldoc', (req, res) => PORTAL.getPortalDocumentHtml(req, res));
 app.post('/esignsubmit', (req, res) => ES.submitEsignEnvelope(req, res));
 app.post('/signsubmit', (req, res) => RS.submitSignature(req, res));
@@ -526,7 +528,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   console.log('\n8. the homeowner portal opens a merged document');
   reset();
   seedLead('dupL', 'D');
-  put('leads/dupL/documents/doc-D', Object.assign({}, store.get('leads/dupL/documents/doc-D'), { generated: true }));
+  put('leads/dupL/documents/doc-D', Object.assign({}, store.get('leads/dupL/documents/doc-D'), SHARED));
   put('portal_tokens/PORTALTOKEN1234', { leadId: 'dupL', ownerUid: OWNER, companyId: OWNER });
   r = await portalDoc('PORTALTOKEN1234', 'doc-D');
   ok('before the merge the portal opens the duplicate\'s document', r.code === 200 && r.hasHtml, JSON.stringify(r));
@@ -534,7 +536,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   r = await portalDoc('PORTALTOKEN1234', 'doc-D');
   ok('after the merge the same portal link still opens it', r.code === 200 && r.hasHtml, JSON.stringify(r));
   seedLead('thirdL', 'T');
-  put('leads/keepL/documents/forgeP', { generated: true, htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' });
+  put('leads/keepL/documents/forgeP', { ...SHARED, htmlPath: htmlPathFor(OWNER, 'thirdL', 'doc-T'), pathLeadId: 'thirdL' });
   r = await portalDoc('PORTALTOKEN1234', 'forgeP');
   ok('a row claiming a third lead\'s file gets nothing from the portal', r.code === 500, JSON.stringify(r));
 
@@ -941,7 +943,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
     await removeFromTrash('dupL');
     // Another company re-creates the freed id as its own lead and plants rows that name the kept files.
     put('leads/dupL', { userId: OTHER, companyId: OTHER, firstName: 'Sam', lastName: 'Roe' });
-    put('leads/dupL/documents/plantH', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: gf.hp });
+    put('leads/dupL/documents/plantH', { typeName: 'Contract', ...SHARED, htmlPath: gf.hp });
     put('leads/dupL/documents/plantP', { name: 'x.pdf', filename: 'x.pdf', type: 'application/pdf', pdfPath: gf.pp });
     put('portal_tokens/PORTALPLANT0001', { leadId: 'dupL', ownerUid: OTHER, companyId: OTHER });
     return gf;
@@ -966,7 +968,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   put('users/' + REPB, { companyId: OWNER });
   put('leads/repL', { userId: OWNER, companyId: OWNER, firstName: 'Pat', lastName: 'Doe', email: 'pat@example.test', phone: '5135550101' });
   const rf = seedLead('repL', 'R', REPB);
-  put('leads/repL/documents/doc-R', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: rf.hp });
+  put('leads/repL/documents/doc-R', { typeName: 'Contract', ...SHARED, htmlPath: rf.hp });
   put('portal_tokens/PORTALREPTOKEN1', { leadId: 'repL', ownerUid: OWNER, companyId: OWNER });
   r = await viewHtml('repL', 'doc-R');
   ok('a document a rep of the lead\'s company made opens for the owner', !r.e && /contract repL/.test(r.v.html), r.e && r.e.message);
@@ -984,11 +986,11 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   seedLead('oldL', 'G');
   r = await viewHtml('oldL', 'doc-G');
   ok('a lead with no companyId still opens its owner\'s own document (no users read needed)', !r.e && /contract oldL/.test(r.v.html), r.e && r.e.message);
-  put('leads/oldL/documents/doc-G', Object.assign({}, store.get('leads/oldL/documents/doc-G'), { generated: true }));
+  put('leads/oldL/documents/doc-G', Object.assign({}, store.get('leads/oldL/documents/doc-G'), SHARED));
   put('portal_tokens/PORTALOLDTOKEN01', { leadId: 'oldL', ownerUid: OWNER, companyId: OWNER });
   r = await portalDoc('PORTALOLDTOKEN01', 'doc-G');
   ok('...and so does that lead\'s homeowner portal (no caller there: the lead\'s own owner uid passes on its own)', r.code === 200 && r.hasHtml, JSON.stringify(r));
-  put('leads/repL/documents/stray', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  put('leads/repL/documents/stray', { typeName: 'Contract', ...SHARED, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
   put('leads/repL/documents/strayP', { name: 'x.pdf', type: 'application/pdf', pdfPath: `documents/${STRAY}/repL/inv-X.pdf` });
   putFile(`documents/${STRAY}/repL/doc-X.html`, '<html>stray</html>'); putFile(`documents/${STRAY}/repL/inv-X.pdf`, PDF, 'application/pdf');
   r = await viewHtml('repL', 'stray');
@@ -1010,7 +1012,7 @@ const merge = (keepId, dupId, dryRun) => MG.handleMergeCustomers({ auth, data: {
   ok('...for the PDF link as well', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'opened');
   r = await sendForReview('repL', 'strayP');
   ok('...and Send for review', r.e && r.e.code === 'failed-precondition', r.e ? r.e.message : 'minted');
-  put('leads/repL/documents/strayQ', { typeName: 'Contract', type: 'estimate', generated: true, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
+  put('leads/repL/documents/strayQ', { typeName: 'Contract', ...SHARED, htmlPath: `documents/${STRAY}/repL/doc-X.html` });
   r = await portalDoc('PORTALREPTOKEN1', 'strayQ');
   ok('...and the portal', r.code === 500, JSON.stringify(r));
   const adminHp = htmlPathFor(ADMINU, 'repL', 'doc-A'); const adminPdf = `documents/${ADMINU}/repL/inv-A.pdf`;

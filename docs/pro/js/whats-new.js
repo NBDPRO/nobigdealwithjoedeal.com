@@ -166,7 +166,8 @@
         'background:transparent;border:none;color:var(--m, #888);font-size:18px;' +
         'cursor:pointer;padding:6px 8px;position:relative;' +
         '-webkit-tap-highlight-color:transparent;';
-      bell.innerHTML = '🎁<span id="nbd-whats-new-dot" style="display:none;position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--orange, #A14A22);box-shadow:0 0 0 2px var(--bg, #0a0c0f);animation:nbd-pulse 1.5s ease-in-out infinite;"></span>';
+      // 22px keeps the bell 38px wide: any narrower and its 44px hit area reaches over the avatar pill's (phone-dashnav.spec.js).
+      bell.innerHTML = '<span data-ic="gift" style="width:22px;height:22px"></span><span id="nbd-whats-new-dot" style="display:none;position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--orange, #A14A22);box-shadow:0 0 0 2px var(--bg, #0a0c0f);animation:nbd-pulse 1.5s ease-in-out infinite;"></span>';
       // Park the bell BESIDE whatever clickable container holds the avatar,
       // never inside it. On the dashboard the avatar sits in .upill, which is
       // itself a data-action="goTo" → settings link, and a bell nested there
@@ -201,7 +202,7 @@
         'background:var(--s, #13171d);border:1px solid var(--br, #2a3344);' +
         'color:var(--t, #e8eaf0);font-size:14px;padding:6px 10px;border-radius:18px;' +
         'cursor:pointer;-webkit-tap-highlight-color:transparent;';
-      bell.innerHTML = '🎁 What\'s new';
+      bell.innerHTML = '<span data-ic="gift"></span> What\'s new';
       document.body.appendChild(bell);
     }
     bell.addEventListener('click', open);

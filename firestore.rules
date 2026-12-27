@@ -3377,6 +3377,18 @@ service cloud.firestore {
       allow read: if plAdmin(companyId);
       allow write: if false;
     }
+    // Product Library Phase 1 (2026-12-26, J-073): products a supplier file named that the
+    // company's Product Library does not hold yet, and the record of each file imported.
+    // Products: owner / company_admin / manager (a sales_rep gets a cost-free copy in a later
+    // phase, never this). Import records carry the price changes, so they read like priceDocs.
+    match /priceBook/{companyId}/canonicalProducts/{productId} {
+      allow read: if plStaff(companyId);
+      allow write: if false;
+    }
+    match /priceBook/{companyId}/priceImports/{importId} {
+      allow read: if plAdmin(companyId);
+      allow write: if false;
+    }
     match /priceBook/{companyId}/productLinks/{productId} {
       allow read: if plMember(companyId);
       allow write: if false;
@@ -4043,6 +4055,62 @@ service cloud.firestore {
                   || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid));
         allow delete: if isAdmin();
       }
+      // ── CARRIER COMPARISON (2026-12-26, J-060) ──
+      // companies/{companyId}/carrierScopes/{leadId}: the lines of a carrier's estimate, kept so the owner can
+      // see them beside his own (carrier-compare.js). For the owner's eyes only (Joe, 2026-12-26): not a
+      // company_admin, manager, rep, viewer or platform admin, and no function reads it. The owner is the uid
+      // the company is keyed by, or the uid the company doc names (as owner_numbers above).
+      match /carrierScopes/{leadId} {
+        function ccOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function ccDocOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['leadId', 'lines', 'totals', 'skipped', 'moves', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['leadId', 'lines', 'totals', 'moves', 'updatedAt', 'updatedBy'])
+            && d.leadId == leadId && leadId.size() <= 200
+            && d.lines is list && d.lines.size() <= 400
+            && d.totals is map && d.moves is list && d.moves.size() <= 200
+            && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+        }
+        allow read, delete: if ccOwner();
+        allow create, update: if ccDocOk() && ccOwner();
+      }
+
+      // ── COMPANY JOB TEMPLATES (2026-12-25, J-060) ──
+      // companies/{companyId}/jobTemplates/{templateId}: the job templates the owner
+      // shared with the team (job-templates-shared.js). Joe: "Only the owner" edits
+      // them, so not a company_admin, manager, rep or viewer; everyone in the company
+      // reads them. The owner is the uid the company is keyed by, or the uid the
+      // company doc names (as owner_numbers above). `version` goes up by one on every
+      // write, so two devices cannot overwrite each other. Never deleted: Stop sharing
+      // writes tpl: null. No cost is kept here (catalogCosts/{companyId}.jtCosts).
+      match /jobTemplates/{tplId} {
+        function jtOwner() {
+          return isAuth() && notViewer()
+            && (ownsTenantByUid(companyId)
+                || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        }
+        function jtDocOk(lastVersion) {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.keys().hasAll(['id', 'tpl', 'prev', 'version', 'updatedAt', 'updatedBy'])
+            && d.id == tplId && tplId.size() <= 200
+            && (d.tpl == null || (d.tpl is map && d.tpl.id == tplId && d.tpl.name is string && d.tpl.items is list && d.tpl.items.size() <= 300))
+            && (d.prev == null || (d.prev is map && d.prev.id == tplId))
+            && d.version == lastVersion + 1
+            && d.updatedAt == request.time
+            && d.updatedBy == request.auth.uid;
+        }
+        allow read: if ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create: if jtDocOk(0) && jtOwner();
+        allow update: if jtDocOk(resource.data.version) && jtOwner();
+        allow delete: if false;
+      }
+
       // ── SOCIAL STUDIO (2026-10-04) ───────────────────────────────────
       // companies/{companyId}/social_posts — every post (caption, media keys,
       // schedule, result URL) lives here, exportable from Social Studio.
@@ -4952,7 +5020,8 @@ service cloud.firestore {
     // forge the homeowner's acceptance, signature or evidence.
     function dealAcceptanceKeys() {
       return ['acceptedTier', 'acceptedPrice', 'acceptedFinancing',
-              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence'];
+              'acceptedSignature', 'acceptedAt', 'acceptedVia', 'acceptedEvidence',
+              'acceptedAddOns', 'acceptedColor'];
     }
     function dealAcceptanceIntact() {
       return (!dealIsClosed(resource.data) || dealIsClosed(request.resource.data))

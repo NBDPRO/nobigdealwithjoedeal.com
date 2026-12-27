@@ -140,7 +140,7 @@ function makeBucket() {
     ok('another tenant\'s photo object is NOT signed', !fresh.has('victim-photo'));
     ok('another lead\'s / another owner\'s homeowner upload is NOT signed', !fresh.has('other-lead') && !fresh.has('other-owner'));
     ok('exactly one object was signed', signed.length === 1, JSON.stringify(signed));
-    ok('getHomeownerPortalView passes the token\'s owner + lead in', /_refreshHomeownerPhotoUrls\(photoSnap\.docs, Date\.now\(\), tok\.ownerUid, tok\.leadId\)/.test(SRC.replace(/\/\/[^\n]*/g, '')));
+    ok('getHomeownerPortalView passes the row\'s owner + the token\'s lead in', /_refreshHomeownerPhotoUrls\(photoDocs, Date\.now\(\), uid, tok\.leadId\)/.test(SRC.replace(/\/\/[^\n]*/g, '')));
   }
 
   // ════════════════════════════════════════════════════════════════════

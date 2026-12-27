@@ -67,13 +67,26 @@
     return out;
   }
 
+  // Who the text is from: the signed-in rep and THEIR company (estimate-
+  // followups.js fromLine). Every company's text said "it's Joe with No Big
+  // Deal". A company that set no name carries NBD's defaults: rep's name only.
+  function fromLine() {
+    var F = w.NBDEstimateFollowups, b = {}, nbd = isNbd();
+    try { b = (typeof w._brand === 'function' && w._brand()) || {}; } catch (_) { b = {}; }
+    var brand = nbd ? 'No Big Deal'
+      : [b.displayName, b.legalName].filter(function (n) { return n && n !== 'No Big Deal' && n !== 'No Big Deal Home Solutions'; })[0] || '';
+    var me = { displayName: (w._userSettings || {}).displayName || (w._user || {}).displayName || (nbd ? 'Joe' : '') };
+    var line = (F && typeof F.fromLine === 'function') ? F.fromLine(me, brand) : (nbd ? 'Joe with ' : '') + brand;
+    return line ? "it's " + line + '. ' : '';
+  }
+
   /** The one action, as markup. Only ever opens something or makes a draft. */
   function actionHtml(r, lead, efIds) {
-    var k = r.nextAction.kind, label = r.nextAction.label, ph = lead && (lead.phone || lead.altPhone), hi = firstName(lead) ? 'Hi ' + firstName(lead) + ', ' : 'Hi, ';
+    var k = r.nextAction.kind, label = r.nextAction.label, ph = lead && (lead.phone || lead.altPhone), hi = firstName(lead) ? 'Hi ' + firstName(lead) + ', ' : 'Hi, ', from = fromLine();
     var a = function (href, extra) { return '<a class="cwk-act" href="' + esc(href) + '"' + (extra || '') + '>' + esc(label) + '</a>'; };
     if (k === 'call' && digits10(ph)) return a('tel:+1' + digits10(ph));
     if (k === 'text') {
-      var t = smsDraft(ph, hi + "it's Joe with No Big Deal. Any questions on the estimate? Happy to walk through it.");
+      var t = smsDraft(ph, hi + from + "Any questions on the estimate? Happy to walk through it.");
       if (t) return a(t, smsAttrs(r.leadId));
     }
     if (k === 'resend_estimate' && efIds[r.leadId]) return '<button type="button" class="cwk-act" data-ef-send="' + esc(r.leadId) + '">' + esc(label) + '</button>';
@@ -84,7 +97,7 @@
     }
     if (k === 'book_inspection') {
       var b = bookingUrl();
-      var s = b ? smsDraft(ph, hi + "it's Joe with No Big Deal. Here's a link to pick a time for your free roof inspection: " + b) : '';
+      var s = b ? smsDraft(ph, hi + from + "Here's a link to pick a time for your free roof inspection: " + b) : '';
       if (s) return a(s, smsAttrs(r.leadId));
     }
     return a(custUrl(r.leadId));   // the fallback: open the customer

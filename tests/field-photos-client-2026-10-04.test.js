@@ -347,7 +347,7 @@ const blob = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { 
   await guard(async () => {
     // The portal (homeowner) projection never carries the fields.
     const PORTAL = read('functions/portal.js');
-    const proj = /photos: photoSnap\.docs\.map\(d => \{[\s\S]*?return \{([\s\S]*?)\n\s*\};/.exec(PORTAL);
+    const proj = /photos: photoDocs\.map\(d => \{[\s\S]*?return \{([\s\S]*?)\n\s*\};/.exec(PORTAL);
     ok('the homeowner portal projects explicit photo fields (positive control: phase is one)', !!proj && /phase:/.test(proj[1]));
     ok('and geoLocation / onSite are not among them', !!proj && !/geoLocation|onSite/.test(proj[1]));
   });

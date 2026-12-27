@@ -397,6 +397,8 @@ module.exports = {
   normalizeSigners, fieldsForSigner, nextPendingSigner, signerForToken, sanitizeSignerInput,
   validateSignerLayout, pickSignerValues, buildSignerEvidence, missingEvidence, estimateStatusFor, envelopeOfferMs, replacedLinkMessage,
   utcStamp, zonedStamp, certificateLines, escHtml, linkEmail, signedCopyEmail, senderName,
+  // From display name + Reply-To for a company's signing mail (tenant-ops-logic.js; NBD unchanged).
+  senderFor: require('./tenant-ops-logic').senderFor,
   cleanLabel: AR.cleanLabel,
   // Team access (2026-12-10): a company_admin / manager of a record's company. Defined in portal-authz.js.
   staffOfRecord: PA.staffOfRecord,

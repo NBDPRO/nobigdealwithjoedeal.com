@@ -129,7 +129,7 @@ for (const [label, rule, days] of [['real rule', 'real', 7], ['stand-in 9-day ru
     !!dueRow && dueRow.value === longDate(now + days * DAY) && payload.invoice.dueDate === longDate(now + days * DAY),
     'got ' + JSON.stringify(dueRow && dueRow.value) + ' / ' + JSON.stringify(payload.invoice && payload.invoice.dueDate));
   const p2 = win.NBDDocGen._buildServerPayload('invoice', { homeownerName: 'Jane Smith', address: '1 Main St', leadId: 'L1', dueDate: '2027-01-15', lineItems: [] });
-  ok(`C5 [${label}] an entered due date still wins`, (p2.projectMeta || []).find((r) => r.label === 'Due').value === '2027-01-15');
+  ok(`C5 [${label}] an entered due date still wins`, (p2.projectMeta || []).find((r) => r.label === 'Due').value === 'January 15, 2027');
 
   const html = win.NBDDocGen.renderInvoice({ homeownerName: 'Jane Smith', address: '1 Main St' });
   ok(`C6 [${label}] renderInvoice with no due date shows today + ${days}`, html.indexOf(longDate(now + days * DAY)) !== -1);

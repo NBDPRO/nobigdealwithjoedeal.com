@@ -57,6 +57,8 @@
     border-bottom: 3px solid var(--nbd-orange);
     margin-bottom: var(--nbd-space-6);
   }
+  /* A wide logo gives way to the title on a phone, never the other way round. */
+  .ev-header > div { min-width: 0; }
   .ev-brand {
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-xl);
@@ -150,7 +152,7 @@
     font-family: var(--nbd-font-display);
     font-size: var(--nbd-text-4xl);
     font-weight: 800;
-    color: var(--nbd-orange);
+    color: var(--nbd-orange-text, var(--nbd-orange)); /* another company's colour, dark enough to read (estimate-view.js) */
     margin-top: var(--nbd-space-2);
   }
   .ev-line-list {
@@ -224,6 +226,8 @@
     padding: var(--nbd-space-5) var(--nbd-space-6);
     margin-bottom: var(--nbd-space-6);
     display: flex;
+    flex-wrap: wrap;   /* large text: the amount goes under its label, not off the screen */
+    gap: 0 var(--nbd-space-4);
     justify-content: space-between;
     align-items: center;
   }
@@ -240,6 +244,7 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
+  .ev-grand-note { font-size: var(--nbd-text-md); font-weight: 600; }
   .ev-cta-row {
     display: flex;
     flex-wrap: wrap;
@@ -327,6 +332,7 @@
     font-size: var(--nbd-text-xs);
     color: var(--nbd-ink-subtle);
     text-align: center;
+    overflow-wrap: anywhere;
   }
   /* Loading placeholder (Grok QA 2026-12-20, 4D): grey bars in the estimate's
      shape while it loads, instead of one line of text. */
@@ -340,14 +346,28 @@
   @media (prefers-reduced-motion: reduce) { .ev-skel { animation: none; } }
   .ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ev-foot-contact { display: block; margin-top: 6px; }
-  .ev-foot-contact a { color: inherit; }
-  @media print { body { background: #fff; } .ev-cta-row { display: none; } }
+  .ev-foot-contact a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+  /* Long names and big totals on a 320px phone (2026-12-22): wrap, never push
+     the page wider than the screen. */
+  .ev-header > div { min-width: 0; }
+  .ev-brand, .ev-customer dd, .ev-line-name, .ev-pay-terms, .ev-foot-contact { overflow-wrap: anywhere; }
+  .ev-customer dt { font-size: var(--nbd-text-xs); color: var(--nbd-ink-muted); }
+  .ev-foot { color: var(--nbd-ink-muted); }
+  @media (max-width: 480px) {
+    .ev-header { flex-wrap: wrap; }
+    .ev-grand { flex-wrap: wrap; gap: var(--nbd-space-2); }
+    .ev-grand-val, .ev-tier-total { font-size: var(--nbd-text-3xl); }
+  }
+  /* "Ask a question" (js/quote-question.js): its button rows are .ev-cta-row. */
+  .ev-ask .ev-cta-row { margin-bottom: 0; }
+  @media print { body { background: #fff; } .ev-cta-row, .ev-ask { display: none; } }
 </style>
 </head>
 <body class="nbd-brand">
 <main class="ev-shell" id="evRoot">
   <div class="ev-loading">Loading your estimate…</div>
 </main>
-<script src="js/estimate-view.js?v=12" defer></script>
+<script src="js/quote-question.js?v=1" defer></script>
+<script src="js/estimate-view.js?v=15" defer></script>
 </body>
 </html>

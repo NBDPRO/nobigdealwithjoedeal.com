@@ -826,6 +826,14 @@
       beyond:  '20-year written workmanship (labor) warranty; fully transferable — follows the property through all subsequent owners; annual courtesy inspection included; plus TAMKO\'s HailGuard hail warranty on the shingles (manufacturer terms apply).'
     })[tier] || 'Written workmanship (labor) warranty per your package — see your estimate.';
   }
+  // A roof that is not GAF shingles (tenant-rules.js) drops the System Plus part.
+  function roofTakesSystemPlus(est) {
+    var TR = (typeof window !== 'undefined') ? window.NBDTenantRules : null;
+    return !(TR && typeof TR.gafSystemPlusFits === 'function') || TR.gafSystemPlusFits(manufacturerItems(est));
+  }
+  function warrantyForRoof(sentence, est) {
+    return roofTakesSystemPlus(est) ? sentence : window.NBDTenantRules.withoutSystemPlus(sentence);
+  }
 
   var DOC_SCHEMAS = {
 
@@ -3768,6 +3776,7 @@
     // Job-type warranty (2026-09-25) wins over the tier bridges below: its
     // sentence, or null for none so contract.hbs drops the section instead of
     // printing a promise. warrantyTier is '' here, so neither bridge fires.
+    if (data.warrantyTier && !roofTakesSystemPlus(state.estimate)) data.gafSystemPlus = false;                        // the on-screen warranty box (renderWarrantyBadge)
     if (data.warranty == null && typeof data.workmanshipWarranty === 'string') data.warranty = data.workmanshipWarranty || null;
     if (data.warranty == null && data.warrantyTier) {                                                                // contract (renderer's "5 · Warranty"
       // section is dropped entirely when warranty is null/empty). Mirrors
@@ -3783,7 +3792,7 @@
       var _wLines = (_wTR && typeof _wTR.warrantyLines === 'function')
         ? _wTR.warrantyLines({ tier: data.warrantyTier, isNbd: !_wTenant, lineItems: manufacturerItems(_wEst), extendedWarranty: (_wEst && _wEst.extendedWarranty) || data.extendedWarranty || null })
         : null;
-      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : tierWarrantySentence(data.warrantyTier);
+      data.warranty = _wTenant ? ((_wLines && _wLines.workmanship) || '') : warrantyForRoof(tierWarrantySentence(data.warrantyTier), _wEst);
       if (data.manufacturerWarranty == null && _wLines) data.manufacturerWarranty = _wLines.manufacturer;
       if (_wLines) data.warrantyIsPledge = !_wTenant && !!_wLines.isPledge;
       // NBD's Pledge (a promise, every tier) prints as its own block (2026-10-06).
@@ -3843,7 +3852,7 @@
     // dashboard.html), so this needs the same local fallback pattern used
     // elsewhere (_v2TierLabel() etc.) rather than assuming the config global.
     if (data.warranty == null && data.warrantyTier) {
-      data.warranty = tierWarrantySentence(data.warrantyTier);
+      data.warranty = warrantyForRoof(tierWarrantySentence(data.warrantyTier), state.estimate);
     }
 
     // Currency display version of totalPrice when supplied as number

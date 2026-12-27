@@ -21,7 +21,7 @@
   var OBJECTIONS = [
     { k: 'price', text: "That's a lot more than I expected.", answers: [
       { kind: 'best', say: "Fair. Let me show you what's in the number: tear-off, ice-and-water at the eaves, drip edge, new boots and flashing, the permit, and the warranty in writing. You can compare it line by line.", trust: 15, tip: { good: true, text: 'Price objections want the breakdown, not a discount.' } },
-      { kind: 'ok', say: "The Good option gets you a sound roof for less. Want me to price that too?", trust: 5 },
+      { kind: 'ok', say: "The Standard option gets you a sound roof for less. Want me to price that too?", trust: 5 },
       { kind: 'weak', say: "I can knock 10% off if you sign today.", trust: -10, tip: { bad: true, text: 'A sudden discount tells them the first number was padded.' } },
     ] },
     { k: 'think', text: "I need to think about it.", answers: [

@@ -286,13 +286,15 @@ async function post(L) {
   {
     const base = 'priceBook/c1/';
     const r = await exportWith({
-      ledger: { [base + 'supplierAccounts']: [['other_testco', { label: 'Testco' }]], [base + 'priceOffers']: [['o1', { sku: 'TEST-0001' }], ['o2', { sku: 'TEST-0002' }]], [base + 'priceObservations']: [['r1', { offerId: 'o1' }]], [base + 'priceAudit']: [] },
+      ledger: { [base + 'supplierAccounts']: [['other_testco', { label: 'Testco' }]], [base + 'priceOffers']: [['o1', { sku: 'TEST-0001' }], ['o2', { sku: 'TEST-0002' }]], [base + 'priceObservations']: [['r1', { offerId: 'o1' }]], [base + 'priceAudit']: [],
+        [base + 'canonicalProducts']: [['cp_0', { name: 'Testco Example' }]], [base + 'priceImports']: [['i1', { state: 'complete' }]] },
       legacyBook: { items: { 'other_TEST-0001': { sku: 'TEST-0001' } } },
     });
     const names = r.out ? Object.keys(readZip(r.out.zip)) : [];
     const c = (r.out && r.out.counts) || {};
     ok('the price ledger is in the export: its files and its counts', ['price_supplier_accounts', 'price_offers', 'price_observations', 'price_audit'].every((n) => names.some((f) => f.endsWith('-' + n + '.json')))
       && c.price_supplier_accounts === 1 && c.price_offers === 2 && c.price_observations === 1 && c.price_audit === 0, r.err ? r.err.message : JSON.stringify([names, c]));
+    ok('...with the products its supplier files named and the import records (2026-12-26)', ['price_products', 'price_imports'].every((n) => names.some((f) => f.endsWith('-' + n + '.json'))) && c.price_products === 1 && c.price_imports === 1, JSON.stringify(c));
     ok('the legacy price book document is in the export too', names.some((f) => f.endsWith('-price_book.json')) && c.price_book === 1, JSON.stringify(c));
   }
   {

@@ -90,6 +90,10 @@ async function isAuthorized(db, token, uid, lead) {
   }
 }
 
+// Also the paid-job packet's check (render-pdf.js). Not enumerable, because index.js
+// re-exports everything this module lists as a cloud function.
+Object.defineProperty(exports, '_isAuthorized', { value: isAuthorized });
+
 exports.getDocumentHtml = onCall(
   {
     region: 'us-central1',

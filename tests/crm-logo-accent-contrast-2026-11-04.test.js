@@ -59,7 +59,7 @@ if (loaded) {
 
 ok('the engine tunes --orange-on-header against the fixed header, to 4.5', /const accentText = tuneAgainst\(accentFinal, '#0a0c0f', 4\.5\);/.test(SRC) && /--orange-on-header: \$\{accentText\};/.test(SRC));
 ok('the header is still the fixed near-black the tune assumes', /header\{flex-shrink:0;background:rgba\(10,12,15,\.97\)/.test(CSS));
-ok('the wordmark uses the header-safe accent', /\.logo span\{color:var\(--orange-on-header, var\(--orange\)\);\}/.test(CSS));
+ok('the wordmark uses the header-safe accent', /\.logo\{[^}]*--nbdp-accent:var\(--orange-on-header, var\(--orange\)\);\}/.test(CSS));
 
 console.log('\n──────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');

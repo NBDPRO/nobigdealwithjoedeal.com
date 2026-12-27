@@ -82,9 +82,11 @@ function boot(extraWin, store) {
   vm.createContext(sandbox);
   FILES.forEach((f) => vm.runInContext(fs.readFileSync(path.join(PRO, f), 'utf8'), sandbox, { filename: f }));
   const env = { win, byId, saved, data, JT: win.JobTemplates, UI: win.JobTemplatesUI };
-  env.click = (action, id, idx) => listeners.click.forEach((fn) => fn({
+  const tap = (action, id, idx) => listeners.click.forEach((fn) => fn({
     target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id, idx: idx === undefined ? undefined : String(idx) } }) },
   }));
+  // The permit question is answered Yes before the preview (tests/permit-line-2026-12-25.test.js owns it).
+  env.click = (action, id, idx) => { if (action === 'go-preview') tap('set-permit', 'yes'); tap(action, id, idx); };
   env.type = (dataset, value, more) => listeners.input.forEach((fn) => fn({ target: Object.assign({ dataset, value: String(value), closest: () => null }, more || {}) }));
   env.meas = (k, v) => env.type({ jtMeas: k }, v);
   env.body = () => (env.byId.jtModalBody ? env.byId.jtModalBody.innerHTML : '');
@@ -147,7 +149,8 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     env.UI.openPicker({ leadId: 'L1' });
     env.click('quick-use', BOOT1);
     ok('the same customer after a saved quote starts clean too (template default qty, not 4)', !/value="199"/.test(env.body()));
-    ok('...and the typed roof size is gone', env.shown('rawSqft') === '10', env.shown('rawSqft'));
+    // No line in this repair reads the roof size, so once it is not typed the box is not offered.
+    ok('...and the typed roof size is gone', env.shown('rawSqft') === '', env.shown('rawSqft'));
     env.click('close-modal');
 
     // Unsaved work
@@ -345,7 +348,7 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     ok('a template edited again after the delete stays, on both', p.JT.get(BOOT1).name === 'My second boot' && l.JT.get(BOOT1).name === 'My second boot');
   }
 
-  section('16 — Send keeps to the crew floor and nothing sends under it');
+  section('16 — Send keeps to the crew floor and says what is in the price');
   {
     const crew = {}; ['one', 'two', 'oneShort', 'twoShort'].forEach((k) => { crew[k] = 9000; });
     const run = (rate, role, answer) => {
@@ -372,13 +375,17 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     r.env.click('send-quick-quote');
     let qq = r.opened().quickQuote;
     ok('with no crew rates set Send is not held up', !r.asked.length);
+    ok('each line says how much of it there is', qq.lines.some((l) => /Gutter.*, 150 LF$/.test(l.text)), qq.lines.map((l) => l.text));
     ok('the lines still foot to the paper\'s total', qq.lines.reduce((s, l) => s + l.cents, 0) === total, total);
 
     r = run(null, 'sales_rep', true);
     r.env.click('quick-use', REROOF); r.env.click('go-preview'); r.env.lead('L1');
+    const inc = (r.env.body().match(/>Included</g) || []).length;
     r.env.click('send-quick-quote');
     qq = r.opened().quickQuote;
-    ok('a roof quote sends no $0.00 line', qq.lines.every((l) => l.cents > 0));
+    const list = (qq.intro.split('Included:\n')[1] || '').split('\n');
+    ok('a roof quote lists the scope its price includes', inc > 5 && list.length === inc && list.some((x) => /^• .*, \d+(\.\d)? SQ$/.test(x)), { inc, list });
+    ok('...without a $0.00 line', qq.lines.every((l) => l.cents > 0));
     ok('...and keeps the description', qq.intro.indexOf(r.env.JT.get(REROOF).description) === 0);
 
     // Every template's handed-off words pass the wording check that would otherwise stop the email.
