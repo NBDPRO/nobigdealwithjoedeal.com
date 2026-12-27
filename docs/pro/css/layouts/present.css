@@ -36,7 +36,7 @@ html[data-layout="present"]:not(.pz-up):not(.pz-lock) body::after { animation: p
 /* the top line */
 #nbdPresentRoot .pz-top { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 #nbdPresentRoot .pz-brand { min-width: 0; padding: 10px 0; font: 800 22px/1.15 "Barlow Condensed", Barlow, sans-serif; letter-spacing: .02em; overflow-wrap: anywhere; }
-#nbdPresentRoot .pz-brand img { display: block; max-width: 220px; max-height: 48px; }
+#nbdPresentRoot .pz-brand img { display: block; max-width: 220px; max-height: 64px; }
 #nbdPresentRoot .pz-tools { display: flex; gap: 8px; flex: none; }
 #nbdPresentRoot .pz-out { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 #nbdPresentRoot .pz-exit {
