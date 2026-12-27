@@ -170,6 +170,7 @@ bd-ops`), §2 held PRs, §4 Jo's list.
 ## Projects & planning
 
 - [BIG_ROCKS](projects/BIG_ROCKS.md) — the standing priority list
+- [CRM-LAYOUT-KITCHEN-TABLE-2026-12-27](projects/CRM-LAYOUT-KITCHEN-TABLE-2026-12-27.md) — Kitchen-Table Presentation, the screen a homeowner looks at: what can reach it, how everything else is kept off it, and where its words come from (J-078)
 - [LIVE-SUPPLIER-PRICING-SLICE-7-2026-11-18](projects/LIVE-SUPPLIER-PRICING-SLICE-7-2026-11-18.md) — live supplier pricing, slice 7 (built, dark): the materials list repaints by the company's own suppliers with real prices, pack-size quantities and the usual supplier; reps see no prices; Jo's choices
 - [DARK-FLAGS-READINESS-2026-11-05](projects/DARK-FLAGS-READINESS-2026-11-05.md) — every built-but-dark feature: what its flag does, what to check before turning it on, how to undo it (production flag state not checked)
 - [NBD-OS-PLAN-2026-11-06](projects/NBD-OS-PLAN-2026-11-06.md) — Jo's "make the CRM feel like a full OS": a System layer over every layout (tray, Control Center, Notification Center, Spotlight actions) plus an NBD OS layout (laptop desktop + windows, phone home screen + app switcher, boot, lock screen, settings in Spotlight) and Phase 5 from Linux/ChromeOS/macOS (Overview, four desks, pinned shelf, window-button styles). **All built, dark** behind `osSystemLayer` / `osLayout`; every tenant. Status section says how to try it and what is not yet checked on a real iPhone

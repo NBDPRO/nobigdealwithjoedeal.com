@@ -49,6 +49,8 @@
     focus: '<rect x="14" y="4" width="72" height="52" rx="6" class="b"/><rect x="24" y="12" width="52" height="8" rx="2" class="a"/><rect x="24" y="26" width="52" height="5" rx="2" class="c"/><rect x="24" y="36" width="24" height="12" rx="3" class="a"/><rect x="52" y="36" width="24" height="12" rx="3" class="c"/>',
     // a banner, four tiles, two lists
     huddle: '<rect x="2" y="2" width="96" height="10" rx="2" class="a"/><rect x="2" y="16" width="21" height="12" rx="2" class="b"/><rect x="27" y="16" width="21" height="12" rx="2" class="b"/><rect x="52" y="16" width="21" height="12" rx="2" class="b"/><rect x="77" y="16" width="21" height="12" rx="2" class="b"/><rect x="2" y="32" width="46" height="26" rx="3" class="c"/><rect x="52" y="32" width="46" height="26" rx="3" class="c"/>',
+    // the homeowner's page: photos, three package cards, the total
+    present: '<rect x="2" y="2" width="96" height="14" rx="2" class="c"/><rect x="2" y="20" width="30" height="26" rx="3" class="b"/><rect x="35" y="20" width="30" height="26" rx="3" class="a"/><rect x="68" y="20" width="30" height="26" rx="3" class="b"/><rect x="2" y="50" width="96" height="8" rx="2" class="c"/>',
     // four numbers, then jobs with their planned and spent bars
     profit: '<rect x="2" y="2" width="21" height="14" rx="2" class="a"/><rect x="27" y="2" width="21" height="14" rx="2" class="b"/><rect x="52" y="2" width="21" height="14" rx="2" class="b"/><rect x="77" y="2" width="21" height="14" rx="2" class="b"/><rect x="2" y="22" width="44" height="6" rx="1" class="c"/><rect x="2" y="30" width="34" height="6" rx="1" class="a"/><rect x="2" y="42" width="30" height="6" rx="1" class="c"/><rect x="2" y="50" width="38" height="6" rx="1" class="a"/><rect x="54" y="22" width="44" height="34" rx="3" class="b"/>',
     mission: '<rect x="2" y="2" width="22" height="56" rx="3" class="b"/><rect x="28" y="2" width="44" height="56" rx="3" class="c"/><rect x="34" y="14" width="30" height="8" rx="2" class="a"/><rect x="40" y="30" width="24" height="8" rx="2" class="a"/><rect x="76" y="2" width="22" height="56" rx="3" class="b"/>',
@@ -67,6 +69,7 @@
     field: 'Built for the driveway and the roof: today\'s stops, big buttons, a camera that is always one thumb away, and a sunlight mode.',
     focus: 'One lead at a time, ranked, with a plain line on why now and four big actions.',
     huddle: 'The start of your day on one screen: next stop, weather, who needs an answer, which jobs are not ready, and overdue cash. It closes the day out too.',
+    present: 'For the kitchen table. Pick an estimate, then turn the screen around: their photos, packages, prices and what is due when. Your costs, notes and other customers stay hidden.',
     profit: 'For the owner only: what each finished job kept, which jobs being built are running over their estimate, and which have no costs logged yet.',
     mission: 'A storm war room: the map with the hail swath, who is in its path, and canvass turfs.',
     bento: 'A dashboard of tiles you arrange yourself.',

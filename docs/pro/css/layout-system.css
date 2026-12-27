@@ -10,3 +10,8 @@
 :root[data-tap="glove"] { --tap: 64px; }
 /* Button size per layout (2026-10-16): Compact. 48px still clears the 44px minimum. */
 :root[data-tap="compact"] { --tap: 48px; }
+
+/* Kitchen-Table Presentation (js/layouts/present.js): while a homeowner has the
+ * screen, nothing in the page but their own page is drawn. Here, not in
+ * present.css, so it holds from the first frame and if that file never comes. */
+html.pz-lock body > :not(#nbdPresentRoot) { display: none !important; }
