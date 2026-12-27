@@ -551,6 +551,7 @@
       // through the deal link (functions/deal-packet-logic.js).
       ..._packetFields(opts.packet, opts.packetPhotoIds),
       scopeSummary: _scopeSummary(opts.scopeSummary),
+      roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
 
       // Product details
       selectedProducts: opts.selectedProducts || [],
@@ -795,6 +796,7 @@
       return updateDeal(existing.id, {
         ..._packet,
         scopeSummary: _scope,
+        roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
         customerName: _nm || existing.customerName,
         customerEmail: leadData?.email || existing.customerEmail || '',
         customerPhone: leadData?.phone || existing.customerPhone || '',
@@ -822,6 +824,7 @@
       packet: _packet.packet,
       packetPhotoIds: _packet.packetPhotoIds,
       scopeSummary: _scope,
+      roofMinNote: estimateData?.roofMinNote,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
       roofMaker: estimateData?.roofMaker,
@@ -1209,7 +1212,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       ${dealWarrantyText(deal, t) ? `<div class="tier-warranty">🛡️ ${esc(dealWarrantyText(deal, t))}</div>` : ''}
       ${depositLine(_dt[t].price)}
     </div>`).join('')}
-  </div>
+  </div>${deal.roofMinNote ? `
+  <div class="tier-desc">${esc(deal.roofMinNote)}</div>` : ''}
   ${_fullPacket}
 
   ${deal.insuranceClaim ? `

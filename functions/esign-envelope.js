@@ -761,6 +761,7 @@ exports.sendEstimateEnvelope = onCall(
         preparedDate: KyLaw.formatDay(KyLaw.todayIn(timeZone)),
         customer: { name: signers.map((s) => s.name).join(' & '), address, phone: lead.phone || '', email: signers[0].email || '' },
         lines: estimateLines(est),
+        scopeNote: require('./customer-estimate-rows').minRoofNote(est),
         tierName: tierApplies(est) ? (est.tierName || TIER_LABEL[est.tier] || null) : null,
         totalCents: Math.round(price * 100),
         depositPlan: safeDepositPlan(est),

@@ -378,6 +378,8 @@
       // multiply by $8.50/LF. Previously had no UI controls so the
       // rep couldn't enable them in per-SQ mode at all.
       hasChimneyFlash: false,
+      chimneyLarge: false,
+      smallBuilding: false,
       hasSkylightFlash: false,
       valleyMetalLf: 0,
       guttersLf: 0,
@@ -531,7 +533,7 @@
   // fields NBDCustomerEstimateRows.estimateWarranty() reads; they are copied
   // off the saved doc, carried on every estimate this builder produces, and
   // re-saved with it. null when the doc is not a Job Template estimate.
-  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage'];
+  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage', 'garageRoof'];
   function _jobTypeFieldsOf(doc) {
     if (!doc) return null;
     const out = {};
@@ -632,6 +634,19 @@
       const v = p[el.getAttribute('data-addon-price')];
       if (v != null && v !== '' && Number.isFinite(Number(v))) el.textContent = _fmtTotal(v);
     });
+  }
+
+  // Two boxes that only mean something once the company set the price behind them.
+  function _refreshCompanyBoxes() {
+    const B = window.EstimateBuilderV2;
+    if (!B || typeof B.minHouseSqOf !== 'function') return;
+    const cp = (window._companyProfile && window._companyProfile.pricing) || {};
+    const minSq = B.minHouseSqOf(cp.minHouseSq);
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+    show('v2chimneyLargeRow', Number((cp.addonPrices || {}).chimneyFlashLarge) > 0);
+    show('v2smallBuildingRow', minSq > 0);
+    const n = document.getElementById('v2minHouseSq');
+    if (n) n.textContent = minSq ? String(minSq) : '';
   }
 
   // Tier buttons show the name the homeowner reads (Joe, 2026-12-22 (J-006 SWP-016): one set of tier names everywhere, the names the homeowner reads:
@@ -943,6 +958,7 @@
          The whole row is the <label> now (.v2-check), so any tap on it
          toggles; the text span keeps the field-label look. */
       .v2-check { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+      .v2-check[hidden] { display:none; }
       .v2-check > span {
         flex:1; font-size:9px; text-transform:uppercase;
         letter-spacing:.1em; color:var(--m,#888);
@@ -1523,6 +1539,10 @@
             <span>Cut-up Roof (+3% waste + $15/SQ)</span>
             <input type="checkbox" id="v2cutup" data-field="cutUpRoof">
           </label>
+          <label class="v2-field inline v2-check" for="v2smallBuilding" id="v2smallBuildingRow" hidden>
+            <span>Garage, shed, porch or repair (no <span id="v2minHouseSq"></span> SQ minimum)</span>
+            <input type="checkbox" id="v2smallBuilding" data-field="smallBuilding">
+          </label>
 
           <!-- Wave 143: per-SQ mode add-ons. Drive the
                estimate-builder-v2.js calculatePerSq() add-on prices
@@ -1534,6 +1554,10 @@
           <label class="v2-field inline v2-check" for="v2chimneyFlash">
             <span>Chimney Flashing (+<span data-addon-price="chimneyFlash">$425</span>)</span>
             <input type="checkbox" id="v2chimneyFlash" data-field="hasChimneyFlash">
+          </label>
+          <label class="v2-field inline v2-check" for="v2chimneyLarge" id="v2chimneyLargeRow" hidden>
+            <span>Large chimney (flashing is <span data-addon-price="chimneyFlashLarge"></span>)</span>
+            <input type="checkbox" id="v2chimneyLarge" data-field="chimneyLarge">
           </label>
           <label class="v2-field inline v2-check" for="v2skylightFlash">
             <span>Skylight Flashing (+<span data-addon-price="skylightFlash">$350</span>)</span>
@@ -2286,7 +2310,7 @@
     // delegated handler casts to bool only when ev.target.type
     // === 'checkbox' — unifying the cast point here means the engine
     // never sees a stringly-typed bool from a third-party caller.
-    const BOOL_FIELDS = new Set(['cutUpRoof', 'hasChimneyFlash', 'hasSkylightFlash']);
+    const BOOL_FIELDS = new Set(['cutUpRoof', 'hasChimneyFlash', 'hasSkylightFlash', 'chimneyLarge', 'smallBuilding']);
     const STRING_FIELDS = new Set(['accessLevel']);   // tier <select> values are strings, not numbers
     if (BOOL_FIELDS.has(key)) {
       state.measurements[key] = !!value;
@@ -2590,6 +2614,7 @@
   function clearScope() {
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
+    delete state.measurements.minSqRule;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -2877,6 +2902,11 @@
     // unchecked, and the LF fields showed the previous session's numbers.
     const chimEl = document.getElementById('v2chimneyFlash');
     if (chimEl) chimEl.checked = !!state.measurements.hasChimneyFlash;
+    _refreshCompanyBoxes();
+    const bigEl = document.getElementById('v2chimneyLarge');
+    if (bigEl) bigEl.checked = !!state.measurements.chimneyLarge;
+    const smallEl = document.getElementById('v2smallBuilding');
+    if (smallEl) smallEl.checked = !!state.measurements.smallBuilding;
     const skyEl = document.getElementById('v2skylightFlash');
     if (skyEl) skyEl.checked = !!state.measurements.hasSkylightFlash;
     [['valleyMetalLf', 'v2valleyMetalLf'], ['guttersLf', 'v2guttersLf']].forEach(([key, id]) => {
@@ -3131,6 +3161,10 @@
       pipes:            m.pipes,
       tearOffLayers:    m.tearOffLayers,
       hasChimneyFlash:  m.hasChimneyFlash,
+      chimneyLarge:     m.chimneyLarge === true,
+      // Repair work is billed at its own size too (Joe, 2026-12-27).
+      smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
+      minSqRule:        m.minSqRule === 0 ? 0 : 1,
       hasSkylightFlash: m.hasSkylightFlash,
       valleyMetalLf:    m.valleyMetalLf,
       guttersLf:        m.guttersLf,
@@ -3667,6 +3701,8 @@
         _v2Tiers().forEach(k => { if (tiers[k]) estimate.prices[k] = tiers[k].total; });
         estimate.perSqTiers = tiers;        // .total now passThru-inclusive; reused in finalize
         estimate.priceMode  = 'per-sq';
+        // For the customer's paper: the squares billed and the roof's own size.
+        estimate.roofMin = chosen.minSqApplied ? { sq: Math.round(chosen.sq * 100) / 100, sqft: Math.round(chosen.rawSqft) } : null;
         // Reconcile the Internal View margin to the per-SQ customer total (it was
         // computed against the line-item cost basis → understated true margin).
         const hardCost = (estimate.hardCost != null)
@@ -6729,6 +6765,10 @@
       chimneys:         num(state.measurements.chimneys),
       skylights:        num(state.measurements.skylights),
       hasChimneyFlash:  !!state.measurements.hasChimneyFlash,
+      chimneyLarge:     state.measurements.chimneyLarge === true,
+      smallBuilding:    state.measurements.smallBuilding === true,
+      // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
+      minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
@@ -6767,6 +6807,8 @@
       minJobCharge:     (state.minJobCharge != null) ? num(state.minJobCharge)
         : ((estimate.minJobApplied && Number(estimate.minJobCharge) > 0) ? Number(estimate.minJobCharge) : null),
       prices:           estimate.prices || null,           // {good,better,best} per-SQ tier prices (classic shape, close-board.js reads this)
+      // Always written: null clears it, because the edit save merges top-level keys.
+      roofMin:          (estimate.priceMode === 'per-sq' && estimate.roofMin) || null,
       selectedTier:     estimate.tier || state.tier,
       priceMode:        estimate.priceMode || state.mode,   // 'per-sq' | 'line-item' — tells consumers which model set grandTotal
       // The other tiers' rows, so the deal room may offer them and "Use it"
@@ -6981,6 +7023,7 @@
       total: n(doc.grandTotal), minJobApplied: !!doc.minJobApplied,
       prices: doc.prices || null, selectedTier: doc.selectedTier || doc.tier,
       priceMode: doc.priceMode || 'line-item',
+      roofMin: doc.roofMin || null,
       deposit: n(doc.deposit),
       // Normalize the internal block so the formatter's marginPct.toFixed(1)
       // can't throw on a partial/legacy block (live 3A docs always carry it).
@@ -7134,6 +7177,9 @@
       deckReplacePct:  (doc.deckReplacePct != null ? Number(doc.deckReplacePct) : 0.15),
       cutUpRoof:       !!doc.cutUpRoof,
       hasChimneyFlash: !!doc.hasChimneyFlash,
+      chimneyLarge:    doc.chimneyLarge === true,
+      smallBuilding:   doc.smallBuilding === true,
+      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -7163,8 +7209,10 @@
         // so a company price changed after the save never re-prices it.
         savedCost: _withSavedRetail(r, (Number.isFinite(Number(r.materialCostPerUnit))
                  && Number.isFinite(Number(r.laborCostPerUnit)))
-          ? { materialCost: Number(r.materialCostPerUnit),
-              laborCost:    Number(r.laborCostPerUnit) }
+          ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
+              laborCost:    Number(r.laborCostPerUnit) },
+            // A garage's line (job-templates.js) shares its code with the house's: keep its name.
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
@@ -9040,10 +9088,22 @@
   function _scopeNames(estimate) {
     const out = [];
     ((estimate && estimate.lines) || []).forEach((l) => {
-      const n = String((l && (l.name || l.description)) || '').trim();
+      const n = String((l && (l.name || l.description)) || '').replace(/ — Garage roof\. Roof size used .*$/, ', garage roof').split(' — Roof size used for this estimate')[0].trim();
       if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
     });
     return out;
+  }
+
+  // The house-minimum words for the deal page: a per-square estimate's own, or a
+  // Job Template roof line's, which carries them in its name.
+  function _roofMinNoteOf(estimate) {
+    const R = window.NBDCustomerEstimateRows;
+    const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
+    if (own) return own;
+    const said = ((estimate && estimate.lines) || []).filter((x) => x && / — (Garage roof\. )?Roof size used for this estimate/.test(String(x.name || '')))
+      .map((l) => String(l.name).split(' — ').slice(1).join(' — '));
+    const unit = ' One roofing square = 100 square feet.';   // said once, at the end
+    return said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : (said[0] || '');
   }
 
   let _dealBusy = false;
@@ -9134,7 +9194,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
@@ -9400,6 +9460,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       applyLineCost: applyLineCost,   // tests/estimate-leftovers-2026-12-26.test.js

@@ -338,6 +338,7 @@
         html +=   '<div class="ev-tier-total">' + money(t.grandTotal || t.total || 0) + '</div>';
         html += '</div>';
       });
+      if (est.roofMinNote) html += '<p class="ev-pay-terms">' + escHtml(est.roofMinNote) + '</p>';
       // What the packages cover (2026-12-22): names only. The page opened from
       // "See what's included" and listed nothing but prices.
       const names = Array.isArray(est.included) && est.included.length ? est.included

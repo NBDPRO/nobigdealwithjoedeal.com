@@ -650,6 +650,12 @@
   // this is a Job Template estimate (gutters, repair, inspection), which has its
   // own scope and warranty. Roofing estimates only.
   function scopeData(estimate, meta) {
+    const D = _scopeDataOf(estimate, meta), R = window.NBDCustomerEstimateRows;
+    // A house billed at the company's minimum squares says so under the total.
+    if (D) D.minimumNote = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
+    return D;
+  }
+  function _scopeDataOf(estimate, meta) {
     const S = window.NBDEstimateScope;
     if (!S) return null;
     // A job-template or repair estimate (it carries a job warranty): a roof-replacement template gets the full
@@ -693,7 +699,8 @@
     const cover = _scopeCss(acc) + `
       <div class="scope-cover">
         <div class="sc-line">${escapeHtml(D.oneLine)}</div>
-        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>
+        <div class="sc-total">Customer Total: <strong>${fmtMoneyBig(estimate.total)}</strong></div>${D.minimumNote ? `
+        <div class="sc-fine">${escapeHtml(D.minimumNote)}</div>` : ''}
         <div class="sc-fine">${escapeHtml(D.subjectToConfirmation)}</div>
       </div>`;
     const included = (lines.length || notIncluded.length) ? `
