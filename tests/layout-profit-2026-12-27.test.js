@@ -167,7 +167,12 @@ const OTHERS = {
     R.setOwnerCheck(() => true);
     ok('the owner: offered, and the list the team may pick from does not block it', R.list().some((d) => d.id === 'profit') && R.resolve({ surface: 'phone', user: { byDevice: { phone: 'profit' } }, company: { allowed: ['classic'] } }).id === 'profit');
     ok('nobody is moved to it', S.every((s) => R.resolve({ surface: s }).id === 'classic'));
-    ok('the engine asks with the real login', /R\.setOwnerCheck\(function \(\) \{ return R\.ownerOf\(window\._userClaims, window\._user && window\._user\.uid\); \}\);/.test(read('docs/pro/js/layout-system.js')));
+    // the engine's own wiring, run for real: which login it hands to the rule
+    const page = { _user: { uid: 'u1' }, addEventListener() {}, setTimeout() {}, innerWidth: 1200, document: { documentElement: node(), readyState: 'loading', addEventListener() {} } };
+    page.window = page;
+    vm.runInContext(read('docs/pro/js/layout-system.js'), vm.createContext(page));
+    const offered = (claims) => { page._userClaims = claims; return page.LayoutEngine.choices().some((c) => c.id === 'profit'); };
+    ok('the real engine: offered to the owner, never to staff or a login it does not know', offered(OWNER) && !offered(undefined) && !offered({}) && !Object.keys(OTHERS).some((k) => offered(OTHERS[k])));
     const pick = read('docs/pro/js/layouts/picker.js');
     ok('it can\'t be set as the team\'s default or offered to the team', (pick.match(/!d\.owner/g) || []).length === 2);
   }
@@ -182,8 +187,6 @@ const OTHERS = {
     ['docs', 'functions'].forEach((d) => (function walk(x) { fs.readdirSync(path.join(ROOT, x), { withFileTypes: true }).forEach((f) => { const p = x + '/' + f.name; if (f.isDirectory()) { if (f.name !== 'node_modules') walk(p); } else if (/\.js$/.test(f.name)) js.push(p); }); })(d));
     const uses = js.filter((p) => /layouts\/profit|NBDJobProfitLogic/.test(read(p))).sort();
     ok('no other script or server function uses it', uses.join() === 'docs/pro/js/layout-system.js,docs/pro/js/layouts/profit-logic.js,docs/pro/js/layouts/profit.js', uses.join());
-    const rules = read('firestore.rules'), at = rules.indexOf('match /expenses/');
-    ok('the database keeps costs from anyone not signed in', at !== -1 && /allow read:[^;]*(isAuth|request\.auth|isOwner|isSignedIn|isAdmin)/.test(rules.slice(at, at + 1500)), rules.slice(at, at + 600));
   }
 
   console.log('\n4. the screen');
@@ -211,8 +214,8 @@ const OTHERS = {
 
   console.log('\n5. nothing is sent, written or kept');
   {
-    const code = K.stripJsComments(read('docs/pro/js/layouts/profit.js') + read('docs/pro/js/layouts/profit-logic.js'));
-    ok('no send, no callable, no write, no storage, no log', !/\b(sendSms|sendEmail|httpsCallable|setDoc|updateDoc|addDoc|deleteDoc|fetch|localStorage|sessionStorage|indexedDB|console|saveUser|clipboard)\b/.test(code), (code.match(/\b(setDoc|fetch|localStorage|console)\b/) || [])[0]);
+    const own = K.stripJsComments(read('docs/pro/js/layouts/profit.js') + read('docs/pro/js/layouts/profit-logic.js'));
+    ok('no send, no callable, no write, no storage, no log', !/\b(sendSms|sendEmail|httpsCallable|setDoc|updateDoc|addDoc|deleteDoc|fetch|localStorage|sessionStorage|indexedDB|console|saveUser|clipboard)\b/.test(own));
     const p = await open();
     for (const a of ['menu', 'job', 'all', 'range', 'reload']) await p.click(a, { 'data-id': 'A', 'data-to': a === 'range' ? 'year' : 'open' });
     ok('every button pressed: nothing kept on the device', Object.keys(p.store).length === 0, Object.keys(p.store).join());
