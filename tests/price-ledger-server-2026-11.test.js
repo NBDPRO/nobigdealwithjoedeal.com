@@ -621,6 +621,25 @@ const typed = (patch) => Object.assign({ offerId: OFFER, kind: 'paid', priceMicr
     await importFile('ca', TWO, SHA('d'));
     ok('an item a person archived stays archived', offerAt(RIDGE).active === false);
 
+    // An item that was in the price book before the file, with a price and no pack size.
+    reset();
+    const bare = await importFile('ca', ONE, SHA('a'));
+    ok('without the tick the printed size is left open, so the price can not be compared', offerAt(RIDGE).pack.num === null && branchAt(RIDGE).catalogMicros === null, offerAt(RIDGE).pack);
+    ok('the tick is offered again for an item that still has no size', bare.plan.counts.packs === 2 && (await importFile('ca', ONE, SHA('b'))).plan.counts.packs === 2);
+    const fill = await importFile('ca', ONE, SHA('c'), { confirmPacks: true });
+    const o2 = offerAt(RIDGE);
+    ok('a file read again with the tick fills the size in and adds no price twice', fill.rows.written === 0 && fill.rows.packs === 2 && o2.pack.num === 1 && o2.pack.den === 3 && o2.pack.verified === true && o2.pack.verifiedBy === 'u_ca', [fill.rows, o2.pack]);
+    ok('...and the price it already had is now per square', branchAt(RIDGE).catalogMicros === 33330000 && branchAt(RIDGE).priceMicros === 11110000, o2.latest); // derived
+    ok('undoing that file takes the size back out and leaves the price', (await save('ca', 'importUndo', { importId: fill.id })).value && offerAt(RIDGE).pack.num === null && !offerAt(RIDGE).packedImport && branchAt(RIDGE).catalogMicros === null && branchAt(RIDGE).priceMicros === 11110000, offerAt(RIDGE)); // derived
+    await importFile('ca', ONE, SHA('d'), { confirmPacks: true });
+    const own = { purchaseUnit: 'BDL', catalogUnit: 'SQ', num: 1, den: 4, status: 'known', basis: 'supplier_doc' };
+    await save('ca', 'verifyPack', { offerId: RIDGE, pack: own });
+    const last = col('priceImports').sort((x, y) => y.startedAtMs - x.startedAtMs).find((x) => x.sha256 === SHA('d'));
+    await save('ca', 'importUndo', { importId: last.id });
+    ok('a size a person set since then stays through the undo', offerAt(RIDGE).pack.den === 4 && !offerAt(RIDGE).packedImport, offerAt(RIDGE).pack);
+    const keep = await importFile('ca', ONE, SHA('e'), { confirmPacks: true });
+    ok('a file never changes a size the item already has', offerAt(RIDGE).pack.den === 4 && keep.plan.counts.packs === 1, [offerAt(RIDGE).pack, keep.plan.counts]);
+
     reset();
     const roles = {};
     for (const who of ['mgr', 'rep', 'member', 'viewer', null]) for (const op of ['importStart', 'importRows', 'importFinish', 'importUndo']) roles[who + op] = (await save(who, op, { sha256: SHA('a'), rows: 1, taxIncluded: false, importId: a.id, items: [] })).code;
