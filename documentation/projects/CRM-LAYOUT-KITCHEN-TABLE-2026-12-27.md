@@ -34,3 +34,7 @@ What the page can't do is stop the phone's own notifications. The setup screen s
 - For the attorney (Lincoln, 2026-12-27): does KRS 367.626 limit the 50% signing deposit shown on a Kentucky cash job? The terms are the ones estimates already print.
 
 Tests: `tests/layout-present-2026-12-27.test.js` (fills every other field with a marker and looks for it); painted checks in `tests/layouts-visual-audit/present.section.js` (every frame of a reload, a blocked script, a pop-up about another customer).
+
+## 2026-12-27, first live check
+
+Every open estimate was run through the homeowner's screen on the live site: no cost figure, no cost word and no other customer's name. One fix: the page is light and our logo has white letters, so only "DEAL" showed. It now uses `nbd-logo-light-bg.png`, as the portal and the PDFs do. Another company's uploaded logo is shown as it is.
