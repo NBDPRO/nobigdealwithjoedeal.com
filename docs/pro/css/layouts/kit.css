@@ -118,3 +118,7 @@ html.lk-overlay-on #mobile-nav { display: none !important; }
 .lk-sync[data-state="waiting"]::before { background: var(--gold); }
 .lk-sync[data-state="offline"] { color: var(--t); }
 .lk-sync[data-state="offline"]::before { background: var(--red); }
+/* "couldn't load, Retry" (kit.js failNote): the same line in every layout */
+.lk-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; font-size: 15px; line-height: 1.4; color: var(--t); }
+.lk-retry { min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 999px; background: var(--s2); color: var(--t); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.lk-retry:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }

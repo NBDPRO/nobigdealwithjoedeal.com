@@ -38,6 +38,7 @@ html[data-layout="focus"] .fo-sub { font-size: 20px; font-weight: 700; color: va
 html[data-layout="focus"] .fo-lines { list-style: none; margin: 8px auto 24px; padding: 0; text-align: center; color: var(--m); font-size: 16px; line-height: 1.8; }
 html[data-layout="focus"] .fo-note { text-align: center; color: var(--m); font-size: 14px; }
 html[data-layout="focus"] .fo-empty { text-align: center; color: var(--m); padding: 14vh 0; font-size: 17px; }
+html[data-layout="focus"] .fo-fail { padding: 10px 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--s2); }
 /* .fo-queue is a column so .fo-start centres under the count (align-self
    only works in a flex parent; it sat on the left edge) */
 html[data-layout="focus"] .fo-queue { display: flex; flex-direction: column; align-items: center; }
