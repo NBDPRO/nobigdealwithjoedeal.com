@@ -1464,7 +1464,7 @@ footer p{color:rgba(255,255,255,.7);font-size:.75rem;line-height:1.7}footer a{co
     <div class="pd-meta">${PIN_SVG} ${metaBits.join(' · ')}</div>
     <p class="pd-desc">${esc(p.description)}</p>
     <div class="pd-book">${BOOK_LIKE_THIS}</div>
-    <p>${NOT_INSPECTOR}</p>
+    <p class="pd-desc">${NOT_INSPECTOR}</p>
 ${narrativeHtml(p) ? `${narrativeHtml(p)}\n` : ''}${factsHtml(p)}
 ${baDetailHtml(p)}    <h2 class="pd-h2">Photos</h2>
     <div class="pd-photos">
