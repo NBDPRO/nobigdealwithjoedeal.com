@@ -169,7 +169,7 @@ console.log('\nF. the Home card');
     // os (NBD OS, 2026-11-06): shows the real Home view (#view-home with #homeClosesWeek)
     // as the Today window on a laptop and the Today app on a phone, so Home covers it.
     // present (Kitchen-Table Presentation, 2026-12-27) has none on purpose: a homeowner sees that screen.
-    const covered = { classic: 1, bento: 1, island: 1, focus: 1, field: 1, inbox: 1, crew: 1, mission: 1, huddle: 1, os: 1, present: 1 };
+    const covered = { classic: 1, bento: 1, island: 1, focus: 1, field: 1, inbox: 1, crew: 1, mission: 1, huddle: 1, os: 1, present: 1, profit: 1 };
     return ids.length >= 7 && ids.every((i) => covered[i] || i === 'FALLBACK');
   })(), [...read('docs/pro/js/layout-system.js').matchAll(/id: '([a-z-]+)', name:/g)].map((x) => x[1]).join());
   const sl = read('docs/pro/js/script-loader.js');

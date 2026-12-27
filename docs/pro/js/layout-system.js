@@ -80,6 +80,8 @@
       // A dark layout (2026-11-06, NBD OS phase 0): shown in the picker and
       // resolvable ONLY while this feature flag is on. Classic is never flagged.
       flag: raw.id !== FALLBACK && typeof raw.flag === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(raw.flag) ? raw.flag : null,
+      // The company owner's login only (Job Profit, 2026-12-27): it shows what the company pays.
+      owner: raw.id !== FALLBACK && raw.owner === true,
     };
   }
 
@@ -91,6 +93,26 @@
   function flagOn(d) {
     if (!d || !d.flag) return true;
     try { return flagCheck(d.flag) === true; } catch (e) { return false; }
+  }
+
+  // Is this login the owner's? true / false, or null while it is not known yet.
+  // Offered (picker, Menu, search) only on a true; a false also stops it
+  // resolving, even as a company default or lock. On null it may keep its place:
+  // the layout itself reads and shows nothing until the answer is true.
+  var ownerCheck = function () { return null; };
+  function setOwnerCheck(fn) { ownerCheck = typeof fn === 'function' ? fn : function () { return null; }; }
+  function ownerIs() { try { return ownerCheck(); } catch (e) { return null; } }
+
+  /**
+   * The rule: a solo account, the login the company is keyed by, or role owner / admin
+   * (the same test as numbers-data.js isOwner, which also keeps costs owner-only).
+   * null when the claims are not this login's real token: a failed read leaves {}.
+   */
+  function ownerOf(claims, who) {
+    var c = claims || {}, r = String(c.role || '');
+    if (!who || (c.user_id || c.sub) !== who) return null;
+    if (r === 'viewer' || r === 'sales_rep' || r === 'manager') return false;
+    return r === 'owner' || r === 'admin' || !c.companyId || c.companyId === who;
   }
 
   function pathList(v, re) {
@@ -108,7 +130,7 @@
   // list / forSurface are what the picker shows: a flagged layout whose flag
   // is off is left out. listAll is every registered layout (tests, admin tools).
   function listAll() { return order.map(function (id) { return defs[id]; }); }
-  function list() { return listAll().filter(flagOn); }
+  function list() { return listAll().filter(function (d) { return flagOn(d) && (!d.owner || ownerIs() === true); }); }
   function forSurface(surface) { return list().filter(function (d) { return d.surfaces.indexOf(surface) !== -1; }); }
 
   // ── settings shapes ──────────────────────────────────────────────────
@@ -202,9 +224,10 @@
     function usable(id, honourAllowed) {
       var d = get(id);
       if (!d || d.surfaces.indexOf(surface) === -1) return false;
-      if (!flagOn(d)) return false;
+      if (!flagOn(d) || (d.owner && ownerIs() === false)) return false;
       if (available && !available(d)) return false;
-      if (honourAllowed && id !== FALLBACK && company.allowed && company.allowed.indexOf(id) === -1) return false;
+      // the company's list is what the TEAM may pick; an owner-only layout is not theirs
+      if (honourAllowed && id !== FALLBACK && !d.owner && company.allowed && company.allowed.indexOf(id) === -1) return false;
       return true;
     }
 
@@ -302,6 +325,16 @@
     supports: { wallpaper: false, glass: false, sunlight: false },
   });
 
+  // L18 Job Profit (2026-12-27). Every screen, the company owner's login only.
+  register({
+    id: 'profit', name: 'Job Profit', version: 1,
+    blurb: 'What each job really kept, which jobs are running over, and which have no costs logged. Owner only.',
+    surfaces: SURFACES, tier: 'free', owner: true,
+    script: 'js/layouts/profit.js', css: 'css/layouts/profit.css',
+    needs: { script: ['js/layouts/kit.js', 'js/job-cost-audit-logic.js?v=4', 'js/margin-floor.js?v=8', 'js/layouts/profit-logic.js'], css: ['css/layouts/kit.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: false },
+  });
+
   // L01 Bento Board (D5). A rearrangeable grid of widget tiles on Home, every
   // screen (a phone gets two columns). Wraps the CRM's existing widget modules;
   // its script, stylesheet and the shared kit load only while it is active.
@@ -367,11 +400,11 @@
   var api = {
     SURFACES: SURFACES, FALLBACK: FALLBACK, ID_RE: ID_RE, MAX_STATE_JSON: MAX_STATE_JSON,
     register: register, get: get, list: list, listAll: listAll, forSurface: forSurface,
-    setFlagCheck: setFlagCheck, flagOn: flagOn,
+    setFlagCheck: setFlagCheck, flagOn: flagOn, setOwnerCheck: setOwnerCheck, ownerOf: ownerOf,
     normalizeUser: normalizeUser, normalizeCompany: normalizeCompany,
     resolve: resolve, surfaceFor: surfaceFor, isId: isId, densityFor: densityFor, DENSITIES: DENSITIES,
     // test hook: forget everything but Classic
-    _reset: function () { defs = {}; order = []; flagCheck = function () { return false; }; register({ id: FALLBACK, name: 'Classic' }); },
+    _reset: function () { defs = {}; order = []; flagCheck = function () { return false; }; ownerCheck = function () { return null; }; register({ id: FALLBACK, name: 'Classic' }); },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.LayoutRegistry = api;
@@ -637,7 +670,7 @@
   function choices() {
     if (company.locked) return [];
     return R.forSurface(surface()).filter(function (d) {
-      return R.flagOn(d) && (d.id === R.FALLBACK || !company.allowed || company.allowed.indexOf(d.id) !== -1);
+      return R.flagOn(d) && (d.id === R.FALLBACK || d.owner || !company.allowed || company.allowed.indexOf(d.id) !== -1);
     }).map(function (d) { return { id: d.id, name: d.name, on: d.id === current.id }; });
   }
   function switchTo(id) {
@@ -934,6 +967,7 @@
     else if (systemLoading) systemLoading.then(function () { var S = window.NBDOS; if (S && typeof S.off === 'function') S.off(); });
   }
   R.setFlagCheck(isFlagOn);
+  R.setOwnerCheck(function () { return R.ownerOf(window._userClaims, window._user && window._user.uid); });
 
   // NBD OS System layer (phase 1): the tray, Control Center, Notification
   // Center and Spotlight entries, over EVERY layout. Lazy (no <script> tag, so

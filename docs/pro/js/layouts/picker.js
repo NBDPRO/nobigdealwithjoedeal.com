@@ -51,6 +51,8 @@
     huddle: '<rect x="2" y="2" width="96" height="10" rx="2" class="a"/><rect x="2" y="16" width="21" height="12" rx="2" class="b"/><rect x="27" y="16" width="21" height="12" rx="2" class="b"/><rect x="52" y="16" width="21" height="12" rx="2" class="b"/><rect x="77" y="16" width="21" height="12" rx="2" class="b"/><rect x="2" y="32" width="46" height="26" rx="3" class="c"/><rect x="52" y="32" width="46" height="26" rx="3" class="c"/>',
     // the homeowner's page: photos, three package cards, the total
     present: '<rect x="2" y="2" width="96" height="14" rx="2" class="c"/><rect x="2" y="20" width="30" height="26" rx="3" class="b"/><rect x="35" y="20" width="30" height="26" rx="3" class="a"/><rect x="68" y="20" width="30" height="26" rx="3" class="b"/><rect x="2" y="50" width="96" height="8" rx="2" class="c"/>',
+    // four numbers, then jobs with their planned and spent bars
+    profit: '<rect x="2" y="2" width="21" height="14" rx="2" class="a"/><rect x="27" y="2" width="21" height="14" rx="2" class="b"/><rect x="52" y="2" width="21" height="14" rx="2" class="b"/><rect x="77" y="2" width="21" height="14" rx="2" class="b"/><rect x="2" y="22" width="44" height="6" rx="1" class="c"/><rect x="2" y="30" width="34" height="6" rx="1" class="a"/><rect x="2" y="42" width="30" height="6" rx="1" class="c"/><rect x="2" y="50" width="38" height="6" rx="1" class="a"/><rect x="54" y="22" width="44" height="34" rx="3" class="b"/>',
     mission: '<rect x="2" y="2" width="22" height="56" rx="3" class="b"/><rect x="28" y="2" width="44" height="56" rx="3" class="c"/><rect x="34" y="14" width="30" height="8" rx="2" class="a"/><rect x="40" y="30" width="24" height="8" rx="2" class="a"/><rect x="76" y="2" width="22" height="56" rx="3" class="b"/>',
     bento: '<rect x="2" y="2" width="46" height="26" rx="3" class="b"/><rect x="52" y="2" width="22" height="26" rx="3" class="a"/><rect x="78" y="2" width="20" height="12" rx="3" class="b"/><rect x="78" y="16" width="20" height="12" rx="3" class="b"/><rect x="2" y="32" width="30" height="26" rx="3" class="b"/><rect x="36" y="32" width="62" height="26" rx="3" class="b"/>',
     // crew lanes on a week grid, a job block spanning days
@@ -68,6 +70,7 @@
     focus: 'One lead at a time, ranked, with a plain line on why now and four big actions.',
     huddle: 'The start of your day on one screen: next stop, weather, who needs an answer, which jobs are not ready, and overdue cash. It closes the day out too.',
     present: 'For the kitchen table. Pick an estimate, then turn the screen around: their photos, packages, prices and what is due when. Your costs, notes and other customers stay hidden.',
+    profit: 'For the owner only: what each finished job kept, which jobs being built are running over their estimate, and which have no costs logged yet.',
     mission: 'A storm war room: the map with the hail swath, who is in its path, and canvass turfs.',
     bento: 'A dashboard of tiles you arrange yourself.',
     crew: 'Your crews as lanes on a week: drag a job to another day or crew, with rain days marked. Moves warn, they never block.',
@@ -107,7 +110,8 @@
   }
   function companyAllows(id) {
     var c = prefs().company;
-    return id === R.FALLBACK || !c.allowed || c.allowed.indexOf(id) !== -1;
+    var d = R.get(id);
+    return id === R.FALLBACK || (d && d.owner) || !c.allowed || c.allowed.indexOf(id) !== -1;
   }
   function mineFor(device) {
     var u = prefs().user;
@@ -170,7 +174,8 @@
     loadUsage();
     var p = prefs();
     var c = p.company;
-    var opts = R.forSurface(state.device);
+    // an owner-only layout can't be the team's
+    var opts = R.forSurface(state.device).filter(function (d) { return !d.owner; });
     var cur = c.defaultByDevice[state.device] || c.defaultLayout || '';
     var h = '<details class="lp-admin"' + (state.adminOpen ? ' open' : '') + '><summary>Company default and lock</summary>' +
       '<p class="lp-note">Applies to your whole team. A locked layout cannot be changed by anyone on the team.</p>' +
@@ -180,7 +185,7 @@
         return '<option value="' + esc(d.id) + '"' + (cur === d.id ? ' selected' : '') + '>' + esc(d.name) + '</option>';
       }).join('') + '</select></label>' +
       '<fieldset class="lp-fs"><legend>Layouts your team may pick</legend>' +
-      R.list().filter(function (d) { return d.id !== R.FALLBACK; }).map(function (d) {
+      R.list().filter(function (d) { return d.id !== R.FALLBACK && !d.owner; }).map(function (d) {
         var on = !c.allowed || c.allowed.indexOf(d.id) !== -1;
         return '<label class="lp-chk"><input type="checkbox" data-lp-allow="' + esc(d.id) + '"' + (on ? ' checked' : '') + '> ' + esc(d.name) + '</label>';
       }).join('') + '</fieldset>' +

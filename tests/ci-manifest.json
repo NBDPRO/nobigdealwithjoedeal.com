@@ -1210,6 +1210,7 @@
     "product-catalog-2026-12-26.test.js",
     "needs-attention-hygiene.test.js",
     "crm-list-view-default.test.js",
+    "layout-profit-2026-12-27.test.js",
     "dup-review.test.js",
     "public-funnel-ai-guard-2026-11-14.test.js",
     "photo-report-output-contract.test.js",
