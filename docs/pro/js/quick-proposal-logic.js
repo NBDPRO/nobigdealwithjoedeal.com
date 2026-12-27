@@ -149,6 +149,9 @@
   });
   var BY_ID = {};
   JOBS.forEach(function (j) { BY_ID[j.id] = j; });
+  // Found by its own name, gutters with guards asks the gutter job's questions. It is
+  // not in JOBS: the words "gutters and guards" still tick the gutter job itself.
+  BY_ID.jt_gi_gutters_guards_package = { id: 'jt_gi_gutters_guards_package', words: [], q: [gutterFeet(''), STORIES], resized: '', swap: [] };
   // Any template with no roof size of its own needs one (specialty roofs, Joe's own).
   var SIZE_ONLY = { q: [ROOF_SIZE, STEEP, LAYERS], resized: '', swap: [], words: [], sized: true };
 
