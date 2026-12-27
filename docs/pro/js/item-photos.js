@@ -176,10 +176,16 @@
     s._ipx = { code: it.code || '', productId: it.productId || '' };
     return s;
   }
-  function fill(slots) {
+  // An empty read may only have come too early in a page load: look again, three times at most.
+  const AGAIN_MS = [1500, 4000, 10000];
+  function fill(slots, tried) {
     if (!slots.length) return;
     load().then((m) => {
-      if (!m) return;
+      if (!m || !Object.keys(m.byProduct).length) {
+        maps = null; reading = null;
+        if ((tried || 0) < AGAIN_MS.length) setTimeout(() => fill(slots.filter((s) => s.isConnected), (tried || 0) + 1), AGAIN_MS[tried || 0]);
+        if (!m) return;
+      }
       const wrap = [];
       slots.forEach((s) => {
         const p = pathFor(s._ipx, m.byProduct, m.codes), had = s.querySelector('img');

@@ -539,7 +539,11 @@
   let linksCache = null;
   /** The productLinks docs for photos: one shared read, until a photo changes. fresh: read again. */
   function photoLinks(fresh) {
-    if (fresh || !linksCache || linksCache.key !== companyKey()) linksCache = { key: companyKey(), docs: productLinks() };
+    if (fresh || !linksCache || linksCache.key !== companyKey()) {
+      const mine = linksCache = { key: companyKey(), docs: productLinks() };
+      // Nothing came back: no photos yet, or a read that went out before the sign-in was ready. Never kept.
+      mine.docs.then((l) => { if (!l.length && linksCache === mine) linksCache = null; });
+    }
     return linksCache.docs;
   }
   async function cardPhotos() {
