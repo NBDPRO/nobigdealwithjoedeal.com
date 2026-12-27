@@ -199,7 +199,7 @@ console.log('\n4b. crowded pins and the heat map');
 console.log('\n4c. the map code we ship carries its license');
 ['leaflet', 'leaflet-markercluster', 'leaflet-heat'].forEach((d) => {
   const f = path.join(ROOT, 'docs/assets/vendor', d, 'LICENSE.txt');
-  ok(d, fs.existsSync(f) && /Copyright/.test(fs.readFileSync(f, 'utf8')));
+  ok(d, fs.existsSync(f) && fs.statSync(f).size > 1000);   // the full text, not a stub
 });
 
 console.log('\n5. css contract');
