@@ -603,15 +603,27 @@ section('F. DEPOSIT BOUNDARIES (deposit-rule.js; only cases tests/deposit-rule.t
   ok('$2,025.00 cash → $1,012.50 (a tie) rounds UP to $1,025', d(2025) === 102500, d(2025));
   ok('$2,037.50 cash → $1,018.75 → $1,025', d(2037.5) === 102500, d(2037.5));
   ok('$2,062.50 cash → $1,031.25 → $1,025', d(2062.5) === 102500, d(2062.5));
-  // Insurance: the deductible; an override below it is raised to it.
-  let p = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overridePct: 10 });
-  ok('insurance override 10% ($1,200) below a $2,500 deductible → raised to $2,500, rep told', p.depositCents === 250000 && /raised/.test(p.repNote), j([p.depositCents, p.repNote]));
+  // Insurance on the contract's schedule (2026-12-27): 50% over $2,000, none
+  // at or under it, the deductible never moving it; an override is honoured.
+  let p = R.compute({ total: 12000, mode: 'insurance', deductible: 2500 });
+  ok('insurance $12,000 → exactly $6,000 before work begins, whatever the deductible', p.depositCents === 600000 && p.rule === 'insurance-schedule', j([p.depositCents, p.rule]));
+  p = R.compute({ total: 12012.5, mode: 'insurance', deductible: 2500 });
+  ok('insurance 50% is exact, not rounded to $25', p.depositCents === 600625, p.depositCents);
+  p = R.compute({ total: 2000, mode: 'insurance', deductible: 500 });
+  ok('insurance $2,000.00 → nothing before work, all of it when complete', p.depositCents === 0 && p.balanceCents === 200000);
+  p = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overridePct: 10 });
+  ok('insurance override 10% → $1,200, rep told what the contract asks', p.depositCents === 120000 && /schedule would ask \$6,000/.test(p.repNote), j([p.depositCents, p.repNote]));
+  // The terms before it (an estimate already out, or a company without it):
+  // the deductible; an override below it is raised to it.
+  const old = { priorInsuranceTerms: true };
+  p = R.compute({ ...old, total: 12000, mode: 'insurance', deductible: 2500, overridePct: 10 });
+  ok('older terms: override 10% ($1,200) below a $2,500 deductible → raised to $2,500, rep told', p.depositCents === 250000 && /raised/.test(p.repNote), j([p.depositCents, p.repNote]));
   p = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overridePct: 30 });
   ok('insurance override 30% ($3,600) above the deductible → $3,600 (override honoured)', p.depositCents === 360000 && p.kind === 'override', j([p.depositCents, p.kind]));
-  p = R.compute({ total: 2500, mode: 'insurance', deductible: 2500 });
-  ok('deductible EQUAL to the total → the full $2,500 at signing', p.depositCents === 250000 && p.balanceCents === 0);
-  p = R.compute({ total: 2500, mode: 'insurance', deductible: 2499.99 });
-  ok('deductible 1¢ under the total → $2,499.99 at signing, 1¢ balance', p.depositCents === 249999 && p.balanceCents === 1, j([p.depositCents, p.balanceCents]));
+  p = R.compute({ ...old, total: 2500, mode: 'insurance', deductible: 2500 });
+  ok('older terms: deductible EQUAL to the total → the full $2,500 at signing', p.depositCents === 250000 && p.balanceCents === 0);
+  p = R.compute({ ...old, total: 2500, mode: 'insurance', deductible: 2499.99 });
+  ok('older terms: deductible 1¢ under the total → $2,499.99 at signing, 1¢ balance', p.depositCents === 249999 && p.balanceCents === 1, j([p.depositCents, p.balanceCents]));
   p = R.compute({ total: 1999.99, mode: 'insurance', deductible: 500, address: KY_ADDR });
   ok('KY insurance below the cash threshold → still $0 at signing', p.depositCents === 0 && p.kyHold === true);
   p = R.compute({ total: 15000, mode: 'insurance', deductible: 2000, overridePct: 50, address: KY_ADDR });

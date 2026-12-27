@@ -35,8 +35,8 @@
       'Ohio jobs over $25,000: the deposit at signing is limited to 10% of the contract price ' +
       '(plus up to 75% of any special-order, non-returnable materials); a second payment of 40% is due when ' +
       'materials are delivered or work begins; the balance is due on completion. ' +
-      'Insurance claims: the homeowner’s deductible is due at signing and the insurance ACV payment (the carrier’s first check) ' +
-      'is due as soon as the carrier releases it; the balance is due on completion. ' +
+      'Ohio insurance claims over $2,000: 50% of the contract price is due before work begins and the balance is due when the work is complete. ' +
+      'Ohio insurance claims of $2,000 or less: the full contract price is due when the work is complete. ' +
       'Kentucky insurance claims: nothing is due at signing; the deductible and the ACV payment are due after the insurer’s ' +
       'written coverage decision and the 5-business-day cancellation window. ' +
       'The deductible is the homeowner’s responsibility and is never waived or reduced.';
@@ -113,7 +113,7 @@
 
     // Deposit terms (2026-09-25): the deposit rule's own statement
     // (deposit-rule.js policyText — cash $2,000 or less none, over $2,000 50%
-    // at signing, insurance the deductible + the ACV payment, the deductible
+    // at signing, Ohio insurance on the agreement's own schedule, the deductible
     // never waived). These defaulted to a flat "Fifty percent (50%)" that
     // contradicted every insurance job and every small cash job. A job with a
     // price prints its own computed terms instead; this is the boilerplate

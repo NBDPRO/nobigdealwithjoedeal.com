@@ -274,11 +274,13 @@
       var under = Number(raw.noDepositUnderCents);
       var pct = Number(raw.depositPct);
       var round = Number(raw.roundToCents);
-      return {
+      return Object.assign({
         CASH_NO_DEPOSIT_UNDER_CENTS: (isFinite(under) && under >= 0) ? Math.round(under) : 0,
         CASH_DEPOSIT_PCT: (isFinite(pct) && pct >= 0 && pct <= 100) ? Math.round(pct) : 0,
         CASH_DEPOSIT_ROUND_TO_CENTS: (isFinite(round) && round >= 1) ? Math.round(round) : 2500
-      };
+      // NBD's own agreement schedule for insurance jobs (deposit-rule.js,
+      // 2026-12-27). Another company never gets the key: its rule is its own.
+      }, isPlatformTenant() ? { INSURANCE_SCHEDULE: 1 } : {});
     }
     if (isPlatformTenant()) return null;
     return Object.assign({}, NEUTRAL.deposit);

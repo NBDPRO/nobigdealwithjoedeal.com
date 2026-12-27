@@ -572,7 +572,7 @@
 
   // Deposit (2026-09-25): the ONE rule lives in deposit-rule.js
   // (window.NBDDepositRule) — cash under $2,000 no deposit, cash $2,000+ 50%
-  // at signing ($25-rounded), insurance = the deductible + the ACV payment.
+  // at signing ($25-rounded), Ohio insurance = the agreement's schedule.
   // This used to be its own copy ("cash 50%, insurance $0 down") and was one
   // of five deposit answers live at once. Kept as a thin adapter because the
   // classic builder and the engine results below still read the legacy

@@ -721,11 +721,15 @@
     const claim = (src.claim && typeof src.claim === 'object') ? src.claim : {};
     const mode = src.mode || src.jobMode || '';
     const ov = src.depositPlan && src.depositPlan.override;
+    // An estimate on the insurance terms from before 2026-12-27 keeps them on
+    // its deal page too (deposit-rule.js keepsPriorInsuranceTerms).
+    const priorIns = !!(src.depositPlan && src.depositPlan.rule === 'insurance');
     const basis = {
       mode: String(mode || ''),
       claim: { deductible: _num(claim.deductible), acv: _num(claim.acv) },
       addr: String(src.addr || src.address || ''),
-      depositPlan: ov ? { override: { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } } : null,
+      depositPlan: (ov || priorIns) ? Object.assign(
+        { override: ov ? { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } : null }, priorIns ? { rule: 'insurance' } : {}) : null,
       depositPctOverride: _num(src.depositPctOverride != null ? src.depositPctOverride : src.depositOverridePct),
       // Ohio ORC 4722.04 inputs (2026-10-11), read back by fromEstimate.
       specialOrderAmount: _num(src.specialOrderAmount),
@@ -985,7 +989,7 @@
     const _fullPacket = _packet === 'full' ? _fullPacketHtml(deal, BRAND) : '';
     // Deposit per tier (2026-09-25) — deposit-rule.js, the same answer the
     // quote, contract and invoice give: cash under $2,000 none, $2,000+ 50%
-    // at signing, insurance the deductible + the ACV payment. The deal page
+    // at signing, Ohio insurance the agreement's schedule. The deal page
     // named no deposit at all, and its insurance box said "you typically only
     // pay your deductible" — true of the homeowner's pocket, but silent on
     // the ACV payment the rule asks for up front.

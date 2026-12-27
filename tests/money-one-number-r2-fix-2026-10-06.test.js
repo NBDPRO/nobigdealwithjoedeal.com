@@ -379,8 +379,12 @@ function preflightDeposit(lead, estimate) {
   {
     const basis = { mode: 'insurance', claim: { deductible: 1000, acv: 8000 }, addr: OH };
     const p = dealPage({ id: 'E1', prices: { better: 12000 }, depositBasis: basis }, leadOH);
-    ok('FIXED (was KNOWN BUG R2-2-5): an Ohio insurance deal ($12,000, $1,000 deductible, $8,000 ACV) says $8,000 due at signing — as the estimate and invoice do',
-      p.deps.length >= 1 && p.deps.every((d) => d === 8000), JSON.stringify(p.deps));
+    ok('FIXED (was KNOWN BUG R2-2-5): an Ohio insurance deal ($12,000, $1,000 deductible, $8,000 ACV) says $6,000 (the contract\'s 50%, 2026-12-27) — as the estimate and invoice do',
+      p.deps.length >= 1 && p.deps.every((d) => d === 6000), JSON.stringify(p.deps));
+    // New documents only (Joe, 2026-12-27): an estimate on the older insurance
+    // terms keeps them on its deal page, as its invoice does.
+    const old = dealPage({ id: 'E1', prices: { better: 12000 }, depositBasis: Object.assign({}, basis, { depositPlan: { override: null, rule: 'insurance' } }) }, leadOH);
+    ok('…a deal from an estimate on the older terms still says $8,000', old.deps.length >= 1 && old.deps.every((d) => d === 8000), JSON.stringify(old.deps));
     ok('…the deal carries the estimate\'s deposit inputs (depositBasis)', p.deal.depositBasis && p.deal.depositBasis.claim.acv === 8000);
   }
   {
@@ -444,7 +448,7 @@ function preflightDeposit(lead, estimate) {
   await table('cash job with a 30% rep override', { est: cashEst({ depositPctOverride: 30 }), lead: ohLead, want: 3600 });
   await table('Ohio insurance job with an $8,000 ACV ($1,000 deductible)', {
     est: cashEst({ mode: 'insurance', claim: { deductible: 1000, acv: 8000 } }),
-    lead: Object.assign({ insCarrier: 'State Farm', claimNumber: 'C-1', deductibleOrOwedByHO: 1000 }, ohLead), want: 8000 });
+    lead: Object.assign({ insCarrier: 'State Farm', claimNumber: 'C-1', deductibleOrOwedByHO: 1000 }, ohLead), want: 6000 });
   await table('Kentucky insurance job — nothing due at signing', {
     est: cashEst({ mode: 'insurance', claim: { deductible: 1000, acv: 8000 }, addr: KY }),
     lead: { address: KY, state: 'KY', insCarrier: 'State Farm', claimNumber: 'C-2', deductibleOrOwedByHO: 1000, primaryEstimateId: 'E', activeJobId: 'J1' },

@@ -7,9 +7,9 @@
  *      carries invoice-pipeline.js's marked blocks byte-for-byte, and both
  *      runtimes produce the same lines / totals for the same estimate;
  *   B. the amount decision (deposit-draft-logic.js decideDepositDraft):
- *      cash < $2k → none, cash ≥ $2k → 50%, insurance OH → deductible + ACV,
+ *      cash < $2k → none, cash ≥ $2k → 50%, insurance OH → the contract's 50%,
  *      insurance KY → none (also a KY claim lead priced in cash mode), no
- *      deductible → none, no estimate → none, retail lines never cost, the
+ *      deductible → still 50%, no estimate → none, retail lines never cost, the
  *      deal room's accepted tier + price;
  *   C. idempotency with a fake transactional Firestore — draftDepositAfterSign
  *      and the job spine's recordJobEvent: one draft per lead + job whatever
@@ -112,7 +112,8 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       && !retail.invoice.items.some((i) => /Overhead/i.test(i.description)) && !JSON.stringify(retail.invoice).includes('"4000"'));
 
     const insOh = decide({ lead: leadOf({ jobType: 'insurance', claimNumber: 'C-1', stage: 'scope_received' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, rows: [{ desc: 'Roof', qty: '1', retailTotal: 12000 }], claim: { deductible: 1000, acv: 8000 } } });
-    ok('insurance OH → deductible + ACV check up front ($1,000 + $7,000 = $8,000)', insOh.action === 'create' && insOh.plan.depositCents === 800000 && insOh.invoice.depositAmount === 8000);
+    ok('insurance OH → 50% of the contract price ($6,000) before work begins', insOh.action === 'create' && insOh.plan.depositCents === 600000 && insOh.invoice.depositAmount === 6000 && /due before work begins/.test(insOh.invoice.depositTerms));
+    ok('…and the review task says when it is due', /\$6,000 due before work begins/.test(D.reviewTask('i', 6000, '2026-12-27', insOh.plan).doc.notes) && /due at signing/.test(D.reviewTask('i', 6000, '2026-12-27').doc.notes));
 
     const insKy = decide({ lead: leadOf({ address: KY, jobType: 'insurance', claimNumber: 'C-2', stage: 'scope_received' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, rows: [{ desc: 'Roof', retailTotal: 12000 }], claim: { deductible: 1000, acv: 8000 } } });
     ok('insurance KY → NO draft (ky_insurance_hold, KRS 367.626)', insKy.action === 'skip' && insKy.reason === 'ky_insurance_hold');
@@ -126,7 +127,7 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
     ok('positive control: a KY RETAIL job (no claim) gets its 50% draft', kyRetail.action === 'create' && kyRetail.invoice.depositAmount === 7500);
 
     const noDed = decide({ lead: leadOf({ jobType: 'insurance', claimNumber: 'C-4' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, rows: [{ desc: 'Roof', retailTotal: 12000 }] } });
-    ok('insurance with no deductible entered → NO draft (needs_deductible)', noDed.action === 'skip' && noDed.reason === 'needs_deductible');
+    ok('insurance OH with no deductible entered → the same 50% ($6,000)', noDed.action === 'create' && noDed.invoice.depositAmount === 6000);
 
     ok('no estimate → NO draft', decide({ lead: leadOf(), est: null }).reason === 'no_estimate');
     ok('estimate with no total → NO draft', decide({ lead: leadOf(), est: { leadId: 'L1', userId: 'u1', rows: [] } }).reason === 'no_total');

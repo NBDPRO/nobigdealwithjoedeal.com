@@ -134,21 +134,35 @@ section('5. Construction-loan jobs are not capped');
 }
 
 // ── 6. Insurance ─────────────────────────────────────────────────────────
-section('6. Insurance — the deductible stays the deposit; Kentucky untouched');
+section('6. Insurance — the contract\'s schedule under the 10% cap; the older terms; Kentucky untouched');
 {
-  const small = R.compute({ total: 30000, mode: 'insurance', deductible: 1500, acv: 24000, address: OH });
+  // The agreement's schedule (2026-12-27): 50% before work begins, which the
+  // cap splits 10 / 40 / 50 like a cash job's, whatever the deductible.
+  const sched = R.compute({ total: 30000, mode: 'insurance', deductible: 5000, acv: 24000, address: OH });
+  ok('Ohio insurance $30,000: $3,000 before work begins, $12,000 on delivery / start, $15,000 at the end', cents(sched) === 300000
+    && rowOf(sched, 'milestone').amountCents === 1200000 && rowOf(sched, 'balance').amountCents === 1500000, JSON.stringify(sched.rows));
+  ok('…dated in the contract\'s words, the deductible still the homeowner\'s', rowOf(sched, 'deposit').due === 'Before work begins'
+    && /Your \$5,000 insurance deductible is your responsibility\./.test(sched.summary) && !/signing/i.test(sched.summary + sched.label + sched.terms), sched.summary);
+  ok('…and the rep is told why it is not 50%', /ORC 4722\.04/.test(sched.repNote));
+  invariants('insurance schedule', sched);
+  const schedInv = R.invoiceDeposit(sched);
+  ok('…its invoice: $3,000 first, $12,000 held until release', schedInv.depositCents === 300000 && schedInv.milestoneCents === 1200000, JSON.stringify(schedInv));
+  // The terms before it: papers of an estimate already out (or a company
+  // without the schedule) keep the deductible as the deposit.
+  const OLD = { priorInsuranceTerms: true };
+  const small = R.compute({ ...OLD, total: 30000, mode: 'insurance', deductible: 1500, acv: 24000, address: OH });
   ok('Ohio $30,000, deductible $1,500: $1,500 at signing', cents(small) === 150000, cents(small));
   ok('the ACV payment moves to the delivery / start milestone, not signing', rowOf(small, 'acv').amountCents === 2250000 && rowOf(small, 'acv').due !== 'At signing');
   invariants('insurance small ded', small);
-  const big = R.compute({ total: 30000, mode: 'insurance', deductible: 5000, acv: 24000, address: OH });
+  const big = R.compute({ ...OLD, total: 30000, mode: 'insurance', deductible: 5000, acv: 24000, address: OH });
   ok('deductible above the cap is capped at $3,000 at signing', cents(big) === 300000, cents(big));
   const dedRows = (big.rows || []).filter((r) => /deductible/.test(r.key)).reduce((a, r) => a + r.amountCents, 0);
   ok('the deductible is still collected in FULL ($5,000 across its rows)', dedRows === 500000, dedRows);
   ok('why is shown to the rep', /ORC 4722\.04/.test(big.repNote) && /never waived or reduced/.test(big.repNote));
   invariants('insurance big ded', big);
-  const noDed = R.compute({ total: 30000, mode: 'insurance', address: OH });
+  const noDed = R.compute({ ...OLD, total: 30000, mode: 'insurance', address: OH });
   ok('no deductible entered: still needsDeductible, $0 printed as a number, Ohio note added', noDed.needsDeductible === true && /ORC 4722\.04/.test(noDed.repNote));
-  ok('Ohio insurance under $25,000: unchanged (deductible + ACV up front)', cents(R.compute({ total: 12000, mode: 'insurance', deductible: 1000, acv: 9000, address: OH })) === 900000);
+  ok('older terms under $25,000: deductible + ACV up front', cents(R.compute({ ...OLD, total: 12000, mode: 'insurance', deductible: 1000, acv: 9000, address: OH })) === 900000);
   // Kentucky — assert the advance-payment block is untouched.
   const ky = R.compute({ total: 30000, mode: 'insurance', deductible: 1500, acv: 24000, address: KY });
   ok('KY insurance: NOTHING at signing, kyHold true (KRS 367.626)', ky.depositCents === 0 && ky.kyHold === true && ky.rule === 'insurance-ky');
@@ -271,7 +285,7 @@ section('11. Builder inputs ride the V3 wizard, the save, the deal room and the 
   const ui = lf(read('docs/pro/js/estimate-v2-ui.js'));
   ok('V2 builder has the special-order and construction-loan inputs', /id="v2specialOrder"/.test(ui) && /id="v2constructionLoan"/.test(ui));
   ok('both are saved with the estimate and re-read on reopen', /specialOrderAmount: \(state\.specialOrderAmount > 0\)/.test(ui) && /state\.constructionLoan = doc\.constructionLoan === true/.test(ui));
-  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: _ov \? \{ override: _ov \} : null,\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
+  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: \(_ov \|\| _priorIns\) \? [^\n]* : null,\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
   const v3 = lf(read('docs/pro/js/estimate-v3-wizard.js'));
   ok('the V3 wizard shows the block on the Review step', /\['#v2ohioTerms', 'review'\]/.test(v3));
   ok('the inputs use delegated data-state handlers (no inline handlers)', !/on(click|change|input)=/.test(ui.slice(ui.indexOf('id="v2ohioTerms"'), ui.indexOf('id="v2ohioTerms"') + 900)));

@@ -49,6 +49,20 @@
  * that passes NO location (legacy / unit callers) gets the rule as before.
  * Ohio and cash jobs are unchanged.
  *
+ * NBD'S OHIO INSURANCE JOBS (Joe, 2026-12-27): the signed agreement (section 3,
+ * and section 7 for insurance jobs) has one schedule: over $2,000, 50% of the
+ * contract price before work begins and the balance when the work is complete;
+ * $2,000 or less, all of it when the work is complete. So an insurance job that
+ * the Kentucky hold does not catch follows that schedule (rule
+ * 'insurance-schedule'), not "the deductible at signing + the ACV check". The
+ * deductible stays the homeowner's: the copy says so and never calls it waived,
+ * reduced or absorbed.
+ *   - INSURANCE_SCHEDULE turns it on, for NBD only. Another company passes its
+ *     own config without the key, and its insurance jobs keep the rule above.
+ *   - New documents only: an estimate stamped with the old plan (rule
+ *     'insurance'), or signed / sent with no plan, keeps the old terms on every
+ *     paper made from it (keepsPriorInsuranceTerms) until it is edited and saved.
+ *
  * OHIO HOME-CONSTRUCTION DOWN-PAYMENT CAP (Jo, 2026-10-11; ORC 4722.04 —
  * documentation/audit/GROK-SITE-AUDIT-OHIO-4722-2026-10-11.md and
  * documentation/projects/OHIO-4722-DEPOSIT-CAP-2026-10-11.md): on an OHIO
@@ -92,6 +106,7 @@
     CASH_NO_DEPOSIT_UNDER_CENTS: 200000, // cash $2,000.00 or less → no deposit (at or under, 2026-12-17)
     CASH_DEPOSIT_PCT: 50,                // cash over $2,000.00 → 50% at signing
     CASH_DEPOSIT_ROUND_TO_CENTS: 2500,   // the percentage deposit rounds to the nearest $25 (the grand-total step)
+    INSURANCE_SCHEDULE: 1,               // insurance jobs outside Kentucky follow the contract's schedule (NBD only — see config())
     // Ohio ORC 4722.04 (in force since 2012; built here 2026-10-11) — see the header. All overridable.
     OH_CAP_ENABLED: 1,                   // 0 switches the Ohio cap off (counsel says otherwise)
     OH_CAP_MIN_CENTS: 2500000,           // contract price OVER $25,000.00 is covered (4722.01(C) "exceeding")
@@ -101,6 +116,12 @@
     OH_MILESTONE_PCT: 40                 // payment 2, % of contract price (10 / 40 / 50 by default)
   });
   var OH_MILESTONE_DUE = 'When your materials are delivered or work begins';
+  // The agreement's own words for its two payment dates (2026-12-27).
+  var SCHEDULE_RULE = 'insurance-schedule';
+  var BEFORE_WORK = 'Before work begins';
+  var WORK_DONE = 'When the work is complete';
+  var PRIOR_TERMS_NOTE = 'This estimate was saved on the old insurance payment terms (deductible at signing), so its papers keep them. ' +
+    'Edit and save it to use the contract’s payment schedule.';
 
   var ACV_WORDS = 'insurance ACV payment (your carrier’s first check)';
   var KY_DUE = 'After your insurer’s written coverage decision and the 5-business-day cancellation window';
@@ -240,6 +261,9 @@
       var v = _int(src[k]);
       out[k] = (v == null) ? DEFAULTS[k] : v;
     });
+    // The contract schedule is NBD's own agreement. A company's own config that
+    // does not name it (every other company's) keeps the deductible rule.
+    out.INSURANCE_SCHEDULE = (((override || own) && _int(src.INSURANCE_SCHEDULE) == null) ? 0 : out.INSURANCE_SCHEDULE) ? 1 : 0;
     if (out.CASH_DEPOSIT_PCT > 100) out.CASH_DEPOSIT_PCT = DEFAULTS.CASH_DEPOSIT_PCT;
     if (!out.CASH_DEPOSIT_ROUND_TO_CENTS) out.CASH_DEPOSIT_ROUND_TO_CENTS = 1;
     // Ohio cap: bad percentages fall back per field; the two scheduled
@@ -327,8 +351,41 @@
     return p;
   }
 
+  // "Your insurance deductible …": the agreement's sentence, on every
+  // contract-schedule plan. Never a promise about it, never an amount to skip.
+  function _dedOwed(dedCents) {
+    return dedCents != null ? 'Your ' + fmtCents(dedCents) + ' insurance deductible is your responsibility.'
+      : 'Your insurance deductible is your responsibility.';
+  }
+
+  // Insurance on the contract's payment schedule (NBD outside Kentucky,
+  // 2026-12-27). depCents is due before work begins; 0 = all of it when the
+  // work is complete. The 50% is exact, not rounded to $25: the contract says 50%.
+  function _schedulePlan(totalCents, depCents, dedCents, acvCents, what, more) {
+    var bal = totalCents - depCents;
+    var rows = depCents > 0 ? [_row('deposit', what, BEFORE_WORK, depCents)]
+      : [_row('completion', 'Full contract price', WORK_DONE, totalCents)];
+    if (depCents > 0 && bal > 0) rows.push(_row('balance', 'Balance', WORK_DONE, bal));
+    return _plan(Object.assign({ rule: SCHEDULE_RULE, mode: 'insurance', totalCents: totalCents, depositCents: depCents,
+      deductibleCents: dedCents, acvValueCents: acvCents,
+      acvCheckCents: (acvCents == null || dedCents == null) ? null : Math.max(0, acvCents - dedCents),
+      label: depCents > 0 ? 'Due before work begins' : 'Due when the work is complete',
+      valueText: fmtCents(depCents > 0 ? depCents : totalCents),
+      summary: (depCents > 0
+        ? (what === 'Deposit' ? 'A deposit of ' + fmtCents(depCents) + ' is due' : what + ', ' + fmtCents(depCents) + ', is due') + ' before work begins' +
+          (bal > 0 ? ', and the balance of ' + fmtCents(bal) + ' is due when the work is complete. ' : '. ')
+        : 'The full contract price of ' + fmtCents(totalCents) + ' is due when the work is complete. ') + _dedOwed(dedCents),
+      terms: (depCents > 0
+        ? (what === 'Deposit' ? 'A deposit' : what) + ' is due before work begins' + (bal > 0 ? ', and the balance is due when the work is complete. ' : '. ')
+        : 'The full contract price is due when the work is complete. ') + _dedOwed(null),
+      rows: rows,
+      repNote: dedCents == null ? 'No deductible entered. It does not change this schedule, but enter it so the papers name it.'
+        : (dedCents >= totalCents ? 'Job total is at or below the deductible — no insurance payment is expected on this job.' : '')
+    }, more || {}));
+  }
+
   // ── The rule itself, no override ───────────────────────────────────────
-  function _rulePlan(totalCents, insurance, dedCents, acvCents, c, stepCents) {
+  function _rulePlan(totalCents, insurance, dedCents, acvCents, c, stepCents, schedule) {
     var mode = insurance ? 'insurance' : 'cash';
     if (!(totalCents > 0)) {
       return _plan({ rule: 'none', mode: mode, totalCents: 0, depositCents: 0,
@@ -357,6 +414,12 @@
     }
 
     // ── Insurance ──
+    if (schedule) {
+      var half = (totalCents <= c.CASH_NO_DEPOSIT_UNDER_CENTS || c.CASH_DEPOSIT_PCT <= 0) ? 0
+        : _pctDeposit(totalCents, c.CASH_DEPOSIT_PCT, 1);
+      return _schedulePlan(totalCents, half, dedCents, acvCents, c.CASH_DEPOSIT_PCT + '% of the contract price',
+        half > 0 ? { pctLabel: c.CASH_DEPOSIT_PCT } : null);
+    }
     if (dedCents == null) {
       // No deductible entered. It is still due — the copy says so without a
       // number, and the rep surfaces warn (repNote). $0 is never printed as
@@ -441,6 +504,8 @@
    *       Honored and labelled (plan.kind 'override', plan.repNote); on an
    *       insurance job it can never go below the deductible.
    *   input.roundToCents, input.config  optional (tests / tenant settings)
+   *   input.priorInsuranceTerms        true → the insurance terms from before
+   *       2026-12-27 (deductible at signing), for papers of an old estimate
    *   input.lead                       optional lead doc: its claim number /
    *       carrier / jobType make the job an insurance job for the Kentucky
    *       hold even in cash mode (the contract's isInsurance test), and its
@@ -473,7 +538,8 @@
       return ky;
     }
 
-    var base = _rulePlan(totalCents, insurance, ded, acv, c, step);
+    var schedule = insurance && c.INSURANCE_SCHEDULE === 1 && input.priorInsuranceTerms !== true;
+    var base = _rulePlan(totalCents, insurance, ded, acv, c, step, schedule);
     if (!(totalCents > 0)) return base;
 
     var ovAmt = (input.overrideAmount != null && input.overrideAmount !== '') ? toCents(input.overrideAmount) : null;
@@ -482,6 +548,15 @@
     if (ovAmt == null && ovPct == null) return base;
 
     var dep = (ovAmt != null) ? _clamp(ovAmt, totalCents) : _pctDeposit(totalCents, ovPct, step);
+    if (schedule) {
+      // The contract schedule's deposit is not the deductible, so there is no
+      // floor to hold: the deductible sentence prints whatever the rep types.
+      if (dep === base.depositCents) return base;
+      return _schedulePlan(totalCents, dep, ded, acv, ovPct != null ? ovPct + '% of the contract price' : 'Deposit', {
+        kind: 'override', pctLabel: ovPct,
+        override: { pct: ovPct, amountCents: ovAmt, ruleDepositCents: base.depositCents, raisedToDeductible: false },
+        repNote: 'Rep override — the contract’s schedule would ask ' + fmtCents(base.depositCents) + ' before work begins.' });
+    }
     if (insurance && ded == null && dep === 0) {
       // Never let an override print "no deposit" on a claim whose deductible
       // nobody has entered — the deductible is still owed.
@@ -591,7 +666,10 @@
     }
     if (!cov.covered) return plan;
 
-    var insurance = plan.mode === 'insurance';
+    // On the contract schedule an insurance job's payments split like a cash
+    // job's (10 / 40 / 50), with the contract's dates and the deductible line.
+    var schedule = plan.rule === SCHEDULE_RULE;
+    var insurance = plan.mode === 'insurance' && !schedule;
     var step = _int(input.roundToCents) || c.CASH_DEPOSIT_ROUND_TO_CENTS;
     var cap10 = _clamp(_floorStep(Math.floor(total * c.OH_CAP_PCT / 100), step), total);
     var soIn = toCents(input.specialOrderCents != null ? input.specialOrderCents / 100 : input.specialOrder);
@@ -634,14 +712,21 @@
     var summary;
 
     if (!insurance) {
-      rows.push(_row('deposit', pctShown + '% deposit', 'At signing', Math.min(signing, cap10)));
-      if (signing > cap10) rows.push(_row('special-order', 'Special-order materials (' + c.OH_SPECIAL_ORDER_PCT + '% of ' + money(soAmt) + ')', 'At signing', signing - cap10));
+      var due1 = schedule ? BEFORE_WORK : 'At signing';
+      rows.push(_row('deposit', schedule ? pctShown + '% of the contract price' : pctShown + '% deposit', due1, Math.min(signing, cap10)));
+      if (signing > cap10) rows.push(_row('special-order', 'Special-order materials (' + c.OH_SPECIAL_ORDER_PCT + '% of ' + money(soAmt) + ')', due1, signing - cap10));
       if (later > 0) rows.push(_row('milestone', 'Second payment', due2, later));
-      if (bal > 0) rows.push(_row('balance', 'Balance', 'On completion', bal));
+      if (bal > 0) rows.push(_row('balance', 'Balance', schedule ? WORK_DONE : 'On completion', bal));
       summary = pctShown + '% deposit of ' + money(Math.min(signing, cap10)) + ' due at signing' +
         (signing > cap10 ? ', plus ' + money(signing - cap10) + ' for your special-order materials' : '') +
         (later > 0 ? '; ' + money(later) + ' due ' + due2.charAt(0).toLowerCase() + due2.slice(1) : '') +
         (bal > 0 ? '; balance of ' + money(bal) + ' due on completion.' : '.');
+      if (schedule) {
+        summary = pctShown + '% of the contract price, ' + money(Math.min(signing, cap10)) + ', is due before work begins' +
+          (signing > cap10 ? ', plus ' + money(signing - cap10) + ' for your special-order materials' : '') +
+          (later > 0 ? '. ' + money(later) + ' is due ' + due2.charAt(0).toLowerCase() + due2.slice(1) : '') +
+          (bal > 0 ? ', and the balance of ' + money(bal) + ' is due when the work is complete. ' : '. ') + _dedOwed(plan.deductibleCents);
+      }
     } else {
       var ded = plan.deductibleCents;
       var acvPart = (plan.acvCheckCents != null && plan.acvCheckCents > 0 && ded != null)
@@ -671,7 +756,7 @@
     }
 
     info.reduced = true; info.milestoneCents = later; info.signingCents = signing;
-    var why = OH_WHY + ' Rule would have asked ' + money(preWork) + ' before work begins; ' + money(signing) + ' is due at signing' +
+    var why = OH_WHY + ' Rule would have asked ' + money(preWork) + ' before work begins; ' + money(signing) + (schedule ? ' is due before work begins' : ' is due at signing') +
       (later > 0 ? ' and ' + money(later) + ' ' + due2.charAt(0).toLowerCase() + due2.slice(1) : '') + '.' +
       (insurance && plan.deductibleCents != null && plan.deductibleCents > signing ? ' The deductible is still collected in full — never waived or reduced.' : '') +
       (soAllow > 0 ? ' Includes ' + money(soAllow) + ' (' + c.OH_SPECIAL_ORDER_PCT + '% of ' + money(soAmt) + ') for special-order materials.' : '') +
@@ -679,9 +764,12 @@
     var out = _plan({
       rule: plan.rule, kind: plan.override ? 'override' : 'ohio-cap', mode: plan.mode, totalCents: total, depositCents: signing,
       deductibleCents: plan.deductibleCents, acvValueCents: plan.acvValueCents, acvCheckCents: plan.acvCheckCents,
-      label: 'Due at signing', valueText: money(signing),
+      label: schedule ? 'Due before work begins' : 'Due at signing', valueText: money(signing),
       summary: summary,
-      terms: (insurance ? 'Your deductible at signing' : pctShown + '% deposit at signing') +
+      terms: schedule ? pctShown + '% of the contract price is due before work begins' +
+        (later > 0 ? ', the next payment ' + due2.charAt(0).toLowerCase() + due2.slice(1) : '') +
+        ', and the balance when the work is complete. ' + _dedOwed(null)
+        : (insurance ? 'Your deductible at signing' : pctShown + '% deposit at signing') +
         (later > 0 ? '; the next payment ' + due2.charAt(0).toLowerCase() + due2.slice(1) : '') + '; the balance on completion.',
       rows: rows, override: plan.override,
       repNote: join(plan.repNote, why)
@@ -736,6 +824,20 @@
   }
 
   /**
+   * keepsPriorInsuranceTerms(est) — was this estimate put in front of the
+   * homeowner on the insurance terms from before 2026-12-27? Its stamp says so
+   * (rule 'insurance'); with no stamp, a signed or sent one is taken to be.
+   * "New documents only" (Joe): every paper made from it states the same terms.
+   */
+  function keepsPriorInsuranceTerms(est) {
+    if (!est || typeof est !== 'object') return false;
+    var p = est.depositPlan;
+    if (p && p.rule) return p.rule === 'insurance';
+    var out = function (v) { return ['sent', 'viewed', 'signed', 'accepted', 'approved'].indexOf(String(v || '').toLowerCase()) !== -1; };
+    return out(est.signatureStatus) || out(est.status) || !!(est.signedPrice || est.signedAt || est.sentAt || est.acceptedAt || est.acceptedDealId);
+  }
+
+  /**
    * fromEstimate(est, opts) → plan for a SAVED or in-builder estimate doc
    * (classic, V2 or Job Template shape).
    *   opts.total / opts.totalCents — price to split (an invoice folds in
@@ -766,6 +868,7 @@
       totalCents: totalCents, mode: mode,
       deductible: deductible, acv: _first(claim.acv),
       config: opts.config, roundToCents: opts.roundToCents,
+      priorInsuranceTerms: keepsPriorInsuranceTerms(est),
       // The job's location, for the Kentucky hold (2026-09-27): always
       // passed from here, so an insurance estimate with no readable state is
       // held like the contract treats it (fail closed).
@@ -789,6 +892,9 @@
     else if (est.depositPctOverride != null && est.depositPctOverride !== '') input.overridePct = est.depositPctOverride;
     else if (est.depositOverridePct != null && est.depositOverridePct !== '') input.overridePct = est.depositOverridePct;
     var plan = compute(input);
+    if (plan.rule === 'insurance' && config(opts.config).INSURANCE_SCHEDULE === 1) {
+      plan.repNote = plan.repNote ? plan.repNote + ' ' + PRIOR_TERMS_NOTE : PRIOR_TERMS_NOTE;
+    }
     if (placeholder && plan.mode === 'insurance' && plan.totalCents > 0) {
       var why = (leadDeductible != null)
         ? 'This estimate was saved with the old $2,500 placeholder deductible, so the customer record’s ' +
@@ -844,6 +950,9 @@
    * with no ACV, is awaitingCarrierNumbers — the invoice bills nothing until
    * the rep enters them (an Ohio deductible with no ACV yet stays the
    * deductible, which the rule says is always due).
+   *
+   * On the contract schedule (2026-12-27) the claim's figures decide nothing:
+   * the invoice asks for the payment due before work begins, like a cash job's.
    */
   var AWAITING_NOTE = 'Waiting on the carrier’s numbers — enter the deductible and the ACV on the estimate, then tap ' +
     'Create Invoice again. Nothing is billed until then.';
@@ -855,7 +964,7 @@
     // Ohio cap (2026-10-11): the invoice asks for the SIGNING deposit; the
     // milestone payment is held until the rep releases it (invoice-charge.js).
     var ms = (plan.ohio && plan.ohio.applies && plan.ohio.reduced) ? (plan.ohio.milestoneCents || 0) : 0;
-    if (!insurance) return { depositCents: plan.depositCents, milestoneCents: ms, awaitingCarrierNumbers: false, note: '' };
+    if (!insurance || plan.rule === SCHEDULE_RULE) return { depositCents: plan.depositCents, milestoneCents: ms, awaitingCarrierNumbers: false, note: '' };
     if (plan.needsDeductible || plan.deductibleCents == null) {
       return { depositCents: 0, milestoneCents: 0, awaitingCarrierNumbers: true, note: AWAITING_NOTE };
     }
@@ -943,9 +1052,15 @@
         (c.OH_MILESTONE_ENABLED && c.OH_MILESTONE_PCT > 0 ? '; a second payment of ' + c.OH_MILESTONE_PCT + '% is due when materials are delivered or work begins' : '') +
         '; the balance is due on completion. '
       : '';
-    return cash + ohio +
-      'Insurance claims: the homeowner’s deductible is due at signing and the insurance ACV payment (the carrier’s first check) ' +
-      'is due as soon as the carrier releases it; the balance is due on completion. ' +
+    var claims = !c.INSURANCE_SCHEDULE
+      ? 'Insurance claims: the homeowner’s deductible is due at signing and the insurance ACV payment (the carrier’s first check) ' +
+        'is due as soon as the carrier releases it; the balance is due on completion. '
+      : (c.CASH_DEPOSIT_PCT > 0 && c.CASH_NO_DEPOSIT_UNDER_CENTS > 0
+        ? 'Ohio insurance claims over ' + under + ': ' + c.CASH_DEPOSIT_PCT + '% of the contract price is due before work begins and the balance ' +
+          'is due when the work is complete. Ohio insurance claims of ' + under + ' or less: the full contract price is due when the work is complete. '
+        : 'Ohio insurance claims: ' + (c.CASH_DEPOSIT_PCT > 0 ? c.CASH_DEPOSIT_PCT + '% of the contract price is due before work begins and the balance '
+          : 'the full contract price ') + 'is due when the work is complete. ');
+    return cash + ohio + claims +
       'Kentucky insurance claims: nothing is due at signing; the deductible and the ACV payment are due after the insurer’s ' +
       'written coverage decision and the 5-business-day cancellation window. ' +
       'The deductible is the homeowner’s responsibility and is never waived or reduced.';
@@ -991,6 +1106,7 @@
     payLinkFits: payLinkFits,
     policyText: policyText,
     hasLegacyPlaceholderDeductible: hasLegacyPlaceholderDeductible,
+    keepsPriorInsuranceTerms: keepsPriorInsuranceTerms,
     fmtCents: fmtCents,
     toCents: toCents,
     isInsuranceMode: isInsuranceMode

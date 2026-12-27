@@ -147,7 +147,7 @@
         'Reassure: "We get ACV now to start work. After completion, we submit final invoice and you get depreciation check."',
         // 2026-09-25 (deposit rule, deposit-rule.js): was "the 50/50 deposit
         // structure" — not the insurance rule.
-        'Walk them through the signed agreement so they see the payment schedule: deductible at signing, the ACV check as soon as it is released, the balance on completion',
+        'Walk them through the signed agreement so they see the payment schedule. In Ohio: over $2,000, 50% before work begins and the balance when the work is complete; $2,000 or less, all of it when the work is complete. In Kentucky, nothing at signing',
         'Set expectation: "You\'ll get 2 checks from insurance and need to endorse both to us"'
       ],
       codeRefs: [],

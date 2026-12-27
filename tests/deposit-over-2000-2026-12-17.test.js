@@ -124,7 +124,7 @@ MIRRORS.forEach(([name, R]) => {
   const ky = R.compute({ totalCents: 200000, mode: 'insurance', deductible: 1000, state: 'KY' });
   ok(name + ': Kentucky insurance job still nothing at signing', ky.depositCents === 0 && ky.kyHold === true);
   const ins = R.compute({ totalCents: 200000, mode: 'insurance', deductible: 1000 });
-  ok(name + ': insurance (not KY) at $2,000 still collects the deductible', ins.depositCents === 100000, String(ins.depositCents));
+  ok(name + ': insurance (not KY) at $2,000: all of it when the work is complete (2026-12-27)', ins.depositCents === 0 && ins.label === 'Due when the work is complete', String(ins.depositCents));
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

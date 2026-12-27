@@ -313,13 +313,13 @@ function decideDepositDraft(ctx) {
 }
 
 /** The "Review deposit invoice" task (stage-entry task shape). */
-function reviewTask(invoiceId, depositAmount, todayYmd) {
+function reviewTask(invoiceId, depositAmount, todayYmd, plan) {
   return {
     id: reviewTaskId(invoiceId),
     doc: {
       text: '🧾 Review deposit invoice',
       title: 'Review deposit invoice',
-      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + ' due at signing) was made when the contract was signed. '
+      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + (plan && plan.rule === 'insurance-schedule' ? ' due before work begins' : ' due at signing') + ') was made when the contract was signed. '
         + 'Nothing has been sent — open it, check it, and tap Send.',
       source: 'deposit_draft',
       invoiceId,

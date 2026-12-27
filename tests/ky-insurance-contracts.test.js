@@ -471,8 +471,9 @@ section('E. generate() — no AOB in Kentucky; no KY insurance contract without 
   const p3 = await preflight({ address: OH_ADDR, jobType: 'cash' }, '');
   ok('pre-flight: an Ohio cash contract is untouched (no notes, generates)', !!p3.captured && p3.notes.length === 0);
   const p4 = await preflight({ address: OH_ADDR, jobType: 'insurance', claimNumber: 'CLM-8', insCarrier: 'SF', deductibleOrOwedByHO: 1000 }, BIZ_ADDR);
-  ok('pre-flight: an Ohio insurance contract keeps the deductible at signing (unchanged)', !!(p4.captured && p4.captured.depositPlan) &&
-    p4.captured.depositPlan.depositCents === 100000 && /deductible is due at signing/.test(p4.captured.depositPlan.summary),
+  ok('pre-flight: an Ohio insurance contract states the agreement\'s schedule, never a deductible at signing (2026-12-27)', !!(p4.captured && p4.captured.depositPlan) &&
+    p4.captured.depositPlan.rule === 'insurance-schedule' && /Your \$1,000 insurance deductible is your responsibility/.test(p4.captured.depositPlan.summary)
+      && !/at signing/.test(p4.captured.depositPlan.summary),
     p4.captured && p4.captured.depositPlan && p4.captured.depositPlan.summary);
 
   // ══════════════════════════════════════════════════════════════════

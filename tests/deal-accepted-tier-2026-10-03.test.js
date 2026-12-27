@@ -206,18 +206,21 @@ const info = (extra) => Object.assign({ dealId: 'D1', leadId: 'L1', ownerUid: 'u
       const { e } = await run(cashEst(), 'economy', 1800);
       ok('lower tier under $2,000 (cash $1,800): deposit $5,000 → $0, payment on completion', e.deposit === 0 && e.depositPlan.depositCents === 0 && e.tax === 126 && e.subtotal === 1674, JSON.stringify([e.deposit, e.tax, e.subtotal]));
     }
-    // Insurance (Ohio) with a deductible: no tax; the deposit stays the
-    // deductible + ACV rule on the new total.
+    // Insurance (Ohio): no tax; the deposit is the contract's 50% of the new
+    // total (2026-12-27), whatever the deductible or ACV says.
     {
       const est = { userId: 'u1', leadId: 'L1', mode: 'insurance', addr: OH, grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, deposit: 1000,
         claim: { deductible: 1000 } };
       const { e } = await run(est, 'best', 16000);
-      ok('insurance + $1,000 deductible ($12,000 → $16,000): no tax, subtotal $16,000, deposit = the $1,000 deductible', e.tax === 0 && e.subtotal === 16000 && e.deposit === 1000 && e.depositPlan.rule === 'insurance' && e.depositPlan.totalCents === 1600000, JSON.stringify([e.tax, e.subtotal, e.deposit, e.depositPlan && e.depositPlan.rule]));
+      ok('insurance + $1,000 deductible ($12,000 → $16,000): no tax, subtotal $16,000, 50% = $8,000 before work begins', e.tax === 0 && e.subtotal === 16000 && e.deposit === 8000 && e.depositPlan.rule === 'insurance-schedule' && e.depositPlan.totalCents === 1600000, JSON.stringify([e.tax, e.subtotal, e.deposit, e.depositPlan && e.depositPlan.rule]));
       const withAcv = await run(Object.assign({}, est, { claim: { deductible: 1000, acv: 9000 } }), 'best', 16000);
-      // $1,000 deductible + the $8,000 ACV check (9,000 − 1,000) = $9,000 up front.
-      ok('…with a $9,000 ACV: $1,000 deductible + $8,000 ACV check = $9,000', withAcv.e.deposit === 9000, String(withAcv.e.deposit));
+      ok('…with a $9,000 ACV: still $8,000', withAcv.e.deposit === 8000, String(withAcv.e.deposit));
       const leadDed = await run(Object.assign({}, est, { claim: {} }), 'best', 16000, null, { deductible: 1500, address: OH });
-      ok('…the deductible on the LEAD is used when the estimate has none ($1,500)', leadDed.e.deposit === 1500, String(leadDed.e.deposit));
+      ok('…the deductible on the LEAD is named when the estimate has none ($1,500)', leadDed.e.deposit === 8000 && /Your \$1,500 insurance deductible is your responsibility/.test(leadDed.e.depositPlan.summary), String(leadDed.e.deposit));
+      // New documents only (Joe, 2026-12-27): an estimate the homeowner already
+      // has on the old terms is accepted on those terms, at the new tier.
+      const old = await run(Object.assign({}, est, { claim: { deductible: 1000, acv: 9000 }, depositPlan: { v: 1, rule: 'insurance', override: null } }), 'best', 16000);
+      ok('…an estimate stamped with the old insurance terms keeps them: deductible + ACV check = $9,000', old.e.deposit === 9000 && old.e.depositPlan.rule === 'insurance', String(old.e.deposit));
     }
     // Kentucky insurance: nothing at signing, whatever the tier (KRS 367.626).
     {

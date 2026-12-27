@@ -123,7 +123,7 @@ async function draftDepositAfterSign(db, args, deps) {
       // lead (stage-checklist's Contract Signed action), or ours already is.
       const tasks = leadRef.collection('tasks');
       const collectRef = tasks.doc(D.COLLECT_DEPOSIT_TASK_ID);
-      const t = D.reviewTask(decision.invoiceId, decision.invoice.depositAmount, _todayEt(nowMs));
+      const t = D.reviewTask(decision.invoiceId, decision.invoice.depositAmount, _todayEt(nowMs), decision.plan);
       const reviewRef = tasks.doc(t.id);
       const [cs, rs] = [await tx.get(collectRef), await tx.get(reviewRef)];
 
