@@ -612,9 +612,18 @@ const ts = (ms) => ({ toMillis: () => ms });
   }
   {
     // The delegate has to exist, or the button is decorative.
-    ok('a delegated click handler is registered for the button',
-      /closest\('[^']*\[data-doc-share\]'\)/.test(DOCS_JS) && /NBDDocOpen\.share\(/.test(DOCS_JS)
-        && /createReportShareToken[\s\S]*share: shareLeadDocument/.test(read('docs/pro/js/customer-doc-open.js')));
+    // Pressed for real: both files run, and the tap has to reach the callable with this row's id.
+    const clicks = [], asked = [];
+    const win = { _customerId: 'lead-1', addEventListener() {}, location: { search: '' } };
+    const page = vm.createContext({ console: { log() {}, warn() {}, error() {} }, window: win, navigator: {}, showToast() {}, setTimeout() {}, URLSearchParams,
+      document: { readyState: 'loading', getElementById: () => null, querySelector: () => null, addEventListener: (t, fn) => { if (t === 'click') clicks.push(fn); } } });
+    for (const src of ['docs/pro/js/customer-documents.js', 'docs/pro/js/customer-doc-open.js']) vm.runInContext(read(src), page, { filename: src });
+    win.NBDCustomerDocs = { call: async (name, data) => { asked.push([name, data.leadId, data.documentId].join(' ')); return { shareUrl: 'https://example.test/r' }; }, refresh() {} };
+    const button = { textContent: 'Share link', getAttribute: (k) => (k === 'data-doc-share' ? 'doc-1' : null) };
+    button.closest = (sel) => (sel.split(',').includes('[data-doc-share]') ? button : null);
+    for (const fn of clicks) await fn({ target: button, preventDefault() {} });
+    await new Promise((r) => setImmediate(r));
+    ok('pressing the button asks the server for this report\'s link, once', asked.join('|') === 'createReportShareToken lead-1 doc-1', asked.join('|'));
   }
 
   // ══════════════════════════════════════════════════════════════════
