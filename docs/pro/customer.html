@@ -1630,7 +1630,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <link rel="stylesheet" href="css/promise.css?v=3">
 <link rel="stylesheet" href="css/customer-header.css?v=60">
 <link rel="stylesheet" href="css/invoice-pipeline.css?v=8">
-<link rel="stylesheet" href="css/supplement.css?v=2">
+<link rel="stylesheet" href="css/supplement.css?v=3">
 <link rel="stylesheet" href="css/customer-bootstrap.css?v=2">
 <link rel="stylesheet" href="css/customer-tasks.css?v=6">
 <link rel="stylesheet" href="css/quick-quote.css?v=1">
@@ -2995,7 +2995,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/stage-gate-sheet.js?v=4"></script>
 <!-- Calls + texts from the Call Center on the timeline (NBDCallTimeline; loadTimeline reads it). -->
 <script defer src="js/call-timeline.js?v=17"></script>
-<script type="module" src="js/customer-bootstrap.module.js?v=83"></script>
+<script type="module" src="js/customer-bootstrap.module.js?v=84"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
 <!-- Island Dock layout (2026-10-12): a no-op unless the rep resolved to it; then the hero image of the house. -->
@@ -3006,7 +3006,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/team-names.js?v=2"></script>
 <script defer src="js/lead-events.js?v=3"></script>
 <!-- "Homeowner picked X — use it?" above the Estimates list (2026-10-03). -->
-<script defer src="js/accepted-tier-chip.js?v=4"></script>
+<script defer src="js/accepted-tier-chip.js?v=5"></script>
 <!-- Knowing your numbers (2026-10-04): the Numbers panel (sold package, real
      close date, why it was lost, storm) — rules in numbers-logic.js, which
      customer-numbers.js loads on demand since 2026-11-08 (only for a sale, a
@@ -3015,7 +3015,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/customer-numbers.js?v=6"></script>
 <!-- Where it stands (2026-12-17): outcome, objection, next step on every lead. -->
 <script defer src="js/lead-disposition.js?v=1"></script>
-<script defer src="js/customer-tasks-ui.js?v=81"></script>
+<script defer src="js/customer-tasks-ui.js?v=82"></script>
 <!-- Promise capture (2026-10-12): the Promise button below opens the sheet. -->
 <script defer src="js/promise-logic.js?v=3"></script>
 <script defer src="js/promise-ui.js?v=7"></script>
@@ -3089,7 +3089,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/lead-scoring.js?v=3"></script>
 <!-- Persisted per-job workflow checklist (RoofLink "View Checklist"). -->
 <script defer src="js/post-job-drafts-logic.js?v=2"></script>
-<script defer src="js/job-closeout.js?v=7"></script>
+<script defer src="js/job-closeout.js?v=8"></script>
 <script defer src="js/customer-checklist.js?v=61"></script>
 <!-- Claim unification: canonical claim view + Claim Details panel/editor.
      MUST load before insurance-claim.js — advanceClaimStage syncs the
@@ -3098,7 +3098,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      (the Adjuster Meeting cell) and insurance-claim.js, which format with it. -->
 <script defer src="js/schedule-window.js?v=2"></script>
 <script defer src="js/claim-core.js?v=9"></script>
-<script defer src="js/insurance-claim.js?v=9"></script>
+<script defer src="js/insurance-claim.js?v=10"></script>
 <script defer src="js/offline-manager.js?v=61"></script>
 <script defer src="js/customer-dnd-upload.js?v=3"></script>
 <script defer src="js/customer-quick-action-bar.js?v=5"></script>
@@ -3142,7 +3142,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
 <script defer src="js/signed-image-url.js?v=1"></script>
 <!-- tenant-rules.js (2026-10-04): each company's own business rules — the
      deposit rule and the tier names / warranty sentences documents print. -->
-<script defer src="js/tenant-rules.js?v=8"></script>
+<script defer src="js/tenant-rules.js?v=9"></script>
 <!-- Roof Care Plan (2026-10-05): the member chip + "Add to Care Plan" /
      billing link in the header. After tenant-rules.js (isPlatformTenant). -->
 <script defer src="js/care-plan-crm.js?v=3"></script>
@@ -3405,7 +3405,7 @@ body.nbd-photo-selecting .nbd-photo-checkbox,
      2026-11-08: the engine itself loads on the first open (supplement-ui.js
      openForEstimate), not at boot; the filter stays eager for the letter. -->
 <script defer src="/pro/js/claim-wording-filter.js?v=1"></script>
-<script defer src="/pro/js/supplement-ui.js?v=11"></script>
+<script defer src="/pro/js/supplement-ui.js?v=12"></script>
 
 </body>
 </html>

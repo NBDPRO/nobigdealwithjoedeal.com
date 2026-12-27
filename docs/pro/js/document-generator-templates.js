@@ -708,7 +708,7 @@
             // GAF System Plus (Standard and up, 2026-10-05): NBD only, GAF roof only.
             : ((_nbd && w.systemPlus && resolveDocManufacturer(d.estimateLineItems).manufacturer === 'GAF'
                 && !(_TR && typeof _TR.isPlatformTenant === 'function' && _TR.isPlatformTenant() === false))
-              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (registered with GAF; GAF’s terms apply)'
+              ? 'GAF System Plus Limited Warranty, included with the ' + label + ' package (subject to registration with GAF; GAF’s terms apply)'
               : 'per manufacturer — see your estimate'))) };
     const _ownW = _nbd ? '' : (_lines.workmanship || '');
     const _mfgLine = _lines.manufacturer;

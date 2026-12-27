@@ -140,6 +140,7 @@
     const label = esc(tierLabel(pick.tier));
     host.innerHTML =
       '<div class="atc-text">🤝 Homeowner picked <strong>' + label + '</strong>' +
+        (Array.isArray(pick.est.acceptedAddOns) && pick.est.acceptedAddOns.length ? ' with ' + esc(pick.est.acceptedAddOns.map((a) => a.name).join(', ')) : '') +
         (pick.price > 0 ? ' (' + esc(money(pick.price)) + ')' : '') + ' in the deal room — apply it.' +
         (pick.current ? ' <span class="atc-sub">The estimate says ' + esc(tierLabel(pick.current)) + '. No deposit invoice is drafted until it is applied.</span>' : '') +
         (pick.rebuildable ? '' : ' <span class="atc-sub">This estimate has no ' + label + ' line prices saved. Open it in the estimate builder, switch to ' + label + ' and save, then send a new deal page.</span>') +

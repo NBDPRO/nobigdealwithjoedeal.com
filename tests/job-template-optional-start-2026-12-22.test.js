@@ -90,9 +90,11 @@ function boot(extraWin, store) {
   vm.createContext(sandbox);
   FILES.forEach((f) => vm.runInContext(fs.readFileSync(path.join(PRO, f), 'utf8'), sandbox, { filename: f }));
   const env = { chips, win, byId, saved, data, JT: win.JobTemplates, UI: win.JobTemplatesUI };
-  env.click = (action, id, idx) => listeners.click.forEach((fn) => fn({
+  const tap = (action, id, idx) => listeners.click.forEach((fn) => fn({
     target: { closest: () => ({ tagName: 'BUTTON', dataset: { jtAction: action, id, idx: idx === undefined ? undefined : String(idx) } }) },
   }));
+  // The permit question is answered Yes before the preview (tests/permit-line-2026-12-25.test.js owns it).
+  env.click = (action, id, idx) => { if (action === 'go-preview') tap('set-permit', 'yes'); tap(action, id, idx); };
   env.type = (dataset, value, more) => listeners.input.forEach((fn) => fn({ target: Object.assign({ dataset, value: String(value), closest: () => null }, more || {}) }));
   env.meas = (k, v) => env.type({ jtMeas: k }, v);
   env.body = () => (env.byId.jtModalBody ? env.byId.jtModalBody.innerHTML : '');
@@ -161,7 +163,7 @@ const priced = (r) => JSON.stringify([r.lines, r.totals]);
     TPLS.forEach((t) => t.items.forEach((it) => { if (JT.startsIncluded(t, it) !== wantOn(t, it)) wrong.push(t.id + ' ' + labelOf(it)); }));
     none('required lines and the kept optional lines start ticked, every other optional line does not', wrong);
     const hauls = TPLS.filter((t) => t.items.some((it) => it.optional && it.code === 'DSP HAUL'));
-    ok('haul-away starts ticked on all ' + hauls.length + ' jobs where it is optional', hauls.length === 32 && hauls.every((t) => JT.resolveSelection(t.id, {}).lines.some((l) => l.code === 'DSP HAUL')), hauls.length);
+    ok('haul-away starts ticked on all ' + hauls.length + ' jobs where it is optional', hauls.length === 33 && hauls.every((t) => JT.resolveSelection(t.id, {}).lines.some((l) => l.code === 'DSP HAUL')), hauls.length);
     none('each kept line is one optional line, and its template still says so', KEPT.filter(([id, line, words]) => {
       const t = TPLS.find((x) => x.id === id);
       return !t || t.items.filter((it) => it.optional && labelOf(it) === line).length !== 1 || (t.scopeNotes + ' ' + t.description).indexOf(words) === -1;
@@ -182,7 +184,7 @@ const priced = (r) => JSON.stringify([r.lines, r.totals]);
         || v.optionalLeftOff !== t.items.filter((it) => !wantOn(t, it)).length) off.v2.push(t.id);
 
       env.saved.length = 0;
-      await JT.createEstimate([{ templateId: t.id }], { taxOn: false, allowUnpriced: true });
+      await JT.createEstimate([{ templateId: t.id }], { taxOn: false, allowUnpriced: true, permit: true });
       const direct = env.saved[0];
       if (direct.grandTotal !== want.totals.total) off.create.push(t.id);
 

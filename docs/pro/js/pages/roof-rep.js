@@ -769,7 +769,7 @@ function wet(w) { return w === 'rain' || w === 'snow'; }
 var WX = { sun: { icon: '☀', name: 'Clear' }, wind: { icon: '🌬', name: 'Windy' }, rain: { icon: '🌧', name: 'Rain' }, snow: { icon: '🌨', name: 'Snow' } };
 // Supplements: line items an adjuster's scope can miss, and padding a pro never adds.
 var SUPP_ITEMS = [
-  { k: 'drip', name: 'Drip edge', amt: 420, why: 'Required by code on eaves and rakes.' },
+  { k: 'drip', name: 'Drip edge', amt: 420, why: 'Kentucky code requires it on eaves and rakes. Ohio code goes by the shingle maker.' },
   { k: 'starter', name: 'Starter strip', amt: 310, why: 'Needed on every eave and rake so the first course seals.' },
   { k: 'iws', name: 'Ice & water shield', amt: 680, why: 'Code in valleys and at the eaves.' },
   { k: 'ridge', name: 'Ridge cap', amt: 380, why: 'Ridge cap is its own line item, not field shingles.' },

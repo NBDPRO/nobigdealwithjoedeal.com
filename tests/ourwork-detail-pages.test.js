@@ -162,7 +162,7 @@ for (const p of live) {
     const heading = h2 ? h2.text.trim() : '';
     const wantHead = ['Need a roof looked at', 'Need siding looked at', 'Need gutters looked at'].map((s) => (hasArea ? `${s} in ${town}?` : `${s}?`));
     ok(`${p.slug}: local CTA at the end — free inspection to /roof-health-report${hasArea ? `, named for ${town}, linking /areas/${areaSlug}` : ', no town named (no area page)'}`,
-      !!sec && !!book && book.attr('href') === '/roof-health-report' && book.text.trim().replace('&rarr;', '→') === 'Book a free inspection →'
+      !!sec && !!book && book.attr('href') === '/roof-health-report' && book.text.trim().replace('&rarr;', '→') === 'Free Roof Check →'
         && wantHead.indexOf(heading) !== -1
         && (hasArea ? areaLinks.length === 1 && areaLinks[0].attr('href') === `/areas/${areaSlug}` : areaLinks.length === 0)
         && !!photos && sec.start > photos.start,

@@ -220,7 +220,7 @@
     // failed fetch is asked for again on the next tap (ScriptLoader drops the
     // dead tag), so the toast below says to tap again.
     if (!window.EstimateSupplement && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {
-      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=11'); }
+      try { await window.ScriptLoader.load('js/estimate-supplement.js?v=12'); }
       catch (e) { console.warn('[supplement-ui] estimate-supplement.js failed to load:', e && e.message); }
     }
     if (!window.EstimateSupplement) {
@@ -291,10 +291,19 @@
         'style="background:transparent;border:1px solid var(--br, #2a3344);color:' + (n ? 'var(--orange, #A14A22)' : '#94a3b8') + ';padding:3px 8px;border-radius:4px;cursor:pointer;font-size:11px;margin-right:4px;">📷' + (n ? ' ' + n : '') + '</button>';
     };
 
+    // Why this line is on the supplement: the letter prints the rep's pick.
+    const kindSelect = (kind, idx, it) => {
+      const K = window.EstimateSupplement.KINDS;
+      return '<select class="nbd-sup-kind sx-kind" data-kind="' + kind + '" data-idx="' + idx + '" aria-label="Why is ' + _esc(it.name || it.code || 'this line') + ' on the supplement?">' +
+        '<option value="">Why is it needed?</option>' +
+        Object.keys(K).map(k => '<option value="' + k + '"' + (it.kind === k ? ' selected' : '') + '>' + _esc(K[k].label) + '</option>').join('') +
+        '</select>';
+    };
+
     const addedRows = (sup.addedItems || []).map((it, idx) =>
       '<tr class="sx-tr">' +
         '<td class="sx-td sx-mono">' + _esc(it.code || '') + '</td>' +
-        '<td class="sx-td sx-fs13">' + _esc(it.name || '') + '</td>' +
+        '<td class="sx-td sx-fs13">' + _esc(it.name || '') + kindSelect('added', idx, it) + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(it.quantity || 0)) + '</td>' +
         '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, it)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
@@ -307,7 +316,7 @@
     const modRows = (sup.modifiedItems || []).map((m, idx) =>
       '<tr class="sx-tr">' +
         '<td class="sx-td sx-mono">' + _esc(m.originalCode || '') + '</td>' +
-        '<td class="sx-td sx-fs13">' + _esc(m.name || '') + '</td>' +
+        '<td class="sx-td sx-fs13">' + _esc(m.name || '') + kindSelect('modified', idx, m) + '</td>' +
         '<td class="sx-td sx-r">' + _esc(String(m.originalQuantity)) + ' → ' + _esc(String(m.newQuantity)) + '</td>' +
         '<td class="sx-td sx-r sx-tab">' + _money(_linePrice(sup, m)) + '</td>' +
         '<td class="sx-td-plain sx-r sx-nw">' +
@@ -341,7 +350,7 @@
         // Reason input
         '<div class="sx-mb14">' +
           '<label class="sx-label">Reason for supplement</label>' +
-          '<input type="text" id="nbd-sup-reason" value="' + _esc(sup.reason) + '" placeholder="Newly discovered hail damage on rear elevation">' +
+          '<input type="text" id="nbd-sup-reason" value="' + _esc(sup.reason) + '" placeholder="Ridge cap left off the scope, and rotted decking found at tear-off">' +
         '</div>' +
 
         // Add line item
@@ -438,6 +447,13 @@
           window.EstimateSupplement.removeModification(_currentSupplement, m.originalCode);
           _renderModal();
         }
+      });
+    });
+    Array.from(modal.querySelectorAll('.nbd-sup-kind')).forEach(el => {
+      el.addEventListener('change', () => {
+        const list = el.dataset.kind === 'modified' ? _currentSupplement.modifiedItems : _currentSupplement.addedItems;
+        const it = list[Number(el.dataset.idx)];
+        if (it) it.kind = el.value;
       });
     });
     Array.from(modal.querySelectorAll('.nbd-sup-photo')).forEach(b => {
@@ -772,6 +788,15 @@
     });
   }
 
+  // Every line needs its own true reason before the letter or the save. Says
+  // which line is missing one and returns true when something is.
+  function _reasonsMissing() {
+    const pe = _parentEstimate || {};
+    const problems = window.EstimateSupplement.reasonProblems(_currentSupplement, pe.customerAddress || pe.address || '');
+    if (problems.length) _toast(problems[0] + (problems.length > 1 ? ' (' + (problems.length - 1) + ' more like this)' : ''), 'error');
+    return problems.length > 0;
+  }
+
   function _previewLetter() {
     if (!_currentSupplement) return;
     const reason = _currentSupplement.reason || '';
@@ -784,6 +809,7 @@
       _toast('Add at least one item before previewing.', 'error');
       return;
     }
+    if (_reasonsMissing()) return;
     try {
       // formatSupplementLetter reads meta.customer / meta.claim / meta.estimate /
       // meta.company — the old {parentEstimate, rep, company:{name}} keys were all
@@ -843,6 +869,7 @@
       _toast('Add at least one item before saving.', 'error');
       return;
     }
+    if (_reasonsMissing()) return;
     const saveBtn = document.getElementById('nbd-sup-save');
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
     try {
