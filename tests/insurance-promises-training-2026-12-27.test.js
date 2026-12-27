@@ -108,8 +108,12 @@ const gameLines = objections.flatMap((o) => o.answers.filter((x) => x.kind === '
 ok('the scan reads the roofing game too (> 20 answers)', gameLines.length > 20, 'answers=' + gameLines.length);
 const gameBad = gameLines.filter(([, t]) => Object.values(LINCOLN).some((re) => re.test(t)) || /meet them on the roof|insurance pays (for the roof|most)/i.test(t)).map(([id]) => id);
 ok('no good answer in the roofing game offers to meet the adjuster or says insurance pays for the job', gameBad.length === 0, gameBad.join(', '));
-const timing = rewarded.filter((r) => /deductible at signing/i.test(r.text));
-ok('answers that say the deductible is due at signing also give the Kentucky rule', timing.length >= 3 && timing.every((r) => /In Ohio/.test(r.text) && /In Kentucky, nothing is due at signing/.test(r.text) && /never waive/.test(r.text)), timing.map((r) => r.id).join(', '));
+// Ohio follows section 3 of the roofing agreement (Joe, 2026-12-27): half before work
+// begins over $2,000, insurance jobs too. Kentucky insurance jobs: nothing at signing.
+const timing = rewarded.filter((r) => /In Ohio,/.test(r.text));
+ok('answers that give the Ohio payment rule follow the contract, and give the Kentucky rule too', timing.length === 3 && timing.every((r) => /half of the contract price is due before work begins/.test(r.text) && /At \$2,000 or less, you pay when the work is complete/.test(r.text) && /In Kentucky, nothing is due at signing/.test(r.text) && /never waive/.test(r.text)), timing.map((r) => r.id).join(', '));
+const atSigning = rewarded.concat(gameLines.map(([id, text]) => ({ id, text }))).filter((r) => /deductible (is due )?at signing|collect the deductible/i.test(r.text)).map((r) => r.id);
+ok('no good answer says the deductible is due at signing', atSigning.length === 0, atSigning.join(', '));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
