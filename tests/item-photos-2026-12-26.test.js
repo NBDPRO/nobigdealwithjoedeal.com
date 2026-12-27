@@ -94,6 +94,34 @@ console.log('\nWhich product a picture file belongs to');
   ok('a guess is not, and neither is no match', plan[3].on === false && plan[3].productId === 'p_hdz' && plan[4].on === false && plan[4].productId === null);
 }
 
+async function tooEarly() {
+  console.log('\nA read that comes too early in a page load');
+  const src = read('docs/pro/js/item-photos.js');
+  const page = async (answers) => {
+    let reads = 0, waits = [];
+    const mk = () => { const kids = []; return { isConnected: true, className: '', _ipx: { code: 'GTR SPLASH', productId: '' }, setAttribute(k, v) { this[k] = v; }, appendChild(x) { kids.push(x); }, querySelector: () => kids[0] || null, kids }; };
+    const el = mk(), body = { querySelectorAll: () => [] };
+    const w = { document: { body, createElement: mk, querySelectorAll: () => [el], querySelector: () => null }, addEventListener() {},
+      NBDPriceLogic: { lineCodeMap: () => ({}) }, NBDPriceLedger: { enabled: () => true, companyKey: () => 'co', paintPhotos: () => Promise.resolve(), photoLinks: () => { const a = answers[Math.min(reads++, answers.length - 1)]; return a instanceof Error ? Promise.reject(a) : Promise.resolve(a); } } };
+    new Function('window', 'globalThis', 'document', 'MutationObserver', 'setTimeout', 'console', 'module', 'self', src).call(w, w, w, w.document, function () { this.observe = () => {}; }, (f) => { waits.push(f); }, { warn() {} }, undefined, w);
+    w.NBDItemPhotos.refresh();
+    const tick = async () => { for (let i = 0; i < 8; i++) await null; };
+    await tick();
+    while (waits.length) { waits.shift()(); await tick(); }
+    return { reads, shown: el.kids.length && el.kids[0]['data-prl-photo'] };
+  };
+  const good = [{ id: 'gutter_008', photo: { path: 'product-photos/co/gutter_008/b.webp' } }];
+  let r = await page([[], good]);
+  ok('an empty first read is looked at again, and the photo then shows', r.shown === good[0].photo.path && r.reads === 2, r);
+  r = await page([new Error('permission-denied'), good]);
+  ok('so is one that failed', r.shown === good[0].photo.path && r.reads === 2, r);
+  r = await page([good]);
+  ok('a good first read is not repeated', r.shown === good[0].photo.path && r.reads === 1, r);
+  r = await page([[]]);
+  ok('a company with no photos is asked four times, then left alone', !r.shown && r.reads === 4, r);
+  ok('the shared read does not keep an empty answer either', /if \(!l\.length && linksCache === mine\) linksCache = null/.test(read('docs/pro/js/price-ledger.js')));
+}
+
 console.log('\nThe page\'s own rules');
 {
   const a = read('docs/pro/js/item-photos.js'), b = read('docs/pro/js/item-photos-bulk.js'), css = read('docs/pro/css/item-photos.css'), pl = read('docs/pro/js/price-ledger.js'), fn = read('functions/price-ledger.js');
@@ -105,9 +133,16 @@ console.log('\nThe page\'s own rules');
   ok('the old orange is not back', !/E8720C|F08030/i.test(a + b + css));
   ok('photos load a few at a time and only near the screen', /IntersectionObserver/.test(pl) && /photoBusy < 4/.test(pl));
   ok('a phone photo is made smaller before it is sent', /file = await shrinkPhoto\(file\)/.test(pl));
+  // The Product Library can be on screen before the batch file arrives: it says so, and the bar draws its button.
+  const told = [], w2 = { document: { addEventListener() {} }, dispatchEvent: (e) => told.push([e.type, !!w2.NBDItemPhotosBulk]) };
+  new Function('window', 'document', 'CustomEvent', 'module', b)(w2, w2.document, function (t) { this.type = t; }, undefined);
+  ok('the batch screen says when it is ready, once it can be opened', JSON.stringify(told) === '[["nbd:item-photos-ready",true]]', told);
+  ok('and the Product Library then draws its Add photos button', /addEventListener\('nbd:item-photos-ready', redraw\)/.test(read('docs/pro/js/product-catalog.js')));
   const lim = /'priceLedgerSavePhoto', (\d+), 3_600_000/.exec(fn);
   ok('the hourly limit lets a whole library through', lim && Number(lim[1]) >= 700, lim && lim[1]);
 }
 
-console.log('\nitem photos: ' + passed + ' passed, ' + failed + ' failed');
-if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }
+tooEarly().then(() => {
+  console.log('\nitem photos: ' + passed + ' passed, ' + failed + ' failed');
+  if (failed) { console.log('FAILED: ' + fails.join(' | ')); process.exit(1); }
+}).catch((e) => { console.error(e); process.exit(1); });

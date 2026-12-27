@@ -2,7 +2,7 @@
 
 Joe asked for "item photos inside products and templates in the CRM as well", then "stock photos
 of every item". This is the screens and the way in. **No supplier picture is in this repo, and
-none has been loaded.** Everything sits behind `supplierPricing` (off by default).
+none ever goes in it.** Everything sits behind `supplierPricing` (off by default).
 
 Photo storage came with [LIVE-SUPPLIER-PRICING-PHOTOS-2026-11-18](LIVE-SUPPLIER-PRICING-PHOTOS-2026-11-18.md)
 and is reused as it is: private to one company, written only by the server, re-encoded, at most
@@ -60,8 +60,18 @@ other companies see.
 ## Still owed
 
 - A copy of the written permission for the file.
-- Loading waits for Joe's yes on the screens and for the supplier price reload (#3724) to finish.
 - Labor, permits, dump fees and the like keep a drawing: there is no product to photograph.
+
+## Loaded and live (2026-12-27)
+
+- #3731 is live. With Joe's yes, 301 photos went into his company's account only (137 library products,
+  164 from the supplier price file), all still there after a reload. Prices, names and costs unchanged.
+- 290 of the 591 products have none: Roofivent, SRS and ABC-only items have no source he may use, and
+  labor has nothing to photograph.
+- Two things seen live and fixed right after: the "Add photos" button was missing when the page opened
+  straight on Products, and a first read that came too early left Job Templates on drawings until the
+  next load. Eight more template parts (synthetic underlayment, high-temp ice shield, gutter apron and
+  the like) borrow a picture of the same kind of part: 293 of 499 material lines, from 260.
 
 ## Files
 
