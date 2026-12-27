@@ -378,6 +378,8 @@ const stormBriefingIntegration = require('./integrations/storm-briefing');
 // Thumbtack pushes, we cannot push back. Lead events land in thumbtack_leads
 // and are mirrored into the CRM pipeline by leadBridgeThumbtack (lead-bridge.js).
 const thumbtackIntegration   = require('./integrations/thumbtack');
+// New Yelp leads through Zapier → yelp_leads → leadBridgeYelp. Off until YELP_WEBHOOK_SECRET is set.
+const yelpIntegration        = require('./integrations/yelp');
 // Thursday — the Bland AI receptionist on (513) 940-5589. Post-call webhook,
 // the call-processing trigger (lead / task / notify), the live caller lookup
 // her pathway calls, and the Thursday-inbox callables. See
@@ -406,6 +408,7 @@ Object.assign(exports, voiceIntelligenceIntegration);
 Object.assign(exports, dictateIntegration);
 Object.assign(exports, stormBriefingIntegration);
 Object.assign(exports, thumbtackIntegration);
+Object.assign(exports, yelpIntegration);
 Object.assign(exports, thursdayIntegration);
 
 // Swath (getSwathReport, getSwathUsage, swathWebhook) was removed

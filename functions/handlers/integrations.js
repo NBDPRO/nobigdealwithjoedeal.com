@@ -101,6 +101,7 @@ exports.integrationStatus = onCall(
         // token (no HMAC offered); receiver fails closed without it
         // (integrations/thumbtack.js).
         thumbtackWebhook:   _hasInt('THUMBTACK_WEBHOOK_SECRET'),
+        yelpWebhook:        _hasInt('YELP_WEBHOOK_SECRET'), // new Yelp leads through Zapier (integrations/yelp.js)
         // Thursday — the Bland AI receptionist (integrations/thursday.js):
         // API key (hydrate calls, copy recordings, SMS), the webhook signing
         // secret, and the bearer the pathway's caller lookup presents.
