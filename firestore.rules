@@ -1158,7 +1158,7 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(['archivedAt', 'archivedBy'])
         // Server-minted doc ids (calcom__<booking>, <collection>__<id>) belong
         // to the webhook / bridge; a client may not squat one.
-        && !leadId.matches('^(calcom|thumbtack_leads)__.*')
+        && !leadId.matches('^(calcom|thumbtack_leads|yelp_leads)__.*')
         && customerIdTenantOk(request.resource.data.get('customerId', null), request.resource.data.companyId)
         // The first job is made by the server (jobs-mirror.js), never claimed
         // by the client.
@@ -5391,6 +5391,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /thumbtack_events/{docId} {
+      allow read, write: if false;
+    }
+    // New Yelp leads (integrations/yelp.js): yelpLeadWebhook is the only writer, leadBridgeYelp the only reader.
+    match /yelp_leads/{docId} {
       allow read, write: if false;
     }
 

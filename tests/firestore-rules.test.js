@@ -4205,6 +4205,9 @@ async function run() {
   await x63('backfilledBy', 'deny', setDoc(doc(t63, 'leads/s63-f'), Object.assign({}, base63, { backfilledBy: 'x' })));
   await x63('reserved id calcom__<booking> with a plain body', 'deny', setDoc(doc(t63, 'leads/calcom__bk63'), base63));
   await x63('reserved id thumbtack_leads__<raw> with a plain body', 'deny', setDoc(doc(t63, 'leads/thumbtack_leads__r63'), base63));
+  await x63('reserved id yelp_leads__<raw> with a plain body', 'deny', setDoc(doc(t63, 'leads/yelp_leads__r63'), base63));
+  await x63('yelp_leads (raw webhook store): no client write', 'deny', setDoc(doc(t63, 'yelp_leads/r63'), { firstName: 'x' }));
+  await x63('yelp_leads (raw webhook store): no client read', 'deny', getDoc(doc(t63, 'yelp_leads/r63')));
   // An id the prefix regex's '.*' would not span (a newline) still cannot
   // carry the claim: the provenance FIELDS are refused on their own.
   await x63('forged booking shape at a newline-suffixed calcom__ id', 'deny', setDoc(doc(t63, 'leads/' + 'calcom__bk63nl' + String.fromCharCode(10)),
