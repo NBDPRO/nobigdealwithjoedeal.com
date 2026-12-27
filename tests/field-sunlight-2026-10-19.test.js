@@ -169,7 +169,7 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
 
   console.log('\nwiring');
   const pre = rdJs('docs/pro/js/shape-preboot.js');
-  ok('preboot stamps sun-all from nbd_sunlight === on', /nbd_sunlight'\) === 'on'\) document\.documentElement\.classList\.add\('sun-all'\)/.test(pre));
+  ok('preboot stamps sun-all from nbd_sunlight === on', /nbd_sunlight'\) === 'on'\) (?:de|document\.documentElement)\.classList\.add\('sun-all'\)/.test(pre));
   ok('sign-out keeps nbd_sunlight', /'nbd_sunlight'/.test(rdJs('docs/pro/js/nbd-auth.js')));
   const html = stripHtml(rd('docs/pro/dashboard.html'));
   ok('Comfort markup has the select with off/on/auto', /id="npm-sunlight"[\s\S]{0,300}value="off"[\s\S]{0,80}value="on"[\s\S]{0,80}value="auto"/.test(html));

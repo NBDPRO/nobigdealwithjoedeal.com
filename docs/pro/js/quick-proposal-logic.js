@@ -35,6 +35,8 @@
   var BRAND = { k: 'brand', label: 'Shingle brand', d: 'gaf', options: [['gaf', 'GAF'], ['tamko', 'TAMKO']] };
   var ROOF_SIZE = { k: 'sq', label: 'Roof size', d: '', unit: 'squares', guess: true,
     options: [[15, 'Small, about 15'], [22, 'Medium, about 22'], [30, 'Large, about 30'], [40, 'Extra large, about 40']] };
+  var GARAGE_SIZE = { k: 'sq', label: 'Garage roof size', d: '', unit: 'squares', guess: true,
+    options: [[3, 'One car, about 3'], [6, 'Two car, about 6'], [10, 'Three car, about 10']] };
   var STEEP = { k: 'steep', label: 'Pitch', d: 0, options: [[0, 'Walkable'], [1, 'Steep']] };
   var LAYERS = { k: 'layers', label: 'Old layers', d: 1, options: [[1, 'One'], [2, 'Two']] };
   var STORIES = { k: 'stories', label: 'Stories', d: 1, options: [[1, 'One'], [2, 'Two']] };
@@ -50,10 +52,24 @@
 
   /** The one entry that is a package choice, not a template of its own. */
   var ROOF = 'new_roof';
+  var GARAGE = 'jt_fr_garage';
   var ROOF_TEMPLATE = { economy: 'jt_fr_asphalt_good', good: 'jt_fr_asphalt_good', better: 'jt_fr_asphalt_better', best: 'jt_fr_asphalt_best', beyond: 'jt_fr_tamko_hailguard' };
   var PACKAGE_NAME = { economy: 'Economy', good: 'Standard', better: 'Preferred', best: 'Elite', beyond: 'Beyond' };
   /** New gutters at the company's per-foot price: item slot of the gutter itself. */
-  var GUTTER_FT_SLOT = { jt_gi_k5_seamless_full: 1, jt_gi_partial_run_60: 1 };
+  // New gutters at the company's Settings prices, line by line: the feet, each
+  // downspout (`drops` = how many the line's own footage makes) and the guards.
+  // Everything else on the template is inside the per-foot price. With no
+  // downspout price set, the per-foot price is the whole job, as before; guards
+  // then keep the template's own lines.
+  function gutterFlat(items, perFoot, each, guard) {
+    var flat = {}, feet = -1, guards = false;
+    (items || []).forEach(function (it, i) {
+      if (it.code === 'GTR 5K-AL') { feet = i; flat[i] = perFoot; }
+      else if (Number(it.drops) > 0 && each > 0) flat[i] = each * Number(it.drops) / Number(it.qty);
+      else if (/^GTR GG-/.test(it.code || '')) { guards = true; flat[i] = guard; }
+    });
+    return feet === -1 || !(perFoot > 0) || (guards && !(guard > 0 && each > 0)) ? null : flat;
+  }
 
   // [template id, words:weight, questions, name when resized, [[words in the description, resized words]]]
   var JOBS = [
@@ -112,7 +128,7 @@
     ['jt_gr_tearoff_only', 'gutter tear off:13 tear off the gutter:13 tear off gutter:13 take the gutter:12 take down the gutter:13 take down gutter:13 remove the gutter:13 remove gutter:13 gutter removal:13 gutters off:12 gutter:2', [Object.assign(gutterFeet(''), { scale: [1] })]],
     ['jt_sp_epdm_flat_full', 'epdm:13 new flat roof:14 replace flat roof:14 replace the flat roof:14 new rubber roof:14 replace the rubber roof:14 rubber roof:8 flat roof:6',
       [{ k: 'sq', label: 'Roof size', d: '', unit: 'squares', guess: true, base: 10, scale: [0], options: [[5, 'Porch, about 5'], [10, 'Addition, about 10'], [20, 'Large, about 20']] }]],
-    ['jt_fr_garage', 'garage roof:9 new garage roof:14 reroof the garage:14 roof on the garage:13 garage:6 detached:8 shed:5', []],
+    ['jt_fr_garage', 'garage roof:9 new garage roof:14 reroof the garage:14 roof on the garage:13 garage:6 detached:8 shed:5', [GARAGE_SIZE]],
     ['jt_sp_metal_repair', 'metal roof:11 metal:6 standing seam:8 screw:7 rust:5', []],
     ['jt_in_drywall_leak', 'drywall:12 ceiling patch:12 patch the ceiling:12 fix the ceiling:12 paint the ceiling:12 repair the ceiling:12', []],
     ['jt_sf_rot_cutout_fascia_splice', 'rotten:7 rotted:7 rot:7 fascia:8 rotten fascia:12 rotted fascia:12 wood:4 board:4', [feet('How long', 8, [1, 2, 3, 4], [8, 16, 24])]],
@@ -133,6 +149,9 @@
   });
   var BY_ID = {};
   JOBS.forEach(function (j) { BY_ID[j.id] = j; });
+  // Found by its own name, gutters with guards asks the gutter job's questions. It is
+  // not in JOBS: the words "gutters and guards" still tick the gutter job itself.
+  BY_ID.jt_gi_gutters_guards_package = { id: 'jt_gi_gutters_guards_package', words: [], q: [gutterFeet(''), STORIES], resized: '', swap: [] };
   // Any template with no roof size of its own needs one (specialty roofs, Joe's own).
   var SIZE_ONLY = { q: [ROOF_SIZE, STEEP, LAYERS], resized: '', swap: [], words: [], sized: true };
 
@@ -199,7 +218,8 @@
           var n = m && (NUMBER[m[1]] || Number(m[1]));
           if (n && q.options.some(function (o) { return o[0] === n; })) a.n = n;
         }
-        if (q.unit) {
+        // "24 squares and the garage" is the house's size, never the garage's.
+        if (q.unit && !(id === GARAGE && ids.length > 1)) {
           var u = l.match(q.unit === 'squares' ? / (\d+) (?:squares?|sq) / : / (\d+) (?:feet|foot|ft) /);
           if (u && Number(u[1]) > 0) { a[q.k] = Number(u[1]); a.typed = true; }
         }
@@ -245,8 +265,9 @@
     return questionsFor(id, tpl, a).filter(function (q) { return a[q.k] === '' || a[q.k] == null; });
   }
 
-  // One set of roof measurements prices one roof, so a second whole roof (the
-  // garage beside the house) would print on the paper and not be in the total.
+  // One set of roof measurements prices one roof, so a second whole roof would
+  // print on the paper and not be in the total. A garage beside a house has its
+  // own size and its own price (garageBeside).
   function roofsOf(ids, template) {
     return ids.filter(function (id) {
       var t = id === ROOF ? null : template(id);
@@ -254,9 +275,16 @@
     });
   }
 
+  /** A garage and the one house roof it is priced beside → the house's id, else ''. */
+  function garageBeside(ids, template) {
+    var roofs = roofsOf(ids, template), house = roofs.filter(function (id) { return id !== GARAGE; });
+    if (roofs.length !== 2 || house.length !== 1) return '';
+    return house[0] === ROOF || (template(house[0]) || {}).pricing === 'tierRates' ? house[0] : '';
+  }
+
   /** Why the proposal can't go on yet: 'roofs', 'permit' or ''. A permit is charged only on a yes, so an open question holds it. */
   function hold(ids, template, paper, permit) {
-    return roofsOf(ids, template).length > 1 ? 'roofs' : paper && paper.permitAsk && typeof permit !== 'boolean' ? 'permit' : '';
+    return roofsOf(ids, template).length > 1 && !garageBeside(ids, template) ? 'roofs' : paper && paper.permitAsk && typeof permit !== 'boolean' ? 'permit' : '';
   }
 
   // A plain gable roof of this many squares: only used to size the scope lines
@@ -276,12 +304,12 @@
 
   /**
    * The ticked jobs and their answers → what JobTemplatesUI.quickPaper takes.
-   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot: Settings prices or 0 }
+   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot, downspoutEach, guardPerFoot: Settings prices or 0 }
    * → { picks, measurements, tier, brand, words: { templateId: { name, text, size: { sq, guess } } }, estimated }
    * size: the roof size a whole roof is priced at, so the paper can say it (Joe, 2026-12-27).
    */
   function selection(o) {
-    var out = { picks: [], measurements: null, tier: '', brand: '', words: {}, estimated: false };
+    var out = { picks: [], measurements: null, tier: '', brand: '', words: {}, estimated: false }, garage = 0, beside = garageBeside(o.on, o.template);
     o.on.forEach(function (id) {
       var isRoof = id === ROOF, a = answersFor(id, (o.answers || {})[id], isRoof ? null : o.template(id));
       var tid = isRoof ? (Number(a.layers) === 2 && a.pkg !== 'beyond' ? 'jt_fr_two_layer_tearoff' : ROOF_TEMPLATE[a.pkg]) : id;
@@ -291,7 +319,11 @@
       if (!tpl) return;
       var job = jobFor(id, tpl), pick = { id: tid, from: id, qty: {} }, w = {};
       questionsFor(id, tpl, a).forEach(function (q) { if (q.guess && !a.typed && a[q.k] !== '') out.estimated = true; });
-      if (isRoof || job.sized) {
+      if (id === GARAGE) {
+        garage = Number(a.sq) || 0;
+        pick.sized = true;
+        if (!beside && garage > 0) out.measurements = Object.assign(roofMeasurements({ sq: garage }), { pipes: 0 });
+      } else if (isRoof || job.sized) {
         out.measurements = roofMeasurements(a);
         pick.sized = true;
         if (isRoof) {
@@ -310,7 +342,8 @@
         // The company's own per-foot price for new gutters (Settings), all in.
         // A home of two stories uses their second price when they set one, as the estimate builder does.
         var perFoot = Number(a.stories) === 2 && o.gutterTwoStoryPerFoot > 0 ? o.gutterTwoStoryPerFoot : o.gutterPerFoot;
-        if (GUTTER_FT_SLOT[tid] != null && perFoot > 0) { pick.flat = {}; pick.flat[GUTTER_FT_SLOT[tid]] = perFoot; }
+        var flat = gutterFlat(tpl.items, Number(perFoot) || 0, Number(o.downspoutEach) || 0, Number(o.guardPerFoot) || 0);
+        if (flat) pick.flat = flat;
       } else {
         if (job.resized) w.name = job.resized;
         job.q.forEach(function (q) {
@@ -326,9 +359,11 @@
       }
       if (out.picks.some(function (p) { return p.id === tid; })) return;
       out.picks.push(pick);
-      if (Number(a.sq) > 0 && (isRoof || (/^(roof_replacement|specialty_roofing)$/.test(tpl.category) && job.q.some(function (q) { return q.label === 'Roof size'; })))) w.size = { sq: Number(a.sq), guess: !a.typed };
+      if (Number(a.sq) > 0 && (isRoof || (/^(roof_replacement|specialty_roofing)$/.test(tpl.category) && job.q.some(function (q) { return q.label === 'Roof size' || q === GARAGE_SIZE; })))) w.size = { sq: Number(a.sq), guess: !a.typed };
       if (w.name || w.text || w.size) out.words[tid] = w;
     });
+    // Whichever was ticked first, the house's measurements are the job's.
+    if (beside && garage > 0) out.measurements = Object.assign({}, out.measurements, { garageSqft: Math.round(garage * 100) });
     return out;
   }
 
@@ -345,8 +380,18 @@
 
   // ── the paper as a quick quote ──────────────────────────────────────────
   /** The roof size behind the price, in roofing squares and square feet. "about" when it was a guess. */
-  function roofSizeLine(z) {
-    return 'Roof size this price is based on: ' + (z.guess ? 'about ' : '') + z.sq + (z.sq === 1 ? ' square (' : ' squares (') + Math.round(z.sq * 100).toLocaleString('en-US') + ' square feet).';
+  function roofSizeLine(z, minSq) {
+    var size = (z.guess ? 'about ' : '') + z.sq + (z.sq === 1 ? ' square (' : ' squares (') + Math.round(z.sq * 100).toLocaleString('en-US') + ' square feet)';
+    return minSq > 0 ? 'Roof size used for this estimate: ' + size + ' before waste. ' + minimumLine(minSq) : 'Roof size this price is based on: ' + size + '.';
+  }
+  /** A house billed at the company's minimum squares says so (Lincoln, 2026-12-27). */
+  function minimumLine(n) {
+    return 'Minimum pricing applies: priced at ' + n + (n === 1 ? ' roofing square' : ' roofing squares') + '. One roofing square = 100 square feet.';
+  }
+  /** A garage billed beside its house, at its own size (Lincoln, 2026-12-27). */
+  function garageLine(z, g) {
+    return 'Garage roof. Roof size used for this estimate: ' + (z && z.guess ? 'about ' : '') + Math.round(g.sqft).toLocaleString('en-US') +
+      ' square feet before waste. Priced at this garage\'s own size: ' + g.sq + (g.sq === 1 ? ' roofing square' : ' roofing squares') + '. One roofing square = 100 square feet.';
   }
   function plainName(n) { return String(n || '').replace(/\s*\([^)]*\)/g, '').trim(); }
   /**
@@ -378,10 +423,21 @@
    */
   function quoteFrom(p, words, QQ, estimated, alone) {
     if (!p || !p.scopes.length || !(p.totalCents > 0) || p.rows.some(function (r) { return r.unset; })) return null;
-    var cents = p.scopes.length === 1 ? [p.totalCents] : splitTotal(p.totalCents, p.scopes.map(function (s) { return (alone || {})[s.id]; }));
+    // A garage beside its house is charged its own squares, not its share of the job.
+    var at = p.garage ? p.scopes.map(function (s) { return s.id; }).indexOf(GARAGE) : -1, own = at === -1 ? 0 : Math.round(p.garage.cents / 100) * 100;
+    var rest = p.scopes.filter(function (s, i) { return i !== at; });
+    var cents = rest.length === 1 ? [p.totalCents - own] : splitTotal(p.totalCents - own, rest.map(function (s) { return (alone || {})[s.id]; }));
+    if (at !== -1) cents.splice(at, 0, own);
     if (!cents.every(function (c) { return c > 0; })) return null;
     var jobs = p.scopes.map(function (s) { var w = words[s.id] || {}; return { name: plainName(w.name || s.name), text: w.text || s.text }; });
-    p.scopes.forEach(function (s, i) { var z = (words[s.id] || {}).size; if (z) jobs[i].text += '\n' + roofSizeLine(z); });
+    // The minimum belongs to the roof priced per square, never to a garage or another job.
+    var house = p.minSq > 0 ? p.scopes.map(function (s) { return /^jt_fr_/.test(s.id) && s.id !== 'jt_fr_garage'; }).indexOf(true) : -1;
+    p.scopes.forEach(function (s, i) {
+      var z = (words[s.id] || {}).size, min = i === house ? p.minSq : 0;
+      if (i === at) jobs[i].text += '\n' + garageLine(z, p.garage);
+      else if (z) jobs[i].text += '\n' + roofSizeLine(z, min);
+      else if (min) jobs[i].text += '\n' + minimumLine(min);
+    });
     // The line that says which shingle goes on, off the priced lines.
     var shingle = p.tier && p.rows.filter(function (r) { return r.included && /timberline|titan|heritage|stormfighter|hailguard/i.test(r.name); })[0];
     p.scopes.forEach(function (s, i) { if (shingle && /^jt_fr_/.test(s.id)) jobs[i].text += '\nShingle: ' + shingle.name + '.'; });
@@ -398,7 +454,7 @@
   }
 
   var api = { ROOF: ROOF, JOBS: JOBS, FILTERS: FILTERS, match: match, heard: heard, payHeard: payHeard, questionsFor: questionsFor,
-    answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, hold: hold, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
+    answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, garageBeside: garageBeside, GARAGE: GARAGE, hold: hold, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NBDQuickProposal = api;
 })(typeof window !== 'undefined' ? window : null);

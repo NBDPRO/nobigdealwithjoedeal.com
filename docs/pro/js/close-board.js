@@ -137,6 +137,17 @@
     return (w && typeof w.text === 'string') ? w.text : null;
   }
 
+  // The package cards as this page prints them, for Kitchen-Table Presentation
+  // (layouts/present-logic.js, 2026-12-27): one source for the names, the words
+  // and the warranty sentence. o: { prices: { tier: dollars }, jobType, roofMaker }.
+  function homeownerCards(o) {
+    const pr = (o && o.prices) || {};
+    const deal = { jobWarranty: _jobWarrantyOf(o), roofMaker: (o && o.roofMaker) || null };
+    return presentDealTiers(dealTiers().filter(t => Number(pr[t]) > 0)).map(t => ({
+      tier: t, label: tierDisplayLabel(t), price: Number(pr[t]), text: TIER_DESCRIPTIONS[t] || '', warranty: dealWarrantyText(deal, t)
+    }));
+  }
+
   // Per-tier card copy (2026-09-25). The cards promised scope no tier price
   // buys: Best was "Complete roof system with full deck replacement and
   // gutters", Better "adds ice & water shield, hip caps, pipe boots, partial
@@ -552,6 +563,7 @@
       // through the deal link (functions/deal-packet-logic.js).
       ..._packetFields(opts.packet, opts.packetPhotoIds),
       scopeSummary: _scopeSummary(opts.scopeSummary),
+      roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
 
       // Product details
       selectedProducts: opts.selectedProducts || [],
@@ -813,6 +825,7 @@
       return updateDeal(existing.id, {
         ..._packet,
         scopeSummary: _scope,
+        roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
         customerName: _nm || existing.customerName,
         customerEmail: leadData?.email || existing.customerEmail || '',
         customerPhone: leadData?.phone || existing.customerPhone || '',
@@ -840,6 +853,7 @@
       packet: _packet.packet,
       packetPhotoIds: _packet.packetPhotoIds,
       scopeSummary: _scope,
+      roofMinNote: estimateData?.roofMinNote,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
       roofMaker: estimateData?.roofMaker,
@@ -1227,7 +1241,8 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       ${dealWarrantyText(deal, t) ? `<div class="tier-warranty">🛡️ ${esc(dealWarrantyText(deal, t))}</div>` : ''}
       ${depositLine(_dt[t].price)}
     </div>`).join('')}
-  </div>
+  </div>${deal.roofMinNote ? `
+  <div class="tier-desc">${esc(deal.roofMinNote)}</div>` : ''}
   ${_fullPacket}
 
   ${deal.insuranceClaim ? `
@@ -1577,6 +1592,16 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   const _linkRefusal = {};
   function linkRefusal(dealId) { return _linkRefusal[String(dealId)] || null; }
 
+  // The add-ons a new link really carries, for Kitchen-Table Presentation
+  // (layouts/present-logic.js, 2026-12-27): the rep can change deal.choices
+  // later and the link does not follow. `report` is the server's; it says how
+  // many it kept, not which, so when it dropped any, none are listed.
+  function addOnsOnLink(deal, acceptUrl, report) {
+    const sent = (deal.choices && Array.isArray(deal.choices.addOns)) ? deal.choices.addOns : [];
+    const all = !!report && !report.blocked && Number(report.addOns) === sent.length;
+    return { acceptUrl, items: all ? sent.map(a => ({ name: String((a && a.name) || ''), cents: Math.round(Number(a && a.cents)) || 0 })) : [] };
+  }
+
   // Build the first-party ACCEPT link for a deal: upload the interactive HTML
   // to Storage, then mint a single-use token via createDealAcceptToken. The
   // homeowner opens /deal/<token> (served same-origin by getDealRoom) and can
@@ -1636,6 +1661,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
+        deal.linkedAddOns = addOnsOnLink(deal, acceptUrl, res.data.choices);
         // This link's own last day, so the board and the page name the same one.
         const until = Number(res.data.expiresAt);
         if (until > 0) {
@@ -2159,9 +2185,12 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     createNew,
     createFromEstimate,
     findOpenDealForEstimate,
+    homeownerCards,
+    brandContact: _brandContact,
     // Upload the page + mint the single-use /deal/<token> accept link (null on
     // failure; the reason is already toasted).
     getAcceptLink: getDealAcceptLink,
+    addOnsOnLink,
     linkRefusal: linkRefusal,
     markShared,
     submitCreate: submitCreateForm,

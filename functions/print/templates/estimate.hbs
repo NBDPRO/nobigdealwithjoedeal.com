@@ -55,6 +55,7 @@
   <div class="scope-box avoid-break">
     <div class="scope-box-line">{{scope.oneLine}}</div>
     <div class="scope-box-total">Customer Total: <strong>{{scope.customerTotal}}</strong></div>
+    {{#if scope.minimumNote}}<div class="scope-box-fine">{{scope.minimumNote}}</div>{{/if}}
     <div class="scope-box-fine">{{scope.subjectToConfirmation}}</div>
   </div>
   {{/if}}

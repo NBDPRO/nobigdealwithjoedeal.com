@@ -119,7 +119,7 @@ class Layout {
  * input = {
  *   companyName, sellerAddress, title, estimateNumber, preparedDate (string),
  *   customer: { name, address, phone, email },
- *   lines: [{ name, quantity, lineTotalCents }], tierName, totalCents,
+ *   lines: [{ name, quantity, lineTotalCents }], scopeNote (one sentence under the scope, or ''), tierName, totalCents,
  *   depositPlan: { label, valueText, summary, rows: [{ label, due, amountText }] } | null,
  *   signers: [{ id, name }],
  *   clauseSet: ClauseSet.renderV1 result + party (flag docClauseSetV1, set by the caller) | absent = today's document
@@ -229,6 +229,7 @@ async function buildEstimateContractPdf(input) {
       ? 'The ' + i.tierName + ' package, complete as described in your estimate.'
       : 'The work described in your estimate.', { gap: 2 });
   }
+  if (i.scopeNote) L.text(i.scopeNote, { size: 9.5, gap: 2 });
   if (i.tierName && lines.length) L.text('Package: ' + i.tierName, { size: 9, gap: 2, color: [0.35, 0.37, 0.42] });
   L.y -= 4;
   L.rule();

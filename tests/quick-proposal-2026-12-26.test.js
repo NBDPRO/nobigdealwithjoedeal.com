@@ -175,7 +175,7 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   const roofAt = (permit) => w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash', permit }, L.selection({ on: [V], answers: { [V]: { sq: 24 } }, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 })));
   const none = roofAt(null), no = roofAt(false), yes = roofAt(true);
   ok('a job with a permit line asks, and charges the permit only on a yes', none.permitAsk && no.permitAsk && yes.permitAsk && none.totalCents === no.totalCents && yes.totalCents > no.totalCents, [none.totalCents, no.totalCents, yes.totalCents]);
-  ok('two whole roofs are never one proposal: the second would not be in the total', L.roofsOf(['new_roof', 'jt_fr_garage'], (id) => byId[id]).length === 2 && L.roofsOf(['new_roof', 'jt_rr_pipe_boot_1', K, 'jt_sp_epdm_flat_full'], (id) => byId[id]).length === 1);
+  ok('two whole houses are never one proposal; a garage beside a house is, at its own size', L.roofsOf(['new_roof', 'jt_fr_garage'], (id) => byId[id]).length === 2 && L.hold(['new_roof', 'jt_fr_garage'], (id) => byId[id], none, true) === '' && L.roofsOf(['new_roof', 'jt_rr_pipe_boot_1', K, 'jt_sp_epdm_flat_full'], (id) => byId[id]).length === 1);
   // Every package and every listed job, drawn the way the screen draws it. Elite and Beyond
   // used to stop here: their warranty line said "inspection" (2026-12-27).
   const drawn = (on, answers) => {
@@ -197,7 +197,7 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   const shield = (pkg) => (drawn([L.ROOF], { [L.ROOF]: { pkg, brand: 'tamko', sq: 22 } }).html.replace(/&#0?39;/g, "'").match(/TAMKO Shield enhanced system warranty included[^\u2014]*/g) || []);
   ok('Preferred and Elite TAMKO say TAMKO Shield holds "when the job meets TAMKO\'s requirements", once each', ['better', 'best'].every((k) => shield(k).length === 1 && shield(k)[0].trim() === "TAMKO Shield enhanced system warranty included when the job meets TAMKO's requirements"), [shield('better'), shield('best')]);
   ok('a small repair never asks about a permit', w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on: ['jt_rr_pipe_boot_1'], answers: {}, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 }))).permitAsk === false);
-  ok('an open permit question, or a second roof, holds the proposal', L.hold([V], (id) => byId[id], none, null) === 'permit' && L.hold([V], (id) => byId[id], none, false) === '' && L.hold([V], (id) => byId[id], none, true) === '' && L.hold(['new_roof', 'jt_fr_garage'], (id) => byId[id], none, true) === 'roofs');
+  ok('an open permit question, or a second roof, holds the proposal', L.hold([V], (id) => byId[id], none, null) === 'permit' && L.hold([V], (id) => byId[id], none, false) === '' && L.hold([V], (id) => byId[id], none, true) === '' && L.hold(['new_roof', 'jt_fr_compact_home'], (id) => byId[id], none, true) === 'roofs');
 }
 
 console.log('QUICK PROPOSAL — the screen');

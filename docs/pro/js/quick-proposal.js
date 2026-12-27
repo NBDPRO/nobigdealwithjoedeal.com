@@ -51,8 +51,15 @@
     var v = Number((p && p[key]) || (shopSettings().addonPrices || {})[key]);
     return v > 0 ? v : 0;
   }
+  // The company's own micromesh guard price, a foot (Settings, Upgrade prices).
+  function guardPerFoot() {
+    var p = window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.upgradePrices;
+    var c = p && p.leafblaster_pro_micromesh;
+    return c && Number(c.cents) > 0 ? Number(c.cents) / 100 : 0;
+  }
   function paperFor(ids) {
-    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf') });
+    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf'),
+      downspoutEach: gutterPerFoot('downspoutEach'), guardPerFoot: guardPerFoot() });
     if (!sel.picks.length) return null;
     var work = L.workOf(sel.picks.map(function (p) { return tpl(p.id); }));
     var p = window.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
@@ -63,6 +70,13 @@
   function open(id) { return L.openQuestions(id, S.answers[id], id === L.ROOF ? null : tpl(id)); }
   function priceOf(id) {
     if (open(id).length) return { ask: true };
+    // A garage ticked with its house costs its own squares, not a job by itself.
+    var house = id === L.GARAGE && S.on.indexOf(id) !== -1 ? L.garageBeside(S.on, tpl) : '';
+    if (house && !open(house).length) {
+      var two = null;
+      try { two = paperFor([house, id]); } catch (e) { console.warn('[quick-proposal] price failed', id, e); }
+      if (two && two.paper.garage) return { cents: two.paper.garage.cents };
+    }
     var k = id + JSON.stringify(S.answers[id] || {}) + S.pay + S.cust.id + S.permit;
     if (!prices[k]) {
       var r = null;

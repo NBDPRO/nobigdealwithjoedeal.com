@@ -486,7 +486,7 @@
     renderPanel();
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
-    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=1').then(() => window.NBDSignedPaperwork.render(), () => {});
+    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=2').then(() => window.NBDSignedPaperwork.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -901,7 +901,7 @@
   // file runs before DOMContentLoaded, so a #/schedule deep link finds it.
   const SL = window.ScriptLoader;
   if (SL && SL.bundles && SL.views) {
-    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=19'];
+    if (!SL.bundles.schedule) SL.bundles.schedule = ['js/schedule-planner.js?v=20'];
     if (!SL.views.schedule) SL.views.schedule = ['schedule'];
   }
 

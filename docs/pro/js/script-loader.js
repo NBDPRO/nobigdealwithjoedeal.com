@@ -323,7 +323,7 @@
       'js/price-sweep-ui.js?v=1',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=20',
+      'js/estimate-builder-v2.js?v=21',
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=1',
@@ -352,7 +352,7 @@
       'js/estimate-scope-standard.js?v=9',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=39',
+      'js/estimate-finalization.js?v=40',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=143',
@@ -370,11 +370,11 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=24',
+      'js/job-templates-data.js?v=25',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=29',
+      'js/job-templates.js?v=30',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=58',
+      'js/job-templates-ui.js?v=59',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=6',
-      'js/tenant-account-ui.js?v=35',
+      'js/tenant-account-ui.js?v=36',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

@@ -213,6 +213,9 @@
       : num(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount);
     pdf.text('Total: ' + money(centsOf(total)), right, y, { align: 'right' });
     y += 8;
+    // Billed at the company's minimum squares: said here only when no line above says it.
+    var minNote = R && typeof R.minRoofNote === 'function' ? R.minRoofNote(est) : '';
+    if (minNote) { para(minNote, 9, [60, 60, 60], wide, LINE_H); y += 2; }
 
     // "Option 1 or Option 2" (2026-12-26): each with the whole total it makes.
     var choices = Array.isArray(est.quoteOptions) ? est.quoteOptions : [];

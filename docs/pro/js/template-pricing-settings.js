@@ -5,6 +5,8 @@
  * not grow; saving skips these boxes if this file has not arrived yet.
  *
  *   companyProfile.pricing.smallRoofMinimum { underSq, amount }  (both or off)
+ *   companyProfile.pricing.minHouseSq (2026-12-27): fewest squares billed on a
+ *     house, waste included; a garage, shed or porch is billed at its own size
  *   companyProfile.pricing.lineItemRates { materialMarkupPct, overheadPct,
  *     profitPct } as fractions (estimate-builder-v2.js lineItemSettings)
  *   catalogCosts/{companyId}.crewDayRates { one, two, oneShort, twoShort }:
@@ -81,6 +83,7 @@
     const pr = pricingOf(profile);
     const sr = pr.smallRoofMinimum || {};
     SR.forEach(([id, k]) => put(id, sr[k]));
+    put('cp_pricing_minHouseSq', pr.minHouseSq);
     const lr = pr.lineItemRates || {};
     LR.forEach(([id, k]) => put(id, lr[k] == null ? null : Math.round(Number(lr[k]) * 10000) / 100));
     CREW.map(([id]) => id).concat(subLines(costBook()).map(([k]) => subBox(k))).forEach((id) => { const el = box(id); if (el) delete el.dataset.touched; });
@@ -96,6 +99,8 @@
     const v = SR.map(([id, , lo, hi]) => num(id, lo, hi));
     const on = v[0] !== null && v[1] !== null;
     if (on || now.smallRoofMinimum) out.smallRoofMinimum = { underSq: on ? v[0] : null, amount: on ? v[1] : null };
+    const sq = box('cp_pricing_minHouseSq') ? num('cp_pricing_minHouseSq', 1, 1000) : null;
+    if (sq !== null || now.minHouseSq) out.minHouseSq = sq;
     const lr = {};
     LR.forEach(([id, k]) => { const p = num(id, 0, 500); lr[k] = p === null ? null : Math.round(p * 100) / 10000; });
     if (Object.keys(lr).some((k) => lr[k] !== null) || now.lineItemRates) out.lineItemRates = lr;

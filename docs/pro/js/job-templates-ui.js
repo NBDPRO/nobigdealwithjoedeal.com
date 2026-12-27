@@ -137,7 +137,8 @@
   var MEAS_DEFAULTS = {
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 0, eaveLf: 0, rakeLf: 0,
     hipLf: 0, valleyLf: 0, wallLf: 0, eaveOverhangIn: 0, pipes: 0, chimneys: 0, skylights: 0,
-    stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
+    stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false, chimneyLarge: false,
+    garageSqft: null, garagePitch: 6
   };
   var MEAS_LABELS = {
     rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
@@ -145,7 +146,8 @@
     hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
-    deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof'
+    deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof', chimneyLarge: 'Large chimney',
+    garageSqft: 'Garage roof area (sqft)', garagePitch: 'Garage pitch (/12)'
   };
 
   // ══════════════════════════════════════════════════════════════════════
@@ -564,6 +566,18 @@
       if (!t || t.pricing !== 'tierRates') return;
       (t.items || []).forEach(function (it, i) {
         var c = (state.choices[tid] || [])[i];
+        // The intake strip is for a ridge vent. The plan's own vents replace that
+        // on a cash roof, so the strip starts off there; a rep can tick it back.
+        if (c && it && it.optional && it.code === 'RFG SMT') {
+          if (tid === seedTid) c.planVent = true;
+          if (c.planVent && !!c.intakeOff !== (want !== undefined)) {
+            if (want === undefined) c.included = true;
+            else if (!c.included) return;
+            else c.included = false;
+            c.intakeOff = want !== undefined;
+          }
+          return;
+        }
         if (!c || !it || !RS.isRidgeVent(it.code)) return;
         if (tid === seedTid) c.planVent = true;
         if (!c.planVent) return;
@@ -625,10 +639,11 @@
     var key = state.selected.slice().sort().join(',');
     if (key === state.measSeedKey) return;
     state.measSeedKey = key;
-    var seeded = null;
+    var seeded = null, two = houseAndGarage();
     state.selected.forEach(function (tid) {
       var t = getTpl(tid);
       if (!t || !t.measurements) return;
+      if (two && engine().isGarage(t)) return;   // the garage has its own boxes: it never sizes the house
       var tm = Object.assign({}, t.measurements);
       var JT = engine();
       if (tm.deckReplacePct != null && JT && typeof JT.deckShare === 'function') tm.deckReplacePct = JT.deckShare(tm.deckReplacePct);
@@ -667,7 +682,14 @@
     } });
   }
 
+  // A house roof and a garage roof on one job: the garage gets its own size box.
+  function houseAndGarage() {
+    var JT = engine();
+    return !!(JT && typeof JT.garageBesideHouse === 'function' && JT.garageBesideHouse(state.selected.map(getTpl).filter(Boolean)));
+  }
+
   function anyMeasurementDriven() {
+    if (houseAndGarage()) return true;
     return state.selected.some(function (tid) {
       var t = getTpl(tid);
       // A roof template that sets one field (redeck, two-layer, steep) still has
@@ -965,21 +987,23 @@
     var map = {};
     readLines(res).forEach(function (l) {
       if (!l) return;
-      if (l.code) map[String(l.code)] = l;
+      // A garage's lines share codes with the house's and have their own quantities.
+      var g = Array.isArray(l.tags) && l.tags.indexOf('garage-roof') !== -1 ? 'garage:' : '';
+      if (l.code) map[g + String(l.code)] = l;
       var nm = String(l.name || l.desc || l.description || '').trim().toLowerCase();
       if (nm) map['name:' + nm] = l;
     });
     return map;
   }
 
-  function findLineForItem(it, choice, map) {
+  function findLineForItem(it, choice, map, garage) {
     if (!it) return null;
     if (it.custom) {
       var nm = String(it.custom.name || '').trim().toLowerCase();
       return map['name:' + nm] || null;
     }
     var code = (choice && choice.brandCode) || it.code;
-    return map[String(code)] || null;
+    return (garage && map['garage:' + String(code)]) || map[String(code)] || null;
   }
 
   // Card price band: single-template resolve at good & best tier, cached.
@@ -1810,6 +1834,7 @@
     var html = '<div class="jt-col">' +
       '<div class="jt-topctl">' + tierSeg + brandSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
       (state.measOpen ? renderMeasPanel() : '') +
+      '<div id="jtGarage" role="status"></div>' +
       '<div id="jtPermit" class="jt-topctl"></div>' +
       '<div id="jtUpgCard"></div>';
 
@@ -1827,7 +1852,7 @@
     var JT = engine();
     var used = JT && typeof JT.measurementsUsed === 'function' ? JT.measurementsUsed(buildSelection()) : null;
     var fields = Object.keys(MEAS_DEFAULTS).filter(function (k) {
-      return !used || used[k] || state.measTyped[k] !== undefined;
+      return !used || used[k] || (state.measTyped[k] !== undefined && !/^garage/.test(k));
     }).map(function (k) {
       var v = state.measurements[k];
       if (typeof MEAS_DEFAULTS[k] === 'boolean') {
@@ -2015,6 +2040,7 @@
     var res = resolveCurrent();
     state.lastResolved = res;
     paintPermit(res);
+    paintGarage(res);
     // Offers and their footage follow the scope (a gutter-run qty edit moves
     // the guard's feet), so the card re-reads the same resolve as the total.
     var model = upgModel(res);
@@ -2022,7 +2048,7 @@
     if (state.upg.homeowner) paintHomeowner(model);
     var footTotal = document.getElementById('jtRunTotal');
     if (footTotal) footTotal.innerHTML = runTotalHtml(res, model);
-    var map = lineMapFrom(res);
+    var map = lineMapFrom(res), two = houseAndGarage();
     var spans = document.querySelectorAll('[data-jt-lineref]');
     for (var i = 0; i < spans.length; i++) {
       var sp = spans[i];
@@ -2037,7 +2063,7 @@
         continue;
       }
       if (!it || ch.included === false) { sp.textContent = '—'; continue; }
-      var line = findLineForItem(it, ch, map);
+      var line = findLineForItem(it, ch, map, two && engine().isGarage(t));
       if (!line) { sp.textContent = res ? '—' : '…'; continue; }
       var q = lineQty(line);
       var unit = line.unit || itemUnit(it, ch);
@@ -2062,8 +2088,28 @@
       (state.permit === null ? '<div class="jt-unpriced-note">Pick one before you go on. The total below has no permit in it yet.</div>' : '') + '</div>';
     if (host.innerHTML !== html) host.innerHTML = html;
   }
+  // The garage's size is missing: its roof is in no price until it is typed (Joe, 2026-12-27).
+  var GARAGE_ASK = 'Type the garage roof area in Measurements, or take the garage off this job.';
+  function paintGarage(res) {
+    var host = document.getElementById('jtGarage');
+    if (!host) return;
+    var html = res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  function garageOpen() {
+    var res = houseAndGarage() ? resolveCurrent() : null;
+    if (!res || !res.garageOpen) return false;
+    state.measOpen = true;
+    state.step = 'preconfirm';
+    paintModal();
+    toast(GARAGE_ASK, 'error');
+    var box = document.querySelector('[data-jt-meas="garageSqft"]');
+    if (box) { if (box.scrollIntoView) box.scrollIntoView({ block: 'center' }); box.focus(); }
+    return true;
+  }
   // The question is open: say so and go back to it. true = stop here.
   function permitOpen() {
+    if (garageOpen()) return true;
     var res = state.permit === null ? resolveCurrent() : null;
     if (!res || !res.permitAsk) return false;
     if (state.step !== 'preconfirm') { state.step = 'preconfirm'; paintModal(); }
@@ -3970,7 +4016,7 @@
         if (p.flat) ch.forEach(function (c, i) { c.flatPrice = p.flat[i] || 0; });
       });
       var res = resolveCurrent(), totals = readTotals(res);
-      if (!totals || totals.total == null) return null;
+      if (!totals || totals.total == null || res.garageOpen) return null;
       var lines = readLines(res).filter(function (l) { return lineQty(l) > 0 && (isCostUnset(l) || (lineRetailTotal(l) || 0) > 0 || inRoofPackage(l)); });
       // The hourly labor lines, in the order the picked templates list them, so
       // each can be named for its job.
@@ -3997,6 +4043,10 @@
         warranty: warrantyNoYears(warrantySentence(res)),
         floorNote: floor && floor.on && floor.below && MF && typeof MF.canSeeCosts === 'function' && MF.canSeeCosts() ? belowFloorFacts(floor) : '',
         belowFloor: !!(floor && floor.on && floor.below),
+        // The squares a house was billed at when the company's minimum applied, so the paper says so.
+        minSq: res.perSq && res.perSq.minSqApplied ? Math.round(res.perSq.sq * 100) / 100 : 0,
+        // A garage billed beside its house: the squares it was billed at and its own price.
+        garage: res.garageRetail > 0 ? { sq: res.garageRoof.sq, sqft: res.garageRoof.sqft, cents: Math.round(res.garageRetail * 100) } : null,
         permitAsk: !!res.permitAsk
       };
     } finally { Object.assign(state, keep); }

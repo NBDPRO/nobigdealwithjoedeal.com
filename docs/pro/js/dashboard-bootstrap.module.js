@@ -5587,6 +5587,8 @@
     addonField('v2addonAccessModerate',  'accessModeratePerSq',  'ADDON_ACCESS_MODERATE_PER_SQ',  15);
     addonField('v2addonAccessDifficult', 'accessDifficultPerSq', 'ADDON_ACCESS_DIFFICULT_PER_SQ', 35);
     addonField('v2addonChimney',         'chimneyFlash',         'ADDON_CHIMNEY_FLASH',           425);
+    addonField('v2addonChimneyLarge',    'chimneyFlashLarge',    null,                            '');
+    addonField('v2addonDownspoutEach',   'downspoutEach',        null,                            '');
     addonField('v2addonSkylight',        'skylightFlash',        'ADDON_SKYLIGHT_FLASH',          350);
     addonField('v2addonPipeBoot',        'extraPipeBoot',        null,                            85);
     addonField('v2addonValleyLf',        'valleyMetalLf',        null,                            8.5);
@@ -6014,6 +6016,8 @@
           accessModeratePerSq:  num('v2addonAccessModerate', 15),
           accessDifficultPerSq: num('v2addonAccessDifficult', 35),
           chimneyFlash:         num('v2addonChimney', 425),
+          chimneyFlashLarge:    num('v2addonChimneyLarge', null),
+          downspoutEach:        num('v2addonDownspoutEach', null),
           skylightFlash:        num('v2addonSkylight', 350),
           extraPipeBoot:        num('v2addonPipeBoot', 85),
           valleyMetalLf:        num('v2addonValleyLf', 8.5),
