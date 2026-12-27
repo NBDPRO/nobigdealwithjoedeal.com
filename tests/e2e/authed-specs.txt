@@ -102,4 +102,3 @@ phone-job-cost-audit.spec.js
 phone-receipt-health.spec.js
 account-switch-purge.spec.js
 phone-scroll-2026-12-19.spec.js
-zz-tb-walk.spec.js
