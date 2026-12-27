@@ -36,16 +36,13 @@ module.exports = {
       ok(at + ': every button is at least 44 px tall, no text under 12 px, every word reads at 4.5:1', r.low.length === 0 && r.small.length === 0 && r.bad.length === 0, j);
       return r;
     };
-    const SHOT = async (page, at, top) => { await page.evaluate((t) => { document.getElementById('nbdProfitRoot').scrollTop = t; }, top || 0); await page.waitForTimeout(500); const b = (await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css' })).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('SHOT|' + at + '|' + i + '|' + b.slice(i, i + 8000)); await page.evaluate(() => { document.getElementById('nbdProfitRoot').scrollTop = 0; }); };
 
     const F = await start({ w: 390, h: 844, touch: true, scheme: 'light' });
     await check(F.page, 'phone');
-    await SHOT(F.page, 'phone-top');
     ok('phone: a finished job with money still owed is not shown as a loss', /still owed/.test((await look(F.page)).text) && /once paid/.test((await look(F.page)).text));
     await F.page.click('#nbdProfitRoot .jp-head[data-id="sample-lead-17"]');
     const r = await check(F.page, 'phone, a job opened');
     ok('phone: planned beside spent, and the one that ran over says so', /Materials/.test(r.text) && /over/.test(r.text) && /Crew and subs/.test(r.text), r.text);
-    await SHOT(F.page, 'phone-job', await F.page.evaluate(() => { const e = document.querySelector('#nbdProfitRoot .jp-open'), s = document.getElementById('nbdProfitRoot'); return e.getBoundingClientRect().top + s.scrollTop - 12; }));
     await F.page.click('#nbdProfitRoot [data-jp="cost"]');
     await F.page.waitForSelector('#expFormOverlay.open', { timeout: 20000 }).catch(() => {});
     ok('phone: Add a cost opens the expense form on top, on that customer', await F.page.evaluate(() => { const o = document.getElementById('expFormOverlay'); if (!o) return false; const b = o.querySelector('.modal').getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + 30); return !!e && o.contains(e) && [...o.querySelectorAll('select')].some((s) => s.value === 'sample-lead-17'); }));
@@ -59,7 +56,6 @@ module.exports = {
     const C = await start({ w: 1440, h: 900, scheme: 'dark' });
     await C.page.click('#nbdProfitRoot .jp-head[data-id="sample-lead-17"]');
     await check(C.page, 'computer, dark');
-    await SHOT(C.page, 'computer');
     ok('computer: offered to the owner in the quick switch', await C.page.evaluate(() => window.LayoutEngine.choices().some((c) => c.id === 'profit')));
     await C.page.evaluate(() => { window._userClaims = Object.assign({}, window._userClaims, { role: 'sales_rep', companyId: 'someone-else' }); });
     await C.page.waitForFunction(() => document.documentElement.getAttribute('data-layout') === 'classic', null, { timeout: 8000 }).catch(() => {});
