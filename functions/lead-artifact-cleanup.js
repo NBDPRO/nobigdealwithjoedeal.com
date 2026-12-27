@@ -188,6 +188,14 @@
  * someone re-created) is left alone: it reaps itself when it is removed. See
  * documentation/audit/MERGE-KEEPS-DOCUMENT-PATHS-2026-12-17.md.
  *
+ * UPDATE 2026-12-27 (J-058) — the customer's original request goes too.
+ * ─────────────────────────────────────────────────────────────────────
+ * A website, Thumbtack or Yelp lead is stored as it arrived in a server-only
+ * collection, and the card is a copy of it. The delete took the card and left
+ * the request, with the name, phone, email and address. lead-request-erase.js
+ * now reduces it to a tombstone (dates and source only). A lead merged into a
+ * customer that still exists keeps its request: it is that customer's history.
+ *
  * Idempotent and best-effort throughout: a missing object, a missing
  * subcollection, or an unresolvable uid must never leave the function retrying
  * against data that is already gone.
@@ -239,6 +247,10 @@ const {
 // Also firebase-free: db and bucket are passed in, so the rules suite and
 // scripts/audit-orphaned-lead-subtrees.js run this same code.
 const { sweepLeadSubtree, sweepLeadKeyedDocs, makeLeadWatch } = require('./lead-subtree-sweep');
+const { eraseLeadRequests } = require('./lead-request-erase');
+
+// The company an untagged public request belongs to (lead-bridge.js, same env override).
+const NBD_OWNER_UID = process.env.NBD_OWNER_UID || '1phDvAVXHSg82wDLegAbQFq14Ci1';
 
 // The whole run's budget: the platform kills the function at 540 s
 // (retry:false), and the summary must be logged before that. 60 s of margin.
@@ -539,6 +551,15 @@ exports.onLeadDeleted = onDocumentDeleted(
       appointmentsDeleted = r.deleted;
     }
 
+    // ── The request the card was made from (2026-12-27, J-058) ──────
+    let requests = null;
+    if (!reserved && !keepStorage) {
+      requests = await eraseLeadRequests({
+        db, leadIds: [leadId, ...dupFolders], lead, watch, deadlineAt, nbdOwnerUid: NBD_OWNER_UID,
+      });
+      for (const f of requests.failures) failures.push(`request ${f}`);
+    }
+
     // ── The lead's whole Firestore subtree (2026-09-25) ─────────────
     // Every subcollection, nested ones included, each row's Storage objects
     // before the row, rows newer than the cutoff kept. See
@@ -669,6 +690,10 @@ exports.onLeadDeleted = onDocumentDeleted(
       tokensRevoked,
       appointmentsDeleted,
       topNotesDeleted,
+      requestsErased: requests ? requests.erased : 0,
+      requestVisitDocsErased: requests ? requests.visitDocsErased : 0,
+      requestLinksRemoved: requests ? requests.linksRemoved : 0,
+      requestsSkipped: requests ? requests.skipped : 0,
       // Subtree sweep (2026-09-25): counts only, collection names are code.
       subtreeRowsDeleted: subtree ? subtree.rowsDeleted : 0,
       subtreeByCollection: subtree ? subtree.byCollection : {},
