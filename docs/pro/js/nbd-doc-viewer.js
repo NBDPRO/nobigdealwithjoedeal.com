@@ -339,7 +339,7 @@
       return btn;
     };
 
-    addBtn('💾 Save to Customer', 'primary', handleSave);
+    addBtn('💾 Save to Customer', 'primary', handleSave).id = 'nbdv-save-btn';
     addBtn('✉ Email', '', handleEmail);
     if (window._iosApp) {
       addBtn('📤 Share PDF', '', handlePdf);
@@ -353,6 +353,10 @@
     const _signBtn = addBtn('✍️ Send for Signature', '', handleSendForSignature);
     _signBtn.id = 'nbdv-sign-btn';
     _signBtn.style.display = 'none';
+    // One more act for this document, named by whoever opened it (opts.action = { label, run }).
+    const _actBtn = addBtn('', 'primary', () => currentContext?.signPanelOpts.action?.run());
+    _actBtn.id = 'nbdv-action-btn';
+    _actBtn.style.display = 'none';
 
     overlay.appendChild(footer);
     document.body.appendChild(overlay);
@@ -622,6 +626,15 @@
   }
   setTimeout(loadPdfTools, 4000);
 
+  // The invoice / receipt / change order letterhead's phone sheet, the one the signing page and the portal already use
+  // (2026-12-26: here its contact lines printed over the company name, so the preview did not match what the customer
+  // sees). A phone fetches it a moment after start-up; a computer never does.
+  function loadPhoneLetterhead() {
+    const L = window.NBDDocPhoneLayout;
+    if (L && !L.DOC_PAGE_STYLE_ID && window.ScriptLoader && window.innerWidth <= 600) return window.ScriptLoader.load('js/doc-phone-layout-letterhead.js?v=1');
+  }
+  setTimeout(loadPhoneLetterhead, 1000);
+
   // Download PDF; in the installed iPhone app, Share PDF (and Preview PDF when
   // `preview` is set). The work itself is in nbd-doc-viewer-export.js.
   async function handlePdf(ev, preview) {
@@ -767,6 +780,10 @@
     // Toggle the remote-signature button per doc (signable docs only).
     const _signBtnEl = document.getElementById('nbdv-sign-btn');
     if (_signBtnEl) _signBtnEl.style.display = (typeof currentContext.onSendForSignature === 'function') ? '' : 'none';
+    const _saveBtnEl = document.getElementById('nbdv-save-btn');
+    if (_saveBtnEl) _saveBtnEl.textContent = opts.saveLabel || '💾 Save to Customer';
+    const _actBtnEl = document.getElementById('nbdv-action-btn');
+    if (_actBtnEl) { _actBtnEl.textContent = opts.action ? opts.action.label : ''; _actBtnEl.style.display = opts.action ? '' : 'none'; }
     // Only guard against losing work when the doc actually has a save or
     // signature path. A read-only server-PDF preview has nothing to lose, so it
     // should close without a spurious "Close without saving?" prompt.
@@ -797,6 +814,9 @@
         // hand this lead's previously-saved signatures across the
         // boundary so the widget can offer "Use saved". Skipped when
         // there are none, so non-signature docs pay zero cost.
+        if (opts.showPad) {
+          iframe.addEventListener('load', () => { try { iframe.contentWindow.postMessage({ __nbd_sig: 'show' }, '*'); } catch (_) { /* the pad is still there to scroll to */ } }, { once: true });
+        }
         const _savedSigs = currentContext.savedSigs;
         if (_savedSigs && typeof _savedSigs === 'object' && Object.keys(_savedSigs).length) {
           iframe.addEventListener('load', () => {

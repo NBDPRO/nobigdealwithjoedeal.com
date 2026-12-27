@@ -187,6 +187,28 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
       && st.saves.some((s) => s[0] === ROW.htmlPath) && st.saves.every((s) => s[1].metadata && s[1].metadata.metadata.signed === 'true'), [x.res.statusCode, x.res.body, st.saves]);
   }
 
+  {
+    // Lincoln, J-077 item 3: a change order takes effect only when both have signed, so the alert says it has not yet.
+    const alert = async (type) => {
+      const REAL = ['./path-owner', './ky-insurance-law', './cancel-window', './lead-artifact-paths', './esign-logic', './doc-evidence', './await-briefly', './signed-price', './attic-ack', './attic-gate', 'crypto'];
+      const T = 'SIGNKEPTTOKEN0000002';
+      const page = HTML.replace('</body>', '<div class="nbd-sig-block" data-nbd-sig="rep" data-label="Contractor" data-required="true"><canvas class="nbd-sig-canvas"></canvas></div></body>');
+      const db = kit.makeDb({
+        'leads/L1': { userId: 'U1', companyId: 'U1', firstName: 'Sam', lastName: 'Sample' },
+        'leads/L1/documents/d1': { type, htmlPath: ROW.htmlPath, status: 'sent' },
+        ['doc_sign_tokens/' + T]: { status: 'pending', leadId: 'L1', docId: 'd1', ownerUid: 'U1', mintedBy: 'U1', htmlPath: ROW.htmlPath, docType: type, consentAsked: false, expiresAt: { toMillis: () => Date.now() + 86400000 } },
+      });
+      const { fns } = kit.loadHandler('remote-signing.js', db, kit.makeStorage({ [ROW.htmlPath]: page }), {}, REAL);
+      const x = kit.reqRes({ token: T, signedHtml: page.replace('data-required="true"><canvas class="nbd-sig-canvas"></canvas>', 'data-required="true" data-nbd-sig-finalized="1"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==">') });
+      await fns.submitSignature(x.req, x.res);
+      const bell = (await db.collection('notifications').where('type', '==', 'remote_signature').get()).docs[0];
+      return (bell && bell.data().message) || JSON.stringify([x.res.statusCode, x.res.body]);
+    };
+    const co = await alert('change_order'), other = await alert('scope_of_work');
+    ok('a change order waiting on the company: the alert says it is not in effect yet', /This change order is not in effect yet\. Your signature is next: open it/.test(co), co);
+    ok('any other document: your signature is next, and nothing about effect', /remotely\. Your signature is next: open it/.test(other), other);
+  }
+
   console.log('\n5. the customer page');
   {
     // The real store's View, with the server's answer, the generator and the viewer faked around it.
@@ -203,8 +225,8 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
       win.window = win;
       vm.runInNewContext(src('docs/pro/js/customer-documents.js'), win);
       win._customerDocs = [row];
-      const btn = { textContent: 'View', getAttribute: () => row.id };
-      seen.clicks({ target: { closest: (s) => (s === '[data-doc-view]' ? btn : null) }, preventDefault() {} });
+      const btn = { textContent: 'View', getAttribute: (k) => (k === 'data-doc-view' ? row.id : null) };
+      seen.clicks({ target: { closest: (s) => (s.includes('[data-doc-view]') ? btn : null) }, preventDefault() {} });
       for (let i = 0; i < 20 && !seen.opened; i++) await new Promise((r) => setTimeout(r, 5));
       return seen;
     };
@@ -219,7 +241,7 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
     const d = await open(ROW, {}, undefined);
     ok('the generator did not load: opened to read, with no pad to lose a signature on', !d.opened.onSave && !/data-nbd-sig=/.test(d.opened.html));
     const f = await open(ROW, {}, gen, true);
-    ok('no signal: says so', !f.opened && /Could not open document/.test(f.toast || ''), f);
+    ok('no signal: says so', !f.opened && /did not load/.test(f.toast || ''), f);
     const e = await open(Object.assign({}, ROW, { signed: true, status: 'signed', signedSaveFailed: true }), {}, gen);
     ok('signature received but its copy was not saved: a new link can be sent, no pad', e.opened.onSendForSignature === 1 && !e.opened.onSave && !/data-nbd-sig=/.test(e.opened.html), e);
   }

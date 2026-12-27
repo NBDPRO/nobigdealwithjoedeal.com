@@ -613,7 +613,8 @@ const ts = (ms) => ({ toMillis: () => ms });
   {
     // The delegate has to exist, or the button is decorative.
     ok('a delegated click handler is registered for the button',
-      /closest\('\[data-doc-share\]'\)/.test(DOCS_JS));
+      /closest\('[^']*\[data-doc-share\]'\)/.test(DOCS_JS) && /NBDDocOpen\.share\(/.test(DOCS_JS)
+        && /createReportShareToken[\s\S]*share: shareLeadDocument/.test(read('docs/pro/js/customer-doc-open.js')));
   }
 
   // ══════════════════════════════════════════════════════════════════
