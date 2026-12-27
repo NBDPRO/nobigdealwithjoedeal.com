@@ -13,6 +13,8 @@
  *   13 a deleted template stays deleted on every device
  *   16 Send holds to the crew floor and carries quantities and included lines
  *   17 a duplicate keeps the company's own prices
+ *   18 the preview names a line with no price, and Send stops on it
+ *   19 the permit answer is asked again once the picked templates are gone
  *
  * Every cost and price here is made up. Run:
  *   node tests/template-sweep-jt-2026-12-22.test.js
@@ -417,6 +419,56 @@ const WINDOW = 'jt_ex_window_replace_1', RESEAL = 'jt_gr_reseal', BATHFAN = 'jt_
     ok('a template priced only by company prices copies fully priced', un === 0, un);
     retail[key(d.id, 1)] = 60;
     ok('the copy can still be given its own company price', tot(d.id) !== tot(RESEAL));
+  }
+
+  section('18 — a line with no price is on the preview, and stops Send');
+  {
+    // Found on the live sample account, 2026-12-27: LP siding with no company
+    // price previewed as an $825 dumpster and nothing else, with no warning.
+    const LP = 'jt_ex_siding_lp_smartside';
+    let opened = null;
+    const env = boot({ NBDCatalogCosts: book({}, {}), _customerId: 'L1', openQuickQuote: (r) => { opened = r; } });
+    env.UI.openPicker({ leadId: 'L1' });
+    env.click('quick-use', LP); env.click('go-preview');
+    const p = paper(env);
+    ok('the siding is on the preview, marked as having no price', /LP SmartSide lap siding, installed Cost not set/.test(p), p.slice(0, 400));
+    ok('the note under the total counts what is left out', /3 of \d+ items have no cost set and are excluded from this total/.test(p), p.slice(-400));
+    ok('a job with no measured line does not say measurements are required', (env.click('back-to-preconfirm'), !/required: a selected template/.test(env.body())), text(env.body()).slice(0, 200));
+    env.click('go-preview');
+    ok('no $0.00 on the paper', !/\$0\.00/.test(p));
+    env.lead('L1'); env.click('send-quick-quote'); await tick();
+    const said = env.body() + env.byId.jtCreateErr.textContent + env.byId.jtCreateErr.innerHTML;
+    ok('Send is refused, and says why', !opened && /Not sent — 3 items have no price/.test(said), [!!opened, said.slice(-200)]);
+
+    const priced = boot({ NBDCatalogCosts: flatBook(), _customerId: 'L1' });
+    priced.UI.openPicker({ leadId: 'L1' }); priced.click('quick-use', LP); priced.click('go-preview');
+    ok('control: priced, there is no warning', !/Cost not set|excluded from this total/.test(paper(priced)));
+  }
+
+  section('19 — a permit answer is for one job');
+  {
+    const env = boot({ NBDCatalogCosts: flatBook() });
+    const answer = () => (env.byId.jtPermit ? env.byId.jtPermit.innerHTML : env.body());
+    const pressed = (h) => (h.match(/aria-pressed="true" data-jt-action="set-permit" data-id="(\w+)"/) || [])[1] || null;
+    env.byId.jtPermit = env.byId.jtPermit || { innerHTML: '', querySelector() { return null; } };
+    env.UI.openPicker({}); env.click('quick-use', REROOF); env.click('set-permit', 'no');
+    ok('control: No is picked', pressed(answer()) === 'no', answer().slice(0, 300));
+    env.click('close-modal');
+    env.type({ jtAction: 'toggle-select', id: REROOF }, '', { checked: false });
+    env.click('quick-use', REDECK);
+    ok('another job, after the first was unticked, asks again', pressed(answer()) === null && /Pick one before you go on/.test(answer()), answer().slice(0, 300));
+    env.click('set-permit', 'no'); env.click('close-modal'); env.click('quick-use', REROOF);
+    ok('adding a template to the same job keeps the answer', pressed(answer()) === 'no');
+  }
+
+  section('20 — the preview\'s small print');
+  {
+    const env = boot({ NBDCatalogCosts: flatBook() });
+    env.win._brand = () => ({ displayName: 'Sample Roofing Co.' });
+    env.UI.openPicker({}); env.click('quick-use', CLEAN); env.click('go-preview');
+    const p = paper(env);
+    ok('control: the company is named', /Sample Roofing Co/.test(p), p.slice(0, 200));
+    ok('a name ending in a period is not given a second one', !/Co\.\./.test(p), p.slice(-250));
   }
 
   console.log('\n' + passed + ' passed, ' + fails.length + ' failed');

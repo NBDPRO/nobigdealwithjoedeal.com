@@ -133,6 +133,10 @@ function totalsRows(paper) {
 }
 
 const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per Hour) × 3
+// Its sealant line has no price of its own, and Send refuses a line with no
+// price (2026-12-27), so these quotes carry a made-up company cost book.
+const pricedBook = () => ({ jobItem: () => ['materialCost', 'laborCost'].reduce((o, k) => Object.assign(o, { [k]: 12 }), {}), jobItemKeys: () => [],
+  jobRetail: () => null, jobRetails: () => ({}), crewDayRates: () => null, readCount: () => 1, hydrate: async () => true });
 
 (async function () {
   // ══════════════════════════════════════════════════════════════════
@@ -220,7 +224,7 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
   section('Bug 9 — template preview is customer paper');
   // ══════════════════════════════════════════════════════════════════
   {
-    const env = stack();
+    const env = stack({ NBDCatalogCosts: pricedBook() });
     env.click('quick-use', FASTENER);
     const build = env.body();
     ok('the build screen (internal) still shows the hours', />\s*HR\s*</.test(build) || /\bHR\b/.test(stripTags(build)));
@@ -275,7 +279,7 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
   // ══════════════════════════════════════════════════════════════════
   {
     const lead = { id: 'NBD-9417-L', firstName: 'Sam', lastName: 'Sample', address: '1 Test Way, Testville' };
-    const env = stack({ _leads: [lead] });
+    const env = stack({ _leads: [lead], NBDCatalogCosts: pricedBook() });
     env.win.JobTemplatesUI.openPicker({ leadId: lead.id });
     env.click('quick-use', FASTENER);
     env.click('go-preview');
@@ -290,14 +294,8 @@ const FASTENER = 'jt_rr_fastener_sweep'; // carries LAB DTL-HR (Detail Work, Per
     let saved = null;
     env.win.JobTemplates.createEstimate = (sel, opts) => { saved = opts; return Promise.resolve({ id: 'est1' }); };
     env.byId.jtLeadSel = { value: lead.id };
-    // This template's sealant line has no cost in a bare sandbox, and Save
-    // refuses an unpriced line (main #3466). That gate has its own tests;
-    // here it is set aside so the save can show where the lead goes.
-    const realIsUnpriced = env.win.JobTemplates.isUnpriced;
-    env.win.JobTemplates.isUnpriced = () => false;
     env.click('create-estimate');
     await new Promise((r) => setTimeout(r, 0));
-    env.win.JobTemplates.isUnpriced = realIsUnpriced;
     ok('Save writes the estimate to that customer', saved && saved.leadId === lead.id && saved.taxOn === false, saved && { leadId: saved.leadId, taxOn: saved.taxOn });
 
     // Send from the dashboard (no Quick Quote here): hand-off + navigate
