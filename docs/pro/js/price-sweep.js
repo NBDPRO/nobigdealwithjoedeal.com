@@ -324,7 +324,7 @@
         up: count((l) => l.bucket === 'up'), down: count((l) => l.bucket === 'down'), same: count((l) => l.bucket === 'same'),
         nowUnpriced: count((l) => l.bucket === 'now_unpriced'), noPrice: count((l) => l.row.priceMicros === null), older: count((l) => l.bucket === 'older'),
         duplicates: count((l) => l.duplicate), review: count((l) => l.flags.length > 0 || !!l.suggestion), waiting: count((l) => l.blocked),
-        packs: count((l) => !l.offer && l.pack && l.pack.printed),
+        packs: count((l) => l.pack && l.pack.printed && !(l.offer && LG().validPack(l.offer.pack))),
       },
     };
   }
