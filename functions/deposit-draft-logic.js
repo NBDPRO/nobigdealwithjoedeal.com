@@ -319,7 +319,7 @@ function reviewTask(invoiceId, depositAmount, todayYmd, plan) {
     doc: {
       text: '🧾 Review deposit invoice',
       title: 'Review deposit invoice',
-      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + (plan && plan.rule === 'insurance-schedule' ? ' due before work begins' : ' due at signing') + ') was made when the contract was signed. '
+      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + (DR.dueBeforeWork(plan) ? ' due before work begins' : ' due at signing') + ') was made when the contract was signed. '
         + 'Nothing has been sent — open it, check it, and tap Send.',
       source: 'deposit_draft',
       invoiceId,

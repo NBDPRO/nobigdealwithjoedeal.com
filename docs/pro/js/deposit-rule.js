@@ -57,11 +57,16 @@
  * 'insurance-schedule'), not "the deductible at signing + the ACV check". The
  * deductible stays the homeowner's: the copy says so and never calls it waived,
  * reduced or absorbed.
- *   - INSURANCE_SCHEDULE turns it on, for NBD only. Another company passes its
+ *   - An OHIO CASH job keeps its rule (nothing up front at $2,000 or less, 50%
+ *     to the nearest $25 over it) and its amounts; only the date changes, from
+ *     "at signing" to "before work begins", the agreement's words (Joe, same
+ *     day). Kentucky, and a property whose state cannot be read, keep "at signing".
+ *   - INSURANCE_SCHEDULE turns both on, for NBD only. Another company passes its
  *     own config without the key, and its insurance jobs keep the rule above.
  *   - New documents only: an estimate stamped with the old plan (rule
  *     'insurance'), or signed / sent with no plan, keeps the old terms on every
  *     paper made from it (keepsPriorInsuranceTerms) until it is edited and saved.
+ *     A cash one stamped or sent with "at signing" does the same (keepsPriorCashTerms).
  *
  * OHIO HOME-CONSTRUCTION DOWN-PAYMENT CAP (Jo, 2026-10-11; ORC 4722.04 —
  * documentation/audit/GROK-SITE-AUDIT-OHIO-4722-2026-10-11.md and
@@ -506,6 +511,7 @@
    *   input.roundToCents, input.config  optional (tests / tenant settings)
    *   input.priorInsuranceTerms        true → the insurance terms from before
    *       2026-12-27 (deductible at signing), for papers of an old estimate
+   *   input.priorCashTerms             true → an Ohio cash deposit stays "at signing"
    *   input.lead                       optional lead doc: its claim number /
    *       carrier / jobType make the job an insurance job for the Kentucky
    *       hold even in cash mode (the contract's isInsurance test), and its
@@ -787,7 +793,26 @@
    */
   function compute(input) {
     input = input || {};
-    return _ohioAdjust(_computeBase(input), input);
+    return _ohioCashDates(_ohioAdjust(_computeBase(input), input), input);
+  }
+
+  // NBD's Ohio cash deposit is due before work begins, as the agreement says
+  // (2026-12-27; see the header). The words only: no amount moves.
+  var DUE_BEFORE_WORK = 'Due before work begins';
+  function _ohioCashDates(plan, input) {
+    if (plan.mode !== 'cash' || plan.kyHold || !(plan.totalCents > 0) || input.priorCashTerms === true) return plan;
+    if (config(input.config).INSURANCE_SCHEDULE !== 1 || _propertyState(input) !== 'OH') return plan;
+    var words = function (s) { return String(s || '').replace(/\bat signing\b/g, 'before work begins'); };
+    plan.label = DUE_BEFORE_WORK;
+    plan.summary = words(plan.summary);
+    plan.terms = words(plan.terms);
+    plan.repNote = words(plan.repNote);
+    plan.rows.forEach(function (r) { if (r.due === 'At signing') r.due = BEFORE_WORK; });
+    return plan;
+  }
+  // Is this plan's first payment due before work begins (not at signing)?
+  function dueBeforeWork(plan) {
+    return !!plan && (plan.rule === SCHEDULE_RULE || plan.label === DUE_BEFORE_WORK);
   }
 
   function _first() {
@@ -833,6 +858,23 @@
     if (!est || typeof est !== 'object') return false;
     var p = est.depositPlan;
     if (p && p.rule) return p.rule === 'insurance';
+    return _wentOut(est);
+  }
+  // The same for a cash deposit stamped, or sent, as due "at signing".
+  function keepsPriorCashTerms(est) {
+    if (!est || typeof est !== 'object') return false;
+    var p = est.depositPlan;
+    if (p && p.rule) return /^cash/.test(p.rule) && p.label === 'Due at signing';
+    return _wentOut(est);
+  }
+  // The part of an old stamp a deal page needs to keep the same terms, or null.
+  function priorTermsStamp(depositPlan) {
+    if (!depositPlan || !depositPlan.rule) return null;
+    var est = { depositPlan: depositPlan };
+    return keepsPriorInsuranceTerms(est) ? { rule: 'insurance' }
+      : (keepsPriorCashTerms(est) ? { rule: 'cash-percent', label: 'Due at signing' } : null);
+  }
+  function _wentOut(est) {
     var out = function (v) { return ['sent', 'viewed', 'signed', 'accepted', 'approved'].indexOf(String(v || '').toLowerCase()) !== -1; };
     return out(est.signatureStatus) || out(est.status) || !!(est.signedPrice || est.signedAt || est.sentAt || est.acceptedAt || est.acceptedDealId);
   }
@@ -869,6 +911,7 @@
       deductible: deductible, acv: _first(claim.acv),
       config: opts.config, roundToCents: opts.roundToCents,
       priorInsuranceTerms: keepsPriorInsuranceTerms(est),
+      priorCashTerms: keepsPriorCashTerms(est),
       // The job's location, for the Kentucky hold (2026-09-27): always
       // passed from here, so an insurance estimate with no readable state is
       // held like the contract treats it (fail closed).
@@ -1038,16 +1081,17 @@
   function policyText(override) {
     var c = config(override);
     var under = fmtCents(c.CASH_NO_DEPOSIT_UNDER_CENTS);
+    var when = c.INSURANCE_SCHEDULE ? 'before work begins in Ohio, or at contract signing in Kentucky' : 'at contract signing';
     // A company that takes no cash deposit (pct 0 — a new company's neutral
     // default until it sets its own rule, 2026-10-04) says exactly that.
     var cash = (c.CASH_DEPOSIT_PCT <= 0)
       ? 'Cash jobs: no deposit — payment in full on completion. '
       : (c.CASH_NO_DEPOSIT_UNDER_CENTS > 0
         ? 'Cash jobs of ' + under + ' or less: no deposit — payment in full on completion. ' +
-          'Cash jobs over ' + under + ': ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. '
-        : 'Cash jobs: ' + c.CASH_DEPOSIT_PCT + '% deposit at contract signing, balance on completion. ');
+          'Cash jobs over ' + under + ': ' + c.CASH_DEPOSIT_PCT + '% deposit ' + when + ', balance on completion. '
+        : 'Cash jobs: ' + c.CASH_DEPOSIT_PCT + '% deposit ' + when + ', balance on completion. ');
     var ohio = (c.OH_CAP_ENABLED && c.CASH_DEPOSIT_PCT > c.OH_CAP_PCT)
-      ? 'Ohio jobs over ' + fmtCents(c.OH_CAP_MIN_CENTS) + ': the deposit at signing is limited to ' + c.OH_CAP_PCT +
+      ? 'Ohio jobs over ' + fmtCents(c.OH_CAP_MIN_CENTS) + ': the deposit ' + (c.INSURANCE_SCHEDULE ? 'before work begins' : 'at signing') + ' is limited to ' + c.OH_CAP_PCT +
         '% of the contract price' + (c.OH_SPECIAL_ORDER_PCT > 0 ? ' (plus up to ' + c.OH_SPECIAL_ORDER_PCT + '% of any special-order, non-returnable materials)' : '') +
         (c.OH_MILESTONE_ENABLED && c.OH_MILESTONE_PCT > 0 ? '; a second payment of ' + c.OH_MILESTONE_PCT + '% is due when materials are delivered or work begins' : '') +
         '; the balance is due on completion. '
@@ -1107,6 +1151,9 @@
     policyText: policyText,
     hasLegacyPlaceholderDeductible: hasLegacyPlaceholderDeductible,
     keepsPriorInsuranceTerms: keepsPriorInsuranceTerms,
+    keepsPriorCashTerms: keepsPriorCashTerms,
+    priorTermsStamp: priorTermsStamp,
+    dueBeforeWork: dueBeforeWork,
     fmtCents: fmtCents,
     toCents: toCents,
     isInsuranceMode: isInsuranceMode

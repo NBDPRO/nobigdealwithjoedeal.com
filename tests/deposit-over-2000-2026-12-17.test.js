@@ -83,8 +83,8 @@ MIRRORS.forEach(([name, R]) => {
   const pol = R.policyText();
   ok(name + ': "Cash jobs of $2,000 or less: no deposit — payment in full on completion."',
     pol.indexOf('Cash jobs of $2,000 or less: no deposit — payment in full on completion. ') === 0, pol.slice(0, 120));
-  ok(name + ': "Cash jobs over $2,000: 50% deposit at contract signing, balance on completion."',
-    pol.indexOf('Cash jobs over $2,000: 50% deposit at contract signing, balance on completion. ') > 0, pol.slice(0, 200));
+  ok(name + ': "Cash jobs over $2,000: 50% deposit", by state, "balance on completion."',
+    pol.indexOf('Cash jobs over $2,000: 50% deposit before work begins in Ohio, or at contract signing in Kentucky, balance on completion. ') > 0, pol.slice(0, 200));
   ok(name + ': the old "under $2,000" / "$2,000 or more" wording is gone',
     pol.indexOf('Cash jobs under $2,000') === -1 && pol.indexOf('$2,000 or more') === -1);
   const t = R.policyText(TENANT);
@@ -97,14 +97,14 @@ ok('Ask Joe fallback deposit text === policyText()', ASK.FALLBACK_DEPOSIT === CL
 const cp = read('docs/pro/js/company-profile.js');
 ok('company-profile.js fallback literal says "of $2,000 or less" and "over $2,000"',
   cp.indexOf("'Cash jobs of $2,000 or less: no deposit — payment in full on completion. ' +") !== -1 &&
-  cp.indexOf("'Cash jobs over $2,000: 50% deposit at contract signing, balance on completion. ' +") !== -1 &&
+  cp.indexOf("'Cash jobs over $2,000: 50% deposit before work begins in Ohio, or at contract signing in Kentucky, balance on completion. ' +") !== -1 &&
   cp.indexOf('Cash jobs under $2,000') === -1);
 
 section('5. bot rules reference');
 const L = require(path.join(ROOT, 'functions/agent-mcp-logic.js'));
 const dep = L.rulesReference().deposit;
 ok('NBD rules_reference: cash_2000_or_less = no deposit', dep.cash_2000_or_less === 'no deposit', JSON.stringify(dep));
-ok('NBD rules_reference: cash_over_2000 = 50% at signing', dep.cash_over_2000 === '50% at signing', JSON.stringify(dep));
+ok('NBD rules_reference: cash_over_2000 = 50%, with each state\'s date', dep.cash_over_2000 === '50% before work begins in Ohio, at signing in Kentucky', JSON.stringify(dep));
 ok('NBD rules_reference: the old cash_2000_and_up key is gone (it said $2,000 itself takes 50%)',
   !('cash_2000_and_up' in dep) && !('cash_under_2000' in dep));
 ok('NBD rules_reference: Ohio and Kentucky lines still there', /OVER \$25,000/.test(dep.ohio_over_25000 || '') && /nothing due at signing/.test(dep.insurance || ''));

@@ -582,7 +582,7 @@ section('E. generate() — no AOB in Kentucky; no KY insurance contract without 
   ok('deal room OH insurance: no KY blocks', !/data-nbd-noc="ky"/.test(cbOh));
   ok('deal room KY insurance: every tier says $0 due at signing', (cbKy.match(/<div class="tier-deposit">[^\n]*?<\/div>/g) || [])
     .every((l) => /Due at signing: <strong>\$0<\/strong>/.test(l)) && (cbKy.match(/tier-deposit/g) || []).length >= 3);
-  ok('deal room OH insurance: tiers keep the deductible at signing', /Due at signing: <strong>\$1,000<\/strong>/.test(cbOh));
+  ok('deal room OH insurance: tiers state the agreement\'s schedule (2026-12-27)', /Due before work begins: <strong>\$5,000<\/strong>/.test(cbOh) && !/Due at signing/.test(cbOh));
   let threw = null;
   try { closeBoard('').generatePageHTML(deal(KY_ADDR, true)); } catch (e) { threw = e; }
   ok('deal room KY insurance without a business address is refused', !!threw && threw.code === 'ky-address-required');

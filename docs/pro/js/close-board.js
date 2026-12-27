@@ -721,15 +721,16 @@
     const claim = (src.claim && typeof src.claim === 'object') ? src.claim : {};
     const mode = src.mode || src.jobMode || '';
     const ov = src.depositPlan && src.depositPlan.override;
-    // An estimate on the insurance terms from before 2026-12-27 keeps them on
-    // its deal page too (deposit-rule.js keepsPriorInsuranceTerms).
-    const priorIns = !!(src.depositPlan && src.depositPlan.rule === 'insurance');
+    // An estimate on the payment terms from before 2026-12-27 keeps them on
+    // its deal page too (deposit-rule.js priorTermsStamp).
+    const DR = window.NBDDepositRule;
+    const prior = (DR && DR.priorTermsStamp) ? DR.priorTermsStamp(src.depositPlan) : null;
     const basis = {
       mode: String(mode || ''),
       claim: { deductible: _num(claim.deductible), acv: _num(claim.acv) },
       addr: String(src.addr || src.address || ''),
-      depositPlan: (ov || priorIns) ? Object.assign(
-        { override: ov ? { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } : null }, priorIns ? { rule: 'insurance' } : {}) : null,
+      depositPlan: (ov || prior) ? Object.assign(
+        { override: ov ? { pct: _num(ov.pct), amountCents: _num(ov.amountCents) } : null }, prior) : null,
       depositPctOverride: _num(src.depositPctOverride != null ? src.depositPctOverride : src.depositOverridePct),
       // Ohio ORC 4722.04 inputs (2026-10-11), read back by fromEstimate.
       specialOrderAmount: _num(src.specialOrderAmount),

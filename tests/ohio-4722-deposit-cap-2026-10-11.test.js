@@ -68,7 +68,7 @@ section('1. Ohio cash job — the $25,000 boundary');
   ok('$27,432.18: second payment $11,000 (50% target $13,725 less the signing deposit)', rowOf(odd, 'milestone').amountCents === 1100000);
   invariants('$27,432.18', odd);
   ok('plan.kind says ohio-cap', odd.kind === 'ohio-cap' && odd.ohio && odd.ohio.applies === true && odd.ohio.reduced === true);
-  ok('the customer summary names the due-on-delivery payment and the signing deposit', /10% deposit of \$2,725 due at signing/.test(odd.summary) && /due when your materials are delivered or work begins/.test(odd.summary), odd.summary);
+  ok('the customer summary names the due-on-delivery payment and the signing deposit', /10% deposit of \$2,725 due before work begins/.test(odd.summary) && /due when your materials are delivered or work begins/.test(odd.summary), odd.summary);
   ok('payment 2 is never described as due at signing', rowOf(odd, 'milestone').due !== 'At signing');
 }
 
@@ -109,7 +109,7 @@ section('3. Special-order, non-returnable items (75% on top of the 10%)');
 section('4. Config-driven milestone schedule (10 / 40 / 50)');
 {
   const off = R.compute({ total: 30000, address: OH, config: { OH_MILESTONE_ENABLED: 0 } });
-  ok('milestone off: 10% at signing, the rest on completion', cents(off) === 300000 && !rowOf(off, 'milestone') && rowOf(off, 'balance').amountCents === 2700000);
+  ok('milestone off: 10% before work begins, the rest on completion', cents(off) === 300000 && !rowOf(off, 'milestone') && rowOf(off, 'balance').amountCents === 2700000);
   const sched = R.compute({ total: 30000, address: OH, config: { OH_MILESTONE_PCT: 30 } });
   ok('a 10 / 30 / 60 schedule', rowOf(sched, 'milestone').amountCents === 900000 && rowOf(sched, 'balance').amountCents === 1800000, JSON.stringify(sched.rows));
   const cap5 = R.compute({ total: 30000, address: OH, config: { OH_CAP_PCT: 5, OH_MILESTONE_PCT: 45 } });
@@ -285,7 +285,7 @@ section('11. Builder inputs ride the V3 wizard, the save, the deal room and the 
   const ui = lf(read('docs/pro/js/estimate-v2-ui.js'));
   ok('V2 builder has the special-order and construction-loan inputs', /id="v2specialOrder"/.test(ui) && /id="v2constructionLoan"/.test(ui));
   ok('both are saved with the estimate and re-read on reopen', /specialOrderAmount: \(state\.specialOrderAmount > 0\)/.test(ui) && /state\.constructionLoan = doc\.constructionLoan === true/.test(ui));
-  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: \(_ov \|\| _priorIns\) \? [^\n]* : null,\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
+  ok('both reach the rule through _depositPlanFor and the deal basis', /specialOrder: state\.specialOrderAmount/.test(ui) && /depositPlan: \(_ov \|\| _prior\) \? [^\n]* : null,\s*\/\/[^\n]*\n[^\n]*\n\s*specialOrderAmount/.test(ui));
   const v3 = lf(read('docs/pro/js/estimate-v3-wizard.js'));
   ok('the V3 wizard shows the block on the Review step', /\['#v2ohioTerms', 'review'\]/.test(v3));
   ok('the inputs use delegated data-state handlers (no inline handlers)', !/on(click|change|input)=/.test(ui.slice(ui.indexOf('id="v2ohioTerms"'), ui.indexOf('id="v2ohioTerms"') + 900)));

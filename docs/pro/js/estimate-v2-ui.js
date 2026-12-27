@@ -3935,7 +3935,8 @@
       // construction-loan flag the rep entered on this estimate.
       specialOrder: state.specialOrderAmount,
       constructionLoan: state.constructionLoan === true,
-      priorInsuranceTerms: _keepsPriorInsuranceTerms(R),
+      priorInsuranceTerms: _keepsPriorTerms(R.keepsPriorInsuranceTerms),
+      priorCashTerms: _keepsPriorTerms(R.keepsPriorCashTerms),
       // The linked lead's claim number / carrier / jobType make it an
       // insurance job for the KY hold even when priced in cash or per-square
       // mode — the same test that puts the KY notices on the contract
@@ -3944,12 +3945,11 @@
     });
   }
   // "New documents only" (Joe, 2026-12-27): an estimate reopened as saved keeps
-  // the insurance payment terms it went out with. The first edit moves it to the
+  // the payment terms it went out with. The first edit moves it to the
   // contract's schedule (a signed one can then only be saved as a copy).
-  function _keepsPriorInsuranceTerms(R) {
+  function _keepsPriorTerms(test) {
     const doc = state._reopenedDoc;
-    return !!(doc && state._reopenedClean === true && typeof R.keepsPriorInsuranceTerms === 'function'
-      && R.keepsPriorInsuranceTerms(doc));
+    return !!(doc && state._reopenedClean === true && typeof test === 'function' && test(doc));
   }
   function _linkedLeadForDeposit() {
     const id = state.leadId || (state.customer && state.customer.leadId) || null;
@@ -9126,12 +9126,13 @@
     // page prices each tier through deposit-rule.js fromEstimate on these —
     // the same mode / claim / address the estimate, contract and invoice use.
     const _ov = estimate.depositPlan && estimate.depositPlan.override;
-    const _priorIns = !!(estimate.depositPlan && estimate.depositPlan.rule === 'insurance');
+    const _DR = window.NBDDepositRule;
+    const _prior = (_DR && _DR.priorTermsStamp) ? _DR.priorTermsStamp(estimate.depositPlan) : null;
     const depositBasis = {
       mode: estimate.mode || state.jobMode,
       claim: { deductible: cl.deductible, acv: cl.acv },
       addr: c.address || '',
-      depositPlan: (_ov || _priorIns) ? { override: _ov || null, rule: _priorIns ? 'insurance' : undefined } : null,
+      depositPlan: (_ov || _prior) ? Object.assign({ override: _ov || null }, _prior) : null,
       // Ohio ORC 4722.04 inputs (2026-10-11): the deal page's tier deposits
       // must apply the same special-order / construction-loan the estimate did.
       specialOrderAmount: (state.specialOrderAmount > 0) ? Number(state.specialOrderAmount) : null,

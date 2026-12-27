@@ -16,6 +16,8 @@
  *      keeps them on everything made from it, and the rep is told
  *   4. NBD only: another company's insurance jobs keep the deductible rule
  *   5. no other NBD Pro text still says an Ohio deductible is due at signing
+ *   6. an Ohio cash deposit is due "before work begins" too: same amounts, and
+ *      Kentucky, an unread state, other companies and old papers keep "at signing"
  *
  * Run: node tests/ohio-insurance-schedule-2026-12-27.test.js
  */
@@ -68,10 +70,22 @@ for (const [who, R] of COPIES) {
   }));
   ok('…and so is what a Kentucky invoice asks for', R.invoiceDeposit(R.compute({ total: 15000, mode: 'insurance', deductible: 2000, acv: 10500, address: KY })).depositCents === 1050000);
   ok('an insurance job whose state cannot be read is still held like Kentucky', R.compute({ total: 15000, mode: 'insurance', address: '' }).kyHold === true);
-  ok('cash jobs are the same plan, field for field', [900, 2000, 12000, 30000].every((total) => {
-    const j = { mode: 'cash', address: OH, total };
-    return JSON.stringify(R.compute(j)) === JSON.stringify(R.compute(Object.assign({ config: off }, j)));
-  }));
+
+  // 6. Ohio cash: the date changes, nothing else.
+  const cashJobs = [{ total: 900 }, { total: 2000 }, { total: 12000 }, { total: 30000 }, { total: 30000, specialOrder: 4000 }, { total: 12000, overrideAmount: 700 }];
+  const cash = (address, k, more) => R.compute(Object.assign({ mode: 'cash', address }, k, more));
+  const undated = (p) => JSON.stringify(p).replace(/before work begins/gi, (m) => (m[0] === 'B' ? 'At signing' : 'at signing'));
+  ok('Ohio cash: only "at signing" changes, to "before work begins"; every amount is the same',
+    cashJobs.every((k) => undated(cash(OH, k)) === undated(cash(OH, k, { config: off })) && !/at signing/i.test(JSON.stringify(cash(OH, k)))),
+    cashJobs.map((k) => cash(OH, k).summary));
+  ok('…the sentence', cash(OH, { total: 12000 }).summary === '50% deposit of $6,000 due before work begins; balance of $6,000 due on completion.', cash(OH, { total: 12000 }).summary);
+  ok('Kentucky cash, and a property whose state cannot be read: the same plan, field for field',
+    [KY, ''].every((a) => cashJobs.every((k) => JSON.stringify(cash(a, k)) === JSON.stringify(cash(a, k, { config: off })))));
+  const oldCash = { grandTotal: 12000, mode: 'cash', addr: OH, depositPlan: R.toStored(cash(OH, { total: 12000 }, { priorCashTerms: true })) };
+  ok('an estimate stamped "at signing" keeps it, and so does its deal page', /due at signing/.test(R.fromEstimate(oldCash).summary)
+    && /due at signing/.test(R.fromEstimate(Object.assign({}, oldCash, { depositPlan: R.priorTermsStamp(oldCash.depositPlan) })).summary));
+  const newCash = Object.assign({}, oldCash, { depositPlan: R.toStored(cash(OH, { total: 12000 })), status: 'sent' });
+  ok('one stamped "before work begins", then sent, keeps that', /due before work begins/.test(R.fromEstimate(newCash).summary) && R.priorTermsStamp(newCash.depositPlan) === null);
 
   // 3. New documents only.
   const est = { grandTotal: 15000, mode: 'insurance', addr: OH, claim: { deductible: 2000, acv: 10500 } };
@@ -88,13 +102,14 @@ for (const [who, R] of COPIES) {
   ok('an unsent estimate with no stamp: the contract\'s schedule ($7,500)', fresh.rule === 'insurance-schedule' && fresh.depositCents === 750000);
   const saved = Object.assign({}, est, { depositPlan: R.toStored(fresh), signatureStatus: 'signed' });
   ok('…once stamped and signed, it keeps the contract\'s schedule', R.fromEstimate(saved).summary === fresh.summary && !R.keepsPriorInsuranceTerms(saved));
-  ok('a sent CASH estimate is untouched by any of this', R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OH, status: 'sent' }).summary === '50% deposit of $6,000 due at signing; balance of $6,000 due on completion.');
+  ok('a sent CASH estimate with no stamp keeps "at signing"', R.fromEstimate({ grandTotal: 12000, mode: 'cash', addr: OH, status: 'sent' }).summary === '50% deposit of $6,000 due at signing; balance of $6,000 due on completion.');
 
   // 4. NBD only. The server passes another company's own config.
   for (const profile of [{}, { businessRules: { deposit: { noDepositUnderCents: 0, depositPct: 30, roundToCents: 100 } } }]) {
     const config = depositConfigFor('another-company', profile);
     const p = ins(12000, { deductible: 1000, config });
     ok('another company (' + (profile.businessRules ? 'its own deposit' : 'no rule set') + '): its insurance jobs keep the deductible rule', p.rule === 'insurance' && p.depositCents === 100000, p.rule);
+    ok('…and its cash jobs keep "at signing"', !/before work begins/i.test(JSON.stringify(R.compute({ total: 12000, mode: 'cash', address: OH, config }))));
     ok('…its policy text too, with no note about NBD\'s contract', /the homeowner’s deductible is due at signing/.test(R.policyText(config))
       && !/old insurance payment terms/.test(R.fromEstimate(Object.assign({}, est, { status: 'sent' }), { config }).repNote));
   }

@@ -98,7 +98,7 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       && big.invoice.balanceDue === 15000 && big.invoice.amountPaid === 0 && big.invoice.depositPaid === false);
     ok('…the same fields createInvoiceFromEstimate writes (owner createdBy, companyId, jobId, terms, Bill To)',
       big.invoice.createdBy === 'u1' && big.invoice.companyId === 'u1' && big.invoice.leadId === 'L1' && big.invoice.estimateId === 'E1'
-      && big.invoice.customerName === 'Pat Jones' && big.invoice.customerEmail === 'pat@x.test' && /^Net 7\. 50% deposit of \$7,500 due at signing/.test(big.invoice.terms)
+      && big.invoice.customerName === 'Pat Jones' && big.invoice.customerEmail === 'pat@x.test' && /^Net 7\. 50% deposit of \$7,500 due before work begins/.test(big.invoice.terms)
       && big.invoice.taxRate === 0 && big.invoice.total === 15000 && 'jobId' in big.invoice && big.invoice.kyInsuranceHold === false);
     ok('…one per-SQ summary line at the tier price, named for the customer', big.invoice.items.length === 1 && big.invoice.items[0].description === 'Roofing system — Preferred tier' && big.invoice.items[0].total === 15000);
     ok('…marked as the server draft (autoDraft.kind deposit_on_sign) and recognised by isDepositDraft',

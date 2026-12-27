@@ -13,7 +13,9 @@ on, and over $25,000 the cap splits it 10 / 40 / 50 like a cash job. The agreeme
 itself names no 10% limit; that is still an open question for counsel. The older
 "deductible at signing" terms stay for other companies and for papers made from an
 estimate that already carries them (`keepsPriorInsuranceTerms`). Kentucky is
-unchanged. Tests: `tests/ohio-insurance-schedule-2026-12-27.test.js`.
+unchanged. An Ohio cash deposit keeps its
+amounts (this cap included) and is now "due before work begins", not "at signing"
+(Joe, same day); Kentucky cash keeps "at signing". Tests: `tests/ohio-insurance-schedule-2026-12-27.test.js`.
 
 Source finding: the Grok public-site audit (PR #2337, the audit note
 `GROK-SITE-AUDIT-OHIO-4722-2026-10-11` under `documentation/audit/`) found that

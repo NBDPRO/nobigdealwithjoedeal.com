@@ -937,7 +937,7 @@
           id: 'payment', title: 'Payment & Schedule', collapsed: false,
           fields: [
             // Deposit rule (2026-09-25): both prefill from deposit-rule.js —
-            // cash under $2,000 no deposit, $2,000+ 50%, Ohio insurance the
+            // cash $2,000 or less no deposit, over it 50%, Ohio insurance the
             // agreement's schedule. A Deposit Amount the rep edits is
             // a rep override: the contract's schedule honors it (never below
             // an insurance deductible). Were "Typically 50%" + a 50% literal.
@@ -1897,7 +1897,7 @@
             // balance as the final payment so the schedule foots.
             { key: 'payment1Amount', label: 'Payment 1 Amount', type: 'currency', required: true,
               source: 'computed.depositPayment1', persist: PERSIST.DOCUMENT,
-              help: 'From the deposit rule: the deposit on a cash job, due at signing. An insurance job outside Kentucky: what the note above says is due first.' },
+              help: 'From the deposit rule: the deposit on a cash job, due before work begins in Ohio or at signing in Kentucky. An insurance job outside Kentucky: what the note above says is due first.' },
             { key: 'payment1Date', label: 'Payment 1 Date', type: 'date', required: true,
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
             { key: 'payment2Amount', label: 'Payment 2 Amount', type: 'currency',
@@ -3704,9 +3704,10 @@
   function applyPaymentAgreementPlan(data, plan, touched) {
     // The contract's schedule (2026-12-27): a deposit due before work begins,
     // not a deductible due the day the paper is made.
+    // An Ohio cash deposit is due then too; its balance keeps the cash words.
     var schedule = plan.rule === 'insurance-schedule';
     var ins = plan.mode === 'insurance' && !schedule;
-    if (schedule) {
+    if (schedule || (plan.label === 'Due before work begins' && plan.depositCents > 0)) {
       // Payment 1 Date prefills with today; a date the rep typed still wins.
       if (data.depositDue == null && (isEmpty(data.payment1Date) || data.payment1Date === computeValue('todayISO', {}))) {
         data.depositDue = 'Before work begins';
@@ -3714,7 +3715,7 @@
       if (!isEmpty(data.payment2Amount) && data.progressDue == null && !data.payment2Date) {
         data.progressDue = 'When your materials are delivered or work begins';
       }
-      if (data.finalDue == null) data.finalDue = 'When the work is complete';
+      if (schedule && data.finalDue == null) data.finalDue = 'When the work is complete';
     }
     if (data.depositLabel == null) data.depositLabel = ins ? 'Your deductible' : 'Deposit';
     if (ins && !(touched && touched.payment2Amount) && !isEmpty(data.payment2Amount)) {
