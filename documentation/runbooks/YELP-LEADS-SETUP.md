@@ -51,22 +51,27 @@ Notification Settings**, and turn the switches on. These go to the email on the 
 3. In Zapier (Joe's account, signed in to Yelp for Business as the user who manages the listing; Request a
    Quote must be on): trigger **Yelp Leads > New Lead**.
 4. Action, either of:
-   - **Webhooks by Zapier > POST** (needs a paid Zapier plan): URL
-     `https://us-central1-nobigdeal-pro.cloudfunctions.net/yelpLeadWebhook`, payload type JSON, header
-     `X-NBD-Webhook-Token` = the token, and the fields below.
-   - **Code by Zapier > Run JavaScript** (on the free plan too, but each run is cut off after 1 second, so test
-     it with a few leads before relying on it). Input data = the fields below plus `token`:
+   - **Code by Zapier > Run JavaScript** (works on the free plan and on a paid one, so start here). The free plan
+     cuts each run off after 1 second, and a sleeping server can take longer to answer, so this code stops
+     waiting at 0.8 seconds: the lead is already on its way and NBD Pro keeps working on it. Input data = the
+     fields below plus `token`:
 
      ```js
      const { token, ...lead } = inputData;
-     const r = await fetch('https://us-central1-nobigdeal-pro.cloudfunctions.net/yelpLeadWebhook', {
+     const answer = fetch('https://us-central1-nobigdeal-pro.cloudfunctions.net/yelpLeadWebhook', {
        method: 'POST',
        headers: { 'Content-Type': 'application/json', 'X-NBD-Webhook-Token': token },
        body: JSON.stringify(lead),
-     });
-     if (!r.ok) throw new Error('NBD Pro answered ' + r.status + ': ' + await r.text());
-     return { status: r.status };
+     }).then(async (r) => ({ ok: r.ok, result: r.status + ' ' + (await r.text()) }));
+     const tooSlow = new Promise((done) => setTimeout(() => done({ ok: true, result: 'sent, no answer yet' }), 800));
+     const out = await Promise.race([answer, tooSlow]);
+     if (!out.ok) throw new Error('NBD Pro answered ' + out.result);
+     return out;
      ```
+   - **Webhooks by Zapier > POST** (paid plans and the trial only): URL
+     `https://us-central1-nobigdeal-pro.cloudfunctions.net/yelpLeadWebhook`, payload type JSON, header
+     `X-NBD-Webhook-Token` = the token, and the fields below. If it is built during the trial, it stops when the
+     trial ends.
 5. Fields. Pick the matching Yelp value for each; the names on the left must be typed exactly:
 
    | Field | Yelp value | Needed |
@@ -83,8 +88,19 @@ Notification Settings**, and turn the switches on. These go to the email on the 
 6. Test with `test` = `true`: Zapier should show `{"ok":true,"test":true}` and nothing appears in NBD Pro. Take
    `test` out, publish the Zap, and check the first real lead: one card, one email, one push.
 
-Zapier's free plan checks some apps only every 15 minutes, and Yelp's page doesn't say whether New Lead is
-instant. Time the first few real leads against the Yelp app before trusting it for speed.
+## Which Zapier plan
+
+Read on Zapier's own pages on 2026-12-27:
+
+- **Free ($0) should cover it.** It allows one trigger and one action, 100 tasks a month (one lead = one task) and
+  Code by Zapier with 1 second per step. Zapier marks Yelp's New Lead as instant, so the 15-minute wait for
+  checked apps does not apply, and its Yelp pages don't mark Yelp Leads as a premium app.
+- **A new account starts on a 14-day Professional trial.** No card is asked for, and it drops to Free with no
+  charge. The 1-second limit starts then, so check the first leads after day 14 again.
+- **Professional**, if Free isn't enough: from $19.99 a month billed yearly, 30 seconds per code step, webhooks.
+
+Not tried on a real Zapier account. Two things only the account can show: whether Yelp Leads asks for a paid plan,
+and how fast New Lead arrives. Time the first few real leads against the Yelp app.
 
 ## Turning it off
 
