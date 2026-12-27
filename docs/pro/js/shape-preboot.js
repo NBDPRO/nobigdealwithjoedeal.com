@@ -31,9 +31,10 @@
 (function () {
   var de = document.documentElement;
   function get(k) { return localStorage.getItem(k); }
+  function set(k, v) { de.setAttribute(k, v); }
   // Stamp the layout and, while the page is still parsing, write its stylesheet.
   function stamp(id) {
-    de.setAttribute('data-layout', id);
+    set('data-layout', id);
     if (document.readyState === 'loading') {
       document.write('<link rel="stylesheet" id="nbd-layout-css" data-layout-css="' + id + '" href="/pro/css/layouts/' + id + '.css">');
     }
@@ -41,7 +42,7 @@
   try {
     var shape = get('nbd_shape_style');
     if (shape && shape !== 'sharp') {
-      de.setAttribute('data-shape', shape);
+      set('data-shape', shape);
     }
     // Surface style (Comfort: Solid / Tinted / Glass, 2026-10-11). Same
     // pre-paint rule as density: stamp it before CSS so a Glass user never
@@ -50,7 +51,7 @@
     // engine is up; until then the raw frost value is used.
     var surf = get('nbd_surface_style');
     if (surf === 'tinted' || surf === 'glass') {
-      de.setAttribute('data-surface', surf);
+      set('data-surface', surf);
       var sb = parseInt(get('nbd_surface_blur'), 10);
       var sf = parseInt(get('nbd_surface_frost'), 10);
       if (sb >= 0 && sb <= 30) de.style.setProperty('--glass-blur', sb + 'px');
@@ -59,7 +60,7 @@
     // Sunlight mode in every layout (idea #12): 'on' paints black-on-white from
     // the first frame. 'auto' starts off and field-sunlight.js turns it on at a
     // customer's address. Absent / 'off' is the no-op default.
-    if (get('nbd_sunlight') === 'on') document.documentElement.classList.add('sun-all');
+    if (get('nbd_sunlight') === 'on') de.classList.add('sun-all');
   } catch (e) {}
   try {
     // This tab was showing a homeowner their estimate (js/layouts/present.js):
@@ -72,7 +73,7 @@
   } catch (e) {}
   try {
     var c = JSON.parse(get('nbd_layout_resolved') || 'null');
-    if (!c || typeof c !== 'object') return;
+    if (!c) return;
     // Another account's cache on a shared device paints nothing (#2467 follow-up,
     // audit D34): the login and sign-up pages write who just signed in
     // (nbd_signin_uid) before opening the dashboard, and the engine corrects
@@ -80,19 +81,19 @@
     var who = get('nbd_signin_uid');
     if (who && c.uid && who !== c.uid) return;
     var coarse = false;
-    try { coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) {}
+    try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
     var w = window.innerWidth || 1024;
     var surface = w <= 768 ? 'phone' : (w <= 1180 && coarse ? 'tablet' : 'desktop');
-    if (c.glove === true) de.setAttribute('data-tap', 'glove');
+    if (c.glove === true) set('data-tap', 'glove');
     var id = c.byDevice && c.byDevice[surface];
     // 'pixel' was never a real layout (no stylesheet, no implementation) and is
     // no longer offered (2026-10-15): a cache left from when it was in the
     // picker paints Classic and asks for no missing pixel.css.
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || id === 'classic' || id === 'pixel') return;
     // this layout's own button size (layout-system.js densityFor): big = glove, compact = 48px
-    var dz = c.density && typeof c.density === 'object' ? c.density[id] : null;
-    if (dz === 'big') de.setAttribute('data-tap', 'glove');
-    else if (dz === 'compact') de.setAttribute('data-tap', 'compact');
+    var dz = (c.density || {})[id];
+    if (dz === 'big') set('data-tap', 'glove');
+    else if (dz === 'compact') set('data-tap', 'compact');
     else if (dz === 'comfortable') de.removeAttribute('data-tap');
     stamp(id);
   } catch (e) {}
