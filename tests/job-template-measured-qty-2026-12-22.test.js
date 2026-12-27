@@ -147,7 +147,7 @@ const quote = (env, id, typed, choices) => env.JT.resolveSelection([{ templateId
       }));
     });
     ok(all.length + ' templates, ' + builds + ' builds: same lines and totals', same === builds && builds >= 1080, off.slice(0, 5));
-    ok('every template that follows a measurement was in there', following.length === 21, following.length);
+    ok('every template that follows a measurement was in there', following.length === 23, following.length);
     ok('a measurement that was not typed moves nothing', qtys(JT.resolveSelection([{ templateId: GUTTERS }], { measurements: { eaveLf: 260 } }))['GTR 5K-AL'] === 150);
   }
 

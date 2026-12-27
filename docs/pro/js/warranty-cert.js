@@ -28,6 +28,16 @@ var WC_TIER_DESCS = WC_TIER_DESCS || {
   beyond: 'NBD will return and correct any labor-related defect at no charge for ' + _wcYears(WC_LABOR_YEARS.beyond) + ' from the installation date (written workmanship warranty). Fully transferable — follows the property through all subsequent owners. Annual courtesy inspection included. The TAMKO HailGuard shingles also carry TAMKO\'s HailGuard hail warranty (manufacturer terms apply).'
 };
 
+// What the roof on this job is (tenant-rules.js roofOf): its kind, and whether
+// Beyond's TAMKO HailGuard is really on it. The certificate of a paid job
+// (listed) names HailGuard only when its estimate lists it; a manual
+// certificate with no roof named keeps the package's rule.
+function _wcRoof() {
+  var TR = window.NBDTenantRules;
+  var r = (TR && typeof TR.roofOf === 'function') ? TR.roofOf(_wcCurrentJob.lineItems) : {};
+  return { other: !r.sh && !!r.other, hail: !!r.hail || (!r.sh && !r.other && !_wcCurrentJob.listed) };
+}
+
 // Per-cert-tier wording flags, shared by the server payload and the legacy
 // html fallback. Unknown values read as Standard (the select's default), so a
 // stray key never prints Elite/Beyond terms.
@@ -105,7 +115,8 @@ function _wcFromEstimate(lead) {
   var toCert = function (t) {
     var k = String(t || '').toLowerCase();
     if (WC_CERT_TIERS.indexOf(k) !== -1) return k;
-    var m = String((cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(k) : k) || '').toLowerCase();
+    // The customer page loads no estimate-config.js: its own names for the same tiers.
+    var m = String((cfg && typeof cfg.tierLabel === 'function' ? cfg.tierLabel(k) : ({ good: 'standard', better: 'preferred', best: 'elite' })[k]) || '').toLowerCase();
     return WC_CERT_TIERS.indexOf(m) !== -1 ? m : '';
   };
   var name = String(est.name || est.title || '').trim();
@@ -132,7 +143,10 @@ function _wcTier() {
 function _wcTierDesc(tier) {
   var fx = _wcCurrentJob.fixed;
   if (tier === 'workmanship') return (fx && fx.jobText) || '';
-  return WC_TIER_DESCS[tier] || '';
+  var d = WC_TIER_DESCS[tier] || '', roof = _wcRoof();
+  if (tier === 'economy' && roof.other) d = d.replace('The shingles carry', 'The installed materials carry');
+  if (tier === 'beyond' && !roof.hail) d = d.replace(/ The TAMKO HailGuard shingles also carry .*$/, '');
+  return d;
 }
 
 // The NBD Pledge line on a certificate (Joe, 2026-12-25), in place of the estimate's
@@ -147,7 +161,7 @@ const WC_PLEDGE_JOB = 'NBD Pledge: Written workmanship warranty for your job, sp
 function _wcLines(tier, isNbd) {
   const TR = window.NBDTenantRules;
   if (TR && typeof TR.warrantyLines === 'function') {
-    const l = TR.warrantyLines({ tier, isNbd, lineItems: _wcCurrentJob.lineItems, extendedWarranty: _wcCurrentJob.extendedWarranty });
+    const l = TR.warrantyLines({ tier, isNbd, lineItems: _wcCurrentJob.lineItems, extendedWarranty: _wcCurrentJob.extendedWarranty, listed: _wcCurrentJob.listed });
     return Object.assign(l, { pledge: l.pledge ? WC_PLEDGE : null });
   }
   const eco = tier === 'economy';
@@ -165,12 +179,13 @@ function _wcLines(tier, isNbd) {
 // The lines for a job-type warranty (gutters, guards, a repair, mixed): the
 // estimate's own sentence as the written warranty, the Pledge for NBD, and no
 // shingle or package manufacturer claim (none comes with this certificate).
+// The job-type years are NBD's; another company prints its own words or none.
 function _wcJobLines(isNbd, fx) {
   const base = _wcLines('standard', isNbd);
-  const text = String((fx && fx.jobText) || '').replace(/\.\s*$/, '');
+  const text = String((isNbd ? fx && fx.jobText : _wcOwnWorkmanship('workmanship')) || '').replace(/\.\s*$/, '');
   return {
     pledge: base.pledge ? WC_PLEDGE_JOB : null,
-    workmanship: text ? 'Written workmanship (labor) warranty: ' + text : null,
+    workmanship: text ? (isNbd ? 'Written workmanship (labor) warranty: ' : '') + text : null,
     isPledge: base.isPledge,
     maker: null,
     manufacturer: 'Manufacturer warranty: per manufacturer — see your estimate'
@@ -269,9 +284,8 @@ function updateCertPreview() {
   const isNbd = !_b || (!_b.legalName && !_b.notPlatform) || _b.legalName === 'No Big Deal Home Solutions';
   const raw = _wcTierDesc(tier);
   // Another company never inherits NBD's lifetime terms (2026-10-06): its own
-  // configured workmanship sentence, or nothing. A job-type warranty is the
-  // estimate's own sentence, whoever the company is.
-  const _terms = (isNbd || tier === 'workmanship') ? raw : _wcOwnWorkmanship(tier);
+  // configured workmanship sentence, or nothing.
+  const _terms = isNbd ? raw : _wcOwnWorkmanship(tier);
   desc.textContent = _wcCurrentJob.fixed
     ? (_terms ? _terms + ' ' : '') + '(From the estimate. To change it, make a new estimate for the homeowner to sign.)'
     : _terms;
@@ -288,6 +302,80 @@ function updateCertPreview() {
   // Same for the modal's eyebrow ("NBD Guarantee" above the title).
   const eyebrow = document.getElementById('wcEyebrow');
   if (eyebrow) eyebrow.textContent = seal ? seal + ' Guarantee' : 'Guarantee';
+}
+
+// What one certificate says for its tier: the terms, the lines and the flags.
+// One source for the wizard's certificate and the paid-job packet's.
+function _wcTerms(tier, fx, isNbd) {
+  const isJobType = tier === 'workmanship';
+  const _lab = (k) => 'NBD Pledge · ' + WC_LABOR_YEARS[k] + '-Year Labor Warranty';
+  const lines = isJobType ? _wcJobLines(isNbd, fx) : _wcLines(tier, isNbd);
+  const _cfgW = window.NBD_ESTIMATE_CONFIG;
+  const _pkg = (k, fb) => (_cfgW && typeof _cfgW.tierLabel === 'function') ? (_cfgW.tierLabel(k) || fb) : fb;
+
+  const tierLabels = isNbd ? {
+    economy: 'Economy — ' + _lab('economy'),
+    standard: 'Standard — ' + _lab('standard'),
+    preferred: 'Preferred — ' + _lab('preferred') + ' (Transferable to One Owner)',
+    elite: 'Elite — ' + _lab('elite') + ' (Fully Transferable + Annual Inspection)',
+    beyond: 'Beyond — ' + _lab('beyond') + ' (Fully Transferable + Annual Inspection' + (_wcRoof().hail ? ' + TAMKO HailGuard Hail Warranty)' : ')')
+  } : {
+    economy: _pkg('economy', 'Economy'), standard: _pkg('good', 'Standard'), preferred: _pkg('better', 'Preferred'),
+    elite: _pkg('best', 'Elite'), beyond: _pkg('beyond', 'Beyond')
+  };
+  const _jobYears = isJobType && isNbd ? (Number(fx.years) || 0) : 0;
+  const tierLabel = isJobType
+    ? ((isNbd ? 'NBD Pledge · ' : '') + (_jobYears ? _jobYears + '-Year Labor Warranty' : 'Workmanship (Labor) Warranty'))
+    : (tierLabels[tier] || tierLabels.standard);
+  // WC_TIER_DESCS and the job-type sentences are NBD's terms; another company's
+  // are its own sentence (Lincoln, 2026-12-26).
+  const _rawDesc = _wcTierDesc(tier) || WC_TIER_DESCS.standard;
+  const tierDesc = isNbd ? _rawDesc : _wcOwnWorkmanship(tier);
+
+  // NBD's tier perks (transfer, inspection) are NBD's terms — never another company's.
+  const _flags = _wcTierFlags(tier);
+  // isBeyond only words HailGuard, so it follows the shingle; the 20-year terms are isElite.
+  const _roof = _wcRoof();
+  const isEconomy = _flags.isEconomy, isBeyond = _flags.isBeyond && _roof.hail;
+  const isElite = isNbd && _flags.isElite, isPreferred = isNbd && _flags.isPreferred;
+  return { lines, tierLabel, tierDesc, isEconomy, isBeyond, isElite, isPreferred, noShingles: _roof.other,
+    laborYears: isNbd ? (isJobType ? _jobYears : (WC_LABOR_YEARS[tier] || 0)) : 0 };
+}
+
+// The warranty page of the paid-job packet (js/job-packet.js, 2026-12-26): the
+// certificate's own words for the estimate the customer paid for. No wizard and
+// nothing saved. → { none: true } (no warranty on it, or none to read) | the fields
+// functions/job-packet.js warranty() prints, plus work (what to prefill).
+function _wcForPacket(lead, est) {
+  const fx = lead && est ? _wcFromEstimate(Object.assign({}, lead, { primaryEstimateId: est.id })) : null;
+  // The materials the customer signed for, like the package: never a later, unsigned edit.
+  const rowsApi = window.NBDCustomerEstimateRows;
+  const paidEst = (rowsApi && typeof rowsApi.hasUnsignedChanges === 'function' && rowsApi.hasUnsignedChanges(est)) ? rowsApi.signedView(est) : est;
+  if (!fx || fx.none || !fx.tier) return { none: true, noWarranty: !!(fx && fx.none) };
+  // A roof estimate that never named its package: the rest of the page reads it as Preferred. A certificate may not guess.
+  if (fx.product === 'roof' && !(paidEst.tier || paidEst.selectedTier || paidEst.tierName)) return { none: true };
+  const b = (window._brand && window._brand()) || null, TR = window.NBDTenantRules;
+  // Who the company is comes from the sign-in when that is known: a company with no name set is not NBD.
+  const isNbd = (TR && typeof TR.isPlatformTenant === 'function' && TR.companyKey()) ? TR.isPlatformTenant() === true
+    : (!b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions');
+  const was = _wcCurrentJob;
+  let t;
+  try {
+    _wcCurrentJob = { siding: fx.product === 'siding', fixed: fx, listed: true, extendedWarranty: paidEst.extendedWarranty || null,
+      lineItems: [].concat(paidEst.rows || [], paidEst.lineItems || []).map((r) => ({ code: String((r && r.code) || ''), name: String((r && (r.name || r.description || r.desc)) || '') })) };
+    t = _wcTerms(fx.tier, fx, isNbd);
+  } finally { _wcCurrentJob = was; }
+  if (!isNbd && fx.tier === 'workmanship' && !t.lines.workmanship) return { none: true, noWarranty: true };
+  // The customer page loads no estimate-config.js, so tenant-rules.js can't name NBD's years there.
+  const years = WC_LABOR_YEARS[fx.tier];
+  const work = isNbd && years && /see your estimate/.test(t.lines.workmanship || '')
+    ? 'Written workmanship (labor) warranty: ' + years + (years === 1 ? ' year' : ' years') + ' from the installation date' : (t.lines.workmanship || '');
+  return {
+    tier: fx.tier, tierLabel: t.tierLabel, tierTerms: t.tierDesc || '', isEconomy: t.isEconomy, isBeyond: t.isBeyond, isElite: t.isElite, isPreferred: t.isPreferred,
+    laborYears: t.laborYears, pledgeLine: t.lines.pledge || '', workmanshipLine: work, manufacturerLine: t.lines.manufacturer || '', manufacturer: t.lines.maker || '',
+    notRoof: fx.product !== 'roof' || t.noShingles, productWord: fx.product === 'siding' ? 'siding' : 'materials',
+    work: fx.product === 'siding' ? 'Siding replacement' : fx.product === 'roof' ? 'Roof replacement' : fx.name
+  };
 }
 
 async function generateWarrantyCertPDF() {
@@ -346,34 +434,7 @@ async function generateWarrantyCertPDF() {
   // or no workmanship line at all. brandSeal is also the subject the
   // guarantee descriptions name.
   const brandSeal = isNbd ? 'NBD' : (_b.seal || _b.legalName || '');
-  const _lab = (k) => 'NBD Pledge · ' + WC_LABOR_YEARS[k] + '-Year Labor Warranty';
-  const lines = isJobType ? _wcJobLines(isNbd, _fxJob) : _wcLines(tier, isNbd);
-  const _cfgW = window.NBD_ESTIMATE_CONFIG;
-  const _pkg = (k, fb) => (_cfgW && typeof _cfgW.tierLabel === 'function') ? (_cfgW.tierLabel(k) || fb) : fb;
-
-  const tierLabels = isNbd ? {
-    economy: 'Economy — ' + _lab('economy'),
-    standard: 'Standard — ' + _lab('standard'),
-    preferred: 'Preferred — ' + _lab('preferred') + ' (Transferable to One Owner)',
-    elite: 'Elite — ' + _lab('elite') + ' (Fully Transferable + Annual Inspection)',
-    beyond: 'Beyond — ' + _lab('beyond') + ' (Fully Transferable + Annual Inspection + TAMKO HailGuard Hail Warranty)'
-  } : {
-    economy: _pkg('economy', 'Economy'), standard: _pkg('good', 'Standard'), preferred: _pkg('better', 'Preferred'),
-    elite: _pkg('best', 'Elite'), beyond: _pkg('beyond', 'Beyond')
-  };
-  const _jobYears = isJobType ? (Number(_fxJob.years) || 0) : 0;
-  const tierLabel = isJobType
-    ? ((isNbd ? 'NBD Pledge · ' : '') + (_jobYears ? _jobYears + '-Year Labor Warranty' : 'Workmanship (Labor) Warranty'))
-    : (tierLabels[tier] || tierLabels.standard);
-  // WC_TIER_DESCS are NBD's terms; another company's are its own sentence. A
-  // job-type warranty prints the estimate's own sentence.
-  const _rawDesc = _wcTierDesc(tier) || WC_TIER_DESCS.standard;
-  const tierDesc = (isNbd || isJobType) ? _rawDesc : _wcOwnWorkmanship(tier);
-
-  // NBD's tier perks (transfer, inspection) are NBD's terms — never another company's.
-  const _flags = _wcTierFlags(tier);
-  const isEconomy = _flags.isEconomy, isBeyond = _flags.isBeyond;
-  const isElite = isNbd && _flags.isElite, isPreferred = isNbd && _flags.isPreferred;
+  const { lines, tierLabel, tierDesc, isEconomy, isBeyond, isElite, isPreferred, laborYears, noShingles } = _wcTerms(tier, _fxJob, isNbd);
   // Legacy-fallback wording that differs by tier. Economy: a 1-year labor
   // warranty + the manufacturer's standard limited warranty, no system
   // warranty. Beyond: the HailGuard hail warranty is TAMKO's.
@@ -396,8 +457,8 @@ async function generateWarrantyCertPDF() {
       owner, addr, date, tier, work, dateFormatted, certNum,
       tierLabel, tierLabelLong: tierLabel, tierTerms: tierDesc,
       isElite, isPreferred, isEconomy, isBeyond,
-      pledgeLine: lines.pledge || '', laborYears: isNbd ? (isJobType ? _jobYears : (WC_LABOR_YEARS[tier] || 0)) : 0,
-      product,
+      pledgeLine: lines.pledge || '', laborYears,
+      product: product === 'roof' && noShingles ? 'materials' : product,
       workmanshipLine: lines.workmanship || '', manufacturerLine: lines.manufacturer,
       isPledge: !!lines.isPledge, manufacturerName: lines.maker || ''
     });
@@ -483,14 +544,14 @@ async function generateWarrantyCertPDF() {
     ${pledgeFeature ? '<div class="feature"><div class="feature-dot"></div>' + escCert(pledgeFeature) + '</div>' : ''}
     ${termFeature ? '<div class="feature"><div class="feature-dot"></div>' + escCert(termFeature) + '</div>' : ''}
     <div class="feature"><div class="feature-dot"></div>${escCert(mfgFeature)}</div>
-    ${isPreferred||isElite ? '<div class="feature"><div class="feature-dot"></div>Transferable to new owner on sale</div>' : ''}
+    ${isPreferred ? '<div class="feature"><div class="feature-dot"></div>Transferable to one subsequent owner within 30 days of sale</div>' : ''}
     ${isElite ? '<div class="feature"><div class="feature-dot"></div>Annual courtesy inspection included</div>' : ''}
     ${isElite ? '<div class="feature"><div class="feature-dot"></div>Fully transferable — follows the property</div>' : ''}
     <div class="feature"><div class="feature-dot"></div>${isNbd ? 'Backed by No Big Deal Home Solutions' : ('Backed by ' + escCert(_b.legalName))}</div>
     <div class="feature"><div class="feature-dot"></div>${isNbd ? 'Recorded on file at NBD Home Solutions' : ('Recorded on file at ' + escCert(_b.legalName))}</div>
   </div>
 
-  <p style="font-size:11px;color:#666;margin-top:16px;line-height:1.7;">${termFeature ? 'This guarantee covers defects in labor and workmanship only. It does not cover damage caused by acts of nature, severe weather events, improper maintenance, or modifications made by parties other than ' + (isNbd ? 'No Big Deal Home Solutions' : escCert(_b.legalName)) + '. ' : ''}${product === 'roof'
+  <p style="font-size:11px;color:#666;margin-top:16px;line-height:1.7;">${termFeature ? 'This guarantee covers defects in labor and workmanship only. It does not cover damage caused by acts of nature, severe weather events, improper maintenance, or modifications made by parties other than ' + (isNbd ? 'No Big Deal Home Solutions' : escCert(_b.legalName)) + '. ' : ''}${product === 'roof' && !noShingles
     ? 'The ' + escCert(mfgName) + ' shingle warranty' + (isBeyond && lines.maker === 'TAMKO' ? ' (including the HailGuard hail warranty)' : '') + ' is a separate warranty provided directly by ' + ((isEconomy || !lines.maker) ? 'the shingle manufacturer' : escCert(lines.maker))
     : 'Any manufacturer warranty on the ' + (product === 'siding' ? 'siding' : 'materials') + ' is a separate warranty provided directly by the manufacturer'} and is not administered by ${isNbd ? 'No Big Deal Home Solutions' : escCert(_b.legalName)}.</p>
 
@@ -759,6 +820,7 @@ async function _persistWarrantyToLead({ leadId, tier, tierLabel, tierDesc, work,
 window.openWarrantyCertWizard = openWarrantyCertWizard;
 window.updateCertPreview = updateCertPreview;
 window.generateWarrantyCertPDF = generateWarrantyCertPDF;
+window._wcForPacket = _wcForPacket;
 // ══ END WARRANTY CERTIFICATE ═══════════════════════════════════════════════
 
 // Window scope exposures

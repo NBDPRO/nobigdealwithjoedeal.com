@@ -281,9 +281,10 @@
     if (panel.__jcoBound) return;
     panel.__jcoBound = true;
     panel.addEventListener('click', function (ev) {
-      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got]') : null;
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got],[data-jco-packet]') : null;
       if (!t) return;
       if (t.hasAttribute('data-jco-review-got')) { markReviewReceived(t); return; }
+      if (t.hasAttribute('data-jco-packet')) { root.ScriptLoader.load('/pro/js/job-packet.js?v=1').then(function () { if (root.NBDJobPacket) root.NBDJobPacket.open(); }); return; }
       if (t.hasAttribute('data-jco-copy')) {
         var ta = root.document.getElementById(t.getAttribute('data-jco-copy'));
         if (!ta) return;
@@ -510,7 +511,8 @@
         WARRANTY_PROMPT.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></div>';
     }
     // Drafts (post-job-drafts-logic.js): shown, never sent.
-    var drafts = '';
+    // The paid-job packet (js/job-packet.js, loaded on the tap).
+    var drafts = paid && canWrite() ? '<div class="jco-drafts"><button type="button" class="jco-btn" data-jco-packet>Paid-job packet</button></div>' : '';
     var PD = root.PostJobDrafts;
     if (PD) {
       var mo = PD.moments(lead, { paidInFull: paid });

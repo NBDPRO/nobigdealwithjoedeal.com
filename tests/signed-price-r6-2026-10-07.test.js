@@ -429,7 +429,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
       /if \(j\.code === 'price_changed'\) \{ showPriceChanged\(j\); return; \}/.test(dr)
       && /confirmPrice: \(confirmed && confirmed\.tier === selectedTier\) \? confirmed\.price : null/.test(dr)
       && /confirmed = \{ tier: j\.tier, price: Number\(j\.tierPrice\) \};/.test(dr));
-    ok('close-board.js serves the new deal-room.js (?v=8 since a lost answer is checked, 2026-12-22)', /pro\/deal-room\.js\?v=8"/.test(read('docs/pro/js/close-board.js')));
+    ok('close-board.js serves the new deal-room.js (?v=9 since add-ons and colors, 2026-12-25)', /pro\/deal-room\.js\?v=9"/.test(read('docs/pro/js/close-board.js')));
   }
 
   // ════════════════════════════════════════════════════════════════════

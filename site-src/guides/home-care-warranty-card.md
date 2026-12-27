@@ -118,6 +118,6 @@ If you were happy with the job, an honest review helps a small company like mine
 
 # Need us?
 
-Book a free inspection at nobigdealwithjoedeal.com/roof-health-report or call or text me at (859) 420-7382. I reply within 24 hours, usually the same day.
+Book a free roof check at nobigdealwithjoedeal.com/roof-health-report or call or text me at (859) 420-7382. I reply within 24 hours, usually the same day.
 
 Joe Deal, No Big Deal Home Solutions

@@ -416,6 +416,9 @@
     // (the total drops by the tax). Saved with the estimate and reopened.
     ohpInPrices: false,
     noSalesTax: false,
+    // Does this job's town need a permit? Answered on the job template screen
+    // (2026-12-26); false takes the permit out of the per-square price.
+    permitNeeded: null,
     searchFilter: '',
     categoryFilter: 'all',
     // Per-job minimum-charge floor. null means "use engine default"
@@ -508,7 +511,7 @@
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
-    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax,
+    ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
@@ -623,6 +626,8 @@
     if (!B || typeof B.effectiveAddonPrices !== 'function') return;
     let p;
     try { p = B.effectiveAddonPrices() || {}; } catch (_) { return; }
+    // Two stories or more: the label shows the price those gutters are charged at.
+    if (typeof B.gutterRateFor === 'function') p = Object.assign({}, p, { guttersLf: B.gutterRateFor(p, (state.measurements || {}).stories) });
     document.querySelectorAll('#estV2Modal [data-addon-price]').forEach(el => {
       const v = p[el.getAttribute('data-addon-price')];
       if (v != null && v !== '' && Number.isFinite(Number(v))) el.textContent = _fmtTotal(v);
@@ -1473,6 +1478,10 @@
           <div class="v2-field">
             <label>Wall LF (roof meets a wall)</label>
             <input type="number" id="v2wallLf" placeholder="e.g. 24" data-field="wallLf">
+          </div>
+          <div class="v2-field">
+            <label>Eave overhang (inches)</label>
+            <input type="number" id="v2eaveOverhangIn" placeholder="e.g. 12" min="0" data-field="eaveOverhangIn" title="Ice and water adds a second 3 ft course when one won't reach 24 in. inside the wall.">
           </div>
           <div class="v2-field">
             <label>Pipes (count)</label>
@@ -2850,7 +2859,7 @@
     const map = {
       rawSqft: 'v2rawSqft', pitch: 'v2pitch', eaveLf: 'v2eaveLf',
       rakeLf: 'v2rakeLf', ridgeLf: 'v2ridgeLf', hipLf: 'v2hipLf',
-      valleyLf: 'v2valleyLf', wallLf: 'v2wallLf', pipes: 'v2pipes', chimneys: 'v2chimneys',
+      valleyLf: 'v2valleyLf', wallLf: 'v2wallLf', eaveOverhangIn: 'v2eaveOverhangIn', pipes: 'v2pipes', chimneys: 'v2chimneys',
       skylights: 'v2skylights', tearOffLayers: 'v2layers', stories: 'v2stories',
       accessLevel: 'v2access'
     };
@@ -2920,7 +2929,8 @@
       measurements: null
     },
     // Storm Claim: Standard Reroof + insurance documentation lines
-    // (LAB PHOTO, LAB WALK for adjuster walk, CUP IWS-E, CUP KICK).
+    // (LAB PHOTO, LAB WALK for adjuster walk, CUP KICK). The eaves' ice & water
+    // is RFG IWS alone: CUP IWS-E billed the same eaves again (Joe, 2026-12-25).
     // Adds step flashing.
     'storm-claim': {
       codes: [
@@ -2930,7 +2940,7 @@
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
         'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
-        'LAB WALK', 'CUP IWS-E', 'CUP KICK'
+        'LAB WALK', 'CUP KICK'
       ],
       measurements: null
     },
@@ -3001,7 +3011,7 @@
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
       ],
       measurements: null
     },
@@ -3018,7 +3028,7 @@
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP IWS-E', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
       ],
       measurements: null
     }
@@ -3082,6 +3092,10 @@
     }
     // Roof Care Plan: replacement work anywhere in the job makes it a
     // replacement (no member discount); repair work marks an unmarked job.
+    if (typeof opts.permit === 'boolean') {
+      state.permitNeeded = opts.permit;
+      if (!opts.permit) state.scope = state.scope.filter((s) => !/^PRM RES-/.test(s.code));
+    }
     if (opts.workKind === 'replacement') state.workKind = 'replacement';
     else if (opts.workKind === 'repair' && (wasEmpty || !state.workKind)) state.workKind = 'repair';
     if (added || skipped) {
@@ -3133,7 +3147,8 @@
       // Margin floor: this estimate's own per-square raise, by tier (or none).
       rateAddPerSq:     _floorRateAdd(),
       // This estimate's "No sales tax" choice (2026-12-17; false = as before).
-      noSalesTax:       state.noSalesTax === true
+      noSalesTax:       state.noSalesTax === true,
+      noPermit:         state.permitNeeded === false
     };
   }
 
@@ -3474,14 +3489,36 @@
   }
 
   // Economy names no shingle line on the quote (roof-systems.js customerName).
+  // The permit line reads for the job's state (estimate-catalog-xactimate.js permitLine).
   function _v2QuoteNamed(item) {
     const rs = window.NBDRoofSystems;
-    const name = rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
+    const permit = _v2PermitLine(item.code);
+    const name = permit ? (permit.code === item.code ? permit.name : 'Residential Building Permit')
+      : rs ? rs.customerName(item.code, state.tier, item.name) : item.name;
     return name === item.name ? item : Object.assign({}, item, { name });
+  }
+  function _v2PermitLine(code) {
+    const cat = window.NBD_XACT_CATALOG;
+    return (cat && typeof cat.permitLine === 'function') ? cat.permitLine(code, state.customer && state.customer.address) : null;
+  }
+  // A Kentucky job carries Kentucky's permit line, an Ohio job Ohio's (Joe, 2026-12-25). A saved
+  // estimate's own line keeps the cost it was quoted at (savedCost), so it is not swapped.
+  function _v2SyncPermit() {
+    if (state._reopenedClean) return;
+    let changed = false;
+    const seen = {};
+    const next = (state.scope || []).map((x) => {
+      const p = (x && !x.savedCost) ? _v2PermitLine(x.code) : null;
+      if (!p || p.code === x.code) return x;
+      changed = true;
+      return Object.assign({}, x, { code: p.code });
+    }).filter((x) => { const c = x && x.code; if (/^PRM RES-/.test(c)) { if (seen[c]) return false; seen[c] = true; } return true; });
+    if (changed) state.scope = next;
   }
   function getCurrentEstimate() {
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
+    _v2SyncPermit();
     // Merge each scope entry's override.qty onto the catalog item
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
@@ -4543,6 +4580,13 @@
     return t ? '<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);margin-top:2px;">' + escFn(t) + '</div>' : '';
   }
 
+  function _eaveIceHtml(line, escFn) {
+    if (state.jobMode !== 'insurance' || !/iceCourses/.test(line.qtyFormula || '')) return '';
+    const EL = window.EstimateLogic, ky = _kyClassification();
+    const t = EL && EL.eaveIceNote && EL.eaveIceNote([line], state.measurements, { insurance: true, kentucky: !!(ky && ky.kentucky) });
+    return t ? '<div class="tier-warn" role="status">⚠ ' + escFn(t) + '</div>' : '';
+  }
+
   function renderScope() {
     const listDiv = document.getElementById('v2scopeList');
     const totalEl = document.getElementById('v2total');
@@ -4645,7 +4689,7 @@
           <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
-          ${_v2VentNoteHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
+          ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
           ${editing ? _rowEditorHtml(line, noteEntry, escLocal) : ''}
         </div>
       `;
@@ -5020,6 +5064,7 @@
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
     }
+    _refreshAddonPriceLabels();   // the gutter price follows the stories (2026-12-26)
   }
 
   // ═════════════════════════════════════════════════════════
@@ -5059,6 +5104,7 @@
       validThrough: state.validThrough,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
+      permitNeeded: state.permitNeeded,
       workKind: state.workKind,
       crewPlan: state.crewPlan,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
@@ -5203,7 +5249,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6652,6 +6698,7 @@
       rakeLf:           num(state.measurements.rakeLf),
       valleyLf:         num(state.measurements.valleyLf),
       wallLf:           num(state.measurements.wallLf),
+      eaveOverhangIn:   num(state.measurements.eaveOverhangIn),
       reportWaste:      Number(state.measurements.reportWaste) || 0,
       chimneys:         num(state.measurements.chimneys),
       skylights:        num(state.measurements.skylights),
@@ -6741,6 +6788,7 @@
       ohpInPrices:       state.ohpInPrices === true,
       ohpInPricesAmount: (estimate.ohpInPrices === true) ? num(estimate.ohpInPricesAmount) : null,
       noSalesTax:        state.noSalesTax === true,
+      ...(typeof state.permitNeeded === 'boolean' ? { permitNeeded: state.permitNeeded } : {}),
       // Internal margin view
       internal:         estimate.internal || null,
       // Timestamp handled by _saveEstimate (serverTimestamp)
@@ -7011,6 +7059,7 @@
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
+    state.permitNeeded = typeof doc.permitNeeded === 'boolean' ? doc.permitNeeded : null;
     state.leadId = doc.leadId || null;
     // Photo embeds: restore the saved selection + refresh the pick-from
     // grid for the linked lead.
@@ -7050,6 +7099,7 @@
       rakeLf:          Number(doc.rakeLf) || 0,
       valleyLf:        Number(doc.valleyLf) || 0,
       wallLf:          Number(doc.wallLf) || 0,
+      eaveOverhangIn:  Number(doc.eaveOverhangIn) || 0,
       reportWaste:     Number(doc.reportWaste) || 0,
       chimneys:        Number(doc.chimneys) || 0,
       skylights:       Number(doc.skylights) || 0,
