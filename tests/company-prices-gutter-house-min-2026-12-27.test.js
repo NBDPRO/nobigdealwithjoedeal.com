@@ -31,7 +31,7 @@ const L = require(path.join(PRO_JS, 'quick-proposal-logic.js'));
 let passed = 0, failed = 0;
 function ok(name, cond, detail) { if (cond) passed++; else { failed++; console.log('  FAIL ' + name + (detail !== undefined ? ' - ' + JSON.stringify(detail) : '')); } }
 
-const FOOT = 7, FOOT2 = 9, DROP = 111, MESH = 5, MIN_SQ = 16;
+const FOOT = 7, FOOT2 = 9, DROP = 111, MESH = 5, MIN_SQ = 14;
 function boot(pricing) {
   const win = {}; win.window = win;
   win.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
