@@ -18,10 +18,6 @@ module.exports = {
         over: [...root.querySelectorAll('.hu-wrap *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).map((e) => String(e.className).slice(0, 30)).slice(0, 5) };
     });
     const check = async (P, at) => {
-      const TMP = (await P.page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64'); for (let i = 0; i < TMP.length; i += 8000) console.log('SHOT|' + at + '|' + i + '|' + TMP.slice(i, i + 8000));
-      const more = await P.page.evaluate(() => { const r = document.getElementById('nbdHuddleRoot'); r.scrollTop = 760; return r.scrollTop; }); await P.page.waitForTimeout(400);
-      const TM2 = (await P.page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64'); for (let i = 0; i < TM2.length; i += 8000) console.log('SHOT|' + at + ' low|' + i + '|' + TM2.slice(i, i + 8000));
-      await P.page.evaluate(() => { document.getElementById('nbdHuddleRoot').scrollTop = 0; });
       const r = await look(P.page), j = JSON.stringify(r);
       ok(at + ': the screen is up with its four numbers and the next stop card', r.shown && r.tiles.length >= 3 && r.ns, j);
       ok(at + ': nothing runs past the edge or scrolls sideways', r.over.length === 0 && (await sideScroll(P.page)) === 0, j);
