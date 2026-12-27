@@ -34,6 +34,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { parseTags } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 let passed = 0, failed = 0; const fails = [];
@@ -153,6 +154,36 @@ ok('no Kentucky page has NBD sending the supplement to the carrier', !kyHits.len
   const page = fs.readFileSync(path.join(ROOT, 'docs/services/storm-damage-florence-ky.html'), 'utf8');
   const want = "Get the roof looked at first. Your neighbor's claim doesn't decide yours";
   ok('Florence (KY) neighbor FAQ: new answer in JSON-LD and in the visible FAQ', page.split(want).length - 1 === 2);
+}
+
+// ── 5. No page says Joe meets or works with the adjuster ───────────────
+// 2026-12-25 (Joe, "Yes, all four"): every adjuster line comes off the public
+// pages. The hail page kept one where nobody saw it: its Service JSON-LD said
+// "Joe Deal works directly with your insurance adjuster." So this reads each
+// page's parts: every string in its parsed JSON-LD, every <meta content>, and
+// the words in the body.
+// terms.html keeps its line until the attorney answers (left for counsel 2026-12-25).
+{
+  const MEETS = /\b(I|we|Joe|Joe Deal|NBD)( will| can|'ll| also)? (meets?|works?|attends?|talks?|deals?)( directly)?( with)? (your|the) (insurance )?(adjuster|insurer|insurance company)|\b(meet|meeting|work directly with|works directly with) (your|the) (insurance )?adjuster\b/i;
+  const COUNSEL = new Set(['docs/terms.html']);
+  const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
+  let ldBlocks = 0, metaTags = 0;
+  const badLd = [];
+  const found = FILES.filter((f) => /\.html$/.test(f) && !COUNSEL.has(rel(f))).flatMap((f) => {
+    const doc = parseTags(fs.readFileSync(f, 'utf8'));
+    const said = doc.$$('meta').map((el) => ['meta', el.attrs.content || '']);
+    metaTags += said.length;
+    for (const el of doc.$$('script').filter((x) => x.attrs.type === 'application/ld+json')) {
+      ldBlocks++;
+      try { for (const v of strings(JSON.parse(el.html))) said.push(['JSON-LD', v]); } catch (e) { badLd.push(rel(f) + ': ' + e.message); }
+    }
+    for (const el of doc.$$('body')) said.push(['page text', el.text]);
+    return said.map(([where, words]) => [where, MEETS.exec(plain(words))]).filter(([, m]) => m)
+      .map(([where, m]) => rel(f) + ' (' + where + '): "' + m[0] + '"');
+  });
+  ok('read the hidden descriptions (' + ldBlocks + ' JSON-LD blocks, ' + metaTags + ' meta tags), every JSON-LD block valid',
+    ldBlocks > 100 && metaTags > 1000 && !badLd.length, ldBlocks + ' blocks, ' + metaTags + ' metas\n      ' + badLd.slice(0, 8).join('\n      '));
+  ok('no public page, JSON-LD or meta description says Joe meets or works with the adjuster', !found.length, found.slice(0, 8).join('\n      '));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
