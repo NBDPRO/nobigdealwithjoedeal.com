@@ -89,7 +89,7 @@
     ['Clavos con tapa para la base sintética (cap nails)', 'Cap Nails for Synthetic Underlayment'],
     ['Poner 6 clavos por teja', 'Fastener Upgrade (6 per shingle)'],
     // metal and flashing
-    ['Goterón de aluminio (drip edge)', 'Drip Edge Aluminum (F-Style)', 'Drip Edge Upgrade (Code)'],
+    ['Goterón de aluminio (drip edge)', 'Drip Edge Aluminum (F-Style)', 'Drip Edge (Where Local Code Requires It)', 'Drip Edge Upgrade (Code)'],
     ['Goterón de acero galvanizado (drip edge)', 'Drip Edge Galvanized Steel'],
     ['Metal del alero a la canaleta (gutter apron)', 'Gutter Apron (F-5 Profile)'],
     ['Metal para la limahoya, perfil W (valley)', 'Valley Metal W-Profile'],
@@ -99,7 +99,7 @@
     ['Contratapajuntas (counter flashing)', 'Counter Flashing'],
     ['Tapajuntas de pared frontal (headwall)', 'Headwall Flashing (Apron)'],
     ['Tapajuntas de pared lateral (sidewall)', 'Sidewall Flashing'],
-    ['Desviador de agua en la unión de techo y pared (kickout)', 'Kickout Flashing (Diverter)', 'Kickout Flashing at Roof/Wall Junction (Code)'],
+    ['Desviador de agua en la unión de techo y pared (kickout)', 'Kickout Flashing (Diverter)', 'Kickout Flashing at Roof/Wall Junction', 'Kickout Flashing at Roof/Wall Junction (Code)'],
     ['Juego de tapajuntas para la chimenea', 'Chimney Flashing Kit (Standard)'],
     ['Mano de obra del detalle de la chimenea', 'Chimney Flash Detail Labor'],
     ['Caballete detrás de la chimenea (cricket), 24" de ancho', 'Chimney Saddle / Cricket (24" wide)'],
@@ -237,8 +237,8 @@
     return ['Crew sheet words, English = Spanish (list ' + VERSION + ')', ''].concat(
       TERMS.map((t) => row(t[1], t[0])), '',
       Object.keys(UNITS).filter((u) => u !== 'BOX').map((u) => row(u, UNITS[u][1])), '',
-      ['roof system = Sistema de techo', 'Class 4 = Clase 4', 'shingles = Tejas', 'Work = Trabajo por hacer', 'Roof = Techo', 'Shingle = Teja', 'with waste = con desperdicio', 'pitch = pendiente', 'stories = pisos', 'layers to tear off = quitar capas',
-        'Start = Empieza', 'exact day to follow = Falta confirmar el día', 'Delivery = Entrega de materiales', 'on site = ya está en el sitio', 'Access = Acceso', 'none noted = nada anotado',
+      ['roof system = Sistema de techo', 'Class 4 = Clase 4', 'shingles = Tejas', 'Job sheet = Hoja de trabajo', 'For = Para', 'Address = Dirección', 'Map = Mapa', 'Scope = Trabajo por hacer', 'Work = Trabajo', 'Notes = Notas', 'Materials = Materiales', 'Roof = Techo', 'Shingle = Teja', 'with waste = con desperdicio', 'pitch = pendiente', 'stories = pisos', 'layers to tear off = quitar capas',
+        'Start = Empieza', 'the week of = la semana del', 'date to follow = falta la fecha', 'Days = Días', 'through = hasta el', 'and 2 more = y 2 más', 'exact day to follow = Falta confirmar el día', 'Delivery = Entrega de materiales', 'on site = ya está en el sitio', 'Access = Acceso', 'none noted = nada anotado',
         'If something is not clear, follow the English and ask before you start = ' + FOLLOW]).join('\n');
   }
 
