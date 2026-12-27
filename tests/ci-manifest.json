@@ -2245,6 +2245,7 @@
     "ds-sync-device-data-2026-11-14.test.js",
     "ds-quick-wins-2026-11-09.test.js",
     "firestore-rules.price-ledger.test.js",
+    "quick-quote-field-contrast-2026-12-27.test.js",
     "ds-flow-batch-2-2026-11-09.test.js",
     "ds-flow-batch-3-2026-11-09.test.js",
     "ds-safety-quick-wins-2026-11-29.test.js",
