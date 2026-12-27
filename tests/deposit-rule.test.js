@@ -958,16 +958,27 @@ function closeBoardPage(price, mode, deductible, ohio) {
       ok('invoice: the customer\'s invoice never prints the rep note', !/placeholder|customer record/.test(stripTags(invHtml)));
     }
     // A deposit typed on the contract (2026-12-27): the invoice asks for the same.
-    const typedInv = async (totalCents) => {
-      cap = null; W._leads[0].docOverrides = { contract: { depositAmount: '1000.00', depositBasis: { totalCents } } };
+    // The saved form is the one the real contract pre-flight writes, and all of
+    // what it was typed against has to hold (Lincoln's F1 and F2).
+    const form = (await preflight('contract', legacyV2, { jobValue: 14000, deductibleOrOwedByHO: 1000 }, ({ type }) => type('depositAmount', 1000))).saved;
+    const typedInv = async (basis) => {
+      cap = null; W._leads[0].docOverrides = { contract: Object.assign({}, form, { depositBasis: Object.assign({}, form.depositBasis, basis) }) };
       try { await IP.createInvoiceFromEstimate('est_legacy'); } finally { delete W._leads[0].docOverrides; }
-      return cap;
+      return cap || {};
     };
-    const ti = await typedInv(1400000);
-    ok('a $1,000 deposit typed on the contract is the invoice\'s too, in its amount and its terms', !!ti && cents(ti.depositAmount) === 100000
-      && /A deposit of \$1,000 is due before work begins, and the balance of \$13,000/.test(ti.terms), ti && ti.depositAmount + ' | ' + ti.terms);
-    const moved = await typedInv(1300000);
-    ok('…not when that contract was at another total', !!moved && cents(moved.depositAmount) === 700000, moved && moved.depositAmount);
+    const ti = await typedInv({});
+    ok('a $1,000 deposit typed on the contract is the invoice\'s too, in its amount and its terms', cents(ti.depositAmount) === 100000
+      && ti.terms === 'Net 7. A deposit of $1,000 is due before work begins, and the balance of $13,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.', ti.depositAmount + ' | ' + ti.terms);
+    const NORMAL = 'Net 7. 50% of the contract price, $7,000, is due before work begins, and the balance of $7,000 is due when the work is complete. Your $1,000 insurance deductible is your responsibility.';
+    const stale = [['typed on a cash job', { mode: 'cash' }], ['typed with another deductible', { deductibleCents: 50000 }], ['typed with other insurer figures', { acvCents: 900000 }], ['typed on the old insurance schedule', { rule: undefined }]];
+    for (const [what, basis] of stale) {
+      const r = await typedInv(basis);
+      ok('…' + what + ', same total: the estimate\'s deposit and terms stand, and the rep is told', cents(r.depositAmount) === 700000 && r.terms === NORMAL
+        && String(r.depositRepNote).startsWith('The saved contract deposit was entered for a different price, job type or claim. Check the deposit before you send it.'), r.depositAmount + ' | ' + r.depositRepNote);
+    }
+    const moved = await typedInv({ totalCents: 1300000 });
+    ok('…typed at another total: the same, and the rep is told', cents(moved.depositAmount) === 700000 && moved.terms === NORMAL
+      && String(moved.depositRepNote).startsWith('The saved contract has a different deposit, entered at another price. Check the deposit before you send it.'), moved.depositAmount + ' | ' + moved.depositRepNote);
 
     // Through the contract pre-flight (the lead carries the real deductible).
     const k = await preflight('contract', legacyV2, { jobValue: 14000, deductibleOrOwedByHO: 1000 });
@@ -1025,6 +1036,9 @@ function closeBoardPage(price, mode, deductible, ohio) {
     ok('an untouched Payment 1 Date is not saved', !!cash.saved && !('payment1Date' in cash.saved), JSON.stringify(cash.saved));
     const again = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: { payment1Date: '2026-01-05' } } });
     ok('an old prefilled date saved before this fix never prints: "Before work begins"', due1(again) === 'Before work begins' && again.opened.values.payment1Date === today, due1(again));
+    const paForm = cash.opened.noteHtml;
+    ok('the form\'s help points to the deposit note below it', paForm.indexOf('If the note below says') > 0 && paForm.indexOf('what the note below says') > 0
+      && paForm.lastIndexOf('note below') < paForm.indexOf('data-dpf-deposit-note'));
     const typed = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000 }, ({ type }) => type('payment1Date', '2027-02-03', 'date'));
     ok('a date the rep enters prints, and is saved as entered', due1(typed) === '2027-02-03' && typed.saved.payment1DateEntered === true && typed.saved.payment1Date === '2027-02-03', due1(typed));
     const reloaded = await preflight('payment_agreement', pfDoc(10000, 'cash'), { jobValue: 10000, docOverrides: { payment_agreement: typed.saved } });

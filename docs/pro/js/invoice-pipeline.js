@@ -2333,12 +2333,27 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       }
 
       if (_depRule && !jobCredits.length) {
-        // A deposit typed on this customer's contract, at this same total, is
-        // what the invoice asks for (the draft made at signing does the same).
         const depOpts = { totalCents: Math.round(Number(total) * 100), lead: lead || null };
-        const typed = lead && lead.docOverrides && lead.docOverrides.contract;
-        if (typed && typed.depositAmount && typed.depositBasis && typed.depositBasis.totalCents === depOpts.totalCents) depOpts.overrideAmount = typed.depositAmount;
         depositPlan = _depRule.fromEstimate(est, depOpts);
+        // A deposit typed on this customer's contract is what the invoice asks
+        // for, while everything it was typed against still holds: the total, job
+        // type, claim figures and schedule (doc-preflight.js sameDepositBasis).
+        // If anything moved, the estimate's deposit stands and the rep is told.
+        const typed = lead && lead.docOverrides && lead.docOverrides.contract;
+        const tb = typed && typed.depositAmount && typed.depositBasis;
+        if (tb) {
+          const num = v => (v == null || v === '') ? null : Number(v);
+          const p = depositPlan;
+          const newPrice = num(tb.totalCents) !== p.totalCents;
+          if (!newPrice && tb.mode === p.mode && num(tb.deductibleCents) === num(p.deductibleCents) && num(tb.acvCents) === num(p.acvValueCents)
+              && (tb.rule || '') === (p.rule === 'insurance-schedule' ? p.rule : '')) {
+            depositPlan = _depRule.fromEstimate(est, Object.assign({ overrideAmount: typed.depositAmount }, depOpts));
+          } else {
+            p.repNote = (newPrice ? 'The saved contract has a different deposit, entered at another price.'
+              : 'The saved contract deposit was entered for a different price, job type or claim.')
+              + ' Check the deposit before you send it.' + (p.repNote ? ' ' + p.repNote : '');
+          }
+        }
         // What this invoice asks for before the balance: on an insurance job
         // the deductible + the carrier's first check — a Kentucky job too,
         // whose plan says $0 only because nothing is due AT SIGNING (the KY
