@@ -219,6 +219,7 @@ function serve(dir, extra) {
   ok('a missing required signature is reported, not silently skipped',
     res2.missingRequired.includes('sig'), JSON.stringify(res2.missingRequired));
 
+  await readingView(chromium);
   report();
 })().catch((e) => { console.error('\nFATAL', (e && e.stack) || e); process.exit(1); });
 
@@ -226,4 +227,86 @@ function report() {
   console.log(`\n  ${passed} passed, ${failed} failed`);
   if (failed) { console.log('\n  failures:'); for (const f of fails) console.log('    - ' + f); process.exit(1); }
   process.exit(0);
+}
+
+/** An estimate contract on a 390px phone (2026-12-26): its words at reading size, signed from there. */
+async function readingView(chromium) {
+  console.log('\n  the estimate contract at reading size');
+  const built = await require(path.join(FN, 'estimate-esign-pdf.js')).buildEstimateContractPdf({
+    companyName: 'Acme Roofing', sellerAddress: 'PO Box 1, Goshen, OH 45122', title: 'Roofing Contract', estimateNumber: 'EST-9', state: 'OH',
+    preparedDate: 'December 26, 2026', customer: { name: '<img src=x onerror=window.__hit=1>Pat', address: '1 Main St' }, totalCents: 1500000,
+    lines: [{ name: 'Tear off and replace the shingles on the main house and the garage', quantity: '24 SQ', lineTotalCents: 1250000 }, { name: 'Pipe boots', quantity: 3, lineTotalCents: null }],
+    signers: [{ id: 'signer', name: 'Pat Homeowner' }, { id: 'cosigner', name: 'Sam Homeowner' }],
+  });
+  const mine = built.fields.filter((f) => f.role === 'signer');
+  const server = await serve(path.join(ROOT, 'docs'), {});
+  const browser = await chromium.launch();
+  let sent = null;
+  const open = async (viewport, before) => {
+    const ctx = await browser.newContext({ viewport, isMobile: viewport.width < 900, hasTouch: true });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => ok('no page error', false, String(e)));
+    await page.route('**/getEsignEnvelope', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ title: 'Roofing Contract', companyName: 'Acme Roofing', signerName: 'Pat Homeowner', pages: built.pages, fields: mine, readable: built.readable, pdf: Buffer.from(built.bytes).toString('base64'), consentText: 'I agree.' }) }));
+    await page.route('**/submitEsignEnvelope', (route) => { sent = JSON.parse(route.request().postData() || '{}'); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    if (before) await before(page);
+    await page.goto(`http://127.0.0.1:${server.address().port}/pro/esign.html?t=TESTTOKEN123456`);
+    await page.waitForSelector('.es-field', { timeout: 25000 });
+    return page;
+  };
+  try {
+    let page = await open({ width: 390, height: 844 });
+    const seen = await page.evaluate(() => {
+      const root = document.querySelector('#esScroll');
+      const texts = [...document.querySelectorAll('.es-read *')].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()));
+      const body = [...document.querySelectorAll('.es-r-p, .es-r-row')].map((n) => parseFloat(getComputedStyle(n).fontSize));
+      const boxes = [...document.querySelectorAll('.es-field')].map((n) => n.getBoundingClientRect());
+      return { least: Math.min(...texts.map((n) => parseFloat(getComputedStyle(n).fontSize))), body: Math.min(...body), sideways: root.scrollWidth - root.clientWidth, top: root.scrollTop,
+        boxes: boxes.length, short: Math.min(...boxes.map((b) => b.height)), text: document.querySelector('#esDoc').innerText, img: !!document.querySelector('.es-read img'), hit: window.__hit, zoom: document.querySelector('#esZoomCtl').hidden };
+    });
+    ok('the contract opens at reading size: body 15px or more, nothing under 13px', seen.body >= 15 && seen.least >= 13, JSON.stringify([seen.body, seen.least]));
+    ok('... with no sideways scroll, at its first line, and no zoom buttons', seen.sideways <= 0 && seen.top === 0 && seen.zoom === true, JSON.stringify([seen.sideways, seen.top, seen.zoom]));
+    ok('... with this signer\'s two boxes only, thumb-sized, and the co-owner\'s name', seen.boxes === 2 && seen.short >= 44 && /Co-owner signature[\s\S]*Sam Homeowner/.test(seen.text), JSON.stringify([seen.boxes, seen.short]));
+    ok('... line, quantity and amount', /garage\s+Qty 24 SQ\s+\$12,500\.00/.test(seen.text) && /Pipe boots\s+Qty 3/.test(seen.text), seen.text.slice(0, 400));
+    ok('a name is words, never markup', !seen.img && !seen.hit && seen.text.includes('<img src=x'));
+
+    await page.click('#esNext');
+    await page.waitForSelector('#esSheet:not([hidden])');
+    const box = await page.locator('#esPad').boundingBox();
+    await page.mouse.move(box.x + 30, box.y + 90);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + 30 + i * 12, box.y + 90 + Math.sin(i) * 22);
+    await page.mouse.up();
+    await page.click('#esApply');
+    await page.waitForSelector('#esSheet', { state: 'hidden' });
+    await page.click('#esView');
+    await page.waitForSelector('.es-page .es-field.is-done img');
+    ok('the printed pages are one tap away and keep the signature', await page.locator('.es-field.is-done img').count() === 1 && await page.locator('#esZoomCtl').isVisible());
+    await page.click('#esView');
+    await page.waitForSelector('.es-read');
+    ok('... and so is the way back', await page.locator('.es-field.is-done img').count() === 1);
+    await page.evaluate(() => { document.querySelector('#esView').click(); document.querySelector('#esView').click(); });
+    await page.waitForTimeout(800);
+    ok('two quick taps never leave pages under the words', await page.locator('.es-page').count() === 0 && await page.locator('.es-read').count() === 3);
+    await page.click('.es-field[data-field-id="date_signer"]');
+    await page.waitForSelector('#esSheet:not([hidden])');
+    await page.click('#esApply');
+    await page.click('#esFinish');
+    await page.check('#esConsent');
+    await page.click('#esSubmit');
+    await page.waitForFunction('/All done/.test(document.getElementById("esMsgTitle").textContent)', null, { timeout: 15000 });
+    ok('signed from the reading view, and the record says so', !!sent && sent.view === 'reading');
+    const out = await stamp.stampPdf(Buffer.from(built.bytes), mine, sent.values, {});
+    ok('... onto the PDF, with nothing missing', out.missingRequired.length === 0, JSON.stringify(out.missingRequired));
+
+    page = await open({ width: 1280, height: 850 });
+    ok('a computer still opens the pages', await page.locator('.es-page').count() === built.pages.length && await page.locator('.es-read, #esView').count() === 0);
+    // An esign.css from before this view, still in the phone's cache: the pages, never an unstyled contract.
+    page = await open({ width: 390, height: 844 }, (p) => p.route('**/css/esign.css*', (route) => route.fulfill({ status: 200, contentType: 'text/css',
+      body: fs.readFileSync(path.join(ROOT, 'docs/pro/css/esign.css'), 'utf8').replace('--es-reading: 1;', '') })));
+    ok('an old stylesheet in the cache opens the pages', await page.locator('.es-page').count() === built.pages.length && await page.locator('.es-read').count() === 0);
+  } finally {
+    await browser.close();
+    server.close();
+  }
 }
