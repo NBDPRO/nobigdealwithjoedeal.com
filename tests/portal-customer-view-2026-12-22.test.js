@@ -321,7 +321,7 @@ const view = async () => (await post('getHomeownerPortalView', { token: TOK })).
     ok('…pressing again takes it back out', !(await view()).documents.some((d) => d.id === 'unshared'));
 
     // Both sides agree on every document type the CRM knows.
-    const forms = require(path.join(ROOT, 'docs/pro/js/form-numbers.js')).list().map((f) => f.type).concat(['inspection_report', 'estimate', 'insurance', 'warranty']);
+    const forms = require(path.join(ROOT, 'docs/pro/js/form-numbers.js')).list().map((f) => f.type).concat(['inspection_report', 'estimate', 'insurance', 'warranty', 'custom_template']);   // the last one: Template Builder pages
     ok('no made-up type on the server list', P.SHAREABLE_DOC_TYPES.every((t) => forms.includes(t)), P.SHAREABLE_DOC_TYPES.filter((t) => !forms.includes(t)).join());
     world(Object.assign({}, ...forms.map((t) => ({ [docs + t]: html(t) }))));
     await win.NBDCustomerDocs.load('lead-1');

@@ -4862,7 +4862,14 @@ window._injectTemplateBuilderRow = function () {
   row.querySelector('.tl-doc-desc').textContent = 'Start from a ready-made format, make it yours, pick a look, and fill it in for a customer';
   p.insertBefore(row, pdf);
   var n = p.parentNode && p.parentNode.querySelector('.tl-cat-count');
-  if (n) n.textContent = p.querySelectorAll('.tl-doc-row').length + ' docs';
+  var count = p.querySelectorAll('.tl-doc-row').length;
+  if (n) n.textContent = count + ' docs';
+  // The filter chips count this row too, as they do for the one below it.
+  var cat = p.closest && p.closest('.tl-category');
+  var chip = cat && document.querySelector('.tl-filter-btn[data-arg="' + cat.getAttribute('data-cat') + '"] .tl-filter-count');
+  if (chip) chip.textContent = String(count);
+  var all = document.querySelector('.tl-filter-btn[data-arg="all"] .tl-filter-count');
+  if (all) all.textContent = String(document.querySelectorAll('#tlCategories .tl-doc-row').length);
 };
 if (window.addEventListener) window.addEventListener('nbd:flags-loaded', window._injectTemplateBuilderRow);
 window._injectTemplateBuilderRow();
