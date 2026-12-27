@@ -282,6 +282,16 @@
     supports: { wallpaper: true, glass: true, sunlight: false },
   });
 
+  // L09 Morning Huddle (2026-12-27). Every screen. The start of the day on one page.
+  register({
+    id: 'huddle', name: 'Morning Huddle', version: 1,
+    blurb: 'Next stop, weather, who needs an answer, jobs not ready and overdue cash on one screen.',
+    surfaces: SURFACES, tier: 'free',
+    script: 'js/layouts/huddle.js', css: 'css/layouts/huddle.css',
+    needs: { script: ['js/layouts/kit.js', 'js/roof-weather.js'], css: ['css/layouts/kit.css'] },
+    supports: { wallpaper: false, glass: false, sunlight: true },
+  });
+
   // L01 Bento Board (D5). A rearrangeable grid of widget tiles on Home, every
   // screen (a phone gets two columns). Wraps the CRM's existing widget modules;
   // its script, stylesheet and the shared kit load only while it is active.

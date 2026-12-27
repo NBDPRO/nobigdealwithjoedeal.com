@@ -72,7 +72,7 @@ console.log('\nB. applied on every switch, stamped before paint, saved');
 console.log('\nC. the picker');
 {
   const pk = read('docs/pro/js/layouts/picker.js');
-  ok('Field, Classic, Focus, Mission first', /var FIRST = \['field', 'classic', 'focus', 'mission'\];/.test(pk));
+  ok('Field, Classic, Huddle, Focus, Mission first', /var FIRST = \['field', 'classic', 'huddle', 'focus', 'mission'\];/.test(pk));
   ok('the rest under "More layouts (n)", open when one of them is in use', /<details class="lp-more"' \+ \(openMore \? ' open' : ''\) \+ '><summary>More layouts \(' \+ more\.length \+ '\)<\/summary>/.test(pk) && /more\.some\(function \(d\) \{ return d\.id === eff\.id \|\| d\.id === mineFor\(state\.device\); \}\)/.test(pk));
   ok('a company allow-list still filters both groups', /var all = R\.forSurface\(state\.device\)\.filter\(function \(d\) \{ return companyAllows\(d\.id\); \}\);/.test(pk));
   ok('button size: three labelled radios for the layout this device shows (none for Classic)', /name="lpSize" value="' \+ s\.id \+ '" data-lp-size="/.test(pk) && /eff\.id !== R\.FALLBACK/.test(pk) && /Button size in /.test(pk));

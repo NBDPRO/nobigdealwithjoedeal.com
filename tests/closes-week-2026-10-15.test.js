@@ -160,7 +160,7 @@ console.log('\nF. the Home card');
 
   const dash = read('docs/pro/dashboard.html');
   ok('Home template: #homeClosesWeek right after #todayPlan, outside .home-more (Classic, Bento, Island)', dash.indexOf('id="homeClosesWeek"') > dash.indexOf('id="todayPlan"') && dash.indexOf('id="homeClosesWeek"') < dash.indexOf('class="home-more'));
-  for (const [f, slot] of [['focus', 'focus'], ['field', 'field'], ['inbox', 'inbox'], ['crew', 'crew'], ['mission', 'mission']]) {
+  for (const [f, slot] of [['focus', 'focus'], ['field', 'field'], ['inbox', 'inbox'], ['crew', 'crew'], ['mission', 'mission'], ['huddle', 'huddle']]) {
     ok('the ' + f + ' layout leaves a [data-cwk-slot] in its own markup', read('docs/pro/js/layouts/' + f + '.js').indexOf('data-cwk-slot="' + slot + '"') !== -1);
   }
   ok('every registered layout is covered (no new layout without a slot or Home)', (() => {
@@ -168,7 +168,7 @@ console.log('\nF. the Home card');
     const ids = [...ls.matchAll(/id: '([a-z-]+)', name:/g)].map((x) => x[1]);
     // os (NBD OS, 2026-11-06): shows the real Home view (#view-home with #homeClosesWeek)
     // as the Today window on a laptop and the Today app on a phone, so Home covers it.
-    const covered = { classic: 1, bento: 1, island: 1, focus: 1, field: 1, inbox: 1, crew: 1, mission: 1, os: 1 };
+    const covered = { classic: 1, bento: 1, island: 1, focus: 1, field: 1, inbox: 1, crew: 1, mission: 1, huddle: 1, os: 1 };
     return ids.length >= 7 && ids.every((i) => covered[i] || i === 'FALLBACK');
   })(), [...read('docs/pro/js/layout-system.js').matchAll(/id: '([a-z-]+)', name:/g)].map((x) => x[1]).join());
   const sl = read('docs/pro/js/script-loader.js');
