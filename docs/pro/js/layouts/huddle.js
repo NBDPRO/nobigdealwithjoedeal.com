@@ -233,8 +233,9 @@
   }
 
   // ── paint ────────────────────────────────────────────────────────────
+  // Plain <div>s: the site's own <header> and <section> rules (a dark bar, bigger text, side padding) reach any page they are used on.
   function sec(id, title, body, aside) {
-    return '<section class="hu-card hu-' + id + '" data-hu-card="' + id + '" aria-label="' + esc(title) + '"><h2 class="hu-h">' + esc(title) + (aside ? ' <span class="hu-aside">' + esc(aside) + '</span>' : '') + '</h2>' + body + '</section>';
+    return '<div role="region" class="hu-card hu-' + id + '" data-hu-card="' + id + '" aria-label="' + esc(title) + '"><h2 class="hu-h">' + esc(title) + (aside ? ' <span class="hu-aside">' + esc(aside) + '</span>' : '') + '</h2>' + body + '</div>';
   }
   function tile(id, label, val, sub, to) {
     return '<button type="button" class="hu-tile" data-hu="jump" data-to="' + to + '" data-hu-tile="' + id + '"><span class="hu-num">' + esc(val) + '</span><span class="hu-lbl">' + esc(label) + '</span><span class="hu-sub">' + esc(sub) + '</span></button>';
@@ -242,14 +243,14 @@
   function top(nextStop) {
     var now = new Date(), sun = doc.documentElement.classList.contains('sun'), wx = weatherLine();
     var close = S.screen === 'close', sv = saved(), nav = nextStop && navUrl(nextStop.address);
-    return '<header class="hu-top"><div class="hu-hello"><h1 class="hu-title">' + (close ? 'Close out the day' : greeting(now.getHours())) + '</h1>' +
+    return '<div class="hu-top"><div class="hu-hello"><h1 class="hu-title">' + (close ? 'Close out the day' : greeting(now.getHours())) + '</h1>' +
       '<p class="hu-line">' + esc(now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })) + (wx ? '<span class="hu-wx" role="status">' + esc(wx) + '</span>' : '') + '</p></div>' +
       '<div class="hu-tools">' + K.syncDot() + '<button type="button" class="hu-btn" data-hu="sun" aria-pressed="' + sun + '">' + (sun ? 'Sunlight: on' : 'Sunlight') + '</button>' +
       '<button type="button" class="hu-btn" data-hu="menu" aria-expanded="' + S.menu + '">Menu</button></div>' +
       (S.menu ? '<div class="hu-sheet" role="menu">' + K.menuItems('hu') + '</div>' : '') +
       '<div class="hu-acts">' + (nav && !close ? '<a class="hu-btn hu-go" href="' + esc(nav) + '" target="_blank" rel="noopener">Start ' + (nextStop.first ? 'first' : 'next') + ' stop</a>' : '') +
       '<button type="button" class="hu-btn" data-hu="save">' + (sv ? 'Saved ' + esc(clock(sv.at)) + ', save again' : 'Save today’s stops offline') + '</button>' +
-      '<button type="button" class="hu-btn" data-hu="' + (close ? 'day' : 'close') + '">' + (close ? 'Back to the day' : 'Close out the day') + '</button></div></header>';
+      '<button type="button" class="hu-btn" data-hu="' + (close ? 'day' : 'close') + '">' + (close ? 'Back to the day' : 'Close out the day') + '</button></div></div>';
   }
   function stopRows(stops) {
     return '<ol class="hu-list">' + stops.map(function (s) {

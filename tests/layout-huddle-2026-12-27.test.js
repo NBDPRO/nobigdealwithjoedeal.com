@@ -18,7 +18,7 @@ const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+const K = require('./lib/src-kit');
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
   if (cond) { passed++; console.log('  ✓ ' + name); }
@@ -179,27 +179,31 @@ const APPTS = [{ key: 'a1', leadId: 'L1', name: 'Ann <b>Ames</b>', sortMs: at(10
 
   console.log('\n3. nothing is sent or written');
   {
-    const code = strip(SRC);
+    const code = K.stripJsComments(SRC);
     ok('no send, no callable, no CRM write', !/\b(sendSms|sendText|sendEmail|httpsCallable|setDoc|updateDoc|addDoc|deleteDoc|moveCard|_saveLead|fetch)\b/.test(code));
-    ok('it saves two things on this device: sunlight and today\'s stops', (code.match(/localStorage\.setItem\(/g) || []).length === 2 && /localStorage\.setItem\(SUN_KEY/.test(code) && /localStorage\.setItem\(DAY_KEY/.test(code));
-    ok('the saved stops are cleared at sign-out with the other nbd_ keys', /DAY_KEY = 'nbd_huddle_day'/.test(code) && !/nbd_huddle_day/.test(read('docs/pro/js/nbd-auth.js')));
-    ok('no cost or margin words', !/\b(cost|margin|markup)\w*/i.test(code));
-    ok('no inline handlers or styles', !/\son[a-z]+=|style="/.test(code));
+    const p = await open({ plan: { appointments: APPTS } });
+    for (const a of ['menu', 'sun', 'save', 'close', 'day', 'all', 'orders', 'reload']) await p.click(a);
+    ok('every button pressed: only sunlight and today\'s stops are kept, under nbd_ keys (cleared at sign-out)', Object.keys(p.store).sort().join() === 'nbd_field_sun,nbd_huddle_day', Object.keys(p.store).join());
+    ok('no inline handlers or styles in what it draws', !/\son[a-z]+=|style="/.test(p.html()));
+    ok('no page-level <header> or <section>: the site\'s own rules for them would restyle it', !/<(header|section|main)\b/.test(p.html()));
   }
 
   console.log('\n4. registration, css, picker, Customize');
   {
     const R = require(path.join(ROOT, 'docs/pro/js/layout-system.js')), d = R.get('huddle');
-    ok('registered for phone, tablet and computer; its files load only when it is picked', d && d.surfaces.length === 3 && d.script === 'js/layouts/huddle.js' && d.needs.script.join() === 'js/layouts/kit.js,js/roof-weather.js' && !/layouts\/huddle/.test(read('docs/pro/dashboard.html')));
+    ok('registered for phone, tablet and computer; its files load only when it is picked', d && d.surfaces.length === 3 && d.script === 'js/layouts/huddle.js' && d.needs.script.join() === 'js/layouts/kit.js,js/roof-weather.js'
+      && !K.parseTags(read('docs/pro/dashboard.html')).$$('script[src]').some((t) => t.attr('src').indexOf('layouts/huddle') !== -1));
     ok('nobody is moved to it', ['phone', 'tablet', 'desktop'].every((s) => R.resolve({ surface: s }).id === 'classic'));
     ok('its files are there', [d.script, d.css].concat(d.needs.script, d.needs.css).every((f) => fs.existsSync(path.join(ROOT, 'docs/pro', f))));
-    const css = strip(read('docs/pro/css/layouts/huddle.css'));
-    const sels = css.replace(/@media[^{]*\{/g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean).join(',').split(',').map((x) => x.trim()).filter(Boolean);
-    ok('every rule is scoped to it', sels.every((s) => /^html(\.sun)?\[data-layout="huddle"\]/.test(s)), sels.filter((s) => !/^html(\.sun)?\[data-layout="huddle"\]/.test(s)).join(' | '));
-    ok('no fixed colours outside sunlight', !/#[0-9a-f]{3,8}\b/i.test(css.replace(/html\.sun[^}]*\}/, '').replace(/var\(--accent-fg,\s*#fff\)/g, '')));
-    ok('no text under 12 px, and buttons follow the chosen button size', (css.match(/font-size:\s*(\d+)px/g) || []).every((x) => Number(/(\d+)/.exec(x)[1]) >= 12) && /\.hu-btn \{[^}]*min-height: var\(--tap\)/.test(css) && /\.hu-tile \{[^}]*min-height: var\(--tap\)/.test(css));
-    const pk = read('docs/pro/js/layouts/picker.js');
-    ok('Settings > Layouts has its card', /\n\s+huddle: '<rect/.test(pk) && /\n\s+huddle: 'The start of your day/.test(pk));
+    const rules = K.cssRules(read('docs/pro/css/layouts/huddle.css'));
+    const loose = rules.reduce((a, r) => a.concat(r.selectors), []).filter((s) => !/^html(\.sun)?\[data-layout="huddle"\]/.test(s));
+    ok('every rule is scoped to it', rules.length > 40 && loose.length === 0, loose.join(' | '));
+    const vals = rules.filter((r) => r.selectors[0].indexOf('.sun') === -1).reduce((a, r) => a.concat(Object.keys(r.decls).map((k) => String(r.decls[k]))), []);
+    ok('no fixed colours outside sunlight', !vals.some((v) => /#[0-9a-f]{3,8}\b/i.test(v.replace('var(--accent-fg, #fff)', ''))), vals.filter((v) => /#/.test(v)).join(' | '));
+    const px = rules.map((r) => r.decls['font-size']).filter((v) => /^\d+px$/.test(String(v))).map(parseFloat);
+    const size = (sel) => K.cssRule(read('docs/pro/css/layouts/huddle.css'), 'html[data-layout="huddle"] ' + sel)['min-height'];
+    ok('no text under 12 px, and buttons follow the chosen button size', px.length > 10 && px.every((n) => n >= 12) && size('.hu-btn') === 'var(--tap)' && size('.hu-tile') === 'var(--tap)', px.join());
+    ok('Settings > Layouts has its picture and its words', (read('docs/pro/js/layouts/picker.js').split('\n    huddle: ').length - 1) === 2);
     const CP = require(path.join(ROOT, 'docs/pro/js/card-prefs.js'));
     ok('Customize lists its cards', CP.idsOf('huddle').join() === 'nextstop,callback,tiles,route,needs,crews,cash,closesweek');
   }

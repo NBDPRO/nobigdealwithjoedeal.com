@@ -90,17 +90,20 @@ html[data-layout="huddle"] .hu-fail { padding: 10px 14px; border: 1px solid var(
   html[data-layout="huddle"] .hu-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 @media (min-width: 960px) {
-  html[data-layout="huddle"] .hu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  /* the two lists sit side by side; everything else runs the full width */
+  html[data-layout="huddle"] .hu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* the route over the crews, the decisions beside them; everything else runs the full width */
   html[data-layout="huddle"] .hu-grid > * { grid-column: 1 / -1; }
   html[data-layout="huddle"] .hu-grid > .hu-route,
-  html[data-layout="huddle"] .hu-grid > .hu-needs,
-  html[data-layout="huddle"] .hu-grid > .hu-close { grid-column: span 1; }
+  html[data-layout="huddle"] .hu-grid > .hu-crews,
+  html[data-layout="huddle"] .hu-grid > .hu-close { grid-column: 1; }
+  html[data-layout="huddle"] .hu-grid > .hu-needs { grid-column: 2; grid-row: span 2; }
   html[data-layout="huddle"] .hu-acts { flex: 0 1 auto; order: 1; }
   html[data-layout="huddle"] .hu-tools { order: 2; }
   html[data-layout="huddle"] .hu-hello { flex: 1 1 320px; }
 }
 @media (max-width: 480px) {
   html[data-layout="huddle"] .hu-acts .hu-btn { flex: 1 1 calc(50% - 4px); }
-  html[data-layout="huddle"] .hu-acts .hu-go { flex-basis: 100%; }
+  /* the next stop card, with its own Navigate, is right under these */
+  html[data-layout="huddle"] .hu-acts .hu-go { display: none; }
+  html[data-layout="huddle"] .hu-time { flex-basis: 100%; }
 }

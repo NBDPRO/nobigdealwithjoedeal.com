@@ -52,7 +52,7 @@ module.exports = {
       await useLayout(D.page, 'huddle');
       await D.page.waitForSelector('#nbdHuddleRoot .ns-card', { timeout: 20000 }).catch(() => {});
       o = await check(D, 'computer, ' + scheme);
-      ok('computer, ' + scheme + ': the route and the decisions sit side by side', !!(o.route && o.needs) && o.route.t === o.needs.t && o.needs.l > o.route.l + o.route.w - 2, JSON.stringify(o));
+      ok('computer, ' + scheme + ': the decisions sit beside the route, the crews under the route', !!(o.route && o.needs && o.crews) && o.route.t === o.needs.t && o.needs.l > o.route.l + o.route.w - 2 && o.crews.l === o.route.l && o.crews.t > o.route.t, JSON.stringify(o));
       if (scheme === 'dark') {
         await D.page.focus('#nbdHuddleRoot [data-hu="menu"]');
         await D.page.keyboard.press('Enter');
