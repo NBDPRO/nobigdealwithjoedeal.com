@@ -183,6 +183,7 @@ for (const rel of ['functions/esign-io.js', 'functions/remote-signing.js', 'func
     'functions/lead-digest.js': [1, 'owner digest'],
     'functions/marketing-report.js': [1, 'owner monthly report'],
     'functions/messaging-controls.js': [1, 'the guardTwilio wrapper itself'],
+    'functions/monday-money.js': [1, 'owner Monday money email'],
     'functions/morning-brief.js': [1, 'owner brief'],
     'functions/owner-notify.js': [1, 'owner system-alert SMS (internal alert, internalAlertStatus; daily cap + dedupe)'],
     'functions/review-request-nudge.js': [1, 'rep digest'],
