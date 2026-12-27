@@ -177,7 +177,7 @@
     }
   }
 
-  let _tenantOrders = null, _tenantOrdersAt = 0;
+  let _tenantOrders = null, _tenantOrdersAt = 0, _tenantOrdersFailed = false;
   async function loadTenantOrders(force) {
     if (!force && _tenantOrders && Date.now() - _tenantOrdersAt < 120000) return _tenantOrders;
     try {
@@ -195,7 +195,9 @@
       });
       _tenantOrders = out.filter((o) => !o.deleted);
       _tenantOrdersAt = Date.now();
+      _tenantOrdersFailed = false;
     } catch (e) {
+      _tenantOrdersFailed = true;   // an empty list is then "not known", never "nothing ordered"
       console.warn('[production] tenant orders load failed:', e && e.message);
       _tenantOrders = _tenantOrders || [];
     }
@@ -946,7 +948,7 @@
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
-    loadOrders, saveOrder, loadTenantOrders, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
+    loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
     openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };

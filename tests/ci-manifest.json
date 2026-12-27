@@ -1516,6 +1516,7 @@
     "price-import-2026-11.test.js",
     "call-brief-buttons-2026-11-09.test.js",
     "call-to-close-transcribe-now-2026-11-09.test.js",
+    "layout-huddle-2026-12-27.test.js",
     "call-to-close-segment-confidence-2026-11-09.test.js",
     "call-to-close-estimate-prefill-2026-11-09.test.js",
     "call-to-close-stage-2026-11-09.test.js",
