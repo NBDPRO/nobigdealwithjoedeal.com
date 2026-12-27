@@ -32,6 +32,7 @@ const { SECRETS, hasSecret, getSecret } = require('./_shared');
 const { fetchIemHail } = require('./iem-hail');
 const { retryTransient } = require('./retry-transient');
 const { nbdHailHits } = require('./slack-scope');
+const { refreshStormHistory } = require('../storm-history');
 
 async function postSlackSummary(summary) {
   if (!hasSecret('SLACK_WEBHOOK_URL')) return;
@@ -90,6 +91,12 @@ exports.hailMatchCron = onSchedule(
     const PAGE = 500;
     const startedAt = Date.now();
     const BUDGET_MS = 480 * 1000; // under the 540s timeout
+
+    // The Roof Check page's five years of storm reports, read once here for every
+    // address (storm-history.js). A bad night keeps yesterday's copy.
+    try { logger.info('stormHistory refresh', await refreshStormHistory(db)); }
+    catch (e) { logger.warn('stormHistory refresh failed', { err: e && e.message }); }
+
     const leadDocs = [];
     let cursor = null;
     for (;;) {
