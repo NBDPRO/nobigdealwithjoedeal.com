@@ -193,6 +193,9 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   L.JOBS.filter((j) => j.id !== L.ROOF).forEach((j) => { const d = drawn([j.id], { [j.id]: { ft: 50, sq: 24, n: 1 } }); if (d.words.length || !d.html) stopped.push([j.id, d.words]); });
   ok('every roof package, each brand, and every listed job reaches the proposal; the roofs say their size', stopped.length === 0, stopped);
   ok('Elite keeps its yearly visit, called a Roof Check', /annual courtesy Roof Check included/.test(drawn([L.ROOF], { [L.ROOF]: { pkg: 'best', brand: 'gaf', sq: 22 } }).html));
+  // Lincoln, J-075 (2026-12-27): the roof isn't measured yet, so TAMKO Shield is conditional, like System Plus.
+  const shield = (pkg) => (drawn([L.ROOF], { [L.ROOF]: { pkg, brand: 'tamko', sq: 22 } }).html.replace(/&#0?39;/g, "'").match(/TAMKO Shield enhanced system warranty included[^\u2014]*/g) || []);
+  ok('Preferred and Elite TAMKO say TAMKO Shield holds "when the job meets TAMKO\'s requirements", once each', ['better', 'best'].every((k) => shield(k).length === 1 && shield(k)[0].trim() === "TAMKO Shield enhanced system warranty included when the job meets TAMKO's requirements"), [shield('better'), shield('best')]);
   ok('a small repair never asks about a permit', w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on: ['jt_rr_pipe_boot_1'], answers: {}, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 }))).permitAsk === false);
   ok('an open permit question, or a second roof, holds the proposal', L.hold([V], (id) => byId[id], none, null) === 'permit' && L.hold([V], (id) => byId[id], none, false) === '' && L.hold([V], (id) => byId[id], none, true) === '' && L.hold(['new_roof', 'jt_fr_garage'], (id) => byId[id], none, true) === 'roofs');
 }

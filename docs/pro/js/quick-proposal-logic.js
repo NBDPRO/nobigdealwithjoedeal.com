@@ -390,10 +390,10 @@
     var lines = QQ.normalizeLines(jobs.map(function (j, i) { return { text: j.name, cents: cents[i] }; }));
     var intro = jobs.map(function (j) { return j.text; }).concat(note || []).join('\n').slice(0, 1900).trim();
     return { lines: lines, intro: intro, paper: { key: QQ.paperKey({ lines: lines, intro: intro }), jobs: jobs, note: note, tier: p.tier,
-      // The roof is not measured yet, so whether it earns System Plus is not known yet (Lincoln, J-075).
+      // The roof is not measured yet, so whether it earns System Plus or TAMKO Shield is not known yet (Lincoln, J-075).
       // A customer paper says Roof Check, never inspection: the yearly visit in Elite's and
       // Beyond's warranty line stopped both packages from showing at all (2026-12-27).
-      warranty: String(p.warranty || '').replace(/GAF System Plus warranty included(?! when)/, '$& when the job meets GAF\'s requirements').replace(/\bannual courtesy inspection\b/i, 'annual courtesy Roof Check') },
+      warranty: String(p.warranty || '').replace(/GAF System Plus warranty included(?! when)/, '$& when the job meets GAF\'s requirements').replace(/\bannual courtesy inspection\b/i, 'annual courtesy Roof Check').replace(/TAMKO Shield enhanced system warranty included(?! when)/, '$& when the job meets TAMKO\'s requirements') },
       breakdown: breakdownOf(p, words) };
   }
 
