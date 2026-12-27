@@ -35,8 +35,9 @@
   function tenantKey() { var c = window._userClaims || {}, u = window._user; return c.companyId || (u && u.uid) || ''; }
   function tpl(id) { return window.JobTemplates.get(id); }
 
+  var PERMIT_ASK = 'Does this job\'s town need a permit?';
   function blank() {
-    return { step: 'jobs', text: '', filter: -1, hand: false, on: [], answers: {}, pay: 'cash', biz: false, scroll: 0,
+    return { step: 'jobs', text: '', filter: -1, hand: false, on: [], answers: {}, permit: null, pay: 'cash', biz: false, scroll: 0,
       cust: { id: '', name: '', phone: '', email: '', address: '' }, err: '', quote: null, html: '', saved: null, key: '', estId: '', sent: null,
       at: Date.now(), shownAt: 0, taps: 0 };
   }
@@ -45,24 +46,24 @@
   function shopSettings() { try { return window.EstimateBuilderV2.loadSettings() || {}; } catch (e) { return {}; } }
   // The company's own per-foot gutter price, only when Settings has one. The
   // engine's built-in fallback is not the company's price.
-  function gutterPerFoot() {
+  function gutterPerFoot(key) {
     var p = window._companyProfile && window._companyProfile.pricing && window._companyProfile.pricing.addonPrices;
-    var v = Number((p && p.guttersLf) || (shopSettings().addonPrices || {}).guttersLf);
+    var v = Number((p && p[key]) || (shopSettings().addonPrices || {})[key]);
     return v > 0 ? v : 0;
   }
   function paperFor(ids) {
-    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot() });
+    var sel = L.selection({ on: ids, answers: S.answers, template: tpl, gutterPerFoot: gutterPerFoot('guttersLf'), gutterTwoStoryPerFoot: gutterPerFoot('guttersTwoStoryLf') });
     if (!sel.picks.length) return null;
     var work = L.workOf(sel.picks.map(function (p) { return tpl(p.id); }));
     var p = window.JobTemplatesUI.quickPaper({ picks: sel.picks, measurements: sel.measurements, tier: sel.tier, brand: sel.brand,
-      jobMode: S.pay === 'insurance' ? 'insurance' : 'cash', leadId: S.cust.id || null,
+      jobMode: S.pay === 'insurance' ? 'insurance' : 'cash', leadId: S.cust.id || null, address: S.cust.address, permit: S.permit,
       minJobCharge: work.repairOnly ? Number(shopSettings().minRepairCharge) || 0 : 0 });
     return p ? { paper: p, sel: sel, work: work } : null;
   }
   function open(id) { return L.openQuestions(id, S.answers[id], id === L.ROOF ? null : tpl(id)); }
   function priceOf(id) {
     if (open(id).length) return { ask: true };
-    var k = id + JSON.stringify(S.answers[id] || {}) + S.pay + S.cust.id;
+    var k = id + JSON.stringify(S.answers[id] || {}) + S.pay + S.cust.id + S.permit;
     if (!prices[k]) {
       var r = null;
       try { r = paperFor([id]); } catch (e) { console.warn('[quick-proposal] price failed', id, e); }
@@ -126,13 +127,17 @@
     if (!S.on.length || S.on.some(function (id) { return !priceOf(id).cents; })) return null;
     return paperFor(S.on);
   }
+  // Not every town needs a permit, so it is asked and charged only on Yes (Joe, 2026-12-26).
+  function permitOpen(t) { return !!(t && t.paper.permitAsk && S.permit === null); }
   function paintJobs() {
     var list = root.querySelector('#qpList'), ids = shown();
     var keep = root.querySelector('.qp-body').scrollTop;
     list.innerHTML = ids.map(rowHtml).join('');
     root.querySelector('#qpNone').hidden = !(S.text.trim().length > 2 && !ids.length);
     root.querySelector('.qp-body').scrollTop = keep;
-    var t = total(), n = S.on.length, foot = root.querySelector('#qpFoot'), lines = root.querySelector('#qpLines');
+    var t = total(), wait = permitOpen(t), n = S.on.length, foot = root.querySelector('#qpFoot'), permit = root.querySelector('#qpPermit'), lines = root.querySelector('#qpLines');
+    permit.hidden = !(t && t.paper.permitAsk);
+    permit.innerHTML = permit.hidden ? '' : '<div class="qp-q" role="group" aria-label="' + PERMIT_ASK + '"><span>' + PERMIT_ASK + '</span>' + chips('permit', [['yes', 'Yes, charge it'], ['no', 'No permit']], S.permit === null ? '' : S.permit ? 'yes' : 'no') + '</div>';
     lines.hidden = !t;
     if (t) {
       lines.querySelector('div').innerHTML = L.breakdownOf(t.paper, t.sel.words).map(function (r) {
@@ -141,8 +146,8 @@
     }
     var unset = S.on.filter(function (id) { return priceOf(id).unset; });
     foot.innerHTML = (unset.length ? '<p class="qp-err qp-warn">No price is set for ' + esc(unset.map(nameOf).join(', ')) + '. Set it in Job Templates, or untick it.</p>' : '') +
-      '<button type="button" class="qp-go" data-qp="customer"' + (t ? '' : ' disabled') + '>' +
-      (!n ? 'Tick a job' : t ? 'Next: ' + n + (n === 1 ? ' job, ' : ' jobs, ') + usd(t.paper.totalCents) : unset.length ? 'Needs a price' : 'Pick a size first') + '</button>';
+      '<button type="button" class="qp-go" data-qp="customer"' + (t && !wait ? '' : ' disabled') + '>' +
+      (!n ? 'Tick a job' : wait ? 'Permit: yes or no?' : t ? 'Next: ' + n + (n === 1 ? ' job, ' : ' jobs, ') + usd(t.paper.totalCents) : unset.length ? 'Needs a price' : 'Pick a size first') + '</button>';
   }
   function matches() {
     var q = S.cust.name.trim().toLowerCase(), d = digits(S.cust.phone);
@@ -181,7 +186,7 @@
         (mic ? '<button type="button" class="qp-mic" data-qp="mic">Talk</button>' : '') + '</div>' +
         chips('filter', L.FILTERS.map(function (f, i) { return [i, f[0]]; }), S.filter) +
         '<p class="qp-note" id="qpNone" hidden>No template has those words. Try fewer words, or tap a button above.</p>' +
-        '<div class="qp-list" id="qpList"></div>' +
+        '<div class="qp-list" id="qpList"></div><div class="qp-qs" id="qpPermit" hidden></div>' +
         '<details class="qp-lines" id="qpLines" hidden><summary>Line prices, only you see these</summary><div></div></details></div></div>' + FOOT;
       paintJobs();
     } else if (S.step === 'customer') {
@@ -282,6 +287,7 @@
     var t = total(), alone = {};
     if (t) t.sel.picks.forEach(function (p) { alone[p.id] = priceOf(p.from).cents; });
     var q = t && L.quoteFrom(t.paper, t.sel.words, QQ, t.sel.estimated, alone);
+    if (permitOpen(t)) { S.step = 'jobs'; paint(); return; }
     if (!q) { S.err = 'This one could not be priced. Check the jobs you ticked.'; paintCustomerFoot(); return; }
     if (S.cust.email.trim() && !okEmail(S.cust.email)) { S.err = 'Check the email address.'; paintCustomerFoot(); return; }
     // Under the company's crew-cost floor: settled here, before the phone is turned around.
@@ -447,6 +453,7 @@
         if (/^(sq|ft)$/.test(a[2])) o.typed = false;
         S.answers[a[1]] = Object.assign({}, S.answers[a[1]], o); S.hand = true; paintJobs(); return;
       }
+      case 'permit': S.permit = v === 'yes'; paintJobs(); return;
       case 'customer': S.step = 'customer'; S.err = ''; paint(); return;
       case 'back': S.step = S.step === 'paper' ? 'customer' : 'jobs'; S.hand = true; S.err = ''; paint(); return;
       case 'lead': {

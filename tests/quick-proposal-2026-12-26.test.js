@@ -51,6 +51,12 @@ const ticks = (s) => L.match(s).ticked.slice().sort().join();
   ['needs a new roof', 'new_roof'],
   ['new roof and new gutters with guards', 'jt_gi_k5_seamless_full,new_roof'],
   ['new siding on two sides', 'jt_ex_siding_replace_elevation'],
+  ['they want siding on the whole house', 'jt_ex_siding_whole_house'],
+  ['LP SmartSide', 'jt_ex_siding_lp_smartside'],
+  ['take down the gutters', 'jt_gr_tearoff_only'],
+  ['new rubber roof', 'jt_sp_epdm_flat_full'],
+  ['the rubber roof is leaking', 'jt_rr_lowslope_patch'],
+  ['patch the ceiling', 'jt_in_drywall_leak'],
   ['a few shingles blew off', 'jt_rr_shingle_5'],
   ['tree limb came down', 'jt_se_tree_impact'],
   ['', ''], ['zzz qqq', ''],
@@ -149,6 +155,19 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   ok('300 feet of gutter is twice 150 feet', g1 > 0 && g2 === 2 * g1, [g1, g2]);
   const t1 = qtyOf([M], { [M]: { sq: 20 } }, /Tear off/), t2 = qtyOf([M], { [M]: { sq: 40 } }, /Tear off/);
   ok('a flat roof\'s tear-off grows with the roof', t1 > 0 && t2 === 2 * t1, [t1, t2]);
+  const T = 'jt_gr_tearoff_only', V = 'jt_ex_siding_whole_house', P = 'jt_ex_siding_lp_smartside';
+  ok('200 feet of old gutter comes down as 200 feet', qtyOf([T], { [T]: { ft: 200 } }, /haul away old gutters/i) === 200, qtyOf([T], { [T]: { ft: 200 } }, /haul away old gutters/i));
+  ok('whole-house siding asks how much siding, not a roof size', [V, P].every((id) => L.openQuestions(id, {}, byId[id]).map((q) => q.label).join() === 'How much siding'));
+  const v1 = qtyOf([V], { [V]: { sq: 24 } }, /siding panels/i), v2 = qtyOf([V], { [V]: { sq: 48 } }, /siding panels/i);
+  ok('twice the siding is priced as twice the siding', v1 > 0 && v2 === 2 * v1, [v1, v2]);
+  const flat = (stories, two) => L.selection({ on: [K], answers: { [K]: { ft: 150, stories } }, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 10, gutterTwoStoryPerFoot: two }).picks[0].flat[1];
+  ok('a two-story home uses the company\'s two-story gutter price, when it set one', flat(1, 15) === 10 && flat(2, 15) === 15 && flat(2, 0) === 10);
+  // Joe, 2026-12-26: a permit is asked about, and charged only on a yes.
+  const roofAt = (permit) => w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash', permit }, L.selection({ on: [V], answers: { [V]: { sq: 24 } }, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 })));
+  const none = roofAt(null), no = roofAt(false), yes = roofAt(true);
+  ok('a job with a permit line asks, and charges the permit only on a yes', none.permitAsk && no.permitAsk && yes.permitAsk && none.totalCents === no.totalCents && yes.totalCents > no.totalCents, [none.totalCents, no.totalCents, yes.totalCents]);
+  ok('a small repair never asks about a permit', w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on: ['jt_rr_pipe_boot_1'], answers: {}, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 }))).permitAsk === false);
+  ok('the screen will not go on while the permit question is open', /permitOpen\(t\)\) \{ S\.step = 'jobs'/.test(read('docs/pro/js/quick-proposal.js')));
 }
 
 console.log('QUICK PROPOSAL — ships off');

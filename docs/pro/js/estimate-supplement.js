@@ -30,6 +30,43 @@
   // Data model
   // ═════════════════════════════════════════════════════════
 
+  // Why a line is on the supplement (2026-12-25). The rep picks one per line and
+  // the letter prints it. The letter used to say every line was "discovered"
+  // and "not visible" at the first inspection, which was not true of a line the
+  // first scope simply left off. says = the sentence the adjuster reads.
+  const KINDS = {
+    missed:   { label: 'Left off the first scope', says: 'This is part of the repair and is not on the original scope.' },
+    found:    { label: 'Found during the work', says: 'Found during the work. It could not be seen at the first inspection.' },
+    quantity: { label: 'More of it than the scope has', says: 'The measured quantity is more than the original scope has.' },
+    code:     { label: 'Building code', says: 'The building code section cited here calls for it.' },
+    price:    { label: 'Price changed', says: 'The price changed after the original scope was written.' }
+  };
+  const kindOf = (item) => (Object.prototype.hasOwnProperty.call(KINDS, item && item.kind) ? KINDS[item.kind] : null);
+
+  /**
+   * The code section a line may cite on a letter for this address: a typed
+   * codeRef, else the catalog's for that state (all of them when the address
+   * names neither Ohio nor Kentucky). '' = none on file.
+   */
+  function codeRefFor(item, address) {
+    if (item && item.codeRef) return String(item.codeRef);
+    const refs = (item && item.codeRefs) || {};
+    const st = (String(address || '').match(/\b(OH|Ohio|KY|Kentucky)\b/gi) || []).pop();
+    if (!st) return Object.values(refs).filter(Boolean).join(' · ');
+    return refs[/^o/i.test(st) ? 'oh' : 'ky'] || '';
+  }
+
+  /** What stops this supplement from going out: one plain line each, [] = nothing. */
+  function reasonProblems(supplement, address) {
+    const out = [];
+    ((supplement && supplement.addedItems) || []).concat((supplement && supplement.modifiedItems) || []).forEach((it) => {
+      const name = it.name || it.code || it.originalCode || 'A line';
+      if (!kindOf(it)) out.push(name + ': pick why it is on the supplement.');
+      else if (it.kind === 'code' && !codeRefFor(it, address)) out.push(name + ': there is no code section on file for this address. Pick another reason.');
+    });
+    return out;
+  }
+
   /**
    * Create a new supplement from a parent estimate.
    *
@@ -164,6 +201,7 @@
       photos: itemData.photos || [],
       requiresPhoto: !!itemData.requiresPhoto,
       reason: itemData.reason || itemData.justification || '',
+      kind: KINDS[itemData.kind] ? itemData.kind : '',   // why it is on the supplement; the rep picks (KINDS)
       addedAt: new Date().toISOString(),
       source: itemData.source || 'manual'  // manual | catalog | ai-suggested
     };
@@ -539,13 +577,20 @@
       ).join('') + `</div>`;
     };
 
+    const whyHtml = (it) => { const k = kindOf(it); return k ? `<div class="reason"><strong>Why:</strong> ${escape(k.says)}</div>` : ''; };
+    const allItems = supplement.addedItems.concat(supplement.modifiedItems);
+    const foundCount = allItems.filter((it) => it.kind === 'found').length;
+    const hasPhotos = allItems.some((it) => it.photos && it.photos.length);
+
     // Added items table
     const addedRows = supplement.addedItems.map((item, i) => {
       const line = lineRetailCents(supplement, item);
       const photoFlag = item.photos && item.photos.length
         ? `<span style="display:inline-block;font-size:8px;font-weight:700;color:#065f46;background:#ecfdf5;padding:2px 6px;border-radius:2px;letter-spacing:.08em;margin-left:6px;">${item.photos.length} PHOTO${item.photos.length > 1 ? 'S' : ''}</span>`
         : '';
-      const codeRefText = cw('Added item ' + (i + 1) + ' code reference', item.codeRef || (item.codeRefs && Object.values(item.codeRefs).filter(Boolean).join(' · ')) || '');
+      // A code section prints only on a line whose reason IS the code. A typed
+      // codeRef on an older supplement still prints.
+      const codeRefText = cw('Added item ' + (i + 1) + ' code reference', item.kind === 'code' ? codeRefFor(item, customer.address) : (item.codeRef || ''));
       const codeRef = codeRefText
         ? `<div class="code-refs">${escape(codeRefText)}</div>`
         : '';
@@ -555,6 +600,7 @@
           <td class="code">${escape(item.code || '')}</td>
           <td>
             <strong>${escape(cw('Added item ' + (i + 1) + ' name', item.name || ''))}</strong>${photoFlag}
+            ${whyHtml(item)}
             <div class="reason">${escape(cw('Added item ' + (i + 1) + ' justification', item.justification || item.reason || ''))}</div>
             ${codeRef}
             ${photoStripHtml(item.photos)}
@@ -578,6 +624,7 @@
           <td class="code">${escape(mod.originalCode || '')}</td>
           <td>
             <strong>${escape(cw('Quantity adjustment ' + (i + 1) + ' name', mod.name || ''))}</strong>${photoFlag}
+            ${whyHtml(mod)}
             <div class="reason">${escape(cw('Quantity adjustment ' + (i + 1) + ' justification', mod.justification || ''))}</div>
             ${photoStripHtml(mod.photos)}
           </td>
@@ -589,10 +636,9 @@
     }).join('');
 
     const addedTable = supplement.addedItems.length ? `
-      <h2>Newly Discovered Items</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:8px;">The following items were discovered during the work
-      and were not visible during the original adjuster inspection. Each includes photo documentation and
-      code references where applicable.</p>
+      <h2>Added Items</h2>
+      <p style="font-size:11px;color:#555;margin-bottom:8px;">These items are not on the original scope.
+      The reason is with each one.</p>
       <table>
         <thead>
           <tr>
@@ -611,9 +657,8 @@
 
     const modifiedTable = supplement.modifiedItems.length ? `
       <h2>Quantity Adjustments</h2>
-      <p style="font-size:11px;color:#555;margin-bottom:8px;">The following line items required more material
-      or labor than the original scope specified. Each adjustment includes justification and photo
-      documentation.</p>
+      <p style="font-size:11px;color:#555;margin-bottom:8px;">These items are on the original scope at a
+      different quantity. The reason is with each one.</p>
       <table>
         <thead>
           <tr>
@@ -718,16 +763,15 @@
         Dear ${escape(claim.adjuster || 'Adjuster')},
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        During the course of repair work at the above property, additional damage or
-        conditions were discovered that were not visible or accessible during the original
-        inspection. This supplement request documents those findings with photo evidence,
-        code references where applicable, and line-item pricing consistent with the original
-        scope methodology.
+        This supplement asks for the lines below for the repair of the above property. Each line
+        says why it is requested.${foundCount ? ' ' + (foundCount === allItems.length
+          ? (foundCount === 1 ? 'It was' : 'They were') + ' found during the work and could not be seen at the first inspection.'
+          : foundCount + ' of the ' + allItems.length + (foundCount === 1 ? ' was' : ' were') + ' found during the work and could not be seen at the first inspection.') : ''}
+        Pricing follows the same method as the original scope.
       </p>
       <p style="font-size:12px;color:#333;line-height:1.6;margin-top:8px;">
-        We respectfully request approval of the itemized supplement below. All items are
-        priced at industry-standard rates for the ${isNbd ? 'Cincinnati/Northern Kentucky' : 'local'} market.
-        Photo documentation is available upon request.
+        We respectfully request approval of the itemized supplement below.
+        ${hasPhotos ? 'Photos are shown with the lines they support.' : ''}
       </p>
     `;
 
@@ -750,10 +794,9 @@
       </div>
 
       <div class="terms">
-        <strong>Supplement Terms:</strong> This supplement is submitted in good faith based on
-        conditions discovered during active repair work. Pricing is consistent with the original
-        estimate methodology and reflects current market rates. Photo documentation for each
-        line item is available for inspection upon request. Thank you for your timely review.
+        <strong>Supplement Terms:</strong> This supplement is submitted in good faith.
+        Pricing is consistent with the original estimate methodology and reflects current market
+        rates. Thank you for your timely review.
       </div>
 
       <div class="footer">
@@ -1064,6 +1107,8 @@ ${signBlock}
     markSubmitted,
     recordResponse,
     formatSupplementLetter,
+    KINDS,                 // why a line is on the supplement
+    reasonProblems,        // lines still missing a true reason
     lineRetailCents,       // one line at the letter's price (never our cost)
     saveToFirestore,
     loadForEstimate,

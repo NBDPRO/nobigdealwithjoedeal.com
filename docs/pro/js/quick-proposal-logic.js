@@ -38,6 +38,11 @@
   var STEEP = { k: 'steep', label: 'Pitch', d: 0, options: [[0, 'Walkable'], [1, 'Steep']] };
   var LAYERS = { k: 'layers', label: 'Old layers', d: 1, options: [[1, 'One'], [2, 'Two']] };
   var STORIES = { k: 'stories', label: 'Stories', d: 1, options: [[1, 'One'], [2, 'Two']] };
+  // Whole-house siding: every line that is siding grows with the squares of wall.
+  function siding(scale) {
+    return { k: 'sq', label: 'How much siding', d: '', unit: 'squares', guess: true, base: 24, scale: scale,
+      options: [[16, 'Small house, about 16'], [24, 'Average, about 24'], [32, 'Large, about 32']] };
+  }
   function gutterFeet(d) {
     return { k: 'ft', label: 'How many feet', d: d, unit: 'feet', guess: true, base: 150,
       options: [[60, 'One side, about 60'], [120, 'Front and back, about 120'], [150, 'All around, about 150'], [220, 'Big house, about 220']] };
@@ -74,7 +79,7 @@
       [area('How big an area', 2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11], [[1, '100 sq ft'], [2, '200 sq ft'], [4, '400 sq ft']])], 'Roof Section Rebuild', [['200-square-foot', '{n00}-square-foot']]],
     ['jt_rr_ridge_cap_20', 'ridge cap:11 ridge:8 peak:7 hip:6 cap shingle:8', [feet('How long', 20, [1, 2], [10, 20, 40])], 'Ridge Cap Repair', [['about 20 feet', 'about {n} feet']]],
     ['jt_rr_fastener_sweep', 'nail pop:11 nail:7 fastener:8 pops:5', []],
-    ['jt_rr_lowslope_patch', 'flat roof:9 flat:7 low slope:9 porch roof:9 porch:6 rubber roof:9 addition:5 ponding:8',
+    ['jt_rr_lowslope_patch', 'flat roof:9 flat:7 low slope:9 porch roof:9 porch:6 rubber roof:10 addition:5 ponding:8',
       [area('How big an area', 1, [1, 2, 3, 4], [[1, '10 by 10 ft'], [2, '10 by 20 ft'], [3, '10 by 30 ft']])], 'Low-Slope Patch Repair'],
     ['jt_se_leak_stopgap', 'active leak:9 water coming in:9 pouring:8 dripping:5 leak:4 stain:4 ceiling:4 not sure:6 do not know:6 don t know:6 where it s coming from:9', []],
     ['jt_se_emergency_tarp', 'tarp:11 emergency:6 open roof:8', [area('How big', 4, [2], [[2, 'Small'], [4, 'Medium'], [10, 'Large']])]],
@@ -82,7 +87,7 @@
     ['jt_se_storm_inspection', 'hail:7 storm:7 check:5 look at:4 photos:7 inspect:7 damage:3', []],
     ['jt_se_renail_qc', 'flapping:10 lifting:7 re nail:10 renail:10 loose shingle:10', []],
     ['jt_gi_k5_seamless_full', 'new gutter:11 gutters replaced:10 replace gutter:10 replace the gutter:10 seamless:9 gutters:5 gutter:4',
-      [gutterFeet(''), { k: 'guards', label: 'Guards on top', d: 0, options: [[0, 'No'], [1, 'Micro mesh']] }]],
+      [gutterFeet(''), STORIES, { k: 'guards', label: 'Guards on top', d: 0, options: [[0, 'No'], [1, 'Micro mesh']] }]],
     ['jt_gr_reseal', 'leaking gutter:10 gutter leak:10 gutters leak:10 gutter is leaking:10 gutters are leaking:10 seam:8 end cap:9 corner:6 reseal:9 gutter drip:9 gutter:3',
       [{ k: 'n', label: 'How many joints', base: 10, d: 10, scale: [1], options: [[4, 'Up to 4'], [10, 'About 10'], [16, 'About 16']] }]],
     ['jt_gr_hanger_resecure', 'sagging gutter:11 gutter sagging:11 gutters sagging:11 gutters are sagging:11 gutter is sagging:11 gutter falling:11 gutters falling:11 gutter pulling:11 gutter pulled:11 gutters pulled:11 gutters pulling:11 pulling away:8 falling off:6 hanger:9 loose gutter:11 gutter:3',
@@ -99,9 +104,17 @@
     ['jt_gr_tuneup_package', 'gutter tune:12 gutter tuneup:12 tune up gutter:12 gutter work:7 gutter:5', []],
     ['jt_ex_vinyl_siding_repair_100sf', 'siding repair:11 loose siding:11 siding is loose:11 siding fell:11 siding blew:11 cracked siding:11 siding crack:11 missing siding:11 hole in siding:11 siding:7',
       [area('How big an area', 1, [1, 2, 3, 4], [[1, '100 sq ft'], [2, '200 sq ft'], [3, '300 sq ft']])], 'Vinyl Siding Section Repair', [['about 100 square feet', 'about {n00} square feet']]],
-    ['jt_ex_siding_replace_elevation', 'new siding:12 all the siding:12 replace siding:12 replace the siding:12 siding replaced:12 whole house siding:12 reside:9 siding:6',
+    ['jt_ex_siding_replace_elevation', 'new siding:12 replace siding:12 replace the siding:12 siding replaced:12 reside:9 siding:6',
       [{ k: 'n', label: 'How many sides', base: 1, d: '', guess: true, scale: [1, 2, 3, 4, 5, 6, 7, 8, 9], options: [[1, '1'], [2, '2'], [3, '3'], [4, 'All 4']] }],
       'Siding Replacement', [['one full side of the home', '{w} sides of the home']]],
+    ['jt_ex_siding_whole_house', 'whole house siding:14 all the siding:14 side the whole house:14 siding on the whole house:14 new siding:9 siding:4', [siding([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])]],
+    ['jt_ex_siding_lp_smartside', 'lp:13 smartside:13 smart side:13 engineered wood:12 siding:4', [siding([0, 1, 2, 3])]],
+    ['jt_gr_tearoff_only', 'gutter tear off:13 tear off the gutter:13 tear off gutter:13 take the gutter:12 take down the gutter:13 take down gutter:13 remove the gutter:13 remove gutter:13 gutter removal:13 gutters off:12 gutter:2', [Object.assign(gutterFeet(''), { scale: [1] })]],
+    ['jt_sp_epdm_flat_full', 'epdm:13 new flat roof:14 replace flat roof:14 replace the flat roof:14 new rubber roof:14 replace the rubber roof:14 rubber roof:8 flat roof:6',
+      [{ k: 'sq', label: 'Roof size', d: '', unit: 'squares', guess: true, base: 10, scale: [0], options: [[5, 'Porch, about 5'], [10, 'Addition, about 10'], [20, 'Large, about 20']] }]],
+    ['jt_fr_garage', 'garage roof:9 new garage roof:14 reroof the garage:14 roof on the garage:13 garage:6 detached:8 shed:5', []],
+    ['jt_sp_metal_repair', 'metal roof:11 metal:6 standing seam:8 screw:7 rust:5', []],
+    ['jt_in_drywall_leak', 'drywall:12 ceiling patch:12 patch the ceiling:12 fix the ceiling:12 paint the ceiling:12 repair the ceiling:12', []],
     ['jt_sf_rot_cutout_fascia_splice', 'rotten:7 rotted:7 rot:7 fascia:8 rotten fascia:12 rotted fascia:12 wood:4 board:4', [feet('How long', 8, [1, 2, 3, 4], [8, 16, 24])]],
     ['jt_sf_fascia_board_repair', 'fascia board:12 fascia:6', []],
     ['jt_sf_soffit_panel_repair', 'soffit:9 overhang:8 eave:5 under the roof:5 hanging down:6', [feet('How long', 18, [1, 2], [18, 36, 54])], 'Soffit Panel Repair'],
@@ -128,8 +141,8 @@
     ['Leak', ['jt_rr_pipe_boot_1', 'jt_lf_chimney_reflash', 'jt_lf_step_flashing_20lf', 'jt_lf_valley_reflash_w', 'jt_lf_skylight_reflash', 'jt_se_leak_stopgap', 'jt_rr_lowslope_patch']],
     ['Shingles', ['jt_rr_shingle_5', 'jt_rr_wind_10', 'jt_rr_patch_1sq', 'jt_rr_ridge_cap_20', 'jt_se_renail_qc', 'jt_rr_fastener_sweep', 'jt_rr_section_2sq']],
     ['New roof', [ROOF]],
-    ['Gutters', ['jt_gi_k5_seamless_full', 'jt_gr_reseal', 'jt_gr_hanger_resecure', 'jt_gr_clean_1story', 'jt_gr_guard_install_50lf', 'jt_gr_section_replace_20lf', 'jt_gr_downspout_replace_2ea', 'jt_gr_tuneup_package']],
-    ['Siding', ['jt_ex_siding_replace_elevation', 'jt_ex_vinyl_siding_repair_100sf', 'jt_sf_frieze_trim_repair']],
+    ['Gutters', ['jt_gi_k5_seamless_full', 'jt_gr_reseal', 'jt_gr_hanger_resecure', 'jt_gr_clean_1story', 'jt_gr_guard_install_50lf', 'jt_gr_section_replace_20lf', 'jt_gr_downspout_replace_2ea', 'jt_gr_tearoff_only', 'jt_gr_tuneup_package']],
+    ['Siding', ['jt_ex_siding_whole_house', 'jt_ex_siding_lp_smartside', 'jt_ex_siding_replace_elevation', 'jt_ex_vinyl_siding_repair_100sf', 'jt_sf_frieze_trim_repair']],
     ['Soffit, fascia', ['jt_sf_rot_cutout_fascia_splice', 'jt_sf_soffit_panel_repair', 'jt_sf_alum_fascia_wrap', 'jt_sf_pest_closure_screening', 'jt_sf_fascia_board_repair']],
     ['Storm, tree', ['jt_rr_wind_10', 'jt_se_storm_inspection', 'jt_se_emergency_tarp', 'jt_se_tree_impact', 'jt_se_renail_qc']],
     ['Checkup', ['jt_mt_annual_tuneup', 'jt_mt_roof_certification', 'jt_mt_moss_algae_treatment', 'jt_mt_sealant_refresh_sweep', 'jt_vt_box_vent_replacement', 'jt_vt_ridge_vent_retrofit']]
@@ -249,7 +262,7 @@
 
   /**
    * The ticked jobs and their answers → what JobTemplatesUI.quickPaper takes.
-   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot: Settings price or 0 }
+   * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot: Settings prices or 0 }
    * → { picks, measurements, tier, brand, words: { templateId: { name, text } }, estimated }
    */
   function selection(o) {
@@ -280,7 +293,9 @@
           if (q0 > 1) pick.qty[i] = Math.max(1, Math.round(q0 * Number(a.ft) / 150));
         });
         // The company's own per-foot price for new gutters (Settings), all in.
-        if (GUTTER_FT_SLOT[tid] != null && o.gutterPerFoot > 0) { pick.flat = {}; pick.flat[GUTTER_FT_SLOT[tid]] = o.gutterPerFoot; }
+        // A home of two stories uses their second price when they set one, as the estimate builder does.
+        var perFoot = Number(a.stories) === 2 && o.gutterTwoStoryPerFoot > 0 ? o.gutterTwoStoryPerFoot : o.gutterPerFoot;
+        if (GUTTER_FT_SLOT[tid] != null && perFoot > 0) { pick.flat = {}; pick.flat[GUTTER_FT_SLOT[tid]] = perFoot; }
       } else {
         if (job.resized) w.name = job.resized;
         job.q.forEach(function (q) {
