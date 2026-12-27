@@ -20,6 +20,10 @@
  *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18)
+ *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
+ *                                              js/product-catalog.js: the Product Library as a catalog
+ *                                              with supplier prices side by side, 2026-12-26; it also
+ *                                              needs supplierPricing)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -65,6 +69,7 @@
       'js/lead-cadence.js?v=1'
     ],
     supplierpricing: ['js/price-materials.js?v=5'],
+    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=1'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
@@ -79,6 +84,7 @@
     estimateFollowBoard: 'estimatefollowboard',
     followUpBoard: 'followupboard',
     supplierPricing: 'supplierpricing',
+    productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
     apptReminders: 'apptreminders',

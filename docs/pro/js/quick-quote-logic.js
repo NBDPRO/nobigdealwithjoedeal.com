@@ -285,12 +285,16 @@
     return Math.round(a * CARD_FEE_PCT / 100);
   }
 
+  var FINAL_CONTRACT = 'Work will begin only after the homeowner and the contractor sign the final contract.';
+
   /**
    * What a payment link would charge. choice: 'deposit' | 'base' | 'withOption'.
    * -> { ok, amountCents, feeCents, totalCents, label, reason }
    */
   function paymentLinkPlan(totals, terms, choice, kyInsurance) {
     var t = totals || {}, tm = terms || {};
+    // Nothing is due at signing on a Kentucky insurance job, so its quote never carries a link.
+    if (kyInsurance === true) return { ok: false, reason: 'KY_INSURANCE' };
     var c = choice || (_hasDeposit(tm) ? 'deposit' : 'base');
     var amount = 0, label = '';
     if (c === 'deposit') {
@@ -487,6 +491,7 @@
     h.push('<div class="accept"><h3 style="margin:0 0 6px;font-size:11pt;color:#1A3057">Acceptance</h3>');
     h.push('<div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
     if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the option' + (t.options.length > 1 ? 's' : '') + ' for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
+    h.push('<div class="small">' + FINAL_CONTRACT + '</div>');
     h.push('<div class="sig"><div>Customer signature</div><div style="flex:0 0 140px">Date</div></div>');
     h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div style="flex:0 0 140px">Date</div></div></div>');
     if (m.photos && m.photos.length) {

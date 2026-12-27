@@ -203,6 +203,15 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
 
       await hp.locator('.es-field[data-field-id="sig_signer"]').click();
       await hp.waitForSelector('#esSheet:not([hidden])');
+      // Turned with the sheet open (2026-12-26): the drawing surface follows, or the end of the signature is cut off.
+      const padFits = () => hp.evaluate(() => { const c = document.querySelector('#esPad'); return Math.abs(c.width / Math.min(window.devicePixelRatio || 1, 2) - c.getBoundingClientRect().width) < 1.5; });
+      const upright = (await hp.locator('#esPad').boundingBox()).width;
+      await hp.setViewportSize({ width: 844, height: 390 });
+      await expect.poll(async () => (await hp.locator('#esPad').boundingBox()).width).toBeGreaterThan(upright + 50);
+      await expect.poll(padFits, { message: 'the pad follows the turned phone' }).toBe(true);
+      await hp.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(async () => Math.round((await hp.locator('#esPad').boundingBox()).width)).toBe(Math.round(upright));
+      await expect.poll(padFits, { message: 'and back' }).toBe(true);
       const box = await hp.locator('#esPad').boundingBox();
       await hp.mouse.move(box.x + 30, box.y + box.height / 2);
       await hp.mouse.down();

@@ -77,7 +77,8 @@ function builder(platform) {
 
   // Reopen what was saved, then save it again.
   const doc = Object.assign({ id: 'e1' }, JSON.parse(JSON.stringify(p)));
-  b.V2._test.rehydrateFromSaved(doc);
+  b.W._estimates = [doc];
+  ok('control: the saved estimate reopens (by its id)', b.V2._test.rehydrateFromSaved('e1') !== false);
   const again = b.save();
   ok('reopened and saved again: the same total, nothing undefined', again.grandTotal === 925.5 && badPaths(again, '').length === 0, [again.grandTotal, badPaths(again, '')]);
 

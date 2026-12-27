@@ -122,8 +122,8 @@
     }
     const first = String(o.name || '').trim().split(/\s+/)[0] || 'there';
     const text = o.kind === 'portal'
-      ? 'Hi ' + first + ', here is the link to manage or cancel your NBD Roof Care Plan: ' + o.url + ' — Joe'
-      : 'Hi ' + first + ', here is the link to join the NBD Roof Care Plan — $199 a year or $19 a month, no lock-in, cancel anytime: ' + o.url + ' — Joe';
+      ? 'Hi ' + first + ", it's Joe with No Big Deal Home Solutions. Here is the link to manage or cancel your NBD Roof Care Plan: " + o.url
+      : 'Hi ' + first + ", it's Joe with No Big Deal Home Solutions. Here is the link to join the NBD Roof Care Plan, $199 a year or $19 a month, no lock-in, cancel anytime: " + o.url;
     const subject = o.kind === 'portal' ? 'Your Roof Care Plan billing link' : 'Your Roof Care Plan sign-up link';
     // What "Text it" sends, read at tap time (the dialog is reused).
     dlg._nbdText = o.phone ? { phone: o.phone, leadId: o.leadId || '', text } : null;

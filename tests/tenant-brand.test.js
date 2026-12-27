@@ -66,7 +66,7 @@ function loadCompanyProfile() {
   // were previously declared but consumed nowhere — printCSS() now reads them,
   // so this assertion guards something real rather than a dead default.
   ok('NBD doc fonts (Montserrat/Lato)', b.fonts.docDisplay === 'Montserrat' && b.fonts.docBody === 'Lato');
-  ok('NBD smsSignOff', b.smsSignOff === 'Joe from No Big Deal Roofing');
+  ok('NBD smsSignOff', b.smsSignOff === 'Joe with No Big Deal Home Solutions');
   // NBD itself DOES carry its credentials — the blanking above must not be so
   // aggressive that the real owner loses their own badges.
   ok('NBD carries its own affiliate credentials',

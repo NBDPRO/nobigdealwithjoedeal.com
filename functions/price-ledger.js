@@ -19,6 +19,8 @@
  *     importStart, importRows, importFinish, importUndo (2026-12-26, price-ledger-import.js):
  *     a file of prices read off several suppliers' sites, saved 100 items a call after a
  *     person confirms the preview, and taken back as one.
+ *     flagRecheck (2026-12-26): "look this price up again" on up to 20 items. The one
+ *     operation here a manager may run too: it changes no price, link or pack size.
  *     Answers { ok, id }, plus `applied` and `quoted` for the three cost ops, `result` (counts) for the import ops.
  *   priceLedgerRecord  { rows: [1..500], channel? }   owner / company_admin / manager
  *     Typed prices into the dated, append-only history. A manager's row is stored
@@ -126,8 +128,8 @@ const REASONS = {
 };
 
 async function priceLedgerSave(request) {
-  const caller = await priceCaller(request, 'admin', 'priceLedgerSave', 60);
   const op = request.data && request.data.op;
+  const caller = await priceCaller(request, op === 'flagRecheck' ? 'staff' : 'admin', 'priceLedgerSave', 60);
   if (typeof op !== 'string' || !Object.prototype.hasOwnProperty.call(Store.saveOps, op)) throw new HttpsError('invalid-argument', 'Unknown operation');
   // A photo is re-encoded on the server: its own, tighter limit (20 an hour per person).
   if (op === 'savePhoto') await callableRateLimit(request, 'priceLedgerSavePhoto', 20, 3_600_000);
