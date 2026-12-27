@@ -43,6 +43,7 @@ const PAYS = [
   /covers storm damage|get your insurance to cover|typically the insurance pays|the insurance payout/i,
   /triples|comes back at \$/i,
   /covers future damage/i,
+  /\$[\d,]+ (to get|for) a \$[\d,]+ roof/i,
 ];
 const HONEST = /can't promise|can't tell you a storm claim won't|up to your insurer/i;
 // "I can't tell you a storm claim won't touch your rates" is the honest line, not the promise.

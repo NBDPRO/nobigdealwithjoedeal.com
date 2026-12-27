@@ -597,9 +597,9 @@
             {
               text: '"The deductible depends on your policy. Usually $1,000 to $2,500. But think of it this way — you\'re paying $2,000 to get a $15,000 roof. That\'s like finding a Rolex for $20 at a garage sale. It\'s a no-brainer."',
               nextNode: 'close_setup',
-              score: 16,
+              score: 5,
               tags: { closing: 15, technical: 10, objection: 10, empathy: 5, rapport: 10 },
-              feedback: 'The analogy is fun and memorable, but it trivializes a real financial concern for a young couple with a toddler. $2,000 might be their emergency fund. It also counts on an approval they don\'t have yet. Comparing the deductible to the repair cost is fair. Do it with more empathy and less salesmanship.'
+              feedback: 'You implied that insurance will pay for a $15,000 roof and that the homeowner pays only $2,000. Only the insurer decides that. The analogy also trivializes a real financial concern for a young couple with a toddler. Give them a written repair price and send them to their agent.'
             }
           ]
         },
@@ -1469,7 +1469,7 @@
         { text: '"I hear you. The deductible IS real money. Before you rule it out, let me find out what the repair costs, so you can compare the two. If you file, your insurer decides what it pays. You pay your own deductible; we never waive it. In Ohio, on a job over $2,000, half of the contract price is due before work begins, subject to any deposit limit in your contract, and the rest when the work is complete. At $2,000 or less, you pay when the work is complete. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract."', score: 3, correct: true, explanation: 'Validates the concern, compares the deductible to the repair cost without promising a payout, and explains the payment timing for Ohio and Kentucky. Practical and honest.' },
         { text: '"We can work with you on the deductible."', score: 0, correct: false, explanation: 'Waiving or reducing the deductible is insurance fraud in most states. Never say this, even as a favor.' },
         { text: '"What\'s your deductible? Because on most policies it\'s only $1,000."', score: 1, correct: false, explanation: 'Asking is fine but assuming it\'s "only $1,000" minimizes their financial reality. $1,000 is a lot to many families.' },
-        { text: '"Think of it as an investment. You\'re paying $2,000 for a $15,000 roof."', score: 2, correct: false, explanation: 'The math is compelling but "investment" language sounds like a sales pitch. And they\'re telling you they don\'t have the money — the math doesn\'t change their bank balance.' }
+        { text: '"Think of it as an investment. You\'re paying $2,000 for a $15,000 roof."', score: 0, correct: false, explanation: 'You implied that insurance will pay for a $15,000 roof and that the homeowner pays only $2,000. Only the insurer decides that. Give them a written repair price and send them to their agent.' }
       ],
       tags: { objection: 25, empathy: 20, technical: 10, closing: 5 }
     },
@@ -1598,7 +1598,7 @@
       objection: '"My deductible is too high — it\'s not worth it."',
       context: 'Financial barrier to filing a claim',
       options: [
-        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But we don\'t know what the damage costs yet. Whatever the repair price is, I\'ll give it to you in writing, and you can ask your agent before you decide whether to file. Want me to find out which it is?"', score: 3, correct: true, explanation: 'You offered a written repair price and left the decision about filing to the homeowner and their agent. You didn\'t promise an approval.' },
+        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But we don\'t know what the damage costs yet. Whatever the repair price is, I\'ll give it to you in writing, and you can ask your agent before you decide whether to file. Want me to find out what the repair costs?"', score: 3, correct: true, explanation: 'You offered a written repair price and left the decision about filing to the homeowner and their agent. You didn\'t promise an approval.' },
         { text: '"We can work with you on that."', score: 0, correct: false, explanation: 'Implying you\'ll cover their deductible is illegal in most states — it\'s insurance fraud. Never go there, even vaguely.' },
         { text: '"$2,500 is a lot less than a new roof out of pocket."', score: 2, correct: false, explanation: 'True but blunt. The math is right but the delivery needs more context — show them the full numbers, not just a comparison.' },
         { text: '"Think of it as an investment in your home\'s value."', score: 1, correct: false, explanation: 'Generic financial advice that doesn\'t address the real concern — they don\'t want to spend $2,500 right now. Show them the specific ROI.' }
