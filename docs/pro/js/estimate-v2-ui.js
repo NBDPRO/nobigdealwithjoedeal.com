@@ -5136,9 +5136,11 @@
     if (state._reopenedClean) return;
     // Call to Close P1: the call's choices are never saved by themselves.
     if (state._callPrefillClean) return;
+    if (_slotAsked) return;
     clearTimeout(_draftLocalTimer);
     _draftLocalTimer = setTimeout(() => {
       _draftLocalTimer = null;   // "pending" is observable (_flushDraftNow)
+      if (_slotAsked) return;    // scheduled before the question went up
       if (state._callPrefillClean) return;   // the call's choices are never saved by themselves
       try {
         // _draftPayload: the draft plus who wrote it and whether it holds
@@ -5254,6 +5256,11 @@
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
+  // The question is about a STORED draft, whose only copy is the slot autosave
+  // writes. Nothing is written until it is answered: the blank builder painted
+  // under the question used to replace it, so a reload there lost the draft
+  // (2026-12-27).
+  let _slotAsked = false;
   let _openGen = 0;           // bumped by every open() and close()
   let _drawTrip = null;       // "Draw it on the map" left from the estimate in memory: { uid, at }
   let _remoteLooking = false; // the cross-device copy is being read: no push yet
@@ -5528,11 +5535,13 @@
     }
     // What is in memory shows under the question (for a stored draft: a blank
     // builder, never the draft itself before the answer).
+    _asking = true;
+    _slotAsked = work.kind === 'stored';
     syncCustomerInputs();
     render();
-    _asking = true;
     _askUnsaved(work, opts).then((choice) => {
       _asking = false;
+      _slotAsked = false;
       // (true: that render used up the step layer's "customer already filled" skip.)
       _settleWork(work, opts, choice, () => startNew(true), true);
     });
