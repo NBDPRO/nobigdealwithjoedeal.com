@@ -79,6 +79,11 @@ ok('a roof carries its size, package and brand', s.measurements.rawSqft === 2400
 ok('a picked size is marked estimated, a typed one is not', s.estimated === true && pick([L.ROOF], { [L.ROOF]: { sq: 24, typed: true } }).estimated === false);
 const std = pick([L.ROOF], { [L.ROOF]: { pkg: 'good', sq: 20 } }).words.jt_fr_asphalt_good;
 ok('Standard never says it is the lowest price (Economy is)', std.text.length > 40 && !/budget/.test(std.text) && /budget/.test(byId.jt_fr_asphalt_good.description), std);
+// Joe, 2026-12-27: the roof proposal says the roof size its price rests on.
+const sizeOf = (on, answers) => { const x = pick(on, answers).words; return Object.keys(x).map((k) => x[k].size).filter(Boolean); };
+ok('a roof carries the size it is priced at, a guess marked as one', JSON.stringify([sizeOf([L.ROOF], { [L.ROOF]: { sq: 22 } }), sizeOf([L.ROOF], { [L.ROOF]: { sq: 24, typed: true } }), sizeOf(['jt_sp_epdm_flat_full'], { jt_sp_epdm_flat_full: { sq: 10 } })])
+  === '[[{"sq":22,"guess":true}],[{"sq":24,"guess":false}],[{"sq":10,"guess":true}]]');
+ok('siding, gutters and repairs carry no roof size', !sizeOf(['jt_ex_siding_whole_house', 'jt_gi_k5_seamless_full', 'jt_rr_patch_1sq'], { jt_ex_siding_whole_house: { sq: 24 }, jt_gi_k5_seamless_full: { ft: 150 }, jt_rr_patch_1sq: { sq: 2 } }).length);
 ok('Economy and Beyond name no brand', !pick([L.ROOF], { [L.ROOF]: { pkg: 'economy', sq: 20 } }).brand && !pick([L.ROOF], { [L.ROOF]: { pkg: 'beyond', sq: 20 } }).brand);
 s = pick(['jt_gi_k5_seamless_full'], { jt_gi_k5_seamless_full: { ft: 200, typed: true } });
 ok('new gutters use the company per-foot price', JSON.stringify(s.picks[0].flat) === '{"1":10}', s.picks[0]);
@@ -121,6 +126,10 @@ ok('a changed price drops the paper for the plain layout', model(edited).paper =
 const roof = { totalCents: 1500000, tier: 'Preferred', warranty: '', scopes: [{ id: 'jt_fr_asphalt_better', name: 'Roof', text: 'New roof.' }],
   rows: [row({ name: 'Preferred roof system (25.3 SQ)', cents: 1500000 }), row({ name: 'GAF Timberline HDZ', cents: 0, included: true })] };
 ok('a roof says which shingle goes on', /Shingle: GAF Timberline HDZ\./.test(QQ.renderHtml(model(quote(roof)))));
+const sized = (sq, guess) => QQ.renderHtml(model(L.quoteFrom(roof, { jt_fr_asphalt_better: { size: { sq, guess } } }, QQ, guess, alone)));
+ok('a roof says the size its price is based on, "about" only for a guess', /Roof size this price is based on: about 22 squares \(2,200 square feet\)\./.test(sized(22, true)) && /based on: 24\.5 squares \(2,450 square feet\)\./.test(sized(24.5, false)) && !/Roof size/.test(html));
+const low = paper(); low.belowFloor = true; low.floorNote = 'This job is under your 50% margin floor.';
+ok('the margin floor never reaches the paper, the email or the saved quote', !/margin floor|belowFloor|floorNote/i.test([QQ.renderHtml(model(quote(low))), JSON.stringify(quote(low)), JSON.stringify(QQ.toEstimateRecord(model(quote(low)), quote(low))), QQ.buildEmail(model(quote(low))).text].join()));
 const unset = paper(); unset.rows[1].unset = true;
 ok('a line with no price stops the quote', quote(unset) === null);
 ok('a job with no price of its own stops the quote', quote(paper(), false, { a: 72500 }) === null);
@@ -167,8 +176,35 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   const none = roofAt(null), no = roofAt(false), yes = roofAt(true);
   ok('a job with a permit line asks, and charges the permit only on a yes', none.permitAsk && no.permitAsk && yes.permitAsk && none.totalCents === no.totalCents && yes.totalCents > no.totalCents, [none.totalCents, no.totalCents, yes.totalCents]);
   ok('two whole roofs are never one proposal: the second would not be in the total', L.roofsOf(['new_roof', 'jt_fr_garage'], (id) => byId[id]).length === 2 && L.roofsOf(['new_roof', 'jt_rr_pipe_boot_1', K, 'jt_sp_epdm_flat_full'], (id) => byId[id]).length === 1);
+  // Every package and every listed job, drawn the way the screen draws it. Elite and Beyond
+  // used to stop here: their warranty line said "inspection" (2026-12-27).
+  const drawn = (on, answers) => {
+    const s1 = L.selection({ on, answers, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 10 });
+    const p = w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash', permit: false }, s1));
+    p.rows.forEach((r) => { r.unset = false; }); if (!(p.totalCents > 0)) p.totalCents = 100000; // no prices in this test world
+    const m = model(L.quoteFrom(p, s1.words, QQ, true, Object.fromEntries(p.scopes.map((x) => [x.id, p.totalCents]))));
+    return { words: QQ.scanForbidden(QQ.customerText(m)).map((x) => x.word), html: m.paper ? QQ.renderHtml(m) : '' };
+  };
+  const stopped = [];
+  ['economy', 'good', 'better', 'best', 'beyond'].forEach((pkg) => ['gaf', 'tamko'].forEach((brand) => [1, 2].forEach((layers) => {
+    const d = drawn([L.ROOF], { [L.ROOF]: { pkg, brand, layers, sq: 22 } });
+    if (d.words.length || !/Roof size this price is based on: about 22 squares/.test(d.html)) stopped.push([pkg, brand, layers, d.words]);
+  })));
+  L.JOBS.filter((j) => j.id !== L.ROOF).forEach((j) => { const d = drawn([j.id], { [j.id]: { ft: 50, sq: 24, n: 1 } }); if (d.words.length || !d.html) stopped.push([j.id, d.words]); });
+  ok('every roof package, each brand, and every listed job reaches the proposal; the roofs say their size', stopped.length === 0, stopped);
+  ok('Elite keeps its yearly visit, called a Roof Check', /annual courtesy Roof Check included/.test(drawn([L.ROOF], { [L.ROOF]: { pkg: 'best', brand: 'gaf', sq: 22 } }).html));
   ok('a small repair never asks about a permit', w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on: ['jt_rr_pipe_boot_1'], answers: {}, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 }))).permitAsk === false);
   ok('an open permit question, or a second roof, holds the proposal', L.hold([V], (id) => byId[id], none, null) === 'permit' && L.hold([V], (id) => byId[id], none, false) === '' && L.hold([V], (id) => byId[id], none, true) === '' && L.hold(['new_roof', 'jt_fr_garage'], (id) => byId[id], none, true) === 'roofs');
+}
+
+console.log('QUICK PROPOSAL — the screen');
+{
+  const ui = read('docs/pro/js/quick-proposal.js'), css = read('docs/pro/css/quick-proposal.css');
+  const body = (name) => { const i = ui.indexOf('function ' + name + '('); return ui.slice(i, ui.indexOf('\n  }\n', i)); };
+  ok('under the floor: no box to answer, and someone who may not go under is still refused', !/nbdConfirm|confirm\(/.test(body('flip')) && /canFinalizeUnder\(MF\.callerRole\(\)\)/.test(body('flip')) && /if \(!may\)[^\n]*return;/.test(body('flip')));
+  ok('the floor line is drawn under the jobs and the customer step only, never with the proposal', /floorLine\(t\)/.test(body('paintJobs')) && /floorLine\(t\)/.test(body('paintCustomerFoot')) && !/floorLine|floorNote|belowFloor/.test(body('paintPaperFoot') + body('paint')) && /S\.step !== 'customer'/.test(body('floorLine')));
+  ok('the name box takes the typing as the customer step opens', /case 'customer':[^\n]*focusName\(\)/.test(ui));
+  ok('a job\'s words are never cut short', !/line-clamp|text-overflow/.test(css));
 }
 
 console.log('QUICK PROPOSAL — ships off');
