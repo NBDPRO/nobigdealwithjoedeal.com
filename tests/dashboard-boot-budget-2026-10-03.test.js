@@ -363,6 +363,9 @@ SHIPPED_CEILING.localBytes += 1024;
 // +1 KB shipped local, deliberate (2026-12-26, small CRM fixes): the job value question's own buttons and the pipeline name
 // on a doubled stage (dashboard-bootstrap.module.js, standalone-compat.js). +0.8 KB by a whitespace-only minify. Own line.
 SHIPPED_CEILING.localBytes += 1024 * 1;
+// +4 KB shipped local, deliberate (2026-12-27, Joe: "Yes do both", to raising the limit by about 4 KB): #3755, the payment
+// terms NBD's signed agreements state (deposit-rule.js) and a typed deposit on the invoice. 3,438 B over, pinned esbuild. Own line.
+SHIPPED_CEILING.localBytes += 4 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -624,6 +627,8 @@ CUSTOMER_CEILING.shippedLocalBytes += 768;
 // +2 KB shipped, deliberate (2026-12-22, Joe: "Raise both"): the template sweep fixes (J-056, #3628 and its money
 // and privacy half), measured 1,464,874 B against 1,463,296 B. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024;
+// +4 KB customer page, deliberate (2026-12-27, Joe: "Yes do both"): #3755, see the dashboard line. 3,774 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

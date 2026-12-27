@@ -28,6 +28,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { loadInVm } = require('./lib/src-kit');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -155,6 +156,16 @@ console.log('\nthe deal page and the claim playbook');
   const acv = play.slice(play.indexOf("id: 'acv-vs-rcv'"), play.indexOf("id: 'two-check-process'"));
   ok('the ACV / RCV playbook no longer asks for both checks to be signed over', !/endorse|get ACV now to start work/i.test(acv)
     && /You pay according to the payment schedule in your agreement\./.test(acv) && /For Ohio jobs over \$25,000, show the customer the separate payment schedule for that job\./.test(acv));
+  // The second play, in the words Lincoln approved (Joe: "Yes do both", 6:19 PM).
+  const win = loadInVm('docs/pro/js/decision-engine.js', { console: { log() {} } }).window;
+  const two = win.DecisionEngine.findScenario('two-check-process');
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  ok('the two-check play leaves the checks to the insurer and never asks for one to be signed over',
+    two.tagline === 'Customer got two insurance checks and has questions' && !/endorse|deposits into our account/i.test(JSON.stringify(two)) && same(two.playbook, [
+      'The insurer decides how many checks to send, when, and who they are payable to',
+      'The customer pays according to the payment schedule in their agreement',
+      'After completion, we send the customer the final invoice. The insurer decides whether it will release any recoverable depreciation',
+      'If the mortgage company is on a check, the customer asks the mortgage company what it needs to release the money']), JSON.stringify(two));
 }
 
 console.log('\n' + (failed ? 'FAILED: ' : '') + passed + ' passed, ' + failed + ' failed');

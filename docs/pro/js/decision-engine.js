@@ -179,17 +179,16 @@
     {
       id: 'two-check-process',
       title: 'Explaining the two-check process',
-      tagline: 'Customer needs to endorse both insurance checks',
-      situation: 'Customer is getting 2 checks from insurance (ACV + depreciation) and is confused about why they need to endorse both to NBD.',
+      tagline: 'Customer got two insurance checks and has questions',
+      situation: 'The insurer sent more than one check, and the customer is unsure what each one is for.',
       priority: 'low',
       timeToResolve: 'minutes',
-      prompt: 'Help me explain the two-check insurance process to a customer in simple terms. Include: why they get 2 checks, why they endorse both to NBD, what happens if the mortgage company is on the check, and what to do if the second check is delayed.',
+      prompt: 'Help me explain to a customer, in simple terms, why an insurer may send more than one check and what to do if the mortgage company is on a check. The customer pays according to the payment schedule in their agreement.',
       playbook: [
-        'First check (ACV) comes when adjuster approves scope',
-        'Customer endorses to NBD — deposits into our account for material + labor',
-        'Second check (depreciation / RCV) comes after we submit final invoice to insurance',
-        'If mortgage company is on the check: send to mortgage company, they inspect + release funds',
-        'Our signed work order already authorizes this — reference section 4'
+        'The insurer decides how many checks to send, when, and who they are payable to',
+        'The customer pays according to the payment schedule in their agreement',
+        'After completion, we send the customer the final invoice. The insurer decides whether it will release any recoverable depreciation',
+        'If the mortgage company is on a check, the customer asks the mortgage company what it needs to release the money'
       ],
       codeRefs: [],
       relatedScenarios: ['acv-vs-rcv', 'customer-deductible-waiver']
