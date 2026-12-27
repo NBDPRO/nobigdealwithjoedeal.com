@@ -121,6 +121,10 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     ok('no monthly payment', !/\/mo\b|per month|a month|financ/i.test(visible(h)));
     const mean = view({ est: perSq({ owner: '<img src=x>', addr: '"><script>' }), lead: { firstName: '<b>', lastName: 'x' } });
     ok('names and addresses are escaped', !/<b>x|<script|<img src=x/.test(L.showHtml(mean, {})));
+    // live, 2026-12-27: this page is light, and the brand's own logo has "NO BIG" in white, so only "DEAL" showed
+    const site = 'https://nobigdealwithjoedeal.com/assets/images/', logoOf = (u) => L.company({ logoUrl: u }).logo;
+    ok('our logo is the one made for a light page, and that file is there', logoOf(site + 'nbd-logo.png') === site + 'nbd-logo-light-bg.png' && logoOf(site + 'nbd-logo.png?v=2') === site + 'nbd-logo-light-bg.png' && fs.existsSync(path.join(ROOT, 'docs/assets/images/nbd-logo-light-bg.png')), logoOf(site + 'nbd-logo.png'));
+    ok('any other company keeps the logo it uploaded', logoOf('https://x.example/assets/images/nbd-logo.png') === 'https://x.example/assets/images/nbd-logo.png' && logoOf('https://x.example/logo.png') === 'https://x.example/logo.png' && logoOf('javascript:1') === '');
   }
 
   console.log('\n2. it says what their estimate page says');
@@ -172,11 +176,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   console.log('\n3. the screen');
-  const many = {
-    // live, 2026-12-27: this page is light, and the brand's own logo has "NO BIG" in white, so only "DEAL" showed
-    const site = 'https://nobigdealwithjoedeal.com/assets/images/', logoOf = (u) => L.company({ logoUrl: u }).logo;
-    ok('our logo is the one made for a light page, and that file is there', logoOf(site + 'nbd-logo.png') === site + 'nbd-logo-light-bg.png' && logoOf(site + 'nbd-logo.png?v=2') === site + 'nbd-logo-light-bg.png' && fs.existsSync(path.join(ROOT, 'docs/assets/images/nbd-logo-light-bg.png')), logoOf(site + 'nbd-logo.png'));
-    ok('any other company keeps the logo it uploaded', logoOf('https://x.example/assets/images/nbd-logo.png') === 'https://x.example/assets/images/nbd-logo.png' && logoOf('https://x.example/logo.png') === 'https://x.example/logo.png' && logoOf('javascript:1') === ''); estimates: [perSq(), perSq({ id: 'est-2', leadId: 'lead-2', owner: 'Otto Neighborly', addr: OTHER.address }), perSq({ id: 'est-3', leadId: 'lead-1', signatureStatus: 'signed' })], leads: [LEAD, OTHER], photos: PHOTOS, deals: [DEAL] };
+  const many = { estimates: [perSq(), perSq({ id: 'est-2', leadId: 'lead-2', owner: 'Otto Neighborly', addr: OTHER.address }), perSq({ id: 'est-3', leadId: 'lead-1', signatureStatus: 'signed' })], leads: [LEAD, OTHER], photos: PHOTOS, deals: [DEAL] };
   const NAMES = /Hart|Maria|Otto|Neighborly|Oak Ct|Other Rd/;
   const start = async (o) => { const p = await page(Object.assign({}, many, o)); await p.click('find'); await p.click('choose', 'est-1'); await p.click('start'); return p; };
   {
