@@ -162,6 +162,7 @@
   "leadBridgeInspect": "./lead-bridge",
   "leadBridgeStorm": "./lead-bridge",
   "leadBridgeThumbtack": "./lead-bridge",
+  "leadBridgeYelp": "./lead-bridge",
   "leadBrief": "./lead-brief",
   "leadFollowUpSweep": "./lead-followup",
   "leadGatewayProbe": "./lead-gateway-probe",
@@ -374,5 +375,6 @@
   "voidEsignEnvelope": "./esign-envelope",
   "weeklyDigest": "./weekly-digest",
   "weeklyVendorConfigExport": "./vendor-config-export",
-  "workoutCoachRead": "./workout-coach-read"
+  "workoutCoachRead": "./workout-coach-read",
+  "yelpLeadWebhook": "./integrations/yelp"
 }
