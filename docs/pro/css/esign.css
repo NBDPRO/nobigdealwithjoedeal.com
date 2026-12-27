@@ -12,6 +12,7 @@
   --es-bad: #b42318;
   --es-bar: 54px;
   --es-foot: 62px;
+  --es-reading: 1;   /* this file lays out the reading view below: esign-reading.js canRead() */
 }
 
 * { box-sizing: border-box; }
@@ -238,3 +239,31 @@ body {
   .es-brand { font-size: 13px; }
   .es-title { display: none; }
 }
+
+/* Reading view (2026-12-26, esign-reading.js): an estimate contract's words in one column at reading size, for a phone.
+   The browser's own pinch works here: nothing is drawn on a canvas. */
+.es-scroll.is-reading { touch-action: auto; }
+.is-reading .es-doc { padding: 12px 12px 28px; align-items: stretch; max-width: 664px; margin: 0 auto; }
+.es-view {
+  align-self: center; border: 1px solid var(--es-line); background: #fff; color: var(--es-ink);
+  border-radius: 10px; padding: 0 16px; min-height: 44px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.es-read { background: #fff; box-shadow: 0 1px 4px rgba(16, 24, 40, .14); border-radius: 10px; padding: 18px 16px; overflow-wrap: anywhere; }
+.es-r-co { margin: 0 0 2px; font-size: 20px; font-weight: 800; line-height: 1.25; }
+.es-r-h { margin: 0 0 6px; font-size: 18px; font-weight: 800; line-height: 1.3; }
+.es-r-cap { margin: 14px 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .04em; color: var(--es-muted); }
+.es-r-p { margin: 0 0 8px; font-size: 16px; line-height: 1.5; white-space: pre-line; }
+.es-r-b { font-weight: 700; }
+.es-r-small { font-size: 15px; }
+.es-r-rule { border: 0; border-top: 1px solid var(--es-line); margin: 12px 0; }
+.es-r-line { border-bottom: 1px solid var(--es-ink); height: 34px; margin: 0 0 6px; }
+.es-r-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.es-r-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--es-line); font-size: 16px; line-height: 1.4; }
+.es-r-item { min-width: 0; }
+.es-r-qty { display: block; font-size: 14px; color: var(--es-muted); }
+.es-r-amt { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.es-r-sign { margin: 14px 0 6px; }
+.es-r-label { font-size: 14px; font-weight: 700; color: var(--es-muted); margin: 10px 0 4px; }
+.es-r-name { font-size: 15px; margin-top: 4px; }
+.es-r-sign .es-field { position: static; width: 100%; height: 92px; font-size: 16px; }
+.es-r-sign .es-field:last-child { height: 50px; }

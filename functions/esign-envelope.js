@@ -167,6 +167,12 @@ function publicEnvelope(env, signer) {
   };
 }
 
+/** The estimate contract's words for a phone-size page (estimate-esign-pdf.js), or null: the signing page then shows the PDF pages. */
+function readableBlocks(env) {
+  if (typeof env.readable !== 'string' || !env.readable) return null;
+  try { const b = JSON.parse(env.readable); return Array.isArray(b) && b.length ? b : null; } catch (_) { return null; }
+}
+
 // Team access (2026-12-10): the fail-closed pre-send checks are feature flags read PER PERSON, and before team access the sender
 // was always the record's creator, so each followed the creator. A check is now on when EITHER the sender OR the record's owner has
 // it on: a manager sending a rep's estimate never skips a check the rep would have met. Same sender = one read, as before.
@@ -821,6 +827,9 @@ exports.sendEstimateEnvelope = onCall(
       // Filled by the server with the signing date when the last signer
       // signs (the FTC Notice of Cancellation's date + deadline).
       systemFields: pdf.systemFields,
+      // The same words as the PDF, as blocks a phone lays out at reading size (written by the calls that drew it).
+      // One string, so Firestore does not index every word.
+      readable: JSON.stringify(pdf.readable || []),
       // The completed FTC forms are already in this document — a later
       // "append the cancellation notice to contract envelopes" step must not
       // add a second set.
@@ -970,6 +979,7 @@ exports.getEsignEnvelope = onRequest(
 
     res.status(200).json(Object.assign(publicEnvelope(env, signer), {
       pdf: buf.toString('base64'),
+      readable: readableBlocks(env),
       consentText: ESL.CONSENT_TEXT,
     }));
   }
@@ -1106,6 +1116,8 @@ exports.submitEsignEnvelope = onRequest(
     const when = Date.now();
     const ip = clientIp(req) || null;
     const ua = String(req.get('user-agent') || '').slice(0, 300);
+    // Which view they signed from: the PDF's pages, or its words at reading size (kept on the envelope as `readable`).
+    const shownView = (req.body || {}).view === 'reading' && readableBlocks(env) ? 'reading' : 'pages';
     const valuesJson = JSON.stringify(mine);
     const evidence = ESL.buildSignerEvidence({
       typedName: (typeof signerName === 'string' ? signerName : '') || signer.name,
@@ -1154,7 +1166,7 @@ exports.submitEsignEnvelope = onRequest(
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp() });
         tx.set(envRef, {
           signers: list,
-          audit: FieldValue.arrayUnion({ event: 'signer_signed', at: when, ip, ua, signerId: signer.id }),
+          audit: FieldValue.arrayUnion({ event: 'signer_signed', at: when, ip, ua, signerId: signer.id, view: shownView }),
         }, { merge: true });
         return list;
       });

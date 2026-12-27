@@ -198,6 +198,9 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
       await hp.waitForSelector('.es-field', { timeout: 60_000 });
       expect(await hp.locator('.es-field').count(), 'the homeowner\'s two boxes: signature + date').toBe(2);
       await expect(hp.locator('#esDeclineBtn'), 'Decline is offered').toBeVisible();
+      // The words at reading size, not a letter page shrunk to 390 (2026-12-26): the real function sent them.
+      await expect(hp.locator('.es-read').first(), 'the contract opens at reading size').toBeVisible();
+      expect(await hp.locator('.es-r-p').first().evaluate((n) => parseFloat(getComputedStyle(n).fontSize)), 'body text').toBeGreaterThanOrEqual(15);
       expect(await hp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll at 390').toBe(true);
       if (SHOTS) await hp.screenshot({ path: path.join(SHOTS, 'esign-signer-390.png') });
 
@@ -255,6 +258,7 @@ test.describe('phone e-sign: Send for signature → homeowner signs → signed P
       expect(s.signedAt, 'signing time recorded').toBeGreaterThan(0);
       expect(s.typedName, 'typed legal name recorded').toBe(lead.name);
       expect(s.valuesSha256, 'values digest recorded').toMatch(/^[0-9a-f]{64}$/);
+      expect((env.audit || []).find((x) => x.event === 'signer_signed').view, 'which view they signed from').toBe('reading');
       expect(env.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(env.signedSha256).toMatch(/^[0-9a-f]{64}$/);
       expect((env.copiesDelivered || []).length, 'the signed copy delivery is recorded (stubbed in the emulator)').toBe(1);
