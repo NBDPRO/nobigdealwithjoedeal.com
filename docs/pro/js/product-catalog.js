@@ -189,7 +189,7 @@
       '<div class="pct-l3">' + (l.priceMicros > 0 ? pill(l) : '') + '<span class="pct-day">' + esc(checkedText(l)) + '</span>' + move(l.change) + (l.discontinued ? '<span class="pct-pill is-stale">Discontinued</span>' : '') + winBadge(r, l) + '</div></li>';
   }
   const heart = (r) => btn('pct-heart', 'favorite', r.id, glyph('heart'), { attr: ' aria-pressed="' + r.favorite + '" aria-label="' + esc((r.favorite ? 'Remove from favorites: ' : 'Add to favorites: ') + r.name) + '"' });
-  const picture = (r) => '<div class="pct-pic">' + icon(r.category) + (r.photo ? '<img class="pct-photo" alt="" data-prl-photo="' + esc(r.photo) + '">' : '') + '</div>';
+  const picture = (r) => '<div class="pct-pic">' + (w.NBDItemPhotos ? w.NBDItemPhotos.art(r, 'pct-glyph') : icon(r.category)) + (r.photo ? '<img class="pct-photo" alt="" data-prl-photo="' + esc(r.photo) + '">' : '') + '</div>';
   const flagButton = (r) => (staff() && r.lines.length ? btn('pct-icobtn', 'recheck', r.id, glyph('flag'), { attr: ' aria-pressed="' + r.recheck + '" aria-label="' + esc((r.recheck ? 'Take the recheck flag off: ' : 'Flag for recheck: ') + r.name) + '" title="' + (r.recheck ? 'Flagged for recheck' : 'Flag for recheck') + '"' }) : '');
 
   function card(r) {
@@ -282,7 +282,7 @@
     const edit = w._productLib && w._productLib.canEdit && w._productLib.canEdit();
     return item('list', '', 'Browse all', !picks()) + item('list', 'favorite', 'Favorites <span class="pct-n">' + n.fav + '</span>', alone('favorite')) +
       (staff() ? item('list', 'recheck', 'To recheck <span class="pct-n">' + n.re + '</span>', alone('recheck')) : '') +
-      (admin() ? ext('data-prc-action="open"', 'Price alerts <span class="prc-count" data-prc-count hidden></span>') + ext('data-pri-action="open"', 'Import prices') : '') +
+      (admin() ? ext('data-prc-action="open"', 'Price alerts <span class="prc-count" data-prc-count hidden></span>') + ext('data-pri-action="open"', 'Import prices') + (w.NBDItemPhotosBulk ? ext('data-ipb-action="open"', 'Add photos') : '') : '') +
       (staff() ? ext('data-prl-action="openUnlinked"', 'Unlinked items') + ext('data-pb-action="open"', 'Price book') : '') +
       (edit ? ext('data-pl-action="addProduct"', 'Add a product') : '') + ext('data-pl-action="exportCSV"', 'Export CSV') + item('classic', null, 'Classic view');
   }

@@ -340,7 +340,7 @@
     return r;
   }
 
-  /** The productLinks docs (per product: the last approved cost per tier). 500 at most. */
+  /** The productLinks docs (per product: photo, estimate codes, the last approved cost per tier). 3,000 at most: a photo on every product makes one each. */
   async function productLinks(productIds) {
     if (!ready() || !w.limit) return [];
     try {
@@ -351,7 +351,7 @@
         for (let i = 0; i < ids.length; i += 10) (await w.getDocs(w.query(c, w.where(w.documentId(), 'in', ids.slice(i, i + 10))))).docs.forEach((d) => out.push(withId(d)));
         return out;
       }
-      return (await w.getDocs(w.query(c, w.limit(500)))).docs.map(withId);
+      return (await w.getDocs(w.query(c, w.limit(3000)))).docs.map(withId);
     } catch (e) { warn('productLinks', e); return []; }
   }
 
@@ -418,21 +418,43 @@
       fr.readAsDataURL(file);
     });
   }
+  /**
+   * A picked picture made small enough to send: its long edge at most 1280 px (the server keeps 640).
+   * A phone photo is often over the 3 MB cap. A small file goes as it is; so does one this browser
+   * cannot draw, and the server then says what is wrong with it.
+   */
+  const PHOTO_SEND_EDGE = 1280, PHOTO_AS_IS = 400 * 1024;
+  async function shrinkPhoto(file) {
+    if (file.size <= PHOTO_AS_IS || typeof w.createImageBitmap !== 'function') return file;
+    try {
+      const bmp = await w.createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, PHOTO_SEND_EDGE / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#FFFFFF'; cx.fillRect(0, 0, cv.width, cv.height);   // a cut-out picture goes on white, not black
+      cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      const out = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.88));
+      return out && out.size < file.size ? out : file;
+    } catch (e) { warn('shrinkPhoto', e); return file; }
+  }
+  const photosChanged = () => { linksCache = null; try { w.dispatchEvent(new CustomEvent('nbd:item-photos-changed')); } catch (_) { /* nothing on screen to redraw */ } };
   /** Save a photo for a product ('product', productId) or an item ('offer', offerId) from a picked file. */
   async function savePhoto(target, id, file) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can add a photo.' };
     if (!file || !/^image\/(png|jpeg|jpg|webp|gif)$/.test(file.type || '')) return { ok: false, message: 'Choose a JPG, PNG, WebP or GIF photo.' };
+    file = await shrinkPhoto(file);
     if (file.size > PHOTO_MAX) return { ok: false, message: 'That photo is over 3 MB. Choose a smaller one.' };
     let image;
     try { image = await readAsDataUrl(file); } catch (e) { warn('readPhoto', e); return { ok: false, message: 'That file could not be read.' }; }
     const r = await save('savePhoto', { target, id, image });
-    if (r.ok) linksCache = null;
+    if (r.ok) photosChanged();
     return r;
   }
   async function removePhoto(target, id) {
     if (!enabled() || !canSave()) return { ok: false, message: 'Only the owner or an admin can remove a photo.' };
     const r = await save('savePhoto', { target, id, remove: true });
-    if (r.ok) linksCache = null;
+    if (r.ok) photosChanged();
     return r;
   }
   /** A blob: URL for a stored photo path, or null. Cached for the page's life. */
@@ -489,22 +511,42 @@
     } catch (e) { warn('document', e); return null; }
   }
 
+  // Photos are fetched four at a time, and only as they come near the screen (2026-12-26): a page
+  // of 48 products or a long template no longer downloads pictures nobody scrolls to.
+  const photoQueue = [];
+  let photoBusy = 0;
+  function nextPhoto() {
+    while (photoBusy < 4 && photoQueue.length) {
+      const img = photoQueue.shift();
+      if (!img.isConnected) continue;
+      photoBusy++;
+      photoUrl(img.getAttribute('data-prl-photo')).then((url) => { if (url) img.src = url; else img.hidden = true; }).catch((e) => warn('paintPhotos', e)).then(() => { photoBusy--; nextPhoto(); });
+    }
+  }
+  const seePhoto = typeof w.IntersectionObserver === 'function' ? new w.IntersectionObserver((list, io) => {
+    list.forEach((x) => { if (x.isIntersecting) { io.unobserve(x.target); const img = x.target.querySelector('img[data-prl-photo]:not([src])'); if (img) photoQueue.push(img); } });
+    nextPhoto();
+  }, { rootMargin: '300px' }) : null;
   /** Fill every <img data-prl-photo="<path>"> under root that has no picture yet. */
   async function paintPhotos(root) {
-    const imgs = Array.prototype.slice.call((root || document).querySelectorAll('img[data-prl-photo]:not([src])'));
-    for (const img of imgs) {
-      const url = await photoUrl(img.getAttribute('data-prl-photo'));
-      if (url) img.src = url; else img.hidden = true;
-    }
+    // The image has no size until it has a picture, so its box is what is watched.
+    Array.prototype.slice.call((root || document).querySelectorAll('img[data-prl-photo]:not([src])')).forEach((img) => {
+      if (seePhoto && img.parentElement) seePhoto.observe(img.parentElement); else photoQueue.push(img);
+    });
+    nextPhoto();
   }
   // The product cards: one productLinks read per page view (refreshed after a save).
   let linksCache = null;
+  /** The productLinks docs for photos: one shared read, until a photo changes. fresh: read again. */
+  function photoLinks(fresh) {
+    if (fresh || !linksCache || linksCache.key !== companyKey()) linksCache = { key: companyKey(), docs: productLinks() };
+    return linksCache.docs;
+  }
   async function cardPhotos() {
     const slots = Array.prototype.slice.call(document.querySelectorAll('[data-prl-card-photo]:not([data-prl-done])'));
     if (!slots.length || !enabled()) return;
     slots.forEach((s) => s.setAttribute('data-prl-done', '1'));
-    if (!linksCache) linksCache = productLinks();
-    const links = await linksCache;
+    const links = await photoLinks();
     const byId = {};
     (links || []).forEach((l) => { if (l && l.photo && l.photo.path) byId[l.id] = l.photo.path; });
     for (const s of slots) {
@@ -542,7 +584,7 @@
     setEstimateCodes, resetEstimateCodes, setCodeRatio,
     saveAccount, saveOffer, linkOffer, verifyPack, archiveOffer, voidObservation, flagRecheck, record, recordHdReceipts, importRows, markSeen,
     approveCost, undoCost, undoQuoteCost, productLinks, syncApplied, observation,
-    savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos,
+    savePhoto, removePhoto, photoUrl, paintPhotos, cardPhotos, photoLinks,
     readDocument, priceDocs, removeDocument, documentUrl,
     catalogProducts, priceImports, sweepSave, sweepUndo,
   };
