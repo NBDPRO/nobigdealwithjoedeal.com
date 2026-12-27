@@ -777,6 +777,7 @@
     "call-next-step-2026-12-03.test.js",
     "next-step-logic-2026-12-03.test.js",
     "call-next-step-card-2026-12-03.test.js",
+    "roof-check-shared-history-2026-12-27.test.js",
     "today-card-detail-2026-12-03.test.js",
     "joe-name-call-notes-2026-12-20.test.js",
     "call-promise-label-deeper-2026-12-20.test.js",

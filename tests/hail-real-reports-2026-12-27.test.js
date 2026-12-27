@@ -37,7 +37,9 @@ const stubs = {
     getFirestore: () => ({ collection: () => { const q = { orderBy: () => q, limit: () => q, startAfter: () => q, get: async () => ({ size: world.length, docs: world.map((l) => ({ id: l.id, data: () => l.data, ref: { update: async (u) => { l.update = u; } } })) }) }; return q; } }),
   },
   './heartbeat': { onSchedule: (o, h) => ({ h }) },
+  '../storm-history': { refreshStormHistory: async () => { refreshed++; throw new Error('a bad night'); } },
 };
+let refreshed = 0;
 const realLoad = Module._load;
 Module._load = function (r, ...rest) { return Object.prototype.hasOwnProperty.call(stubs, r) ? stubs[r] : realLoad.call(this, r, ...rest); };
 
@@ -108,6 +110,7 @@ const feed = (features) => { global.fetch = async (url) => { asked.push(String(u
   asked = []; feed(NOISE);
   await hailMatchCron.h({});
   ok('no hail near them: checked, and no mark is written', world[0].update && !('hailHit' in world[0].update) && !('hailHit' in world[1].update), world[0].update);
+  ok('it re-reads the Roof Check history once, and a failure there does not stop the check', refreshed === 1 && log.warn.some((w) => /stormHistory/.test(w[0])), refreshed);
   ok('customers in the same states share one request', asked.length === 1, asked.length);
   ok('a deleted customer is not touched', !world[2].update);
   world = [lead('a')]; feed(NOISE.concat(NEAR_HAIL));
