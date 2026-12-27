@@ -88,7 +88,7 @@
   /**
    * One row per customer with a sold job (costs and payments are logged per customer).
    * D = { A: NBDJobCostAudit, MF: NBDMarginFloor, rows: NBDCustomerEstimateRows|null, settings,
-   *       leads, estimates, costs { leadId: [expense] }, collected { leadId: cents },
+   *       leads, estimates, costs { leadId: [expense] }, collected { leadId: cents }, owed { leadId: cents still due on sent invoices },
    *       lastPaid { leadId: ms }, roleOf(lead), nameOf(lead) }
    */
   function jobsOf(D) {
@@ -110,8 +110,15 @@
         collectedCents: got, spentCents: p.costCents, estimated: p.estimated,
         status: p.status, missing: p.missing, missingText: p.missingText,
         profitCents: p.grossProfitCents, pct: p.gmPct, atMs: (D.lastPaid || {})[l.id] || 0,
-        expectedCents: null, over: [], groups: [],
+        expectedCents: null, over: [], groups: [], owedCents: Math.max(0, Math.round(Number((D.owed || {})[l.id]) || 0)),
       };
+      // Finished, but part of the money is still due: money in minus costs would read as a thin
+      // job or a loss. Shown as it will be once it is paid, and kept out of the finished margin.
+      if (r.done && r.owedCents > 0 && (r.status === 'ok' || (r.status === 'no_payment' && !r.missing.length))) {
+        r.status = 'owed';
+        r.profitCents = got + r.owedCents - r.spentCents;
+        r.pct = pct(r.profitCents, got + r.owedCents);
+      }
       var split = Object.keys(plan.groups).length > 0;
       GROUPS.forEach(function (g) {
         var spent = g.got.reduce(function (n, k) { return n + (s.byKind[k] || 0); }, 0), est = split ? plan.groups[g.key] : null;
@@ -157,6 +164,7 @@
       open: rows.filter(function (r) { return !r.done; }).sort(thin),
       done: rows.filter(function (r) { return r.done && r.status === 'ok'; }).sort(thin),
       fix: rows.filter(function (r) { return r.done && r.status === 'costs_missing'; }).sort(function (a, b) { return b.collectedCents - a.collectedCents; }),
+      owed: rows.filter(function (r) { return r.done && r.status === 'owed'; }).sort(function (a, b) { return b.owedCents - a.owedCents; }),
       unpaid: rows.filter(function (r) { return r.done && r.status === 'no_payment'; }),
     };
   }

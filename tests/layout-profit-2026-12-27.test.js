@@ -70,6 +70,9 @@ console.log('\n1. the rules');
   ok('finished: money collected minus the logged costs, the same rule as Reports', f.status === 'ok' && f.pct === 45 && f.profitCents === 450000 && f.pct === same.gmPct && f.profitCents === same.grossProfitCents, JSON.stringify(f));
   const miss = one({ leads: [w], costs: { W: [exp('W', 'materials', 3000)] }, collected: { W: 1000000 } });
   ok('finished with no crew cost: missing, never a 70% margin', miss.status === 'costs_missing' && miss.pct === null && miss.profitCents === null && /sub|labor|crew/i.test(miss.missingText), JSON.stringify(miss));
+  const due = one({ leads: [w], costs: { W: full }, collected: { W: 500000 }, owed: { W: 500000 } });
+  ok('finished with half still owed: not a loss; shown as it will be once paid, and not in the finished margin', due.status === 'owed' && due.pct === 45 && L.totals([due], D()).done === 0 && L.lists([due]).owed.length === 1, JSON.stringify(due));
+  ok('still owed, and costs missing too: missing wins', one({ leads: [w], costs: { W: [exp('W', 'materials', 3000)] }, collected: { W: 500000 }, owed: { W: 500000 } }).status === 'costs_missing');
   ok('lost, deleted and not-sold customers are not jobs', L.jobsOf(D({ leads: [lead('X', 'lost'), Object.assign(lead('Y', 'job'), { deleted: true }), lead('Z', 'new')] })).length === 0);
 
   const all = D({ leads: [w, lead('M', 'won'), l, lead('N', 'job'), lead('U', 'won')], estimates: [EST('e1', 'A')], costs: { W: full, M: [exp('M', 'materials', 1)] }, collected: { W: 1000000, M: 2000000 } });
@@ -112,7 +115,7 @@ async function open(o) {
     db: {}, collection: (d, n) => n, where: (f, op, v) => f + '=' + v, query: (c, q) => c + '?' + q,
     getDocs: (q) => { calls.push('read ' + q); return o.costsDown ? Promise.reject(new Error('no')) : Promise.resolve({ docs: COSTS.map((x) => ({ data: () => x })) }); },
     NBDJobCostAudit: A, NBDMarginFloor: MF, NBDCustomerEstimateRows: Rows, NBDNumbers: { roleOf: (l) => l.role },
-    NBDRevenue: { loadInvoices: () => { calls.push('invoices'); return Promise.resolve(); }, cached: () => (o.noInvoices ? null : [{ leadId: 'W' }]), status: () => o.revenue || 'ok', collectedByLead: () => ({ W: 10000, M: 20000 }), paymentsOf: () => [{ amount: 1, at: NOW }] },
+    NBDRevenue: { loadInvoices: () => { calls.push('invoices'); return Promise.resolve(); }, cached: () => (o.noInvoices ? null : [{ leadId: 'W' }]), status: () => o.revenue || 'ok', collectedByLead: () => ({ W: 10000, M: 20000 }), paymentsOf: () => [{ amount: 1, at: NOW }], isOwedInvoice: () => !!o.owed, owedDollarsOf: () => o.owed },
     ScriptLoader: { loadBundle: (n) => { calls.push('bundle ' + n); return Promise.resolve(); } }, Expenses: { openForm: (x) => calls.push('form ' + x.leadId + ' ' + x.category) },
     CSS: { escape: (s) => s }, _leads: LEADS, _leadsLoaded: true, _estimates: [EST('e1', 'A')], _user: { uid: 'u1' }, _userClaims: o.claims, showToast: (m) => toasts.push(m),
   };
@@ -204,6 +207,8 @@ const OTHERS = {
     p.impl.unmount();
     ok('leaving takes the screen and every listener with it', p.shell().parentNode === null && ['nbd:invoices-loaded', 'nbd:invoices-settled', 'nbd:data-refreshed', 'nbd:expenses-changed'].every((k) => p.winOn[k].length === 0));
 
+    const du = await open({ owed: 5000 });
+    ok('money still owed: its own list, "once paid", and no finished margin from it', /\$5,000 still owed, \$10,000 collected/.test(du.html()) && /once paid/.test(du.html()) && tileOf(du.html(), 'done').startsWith('|–|'), tileOf(du.html(), 'done'));
     const c = await open({ costsDown: true });
     ok('costs could not load: said, with Retry, and no margin or dollar shown', /Your costs couldn’t load, so no margin is shown/.test(c.html()) && /data-jp="reload"/.test(c.html()) && !/\$\d|\d%/.test(c.html()), c.html());
     const i = await open({ noInvoices: true, revenue: 'failed' });

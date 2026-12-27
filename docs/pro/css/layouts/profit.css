@@ -13,6 +13,7 @@ html[data-layout="profit"] .jp-wrap {
   display: flex; flex-direction: column; gap: 14px;
 }
 html[data-layout="profit"] .jp-top { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+html[data-layout="profit"] .jp-top > div:first-child { flex: 1 1 170px; min-width: 0; }
 html[data-layout="profit"] .jp-title { margin: 0; font-size: clamp(26px, 6vw, 36px); line-height: 1.1; font-weight: 900; color: var(--t); }
 html[data-layout="profit"] .jp-line { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--m); }
 html[data-layout="profit"] .jp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

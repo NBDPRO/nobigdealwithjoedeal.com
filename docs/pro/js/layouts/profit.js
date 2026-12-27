@@ -56,11 +56,12 @@
   function data() {
     var R = W.NBDRevenue, N = W.NBDNumbers, invs = R && R.cached ? R.cached() : null;
     if (!invs || !N || !W.NBDJobCostAudit || !W.NBDMarginFloor || S.costs === null || S.who !== uid() || W._leadsLoaded !== true || !Array.isArray(W._estimates)) return null;
-    var dollars = R.collectedByLead(invs, 0, FAR), collected = {}, last = {};
+    var dollars = R.collectedByLead(invs, 0, FAR), collected = {}, last = {}, owed = {};
     Object.keys(dollars).forEach(function (k) { collected[k] = Math.round(dollars[k] * 100); });
+    invs.forEach(function (inv) { if (inv && inv.leadId && R.isOwedInvoice(inv)) owed[inv.leadId] = (owed[inv.leadId] || 0) + Math.round(R.owedDollarsOf(inv) * 100); });
     invs.forEach(function (inv) { if (inv && inv.leadId && inv.deleted !== true) (R.paymentsOf(inv) || []).forEach(function (p) { var t = msOf(p.at); if (t > (last[inv.leadId] || 0)) last[inv.leadId] = t; }); });
     return { A: W.NBDJobCostAudit, MF: W.NBDMarginFloor, rows: W.NBDCustomerEstimateRows || null, settings: W.NBDMarginFloor.settingsNow(),
-      leads: W._leads || [], estimates: W._estimates, costs: S.costs, collected: collected, lastPaid: last, roleOf: function (l) { return N.roleOf(l); }, nameOf: K.leadName };
+      leads: W._leads || [], estimates: W._estimates, costs: S.costs, collected: collected, owed: owed, lastPaid: last, roleOf: function (l) { return N.roleOf(l); }, nameOf: K.leadName };
   }
   function failed() { var R = W.NBDRevenue; return S.costsBad || (R && R.status && R.status() === 'failed'); }
 
@@ -81,11 +82,12 @@
   function chip(r) {
     if (r.status === 'costs_missing') return '<span class="jp-chip" data-band="none">Missing ' + esc(r.missingText) + '</span>';
     if (r.pct === null) return '<span class="jp-chip" data-band="none">No margin yet</span>';
-    return '<span class="jp-chip" data-band="' + r.band + '"><b>' + pctText(r.pct) + '</b> ' + esc(WORD[r.band] || '') + '</span>';
+    return '<span class="jp-chip" data-band="' + r.band + '"><b>' + pctText(r.pct) + '</b> ' + esc(r.status === 'owed' ? 'once paid' : WORD[r.band] || '') + '</span>';
   }
   function why(r) {
     if (r.status === 'costs_missing') return money(r.collectedCents) + ' collected, ' + money(r.spentCents) + ' of costs logged';
-    if (r.done) return money(r.collectedCents) + ' collected, ' + money(r.spentCents) + ' cost, ' + money(r.profitCents) + (r.profitCents < 0 ? ' lost' : ' kept') + (r.estimated ? ' (one cost is a guess)' : '');
+    if (r.status === 'owed') return money(r.owedCents) + ' still owed, ' + money(r.collectedCents) + ' collected, ' + money(r.spentCents) + ' cost';
+    if (r.done) return money(r.collectedCents) + ' collected, ' + money(r.spentCents) + ' cost, ' + money(Math.abs(r.profitCents)) + (r.profitCents < 0 ? ' lost' : ' kept') + (r.estimated ? ' (one cost is a guess)' : '');
     if (r.expectedCents === null) return money(r.spentCents) + ' spent so far. ' + (r.planWhy === 'changed' ? 'The estimate changed after it was signed, so its cost doesn’t fit the price.' : r.planWhy === 'no_cost' ? 'Its estimate has no full cost saved.' : 'No single estimate to compare with.');
     return (r.soldCents ? 'Sold at ' + money(r.soldCents) + ' before tax. ' : '') + money(r.spentCents) + ' spent of ' + money(r.planCents) + ' planned' + (r.over.length ? '. Over on ' + r.over.join(' and ').toLowerCase() : '');
   }
@@ -97,7 +99,7 @@
       var over = g.planCents !== null && g.spentCents > g.planCents;
       return '<tr' + (over ? ' data-over="1"' : '') + '><th scope="row">' + esc(g.label) + bar('is-plan', g.planCents || 0) + bar('is-spent', g.spentCents) + '</th><td>' + (g.planCents === null ? '–' : money(g.planCents)) + '</td><td>' + money(g.spentCents) + (over ? '<span class="jp-over">over</span>' : '') + '</td></tr>';
     }).join('') + '</tbody></table>' +
-      (!r.done && r.expectedCents !== null && r.profitCents !== null ? '<p class="jp-note">If the rest costs what the estimate planned, this job costs ' + money(r.expectedCents) + ' and keeps ' + money(r.profitCents) + '.</p>' : '');
+      (!r.done && r.expectedCents !== null && r.profitCents !== null ? '<p class="jp-note">If the rest costs what the estimate planned, this job costs ' + money(r.expectedCents) + (r.profitCents < 0 ? ' and loses ' : ' and keeps ') + money(Math.abs(r.profitCents)) + '.</p>' : '');
   }
   function row(r) {
     var on = S.open === r.id;
@@ -127,9 +129,10 @@
       tile('over', 'Over the planned cost', String(T.over), T.over ? 'see jobs being built' : 'no job being built is over', T.over ? 'low' : '', 'open') + '</div>' +
       '<div class="jp-grid">' + (X.fix.length ? sec('fix', 'Finished, costs missing', '<p class="jp-note">These would look like almost pure profit, so they are left out until the cost is logged.</p>' + rowsOf('fix', X.fix, ''), String(X.fix.length)) : '') +
       sec('open', 'Being built', rowsOf('open', X.open, 'No sold job is being built right now.'), 'thinnest margin first') +
+      (X.owed.length ? sec('owed', 'Finished, money still owed', '<p class="jp-note">Not in the margin on top until the rest is paid.</p>' + rowsOf('owed', X.owed, ''), String(X.owed.length)) : '') +
       sec('done', 'Finished', range + rowsOf('done', X.done, S.range === 'all' ? 'No finished job has all its costs logged yet.' : 'No finished job with all its costs in this time.'), 'thinnest margin first') + '</div>' +
       (X.unpaid.length ? '<p class="jp-foot">' + plural(X.unpaid.length, 'finished job') + ' with no payment recorded ' + (X.unpaid.length === 1 ? 'is' : 'are') + ' not shown.</p>' : '') +
-      '<p class="jp-foot">Finished jobs: money collected minus the costs logged in Expenses. Jobs being built: the signed price before tax minus the estimate’s own cost, or what was really spent where that is more. Change orders on a job being built are not added yet. Overhead and what you paid for the lead are not taken out.</p>';
+      '<p class="jp-foot">Finished jobs: money collected minus the costs logged in Expenses, once the customer owes nothing. Jobs being built: the signed price before tax minus the estimate’s own cost, or what was really spent where that is more. Change orders on a job being built are not added yet. Overhead and what you paid for the lead are not taken out.</p>';
   }
   function render() {
     if (!rootEl) return;

@@ -9,6 +9,8 @@ Optional, under Settings > Layouts > More layouts. Nobody is moved to it.
 - Being built: the signed price before tax beside the estimate's own cost and what was really spent. Whatever ran over
   counts at what it cost, the rest at the plan.
 - Finished: money collected minus the costs logged in Expenses, by all time, 12 months or 90 days.
+- Finished, money still owed: money in minus costs would read as a loss, so these show the margin once paid and stay out
+  of the finished margin. Reports counts such a job on what has been collected so far, so the two can differ until it is paid.
 - A job opens to planned and spent bars by kind, with Add a cost (the CRM's own expense form) and Open customer.
 
 ## Where the figures come from

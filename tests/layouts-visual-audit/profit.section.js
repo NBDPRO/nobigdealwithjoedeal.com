@@ -41,6 +41,7 @@ module.exports = {
     const F = await start({ w: 390, h: 844, touch: true, scheme: 'light' });
     await check(F.page, 'phone');
     await SHOT(F.page, 'phone-top');
+    ok('phone: a finished job with money still owed is not shown as a loss', /still owed/.test((await look(F.page)).text) && /once paid/.test((await look(F.page)).text));
     await F.page.click('#nbdProfitRoot .jp-head[data-id="sample-lead-17"]');
     const r = await check(F.page, 'phone, a job opened');
     ok('phone: planned beside spent, and the one that ran over says so', /Materials/.test(r.text) && /over/.test(r.text) && /Crew and subs/.test(r.text), r.text);
