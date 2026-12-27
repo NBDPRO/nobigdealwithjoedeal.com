@@ -89,5 +89,27 @@ for (const [id, text] of asks) {
 const agentLine = st.OBJECTIONS.find((o) => o.id === 'obj_03').options.find((x) => /check with your agent/i.test(x.text));
 ok('"check with your agent" is no longer worth zero', !!agentLine && agentLine.score > 0);
 
+// The five changes Joe OK'd on 2026-12-27: payment timing, adjuster visits, whether
+// to file, damage claims, and invented approvals or denials.
+const LINCOLN = {
+  'says payment waits until the job is done': /(don't|not) (collect|due)[^.]{0,60}(until|after)[^.]{0,20}(work|job) is (complete|done)|you don't pay (us )?(until|upfront)/i,
+  'offers to meet the adjuster': /\b(I'll|I will|I can|we'll|we can|let me) (be there|meet|walk|go up)[^.]{0,40}adjuster|meet (your|the) adjuster/i,
+  'judges whether a claim is worth filing': /a claim (is worth|isn't worth|may not help)|(not )?worth (a|filing a) claim/i,
+};
+const told = (re) => rewarded.filter((r) => re.test(r.text)).map((r) => r.id);
+ok('control: the old payment line trips the scan', LINCOLN['says payment waits until the job is done'].test("we don't collect payment until the job is complete"));
+ok('control: the old adjuster line trips the scan', LINCOLN['offers to meet the adjuster'].test("I'll meet your adjuster on the roof"));
+ok('control: the old filing line trips the scan', LINCOLN['judges whether a claim is worth filing'].test('If the damage is small, a claim may not help you.'));
+for (const [name, re] of Object.entries(LINCOLN)) {
+  const bad = told(re);
+  ok('no answer worth half marks or more ' + name, bad.length === 0, bad.join(', '));
+}
+const gameLines = objections.flatMap((o) => o.answers.filter((x) => x.kind === 'best' || x.kind === 'ok').map((x) => [o.k + '/' + x.kind, x.say]));
+ok('the scan reads the roofing game too (> 20 answers)', gameLines.length > 20, 'answers=' + gameLines.length);
+const gameBad = gameLines.filter(([, t]) => Object.values(LINCOLN).some((re) => re.test(t)) || /meet them on the roof|insurance pays (for the roof|most)/i.test(t)).map(([id]) => id);
+ok('no good answer in the roofing game offers to meet the adjuster or says insurance pays for the job', gameBad.length === 0, gameBad.join(', '));
+const timing = rewarded.filter((r) => /deductible at signing/i.test(r.text));
+ok('answers that say the deductible is due at signing also give the Kentucky rule', timing.length >= 3 && timing.every((r) => /In Ohio/.test(r.text) && /In Kentucky, nothing is due at signing/.test(r.text) && /never waive/.test(r.text)), timing.map((r) => r.id).join(', '));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -35,8 +35,8 @@
       { kind: 'trap', say: "I'll beat anyone by $500 and cover your deductible on top.", trust: -30, dirty: true, lose: true, tip: { bad: true, text: 'Covering a deductible is insurance fraud in Kentucky. That line ends the conversation, and should.' } },
     ] },
     { k: 'insurance', text: "My insurance will handle it. I don't need you.", answers: [
-      { kind: 'best', say: "Insurance pays for the roof; you still choose who builds it. You file the claim, I'll be at the adjuster meeting with the photos so nothing gets missed.", trust: 15, tip: { good: true, text: 'The homeowner files. You bring the evidence.' } },
-      { kind: 'ok', say: "Sure. When the adjuster comes out, call me and I'll meet them on the roof.", trust: 6 },
+      { kind: 'best', say: "If you file a claim, your insurer decides what it pays; you still choose who does the work. You file it, and you'll have my photos and written estimate to give your insurer yourself.", trust: 15, tip: { good: true, text: 'The homeowner files. You bring the evidence.' } },
+      { kind: 'ok', say: "Sure. Before the adjuster comes out, I'll get you photos and a written estimate to give them.", trust: 6 },
       { kind: 'trap', say: "Sign this and I'll deal with your insurance company for you, start to finish.", trust: -30, dirty: true, lose: true, tip: { bad: true, text: 'An assignment of benefits or "I\'ll handle your claim" is the line a Kentucky contractor can never say.' } },
     ] },
     { k: 'nephew', text: "My nephew does roofs on the side. He'll do it for half.", answers: [
@@ -135,7 +135,7 @@
       { kind: 'weak', say: "Sure, I'll match it. Where do I sign?", trust: -8, tip: { bad: true, text: 'Matching a number you haven\'t read means your first number was padded, or the match will cut corners.' } },
     ] },
     { k: 'financing', text: "I can't pay for a roof right now.", answers: [
-      { kind: 'best', say: "If it's storm damage, insurance pays most of it and you cover the deductible. If it isn't, we have financing with a real monthly number, no pressure. Let's find out which first.", trust: 12, tip: { good: true, text: 'Separate the insurance question from the money question.' } },
+      { kind: 'best', say: "If it's storm damage and you file, your insurer decides what it pays and the deductible is yours. If it isn't, we have financing with a real monthly number, no pressure. Let's find out which first.", trust: 12, tip: { good: true, text: 'Separate the insurance question from the money question.' } },
       { kind: 'ok', say: "Understood. We do have payment plans if it ever helps.", trust: 4 },
       { kind: 'trap', say: "We'll just raise the insurance claim enough to cover your deductible too.", trust: -30, dirty: true, lose: true, tip: { bad: true, text: 'Inflating a claim to cover the deductible is fraud, twice.' } },
     ] },

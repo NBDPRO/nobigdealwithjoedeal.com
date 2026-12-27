@@ -118,11 +118,11 @@
           prompt: 'She nods. "Sure, go ahead." You grab a handful of granules from the gutter — they\'re heavy. You show her. She seems genuinely concerned now. "So what does this mean? Is my roof ruined? How much is this going to cost me?"',
           options: [
             {
-              text: '"Great question. Your roof isn\'t ruined — but this amount of granule loss means the shingles are compromised and won\'t protect you as long as they should. I can do a full documented inspection — photos of every issue — and write down what it costs to fix. If you decide to file a claim, you\'ll have that in hand, and your insurer decides what it covers. No charge for the inspection. If I don\'t find real damage, I\'ll tell you straight up and save you the hassle. Fair enough?"',
+              text: '"Great question. Granules in the gutter can come from normal wear or from storm damage, so I can\'t tell from this alone. If the shingles have lost a lot of granules, they may wear out sooner. I can do a full documented inspection — photos of every issue — and write down what it costs to fix. If you decide to file a claim, you\'ll have that in hand, and your insurer decides what it covers. No charge for the inspection. If I don\'t find real damage, I\'ll tell you straight up and save you the hassle. Fair enough?"',
               nextNode: 'close_win',
               score: 30,
               tags: { technical: 25, empathy: 25, closing: 25, authority: 20, rapport: 15 },
-              feedback: 'Masterclass close. You reassured her (not ruined), explained the risk (compromised), offered value (documented photos and a repair cost), told her who decides on coverage (her insurer), set honest expectations (if no damage I\'ll say so), and made the ask easy (fair enough?). This is how deals start.'
+              feedback: 'Masterclass close. You explained that granules alone don\'t show the cause, explained the possible risk, offered value (documented photos and a repair cost), told her who decides on coverage (her insurer), set honest expectations (if no damage I\'ll say so), and made the ask easy (fair enough?). This is how deals start.'
             },
             {
               text: '"Well, a full roof replacement in this area runs about $8,000 to $15,000 depending on the size. But don\'t worry — insurance covers storm damage. I document the damage and write the estimate, and you file with that in hand. I just need to get up there, take photos, and we can get the ball rolling today."',
@@ -132,7 +132,7 @@
               feedback: 'You answered a question she didn\'t really ask by quoting dollar amounts. "$15,000" is all she heard. Now she\'s scared, not motivated. "Insurance covers storm damage" is also a promise only her insurer can make. And "get the ball rolling today" after she just learned about the problem 60 seconds ago is pushy. Let the urgency come from the situation, not from you.'
             },
             {
-              text: '"This means your roof has sustained hail damage. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect and document everything, you decide whether to file a claim, the adjuster comes out, and your insurer decides what it will pay for. Would you like me to get started with the inspection?"',
+              text: '"These granules could be from hail or from normal wear; I\'ll need to look at the roof to tell. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect and document everything, you decide whether to file a claim, the adjuster comes out, and your insurer decides what it will pay for. Would you like me to get started with the inspection?"',
               nextNode: 'close_win',
               score: 22,
               tags: { technical: 30, authority: 25, closing: 15, empathy: 10, rapport: 5 },
@@ -385,7 +385,7 @@
               feedback: 'You surrendered instantly. "I already have a guy" is the most common objection in the industry — if you fold every time you hear it, you\'ll never close a deal. This wasn\'t rude or aggressive; he was open to a brief conversation. You just didn\'t try.'
             },
             {
-              text: '"That\'s great that you have someone. But does he do storm-damage documentation? Photos of every hit, a line-item estimate in Xactimate, meeting the adjuster on the roof after you file — that\'s different work from a regular re-roof, and if it\'s thin, items get missed."',
+              text: '"That\'s great that you have someone. But does he do storm-damage documentation? Photos of every hit, a line-item estimate in Xactimate — that\'s different work from a regular re-roof, and if it\'s thin, items get missed."',
               nextNode: 'technical_push',
               score: 16,
               tags: { technical: 25, authority: 20, objection: 15, empathy: 0, rapport: 0 },
@@ -581,11 +581,11 @@
           prompt: 'They look at each other. He nods slowly. She says: "Okay, asking our agent first makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
           options: [
             {
-              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Your deductible depends on your policy, and wind or hail may have a separate deductible, so check with your agent. So let\'s find out what the repair costs first, then put the two numbers side by side. If the damage is small, a claim may not help you. If it\'s big, you\'ll know what you\'d be asking your insurer to look at. Some people save up over the few weeks while the claim processes, and most contractors — us included — don\'t collect the deductible until the work is complete. So you have time."',
+              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Your deductible depends on your policy, and wind or hail may have a separate deductible, so check with your agent. So let\'s find out what the repair costs first, then put the two numbers side by side. Then you can take my written repair estimate to your agent and decide for yourself. You pay your own deductible; we never waive it. In Ohio, we collect the deductible at signing, subject to any deposit limit in your contract. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract."',
               nextNode: 'close_setup',
               score: 26,
               tags: { technical: 25, empathy: 25, objection: 25, closing: 20, rapport: 10 },
-              feedback: 'Honest and strategic. You didn\'t lie about the cost (critical for trust), compared it to the real repair cost instead of a promised payout, offered a practical solution (time to save), and mentioned the payment timing without being slimy about it. They went from "we can\'t afford it" to "okay, we have time."'
+              feedback: 'Honest and clear. You compared the deductible to the real repair cost instead of a promised payout, left the filing decision to the homeowner, and explained the actual payment timing for Ohio and Kentucky.'
             },
             {
               text: '"We actually have a program where we can work with you on the deductible. We\'ll make sure you\'re taken care of."',
@@ -662,18 +662,18 @@
           prompt: 'They\'re both nodding. He puts the policy binder down and looks at you. "Okay. What\'s the actual next step? What do you need from us?" She\'s already pulling up your Google reviews on her phone.',
           options: [
             {
-              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you call your agent, ask your questions, and decide whether to file. If you file, you have my report to go with it. Step three, the adjuster comes out — I\'ll actually meet them here so we can walk the roof together and make sure nothing gets missed. You don\'t pay us anything until the insurance approves and the work is done. Want me to get started with the inspection?"',
+              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you call your agent, ask your questions, and decide whether to file. If you file, you have my report to go with it. Step three, if you file, your insurer may send an adjuster. You will have my photos and written estimate to give your insurer yourself. You pay your own deductible; we never waive it. In Ohio, we collect the deductible at signing, subject to any deposit limit in your contract. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract. Want me to get started with the inspection?"',
               nextNode: 'scenario_win_ins',
               score: 28,
               tags: { closing: 30, technical: 25, authority: 25, empathy: 15, rapport: 10 },
-              feedback: 'Perfect process close. You laid out every step (no surprises), offered to meet the adjuster (massive differentiator), clarified payment timing (they don\'t pay upfront), and ended with a simple yes/no ask. The fact that she\'s Googling your reviews while you\'re talking means you\'ve already won. This is a textbook deal.'
+              feedback: 'Perfect process close. You laid out every step (no surprises), gave them documentation to use themselves, clarified payment timing for Ohio and Kentucky, and ended with a simple yes/no ask. The fact that she\'s Googling your reviews while you\'re talking means you\'ve already won. This is a textbook deal.'
             },
             {
               text: '"Simple — I just need about 30 minutes to inspect and document everything, then I\'ll write it up and email you the report. You can use it however you want — file a claim, get other quotes, show it to your buddy. The inspection is free."',
               nextNode: 'scenario_win_ins',
               score: 22,
               tags: { closing: 20, authority: 20, empathy: 15, rapport: 15, technical: 10 },
-              feedback: 'Good low-pressure close. Giving them the report to use "however you want" removes the commitment fear. Mentioning competing quotes actually builds trust because a confident company welcomes comparison. Lost some points by not mentioning the adjuster meeting — that\'s a key differentiator.'
+              feedback: 'Good low-pressure close. Giving them the report to use "however you want" removes the commitment fear. Mentioning competing quotes actually builds trust because a confident company welcomes comparison. You could also mention when payments are due under the written contract.'
             },
             {
               text: '"Let me go ahead and get the inspection done while the weather is good. I just need you to sign this authorization form — it just says you\'re giving me permission to be on the property. Standard liability stuff."',
@@ -1036,11 +1036,11 @@
           prompt: 'He opens the door and recognizes you. "Oh hey... yeah, sorry I haven\'t called back. Things have been crazy." He looks uncomfortable — classic avoidance.',
           options: [
             {
-              text: '"No worries at all, I totally get it — life gets busy. I was in the neighborhood and just wanted to drop off the updated scope from your insurance company. Good news is everything got approved. Mind if I walk you through the numbers real quick? Won\'t take 5 minutes."',
+              text: '"No worries at all, I totally get it — life gets busy. I was in the neighborhood and just wanted to drop off a copy of the photos and the written estimate from my visit two weeks ago. Mind if I walk you through the estimate real quick? Won\'t take 5 minutes."',
               nextNode: 'reengaged',
               score: 25,
               tags: { closing: 25, rapport: 20, authority: 15, empathy: 15 },
-              feedback: 'Perfect callback technique. You relieved the guilt ("no worries"), gave a REASON for the visit (updated scope), dropped good news (approved), and made the ask low-commitment ("5 minutes"). This is how you resurrect dead leads.'
+              feedback: 'Perfect callback technique. You relieved the guilt ("no worries"), gave a REASON for the visit (photos and written estimate), and made the ask low-commitment ("5 minutes"). This is how you resurrect dead leads.'
             },
             {
               text: '"Hey! Just checking in — have you made a decision yet?"',
@@ -1063,7 +1063,7 @@
           prompt: 'He relaxes a bit. "Yeah okay, show me what you\'ve got." You walk through the scope. He nods along. Then: "This all looks good, but I got another quote that came in lower."',
           options: [
             {
-              text: '"That makes sense — you should shop around. Can I see their quote? I\'ve found most lower bids leave out items that your insurance already approved. If they match, I\'ll shake your hand and wish you well. But if they\'re cutting corners, you\'d want to know."',
+              text: '"That makes sense — you should shop around. Can I see their quote? Let\'s compare the materials and the work each quote includes. If their quote includes the same work, I\'ll shake your hand and wish you well. But if they\'re cutting corners, you\'d want to know."',
               nextNode: 'callback_win',
               score: 25,
               tags: { objection: 30, authority: 20, empathy: 15, closing: 15 },
@@ -1115,7 +1115,7 @@
         },
         callback_win: {
           id: 'callback_win',
-          prompt: '✅ He pulls up the competing quote on his phone. You spot 3 line items his insurance approved that the competitor left out — $4,200 worth. His eyes go wide. "So they were going to skip that stuff?" He signs your contract that afternoon.',
+          prompt: '✅ He pulls up the competing quote on his phone. You spot 3 line items in your estimate that the competitor left out — $4,200 worth. His eyes go wide. "So they were going to skip that stuff?" He signs your contract that afternoon.',
           options: [],
           terminal: true,
           outcome: 'win',
@@ -1185,10 +1185,10 @@
           options: [
             {
               // 2026-09-25 (deposit rule): this line taught reps to promise
-              // "zero deposit — insurance pays us after completion". On a
-              // claim the deductible is due at signing and the ACV check up
-              // front (deposit-rule.js); the deductible is never waived.
-              text: '"That\'s infuriating. Listen — here\'s how we\'re different. Nothing is due until you\'ve signed a written contract that spells out every payment. If you file a claim, your deductible is yours to pay, and your insurer decides what it pays toward the rest. I know trust is earned, not given. How about I swing by your place after I finish here and take a look at that leak? No charge, no commitment — just an honest assessment."',
+              // "zero deposit — insurance pays us after completion". On an
+              // Ohio claim the deductible is due at signing (subject to the Ohio deposit cap) and the ACV check up
+              // front (deposit-rule.js). On a Kentucky insurance job nothing is due at signing; the deductible and ACV payment are due after the insurer's written coverage decision and the cancellation period. The deductible is never waived.
+              text: '"That\'s infuriating. Listen — here\'s how we\'re different. Nothing is due for looking at your roof. Every payment will be spelled out in a written contract before you sign, and on a Kentucky insurance job nothing is due at signing. If you file a claim, your deductible is yours to pay, and your insurer decides what it pays toward the rest. I know trust is earned, not given. How about I swing by your place after I finish here and take a look at that leak? No charge, no commitment — just an honest assessment."',
               nextNode: 'neighbor_win',
               score: 25,
               tags: { empathy: 20, closing: 20, authority: 20, rapport: 15 },
@@ -1208,7 +1208,7 @@
           prompt: 'He\'s not satisfied. "Yeah, that\'s what the last guy said too." He turns to Mrs. Johnson: "Be careful with these guys." He walks away. Mrs. Johnson\'s confidence in you just took a hit.',
           options: [
             {
-              text: '"Mrs. Johnson, I totally understand his frustration. Scam roofers are a real problem after storms. Here\'s what separates us — we don\'t collect payment until the job is complete and inspected. If you file a claim, your insurer decides what it pays, and your share is in writing before we start. Want to call our office right now so you can verify everything?"',
+              text: '"Mrs. Johnson, I totally understand his frustration. Scam roofers are a real problem after storms. Here\'s what separates us — nothing is due for looking at your roof, and every payment and its due date will be in a written contract before you sign. On a Kentucky insurance job, nothing is due at signing. If you file a claim, your insurer decides what it pays, and your share is in writing before we start. Want to call our office right now so you can verify everything?"',
               nextNode: 'neighbor_mid',
               score: 18,
               tags: { authority: 20, empathy: 15, closing: 10, rapport: 10 },
@@ -1294,18 +1294,18 @@
           prompt: 'You compare the scopes. You find the competitor left out ice & water shield on the eaves, downgraded the underlayment from synthetic to felt, and didn\'t include starter strips. Total value of shortcuts: about $2,400. His eyes widen. "So my insurance is paying for that stuff and they\'re just... not doing it?"',
           options: [
             {
-              text: '"Exactly. Your insurance approved and is paying for those items. You\'re entitled to that level of work. If a contractor doesn\'t install what\'s on the scope, and you have a leak in 3 years, the insurance company can deny the next claim because the work wasn\'t done to spec. That $2,800 savings could cost you a $15,000 denial."',
+              text: '"Their quote leaves out ice and water shield on the eaves and starter strips, and it uses felt underlayment instead of synthetic. My quote includes those items and synthetic underlayment, and I\'ll put all of it in writing. For questions about what your insurance approved or how it would treat a future claim, ask your insurer."',
               nextNode: 'price_win',
               score: 25,
               tags: { technical: 25, closing: 25, authority: 20, empathy: 10 },
-              feedback: 'You connected the shortcuts to a real financial risk. The $2,800 savings vs. $15,000 denial math does the closing for you. This is consultative selling at its finest.'
+              feedback: 'You compared the two written scopes item by item and left insurance questions to the insurer.'
             },
             {
               text: '"Yeah, they\'re cutting corners. You should go with us."',
               nextNode: 'price_mid',
               score: 12,
               tags: { closing: 10, authority: 5 },
-              feedback: 'You identified the problem but didn\'t explain the CONSEQUENCE. "Cutting corners" is vague. Tell him what happens when those items are missing — leaks, claim denials, warranty voids.'
+              feedback: 'You identified the problem but didn\'t explain the CONSEQUENCE. "Cutting corners" is vague. Tell him which items are missing and what each one does to protect the roof.'
             }
           ]
         },
@@ -1451,8 +1451,8 @@
       objection: '"I don\'t want to deal with the hassle."',
       context: 'The process seems overwhelming',
       options: [
-        { text: '"Totally get it. Here\'s what comes off your plate: I photograph every bit of damage, write the line-item estimate, and after you call in the claim I meet your adjuster on the roof and walk them through it. Your part is one phone call — you stay in charge of the claim. Most homeowners say it was way easier than they expected."', score: 3, correct: true, explanation: 'Acknowledges the concern, then shows how little is on their plate — using only what a contractor may do: document, estimate, meet the adjuster after the homeowner files. Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license, so the homeowner files and owns the claim. Social proof at the end seals it.' },
-        { text: '"It\'s actually not that much hassle. Just a quick inspection and then we handle the claim."', score: 0, correct: false, explanation: 'Minimizing their concern doesn\'t resolve it — and "we handle the claim" is a promise you can\'t make: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license. Tell them what you DO do: the documentation, the estimate, the adjuster meeting.' },
+        { text: '"Totally get it. Here\'s what comes off your plate: I photograph every bit of damage, and write the line-item estimate for you to give your insurer. Your part is one phone call — you stay in charge of the claim. Most homeowners say it was way easier than they expected."', score: 3, correct: true, explanation: 'Acknowledges the concern, then shows how little is on their plate — using only what a contractor may do: document and estimate for the homeowner. Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license, so the homeowner files and owns the claim. Social proof at the end seals it.' },
+        { text: '"It\'s actually not that much hassle. Just a quick inspection and then we handle the claim."', score: 0, correct: false, explanation: 'Minimizing their concern doesn\'t resolve it — and "we handle the claim" is a promise you can\'t make: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license. Tell them what you DO do: the documentation and the estimate.' },
         { text: '"The only hassle is dealing with a leaking roof when it rains. Trust me, this is easier."', score: 1, correct: false, explanation: 'Scare tactic. Comparing hassles doesn\'t make the process hassle feel better. Reframe instead of threaten.' },
         { text: '"Would it help if I walked you through the exact process step by step? It\'s simpler than you think."', score: 2, correct: false, explanation: 'Offering to explain is polite but "simpler than you think" is mildly condescending. Better to describe what YOU handle so they see how little THEY have to do.' }
       ],
@@ -1463,7 +1463,7 @@
       objection: '"My deductible is too high — I can\'t afford it."',
       context: 'Financial concern about out-of-pocket costs',
       options: [
-        { text: '"I hear you. The deductible IS real money. Before you rule it out, let me find out what the repair costs, so you can compare the two. If you file, your insurer decides what it pays, and your deductible isn\'t due until the work is complete. Most people use the processing time to budget for it."', score: 3, correct: true, explanation: 'Validates the concern, compares the deductible to the repair cost without promising a payout, and reveals the payment timing (end of job, not upfront). Practical and honest.' },
+        { text: '"I hear you. The deductible IS real money. Before you rule it out, let me find out what the repair costs, so you can compare the two. If you file, your insurer decides what it pays. You pay your own deductible; we never waive it. In Ohio, we collect the deductible at signing, subject to any deposit limit in your contract. In Kentucky, nothing is due at signing on an insurance job; your deductible is due after your insurer\'s written coverage decision and the end of the cancellation period. Every payment will be listed in your written contract."', score: 3, correct: true, explanation: 'Validates the concern, compares the deductible to the repair cost without promising a payout, and explains the payment timing for Ohio and Kentucky. Practical and honest.' },
         { text: '"We can work with you on the deductible."', score: 0, correct: false, explanation: 'Waiving or reducing the deductible is insurance fraud in most states. Never say this, even as a favor.' },
         { text: '"What\'s your deductible? Because on most policies it\'s only $1,000."', score: 1, correct: false, explanation: 'Asking is fine but assuming it\'s "only $1,000" minimizes their financial reality. $1,000 is a lot to many families.' },
         { text: '"Think of it as an investment. You\'re paying $2,000 for a $15,000 roof."', score: 2, correct: false, explanation: 'The math is compelling but "investment" language sounds like a sales pitch. And they\'re telling you they don\'t have the money — the math doesn\'t change their bank balance.' }
@@ -1595,7 +1595,7 @@
       objection: '"My deductible is too high — it\'s not worth it."',
       context: 'Financial barrier to filing a claim',
       options: [
-        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But we don\'t know what the damage costs yet. If it comes in under $2,500, you\'d be paying for it yourself either way, and I\'ll tell you that. If it comes in well over, a claim is worth a talk with your agent. Want me to find out which it is?"', score: 3, correct: true, explanation: 'You put the deductible next to the repair cost and let the numbers decide. You didn\'t promise an approval, and being ready to say it ISN\'T worth a claim is what makes them believe the rest.' },
+        { text: '"What\'s your deductible? ... Okay, $2,500 — I understand that feels like a lot. But we don\'t know what the damage costs yet. Whatever the repair price is, I\'ll give it to you in writing, and you can ask your agent before you decide whether to file. Want me to find out which it is?"', score: 3, correct: true, explanation: 'You offered a written repair price and left the decision about filing to the homeowner and their agent. You didn\'t promise an approval.' },
         { text: '"We can work with you on that."', score: 0, correct: false, explanation: 'Implying you\'ll cover their deductible is illegal in most states — it\'s insurance fraud. Never go there, even vaguely.' },
         { text: '"$2,500 is a lot less than a new roof out of pocket."', score: 2, correct: false, explanation: 'True but blunt. The math is right but the delivery needs more context — show them the full numbers, not just a comparison.' },
         { text: '"Think of it as an investment in your home\'s value."', score: 1, correct: false, explanation: 'Generic financial advice that doesn\'t address the real concern — they don\'t want to spend $2,500 right now. Show them the specific ROI.' }
@@ -1607,10 +1607,10 @@
       objection: '"I had a bad experience with my insurance company before."',
       context: 'Past claim trauma creating resistance',
       options: [
-        { text: '"I hear that a lot, and it\'s frustrating. What happened? ... The difference this time is you won\'t go in empty-handed. I photograph every hit and write a line-item estimate before you call it in, and once you\'ve filed I meet the adjuster on the roof and walk them through it. If their scope misses items, I send my updated estimate with the photos. It\'s your claim — you\'ll just have the record to back it."', score: 3, correct: true, explanation: 'You listened first, empathized, then showed what changes: documentation, an estimate, and the adjuster meeting — the work a contractor may do. You did NOT promise to handle or fight the claim: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license.' },
+        { text: '"I hear that a lot, and it\'s frustrating. What happened? ... The difference this time is you won\'t go in empty-handed. I photograph every hit and write a line-item estimate before you call it in, and you can give those to your insurer. If I find anything else, I give you an updated estimate with the photos. It\'s your claim — you\'ll just have the record to back it."', score: 3, correct: true, explanation: 'You listened first, empathized, then showed what changes: documentation and an estimate for the homeowner. You did NOT promise to handle or fight the claim: Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license.' },
         { text: '"That won\'t happen this time — insurance always covers storm damage."', score: 0, correct: false, explanation: 'Dismissive of their experience and not even accurate. Insurance doesn\'t "always" cover everything. This response kills trust.' },
         { text: '"Which company are you with? Some are harder than others."', score: 2, correct: false, explanation: 'Not bad — knowing their carrier helps you tailor the approach. But you skipped over their emotional concern entirely. Listen first.' },
-        { text: '"I can refer you to a public adjuster who will fight for you."', score: 1, correct: false, explanation: 'A public adjuster is the right call if a claim ends up disputed — they are licensed to negotiate it, and you are not. But leading with a referral skips what you CAN offer: the documentation, the estimate, and meeting the adjuster after they file.' }
+        { text: '"I can refer you to a public adjuster who will fight for you."', score: 1, correct: false, explanation: 'A public adjuster is the right call if a claim ends up disputed — they are licensed to negotiate it, and you are not. But leading with a referral skips what you CAN offer: the documentation and the estimate.' }
       ],
       tags: { empathy: 30, authority: 20, objection: 15, rapport: 10 }
     },
@@ -1655,10 +1655,10 @@
       objection: '"I\'ll just file the claim myself — I don\'t need a contractor for that."',
       context: 'DIY mentality with insurance claims',
       options: [
-        { text: '"You should — it\'s your policy and your claim, and you file it. Where I come in is the documentation. I photograph every damaged shingle, vent boot and flashing, and I write a line-item estimate before the adjuster comes. If you want me there that day, I\'ll point out what I found. Your insurer decides what it approves, and they\'ll have the whole picture when they do. It costs you nothing extra."', score: 3, correct: true, explanation: 'You respected their autonomy (they file and own the claim — Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license), then showed what you bring: photos, an estimate, and being there for the adjuster visit. You didn\'t promise a bigger payout, because the insurer decides that.' },
+        { text: '"You should — it\'s your policy and your claim, and you file it. Where I come in is the documentation. I photograph every damaged shingle, vent boot and flashing, and I write a line-item estimate before the adjuster comes. You can give those photos and the estimate to your insurer yourself. Your insurer decides what it approves. It costs you nothing extra."', score: 3, correct: true, explanation: 'You respected their autonomy (they file and own the claim — Kentucky law (KRS 367.628) bars a contractor from representing or negotiating on a homeowner\'s claim or marketing itself as a claims or insurance expert, and in Ohio negotiating a claim for pay takes a public adjuster license), then showed what you bring: photos and an estimate for the homeowner to use. You didn\'t promise a bigger payout, because the insurer decides that.' },
         { text: '"Trust me, you want a contractor there. Insurance companies lowball everyone."', score: 1, correct: false, explanation: '"Trust me" and "lowball" are alarm words. Show the math, don\'t make claims about insurance companies being adversarial.' },
         { text: '"That\'s fine. Let me know if you need help."', score: 0, correct: false, explanation: 'You just let a qualified lead walk because they didn\'t understand the process. It\'s your job to educate, not surrender.' },
-        { text: '"Most homeowners who file alone end up getting about a third of what they\'re entitled to."', score: 0, correct: false, explanation: 'You can\'t back that number up, and it promises them more money for hiring you. The insurer decides what gets paid. Show what you bring instead: photos, a line-item estimate, and being there for the adjuster visit.' }
+        { text: '"Most homeowners who file alone end up getting about a third of what they\'re entitled to."', score: 0, correct: false, explanation: 'You can\'t back that number up, and it promises them more money for hiring you. The insurer decides what gets paid. Show what you bring instead: photos and a line-item estimate for the homeowner to use.' }
       ],
       tags: { technical: 25, closing: 20, authority: 20, objection: 10 }
     }
