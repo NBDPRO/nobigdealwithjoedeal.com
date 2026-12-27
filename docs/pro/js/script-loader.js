@@ -319,7 +319,7 @@
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=5',
       // A file of several suppliers' prices (2026-12-26): what it means, and its preview.
-      'js/price-sweep.js?v=1',
+      'js/price-sweep.js?v=2',
       'js/price-sweep-ui.js?v=1',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
