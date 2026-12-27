@@ -332,10 +332,29 @@
         ]
       },
       {
-        "_comment": "Static brand/manufacturer images and the homepage welcome video live outside /assets/images/, so they fell through to the ** rule's 5-minute cache (site QA 2026-10-14, M-3). Same 30-day policy as /assets/images/**: these files rarely change, and the homepage video/poster/captions carry ?v= (bump it when they change, per the comment in docs/index.html). Cache-Control only; CORP keeps the stricter default. Placed AFTER the ** rule so last-match-wins lets it stick.",
+        "_comment": "Static brand/manufacturer images and the homepage welcome video live outside /assets/images/, so they fell through to the ** rule's 5-minute cache (site QA 2026-10-14, M-3). Same 30-day policy as /assets/images/**: these files rarely change, and the homepage video/poster/captions carry ?v= (bump it when they change, per the comment in docs/index.html). Cache-Control only; CORP keeps the stricter default, except the three badge folders below. Placed AFTER the ** rule so last-match-wins lets it stick.",
         "source": "/assets/@(gaf|gaf-pivot-boot|tamko|lumanail|roofivent|american-operator|img|video)/**",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=2592000" }
+        ]
+      },
+      {
+        "_comment": "The credential badges at the foot of every server PDF (functions/render-pdf.js affiliates). Chromium prints from about:blank, an opaque origin, so the ** rule's same-origin CORP blocked them and they printed as broken pictures (seen on a live estimate PDF, 2026-12-27). One rule per folder: tests/smoke/photo.test.js reads only plain /dir/** globs.",
+        "source": "/assets/gaf/**",
+        "headers": [
+          { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }
+        ]
+      },
+      {
+        "source": "/assets/tamko/**",
+        "headers": [
+          { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }
+        ]
+      },
+      {
+        "source": "/assets/american-operator/**",
+        "headers": [
+          { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }
         ]
       },
       {
