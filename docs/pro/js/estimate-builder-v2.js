@@ -1196,7 +1196,9 @@
     // own visible add-on, so base + add-ons still foot to the subtotal.
     addOnsCents.smallRoofMin = 0;
     let smallRoofApplied = false;
-    const srm = smallRoofMinimumOf(s.smallRoofMinimum);
+    // A garage billed beside its house (input.besideHouse) is part of that job, so
+    // the job minimum is the house's to meet, not the garage's (Joe, 2026-12-27).
+    const srm = input.besideHouse === true ? null : smallRoofMinimumOf(s.smallRoofMinimum);
     if (srm && sq < srm.underSq) {
       const pre = baseTotalCents + Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
       const minCents = _toCents(srm.amount);

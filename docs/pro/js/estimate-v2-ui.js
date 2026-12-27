@@ -533,7 +533,7 @@
   // fields NBDCustomerEstimateRows.estimateWarranty() reads; they are copied
   // off the saved doc, carried on every estimate this builder produces, and
   // re-saved with it. null when the doc is not a Job Template estimate.
-  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage'];
+  const _JOB_TYPE_KEYS = ['sourceTemplates', 'tierApplies', 'warrantyKind', 'warrantyParts', 'repairWarranty', 'warrantyPackage', 'garageRoof'];
   function _jobTypeFieldsOf(doc) {
     if (!doc) return null;
     const out = {};
@@ -7209,8 +7209,10 @@
         // so a company price changed after the save never re-prices it.
         savedCost: _withSavedRetail(r, (Number.isFinite(Number(r.materialCostPerUnit))
                  && Number.isFinite(Number(r.laborCostPerUnit)))
-          ? { materialCost: Number(r.materialCostPerUnit),
-              laborCost:    Number(r.laborCostPerUnit) }
+          ? Object.assign({ materialCost: Number(r.materialCostPerUnit),
+              laborCost:    Number(r.laborCostPerUnit) },
+            // A garage's line (job-templates.js) shares its code with the house's: keep its name.
+            / \(garage\)$/.test(String(r.desc || '')) ? { name: String(r.desc) } : {})
           : null),
         overrides: Object.assign(
           (r.qtyOverride != null ? { qty: Number(r.qtyOverride) } : {}),
@@ -9086,7 +9088,7 @@
   function _scopeNames(estimate) {
     const out = [];
     ((estimate && estimate.lines) || []).forEach((l) => {
-      const n = String((l && (l.name || l.description)) || '').split(' — Roof size used for this estimate')[0].trim();
+      const n = String((l && (l.name || l.description)) || '').replace(/ — Garage roof\. Roof size used .*$/, ', garage roof').split(' — Roof size used for this estimate')[0].trim();
       if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
     });
     return out;
@@ -9098,8 +9100,10 @@
     const R = window.NBDCustomerEstimateRows;
     const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
     if (own) return own;
-    const l = ((estimate && estimate.lines) || []).find((x) => x && String(x.name || '').indexOf(' — Roof size used for this estimate') !== -1);
-    return l ? String(l.name).split(' — ').slice(1).join(' — ') : '';
+    const said = ((estimate && estimate.lines) || []).filter((x) => x && / — (Garage roof\. )?Roof size used for this estimate/.test(String(x.name || '')))
+      .map((l) => String(l.name).split(' — ').slice(1).join(' — '));
+    const unit = ' One roofing square = 100 square feet.';   // said once, at the end
+    return said.length > 1 ? said.map((t) => t.replace(unit, '')).join(' ') + unit : (said[0] || '');
   }
 
   let _dealBusy = false;
@@ -9456,6 +9460,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
       applyLineCost: applyLineCost,   // tests/estimate-leftovers-2026-12-26.test.js

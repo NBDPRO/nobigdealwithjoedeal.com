@@ -130,7 +130,9 @@
   function measurementsUsed(selection) {
     const used = {};
     const add = k => { used[k] = true; };
-    normalizeSelection(selection).forEach(s => {
+    const picked = normalizeSelection(selection);
+    if (garageBesideHouse(picked.map(s => get(s.templateId)).filter(Boolean))) ['garageSqft', 'garagePitch'].forEach(add);
+    picked.forEach(s => {
       const tpl = get(s.templateId);
       if (!tpl) return;
       (tpl.items || []).forEach((item, i) => {
@@ -1396,17 +1398,20 @@
     return PKG_TIER_LABEL[tier] || tier;
   }
   const NONE = 0;
+  // perSq.garage marks a garage billed beside its house: its own line, its own size.
   function packageLine(perSq, tier) {
     const sq = Math.round(Number(perSq.sq) * 100) / 100;
+    const squares = sq + (sq === 1 ? ' roofing square' : ' roofing squares');
+    const garage = perSq.garage === true;
     return {
-      code: 'JT PKG-' + String(tier).toUpperCase(),
+      code: 'JT PKG-' + String(tier).toUpperCase() + (garage ? '-GARAGE' : ''),
       // A house billed at the company's minimum says both sizes on this line (Lincoln,
       // 2026-12-27): the saved row, the PDF, the portal and the contract print the name.
-      name: tierLabelOf(tier) + ' roof system' + (perSq.minSqApplied
-        ? ' — Roof size used for this estimate: ' + Math.round(perSq.rawSqft).toLocaleString('en-US') + ' square feet before waste. Minimum pricing applies: priced at ' +
-          sq + (sq === 1 ? ' roofing square' : ' roofing squares') + '. One roofing square = 100 square feet.'
+      name: tierLabelOf(tier) + ' roof system' + (perSq.minSqApplied || garage
+        ? ' — ' + (garage ? 'Garage roof. ' : '') + 'Roof size used for this estimate: ' + Math.round(perSq.rawSqft).toLocaleString('en-US') + ' square feet before waste. ' +
+          (garage ? 'Priced at this garage\'s own size: ' : 'Minimum pricing applies: priced at ') + squares + '. One roofing square = 100 square feet.'
         : ' (' + sq + ' SQ)'),
-      desc: 'Complete roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
+      desc: 'Complete ' + (garage ? 'garage ' : '') + 'roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
       category: 'roofing', unit: 'JOB', qtyOverride: 1,
       // No cost of its own: the scope lines it includes carry the cost.
       materialCost: NONE, laborCost: NONE, costUnset: false,
@@ -1434,6 +1439,40 @@
   function onlySmallBuildings(tpls) {
     const roofs = (tpls || []).filter(t => t && perSqPriced(t));
     return roofs.length > 0 && roofs.every(t => t.smallBuilding === true);
+  }
+
+  // ─── A garage roof beside the house (Joe 2026-12-27) ─────────────────
+  // One set of measurements used to size both, so the garage's own roof was in no
+  // price. With a house and a garage picked together the garage has its own size
+  // box (measurements.garageSqft, before waste) and pitch, its own package line, and
+  // its own material quantities. The permit, dumpster, delivery and any job
+  // minimum are the job's, and stay on the house.
+  function isGarage(tpl) { return perSqPriced(tpl) && tpl.smallBuilding === true; }
+  function garageBesideHouse(tpls) {
+    const roofs = (tpls || []).filter(perSqPriced);
+    return roofs.some(isGarage) && !roofs.every(isGarage);
+  }
+  // The garage's own measurements, or null when its size was not typed. Its edges
+  // start from the template's garage, scaled to this one.
+  function garageMeasurements(tpl, m) {
+    const sqft = Number(m && m.garageSqft);
+    if (!(Number.isFinite(sqft) && sqft > 0)) return null;
+    const own = Object.assign({}, DEFAULT_MEASUREMENTS, tpl.measurements || {});
+    const k = Math.sqrt(sqft / (Number(own.rawSqft) || sqft));
+    const pitch = Number(m.garagePitch) >= 0 && m.garagePitch !== '' && m.garagePitch != null ? Number(m.garagePitch) : 6;
+    const eng = perSqEngine();
+    const out = Object.assign({}, own, { rawSqft: sqft, pitch: pitch, stories: 1, cutUpRoof: false,
+      waste: eng ? eng.wasteFactorForPitch(pitch / 12) : 1.15, tearOffLayers: Number(m.tearOffLayers) || 1 });
+    ['ridgeLf', 'eaveLf', 'rakeLf', 'hipLf', 'valleyLf', 'wallLf'].forEach(x => { out[x] = Math.round((Number(own[x]) || 0) * k); });
+    return out;
+  }
+  // A garage line's quantity at the garage's own size (null: no formula, one each).
+  function garageQty(item, base, gm) {
+    const EL = window.EstimateLogic;
+    if (item.custom || !EL || typeof EL.calcQuantity !== 'function') return null;
+    const ctx = EL.buildContext(gm);
+    const q = EL.calcQuantity(base.qtyFormula || EL.inferQtyFormula(base, ctx.qtyRules), ctx);
+    return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
   }
 
   // ─── New gutters at the company's own prices (Joe 2026-12-27) ────────
@@ -1491,6 +1530,11 @@
     // and createEstimate refuses. Left out (a price range, the editor) = as before.
     const noPermit = opts.permit === false || opts.permit === null;
     let permitAsk = false;
+    const tplOf = id => (opts.draftTemplate && opts.draftTemplate.id === id) ? opts.draftTemplate : get(id);
+    // A house and a garage on one quote: is the garage's own size typed yet?
+    const garageAsk = garageBesideHouse(sel.map(e => tplOf(e.templateId)).filter(Boolean));
+    const garageSized = garageAsk && Number((opts.measurements || {}).garageSqft) > 0;
+    let garageM = null;
 
     sel.forEach(entry => {
       // opts.draftTemplate: the template open in the editor, priced before it
@@ -1505,10 +1549,13 @@
       usedTpls.push(tpl);
       const inPackage = perSqOn && perSqPriced(tpl);
       if (inPackage && !perSqTier) perSqTier = tpl.defaultTier || 'better';
+      const gm = garageSized && isGarage(tpl) ? garageMeasurements(tpl, Object.assign({}, measurements, opts.measurements)) : null;
+      if (gm) garageM = gm;
 
       // Overlay, never wholesale: a template's PARTIAL measurements object
       // (e.g. {deckReplacePct: 1}) merges over the typical-house defaults.
-      if (tpl.measurements && typeof tpl.measurements === 'object') {
+      // A garage with its own size never resizes the house.
+      if (!gm && tpl.measurements && typeof tpl.measurements === 'object') {
         Object.assign(measurements, tpl.measurements);
       }
       // Floor: MAX across selected templates — merging a repair into a
@@ -1529,7 +1576,8 @@
         const choice = itemChoice(entry.itemChoices, i);
         if (!lineIncluded(tpl, item, choice)) return;
         // A typed line quantity wins over the measurement.
-        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
+        const measured = (choice && choice.qty != null) ? null
+          : gm ? measuredQty(item, gm, { measurements: gm, measTyped: { rawSqft: gm.rawSqft } }) : measuredQty(item, measurements, opts);
         const own = Number(item.custom ? item.custom.qty : item.qty);
         if (measured != null && !resized && own > 0) resized = { was: own, now: measured };
 
@@ -1622,9 +1670,14 @@
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
         if (permit) line.name = permit.name;
+        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm) : null;
+        if (garageOwn === 0) return; // no steep charge, valley or hip on this garage
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
+        } else if (garageOwn != null) {
+          line.qtyOverride = garageOwn;
         } else if (autoCharge(code)) line.autoCharge = true;
+        if (gm && !SINGLETON_CODES[code]) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('garage-roof');
         if (choice && choice.unitPriceOverride != null) {
           // Same semantics as the custom-item path above.
           line.materialCost = 0;
@@ -1694,10 +1747,11 @@
     // Economy names no shingle line on the customer's paper (roof-systems.js).
     const rsys = window.NBDRoofSystems;
     if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
+    lineItems.forEach(l => { if ((l.tags || []).indexOf('garage-roof') !== -1) l.name += ' (garage)'; });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.
-    let perSq = null;
+    let perSq = null, garageSq = null;
     if (perSqTier) {
       const m = measurements;
       // The waste factor typed on the estimate prices the package when it is
@@ -1715,6 +1769,13 @@
         chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
         hasSkylightFlash: Number(m.skylights) > 0
       });
+      if (garageM) {
+        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
+          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
+          smallBuilding: true, besideHouse: true });
+        garageSq.garage = true;
+        lineItems.unshift(packageLine(garageSq, settings.tier));
+      }
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
       else warnings.push('Roof package price could not be worked out (check the roof measurements).');
     }
@@ -1750,6 +1811,11 @@
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
       ratesNote,
+      // A house and a garage are picked: is the garage's own roof size still missing?
+      garageOpen: garageAsk && !garageSized,
+      garageRoof: garageM ? { sqft: Math.round(garageM.rawSqft), pitch: garageM.pitch,
+        sq: Math.round(garageM.rawSqft * garageM.waste) / 100 } : null,
+      garageRetail: garageSq ? garageSq.subtotal : null,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
         smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
@@ -1904,6 +1970,8 @@
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       1,
+      // The garage priced beside the house: its own size, for the crew sheet and the hours.
+      ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
       qtyRules:        ctx.qtyRules || 2,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
@@ -2225,6 +2293,12 @@
       err.permitUnanswered = true;
       throw err;
     }
+    // A garage picked with a house and no size for it: its roof is in no price.
+    if (resolved.garageOpen) {
+      const err = new Error('[JobTemplates] garage roof size not typed');
+      err.garageUnsized = true;
+      throw err;
+    }
     // Under the crew day-rate floor (dayRateFloor above): refused, so a
     // template job never goes out underwater. opts.allowBelowFloor is the
     // owner's / company admin's own confirmed exception, asked by the UI.
@@ -2382,6 +2456,11 @@
       measurements = Object.assign(measurements || {}, opts.measurements);
     }
     if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
+    // The builder holds one roof, so a garage typed here does not go with it.
+    if (measurements) { delete measurements.garageSqft; delete measurements.garagePitch; }
+    if (garageBesideHouse(usedIds.map(get).filter(Boolean))) {
+      warnings.push('The builder prices one roof: the garage roof is not in its price. Save the quote from Job Templates to price both.');
+    }
 
     // Stickiness: entries were built for these templates — stamp usage
     // whether the V2 UI consumes them or the caller gets the raw result.
@@ -2446,6 +2525,8 @@
     measuredQty,
     isUnpriced,
     perSqPriced,
+    garageBesideHouse,
+    isGarage,
     dayRateFloor,
     crewSizeOf,
     crewDaysOf,

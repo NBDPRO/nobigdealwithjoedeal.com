@@ -67,9 +67,12 @@
       const unit = str(r.unit).toUpperCase();
       work.push(name + (unit && unit !== 'JOB' ? ', ' + Math.round(qty * 100) / 100 + ' ' + unit : ''));
     });
+    const g = est.garageRoof && n(est.garageRoof.sq) ? est.garageRoof : null;
     return {
       sq: n(est.sq), pitch: moved ? '' : str(est.pl), stories: n(est.stories), layers: n(est.tearOffLayers),
-      shingle, color: noMoney(l.jobColorChoice || l.shingleColor), work: work.join('\n'), access: str(l.accessNotes), notes: '',
+      shingle, color: noMoney(l.jobColorChoice || l.shingleColor), work: work.join('\n'), access: str(l.accessNotes),
+      // The squares above are the house's: a garage quoted with it is its own roof.
+      notes: g ? 'Garage roof too: ' + n(g.sq) + ' SQ with waste, ' + Number(g.pitch) + '/12 pitch.' : '',
     };
   }
 

@@ -551,7 +551,7 @@
       // through the deal link (functions/deal-packet-logic.js).
       ..._packetFields(opts.packet, opts.packetPhotoIds),
       scopeSummary: _scopeSummary(opts.scopeSummary),
-      roofMinNote: String(opts.roofMinNote || '').slice(0, 300),
+      roofMinNote: String(opts.roofMinNote || '').slice(0, 500),
 
       // Product details
       selectedProducts: opts.selectedProducts || [],
@@ -796,7 +796,7 @@
       return updateDeal(existing.id, {
         ..._packet,
         scopeSummary: _scope,
-        roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 300),
+        roofMinNote: String(estimateData?.roofMinNote || '').slice(0, 500),
         customerName: _nm || existing.customerName,
         customerEmail: leadData?.email || existing.customerEmail || '',
         customerPhone: leadData?.phone || existing.customerPhone || '',

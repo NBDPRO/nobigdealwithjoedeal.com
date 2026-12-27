@@ -70,6 +70,13 @@
   function open(id) { return L.openQuestions(id, S.answers[id], id === L.ROOF ? null : tpl(id)); }
   function priceOf(id) {
     if (open(id).length) return { ask: true };
+    // A garage ticked with its house costs its own squares, not a job by itself.
+    var house = id === L.GARAGE && S.on.indexOf(id) !== -1 ? L.garageBeside(S.on, tpl) : '';
+    if (house && !open(house).length) {
+      var two = null;
+      try { two = paperFor([house, id]); } catch (e) { console.warn('[quick-proposal] price failed', id, e); }
+      if (two && two.paper.garage) return { cents: two.paper.garage.cents };
+    }
     var k = id + JSON.stringify(S.answers[id] || {}) + S.pay + S.cust.id + S.permit;
     if (!prices[k]) {
       var r = null;
