@@ -85,6 +85,16 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
   ok('Quick Proposal charges the downspouts', near(flat(150, 1, 0), want), flat(150, 1, 0));
   ok('Quick Proposal: guards and two stories', near(flat(150, 1, 1), want + 150 * MESH) && near(flat(150, 2, 0), 150 * FOOT2 + 5 * DROP), [flat(150, 1, 1), flat(150, 2, 0)]);
   ok('Quick Proposal: twice the feet, twice the downspouts', near(flat(300, 1, 0), 2 * want), flat(300, 1, 0));
+  // Ticked by its own name, the gutters and guards package asks its size like the gutter job
+  // does. It used to ask nothing, and the downspouts fell to ten feet (2026-12-27).
+  const byName = (answers) => {
+    const s = L.selection({ on: [K5G], answers: { [K5G]: answers }, template: (id) => w.JobTemplates.get(id),
+      gutterPerFoot: FOOT, gutterTwoStoryPerFoot: FOOT2, downspoutEach: DROP, guardPerFoot: MESH });
+    const p = s.picks[0], items = w.JobTemplates.get(p.id).items;
+    return items.reduce((sum, it, i) => sum + (it.optional ? 0 : (p.flat[i] || 0) * p.qty[i] || (p.flat[i] ? NaN : 0)), 0);
+  };
+  ok('Quick Proposal: the guards package opens by asking its feet', L.openQuestions(K5G, {}, w.JobTemplates.get(K5G)).map((q) => q.k).join() === 'ft');
+  ok('Quick Proposal: the guards package by name = the gutter job with guards', near(byName({ ft: 150 }), flat(150, 1, 1)) && near(byName({ ft: 220, stories: 2 }), flat(220, 2, 1)), [byName({ ft: 150 }), byName({ ft: 220, stories: 2 })]);
   ok('Quick Proposal: no downspout price, the per-foot price is the job, as before', near(flat(150, 1, 0, { downspoutEach: 0 }), 150 * FOOT) && flat(150, 1, 1, { downspoutEach: 0 }) === null);
 }
 
