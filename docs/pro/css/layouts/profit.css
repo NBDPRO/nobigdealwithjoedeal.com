@@ -1,0 +1,105 @@
+/* layouts/profit.css — L18 Job Profit (2026-12-27). Scoped under
+ * html[data-layout="profit"]. Theme tokens + --tap only. A margin's colour is
+ * always beside its number and a word, never the only sign. */
+html[data-layout="profit"] .jp-root {
+  position: fixed; inset: 0; z-index: 1800; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--bg); color: var(--t);
+}
+html[data-layout="profit"] .jp-root[hidden] { display: none; }
+html[data-layout="profit"] .nbd-vr-fab { display: none; }
+html[data-layout="profit"] .jp-wrap {
+  max-width: 1240px; margin: 0 auto; box-sizing: border-box;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 14px;
+}
+html[data-layout="profit"] .jp-top { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+html[data-layout="profit"] .jp-top > div:first-child { flex: 1 1 170px; min-width: 0; }
+html[data-layout="profit"] .jp-title { margin: 0; font-size: clamp(26px, 6vw, 36px); line-height: 1.1; font-weight: 900; color: var(--t); }
+html[data-layout="profit"] .jp-line { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--m); }
+html[data-layout="profit"] .jp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html[data-layout="profit"] .jp-btn {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: var(--tap); padding: 0 16px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--s2); color: var(--t); font: inherit; font-size: 15px; font-weight: 800; line-height: 1.15; text-decoration: none; cursor: pointer;
+}
+html[data-layout="profit"] .jp-go { background: var(--orange); border-color: var(--orange); color: var(--accent-fg, #fff); }
+html[data-layout="profit"] .jp-btn[aria-pressed="true"] { border: 2px solid var(--t); }
+html[data-layout="profit"] .jp-root :focus-visible { outline: 3px solid var(--t); outline-offset: 2px; }
+html[data-layout="profit"] .jp-root [tabindex="-1"]:focus { outline: none; }
+html[data-layout="profit"] .jp-sheet {
+  position: absolute; top: calc(var(--tap) + 8px); right: 0; z-index: 2; min-width: 220px; padding: 6px; display: flex; flex-direction: column;
+  background: var(--s); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+}
+html[data-layout="profit"] .jp-sheet button {
+  min-height: var(--tap); padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--t);
+  font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
+}
+html[data-layout="profit"] .jp-sheet button:hover { background: var(--og); }
+
+/* the four numbers */
+html[data-layout="profit"] .jp-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html[data-layout="profit"] .jp-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: var(--tap); padding: 12px 14px;
+  border: 1px solid var(--rule); border-top: 4px solid var(--rule); border-radius: 16px; background: var(--s); color: var(--t); font: inherit; text-align: left; cursor: pointer;
+}
+html[data-layout="profit"] .jp-num { font-size: 30px; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; }
+html[data-layout="profit"] .jp-lbl { font-size: 14px; line-height: 1.25; font-weight: 800; }
+html[data-layout="profit"] .jp-sub { font-size: 13px; line-height: 1.35; color: var(--m); }
+
+/* the lists */
+html[data-layout="profit"] .jp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+html[data-layout="profit"] .jp-card { min-width: 0; padding: 14px 16px; background: var(--s); border: 1px solid var(--rule); border-radius: 16px; }
+html[data-layout="profit"] .jp-h { margin: 0 0 8px; font-size: 18px; font-weight: 800; color: var(--t); }
+html[data-layout="profit"] .jp-aside { font-size: 13px; font-weight: 700; color: var(--m); }
+html[data-layout="profit"] .jp-range { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+html[data-layout="profit"] .jp-list { list-style: none; margin: 0; padding: 0; }
+html[data-layout="profit"] .jp-row { border-top: 1px solid var(--rule); }
+html[data-layout="profit"] .jp-row:first-child { border-top: 0; }
+html[data-layout="profit"] .jp-head {
+  width: 100%; min-height: var(--tap); padding: 10px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  border: 0; background: none; color: var(--t); font: inherit; text-align: left; cursor: pointer;
+}
+html[data-layout="profit"] .jp-main { flex: 1 1 13em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html[data-layout="profit"] .jp-name { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+html[data-layout="profit"] .jp-why { font-size: 14px; line-height: 1.4; color: var(--m); }
+html[data-layout="profit"] .jp-chip { max-width: 100%; padding: 4px 10px; border: 1px solid var(--rule); border-left: 4px solid var(--rule); border-radius: 10px; background: var(--s2); font-size: 14px; font-weight: 700; color: var(--t); }
+html[data-layout="profit"] .jp-chip b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
+html[data-layout="profit"] .jp-chip[data-band="good"] { border-left-color: var(--green); }
+html[data-layout="profit"] .jp-chip[data-band="ok"] { border-left-color: var(--gold); }
+html[data-layout="profit"] .jp-chip[data-band="low"],
+html[data-layout="profit"] .jp-chip[data-band="bad"] { border-left-color: var(--red); }
+html[data-layout="profit"] .jp-tile[data-band="good"] { border-top-color: var(--green); }
+html[data-layout="profit"] .jp-tile[data-band="ok"],
+html[data-layout="profit"] .jp-tile[data-band="none"] { border-top-color: var(--gold); }
+html[data-layout="profit"] .jp-tile[data-band="low"],
+html[data-layout="profit"] .jp-tile[data-band="bad"] { border-top-color: var(--red); }
+
+/* one job, opened */
+html[data-layout="profit"] .jp-more { padding: 2px 0 14px; }
+html[data-layout="profit"] .jp-bars { width: 100%; border-collapse: collapse; font-size: 14px; }
+html[data-layout="profit"] .jp-bars th, html[data-layout="profit"] .jp-bars td { padding: 7px 0 7px 12px; text-align: right; vertical-align: top; font-weight: 700; color: var(--t); font-variant-numeric: tabular-nums; }
+html[data-layout="profit"] .jp-bars th:first-child { width: 56%; padding-left: 0; text-align: left; }
+html[data-layout="profit"] .jp-bars thead th { font-size: 13px; color: var(--m); }
+html[data-layout="profit"] .jp-bar { display: block; width: 100%; height: 6px; margin-top: 4px; }
+html[data-layout="profit"] .jp-bar rect { fill: var(--m); }
+html[data-layout="profit"] .jp-bar.is-spent rect { fill: var(--orange); }
+html[data-layout="profit"] .jp-bars [data-over] .is-spent rect { fill: var(--red); }
+html[data-layout="profit"] .jp-over { display: block; font-size: 13px; font-weight: 800; }
+html[data-layout="profit"] .jp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+html[data-layout="profit"] .jp-wide { width: 100%; margin-top: 6px; }
+html[data-layout="profit"] .jp-note { margin: 4px 0 8px; font-size: 14px; line-height: 1.45; color: var(--m); }
+html[data-layout="profit"] .jp-foot { margin: 0; font-size: 13px; line-height: 1.5; color: var(--m); }
+html[data-layout="profit"] .jp-empty { padding: 14vh 0; text-align: center; font-size: 17px; color: var(--m); }
+
+@media (min-width: 700px) {
+  html[data-layout="profit"] .jp-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 960px) {
+  html[data-layout="profit"] .jp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  html[data-layout="profit"] .jp-grid > .jp-fix { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  html[data-layout="profit"] .jp-acts .jp-btn { flex: 1 1 calc(50% - 4px); }
+  html[data-layout="profit"] .jp-range .jp-btn { flex: 1 1 auto; padding: 0 10px; }
+}
+@media print { html[data-layout="profit"] .jp-root { display: none; } }

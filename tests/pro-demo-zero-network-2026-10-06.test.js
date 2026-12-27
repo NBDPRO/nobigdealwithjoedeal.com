@@ -684,6 +684,9 @@ async function waitFor(page, fn, arg, ms) {
       // a header): a covered point swallows the click silently (CI 2026-10-25, the 30-day label never came
       // while the frame itself was fine). So first read the point the click will land on, and make the parent
       // bring the frame to it; record what the parent has at that point either way for the diagnosis.
+      // The dashboard's own splash (#nbd-loader) covers the page for about 0.7 s after it loads, and a
+      // fast runner gets here sooner: the click landed on the splash (CI 2026-12-27, "parent hit: div#nbd-loader").
+      await page.waitForSelector('#nbd-loader', { state: 'detached', timeout: 15000 });
       const rangeBtn = usageFrame.locator('[data-range="30d"]');
       await rangeBtn.scrollIntoViewIfNeeded();
       const parentHit = await (async () => {
