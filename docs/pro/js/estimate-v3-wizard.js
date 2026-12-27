@@ -647,6 +647,10 @@
       lead = (cur && cur.id === id) ? cur
         : ((Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null);
     } catch (_) { lead = null; }
+    return modeOf(lead);
+  }
+  // 'cash' | 'insurance' | '' for one customer record.
+  function modeOf(lead) {
     const jt = String((lead && lead.jobType) || '').trim().toLowerCase();
     if (jt === 'cash' || jt === 'insurance') return jt;
     const J = window.NBDJurisdiction;
@@ -794,6 +798,7 @@
   window.EstimateV3 = {
     onOpen,
     onRender,
+    modeOf,
     // Test seam.
     _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, paintPackage, TIER_NOTES },
   };
