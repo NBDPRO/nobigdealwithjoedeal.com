@@ -348,6 +348,43 @@
     };
   }
 
+  // ── The job template paper (2026-12-26, quick proposal) ─────────────────
+  // A quote built from job templates can carry the template proposal's own look
+  // (record field quickQuote.paper): each job by name with its words and its
+  // price, then one total (Joe, 2026-12-26: "Jobs and one total"). The phone
+  // screen, the PDF and the email attachment draw that one document, here. The
+  // prices are the quote's own lines, one per job; the paper holds only words.
+  // Edited since (paperKey), the plain layout prints, as for any quick quote.
+  function paperKey(q) {
+    var s = _note(q && q.intro) + '|' + normalizeLines(q && q.lines).map(function (l) { return l.text + '=' + l.cents; }).join('|');
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '.' + s.length;
+  }
+  function paperFor(q, totals) {
+    var p = q && q.paper, jobs = p && Array.isArray(p.jobs) ? p.jobs : [];
+    if (!jobs.length || jobs.length !== totals.lines.length || p.key !== paperKey(q)) return null;
+    return {
+      jobs: jobs.map(function (x, i) { return { name: _text(x && x.name, 160), text: _note(x && x.text), cents: totals.lines[i].cents }; }),
+      note: _note(p.note), tier: _text(p.tier, 40), warranty: _note(p.warranty)
+    };
+  }
+  /**
+   * Logo and heading colors for the paper. NBD: the navy print logo. Another
+   * company: its own from Company Profile, or none. Never NBD's.
+   */
+  function brandFor(tenantKey, profile) {
+    var nbd = !tenantKey || tenantKey === NBD_OWNER_UID;
+    var b = nbd ? {} : (profile && profile.brand) || {};
+    if (b.legalName === 'No Big Deal Home Solutions') b = {};
+    var c = b.colors || {};
+    var hex = function (v, d) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : d; };
+    return {
+      logo: nbd ? 'https://nobigdealwithjoedeal.com/assets/images/nbd-logo-light-bg.png' : (/^https:\/\//.test(String(b.logoUrl || '')) ? String(b.logoUrl) : ''),
+      primary: hex(c.primary, '#1A3057'), accent: hex(c.accent, DOC_ORANGE)
+    };
+  }
+
   function quoteNumber(crmId, isoDate, docId) {
     var d = String(isoDate || '').replace(/-/g, '').slice(2, 8);
     var tail = String(docId || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
@@ -385,6 +422,8 @@
       validThrough: validThrough,
       intro: _note(q.intro),
       totals: totals,
+      paper: paperFor(q, totals),
+      brand: q.brand || brandFor(''),
       terms: { kind: terms.kind, depositCents: terms.depositCents, text: termsText, isDefault: termsText === terms.text, warning: terms.warning || '' },
       kyInsurance: ky,
       cardFeeNote: (ky || q.cardFee === false) ? '' : 'Card payments include a ' + CARD_FEE_PCT + '% card processing fee. Check, cash or Zelle carry no fee.',
@@ -396,6 +435,10 @@
   function customerText(model) {
     var m = model || {};
     var parts = [m.title, m.intro, m.terms && m.terms.text];
+    if (m.paper) {
+      parts.push(m.paper.warranty, m.paper.note);
+      m.paper.jobs.forEach(function (x) { parts.push(x.name, x.text); });
+    }
     ((m.totals && m.totals.lines) || []).forEach(function (l) { parts.push(l.text); });
     ((m.totals && m.totals.options) || []).forEach(function (l) { parts.push(l.text); });
     (m.photos || []).forEach(function (p) { parts.push(p.caption); });
@@ -451,9 +494,88 @@
     '.ph .cap{font-size:9pt;color:#4C4C4D;margin-top:3px}'
   ].join('\n');
 
+  // The job template paper, as job-templates-ui.js draws it (.jt-prop), at
+  // letter size and on a phone. Print keeps the wide layout.
+  var PAPER_CSS = [
+    '@page{size:Letter;margin:14mm 15mm 18mm 15mm}',
+    '*{box-sizing:border-box}',
+    'body{margin:0;background:#fff;color:#1a202c;font-family:Lato,"Helvetica Neue",Arial,sans-serif;font-size:13px;line-height:1.5;-webkit-text-size-adjust:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+    'h2,h3,.kind,.co,.for b,.tots .g{font-family:Montserrat,"Helvetica Neue",Arial,sans-serif}',
+    '.head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:start}',
+    '.logo{display:block;max-height:72px;max-width:min(240px,100%);width:auto;height:auto;object-fit:contain}',
+    '.co{grid-column:1/-1;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-top:10px;line-height:1.2}',
+    '.co.big{font-size:22px;margin-top:0;overflow-wrap:anywhere;grid-column:1}',
+    '.coline{grid-column:1/-1;font-size:11px;color:#4b5a6e;margin-top:3px}',
+    '.kind{grid-column:1/-1;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;margin-top:6px}',
+    '.meta{grid-column:2;grid-row:1;font-size:12px;line-height:1.5;color:#4b5a6e;text-align:right;white-space:nowrap}',
+    'hr{border:none;border-top:2px solid #1a202c;margin:16px 0 18px}',
+    '.for{margin:0 0 14px;color:#14181F}.for b{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#4C4C4D}',
+    '.scope{margin:0;padding:12px 0;border-bottom:1px solid #e2e8f0;page-break-inside:avoid}.scope h3{display:flex;justify-content:space-between;gap:16px;margin:0 0 4px;font-size:17px;line-height:1.25;font-weight:800;color:#12223D}.scope h3 span:last-child{white-space:nowrap}.scope p{margin:0 0 4px;color:#3b4a5e;line-height:1.6}',
+    'table{width:100%;border-collapse:collapse;margin-top:14px}',
+    'tr{page-break-inside:avoid}',
+    'td{padding:9px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;line-height:1.35}',
+    '.num{text-align:right;white-space:nowrap}',
+    '.tots{margin:16px 0 0 auto;max-width:320px;font-size:14px;page-break-inside:avoid}',
+    '.tots div{display:flex;justify-content:space-between;padding:5px 0;color:#334155}',
+    '.tots .g{border-top:2px solid #1a202c;margin-top:6px;padding-top:10px;font-size:18px;font-weight:800;color:#12223D}',
+    'h2{font-size:12px;font-weight:800;color:#12223D;margin:20px 0 4px;text-transform:uppercase;letter-spacing:.08em}',
+    '.sec{page-break-inside:avoid;color:#334155}.sec p{margin:0 0 6px}.war{margin-top:16px}',
+    '.pics{page-break-before:always}.pic{page-break-inside:avoid;margin:0 0 12px}.pic img{max-width:100%;max-height:320px}',
+    '.small{font-size:11px;color:#5b6b80;line-height:1.5}',
+    '.accept{border:1px solid #DFE2E7;border-radius:6px;padding:12px 14px;margin-top:18px;page-break-inside:avoid}.accept h2{margin-top:0}',
+    '.chk{display:flex;gap:8px;align-items:flex-start;margin:6px 0}',
+    '.box{display:inline-block;width:13px;height:13px;border:1.5px solid #1A3057;border-radius:2px;flex:0 0 auto;margin-top:3px}',
+    '.sig{display:flex;gap:20px;margin-top:26px}.sig div{flex:1;border-top:1px solid #14181F;padding-top:3px;font-size:11px;color:#4C4C4D}.sig .d{flex:0 0 110px}',
+    '@media screen{body{max-width:820px;margin:0 auto;padding:28px 34px 40px}}',
+    '@media screen and (max-width:640px){body{padding:18px 14px 32px}.co.big{grid-column:1/-1;grid-row:2}}'
+  ].join('\n');
+
+  function renderPaper(m, opts) {
+    var c = m.company || {}, cu = m.customer || {}, t = m.totals, p = m.paper, b = m.brand || brandFor('');
+    var h = [];
+    h.push('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(m.title + (m.number ? ' ' + m.number : '')) + '</title>');
+    if (opts.fonts !== false) h.push('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Lato:wght@400;700&display=swap">');
+    h.push('<style>' + PAPER_CSS + '\n.co{color:' + b.primary + '}.kind{color:' + b.accent + '}</style></head><body>');
+    h.push('<div class="head">' + (b.logo ? '<img class="logo brand-mark" alt="" src="' + esc(b.logo) + '">' : '')
+      + '<div class="co' + (b.logo ? '' : ' big') + '">' + esc(c.name) + '</div>'
+      + '<div class="coline">' + [c.phone, c.email].filter(Boolean).map(esc).join(' &middot; ') + '</div>'
+      + '<div class="kind">Project Proposal</div>'
+      + '<div class="meta">' + esc(longDate(m.quoteDate)) + (m.number ? '<br>No. ' + esc(m.number) : '') + (p.tier ? '<br>' + esc(p.tier) + ' tier' : '') + '</div></div><hr>');
+    if (cu.name || cu.address) h.push('<div class="for"><b>Prepared for</b> ' + esc(cu.name) + (cu.address ? '<br>' + esc(cu.address) : '') + '</div>');
+    p.jobs.forEach(function (x) {
+      h.push('<div class="scope"><h3><span>' + esc(x.name) + '</span><span>' + fmtCents(x.cents) + '</span></h3>' + (x.text ? _para(x.text) : '') + '</div>');
+    });
+    if (p.note) h.push('<p class="small">' + esc(p.note) + '</p>');
+    h.push('<div class="tots">');
+    if (t.baseTaxCents > 0) h.push('<div><span>Subtotal</span><span>' + fmtCents(t.baseSubtotalCents) + '</span></div>');
+    if (t.baseTaxCents > 0) h.push('<div><span>Tax</span><span>' + fmtCents(t.baseTaxCents) + '</span></div>');
+    h.push('<div class="g"><span>Total</span><span>' + fmtCents(t.baseTotalCents) + '</span></div></div>');
+    if (t.options.length) {
+      h.push('<h2>Optional add-ons</h2><p class="small">Not included in the total above.</p><table><tbody>');
+      t.options.forEach(function (l) { h.push('<tr><td>' + esc(l.text) + '</td><td class="num">' + fmtCents(l.cents) + '</td></tr>'); });
+      h.push('</tbody></table><div class="tots"><div class="g"><span>With options</span><span>' + fmtCents(t.totalWithOptionCents) + '</span></div></div>');
+    }
+    if (p.warranty) h.push('<div class="sec war"><b>Workmanship warranty:</b> ' + esc(p.warranty) + '</div>');
+    h.push('<div class="sec"><h2>Payment terms</h2>' + _para(m.terms && m.terms.text) + (m.cardFeeNote ? '<p class="small">' + esc(m.cardFeeNote) + '</p>' : '') + '</div>');
+    h.push('<p class="small">Pricing reflects the selected scope and is valid through ' + esc(longDate(m.validThrough)) + '. Final invoice follows the signed agreement.</p>');
+    h.push('<div class="accept"><h2>Acceptance</h2><div class="chk"><span class="box"></span><span>I accept the work above for ' + fmtCents(t.baseTotalCents) + '.</span></div>');
+    if (t.options.length) h.push('<div class="chk"><span class="box"></span><span>Add the options for ' + fmtCents(t.optionTotalCents) + ' more (total ' + fmtCents(t.totalWithOptionCents) + ').</span></div>');
+    h.push('<p class="small">' + FINAL_CONTRACT + '</p>');
+    h.push('<div class="sig"><div>Customer signature</div><div class="d">Date</div></div>');
+    h.push('<div class="sig"><div>' + esc(c.signer ? 'by ' + c.signer + ', ' + c.name : c.name) + '</div><div class="d">Date</div></div></div>');
+    if (m.photos && m.photos.length) {
+      h.push('<div class="pics"><h2>Photos</h2>');
+      m.photos.forEach(function (x) { h.push('<div class="pic"><img alt="' + esc(x.caption || 'Photo') + '" src="' + esc(x.src) + '">' + (x.caption ? '<div class="small">' + esc(x.caption) + '</div>' : '') + '</div>'); });
+      h.push('</div>');
+    }
+    h.push('</body></html>');
+    return h.join('');
+  }
+
   function renderHtml(model, opts) {
     var m = model || {}, c = m.company || {}, cu = m.customer || {}, t = m.totals || computeTotals({});
     opts = opts || {};
+    if (m.paper) return renderPaper(m, opts);
     var coLines = [c.email, c.phone, c.website].filter(Boolean).map(esc).join(' &middot; ');
     var h = [];
     h.push('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' + esc(m.title + (m.number ? ' ' + m.number : '')) + '</title>');
@@ -581,6 +703,8 @@
         baseTotalCents: t.baseTotalCents,
         optionTotalCents: t.optionTotalCents,
         totalWithOptionCents: t.totalWithOptionCents,
+        paper: x.paper || null,
+        breakdown: x.breakdown || null, // the priced lines behind it, for the company only: no paper, email or portal reads this
         photoIds: Array.isArray(x.photoIds) ? x.photoIds.slice(0, MAX_PHOTOS) : [],
         photoCaptions: Array.isArray(x.photoCaptions) ? x.photoCaptions.slice(0, MAX_PHOTOS).map(function (s) { return _text(s, 160); }) : []
       }
@@ -603,7 +727,7 @@
   function updatePatch(rec, savedMoney) {
     var out = {};
     Object.keys(rec).forEach(function (k) { if (k !== 'status' && k !== 'quickQuote') out[k] = rec[k]; });
-    Object.keys(rec.quickQuote || {}).forEach(function (k) { out['quickQuote.' + k] = rec.quickQuote[k]; });
+    Object.keys(rec.quickQuote || {}).forEach(function (k) { if ((k !== 'paper' && k !== 'breakdown') || rec.quickQuote[k]) out['quickQuote.' + k] = rec.quickQuote[k]; });
     if (moneyKey(rec) !== savedMoney) out['quickQuote.paymentLink'] = null;
     return out;
   }
@@ -621,7 +745,8 @@
       intro: qq.intro,
       termsText: qq.termsDefault !== true && termsEdited(qq.termsText) ? qq.termsText : '',
       kyInsurance: qq.kyInsurance === true,
-      number: qq.number
+      number: qq.number,
+      paper: qq.paper
     };
   }
 
@@ -649,6 +774,8 @@
     companyFor: companyFor,
     customerFromLead: customerFromLead,
     quoteNumber: quoteNumber,
+    paperKey: paperKey,
+    brandFor: brandFor,
     buildModel: buildModel,
     customerText: customerText,
     renderHtml: renderHtml,

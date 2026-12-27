@@ -2272,6 +2272,7 @@
 
   function setJobMode(jobMode) {
     state.jobMode = jobMode;
+    state._modePicked = true;   // chosen, so a customer added later never changes it (_modeFromCustomer)
     state._reopenedClean = false;   // 3B: job-mode change → re-resolve
     document.getElementById('v2jobInsurance').classList.toggle('active', jobMode === 'insurance');
     document.getElementById('v2jobCash').classList.toggle('active', jobMode === 'cash');
@@ -5672,6 +5673,7 @@
     ['v2coName', 'v2coEmail'].forEach((id) => { const el = byId(id); if (el) el.value = ''; });
     state._typed = null;
     state._noCustomerOk = false;
+    state._modePicked = false;
     state._cust = null;
     state._custGone = false;
   }
@@ -5856,6 +5858,20 @@
     try { localStorage.setItem(DRAFT_KEY_LOCAL, JSON.stringify(_draftPayload())); } catch (e) { /* best effort */ }
   }
 
+  // A customer added to an estimate already started sets Cash or Insurance the
+  // way opening from the customer does (estimate-v3-wizard.js maybeSkipJob).
+  // Never over a choice the rep made, a saved estimate, or lines already priced:
+  // those only get a sentence. Returns what to add to the "Attached to" toast.
+  function _modeFromCustomer(customer) {
+    const V3 = window.EstimateV3;
+    const mode = (customer && V3 && typeof V3.modeOf === 'function') ? V3.modeOf(customer) : '';
+    if (!mode || mode === state.jobMode || state._modePicked || _isSavedEstimate()) return '';
+    const priced = ['scope', 'passThru', 'optionalLines'].some((k) => (state[k] || []).length);
+    if (!priced) { setJobMode(mode); return mode === 'cash' ? ' Set to Cash.' : ' Set to Insurance.'; }
+    return mode === 'cash' ? ' Still set to Insurance: switch it to Cash if this isn\'t a claim.'
+      : ' Still set to Cash: switch it to Insurance if this is a claim.';
+  }
+
   function _attachCustomer(id, customer, created, droppedEmail) {
     state.customer = state.customer || {};
     state.customer.leadId = id;
@@ -5863,12 +5879,13 @@
     state._cust = { id, status: (customer && customer.archived === true) ? 'archived' : 'live', customer: customer || null, p: null };
     const dedBefore = state.claim ? state.claim.deductible : null;
     if (customer) _fillFromCustomer(id, customer);
+    const modeSaid = created ? '' : _modeFromCustomer(customer);
     try { render(); } catch (_) { /* a closed builder has nothing to draw */ }
     const L = _custMod();
     const name = (L && customer && (L.displayName(customer) || L.displayAddress(customer))) || 'this customer';
     // The record's deductible moves the deposit, so say when it was filled in.
     const dedNow = state.claim ? state.claim.deductible : null;
-    const ded = (dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '';
+    const ded = ((dedNow !== dedBefore && dedNow > 0) ? ' Deductible set to $' + Number(dedNow).toLocaleString('en-US') + ' from the customer record.' : '') + modeSaid;
     const left = (created && droppedEmail) ? ' The email was left off: ' + droppedEmail + ' does not look right.' : '';
     const text = created ? 'New customer ' + name + ' added and attached.' + ded + left : 'Attached to ' + name + '.' + ded;
     // A new customer was made from what is typed: nothing is written to them after.
