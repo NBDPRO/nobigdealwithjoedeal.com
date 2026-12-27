@@ -30,7 +30,8 @@ textarea.qp-in{resize:none}
 .qp-price{font-weight:700;white-space:nowrap}
 .qp-price.soft{font-weight:500;font-size:13.5px;color:var(--m,#9aa3ad)}
 .qp-qs{padding:0 12px 12px 46px}
-#qpPermit{padding:14px 0 0}
+#qpPermit{flex:1 1 100%}
+#qpPermit>span{font-size:15px}
 .qp-q{margin:0 0 10px}
 .qp-q:last-child{margin:0}
 .qp-q>span{display:block;font-size:14px;font-weight:600;margin:0 0 4px}

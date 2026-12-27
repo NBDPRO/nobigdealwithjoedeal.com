@@ -123,8 +123,9 @@
       '<span class="qp-price' + (p.cents ? '' : ' soft') + '">' + (p.cents ? usd(p.cents) : p.ask ? 'Pick a size' : 'No price set') + '</span></button>' +
       (on ? questionsHtml(id) : '') + '</div>';
   }
+  function twoRoofs() { return L.roofsOf(S.on, tpl).length > 1; }
   function total() {
-    if (!S.on.length || S.on.some(function (id) { return !priceOf(id).cents; })) return null;
+    if (!S.on.length || twoRoofs() || S.on.some(function (id) { return !priceOf(id).cents; })) return null;
     return paperFor(S.on);
   }
   // Not every town needs a permit, so it is asked and charged only on Yes (Joe, 2026-12-26).
@@ -135,9 +136,7 @@
     list.innerHTML = ids.map(rowHtml).join('');
     root.querySelector('#qpNone').hidden = !(S.text.trim().length > 2 && !ids.length);
     root.querySelector('.qp-body').scrollTop = keep;
-    var t = total(), wait = permitOpen(t), n = S.on.length, foot = root.querySelector('#qpFoot'), permit = root.querySelector('#qpPermit'), lines = root.querySelector('#qpLines');
-    permit.hidden = !(t && t.paper.permitAsk);
-    permit.innerHTML = permit.hidden ? '' : '<div class="qp-q" role="group" aria-label="' + PERMIT_ASK + '"><span>' + PERMIT_ASK + '</span>' + chips('permit', [['yes', 'Yes, charge it'], ['no', 'No permit']], S.permit === null ? '' : S.permit ? 'yes' : 'no') + '</div>';
+    var t = total(), wait = permitOpen(t), n = S.on.length, foot = root.querySelector('#qpFoot'), lines = root.querySelector('#qpLines');
     lines.hidden = !t;
     if (t) {
       lines.querySelector('div').innerHTML = L.breakdownOf(t.paper, t.sel.words).map(function (r) {
@@ -145,9 +144,13 @@
       }).join('');
     }
     var unset = S.on.filter(function (id) { return priceOf(id).unset; });
-    foot.innerHTML = (unset.length ? '<p class="qp-err qp-warn">No price is set for ' + esc(unset.map(nameOf).join(', ')) + '. Set it in Job Templates, or untick it.</p>' : '') +
-      '<button type="button" class="qp-go" data-qp="customer"' + (t && !wait ? '' : ' disabled') + '>' +
-      (!n ? 'Tick a job' : wait ? 'Permit: yes or no?' : t ? 'Next: ' + n + (n === 1 ? ' job, ' : ' jobs, ') + usd(t.paper.totalCents) : unset.length ? 'Needs a price' : 'Pick a size first') + '</button>';
+    var two = twoRoofs();
+    foot.innerHTML = (two ? '<p class="qp-err qp-warn">One roof to a proposal. Untick ' + esc(L.roofsOf(S.on, tpl).slice(1).map(nameOf).join(', ')) + ' and send it on its own.</p>' : '') + (unset.length ? '<p class="qp-err qp-warn">No price is set for ' + esc(unset.map(nameOf).join(', ')) + '. Set it in Job Templates, or untick it.</p>' : '') +
+      // Asked right where the thumb already is, in place of the button it holds up.
+      (wait ? '<div class="qp-q" id="qpPermit" role="group" aria-label="' + PERMIT_ASK + '"><span>' + PERMIT_ASK + '</span>' + chips('permit', [['yes', 'Yes, charge it'], ['no', 'No permit']], '') + '</div>' :
+        (t && t.paper.permitAsk ? '<button type="button" class="qp-link" data-qp="permit" data-v="">Permit: ' + (S.permit ? 'charged' : 'none') + '. Change</button>' : '') +
+      '<button type="button" class="qp-go" data-qp="customer"' + (t ? '' : ' disabled') + '>' +
+      (!n ? 'Tick a job' : t ? 'Next: ' + n + (n === 1 ? ' job, ' : ' jobs, ') + usd(t.paper.totalCents) : two ? 'Pick one roof' : unset.length ? 'Needs a price' : 'Pick a size first') + '</button>');
   }
   function matches() {
     var q = S.cust.name.trim().toLowerCase(), d = digits(S.cust.phone);
@@ -186,7 +189,7 @@
         (mic ? '<button type="button" class="qp-mic" data-qp="mic">Talk</button>' : '') + '</div>' +
         chips('filter', L.FILTERS.map(function (f, i) { return [i, f[0]]; }), S.filter) +
         '<p class="qp-note" id="qpNone" hidden>No template has those words. Try fewer words, or tap a button above.</p>' +
-        '<div class="qp-list" id="qpList"></div><div class="qp-qs" id="qpPermit" hidden></div>' +
+        '<div class="qp-list" id="qpList"></div>' +
         '<details class="qp-lines" id="qpLines" hidden><summary>Line prices, only you see these</summary><div></div></details></div></div>' + FOOT;
       paintJobs();
     } else if (S.step === 'customer') {
@@ -453,7 +456,7 @@
         if (/^(sq|ft)$/.test(a[2])) o.typed = false;
         S.answers[a[1]] = Object.assign({}, S.answers[a[1]], o); S.hand = true; paintJobs(); return;
       }
-      case 'permit': S.permit = v === 'yes'; paintJobs(); return;
+      case 'permit': S.permit = v ? v === 'yes' : null; paintJobs(); return;
       case 'customer': S.step = 'customer'; S.err = ''; paint(); return;
       case 'back': S.step = S.step === 'paper' ? 'customer' : 'jobs'; S.hand = true; S.err = ''; paint(); return;
       case 'lead': {

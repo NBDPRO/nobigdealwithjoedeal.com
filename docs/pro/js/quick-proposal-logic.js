@@ -245,6 +245,15 @@
     return questionsFor(id, tpl, a).filter(function (q) { return a[q.k] === '' || a[q.k] == null; });
   }
 
+  // One set of roof measurements prices one roof, so a second whole roof (the
+  // garage beside the house) would print on the paper and not be in the total.
+  function roofsOf(ids, template) {
+    return ids.filter(function (id) {
+      var t = id === ROOF ? null : template(id);
+      return id === ROOF || jobFor(id, t).sized || !!(t && t.category === 'roof_replacement');
+    });
+  }
+
   // A plain gable roof of this many squares: only used to size the scope lines
   // (ridge, eaves, rakes). The package price itself is squares x the rate.
   function roofMeasurements(a) {
@@ -375,7 +384,7 @@
   }
 
   var api = { ROOF: ROOF, JOBS: JOBS, FILTERS: FILTERS, match: match, heard: heard, payHeard: payHeard, questionsFor: questionsFor,
-    answersFor: answersFor, openQuestions: openQuestions, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
+    answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NBDQuickProposal = api;
 })(typeof window !== 'undefined' ? window : null);
