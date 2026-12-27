@@ -39,3 +39,7 @@ Overhead and net profit, what the lead cost, approved change orders on a job sti
 put costs in a file that leaves the CRM.
 
 Tests: `tests/layout-profit-2026-12-27.test.js`, painted in `tests/layouts-visual-audit/profit.section.js`.
+
+## 2026-12-27, first live check
+
+On the live site it once sat on "Still loading" with a good connection. It asked for payments a single time, and that answer can be dropped: a cold connection, or the company landing on the login while the read is out (collected-revenue.js holds rows per login, company and role). It now asks again every 3 seconds until the payments are held, and reads the costs again when the login's company or role changes. A read that failed still says so and offers Retry.

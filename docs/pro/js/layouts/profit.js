@@ -18,13 +18,15 @@
   if (!W || !W.document) return;
   var doc = W.document, K = W.NBDLayoutKit, E = W.LayoutEngine, L = W.NBDJobProfitLogic, R0 = W.LayoutRegistry;
   if (!K || !E || !L || !R0 || !R0.ownerOf) return;
-  var esc = K.esc, FAR = 8.64e15, CAP = 12;
+  var esc = K.esc, FAR = 8.64e15, CAP = 12, ASK_MS = 3000;
   var rootEl = null, mo = null, timer = null, unbind = [], painted = '', sig = '', seq = 0;
   var S = {};
-  function reset() { S = { menu: false, open: '', range: 'all', all: {}, costs: null, costsBad: false, who: '', since: Date.now() }; painted = ''; sig = ''; seq++; }
+  function reset() { S = { menu: false, open: '', range: 'all', all: {}, costs: null, costsBad: false, who: '', since: Date.now(), paidAsk: 0 }; painted = ''; sig = ''; seq++; }
   reset();
 
   function uid() { return (W._user && W._user.uid) || ''; }
+  // Whose book the reads were for. The company can land on the login after the first read, and that is another book.
+  function scope() { var c = W._userClaims || {}; return uid() + '|' + (c.companyId || '') + '|' + (c.role || ''); }
   function owner() { return R0.ownerOf(W._userClaims, uid()); }
   function money(c) { return (c < 0 ? '-$' : '$') + Math.abs(Math.round(c / 100)).toLocaleString('en-US'); }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
@@ -35,13 +37,13 @@
   // The rule-safe scope expenses.js reads with: a company admin's login reads the tenant, a solo owner their own.
   function loadCosts() {
     if (owner() !== true || !W.db || !W.getDocs || !W.query || !W.where || !W.collection) return;
-    var me = uid(), c = W._userClaims || {}, mine = ++seq;
+    var me = uid(), who = scope(), c = W._userClaims || {}, mine = ++seq;
     var team = !!c.companyId && (c.role === 'company_admin' || c.role === 'admin');
-    S.who = me;
+    S.who = who;
     Promise.resolve().then(function () {
       return W.getDocs(W.query(W.collection(W.db, 'expenses'), team ? W.where('companyId', '==', c.companyId) : W.where('userId', '==', me)));
     }).then(function (snap) {
-      if (!rootEl || mine !== seq || uid() !== me) return;
+      if (!rootEl || mine !== seq || scope() !== who) return;
       var by = {};
       snap.docs.forEach(function (d) { var e = d.data(); if (e && e.leadId && e.deleted !== true) (by[e.leadId] = by[e.leadId] || []).push(e); });
       S.costs = by; S.costsBad = false; render();
@@ -49,13 +51,14 @@
   }
   function loadPaid(force) {
     var R = W.NBDRevenue;
+    S.paidAsk = Date.now();
     if (owner() === true && R && R.loadInvoices) Promise.resolve(R.loadInvoices(force ? { force: true } : undefined)).then(render, render);
   }
   function msOf(v) { return !v ? 0 : typeof v.toMillis === 'function' ? v.toMillis() : typeof v.seconds === 'number' ? v.seconds * 1000 : new Date(v).getTime() || 0; }
   /** Everything the rules need, or null while something is not known yet. */
   function data() {
     var R = W.NBDRevenue, N = W.NBDNumbers, invs = R && R.cached ? R.cached() : null;
-    if (!invs || !N || !W.NBDJobCostAudit || !W.NBDMarginFloor || S.costs === null || S.who !== uid() || W._leadsLoaded !== true || !Array.isArray(W._estimates)) return null;
+    if (!invs || !N || !W.NBDJobCostAudit || !W.NBDMarginFloor || S.costs === null || S.who !== scope() || W._leadsLoaded !== true || !Array.isArray(W._estimates)) return null;
     var dollars = R.collectedByLead(invs, 0, FAR), collected = {}, last = {}, owed = {};
     Object.keys(dollars).forEach(function (k) { collected[k] = Math.round(dollars[k] * 100); });
     invs.forEach(function (inv) { if (inv && inv.leadId && R.isOwedInvoice(inv)) owed[inv.leadId] = (owed[inv.leadId] || 0) + Math.round(R.owedDollarsOf(inv) * 100); });
@@ -191,7 +194,9 @@
   function tick() {
     if (!rootEl) return;
     var who = owner(), R = W.NBDRevenue;
-    if (who === true && S.who !== uid()) { S.costs = null; loadCosts(); loadPaid(); }
+    if (who === true && S.who !== scope()) { S.costs = null; loadCosts(); loadPaid(); }
+    // An ask can come back with nothing held (a cold connection, or the company landing mid-read): ask again.
+    else if (who === true && R && R.cached && !R.cached() && !failed() && Date.now() - S.paidAsk >= ASK_MS) loadPaid();
     var f = [who, uid(), W._leadsLoaded === true, (W._leads || []).length, (W._estimates || []).length, W._estimates ? 1 : 0, !!(R && R.cached && R.cached()), failed(), Date.now() - S.since > K.SLOW_MS].join('|');
     if (f !== sig) { sig = f; render(); }
   }
