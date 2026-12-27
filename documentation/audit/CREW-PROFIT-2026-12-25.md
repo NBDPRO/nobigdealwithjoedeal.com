@@ -27,6 +27,12 @@ top. When the hired crew is paid to haul, its loads replace the dumpster.
 Settings, Company Profile, Template Job Pricing. Blank by default, per company, in the private cost book
 (`catalogCosts/{companyId}`: `crewDayRates`, `subRates`). No rate ships in the code or the tests.
 
+Added 2026-12-27: `buyCosts` in the same book holds what the company really pays per unit for an estimate line's
+material, keyed by the line's code. It feeds the margin, the crew day-rate floor and the Internal View, and never a
+customer price. `xactCosts` still sets both: the price is that cost times the markup, so correcting it there moves
+repair, itemized and insurance prices. A cost typed on a line, or an approved supplier price, wins over `buyCosts`.
+There is no screen for it yet. Guard: `tests/estimate-buy-cost-2026-12-27.test.js`.
+
 ## Who sees it
 
 The owner and a company admin, the same rule as the margin. The pick is saved on the estimate (`crewPlan`) so it is

@@ -1623,7 +1623,7 @@ ${footer}
 <div class="cost-grid">
   <div class="cost-card">
     <div class="lbl">Raw Material Cost</div>
-    <div class="val">${fmtMoneyBig(estimate.materialCost)}</div>
+    <div class="val">${fmtMoneyBig(estimate.internal && estimate.internal.materialCost != null ? estimate.internal.materialCost : estimate.materialCost)}</div>
   </div>
   <div class="cost-card">
     <div class="lbl">Material Retail (+markup)</div>
@@ -1660,9 +1660,9 @@ ${orderLines}
         <td class="code">${escapeHtml(l.code || '')}</td>
         <td>${escapeHtml(l.name || '')}</td>
         <td class="num">${fmtQty(l.quantity, l.unit)} ${escapeHtml(l.unit || '')}</td>
-        <td class="num">${fmtMoney(l.materialCostPerUnit)}</td>
+        <td class="num">${fmtMoney(l.buyCostPerUnit != null ? l.buyCostPerUnit : l.materialCostPerUnit)}</td>
         <td class="num">${fmtMoney(l.laborCostPerUnit)}</td>
-        <td class="num"><strong>${fmtMoney(l.lineTotal)}</strong></td>
+        <td class="num"><strong>${fmtMoney(l.buyCostPerUnit != null ? l.quantity * (l.buyCostPerUnit + l.laborCostPerUnit) : l.lineTotal)}</strong></td>
         <td style="font-size:8px;color:#666;">
           M: ${escapeHtml((l.matSource || 'n/a').substring(0, 20))}<br>
           L: ${escapeHtml((l.labSource || 'n/a').substring(0, 20))}

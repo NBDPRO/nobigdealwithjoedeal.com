@@ -1357,7 +1357,9 @@
     const perDay = short ? (shortRate != null ? shortRate : full) : full;
     if (!(Number(perDay) > 0)) return off;
     const crewCostCents = Math.round(Number(perDay) * 100) * days;
-    const matCents = Math.max(0, Math.round(Number(t.materialCost || 0) * 100));
+    // internal.materialCost is what the company pays; materialCost is what the price is built on.
+    const paid = t.internal && t.internal.materialCost != null ? t.internal.materialCost : t.materialCost;
+    const matCents = Math.max(0, Math.round(Number(paid || 0) * 100));
     const labCents = Math.max(0, Math.round(Number(t.laborCost || 0) * 100));
     const costCents = matCents + Math.max(labCents, crewCostCents);
     const MF = (typeof window !== 'undefined') && window.NBDMarginFloor;
