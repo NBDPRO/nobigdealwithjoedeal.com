@@ -336,6 +336,10 @@
     chimneyFlash: 'chimney', skylightFlash: 'flashings', valleyMetal: 'flashings', extraPipeBoots: 'flashings',
   };
 
+  // A line's material at what the company pays for it (estimate-logic-engine.js buyCostPerUnit).
+  const paidMaterial = (l) => (l.buyCostPerUnit != null && Number.isFinite(Number(l.quantity * l.buyCostPerUnit))
+    ? l.quantity * l.buyCostPerUnit : Number(l.materialTotal));
+
   /**
    * One estimate's cost, split by kind: { rows: [{ kind, label, state, cents }],
    * costCents, known, notCosted: [kinds] }.
@@ -355,7 +359,7 @@
     COST_KINDS.forEach((k) => { dollars[k[0]] = 0; });
     (Array.isArray(e.lines) ? e.lines : []).forEach((l) => {
       if (!l || typeof l !== 'object') return;
-      const mat = Number(l.materialTotal), lab = Number(l.laborTotal);
+      const mat = paidMaterial(l), lab = Number(l.laborTotal);
       const hasCost = Number.isFinite(mat) || Number.isFinite(lab);
       if (!hasCost && !l.costUnset) return;          // a fee, an upgrade or a discount row: no cost basis
       const k = costKindOf(l);
@@ -369,6 +373,9 @@
         dollars.labor += Number.isFinite(lab) ? lab : 0;
       }
     });
+    // A saved estimate keeps what was paid as one figure, not line by line.
+    const paid = e.internal && e.internal.materialCost != null && e.materialCost != null ? Number(e.internal.materialCost) - Number(e.materialCost) : 0;
+    if (paid && Number.isFinite(paid) && !(e.lines || []).some((l) => l && l.buyCostPerUnit != null)) dollars.materials += paid;
     const charged = {};
     if (e.priceMode === 'per-sq' && e.perSqTiers && typeof e.perSqTiers === 'object') {
       const t = e.perSqTiers[e.tier] || null;
@@ -708,7 +715,7 @@
     (Array.isArray(est.lines) ? est.lines : []).forEach((l) => {
       if (!l) return;
       const k = costKindOf(l), lab = toCents(l.laborTotal) || 0;
-      if (k === 'dumpster') { if (hauls) dropped += lab + (toCents(l.materialTotal) || 0); }
+      if (k === 'dumpster') { if (hauls) dropped += lab + (toCents(paidMaterial(l)) || 0); }
       else if (k !== 'permit' && k !== 'delivery') dropped += lab;
     });
     out.state = 'ok';

@@ -1475,7 +1475,7 @@
       const base = BY_CODE[code] || null;
       if (!base) return null;
       const own = findOwn(base, code, base.costLike);
-      if (own !== base || !Array.isArray(base.composedOf)) return own;
+      if (own !== base || !Array.isArray(base.composedOf)) return withBuyCost(own, code, base.costLike);
       // Composite line with no tenant entry of its own: its cost is the sum
       // of its components, each through THIS lookup — so a tenant whose book
       // prices 'LAB JSP' and 'WAR SYSP-GAF' gets exactly the sum of the two
@@ -1541,6 +1541,20 @@
         }
       } catch (e) { /* no book is a normal state, not an error */ }
       return base;
+  }
+
+  // What the company really pays for this line's material (its cost book's buyCosts,
+  // 2026-12-27), for the margin only. buyBasis is the cost it stands beside: once a
+  // rep types another cost on the line, or a saved one is replayed, they differ and
+  // the engine leaves buyCost out.
+  function withBuyCost(item, code, like) {
+    try {
+      const cc = window.NBDCatalogCosts;
+      if (!cc || typeof cc.buyCost !== 'function') return item;
+      const buy = cc.buyCost(code) || (like && !cc.xactCost(code) ? cc.buyCost(like) : null);
+      if (buy) return Object.assign({}, item, { buyCost: buy, buyBasis: item.materialCost });
+    } catch (e) { /* no book is a normal state, not an error */ }
+    return item;
   }
 
   // Bridge into the v2 estimate engine's catalog if available

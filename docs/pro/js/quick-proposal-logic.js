@@ -277,7 +277,8 @@
   /**
    * The ticked jobs and their answers → what JobTemplatesUI.quickPaper takes.
    * o = { on: [id], answers: {id: {}}, template: id → template, gutterPerFoot, gutterTwoStoryPerFoot: Settings prices or 0 }
-   * → { picks, measurements, tier, brand, words: { templateId: { name, text } }, estimated }
+   * → { picks, measurements, tier, brand, words: { templateId: { name, text, size: { sq, guess } } }, estimated }
+   * size: the roof size a whole roof is priced at, so the paper can say it (Joe, 2026-12-27).
    */
   function selection(o) {
     var out = { picks: [], measurements: null, tier: '', brand: '', words: {}, estimated: false };
@@ -325,7 +326,8 @@
       }
       if (out.picks.some(function (p) { return p.id === tid; })) return;
       out.picks.push(pick);
-      if (w.name || w.text) out.words[tid] = w;
+      if (Number(a.sq) > 0 && (isRoof || (/^(roof_replacement|specialty_roofing)$/.test(tpl.category) && job.q.some(function (q) { return q.label === 'Roof size'; })))) w.size = { sq: Number(a.sq), guess: !a.typed };
+      if (w.name || w.text || w.size) out.words[tid] = w;
     });
     return out;
   }
@@ -342,6 +344,10 @@
   }
 
   // ── the paper as a quick quote ──────────────────────────────────────────
+  /** The roof size behind the price, in roofing squares and square feet. "about" when it was a guess. */
+  function roofSizeLine(z) {
+    return 'Roof size this price is based on: ' + (z.guess ? 'about ' : '') + z.sq + (z.sq === 1 ? ' square (' : ' squares (') + Math.round(z.sq * 100).toLocaleString('en-US') + ' square feet).';
+  }
   function plainName(n) { return String(n || '').replace(/\s*\([^)]*\)/g, '').trim(); }
   /**
    * One total across the jobs, by what each costs on its own (alone). Jobs done
@@ -375,6 +381,7 @@
     var cents = p.scopes.length === 1 ? [p.totalCents] : splitTotal(p.totalCents, p.scopes.map(function (s) { return (alone || {})[s.id]; }));
     if (!cents.every(function (c) { return c > 0; })) return null;
     var jobs = p.scopes.map(function (s) { var w = words[s.id] || {}; return { name: plainName(w.name || s.name), text: w.text || s.text }; });
+    p.scopes.forEach(function (s, i) { var z = (words[s.id] || {}).size; if (z) jobs[i].text += '\n' + roofSizeLine(z); });
     // The line that says which shingle goes on, off the priced lines.
     var shingle = p.tier && p.rows.filter(function (r) { return r.included && /timberline|titan|heritage|stormfighter|hailguard/i.test(r.name); })[0];
     p.scopes.forEach(function (s, i) { if (shingle && /^jt_fr_/.test(s.id)) jobs[i].text += '\nShingle: ' + shingle.name + '.'; });
@@ -383,8 +390,10 @@
     var lines = QQ.normalizeLines(jobs.map(function (j, i) { return { text: j.name, cents: cents[i] }; }));
     var intro = jobs.map(function (j) { return j.text; }).concat(note || []).join('\n').slice(0, 1900).trim();
     return { lines: lines, intro: intro, paper: { key: QQ.paperKey({ lines: lines, intro: intro }), jobs: jobs, note: note, tier: p.tier,
-      // The roof is not measured yet, so whether it earns System Plus is not known yet (Lincoln, J-075).
-      warranty: String(p.warranty || '').replace(/GAF System Plus warranty included(?! when)/, '$& when the job meets GAF\'s requirements') },
+      // The roof is not measured yet, so whether it earns System Plus or TAMKO Shield is not known yet (Lincoln, J-075).
+      // A customer paper says Roof Check, never inspection: the yearly visit in Elite's and
+      // Beyond's warranty line stopped both packages from showing at all (2026-12-27).
+      warranty: String(p.warranty || '').replace(/GAF System Plus warranty included(?! when)/, '$& when the job meets GAF\'s requirements').replace(/\bannual courtesy inspection\b/i, 'annual courtesy Roof Check').replace(/TAMKO Shield enhanced system warranty included(?! when)/, '$& when the job meets TAMKO\'s requirements') },
       breakdown: breakdownOf(p, words) };
   }
 

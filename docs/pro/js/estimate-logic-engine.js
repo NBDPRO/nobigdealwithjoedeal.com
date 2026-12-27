@@ -947,8 +947,12 @@
     const materialTotal = quantity * matCostPerUnit;
     const laborTotal    = quantity * labCostPerUnit;
     const lineTotal     = materialTotal + laborTotal;
+    // What the company really pays (catalog-costs.js buyCosts, 2026-12-27), used for
+    // the margin and never for the price. Only beside the cost it was saved for.
+    const buy = Number(item.buyCost);
+    const buyCostPerUnit = (item.buyCost != null && Number.isFinite(buy) && buy > 0 && Number(item.buyBasis) === matCostPerUnit) ? buy : null;
 
-    return {
+    return Object.assign({
       code:           item.code,
       name:           item.name,
       description:    item.description || item.desc || '',
@@ -987,7 +991,7 @@
       fixedRetail:    (item.fixedRetail != null && item.fixedRetail !== '' && Number.isFinite(Number(item.fixedRetail)) && Number(item.fixedRetail) >= 0)
         ? Number(item.fixedRetail) : null,
       tags:           item.tags || []
-    };
+    }, buyCostPerUnit === null ? {} : { buyCostPerUnit: buyCostPerUnit });
   }
 
   // ═════════════════════════════════════════════════════════
@@ -1056,6 +1060,7 @@
     // Σ retailTotal == retailBeforeOHP still holds (materialRetail is derived
     // from it below).
     let materialCost = 0;
+    let buyDiff = 0;           // Σ (what the company pays - the cost the price is built on)
     let laborCost = 0;
     let retailSum = 0;
     let fixedCents = 0;        // Σ fixed customer prices, in cents
@@ -1064,6 +1069,7 @@
     const ohpFactor = 1 + overheadPct + profitPct;
     resolved.forEach(line => {
       materialCost += line.materialTotal;
+      if (line.buyCostPerUnit != null) buyDiff += line.quantity * (line.buyCostPerUnit - line.materialCostPerUnit);
       laborCost    += line.laborTotal;
       if (line.fixedRetail != null && ohpFactor > 0) {
         line.retailPerUnit = line.fixedRetail / ohpFactor;
@@ -1078,7 +1084,10 @@
       retailSum += line.retailTotal;
     });
 
-    const hardCost       = materialCost + laborCost;
+    // materialCost stays the basis the prices are built on. The margin books what the
+    // company pays: hardCost, margin and internal.materialCost carry it.
+    const materialPaid   = materialCost + buyDiff;
+    const hardCost       = materialPaid + laborCost;
     // The rollup is in whole cents (repo sweep 2026-11-17, L6), as
     // estimate-builder-v2.js calculateLineItem already is: the float version
     // printed an insurance scope whose Line Item Total + Overhead + Profit
@@ -1237,7 +1246,7 @@
       // "3 items need a cost" without re-walking lines[].
       costUnsetCount: resolved.reduce(function (n, l) { return n + (l.costUnset ? 1 : 0); }, 0),
       internal: {
-        materialCost,
+        materialCost: materialPaid,
         laborCost,
         hardCost,
         margin,

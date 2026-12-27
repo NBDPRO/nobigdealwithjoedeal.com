@@ -1,6 +1,6 @@
 # Quick Proposal (J-075), 2026-12-26
 
-Status: built, ships **off** (`quickProposal` flag). Joe turns it on.
+Status: live, **on for Joe's login only** since 2026-12-27 (`quickProposal` flag).
 
 Joe wants to stand with a customer, say or tap what they need, turn the phone
 around with a real proposal in 60 to 90 seconds, and have it in their email
@@ -29,7 +29,11 @@ instead of rebuilding how it shows everything visually."
   because that box names other customers. `_saveLead` takes `dedupDone`.
 - **Gutters** use the company's per-foot price from Settings when there is one;
   the other gutter lines then read Included.
-- **Company floor:** a price under it is settled before the proposal shows.
+- **Company floor:** a price under it shows one quiet line under the jobs, on Joe's side
+  only (2026-12-27; it was a box to answer). It never reaches the proposal, the email or the
+  saved quote, and someone who may not go under the floor is still refused.
+- **Roof size:** a roof proposal says the size its price is based on, "about" when it was
+  picked rather than typed (2026-12-27).
 
 ## Wording check (Lincoln, 2026-12-26)
 
@@ -38,6 +42,10 @@ change, and the customer approves the new price in writing), the final-contract
 sentence under the acceptance box, "when the job meets GAF's requirements" on the
 System Plus line, and no payment link on a Kentucky insurance job. The second and
 fourth also cover the plain Quick Quote, in their own PR.
+
+2026-12-27, with him again: the roof size line, and "annual courtesy Roof Check" in place of
+"annual courtesy inspection" in the Elite and Beyond warranty line. That word is on the
+customer-paper stop list, so until then neither package could be shown at all.
 
 ## Measured on a test copy
 
