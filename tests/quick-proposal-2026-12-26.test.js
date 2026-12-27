@@ -132,6 +132,25 @@ const bad = paper(); bad.scopes[0].text = 'We handle your insurance claim.';
 ok('the customer wording check reads the paper too', QQ.scanForbidden(QQ.customerText(model(quote(bad)))).length > 0);
 ok('another company never gets NBD\'s logo', !/nobigdeal/i.test(JSON.stringify(QQ.brandFor('other-tenant', { brand: {} }))), QQ.brandFor('other-tenant', { brand: {} }));
 
+// Since 2026-12-26 a template line can follow a measurement (item.follows). The
+// real build screen code: the picker's own size must still reach the price.
+console.log('QUICK PROPOSAL — the size picked is the size priced');
+{
+  const w = require('./lib/estimate-world')(true);
+  const qtyOf = (on, answers, name) => {
+    const p = w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on, answers, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 })));
+    const r = p && p.rows.filter((x) => name.test(x.name))[0];
+    return r ? r.qty : null;
+  };
+  const ROOF = { new_roof: { pkg: 'better', brand: 'gaf', sq: 31 } }, G = 'jt_gr_guard_install_50lf', K = 'jt_gi_k5_seamless_full', M = 'jt_sp_modbit_lowslope';
+  ok('100 feet of guard is priced as 100 feet', qtyOf([G], { [G]: { ft: 100 } }, /Gutter Guard/) === 100, qtyOf([G], { [G]: { ft: 100 } }, /Gutter Guard/));
+  ok('…also beside a new roof, whose eaves it does not follow', qtyOf(['new_roof', G], Object.assign({ [G]: { ft: 50 } }, ROOF), /Gutter Guard/) === 50, qtyOf(['new_roof', G], Object.assign({ [G]: { ft: 50 } }, ROOF), /Gutter Guard/));
+  const g1 = qtyOf([K], { [K]: { ft: 150 } }, /K-Style/), g2 = qtyOf([K], { [K]: { ft: 300 } }, /K-Style/);
+  ok('300 feet of gutter is twice 150 feet', g1 > 0 && g2 === 2 * g1, [g1, g2]);
+  const t1 = qtyOf([M], { [M]: { sq: 20 } }, /Tear off/), t2 = qtyOf([M], { [M]: { sq: 40 } }, /Tear off/);
+  ok('a flat roof\'s tear-off grows with the roof', t1 > 0 && t2 === 2 * t1, [t1, t2]);
+}
+
 console.log('QUICK PROPOSAL — ships off');
 const dark = read('docs/pro/js/dark-features.js'), dash = read('docs/pro/dashboard.html');
 ok('loaded only by the dark-features switch', /quickProposal/.test(dark) && /quick-proposal\.js/.test(dark) && !/quick-proposal/.test(dash));

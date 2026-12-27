@@ -1712,7 +1712,7 @@
       const othersHtml = others.length
         ? '<details class="book-more"><summary>Need something else?</summary>' +
             others.map((o) =>
-              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.label) + '</a>'
+              '<a href="' + esc(safeUrl(o.url)) + '" target="_blank" rel="noopener">' + esc(o.publicLabel || o.label) + '</a>'
             ).join('') +
           '</details>'
         : '';
@@ -1960,8 +1960,9 @@
       // Economy is a 1-YEAR labor warranty (Jo, 2026-10-02). The NBD Pledge
       // is NBD's promise on every job and never a "lifetime" warranty
       // (Jo, 2026-10-06) — even when an older card carries no saved label.
-      const pledgeTitle = w.tier === 'economy'
-        ? (isNbdCompany ? 'Economy — NBD Pledge · 1-Year Labor Warranty' : 'Economy — 1-Year Labor Warranty')
+      // NBD's year is NBD's: another company's card shows its own title (2026-12-26).
+      const pledgeTitle = (w.tier === 'economy' && isNbdCompany)
+        ? 'Economy — NBD Pledge · 1-Year Labor Warranty'
         : (isNbdCompany ? 'NBD Pledge' : (companyName ? companyName + ' Warranty' : 'Warranty'));
       const installLabel = w.installDate
         ? new Date(w.installDate + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })

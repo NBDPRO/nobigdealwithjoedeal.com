@@ -375,7 +375,7 @@
   // replaces the window.prompt below.
   async function openSignPanel() {
     const ctx = currentContext;
-    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=7');
+    if (!window.NBDSignLinkPanel && window.ScriptLoader) await window.ScriptLoader.load('js/sign-link-panel.js?v=8');
     if (!window.NBDSignLinkPanel) flashStatus('Could not open the signing panel');
     else if (currentContext === ctx) await window.NBDSignLinkPanel.openFor(ctx, currentOverlay);
   }
@@ -525,8 +525,10 @@
           flashStatus('Not saved to the customer');
           return;
         }
-      } else if (typeof window.showToast === 'function') {
-        window.showToast('No save handler wired for this document', 'error');
+      } else {
+        // onFile: opened from the customer's files with nothing new to save.
+        const filed = ctx.signPanelOpts.onFile;
+        window.showToast?.(filed ? '✓ Already saved on this customer' : 'Not saved: open this document from the customer to save it', filed ? 'success' : 'error');
         return;
       }
       dirty = false;

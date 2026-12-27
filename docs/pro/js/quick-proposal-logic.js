@@ -265,6 +265,7 @@
       questionsFor(id, tpl, a).forEach(function (q) { if (q.guess && !a.typed && a[q.k] !== '') out.estimated = true; });
       if (isRoof || job.sized) {
         out.measurements = roofMeasurements(a);
+        pick.sized = true;
         if (isRoof) {
           out.tier = a.pkg;
           out.brand = a.pkg === 'economy' || a.pkg === 'beyond' ? '' : a.brand;

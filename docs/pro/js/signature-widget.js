@@ -43,6 +43,7 @@
     this.ctx = canvas.getContext('2d');
     this.strokes = [];
     this.current = null;
+    this.image = null; // a saved signature stamped on the pad ("Use saved")
     this.isEmpty = true;
     this._setupCanvas();
     this._bindEvents();
@@ -70,8 +71,66 @@
     this.canvas.style.touchAction = 'none';
   };
 
+  // The pad's box changes size when the phone is turned (163px wide becomes 390px on a signing link). The drawing
+  // surface was sized once, at load: after a turn the ink no longer followed the finger, everything past the old width
+  // was cut off, and a signature drawn there was saved BLANK as signed (2026-12-26). Fit the surface to the box and
+  // draw again what is on it: moved back inside, and made smaller only when it no longer fits.
+  NBDSignaturePad.prototype.fit = function () {
+    var rect = this.canvas.getBoundingClientRect();
+    if (!(rect.width > 1 && rect.height > 1)) return; // hidden, or already replaced by the signed picture
+    if (Math.abs(rect.width - this._w) < 1 && Math.abs(rect.height - this._h) < 1) return;
+    this._setupCanvas();
+    var all = this.strokes.concat(this.current ? [this.current] : []);
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    all.forEach(function (s) {
+      s.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); });
+    });
+    if (all.length) {
+      var edge = 4;
+      var maxX = this._w - edge, maxY = this._h - edge;
+      var k = Math.min(1, (maxX - edge) / Math.max(x1 - x0, 1), (maxY - edge) / Math.max(y1 - y0, 1));
+      var dx = Math.max(edge, Math.min(x0, maxX - (x1 - x0) * k));
+      var dy = Math.max(edge, Math.min(y0, maxY - (y1 - y0) * k));
+      all.forEach(function (s) {
+        s.forEach(function (p) { p.x = dx + (p.x - x0) * k; p.y = dy + (p.y - y0) * k; });
+      });
+    }
+    this._redraw();
+  };
+
+  NBDSignaturePad.prototype._redraw = function () {
+    this.ctx.clearRect(0, 0, this._w, this._h);
+    if (this.image) {
+      // Whole and in proportion: it may have been drawn on another size of pad.
+      var iw = this.image.naturalWidth || this._w, ih = this.image.naturalHeight || this._h;
+      var k = Math.min(this._w / iw, this._h / ih);
+      this.ctx.drawImage(this.image, (this._w - iw * k) / 2, (this._h - ih * k) / 2, iw * k, ih * k);
+    }
+    var all = this.strokes.concat(this.current ? [this.current] : []);
+    for (var i = 0; i < all.length; i++) {
+      var s = all[i];
+      if (s.length < 2) continue;
+      this.ctx.beginPath();
+      this.ctx.moveTo(s[0].x, s[0].y);
+      for (var j = 1; j < s.length; j++) this.ctx.lineTo(s[j].x, s[j].y);
+      this.ctx.stroke();
+    }
+  };
+
+  // Is there ink on the drawing surface itself, not only strokes in memory? A signature is never saved blank.
+  NBDSignaturePad.prototype.hasInk = function () {
+    if (this.isEmpty) return false;
+    var img = null;
+    try { img = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height); } catch (_) {}
+    if (!img || !img.data) return true; // can't look: believe the strokes
+    var px = img.data;
+    for (var i = 3; i < px.length; i += 4) if (px[i]) return true;
+    return false;
+  };
+
   NBDSignaturePad.prototype._bindEvents = function () {
     var self = this;
+    window.addEventListener('resize', function () { self.fit(); });
     this.canvas.addEventListener('pointerdown', function (e) { self._onDown(e); });
     this.canvas.addEventListener('pointermove', function (e) { self._onMove(e); });
     this.canvas.addEventListener('pointerup',   function (e) { self._onUp(e); });
@@ -87,6 +146,7 @@
   NBDSignaturePad.prototype._onDown = function (e) {
     e.preventDefault();
     if (consentLock) return; // the homeowner has not ticked "I agree to sign electronically"
+    this.fit(); // the box can also change with no resize event (a font or picture that loads late)
     try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
     var p = this._pos(e);
     this.current = [p];
@@ -116,22 +176,15 @@
   NBDSignaturePad.prototype.clear = function () {
     this.ctx.clearRect(0, 0, this._w, this._h);
     this.strokes = [];
+    this.image = null;
     this.isEmpty = true;
     this._notify();
   };
 
   NBDSignaturePad.prototype.undo = function () {
-    this.strokes.pop();
-    this.ctx.clearRect(0, 0, this._w, this._h);
-    for (var i = 0; i < this.strokes.length; i++) {
-      var s = this.strokes[i];
-      if (s.length < 2) continue;
-      this.ctx.beginPath();
-      this.ctx.moveTo(s[0].x, s[0].y);
-      for (var j = 1; j < s.length; j++) this.ctx.lineTo(s[j].x, s[j].y);
-      this.ctx.stroke();
-    }
-    this.isEmpty = this.strokes.length === 0;
+    if (!this.strokes.pop()) this.image = null;
+    this._redraw();
+    this.isEmpty = this.strokes.length === 0 && !this.image;
     this._notify();
   };
 
@@ -242,14 +295,14 @@
 
   // PR3b: draw a saved signature PNG onto a pad's canvas so it behaves
   // exactly like a freshly-drawn sig — getStatus() sees it as signed and
-  // finalize() re-exports it through the normal path. Re-rasterization is
-  // 1:1 (same canvas box) so there's no visible quality loss.
+  // finalize() re-exports it through the normal path.
   function applySavedToPad(entry, dataURL) {
     if (consentLock) return;
     var img = new Image();
     img.onload = function () {
       entry.pad.clear(); // reset strokes + canvas first
-      try { entry.pad.ctx.drawImage(img, 0, 0, entry.pad._w, entry.pad._h); } catch (_) { return; }
+      entry.pad.image = img;
+      try { entry.pad._redraw(); } catch (_) { entry.pad.image = null; return; }
       entry.pad.isEmpty = false;
       entry.pad._notify();
       var ind = entry.block.querySelector('.nbd-sig-state');
@@ -324,6 +377,7 @@
   }
 
   function finalize() {
+    pads.forEach(function (e) { if (!e.pad.isEmpty && !e.pad.hasInk()) e.pad.clear(); });
     var status = getStatus();
     if (status.hasUnsigned) {
       return { ok: false, missing: status.required };
