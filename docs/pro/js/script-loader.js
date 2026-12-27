@@ -141,8 +141,8 @@
       // Supplier price history (2026-11-17, flag supplierPricing): hd-import.js
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
-      'js/price-logic.js?v=12',
-      'js/price-ledger.js?v=11',
+      'js/price-logic.js?v=13',
+      'js/price-ledger.js?v=12',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
       // Receipt sorter queue (2026-10-18): inert until the receiptSorterQueue flag is on.
@@ -235,9 +235,9 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=75',
-      'js/document-generator-templates.js?v=45',
-      'js/document-generator-library.js?v=31', // 2026-10-04 template library; needs -templates' _tpl
+      'js/document-generator.js?v=76',
+      'js/document-generator-templates.js?v=46',
+      'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=52',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
@@ -254,8 +254,8 @@
       // 2026-11-18 clause set v1 (flag docClauseSetV1): the wording, then the registry (reads window.NBDClauseText and
       // window.NBDJurisdiction, loaded eagerly by the page). Last in the group (the smoke test reads the head of it for
       // customer-documents.js); the generator reads window.NBDClauseSet at call time. Same group, so both always load together.
-      'js/clause-set-text.js?v=4',
-      'js/clause-set.js?v=15',
+      'js/clause-set-text.js?v=5',
+      'js/clause-set.js?v=16',
       // 2026-11-18 attic acknowledgment (flag docAtticAckV1): wording, then logic. Same group, loaded together.
       'js/attic-ack-text.js?v=1',
       'js/attic-ack.js?v=5',
@@ -305,17 +305,17 @@
       'js/product-data.js?v=7',
       'js/roofivent-catalog.js?v=2',
       'js/catalog-costs.js?v=9',
-      'js/product-library.js?v=27',
+      'js/product-library.js?v=28',
       // Price book viewer (2026-10-02): the Product Library's "Price book"
       // button. Same file the expenses bundle loads for the HD import.
       'css/price-book.css?v=1',
       'js/price-book.js?v=2',
       // Supplier price ledger (2026-11-17, flag supplierPricing): the
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
-      'js/price-logic.js?v=12',
+      'js/price-logic.js?v=13',
       'css/price-ledger.css?v=6',
-      'js/price-ledger.js?v=11',
-      'js/price-offers-ui.js?v=11',
+      'js/price-ledger.js?v=12',
+      'js/price-offers-ui.js?v=12',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=5',
       // A file of several suppliers' prices (2026-12-26): what it means, and its preview.
@@ -574,7 +574,7 @@
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
       'js/tenant-rules-settings.js?v=6',
-      'js/tenant-account-ui.js?v=32',
+      'js/tenant-account-ui.js?v=33',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
       'js/prod-flags-panel.js?v=1'

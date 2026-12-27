@@ -345,6 +345,9 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
       ok('declining the attestation calls nothing', calls.length === 0);
     } }
 
+  // 2026-12-22 (J-053, Lincoln): a signed-in account that is not NBD no longer signs as NBD, so the
+  // NBD rep in these renders carries NBD's companyId claim, as a real NBD rep's token does.
+  const NBD_REP_CLAIMS = { companyId: '1phDvAVXHSg82wDLegAbQFq14Ci1' };
   section('1b. printed copies carry the document id and a short digest (flag on, contract class)');
   const genWith = async (flagOn, type) => {
     const brand = { legalName: 'No Big Deal Home Solutions', entityName: 'No Big Deal Solutions LLC', dbaName: 'No Big Deal Home Solutions', signerTitle: 'Manager', colors: {},
@@ -353,7 +356,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
     const W = env.win;
     env.sandbox.Blob = Blob; env.sandbox.TextEncoder = TextEncoder; W.crypto = require('crypto').webcrypto;
     const stored = []; const rows = []; let viewer = null;
-    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } };
+    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } }; W._userClaims = NBD_REP_CLAIMS;
     W.collection = (_d, ...p) => ({ path: p.join('/') });
     W.doc = (c) => ({ id: 'AUTO1234', path: c.path + '/AUTO1234' });
     W.serverTimestamp = () => 'TS';
@@ -461,7 +464,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
     const brand = null; void brand;
     env.sandbox.Blob = Blob; env.sandbox.TextEncoder = TextEncoder; W.crypto = require('crypto').webcrypto;
     let viewer = null;
-    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } };
+    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } }; W._userClaims = NBD_REP_CLAIMS;
     W.collection = (_d, ...p) => ({ path: p.join('/') }); W.doc = (c) => ({ id: 'AUTO1234', path: c.path + '/AUTO1234' });
     W.ref = (_s, p) => ({ p }); W.uploadBytes = async () => {}; W.addDoc = async () => ({ id: 'ADDED1' }); W.setDoc = async () => {};
     W.serverTimestamp = () => 'TS';
@@ -870,7 +873,7 @@ async function rejects(fn) { try { await fn(); return null; } catch (e) { return
     const W = env.win;
     env.sandbox.Blob = Blob; env.sandbox.TextEncoder = TextEncoder; W.crypto = require('crypto').webcrypto;
     const calls = []; const updates = []; let viewer = null;
-    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } };
+    W.db = {}; W.storage = {}; W._user = { uid: 'REP', email: 'rep@x.test' }; W.auth = { currentUser: { uid: 'REP', email: 'rep@x.test' } }; W._userClaims = NBD_REP_CLAIMS;
     W.collection = (_d, ...p) => ({ path: p.join('/') }); W.doc = (c, ...p) => ({ id: p.length ? p[p.length - 1] : 'AUTO1234', path: (c && c.path ? c.path : 'x') + '/' + p.join('/') });
     W.serverTimestamp = () => 'TS'; W.ref = (_s, p) => ({ p }); W.uploadBytes = async () => {};
     W.addDoc = async () => ({ id: 'ADDED1' }); W.setDoc = async () => {}; W.updateDoc = async (r, patch) => { updates.push({ path: r.path, patch }); };

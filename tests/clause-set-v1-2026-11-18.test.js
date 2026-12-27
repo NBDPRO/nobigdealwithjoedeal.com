@@ -61,7 +61,8 @@ function section(name) { console.log('\n' + name); }
     const read = (p) => fs.readFileSync(path.join(H.ROOT, p), 'utf8').replace(/\r\n/g, '\n');
     ok('clause-set.js, clause-set-text.js: server copy is the browser copy, byte for byte',
       read('docs/pro/js/clause-set.js') === read('functions/clause-set.js') && read('docs/pro/js/clause-set-text.js') === read('functions/clause-set-text.js'));
-    ok('CLAUSE_SET_VERSION was bumped past .1', /^CS-2026-11-18\.([2-9]|\d{2,})$/.test(CS.CLAUSE_SET_VERSION), CS.CLAUSE_SET_VERSION);
+    // 2026-12-21 (J-053): PARTY-1 v2 names the party from the company legal identity, so the set moved to CS-2026-12-21.1.
+    ok('CLAUSE_SET_VERSION was bumped past .1', /^CS-(2026-11-18\.([2-9]|\d{2,})|2026-12-\d{2}\.\d+)$/.test(CS.CLAUSE_SET_VERSION), CS.CLAUSE_SET_VERSION);
     const packet = read('tests/fixtures/attorney-packet-2026-11-18.md');
     const s3 = packet.slice(packet.indexOf('## 3. The clause text'), packet.indexOf('## 4. Which document carries'));
     const blocks = {}; let cur = null;
@@ -81,7 +82,9 @@ function section(name) { console.log('\n' + name); }
     const DEFAULTS = Object.assign({}, CS.NBD_PAYMENT_TERMS_DEFAULTS, { cardFeePct: 3 });
     // The one deliberate difference from the packet: ESIGN-2 prints the carrier-approved opt-out wording the repo
     // enforces everywhere (tests/one-stop-line-2026-10-16.test.js); the packet says "stop texts".
-    const fill = (t) => t.replace('Reply STOP to opt out.', 'Reply STOP to stop texts.').replace(/\{\{cfg\$:deckingPerSheetCents\}\}/, '{{decking price per 4 ft by 8 ft sheet, from your estimate}}')
+    // PARTY-1 v2 (J-053) prints {{party}}; with the d/b/a switched on it reads exactly as the packet does.
+    const PACKET_PARTY = CS.partyFor({ dbaPrint: true, dbas: [{ name: 'No Big Deal Home Solutions', states: ['ALL'] }] }, true).description;
+    const fill = (t) => t.replace('{{party}}', PACKET_PARTY).replace('Reply STOP to opt out.', 'Reply STOP to stop texts.').replace(/\{\{cfg\$:deckingPerSheetCents\}\}/, '{{decking price per 4 ft by 8 ft sheet, from your estimate}}')
       .replace(/\{\{cfg:([A-Za-z]+)\}\}/g, (m, k) => String(DEFAULTS[k]));
     // Packet paragraphs the registry deliberately does not carry, with the reason.
     const NOT_PRINTED = { 'PARTY-1': [1], 'WAR-2': [1], 'DISP-6': [1] };
@@ -201,7 +204,8 @@ function section(name) { console.log('\n' + name); }
     Object.keys(H.VARIANTS).forEach((k) => { out[k] = withTerms(on, H.VARIANTS[k]); });
     const t = {}; Object.keys(out).forEach((k) => { t[k] = strip(out[k]); });
 
-    ok('the party block names the LLC d/b/a and signs "By: Jonathan Deal, Managing Member"', Object.keys(t).every((k) => /No Big Deal Solutions LLC, a Kentucky limited liability company, doing business as No Big Deal Home Solutions/.test(t[k]) && /No Big Deal Solutions LLC d\/b\/a No Big Deal Home Solutions - By: Jonathan Deal, Managing Member/.test(out[k].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '))));
+    // J-053 (Joe 2026-12-21, "Take d/b/a off"): no d/b/a until the company switches it on in Settings.
+    ok('the party block names the LLC with no d/b/a and signs "By: Jonathan Deal, Managing Member"', Object.keys(t).every((k) => /No Big Deal Solutions LLC, a Kentucky limited liability company \("NBD"/.test(t[k]) && !/d\/b\/a|doing business as/.test(t[k]) && /No Big Deal Solutions LLC - By: Jonathan Deal, Managing Member/.test(out[k].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '))));
     ok('NBD is defined once, as the Contractor, and the homeowner and address are the contract\'s own', /\("NBD" or "Contractor"\), and Jane Smith \("you" or "Homeowner"\), the owner\(s\) of the property at 1 Elm St, Cincinnati, OH 45202\./.test(t.oh_cash) && /Contract date: November 18, 2026/.test(t.oh_cash));
     ok('the legacy contradictory clauses are replaced, not stacked (no cash ban, finance charge, arbitration, KRS 367.390, unilateral price change)',
       Object.keys(t).every((k) => !/No cash payments|finance charge|binding arbitration|367\.390|reserves the right to adjust|LEGACY-ENTIRE-AGREEMENT/i.test(t[k])));
@@ -262,7 +266,7 @@ function section(name) { console.log('\n' + name); }
     const ten = H.docs({ flags: { docClauseSetV1: true }, brand: tenantBrand });
     const tHtml = H.render(ten, 'renderContract', H.VARIANTS.oh_cash, { companyProfile: Object.assign(H.profileFor(ten.win, H.BIZ_ADDR), { paymentTerms: {} }) });
     const tt = strip(tHtml);
-    ok('a tenant\'s contract names its own LLC and signer title and no NBD names', /Oaks Roofing LLC d\/b\/a Oaks Roofing - By: ______________, Owner/.test(tHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')) && !/\bNBD\b|No Big Deal|Joe Deal/i.test((tHtml.match(/data-clause="[^"]+"[^>]*>.*?<\/div>/g) || []).join(' ').replace(/<[^>]*>/g, ' ')), (tt.match(/.{20}(NBD|No Big Deal|Joe Deal).{20}/i) || [''])[0]);
+    ok('a tenant\'s contract names its own LLC and signer title and no NBD names', /Oaks Roofing LLC - By: ______________, Owner/.test(tHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')) && !/\bNBD\b|No Big Deal|Joe Deal/i.test((tHtml.match(/data-clause="[^"]+"[^>]*>.*?<\/div>/g) || []).join(' ').replace(/<[^>]*>/g, ' ')), (tt.match(/.{20}(NBD|No Big Deal|Joe Deal).{20}/i) || [''])[0]);
     ok('a tenant with no numbers set shows the tokens (the gate then refuses)', /\{\{lateGraceDays\}\}/.test(tHtml) && /\{\{deckingPerSheetCents\}\}/.test(tHtml));
     // company-profile.js: defaults, and the tenant blanking
     const D = on.win.NBD_COMPANY_PROFILE_DEFAULTS;
@@ -300,11 +304,11 @@ function section(name) { console.log('\n' + name); }
     };
     const nbdProfile = { paymentTerms: { deckingPerSheetCents: 10000, cardFeePct: 0 }, brand: { contact: { mailingAddress: H.BIZ_ADDR } } };
     const oh = await build('OH', 'cash', nbdProfile, true);
-    ok('PDF flag on: the party block, the clause text and the signer line print', /(?<!PARTY-1 )Parties\. This contract is between No Big Deal Solutions LLC, a Kentucky limited liability company, doing business as No Big Deal Home Solutions/.test(oh.text) && /No Big Deal Solutions LLC d\/b\/a No Big Deal Home Solutions/.test(oh.text) && /By: Jonathan Deal, Managing Member/.test(oh.text));
+    ok('PDF flag on: the party block, the clause text and the signer line print', /(?<!PARTY-1 )Parties\. This contract is between No Big Deal Solutions LLC, a Kentucky limited liability company \("NBD"/.test(oh.text) && !/d\/b\/a|doing business as/.test(oh.text) && /By: Jonathan Deal, Managing Member/.test(oh.text));
     ok('PDF flag on: the shipped Payment clause and the cancellation forms are still there', oh.text.includes(KyLaw.PAYMENT_CLAUSE.replace(/\u2019/g, "'")) && /NOTICE OF CANCELLATION/.test(oh.text) && oh.text.includes(KyLaw.FTC_STATEMENT));
     ok('PDF flag on: late interest, mediation, decking at $100.00 and the Ohio lien text print; no Kentucky text on an Ohio job',
       /within 15 days after its due date, simple interest at 8% per year/.test(oh.text) && /mediation before filing suit/.test(oh.text) && /\$100\.00 per sheet/.test(oh.text) && /Ohio law lets a contractor/.test(oh.text) && !/BUYER'S RIGHT TO CANCEL/.test(oh.text));
-    ok('PDF flag on: the clauses it printed are returned for the evidence record (and nothing statutory-by-reference is faked)', Array.isArray(oh.r.clauseRefs) && oh.r.clauseRefs.length > 30 && oh.r.clauseRefs.indexOf('PARTY-1_V1') !== -1 && oh.r.clauseRefs.indexOf('PAY-4_V1') !== -1);
+    ok('PDF flag on: the clauses it printed are returned for the evidence record (and nothing statutory-by-reference is faked)', Array.isArray(oh.r.clauseRefs) && oh.r.clauseRefs.length > 30 && oh.r.clauseRefs.indexOf('PARTY-1_V2') !== -1 && oh.r.clauseRefs.indexOf('PAY-4_V1') !== -1);
     const stamp = DE.stampFor(KyLaw, lead(H.OH_ADDR, 'cash'), {}, { refs: oh.r.clauseRefs });
     ok('the envelope stamp: the shipped statutory refs plus every v1 ref, at the current version', stamp.clauseSetVersion === CS.CLAUSE_SET_VERSION && stamp.clauseIds.indexOf('PAYMENT_V1') !== -1 && stamp.clauseIds.indexOf('PAY-4_V1') !== -1 && new Set(stamp.clauseIds).size === stamp.clauseIds.length && stamp.clauseIds.length <= 60, stamp.clauseIds.length);
     ok('a forged ref the registry does not know is not recorded', DE.stampFor(KyLaw, lead(H.OH_ADDR, 'cash'), {}, { refs: ['EVIL-9_V1', 'PAY-4_V1'] }).clauseIds.indexOf('EVIL-9_V1') === -1);
@@ -361,7 +365,7 @@ function section(name) { console.log('\n' + name); }
     let db = world({ docClauseSetV1: true }); let st = kit.makeStorage({ [DEAL_PATH]: PAGE });
     let m = await mint(db, st);
     const tok = m.out ? (db._get('deal_accept_tokens/' + m.out.token) || {}) : {};
-    ok('mint, flag on: the token keeps the clause set it minted (refs, version, html)', !!m.out && !!tok.clauseSetV1 && tok.clauseSetV1.version === CS.CLAUSE_SET_VERSION && tok.clauseSetV1.refs.indexOf('PARTY-1_V1') !== -1 && /Acme Roofing LLC/.test(tok.clauseSetV1.html), m.err && m.err.message);
+    ok('mint, flag on: the token keeps the clause set it minted (refs, version, html)', !!m.out && !!tok.clauseSetV1 && tok.clauseSetV1.version === CS.CLAUSE_SET_VERSION && tok.clauseSetV1.refs.indexOf('PARTY-1_V2') !== -1 && /Acme Roofing LLC/.test(tok.clauseSetV1.html), m.err && m.err.message);
     ok('the tenant\'s block names its own LLC and carries no NBD name', !!tok.clauseSetV1 && !/NBD|No Big Deal|Joe Deal/.test(tok.clauseSetV1.html));
     const served = m.out ? await view(m.L, m.out.token) : { sent: '' };
     const at = served.sent.indexOf('data-nbd-clause-set'), sign = served.sent.indexOf('<div class="section-title">Sign');
@@ -370,7 +374,7 @@ function section(name) { console.log('\n' + name); }
     const acc = kit.reqRes({ token: m.out && m.out.token, tier: 'better', signature: 'data:image/png;base64,' + 'A'.repeat(400), financing: -1, consent: true }, { ip: '198.51.100.20', ua: 'Mozilla/5.0 DealPhone' });
     if (m.out) await m.L.fns.submitDealAcceptance(acc.req, acc.res);
     const ev = (db._get('deal_rooms/deal0001') || {}).acceptedEvidence || {};
-    ok('accept: the evidence records the version and every clause the page printed', acc.res.statusCode === 200 && ev.clauseSetVersion === CS.CLAUSE_SET_VERSION && ev.clauseIds.indexOf('PARTY-1_V1') !== -1 && ev.clauseIds.indexOf('PAY-4_V1') !== -1 && ev.clauseIds.indexOf('PAYMENT_V1') !== -1 && new Set(ev.clauseIds).size === ev.clauseIds.length, JSON.stringify(ev.clauseIds));
+    ok('accept: the evidence records the version and every clause the page printed', acc.res.statusCode === 200 && ev.clauseSetVersion === CS.CLAUSE_SET_VERSION && ev.clauseIds.indexOf('PARTY-1_V2') !== -1 && ev.clauseIds.indexOf('PAY-4_V1') !== -1 && ev.clauseIds.indexOf('PAYMENT_V1') !== -1 && new Set(ev.clauseIds).size === ev.clauseIds.length, JSON.stringify(ev.clauseIds));
     // missing number: refused, nothing minted
     db = world({ docClauseSetV1: true }, Object.assign({}, terms, { deckingPerSheetCents: null }));
     m = await mint(db, kit.makeStorage({ [DEAL_PATH]: PAGE }));

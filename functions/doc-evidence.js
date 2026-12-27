@@ -264,7 +264,7 @@ function buildClauseSet(KyLaw, lead, est, profile, tenantKey, facts, printed) {
   return ClauseSet.renderV1({
     state: ctx.state, paymentSource: ctx.paymentSource,
     terms: ClauseSet.paymentTermsFor(p.paymentTerms, nbd),
-    party: ClauseSet.partyFor(brand, nbd),
+    party: ClauseSet.partyFor(brand, nbd, { state: ctx.state, kind: 'contract' }),
     // Review 2026-11-18, item 7: user-supplied facts carry no scannable {{token}} into the document.
     facts: Object.assign({ companyPhone: ClauseSet.plain(phone) }, safeFacts(facts)),
     printed: printed || undefined,

@@ -57,6 +57,12 @@
     const list = (w._productLib && typeof w._productLib.getProducts === 'function') ? w._productLib.getProducts() : (w.NBD_PRODUCTS || []);
     return (list || []).find((p) => p && p.id === id) || null;
   }
+  /** A product only a supplier file knows (cp_…, 2026-12-26), in the library's shape. It has no sell price, tier or estimate code. */
+  async function supplierProductOf(id) {
+    if (!LG().isCatalogProductId(id) || typeof PL().catalogProducts !== 'function') return null;
+    const p = (await PL().catalogProducts()).find((x) => x && x.id === id);
+    return p ? { id: p.id, name: p.name, unit: p.catalogUnit || null, category: p.category || null, coverage: p.coverage || {}, pricing: {}, supplierOnly: true } : null;
+  }
   function supplierLabel(id) {
     const a = (S.suppliers || []).find((x) => x.supplierId === id || x.id === id);
     if (a && a.label) return a.label;
@@ -150,7 +156,7 @@
     if (staff) btns.push('<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="toggleHistory" data-prl-id="' + esc(offer.id) + '">' + (S.history[offer.id] !== undefined ? 'Hide history' : 'History') + '</button>');
     if (admin) btns.push('<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="showPack" data-prl-id="' + esc(offer.id) + '">' + (st === 'ok' ? 'Change pack size' : 'Set pack size') + '</button>');
     if (admin && st === 'ok' && !offer.pack.verified) btns.push('<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="confirmPack" data-prl-id="' + esc(offer.id) + '">Confirm pack size</button>');
-    if (admin && offer.latest && offer.latest.bestComparable) btns.unshift('<button type="button" class="btn btn-orange prl-btn" data-prl-action="showCost" data-prl-id="' + esc(offer.id) + '">Update my cost</button>');
+    if (admin && offer.latest && offer.latest.bestComparable && !(S.product && S.product.supplierOnly)) btns.unshift('<button type="button" class="btn btn-orange prl-btn" data-prl-action="showCost" data-prl-id="' + esc(offer.id) + '">Update my cost</button>');
     if (admin) btns.push('<button type="button" class="ui-btn-quiet prl-btn" data-prl-action="archive" data-prl-id="' + esc(offer.id) + '">Remove</button>');
     return '<div class="prl-offer">' +
       '<div class="prl-otitle"><span class="prl-store">' + esc(supplierLabel(offer.supplierId)) + '</span>' + esc(offer.title) + '</div>' +
@@ -329,7 +335,7 @@
    */
   function codesBlock() {
     const p = S.product;
-    if (!p || !S.productId) return '';
+    if (!p || !S.productId || p.supplierOnly) return '';
     const links = S.links || [];
     const mine = LG().productEstimateCodes(S.productId, links);
     const map = LG().lineCodeMap(links);
@@ -587,7 +593,17 @@
     S.link = S.links.find((l) => l && l.id === S.productId) || null;
     if (S.productId) S.product = productOf(S.productId) || S.product;
     paint();
+    if (S.productId && !S.product) {
+      const p = await supplierProductOf(S.productId);
+      if (!S || !p) return;
+      S.product = p;
+      const sub = document.getElementById('prlSub');
+      if (sub) sub.textContent = subText(p);
+      paint();
+    }
   }
+
+  const subText = (p) => (p ? p.name : 'This product') + (p && p.unit ? ' · priced per ' + catalogUnitLabel(p.unit) : '') + '. What your stores and suppliers charge you for it. Internal only.';
 
   async function openProduct(productId) {
     // A sales_rep reads no supplier price (rules, Jo 2026-11-18): the sheet is for the owner, admins and managers.
@@ -600,7 +616,7 @@
     ov.id = 'prlOverlay';
     ov.innerHTML = '<div class="modal prl-modal" role="dialog" aria-modal="true" aria-labelledby="prlTitle">' +
       '<div class="prl-head"><h2 class="prl-title" id="prlTitle">Stores &amp; prices</h2><button type="button" class="prl-close" data-prl-action="close" aria-label="Close">✕</button></div>' +
-      '<p class="prl-sub">' + esc(product ? product.name : 'This product') + (product && product.unit ? ' · priced per ' + esc(catalogUnitLabel(product.unit)) : '') + '. What your stores and suppliers charge you for it. Internal only.</p>' +
+      '<p class="prl-sub" id="prlSub">' + esc(subText(product)) + '</p>' +
       '<div id="prlBody"></div></div>';
     document.body.appendChild(ov);
     paint();

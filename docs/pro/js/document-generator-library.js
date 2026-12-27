@@ -168,6 +168,8 @@
   // (NBDDocGen.NBD_REP_SIGNER, Joe 2026-12-19), which already carries the LLC's
   // name; a tenant keeps "Authorized <seal> Representative — <company>".
   function repLine(B, co) {
+    var own = DG._companySignerLine ? DG._companySignerLine() : '';   // J-053: the company's own signer, from Settings
+    if (own) return own;
     var nbd = true;
     try { nbd = !DG._nbdGate || DG._nbdGate().isNbd !== false; } catch (_) { nbd = true; }
     return (nbd && DG.NBD_REP_SIGNER) ? DG.NBD_REP_SIGNER : repLabel(B) + ' — ' + co;
@@ -777,9 +779,9 @@
     if (!P || !CS || !window.NBDClauseText || !window.NBDClauseText.CLAUSES) throw new Error('The form wording did not load. Reload the page and try again.');
     var g = (typeof DG._nbdGate === 'function') ? DG._nbdGate() : { isNbd: true, brand: {} };
     var cp = d.companyProfile || {};
-    var party = CS.partyFor(g.brand || {}, g.isNbd);
-    var terms = CS.paymentTermsFor(cp.paymentTerms, g.isNbd);
     var st = stateOf(d);
+    var party = CS.partyFor(g.brand || {}, g.isNbd, { state: st, kind: 'forms' });
+    var terms = CS.paymentTermsFor(cp.paymentTerms, g.isNbd);
     var o = { state: st, paymentSource: '', terms: terms, party: party,
       facts: { ownerNames: CS.plain(d.homeownerName), propertyAddress: CS.plain(d.address), date: '{{date}}', companyPhone: '' } };
     return { P: P, CS: CS, B: T.brand(), g: g, cp: cp, party: party, terms: terms, state: st, X: P.TEXT, o: o, type: type };

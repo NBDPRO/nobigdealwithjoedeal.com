@@ -1,5 +1,7 @@
 # Clause set v1 (phase 2), 2026-11-18
 
+> **Update 2026-12-21 (J-053):** PARTY-1 is v2 and the set is `CS-2026-12-21.1`. The party block no longer types "d/b/a No Big Deal Home Solutions": it names the company from Settings > Company Profile > Legal name & d/b/a, and a d/b/a prints only when the company switches it on for the job's state. See [LEGAL-IDENTITY-DBA-2026-12-21](LEGAL-IDENTITY-DBA-2026-12-21.md).
+
 Phase 2 of the template/liability overhaul. Phase 1 ([CLAUSE-EVIDENCE-FOUNDATION-2026-11-18](CLAUSE-EVIDENCE-FOUNDATION-2026-11-18.md)) built the registry, the evidence and the send checks. Phase 2 **prints the clause set** on the contract-class signing paths. The wording is the attorney packet's section 3, verbatim (draft text, **attorney review pending**; nothing is in use with customers). New contracts only; nothing already signed changes. Plan: [TEMPLATE-DEEP-SWEEP-2026-11-17](TEMPLATE-DEEP-SWEEP-2026-11-17.md) Parts 5A and 7.
 
 ## The flag

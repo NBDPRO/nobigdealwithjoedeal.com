@@ -1,7 +1,8 @@
 {
+  "_updated_2026_12_21": "supplement_request regenerated on purpose (J-053, Joe: \"Yes, match contracts\"): the contractor line reads Contractor \u2014 Jonathan Deal, Managing Member, No Big Deal Solutions LLC. That line is the only change from the old render.",
   "_about": "SHA-256 of the flag-OFF render (NBDDocGen.getHTML) of the Q51 documents, with and without seeded signers, recorded from origin/main before any template changed. tests/paper-cert-signers-2026-11-18.test.js compares today's render to these: with docClauseSetV1 off every document is byte-identical. Regenerate only on purpose.",
-  "supplement_request.plain": "57bba5c3ee6f8b7302f6e6f6754a5f2307432661da493a82c122d462305d4950",
-  "supplement_request.signers": "57bba5c3ee6f8b7302f6e6f6754a5f2307432661da493a82c122d462305d4950",
+  "supplement_request.plain": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
+  "supplement_request.signers": "08b498979ef0a8790edb35a8fbad070593d85e3a12272e0ecabdbab73ede03c2",
   "inspectionInsurance.plain": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
   "inspectionInsurance.signers": "2f37d51c1dfe47c3323bdf42eba5cf497265a2e14487b0b5671afc4a2215f47c",
   "warranty_certificate.plain": "bedc024324096ec8023e03220a1c09f72337b1efbde4c6c603706e5234b5b036",

@@ -103,16 +103,13 @@ function _stepGaps(step) {
 const PRICING = {
   // $/square installed (1 square = 100 sq ft of roof)
   roof: {
-    // Asphalt is locked to the CRM spec (source: docs/pro/js/estimate-config.js):
-    // TIER_RATES $550 / $660 / $770 per square (good/better/best — repriced
-    // 2026-10-02; the CRM-only economy/beyond tiers are never shown here) with
-    // the CRM's pitch-based waste factor (1.12 low-slope … 1.25 steep) baked in.
-    // Each range spans rate×1.12 .. rate×1.25, to the nearest $5 (half up):
-    //   good   550×1.12=616    .. 550×1.25=687.5  → [615, 690]
-    //   better 660×1.12=739.2  .. 660×1.25=825    → [740, 825]
-    //   best   770×1.12=862.4  .. 770×1.25=962.5  → [860, 965]
-    // Do not edit without updating the locked CRM spec too.
-    asphalt: { good: [615, 690],  better: [740, 825],  best: [860, 965] },
+    // Asphalt = the published installed ranges (2026-12-26), the same figures the
+    // roof cost guide prints: low end a low-slope roof, high end a steep one.
+    // The package prices behind them live in the company's own settings in
+    // NBD Pro and stay out of this public file. Change these ranges together
+    // with the guide, estimate.html and docs/llms.txt
+    // (tests/roof-price-ranges-2026-12-26.test.js).
+    asphalt: { good: [730, 815],  better: [785, 875],  best: [905, 1015] },
     // Metal/flat are market-rate placeholders — NOT CRM-locked.
     metal:   { good: [900, 1100], better: [1100, 1400], best: [1400, 1800] },
     flat:    { good: [400, 500],  better: [500, 650],  best: [650, 850] }
@@ -145,6 +142,9 @@ const STORM_NOTE = 'If you file and the claim is approved, your deductible is yo
 const STORM_PRICE_HTML = 'Free inspection <span>&#8211; <a href="/roof-health-report" style="color:inherit">book it here</a></span>';
 
 // Roof squares (100 sqft) by home-size tile
+// A roof replacement under 20 squares is at least this much, before tax: the same figure the
+// roof price page prints. At 20 squares and up every range is already past it.
+const ROOF_MINIMUM = 6000;
 const SIZE_SQUARES = { small: 14, typical: 20, large: 30, not_sure: 20 };
 // Approximate exterior wall sqft for siding (single-story * perimeter * ~9ft)
 const SIZE_WALL_SQFT = { small: 1100, typical: 1700, large: 2700, not_sure: 1700 };
@@ -707,7 +707,7 @@ function calculateBallpark() {
     if (serviceKey === 'storm-damage') {
       contextEl.textContent = STORM_NOTE;
     } else if (serviceKey === 'roof-replacement') {
-      contextEl.textContent = 'Architectural-shingle range for a ' + sizeShortLabel(size) + ' home in your area. The next step shows tier-by-tier pricing once we have your details.';
+      contextEl.textContent = 'Architectural-shingle range for a ' + sizeShortLabel(size) + ' home in your area. Prices are before tax. The next step shows tier-by-tier pricing once we have your details.';
     } else {
       contextEl.textContent = 'Typical range for a ' + sizeShortLabel(size) + ' home in your area. The next step shows the detailed breakdown.';
     }
@@ -786,11 +786,11 @@ function priceRangeForFunnel(size) {
   }
   if (s === 'roof-replacement') {
     // Use Better (architectural) tier as the headline range — most-chosen tier.
-    // $25 rounding + $2,500 job minimum match the CRM engine (estimate-config.js).
+    // $25 rounding matches the CRM engine; ROOF_MINIMUM is the small-roof floor.
     var b = (PRICING.roof[mat] || PRICING.roof.asphalt).better;
     return {
-      min: Math.max(2500, roundTo25(b[0] * sz)),
-      max: Math.max(2500, roundTo25(b[1] * sz))
+      min: Math.max(ROOF_MINIMUM, roundTo25(b[0] * sz)),
+      max: Math.max(ROOF_MINIMUM, roundTo25(b[1] * sz))
     };
   }
   if (s === 'siding-replacement') {
@@ -806,11 +806,10 @@ function priceRangeForFunnel(size) {
     var g = PRICING.gutters[mat] || PRICING.gutters.seamless;
     return { min: roundTo25(g[0] * lf), max: roundTo25(g[1] * lf) };
   }
-  // Default (service not picked): Jo 2026-09-27 — $14,800–$20,600, the
-  // Preferred ("better") asphalt range above on a typical 20–25 square home
-  // ($740 x 20 .. $825 x 25, to the nearest $100), the same headline the
-  // roof cost guide publishes. Not part of the locked CRM spec.
-  return { min: 14800, max: 20600 };
+  // Default (service not picked): the Preferred ("better") asphalt range above
+  // on a typical 20–25 square home, to the nearest $100: the same headline the
+  // roof cost guide publishes.
+  return { min: 15700, max: 21900 };
 }
 
 // Phone number formatting
@@ -1468,6 +1467,12 @@ async function submitAndGetEstimate() {
       est.tiers = tiersFromSquares(est.squares);
       est._measured = true;
     }
+    // Not measured: the prices are the model's, so they get the same floor.
+    if (!_measured) {
+      ['good', 'better', 'best'].forEach(function (k) {
+        est.tiers[k] = { min: Math.max(ROOF_MINIMUM, est.tiers[k].min), max: Math.max(ROOF_MINIMUM, est.tiers[k].max) };
+      });
+    }
     funnelData.estimate = est;
 
     setTimeout(function() { showResults(est); }, 800);
@@ -1508,16 +1513,16 @@ async function fetchRoofMeasurement(publicLeadId) {
 }
 
 // Turn a measured roof into tier pricing the same way the fallback does:
-// real squares x NBD's per-square ranges, $25 rounding, $2,500 job minimum.
+// real squares x NBD's per-square ranges, $25 rounding, never under ROOF_MINIMUM.
 // Money is never left to the model — the AI is asked for the note, not the
 // arithmetic.
 function tiersFromSquares(squares) {
   var mat = funnelData.roofType === 'other' ? 'asphalt' : (funnelData.roofType || 'asphalt');
   var p = PRICING.roof[mat] || PRICING.roof.asphalt;
   return {
-    good:   { min: Math.max(2500, roundTo25(p.good[0]   * squares)), max: Math.max(2500, roundTo25(p.good[1]   * squares)) },
-    better: { min: Math.max(2500, roundTo25(p.better[0] * squares)), max: Math.max(2500, roundTo25(p.better[1] * squares)) },
-    best:   { min: Math.max(2500, roundTo25(p.best[0]   * squares)), max: Math.max(2500, roundTo25(p.best[1]   * squares)) }
+    good:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.good[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.good[1]   * squares)) },
+    better: { min: Math.max(ROOF_MINIMUM, roundTo25(p.better[0] * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.better[1] * squares)) },
+    best:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.best[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.best[1]   * squares)) }
   };
 }
 
@@ -1533,11 +1538,11 @@ function buildFallbackEstimate() {
   var sqft = measured ? Number(meas.sqft) : squares * 100;
   var mat = funnelData.roofType === 'other' ? 'asphalt' : (funnelData.roofType || 'asphalt');
   var p = PRICING.roof[mat] || PRICING.roof.asphalt;
-  // $25 rounding + $2,500 job minimum match the CRM engine (estimate-config.js)
+  // $25 rounding matches the CRM engine; ROOF_MINIMUM is the small-roof floor
   var tiers = {
-    good:   { min: Math.max(2500, roundTo25(p.good[0]   * squares)), max: Math.max(2500, roundTo25(p.good[1]   * squares)) },
-    better: { min: Math.max(2500, roundTo25(p.better[0] * squares)), max: Math.max(2500, roundTo25(p.better[1] * squares)) },
-    best:   { min: Math.max(2500, roundTo25(p.best[0]   * squares)), max: Math.max(2500, roundTo25(p.best[1]   * squares)) }
+    good:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.good[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.good[1]   * squares)) },
+    better: { min: Math.max(ROOF_MINIMUM, roundTo25(p.better[0] * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.better[1] * squares)) },
+    best:   { min: Math.max(ROOF_MINIMUM, roundTo25(p.best[0]   * squares)), max: Math.max(ROOF_MINIMUM, roundTo25(p.best[1]   * squares)) }
   };
   var fb = {
     roofSqft: sqft,
@@ -1688,7 +1693,9 @@ function showResults(est) {
   if (noteEl) {
     noteEl.textContent = funnelData.service === 'storm-damage'
       ? STORM_NOTE
-      : 'Based on your property · Cincinnati-area pricing · 2026';
+      : funnelData.service === 'roof-replacement'
+        ? 'Based on your property · Cincinnati-area pricing · 2026 · Before tax'
+        : 'Based on your property · Cincinnati-area pricing · 2026';
   }
 
   // Details — roof sqft/squares only make sense for roof services
