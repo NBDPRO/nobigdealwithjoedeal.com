@@ -611,6 +611,8 @@
     }
   }, true);
   w.addEventListener('nbd:prices-changed', changedLater);
+  // item-photos-bulk.js can arrive after the bar was drawn: its "Add photos" button goes in then.
+  w.addEventListener('nbd:item-photos-ready', redraw);
 
   w.NBDProductCatalog = { FLAG, available, active, html, open: openDrawer, close: closeDrawer };
   // This file can arrive after the Product Library drew its classic view.

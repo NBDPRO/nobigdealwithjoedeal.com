@@ -228,4 +228,6 @@
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && S) close(); });
 
   w.NBDItemPhotosBulk = Object.assign({ open, close }, pure);
+  // The Product Library may already be on screen without its "Add photos" button.
+  w.dispatchEvent(new CustomEvent('nbd:item-photos-ready'));
 })();

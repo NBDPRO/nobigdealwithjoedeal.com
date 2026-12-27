@@ -120,9 +120,10 @@
    * price: these only choose a photo, and a company's own code link always wins.
    */
   const PICTURE_OF = {
-    'RFG NAIL-C': 'acc_003', 'RFG RIDG': 'flash_007', 'RFG RIDG-VNT': 'acc_006', 'RFG TURB': 'vent_006', 'RFG PWR': 'vent_003', 'RFG SOLAR': 'vent_004', 'RFG SKY-STD': 'acc_024', 
+    'RFG NAIL-C': 'acc_003', 'RFG RIDG': 'flash_007', 'RFG RIDG-VNT': 'acc_006', 'RFG TURB': 'vent_006', 'RFG PWR': 'vent_003', 'RFG SOLAR': 'vent_004', 'RFG SKY-STD': 'acc_024',
     'CUP IWS-E': 'under_006', 'CUP KICK': 'acc_010', 'RFG KICK': 'acc_010', 'RFG HDWL': 'acc_010', 'RFG CNTR': 'acc_010', 'RFG PIPE-RTR': 'acc_009', 'GTR SPLASH': 'gutter_008', 'GTR EC': 'gutter_007', 'GTR MITR': 'gutter_007',
     'GTR HNG-H': 'gut_006', 'GTR GG-MESH': 'gutter_004', 'SPC HC': 'gut_007', 'SPC CHM-C': 'chim_001', 'SFT J-CH': 'siding_010', 'SFT DC': 'ext_006', 'SFT VNL-V': 'siding_007', 'FSC WD-06': 'rdeck_005', 'FSC AL-06': 'siding_008', 'FSC AL-08': 'siding_008', 'DSP 20YD': 'labor_007', 'DSP 30YD': 'labor_007', 'DSP 40YD': 'labor_007',
+    'RFG SYN': 'under_009', 'RFG SYN-P': 'under_007', 'RFG SYN-HT': 'under_007', 'RFG IWS-HT': 'under_006', 'RFG STRT-PS': 'flash_008', 'RFG GAPR': 'flash_003', 'RFG RIDG-PRE': 'flash_007', 'RFG RIDG-VNT-PR': 'acc_006',
     'LAB CLN-M': 'acc_023',
   };
   /** One line's photo path or null. links: productLinks docs; codeMap: NBDPriceLogic.lineCodeMap(links). */

@@ -105,6 +105,11 @@ console.log('\nThe page\'s own rules');
   ok('the old orange is not back', !/E8720C|F08030/i.test(a + b + css));
   ok('photos load a few at a time and only near the screen', /IntersectionObserver/.test(pl) && /photoBusy < 4/.test(pl));
   ok('a phone photo is made smaller before it is sent', /file = await shrinkPhoto\(file\)/.test(pl));
+  // The Product Library can be on screen before the batch file arrives: it says so, and the bar draws its button.
+  const told = [], w2 = { document: { addEventListener() {} }, dispatchEvent: (e) => told.push([e.type, !!w2.NBDItemPhotosBulk]) };
+  new Function('window', 'document', 'CustomEvent', 'module', b)(w2, w2.document, function (t) { this.type = t; }, undefined);
+  ok('the batch screen says when it is ready, once it can be opened', JSON.stringify(told) === '[["nbd:item-photos-ready",true]]', told);
+  ok('and the Product Library then draws its Add photos button', /addEventListener\('nbd:item-photos-ready', redraw\)/.test(read('docs/pro/js/product-catalog.js')));
   const lim = /'priceLedgerSavePhoto', (\d+), 3_600_000/.exec(fn);
   ok('the hourly limit lets a whole library through', lim && Number(lim[1]) >= 700, lim && lim[1]);
 }
