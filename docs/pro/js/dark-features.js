@@ -79,7 +79,7 @@
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
-    quickproposal: ['css/quick-proposal.css?v=1', 'js/quick-proposal-logic.js?v=1', 'js/quick-proposal.js?v=1']
+    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=2', 'js/quick-proposal.js?v=2']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',

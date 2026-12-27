@@ -119,14 +119,24 @@
     var on = S.on.indexOf(id) !== -1, p = priceOf(id);
     return '<div class="qp-row' + (on ? ' on' : '') + '"><button type="button" class="qp-pick" role="checkbox" aria-checked="' + on + '" data-qp="pick" data-v="' + esc(id) + '">' +
       '<span class="qp-box" aria-hidden="true">' + (on ? '&#10003;' : '') + '</span>' +
-      '<span><span class="qp-name">' + esc(nameOf(id)) + '</span><span class="qp-desc">' + esc(descOf(id)) + '</span></span>' +
-      '<span class="qp-price' + (p.cents ? '' : ' soft') + '">' + (p.cents ? usd(p.cents) : p.ask ? 'Pick a size' : 'No price set') + '</span></button>' +
+      '<span class="qp-name">' + esc(nameOf(id)) + '</span>' +
+      '<span class="qp-price' + (p.cents ? '' : ' soft') + '">' + (p.cents ? usd(p.cents) : p.ask ? 'Pick a size' : 'No price set') + '</span><span class="qp-desc">' + esc(descOf(id)) + '</span></button>' +
       (on ? questionsHtml(id) : '') + '</div>';
   }
   function twoRoofs() { return L.hold(S.on, tpl, null, S.permit) === 'roofs'; }
   function total() {
     if (!S.on.length || twoRoofs() || S.on.some(function (id) { return !priceOf(id).cents; })) return null;
     return paperFor(S.on);
+  }
+  // Under the company's margin floor: one quiet line on Joe's side of the phone,
+  // for someone who may see costs, never a box and never on the proposal (Joe,
+  // 2026-12-27). It shows with the jobs; the customer step repeats it only when
+  // that step changed the price. flip() still refuses anyone who may not go under.
+  function floorLine(t) {
+    var s = (t && t.paper.belowFloor && t.paper.floorNote) || '';
+    if (S.step === 'jobs') S.floorSeen = s;
+    else if (S.step !== 'customer' || s === S.floorSeen) return '';
+    return s ? '<p class="qp-floor">' + esc(s) + '</p>' : '';
   }
   // Not every town needs a permit, so it is asked and charged only on Yes (Joe, 2026-12-26).
   function permitOpen(t) { return !!t && L.hold(S.on, tpl, t.paper, S.permit) === 'permit'; }
@@ -145,7 +155,7 @@
     }
     var unset = S.on.filter(function (id) { return priceOf(id).unset; });
     var two = twoRoofs();
-    foot.innerHTML = (two ? '<p class="qp-err qp-warn">One roof to a proposal. Untick ' + esc(L.roofsOf(S.on, tpl).slice(1).map(nameOf).join(', ')) + ' and send it on its own.</p>' : '') + (unset.length ? '<p class="qp-err qp-warn">No price is set for ' + esc(unset.map(nameOf).join(', ')) + '. Set it in Job Templates, or untick it.</p>' : '') +
+    foot.innerHTML = (two ? '<p class="qp-err qp-warn">One roof to a proposal. Untick ' + esc(L.roofsOf(S.on, tpl).slice(1).map(nameOf).join(', ')) + ' and send it on its own.</p>' : '') + (unset.length ? '<p class="qp-err qp-warn">No price is set for ' + esc(unset.map(nameOf).join(', ')) + '. Set it in Job Templates, or untick it.</p>' : '') + floorLine(t) +
       // Asked right where the thumb already is, in place of the button it holds up.
       (wait ? '<div class="qp-q" id="qpPermit" role="group" aria-label="' + PERMIT_ASK + '"><span>' + PERMIT_ASK + '</span>' + chips('permit', [['yes', 'Yes, charge it'], ['no', 'No permit']], '') + '</div>' :
         (t && t.paper.permitAsk ? '<button type="button" class="qp-link" data-qp="permit" data-v="">Permit: ' + (S.permit ? 'charged' : 'none') + '. Change</button>' : '') +
@@ -169,9 +179,11 @@
   }
   function paintCustomerFoot() {
     var t = total();
-    root.querySelector('#qpFoot').innerHTML = (S.err ? '<p class="qp-err qp-warn" role="alert">' + esc(S.err) + '</p>' : '') +
+    root.querySelector('#qpFoot').innerHTML = (S.err ? '<p class="qp-err qp-warn" role="alert">' + esc(S.err) + '</p>' : '') + floorLine(t) +
       '<button type="button" class="qp-go" data-qp="show"' + (S.cust.name.trim() && t ? '' : ' disabled') + '>' + (S.cust.name.trim() ? 'Show the proposal, ' + (t ? usd(t.paper.totalCents) : '') : 'Type a name') + '</button>';
   }
+  // Ready to type, straight from the tap that opened this step (iPhones open the keyboard only then).
+  function focusName() { if (S.step === 'customer' && !S.cust.name.trim()) root.querySelector('#qp_name').focus(); }
   function field(k, label, type, mode, ac) {
     return '<div class="qp-fld"><label class="qp-label" for="qp_' + k + '">' + label + '</label><input class="qp-in" id="qp_' + k + '" data-qp-cust="' + k + '" type="' + type + '" inputmode="' + mode +
       '" autocomplete="off" autocapitalize="' + ac + '" enterkeyhint="next" value="' + esc(S.cust[k]) + '"></div>';
@@ -293,12 +305,10 @@
     if (permitOpen(t)) { S.step = 'jobs'; paint(); return; }
     if (!q) { S.err = 'This one could not be priced. Check the jobs you ticked.'; paintCustomerFoot(); return; }
     if (S.cust.email.trim() && !okEmail(S.cust.email)) { S.err = 'Check the email address.'; paintCustomerFoot(); return; }
-    // Under the company's crew-cost floor: settled here, before the phone is turned around.
+    // Under the company's crew-cost floor: only an owner or admin may go on. They saw it in floorLine.
     if (t.paper.belowFloor) {
       var MF = window.NBDMarginFloor, may = !!(MF && typeof MF.canFinalizeUnder === 'function' && MF.canFinalizeUnder(MF.callerRole()));
       if (!may) { S.err = 'This price is under your company\'s floor. Ask an owner or admin.'; paintCustomerFoot(); return; }
-      var ask = window.nbdConfirm || function (m) { return Promise.resolve(window.confirm(m)); };
-      if (!(await ask((t.paper.floorNote || 'This price is under your company\'s floor.') + ' Show it at this price anyway?'))) return;
     }
     if (!S.estId) S.estId = window.doc(window.collection(window.db, 'estimates')).id;
     S.quote = { q: q, work: t.work, ids: t.sel.picks.map(function (p) { return p.id; }) };
@@ -457,14 +467,14 @@
         S.answers[a[1]] = Object.assign({}, S.answers[a[1]], o); S.hand = true; paintJobs(); return;
       }
       case 'permit': S.permit = v ? v === 'yes' : null; paintJobs(); return;
-      case 'customer': S.step = 'customer'; S.err = ''; paint(); return;
+      case 'customer': S.step = 'customer'; S.err = ''; paint(); focusName(); return;
       case 'back': S.step = S.step === 'paper' ? 'customer' : 'jobs'; S.hand = true; S.err = ''; paint(); return;
       case 'lead': {
         var l = (window._leads || []).filter(function (x) { return x && x.id === v; })[0];
         if (l) useLead(l);
         paint(); return;
       }
-      case 'notthem': S.cust = blank().cust; S.checked = ''; S.saved = null; S.estId = ''; S.prep = null; S.portal = null; paint(); return;
+      case 'notthem': S.cust = blank().cust; S.checked = ''; S.saved = null; S.estId = ''; S.prep = null; S.portal = null; paint(); focusName(); return;
       case 'pay': S.pay = v; paint(); return;
       case 'biz': S.biz = v === '1'; paint(); return;
       case 'show': show(); return;
