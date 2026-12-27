@@ -226,6 +226,7 @@
   "oppDraftList": "./opp-decide",
   "oppShortlistFile": "./opp-shortlist",
   "ownerWeeklyDigest": "./owner-weekly-digest",
+  "mondayMoneyEmail": "./monday-money",
   "pdfRenderRetention": "./pdf-render-retention",
   "phoneTextAction": "./phone-text-check",
   "portalMomentOnBooking": "./portal-moments",

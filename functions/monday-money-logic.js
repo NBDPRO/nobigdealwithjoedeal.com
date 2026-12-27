@@ -72,8 +72,8 @@ function weekLabel(w) {
  * Linked invoices that are a second copy of another live invoice on the same customer with the same number.
  * The rule of docs/pro/js/external-invoice.js shadowedExternalIds (the test runs both on the same invoices).
  */
-const DEAD = { void: 1, voided: 1, cancelled: 1, canceled: 1 };
-const numberKey = (n) => String(n == null ? '' : n).trim().replace(/^#+\s*/, '').replace(/\s+/g, '').toUpperCase();
+const DEAD = { void: 1, voided: 1, cancelled: 1, canceled: 1, uncollectible: 1 };
+const numberKey = (n) => String(n == null ? '' : n).trim().replace(/^#\s*/, '').replace(/\s+/g, ' ').toUpperCase().slice(0, 40);
 function shadowedExternalIds(invoices) {
   const live = (invoices || []).filter((i) => i && i.deleted !== true && !i.deletedAt && !DEAD[String(i.status || '').toLowerCase()] && i.leadId);
   const seen = new Set(), out = new Set();
