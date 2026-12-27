@@ -52,6 +52,7 @@ module.exports = {
       return r;
     };
 
+    const SHOT = async (page, at, top) => { await page.evaluate((t) => { document.getElementById('nbdPresentRoot').scrollTop = t; }, top || 0); await page.waitForTimeout(500); const b = (await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css' })).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('SHOT|' + at + '|' + i + '|' + b.slice(i, i + 8000)); await page.evaluate(() => { document.getElementById('nbdPresentRoot').scrollTop = 0; }); };
     // ── a tablet, turned around ──
     const T = await open({ w: 820, h: 1180, touch: true, scheme: 'dark', init });
     const P = T.page, names = await others(P);
@@ -60,12 +61,14 @@ module.exports = {
     ok('the first screen names no customer', names.length > 5 && !names.some((n) => s.text.indexOf(n) !== -1), s.text.slice(0, 300));
     await begin(P);
     await fits(P, 'tablet, setup');
+    await SHOT(P, 'tablet-setup');
     await P.click('#nbdPresentRoot [data-pz="start"]');
     s = await shown(P);
     ok('presenting: only their page is drawn', s.locked && s.step === 'show' && s.others.length === 0, JSON.stringify(s.others));
     ok('their packages, their price, what is included, what is due', /Standard/.test(s.text) && /\$16,800/.test(s.text) && /drip edge/i.test(s.text) && /signing/i.test(s.text) && /Review and sign/.test(s.text), s.text);
     ok('no cost, margin or note, and nobody else\'s name', !INSIDE.test(s.text) && !names.some((n) => s.text.indexOf(n) !== -1) && !names.some((n) => s.title.indexOf(n) !== -1), s.text);
     let r = await fits(P, 'tablet, presenting');
+    await SHOT(P, 'tablet-show'); await SHOT(P, 'tablet-show-low', 700);
     ok('tablet: three packages side by side, the total at the bottom, their photos up', r.tier.length === 3 && new Set(r.tier.map((x) => x[1])).size === 1 && r.tier.every((x) => x[0] >= 0 && x[0] + x[2] <= 820) && r.bar && r.pics > 0, JSON.stringify(r));
     await P.evaluate((n) => { if (window.showToast) window.showToast('New text from ' + n, 'info'); }, names[0]);
     await P.keyboard.press('Control+k');
@@ -108,8 +111,10 @@ module.exports = {
     const F = await open({ w: 390, h: 844, touch: true, scheme: 'light', init });
     await begin(F.page);
     await fits(F.page, 'phone, setup');
+    await SHOT(F.page, 'phone-setup');
     await F.page.click('#nbdPresentRoot [data-pz="start"]');
     r = await fits(F.page, 'phone, presenting');
+    await SHOT(F.page, 'phone-show'); await SHOT(F.page, 'phone-show-mid', 420); await SHOT(F.page, 'phone-show-low', 900);
     ok('phone: the packages are a row to swipe, with the next one showing at the edge, and the total stays put', r.tier.length === 3 && new Set(r.tier.map((q) => q[1])).size === 1 && r.tier[0][2] < 340 && r.bar, JSON.stringify(r));
     ok('phone: no script errors', F.errors.length === 0, F.errors.join(' | '));
     await F.ctx.close();
@@ -117,6 +122,7 @@ module.exports = {
     await begin(C.page);
     await C.page.click('#nbdPresentRoot [data-pz="start"]');
     await fits(C.page, 'computer, presenting');
+    await SHOT(C.page, 'computer-show');
     await C.page.focus('#nbdPresentRoot [data-id="better"]');
     await C.page.keyboard.press('ArrowRight');
     ok('keyboard: an arrow moves to the next package and focus goes with it', /\$19,440/.test(await C.page.innerText('#nbdPresentRoot .pz-sum')) && (await C.page.evaluate(() => document.activeElement.getAttribute('data-id'))) === 'best');
