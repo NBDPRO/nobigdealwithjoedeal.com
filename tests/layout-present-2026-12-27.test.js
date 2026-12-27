@@ -74,14 +74,14 @@ async function page(o) {
 }
 
 // ── made-up customers ──
-const row = (code, desc, cost, retail) => ({ code, desc, qty: '22 SQ', unit: 'SQ', retailTotal: retail, materialTotal: cost, laborTotal: cost, rate: '$' + cost, total: cost });
+const row = (code, desc, cost, retail) => ({ code, desc, qty: '19 SQ', unit: 'SQ', retailTotal: retail, materialTotal: cost, laborTotal: cost, rate: '$' + cost, total: cost });
 const perSq = (o) => Object.assign({ id: 'est-1', leadId: 'lead-1', userId: 'u1', companyId: 'u1', owner: 'Maria Hart', addr: '12 Sample Oak Ct, Mason, OH 45040', selectedTier: 'better', tier: 'better', priceMode: 'per-sq', mode: 'cash',
-  prices: { good: 14300, better: 15400, best: 17820 }, grandTotal: 15400, status: 'draft',
+  prices: { good: 13100, better: 14900, best: 18350 }, grandTotal: 14900, status: 'draft',
   rows: [row('RFG RMV', 'Remove old shingles to the deck', 1111.11, 2000), row('RFG 240-GAF-HDZ', 'GAF Timberline HDZ shingles', 2222.22, 6000), row('RFG DRIP', 'New drip edge', 333.33, 900)] }, o);
 const LEAD = { id: 'lead-1', firstName: 'Maria', lastName: 'Hart', address: '12 Sample Oak Ct, Mason, OH 45040', phone: '5135550101' };
 const OTHER = { id: 'lead-2', firstName: 'Otto', lastName: 'Neighborly', address: '99 Other Rd, Loveland, OH' };
 const PHOTOS = [{ id: 'photo-0001', leadId: 'lead-1', userId: 'u1', url: 'https://x.example/a.jpg', phase: 'Before', createdAt: { seconds: 2 } }, { id: 'photo-0002', leadId: 'lead-1', userId: 'u1', url: 'https://x.example/b.jpg', createdAt: { seconds: 1 } }];
-const DEAL = { id: 'deal-0001', estimateId: 'est-1', status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/tok_ABCDEFGH12345678', expiresAt: '2027-01-10T00:00:00Z', tiers: { good: { price: 14300 }, better: { price: 15400 }, best: { price: 17820 } } };
+const DEAL = { id: 'deal-0001', estimateId: 'est-1', status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/tok_ABCDEFGH12345678', expiresAt: '2027-01-10T00:00:00Z', tiers: { good: { price: 13100 }, better: { price: 14900 }, best: { price: 18350 } } };
 const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 (async () => {
@@ -112,7 +112,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const v = view({ est, lead, photos, deal, brand }), h = L.showHtml(v, { ask: true, big: 'photo-0001' });
     ok('no marker reaches the view', v && !/LEAK|98,?765/.test(JSON.stringify(v)), (JSON.stringify(v).match(/.{60}(LEAK|98,?765).{40}/) || [])[0]);
     ok('nor the page', !/LEAK|98,?765/.test(h), (h.match(/.{60}(LEAK|98,?765).{40}/) || [])[0]);
-    ok('no cost of any line, no quantity, no rate', !/1,?111\.11|2,?222\.22|333\.33|22 SQ/.test(h + JSON.stringify(v)));
+    ok('no cost of any line, no quantity, no rate', !/1,?111\.11|2,?222\.22|333\.33|19 SQ/.test(h + JSON.stringify(v)));
     ok('the view holds these fields and no others', Object.keys(v).sort().join() === 'addOns,cards,company,photos,pick,place,rep,sign,who' && v.cards.every((c) => Object.keys(c).sort().join() === 'cents,id,label,pay,scope,text,warranty')
       && v.photos.every((p) => Object.keys(p).sort().join() === 'id,label,src') && v.addOns.every((a) => Object.keys(a).sort().join() === 'cents,name') && Object.keys(v.company).sort().join() === 'accent,ink,logo,name,phone', JSON.stringify(Object.keys(v)));
     ok('another customer\'s photo, one that belongs to nobody, and an address that is not a picture are left out', v.photos.map((p) => p.id).join() === 'photo-0001,photo-0002');
@@ -125,16 +125,16 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   console.log('\n2. it says what their estimate page says');
   {
     const v = view({ deal: DEAL });
-    ok('each package: its name, its price, its order', v.cards.map((c) => c.label + ' ' + c.cents).join() === 'Standard 1430000,Preferred 1540000,Elite 1782000' && v.pick === 'better', JSON.stringify(v.cards.map((c) => [c.label, c.cents])));
-    const CBC = w.CloseBoard.homeownerCards({ prices: { better: 15400 }, jobType: {}, roofMaker: 'gaf' })[0];
-    ok('its words and its warranty sentence come from the deal page\'s own code', v.cards[1].text === CBC.text && v.cards[1].warranty === CBC.warranty && /written workmanship/.test(CBC.warranty) && w.CloseBoard.generatePageHTML({ id: 'd', tiers: { better: { price: 15400 } }, roofMaker: 'gaf', address: 'Mason, OH' }).indexOf(CBC.text) !== -1);
-    ok('half down at signing, from the one deposit rule', /50%|\$7,700/.test(JSON.stringify(v.cards[1].pay)) && v.cards[1].pay.value === w.NBDDepositRule.fromEstimate(perSq(), { totalCents: 1540000, lead: LEAD, address: perSq().addr }).valueText, JSON.stringify(v.cards[1].pay));
+    ok('each package: its name, its price, its order', v.cards.map((c) => c.label + ' ' + c.cents).join() === 'Standard 1310000,Preferred 1490000,Elite 1835000' && v.pick === 'better', JSON.stringify(v.cards.map((c) => [c.label, c.cents])));
+    const CBC = w.CloseBoard.homeownerCards({ prices: { better: 14900 }, jobType: {}, roofMaker: 'gaf' })[0];
+    ok('its words and its warranty sentence come from the deal page\'s own code', v.cards[1].text === CBC.text && v.cards[1].warranty === CBC.warranty && /written workmanship/.test(CBC.warranty) && w.CloseBoard.generatePageHTML({ id: 'd', tiers: { better: { price: 14900 } }, roofMaker: 'gaf', address: 'Mason, OH' }).indexOf(CBC.text) !== -1);
+    ok('half down at signing, from the one deposit rule', /50%|\$7,450/.test(JSON.stringify(v.cards[1].pay)) && v.cards[1].pay.value === w.NBDDepositRule.fromEstimate(perSq(), { totalCents: 1490000, lead: LEAD, address: perSq().addr }).valueText, JSON.stringify(v.cards[1].pay));
     ok('line names on the package they were priced for; another package leaves out the parts it swaps', v.cards[1].scope.join() === 'Remove old shingles to the deck,GAF Timberline HDZ shingles,New drip edge' && v.cards[0].scope.join() === 'Remove old shingles to the deck,New drip edge', JSON.stringify(v.cards.map((c) => c.scope)));
     const tamko = view({ est: perSq({ rows: [row('RFG 240-TAMKO-TITAN', 'TAMKO Titan XT', 1, 2)] }) }), blind = L.homeownerView({ est: perSq(), lead: LEAD, brand: BRAND }, Object.assign({}, D, { RS: null }));
     ok('a TAMKO roof is never promised GAF\'s warranty, and neither is a roof whose maker isn\'t known', !/GAF/.test(tamko.cards.map((c) => c.warranty).join()) && !/GAF/.test(blind.cards.map((c) => c.warranty).join()));
     const line = perSq({ priceMode: 'line-item', prices: null, materialMarkupPct: 0.5 });
-    ok('a line-by-line estimate with no other package built: one price', view({ est: line }).cards.length === 1 && view({ est: line }).cards[0].cents === 1540000);
-    const key = w.NBDAcceptedTier.rowsKey(line.rows), built = Object.assign({}, line, { tierRows: { v: 1, basis: { tier: 'better', totalCents: 1540000, rowsKey: key }, tiers: { best: { grandTotal: 18000, rows: [row('RFG 240-GAF-UHDZ', 'GAF Timberline UHDZ shingles', 5, 9000)] } } } });
+    ok('a line-by-line estimate with no other package built: one price', view({ est: line }).cards.length === 1 && view({ est: line }).cards[0].cents === 1490000);
+    const key = w.NBDAcceptedTier.rowsKey(line.rows), built = Object.assign({}, line, { tierRows: { v: 1, basis: { tier: 'better', totalCents: 1490000, rowsKey: key }, tiers: { best: { grandTotal: 18000, rows: [row('RFG 240-GAF-UHDZ', 'GAF Timberline UHDZ shingles', 5, 9000)] } } } });
     ok('with one built, both, each with its own lines', view({ est: built }).cards.map((c) => c.id + ':' + c.scope.join('/')).join(' ') === 'better:Remove old shingles to the deck/GAF Timberline HDZ shingles/New drip edge best:GAF Timberline UHDZ shingles', JSON.stringify(view({ est: built }).cards.map((c) => c.scope)));
     const rep = view({ est: perSq({ prices: null, priceMode: 'line-item', workKind: 'repair', grandTotal: 725, materialMarkupPct: 0.5 }) });
     ok('a repair is one price with no package name and no roof warranty', rep.cards.length === 1 && rep.cards[0].label === 'Your Project' && rep.cards[0].warranty === '' && !/role="radio"/.test(L.showHtml(rep, {})), JSON.stringify(rep.cards[0]));
@@ -159,18 +159,18 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     await p.type('h'); ok('one letter: nothing', !NAMES.test(p.hits.innerHTML));
     await p.type('hart'); ok('a name: that customer\'s open estimate only', /Maria Hart/.test(p.hits.innerHTML) && !/Otto/.test(p.hits.innerHTML) && p.hits.innerHTML.split('data-pz="choose"').length === 2 && !/est-3/.test(p.hits.innerHTML), p.hits.innerHTML);
     await p.click('choose', 'est-1');
-    ok('setup: what they\'ll see, the photos, the signing page, and Do Not Disturb', /Preferred<\/span><b>\$15,400/.test(p.page()) && /aria-pressed="true"/.test(p.page()) && /signing page is ready/.test(p.page()) && /Do Not Disturb/.test(p.page()), p.page().slice(0, 1500));
+    ok('setup: what they\'ll see, the photos, the signing page, and Do Not Disturb', /Preferred<\/span><b>\$14,900/.test(p.page()) && /aria-pressed="true"/.test(p.page()) && /signing page is ready/.test(p.page()) && /Do Not Disturb/.test(p.page()), p.page().slice(0, 1500));
     ok('setup is not the homeowner\'s screen yet: nothing is locked', !p.html.classList.contains('pz-lock') && !p.session.nbd_presenting);
     await p.click('photo', 'photo-0002');
     await p.click('start');
     const h = p.page();
-    ok('presenting: their name, the packages, the total, the photo that was left on', /Maria Hart/.test(h) && /Choose your package/.test(h) && /<b>\$15,400<\/b>/.test(h) && h.split('class="pz-photo"').length === 2);
+    ok('presenting: their name, the packages, the total, the photo that was left on', /Maria Hart/.test(h) && /Choose your package/.test(h) && /<b>\$14,900<\/b>/.test(h) && h.split('class="pz-photo"').length === 2);
     ok('nobody else is in it', !/Otto|Neighborly|Other Rd/.test(h));
     ok('the page is locked, and the tab\'s title no longer names anyone', p.html.classList.contains('pz-lock') && p.w.document.title === 'No Big Deal Home Solutions');
     const kept = JSON.parse(p.session.nbd_presenting);
-    ok('what is remembered for a reload is ids, no name, address or price', Object.keys(kept).sort().join() === 'at,id,off,pick,uid' && !NAMES.test(p.session.nbd_presenting) && !/15400|1540000/.test(p.session.nbd_presenting));
+    ok('what is remembered for a reload is ids, no name, address or price', Object.keys(kept).sort().join() === 'at,id,off,pick,uid' && !NAMES.test(p.session.nbd_presenting) && !/14900|1490000/.test(p.session.nbd_presenting));
     await p.click('pick', 'best');
-    ok('tapping a package changes the total and the payment', /aria-checked="true" data-pz="pick" data-id="best"/.test(p.page()) && /<span>Elite<\/span><b>\$17,820<\/b>/.test(p.page()));
+    ok('tapping a package changes the total and the payment', /aria-checked="true" data-pz="pick" data-id="best"/.test(p.page()) && /<span>Elite<\/span><b>\$18,350<\/b>/.test(p.page()));
     await p.click('ask'); ok('Ask a question', /call or text Sam Rep any time/.test(p.page()));
     for (const a of ['menu', 'goto', 'find', 'cover', 'choose', 'start', 'again', 'photo']) await p.click(a, 'est-2');
     ok('none of the rep\'s buttons do anything from here', /Maria Hart/.test(p.page()) && !/Otto/.test(p.page()) && p.went.length === 0);
@@ -188,7 +188,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   {
     const p = await start();
     await p.click('pick', 'best'); await p.hold(5000);
-    ok('leaving lands on this customer\'s setup, with what they last picked', /Last picked on screen: <b>Elite, \$17,820/.test(p.page()) && !/Otto/.test(p.page()));
+    ok('leaving lands on this customer\'s setup, with what they last picked', /Last picked on screen: <b>Elite, \$18,350/.test(p.page()) && !/Otto/.test(p.page()));
     const q = await start();
     await q.click('exit', null, 0); const still = q.html.classList.contains('pz-lock');
     ok('a screen reader\'s press asks once more', still);
@@ -213,7 +213,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     ok('photos won\'t load: the page without them', /Maria Hart/.test(g.page()) && !/pz-photo"/.test(g.page()));
 
     const c = await start();
-    c.w.NBDPresentLogic.showHtml = () => { throw new Error('Otto Neighborly $15,400'); };
+    c.w.NBDPresentLogic.showHtml = () => { throw new Error('Otto Neighborly $14,900'); };
     await c.click('ask');
     ok('a crash while drawing: the waiting page, with nothing of the error on it', /One moment|hasn/.test(c.page()) && !NAMES.test(c.page()) && !/\$/.test(c.page()));
 

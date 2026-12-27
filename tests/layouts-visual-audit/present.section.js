@@ -9,11 +9,11 @@ module.exports = {
     // One made-up priced estimate on a sample customer, kept in the list across a reload; and, from the
     // first frame of every page load, a record of anything drawn that is not the homeowner's own page.
     const init = () => {
-      const row = (code, desc, retail) => ({ code, desc, qty: '24 SQ', unit: 'SQ', retailTotal: retail, materialTotal: 4321.11, laborTotal: 4321.11, rate: '$4321.11', total: 4321.11 });
-      const est = { id: 'pz-est-1', leadId: 'sample-lead-07', userId: 'demo-owner', selectedTier: 'better', tier: 'better', priceMode: 'per-sq', mode: 'cash', prices: { good: 15600, better: 16800, best: 19440 }, grandTotal: 16800,
+      const row = (code, desc, retail) => ({ code, desc, qty: '21 SQ', unit: 'SQ', retailTotal: retail, materialTotal: 4321.11, laborTotal: 4321.11, rate: '$4321.11', total: 4321.11 });
+      const est = { id: 'pz-est-1', leadId: 'sample-lead-07', userId: 'demo-owner', selectedTier: 'better', tier: 'better', priceMode: 'per-sq', mode: 'cash', prices: { good: 14150, better: 15950, best: 19700 }, grandTotal: 15950,
         notes: 'PRIVATE rep note', internalCost: 4321.11, marginPct: 43.21, status: 'draft',
         rows: [row('RFG RMV', 'Remove old shingles to the deck and haul them away', 2100), row('RFG 240-GAF-HDZ', 'GAF Timberline HDZ shingles', 7000), row('RFG SYN-GAF-TP', 'Synthetic underlayment', 1100), row('RFG IWS-GAF-WW', 'Ice and water shield at the eaves and valleys', 900), row('RFG DRIP', 'New drip edge', 600), row('RFG BOOT', 'New pipe boots', 300), row('X', 'Margin PRIVATE', 1)] };
-      const deal = { id: 'pz-deal-1', estimateId: est.id, status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/sample_ABCDEFGH123456', tiers: { good: { price: 15600 }, better: { price: 16800 }, best: { price: 19440 } }, choices: { addOns: [{ id: 'a1', name: 'Gutter guards', cents: 125000 }] } };
+      const deal = { id: 'pz-deal-1', estimateId: est.id, status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/sample_ABCDEFGH123456', tiers: { good: { price: 14150 }, better: { price: 15950 }, best: { price: 19700 } }, choices: { addOns: [{ id: 'a1', name: 'Gutter guards', cents: 125000 }] } };
       setInterval(() => {
         if (Array.isArray(window._estimates) && !window._estimates.some((e) => e.id === est.id)) window._estimates.push(est);
         const C = window.CloseBoard; if (C && !C.__pz) { const was = C.findOpenDealForEstimate; C.__pz = 1; C.findOpenDealForEstimate = (id) => (id === est.id ? deal : was(id)); }
@@ -65,7 +65,7 @@ module.exports = {
     await P.click('#nbdPresentRoot [data-pz="start"]');
     s = await shown(P);
     ok('presenting: only their page is drawn', s.locked && s.step === 'show' && s.others.length === 0, JSON.stringify(s.others));
-    ok('their packages, their price, what is included, what is due', /Standard/.test(s.text) && /\$16,800/.test(s.text) && /drip edge/i.test(s.text) && /signing/i.test(s.text) && /Review and sign/.test(s.text), s.text);
+    ok('their packages, their price, what is included, what is due', /Standard/.test(s.text) && /\$15,950/.test(s.text) && /drip edge/i.test(s.text) && /signing/i.test(s.text) && /Review and sign/.test(s.text), s.text);
     ok('no cost, margin or note, and nobody else\'s name', !INSIDE.test(s.text) && !names.some((n) => s.text.indexOf(n) !== -1) && !names.some((n) => s.title.indexOf(n) !== -1), s.text);
     let r = await fits(P, 'tablet, presenting');
     await SHOT(P, 'tablet-show'); await SHOT(P, 'tablet-show-low', 700);
@@ -76,18 +76,18 @@ module.exports = {
     s = await shown(P);
     ok('a message about another customer pops up, and somebody presses the search keys: neither is seen', s.others.length === 0 && s.text.indexOf(names[0]) === -1, JSON.stringify(s.others));
     await P.click('#nbdPresentRoot [data-id="best"]');
-    ok('tapping Elite moves the total', /\$19,440/.test(await P.innerText('#nbdPresentRoot .pz-sum')));
+    ok('tapping Elite moves the total', /\$19,700/.test(await P.innerText('#nbdPresentRoot .pz-sum')));
     await P.reload();
-    await P.waitForFunction(() => /\$19,440/.test((document.querySelector('#nbdPresentRoot .pz-sum') || {}).innerText || ''), null, { timeout: 45000 }).catch(() => {});
+    await P.waitForFunction(() => /\$19,700/.test((document.querySelector('#nbdPresentRoot .pz-sum') || {}).innerText || ''), null, { timeout: 45000 }).catch(() => {});
     s = await shown(P);
-    ok('a reload comes back to their page, on the package they picked', s.locked && s.step === 'show' && /\$19,440/.test(s.text), s.text.slice(0, 400));
+    ok('a reload comes back to their page, on the package they picked', s.locked && s.step === 'show' && /\$19,700/.test(s.text), s.text.slice(0, 400));
     ok('and at no frame on the way was anything else drawn', (await P.evaluate(() => window.__drawn)).length === 0, JSON.stringify(await P.evaluate(() => window.__drawn)));
     await P.click('#nbdPresentRoot .pz-exit');
     ok('a tap on Exit does not leave', (await shown(P)).step === 'show');
     const x = await P.locator('#nbdPresentRoot .pz-exit').boundingBox();
     await P.mouse.move(x.x + 20, x.y + 20); await P.mouse.down(); await P.waitForTimeout(1400); await P.mouse.up();
     s = await shown(P);
-    ok('holding it does, and lands on the same customer with their last pick', !s.locked && s.step === 'setup' && /Elite, \$19,440/.test(s.text) && !names.some((n) => s.text.indexOf(n) !== -1), s.text.slice(0, 400));
+    ok('holding it does, and lands on the same customer with their last pick', !s.locked && s.step === 'setup' && /Elite, \$19,700/.test(s.text) && !names.some((n) => s.text.indexOf(n) !== -1), s.text.slice(0, 400));
     ok('tablet: no script errors', T.errors.length === 0, T.errors.join(' | '));
     await T.ctx.close();
 
@@ -103,8 +103,8 @@ module.exports = {
     s = await shown(B.page);
     ok('its script won\'t load: a plain page, no Classic, no names', s.locked && s.others.length === 0 && !names.some((n) => s.text.indexOf(n) !== -1) && (await B.page.evaluate(() => window.__drawn)).length === 0, JSON.stringify(s));
     await B.ctx.unroute('**/js/layouts/present.js*');
-    await B.page.waitForFunction(() => /\$16,800/.test((document.querySelector('#nbdPresentRoot .pz-sum') || {}).innerText || ''), null, { timeout: 30000 }).catch(() => {});
-    ok('and it comes up by itself once the signal is back', /\$16,800/.test((await shown(B.page)).text));
+    await B.page.waitForFunction(() => /\$15,950/.test((document.querySelector('#nbdPresentRoot .pz-sum') || {}).innerText || ''), null, { timeout: 30000 }).catch(() => {});
+    ok('and it comes up by itself once the signal is back', /\$15,950/.test((await shown(B.page)).text));
     await B.ctx.close();
 
     // ── a phone, and a computer ──
@@ -125,7 +125,7 @@ module.exports = {
     await SHOT(C.page, 'computer-show');
     await C.page.focus('#nbdPresentRoot [data-id="better"]');
     await C.page.keyboard.press('ArrowRight');
-    ok('keyboard: an arrow moves to the next package and focus goes with it', /\$19,440/.test(await C.page.innerText('#nbdPresentRoot .pz-sum')) && (await C.page.evaluate(() => document.activeElement.getAttribute('data-id'))) === 'best');
+    ok('keyboard: an arrow moves to the next package and focus goes with it', /\$19,700/.test(await C.page.innerText('#nbdPresentRoot .pz-sum')) && (await C.page.evaluate(() => document.activeElement.getAttribute('data-id'))) === 'best');
     await C.ctx.close();
   },
 };
