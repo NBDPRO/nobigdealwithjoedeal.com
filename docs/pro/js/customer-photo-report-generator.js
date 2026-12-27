@@ -808,9 +808,11 @@ window.saveEstimate = async function() {
           // estimate still saves; the lead is just left untouched.
           const existingVal = Number(lead.jobValue) || 0;
           const ask = window.nbdConfirm || ((m) => Promise.resolve(window.confirm(m)));
+          const usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
           const useNew = await ask(
-            `This lead's job value is currently $${existingVal.toLocaleString()} (from an earlier estimate). ` +
-            `Use this new estimate's $${amount.toLocaleString()} instead?`
+            `This lead's job value is currently ${usd(existingVal)} (from an earlier estimate). ` +
+            `Use this new estimate's ${usd(amount)} instead? The estimate is saved either way.`,
+            { confirmText: `Use ${usd(amount)}`, cancelText: `Keep ${usd(existingVal)}` }
           );
           if (useNew) {
             await window.updateDoc(leadRef, {

@@ -214,6 +214,25 @@
     pdf.text('Total: ' + money(centsOf(total)), right, y, { align: 'right' });
     y += 8;
 
+    // "Option 1 or Option 2" (2026-12-26): each with the whole total it makes.
+    var choices = Array.isArray(est.quoteOptions) ? est.quoteOptions : [];
+    var on = choices.filter(function (c) { return c && c.picked; })[0];
+    if (on && choices.length > 1) {
+      y += 2; room(12);
+      type(11, P.primary, true); pdf.text('Your Options', LEFT, y); y += 6;
+      choices.forEach(function (c) {
+        type(9, INK, c.picked);
+        var name = pdf.splitTextToSize('Option ' + c.n + ': ' + c.name + (c.picked ? ' (in this estimate)' : ''), 140);
+        room(Math.min(name.length * LINE_H, BOTTOM - TOP - 10));
+        type(9, INK, c.picked);
+        pdf.text('Total ' + money(c.totalCents), right, y, { align: 'right' });
+        name.forEach(function (ln) { room(LINE_H); type(9, INK, c.picked); pdf.text(ln, LEFT, y); y += LINE_H; });
+        y += 1.6;
+      });
+      para('This estimate is priced with Option ' + on.n + '. If you want another option, tell us before you sign and we will send an updated estimate.', 9, [60, 60, 60], wide, LINE_H);
+      y += 2;
+    }
+
     if (est.notes) {
       y += 2; room(12);
       type(9, GREY, true); pdf.text('Notes', LEFT, y); y += 5;

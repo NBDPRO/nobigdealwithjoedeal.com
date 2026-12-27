@@ -204,7 +204,7 @@
       // seriously, it's in the name.", which matched neither the document
       // generator's literal nor the stored companyProfile — stale default.
       tagline:     "No Big Deal — We've Got You Covered",
-      smsSignOff:  'Joe from No Big Deal Roofing',
+      smsSignOff:  'Joe with No Big Deal Home Solutions',
       logoUrl:     'https://nobigdealwithjoedeal.com/assets/images/nbd-logo.png',
       colors: {
         // NBD DOCUMENT STANDARD, locked 2026-09-07. These are MEASURED off the
@@ -1180,7 +1180,7 @@
 
   // The brand a rep's text or email may print (2026-12-22). _brand() hands a
   // signed-in company that never set its name NBD's whole identity, so its
-  // homeowners got "Joe from No Big Deal Roofing", NBD's phone and NBD's
+  // homeowners got NBD's sign-off, NBD's phone and NBD's
   // calendar. Such a company gets only what it set itself, and `notPlatform`
   // tells a caller that the blank name is not NBD's. NBD, a named company and
   // a page whose claims have not loaded get the full brand as is.
