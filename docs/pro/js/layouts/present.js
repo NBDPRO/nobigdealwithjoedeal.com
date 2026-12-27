@@ -150,18 +150,22 @@
   function render() {
     if (!rootEl) return;
     var h = S.step === 'show' ? show() : S.step === 'find' ? find() : S.step === 'setup' ? setup() : cover();
+    var had = true;
     if (h !== painted) {
-      var a = doc.activeElement, on = a && rootEl.contains(a) ? a : null, was = on && on.getAttribute('data-pz'), id = on && on.getAttribute('data-id'), typing = on && on.id === 'pzFind', strip = rootEl.querySelector('.pz-cards'), x = strip ? strip.scrollLeft : 0;
+      var a = doc.activeElement, on = a && rootEl.contains(a) ? a : null, was = on && on.getAttribute('data-pz'), id = on && on.getAttribute('data-id'), typing = on && on.id === 'pzFind', strip = rootEl.querySelector('.pz-deck'), x = strip ? strip.scrollLeft : 0;
       painted = h;
       rootEl.innerHTML = h;
       var co = L.company(brand());
       rootEl.style.setProperty('--pz-accent', co.accent); rootEl.style.setProperty('--pz-ink', co.ink);
-      strip = rootEl.querySelector('.pz-cards'); if (strip && x) strip.scrollLeft = x;
+      had = !!strip; strip = rootEl.querySelector('.pz-deck'); if (strip && x) strip.scrollLeft = x;
       var back = typing ? rootEl.querySelector('#pzFind') : was ? rootEl.querySelector('[data-pz="' + was + '"]' + (id ? '[data-id="' + id + '"]' : '')) : null;
       if (back) { back.focus({ preventScroll: true }); if (typing) back.setSelectionRange(S.q.length, S.q.length); }
     }
     rootEl.setAttribute('data-step', S.step);
     place();
+    // a phone shows one package at a time: open on the one the total is for
+    var deck = !had && rootEl.querySelector('.pz-deck'), sel = deck && deck.querySelector('.is-on');
+    if (sel && deck.scrollWidth > deck.clientWidth) { var d = deck.getBoundingClientRect(), c = sel.getBoundingClientRect(); deck.scrollLeft += c.left + c.width / 2 - d.left - d.width / 2; }
   }
 
   // ── actions ──────────────────────────────────────────────────────────

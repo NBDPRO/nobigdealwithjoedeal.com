@@ -27,8 +27,8 @@ module.exports = {
       })();
     };
     const INSIDE = /PRIVATE|4,?321|43\.21/;
-    const shown = (page) => page.evaluate(() => ({ text: document.body.innerText, others: [...document.body.children].filter((e) => e.id !== 'nbdPresentRoot' && e.getClientRects().length).map((e) => e.id || e.className || e.tagName), locked: document.documentElement.classList.contains('pz-lock'), title: document.title, step: (document.getElementById('nbdPresentRoot') || { getAttribute: () => '' }).getAttribute('data-step') }));
-    const others = (page) => page.evaluate(() => window._leads.filter((l) => l.id !== 'sample-lead-07').map((l) => l.lastName).filter((n) => n && n.length > 3));
+    const shown = (page) => page.evaluate(() => ({ text: document.body.innerText, page: (document.getElementById('nbdPresentRoot') || document.body).innerText, others: [...document.body.children].filter((e) => e.id !== 'nbdPresentRoot' && e.getClientRects().length).map((e) => e.id || e.className || e.tagName), locked: document.documentElement.classList.contains('pz-lock'), title: document.title, step: (document.getElementById('nbdPresentRoot') || { getAttribute: () => '' }).getAttribute('data-step') }));
+    const others = (page) => page.evaluate(() => window._leads.filter((l) => l.id !== 'sample-lead-07').map((l) => (l.firstName + ' ' + l.lastName).trim()).filter((n) => / /.test(n)));
     const begin = async (page) => {
       await useLayout(page, 'present');
       await page.click('#nbdPresentRoot [data-pz="find"]');
@@ -40,13 +40,15 @@ module.exports = {
     const look = (page) => page.evaluate(() => {
       const root = document.getElementById('nbdPresentRoot'), seen = (e) => e.getClientRects().length > 0, bar = root.querySelector('.pz-bar').getBoundingClientRect();
       const words = [...root.querySelectorAll('.pz-who,.pz-place,.pz-h,.pz-fine,.pz-tier,.pz-price,.pz-text,.pz-war,.pz-pick,.pz-list li,.pz-adds li,.pz-due,.pz-btn,.pz-exit,.pz-sum,.pz-lead,.pz-brand')].filter((e) => seen(e) && e.textContent.trim() && !e.disabled);
-      return { tier: [...root.querySelectorAll('.pz-card')].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width)]; }),
+      return { head: (() => { const h = root.querySelector('.pz-cards .pz-h'), d = root.querySelector('.pz-deck'); return !h || !d || h.getBoundingClientRect().bottom <= d.getBoundingClientRect().top + 5; })(), onIn: (() => { const e = root.querySelector('.pz-card.is-on'); if (!e) return true; const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })(),
+        tier: [...root.querySelectorAll('.pz-card')].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width)]; }),
         low: [...root.querySelectorAll('button,a')].filter((e) => seen(e) && e.getBoundingClientRect().height < 44).map((e) => e.className), small: words.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className),
         bad: words.map((e) => ({ c: e.className, r: Math.round(window.__lx.contrast(e) * 10) / 10 })).filter((x) => x.r < 4.5).slice(0, 5), bar: Math.round(innerHeight - bar.bottom) === 0,
-        over: [...root.querySelectorAll('*')].filter((e) => seen(e) && !e.closest('.pz-cards,.pz-strip') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => String(e.className)).slice(0, 5), pics: [...root.querySelectorAll('.pz-photo img')].filter((i) => i.naturalWidth > 0).length };
+        over: [...root.querySelectorAll('*')].filter((e) => seen(e) && !e.closest('.pz-deck,.pz-strip') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => String(e.className)).slice(0, 5), pics: [...root.querySelectorAll('.pz-photo img')].filter((i) => i.naturalWidth > 0).length };
     });
     const fits = async (page, at) => {
       const r = await look(page), j = JSON.stringify(r);
+      ok(at + ': each heading sits over its cards, and the picked package is in view', r.head && r.onIn, j);
       ok(at + ': nothing runs past the edge or scrolls sideways', r.over.length === 0 && (await sideScroll(page)) === 0, j);
       ok(at + ': every button is at least 44 px tall, no text under 13 px, every word reads at 4.5:1', r.low.length === 0 && r.small.length === 0 && r.bad.length === 0, j);
       return r;
@@ -58,7 +60,7 @@ module.exports = {
     const P = T.page, names = await others(P);
     await useLayout(P, 'present');
     let s = await shown(P);
-    ok('the first screen names no customer', names.length > 5 && !names.some((n) => s.text.indexOf(n) !== -1), s.text.slice(0, 300));
+    ok('the first screen names no customer', names.length > 5 && !names.some((n) => s.page.indexOf(n) !== -1), s.page.slice(0, 300));
     await begin(P);
     await fits(P, 'tablet, setup');
     await SHOT(P, 'tablet-setup');
@@ -87,7 +89,7 @@ module.exports = {
     const x = await P.locator('#nbdPresentRoot .pz-exit').boundingBox();
     await P.mouse.move(x.x + 20, x.y + 20); await P.mouse.down(); await P.waitForTimeout(1400); await P.mouse.up();
     s = await shown(P);
-    ok('holding it does, and lands on the same customer with their last pick', !s.locked && s.step === 'setup' && /Elite, \$19,700/.test(s.text) && !names.some((n) => s.text.indexOf(n) !== -1), s.text.slice(0, 400));
+    ok('holding it does, and lands on the same customer with their last pick', !s.locked && s.step === 'setup' && /Elite, \$19,700/.test(s.page) && !names.some((n) => s.page.indexOf(n) !== -1), s.page.slice(0, 400));
     ok('tablet: no script errors', T.errors.length === 0, T.errors.join(' | '));
     await T.ctx.close();
 

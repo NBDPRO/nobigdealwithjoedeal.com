@@ -81,7 +81,7 @@ html[data-layout="present"]:not(.pz-up):not(.pz-lock) body::after { animation: p
 #nbdPresentRoot .pz-hit span { color: var(--m); font-size: 15px; }
 
 /* photos */
-#nbdPresentRoot .pz-strip { display: flex; gap: 12px; overflow-x: auto; padding: 3px; margin: -3px; scroll-snap-type: x proximity; }
+#nbdPresentRoot .pz-strip { display: flex; gap: 12px; overflow-x: auto; padding: 3px; margin: -3px; scroll-snap-type: x proximity; scroll-padding: 0 3px; }
 #nbdPresentRoot .pz-photo { position: relative; flex: none; width: min(62vw, 260px); padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--og); cursor: pointer; scroll-snap-align: start; }
 #nbdPresentRoot .pz-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 #nbdPresentRoot .pz-photo span { position: absolute; left: 8px; bottom: 8px; padding: 4px 10px; border-radius: 999px; background: #1a1612; color: #fff; font: 700 13px/1.3 Barlow, sans-serif; }
@@ -91,14 +91,14 @@ html[data-layout="present"]:not(.pz-up):not(.pz-lock) body::after { animation: p
 #nbdPresentRoot .pz-big img { max-width: 100%; max-height: calc(100% - 90px); object-fit: contain; border-radius: 10px; }
 
 /* packages: a row to swipe on a phone, side by side when there is room */
-#nbdPresentRoot .pz-cards { display: flex; gap: 12px; overflow-x: auto; padding: 4px; margin: -4px; scroll-snap-type: x mandatory; }
+#nbdPresentRoot .pz-deck { display: flex; gap: 12px; overflow-x: auto; padding: 4px; margin: -4px; scroll-snap-type: x mandatory; }
 #nbdPresentRoot .pz-card {
   flex: 0 0 min(78vw, 320px); min-width: 0; box-sizing: border-box; padding: 18px; display: flex; flex-direction: column; gap: 8px; scroll-snap-align: center;
   border: 2px solid var(--rule); border-radius: 18px; background: var(--s); color: var(--t); font-family: Barlow, sans-serif; text-align: left;
 }
 #nbdPresentRoot button.pz-card { cursor: pointer; }
 #nbdPresentRoot .pz-card.is-on { border-color: var(--pz-accent); box-shadow: 0 0 0 2px var(--pz-accent); }
-#nbdPresentRoot .pz-cards[data-n="1"] .pz-card { flex: 1 1 100%; }
+#nbdPresentRoot .pz-deck[data-n="1"] .pz-card { flex: 1 1 100%; }
 #nbdPresentRoot .pz-tier { font: 800 24px/1.1 "Barlow Condensed", Barlow, sans-serif; }
 #nbdPresentRoot .pz-price { font: 800 36px/1.05 "Barlow Condensed", Barlow, sans-serif; }
 #nbdPresentRoot .pz-text { font-size: 16px; line-height: 1.45; }
@@ -128,6 +128,7 @@ html[data-layout="present"]:not(.pz-up):not(.pz-lock) body::after { animation: p
 #nbdPresentRoot .pz-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 16px; background: var(--s); font-size: 18px; line-height: 1.45; }
 
 @media (max-width: 599px) {
+  #nbdPresentRoot .pz-rep .pz-bar .pz-btn { flex: 1 1 100%; }
   #nbdPresentRoot .pz-show .pz-acts { flex: 1 1 100%; }
   #nbdPresentRoot .pz-show .pz-acts .pz-btn { flex: 1 1 0; padding: 0 10px; }
   #nbdPresentRoot .pz-show .pz-sum { flex: 1 1 100%; flex-direction: row; align-items: baseline; justify-content: space-between; }
@@ -136,9 +137,9 @@ html[data-layout="present"]:not(.pz-up):not(.pz-lock) body::after { animation: p
   #nbdPresentRoot .pz-show { padding-left: 28px; padding-right: 28px; }
   #nbdPresentRoot .pz-show .pz-bar { margin-left: -28px; margin-right: -28px; padding-left: 28px; padding-right: 28px; }
   #nbdPresentRoot .pz-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  #nbdPresentRoot .pz-cards[data-n="2"] .pz-card, #nbdPresentRoot .pz-cards[data-n="3"] .pz-card { flex: 1 1 0; }
+  #nbdPresentRoot .pz-deck[data-n="2"] .pz-card, #nbdPresentRoot .pz-deck[data-n="3"] .pz-card { flex: 1 1 0; }
 }
 @media (min-width: 1100px) {
-  #nbdPresentRoot .pz-cards[data-n="4"] .pz-card, #nbdPresentRoot .pz-cards[data-n="5"] .pz-card { flex: 1 1 0; padding: 14px; }
+  #nbdPresentRoot .pz-deck[data-n="4"] .pz-card, #nbdPresentRoot .pz-deck[data-n="5"] .pz-card { flex: 1 1 0; padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { #nbdPresentRoot .pz-exit.is-held::before { transition: none; } }
