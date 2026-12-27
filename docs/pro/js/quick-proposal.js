@@ -123,13 +123,13 @@
       '<span class="qp-price' + (p.cents ? '' : ' soft') + '">' + (p.cents ? usd(p.cents) : p.ask ? 'Pick a size' : 'No price set') + '</span></button>' +
       (on ? questionsHtml(id) : '') + '</div>';
   }
-  function twoRoofs() { return L.roofsOf(S.on, tpl).length > 1; }
+  function twoRoofs() { return L.hold(S.on, tpl, null, S.permit) === 'roofs'; }
   function total() {
     if (!S.on.length || twoRoofs() || S.on.some(function (id) { return !priceOf(id).cents; })) return null;
     return paperFor(S.on);
   }
   // Not every town needs a permit, so it is asked and charged only on Yes (Joe, 2026-12-26).
-  function permitOpen(t) { return !!(t && t.paper.permitAsk && S.permit === null); }
+  function permitOpen(t) { return !!t && L.hold(S.on, tpl, t.paper, S.permit) === 'permit'; }
   function paintJobs() {
     var list = root.querySelector('#qpList'), ids = shown();
     var keep = root.querySelector('.qp-body').scrollTop;

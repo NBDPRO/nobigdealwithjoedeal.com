@@ -254,6 +254,11 @@
     });
   }
 
+  /** Why the proposal can't go on yet: 'roofs', 'permit' or ''. A permit is charged only on a yes, so an open question holds it. */
+  function hold(ids, template, paper, permit) {
+    return roofsOf(ids, template).length > 1 ? 'roofs' : paper && paper.permitAsk && typeof permit !== 'boolean' ? 'permit' : '';
+  }
+
   // A plain gable roof of this many squares: only used to size the scope lines
   // (ridge, eaves, rakes). The package price itself is squares x the rate.
   function roofMeasurements(a) {
@@ -384,7 +389,7 @@
   }
 
   var api = { ROOF: ROOF, JOBS: JOBS, FILTERS: FILTERS, match: match, heard: heard, payHeard: payHeard, questionsFor: questionsFor,
-    answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
+    answersFor: answersFor, openQuestions: openQuestions, roofsOf: roofsOf, hold: hold, selection: selection, workOf: workOf, splitTotal: splitTotal, plainName: plainName, breakdownOf: breakdownOf, quoteFrom: quoteFrom, roofMeasurements: roofMeasurements };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NBDQuickProposal = api;
 })(typeof window !== 'undefined' ? window : null);

@@ -166,9 +166,9 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
   const roofAt = (permit) => w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash', permit }, L.selection({ on: [V], answers: { [V]: { sq: 24 } }, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 })));
   const none = roofAt(null), no = roofAt(false), yes = roofAt(true);
   ok('a job with a permit line asks, and charges the permit only on a yes', none.permitAsk && no.permitAsk && yes.permitAsk && none.totalCents === no.totalCents && yes.totalCents > no.totalCents, [none.totalCents, no.totalCents, yes.totalCents]);
-  ok('two whole roofs are never one proposal: the second would not be in the total', L.roofsOf(['new_roof', 'jt_fr_garage'], (id) => byId[id]).length === 2 && L.roofsOf(['new_roof', 'jt_rr_pipe_boot_1', K, 'jt_sp_epdm_flat_full'], (id) => byId[id]).length === 1 && /twoRoofs\(\) \|\|/.test(read('docs/pro/js/quick-proposal.js')));
+  ok('two whole roofs are never one proposal: the second would not be in the total', L.roofsOf(['new_roof', 'jt_fr_garage'], (id) => byId[id]).length === 2 && L.roofsOf(['new_roof', 'jt_rr_pipe_boot_1', K, 'jt_sp_epdm_flat_full'], (id) => byId[id]).length === 1);
   ok('a small repair never asks about a permit', w.JobTemplatesUI.quickPaper(Object.assign({ jobMode: 'cash' }, L.selection({ on: ['jt_rr_pipe_boot_1'], answers: {}, template: (id) => w.JobTemplates.get(id), gutterPerFoot: 0 }))).permitAsk === false);
-  ok('the screen will not go on while the permit question is open', /permitOpen\(t\)\) \{ S\.step = 'jobs'/.test(read('docs/pro/js/quick-proposal.js')));
+  ok('an open permit question, or a second roof, holds the proposal', L.hold([V], (id) => byId[id], none, null) === 'permit' && L.hold([V], (id) => byId[id], none, false) === '' && L.hold([V], (id) => byId[id], none, true) === '' && L.hold(['new_roof', 'jt_fr_garage'], (id) => byId[id], none, true) === 'roofs');
 }
 
 console.log('QUICK PROPOSAL — ships off');
