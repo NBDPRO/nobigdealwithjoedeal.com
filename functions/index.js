@@ -1053,6 +1053,9 @@ exports.subPaperworkWatch = require('./sub-paperwork-watch').subPaperworkWatch;
 // Monday 07:30 ET: one Agent-inbox report to the owner (collected last week, estimates awaiting signature,
 // calls to return, jobs this week). Never a customer or rep. DRY-RUN unless OWNER_WEEKLY_DIGEST_ENABLED=true.
 exports.ownerWeeklyDigest = require('./owner-weekly-digest').ownerWeeklyDigest;
+// Monday 07:45 ET (2026-12-27, J-058): one email to the platform owner only (lead spend, jobs won by source, margins, unpaid
+// balances). Never a customer, a rep or another company. DRY-RUN unless MONDAY_MONEY_ENABLED=true.
+exports.mondayMoneyEmail = require('./monday-money').mondayMoneyEmail;
 // 08:00 / 12:00 / 17:00 ET (2026-11-25, roadmap step 17B): the CRM lanes the office sweep and the local radar ran
 // (first-contact reminders, quiet proposals, overdue follow-ups, 30-day / one-year check-in drafts) filed through
 // crmMcp's runTool as Marcus / Tucker with dedupe keys, for companies with agent_settings.officePlanner === true.
