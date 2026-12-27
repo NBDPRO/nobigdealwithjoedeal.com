@@ -103,6 +103,10 @@ const evil = QQ.renderHtml(QQ.buildModel({ lines: [{ text: '<img src=x onerror=a
 ok('PDF escapes typed text', evil.indexOf('<img src=x') === -1);
 const ky = QQ.buildModel({ lines: [{ text: 'Roof section', price: '3000' }], lead, kyInsurance: true, termsText: '50% due now' });
 ok('KY job keeps the KY terms whatever was typed', /Nothing is due at signing/.test(ky.terms.text) && ky.cardFeeNote === '');
+const finalContract = 'Work will begin only after the homeowner and the contractor sign the final contract.';
+ok('the final contract sentence sits under the acceptance box, before the signatures', html.split(finalContract).length === 2
+  && html.indexOf('I accept the work above') < html.indexOf(finalContract) && html.indexOf(finalContract) < html.indexOf('Customer signature'));
+ok('no payment link for a Kentucky insurance quote, whatever amount is picked', ['deposit', 'base', 'withOption'].every((c) => QQ.paymentLinkPlan(big, QQ.defaultTerms({ totalCents: big.baseTotalCents }), c, true).reason === 'KY_INSURANCE'));
 const mail = QQ.buildEmail(model, { url: 'https://buy.stripe.com/test_abc', amountCents: 135000, feeCents: 4050 });
 ok('email names the attachment, totals and link', /attached/.test(mail.text) && /\$1,350\.00/.test(mail.text) && /buy\.stripe\.com\/test_abc/.test(mail.text) && /3% card processing fee/.test(mail.text));
 ok('email passes the wording check', QQ.scanForbidden(mail.subject + '\n' + mail.text).length === 0);
@@ -216,7 +220,12 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
   // Kentucky insurance is read from the lead on the server.
   deps = fakeDeps({ lead: { state: 'KY', claimNumber: 'X1' } });
   const kyp = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
-  ok('KY lead: KY terms and no card fee', kyp.kyInsurance === true && /Nothing is due at signing/.test(kyp.terms.text) && kyp.linkChoices.every((c) => c.feeCents === 0));
+  ok('KY lead: KY terms and no card fee', kyp.kyInsurance === true && /Nothing is due at signing/.test(kyp.terms.text) && kyp.linkChoices.length === 0);
+  deps.docs['estimates/q1'].quickQuote.paymentLink = { url: 'https://buy.stripe.com/test_ky', choice: 'base', amountCents: 135000, feeCents: 0, totalCents: 135000 };
+  const kyOld = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
+  ok('KY lead: a link saved before this fix stays out of the email', kyOld.paymentLink === null && !/test_ky/.test(kyOld.text));
+  ok('KY lead: that link is refused on send', await expectErr(server.handle(deps, caller, { action: 'send', quoteId: 'q1', includeLink: true }), 'link_stale'));
+  ok('KY lead: no new link is made', await expectErr(server.handle(deps, caller, { action: 'link', quoteId: 'q1', choice: 'base' }), 'bad_choice'));
 
   console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
