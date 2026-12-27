@@ -215,6 +215,15 @@ const OTHERS = {
     ok('payments could not load: said, never $0', /Your payments couldn’t load/.test(i.html()) && !/\$\d|\d%/.test(i.html()));
     const s = await open({ noInvoices: true, revenue: 'loading' });
     ok('still loading says so, then says it is slow', /Adding up your jobs/.test(s.html()) && (await s.tick(20000), /Still loading/.test(s.html())));
+    // live, 2026-12-27: the payments were asked for once, the answer was dropped, and the screen said "Still loading" for good
+    const lost = { noInvoices: true, revenue: 'unknown' }, l = await open(lost), asks = () => l.calls.filter((x) => x === 'invoices').length, first = asks();
+    await l.tick(4000); lost.noInvoices = false; l.w.NBDRevenue.cached = () => [{ leadId: 'W' }]; await l.tick(1000);
+    ok('the first ask for payments is lost: it asks again and fills in', first === 1 && asks() === 2 && /45%/.test(l.html()), first + ' then ' + asks());
+    await l.tick(9000);
+    ok('and stops asking once it has them', asks() === 2, String(asks()));
+    const late = await open({ claims: { user_id: 'u1' } }), solo = late.calls.join();
+    late.w._userClaims = OWNER; await late.tick(1000);
+    ok('the company lands on the login after the first read: the costs are read again for the company', /userId=u1/.test(solo) && !/companyId=u1/.test(solo) && late.calls.indexOf('read expenses?companyId=u1') !== -1 && /45%/.test(late.html()), late.calls.join());
   }
 
   console.log('\n5. nothing is sent, written or kept');

@@ -145,9 +145,11 @@
     var v = [1, 3, 5].map(function (i) { var n = parseInt(hex.slice(i, i + 2), 16) / 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); });
     return 1.05 / (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] + 0.05) >= 4.5 ? '#ffffff' : '#1a1612';
   }
+  // The brand's own logo has white letters, for a dark page. This page is light, so it takes the navy one.
+  var DARK_LOGO = /^(https:\/\/nobigdealwithjoedeal\.com\/assets\/images\/nbd-logo)\.png(?:\?.*)?$/;
   function company(b, phone) {
     var x = b || {}, c = x.colors || {}, nm = str(x.legalName || x.displayName, 80), ac = /^#[0-9a-f]{6}$/i.test(c.accent || '') ? c.accent : '#BD5728';
-    return { name: nm, logo: /^https:\/\/[^"'<>\s]+$/.test(String(x.logoUrl || '')) ? String(x.logoUrl) : '', accent: ac, ink: inkOn(ac), phone: str(phone, 24) };
+    return { name: nm, logo: /^https:\/\/[^"'<>\s]+$/.test(String(x.logoUrl || '')) ? String(x.logoUrl).replace(DARK_LOGO, '$1-light-bg.png') : '', accent: ac, ink: inkOn(ac), phone: str(phone, 24) };
   }
 
   /**
