@@ -142,7 +142,7 @@
       // sends each receipt line to it as well. Same files and keys as the
       // estimates bundle; they do nothing while the flag is off.
       'js/price-logic.js?v=13',
-      'js/price-ledger.js?v=12',
+      'js/price-ledger.js?v=13',
       // Receipt import search / filter + type-ahead job picker (2026-10-19): inert until the receiptSorterQueue flag is on.
       'css/receipt-review.css?v=2', 'js/receipt-filter-logic.js?v=1', 'js/receipt-review-ui.js?v=1',
       // Receipt sorter queue (2026-10-18): inert until the receiptSorterQueue flag is on.
@@ -314,7 +314,7 @@
       // "Stores & prices" sheet on each product card. Dark unless the flag is on.
       'js/price-logic.js?v=13',
       'css/price-ledger.css?v=6',
-      'js/price-ledger.js?v=12',
+      'js/price-ledger.js?v=13',
       'js/price-offers-ui.js?v=12',
       // Slice 3: Import prices and Compare suppliers (owner / company admins).
       'js/price-import.js?v=5',

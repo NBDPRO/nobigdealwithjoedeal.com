@@ -19,7 +19,8 @@
  *                                              Thumbtack opportunities cards,
  *                                              touch cadence: flag leadCadence)
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
- *                                              list at the company's suppliers, 2026-11-18)
+ *                                              list at the company's suppliers, 2026-11-18;
+ *                                              js/item-photos*.js: item pictures, 2026-12-26)
  *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
@@ -68,8 +69,8 @@
       'js/lead-cadence-logic.js?v=1',
       'js/lead-cadence.js?v=1'
     ],
-    supplierpricing: ['js/price-materials.js?v=5'],
-    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=1'],
+    supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=1', 'js/item-photos-bulk.js?v=1'],
+    productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=2'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],

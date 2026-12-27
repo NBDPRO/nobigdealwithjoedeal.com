@@ -12,7 +12,7 @@
  *     2026-12-25, xactCosts.<code>.materialCost for the product's linked estimate codes,
  *     so new quotes use the approved price); undoQuoteCost (the same, one code back);
  *     savePhoto (2026-11-18: a product's or an item's photo, re-encoded, in Storage
- *     product-photos/{companyId}/…; 20 an hour per person); setEstimateCodes (2026-11-18:
+ *     product-photos/{companyId}/…; 1,000 an hour per person); setEstimateCodes (2026-11-18:
  *     which estimate codes price from a product on the materials list); removeDocument (slice 9:
  *     voids a read document's price rows, deletes its stored original); setCodeRatio
  *     (2026-11-18: one product unit in a code's estimate unit, e.g. 1 roll = 10 squares).
@@ -131,8 +131,9 @@ async function priceLedgerSave(request) {
   const op = request.data && request.data.op;
   const caller = await priceCaller(request, op === 'flagRecheck' ? 'staff' : 'admin', 'priceLedgerSave', 60);
   if (typeof op !== 'string' || !Object.prototype.hasOwnProperty.call(Store.saveOps, op)) throw new HttpsError('invalid-argument', 'Unknown operation');
-  // A photo is re-encoded on the server: its own, tighter limit (20 an hour per person).
-  if (op === 'savePhoto') await callableRateLimit(request, 'priceLedgerSavePhoto', 20, 3_600_000);
+  // A photo is re-encoded on the server: its own limit an hour per person. 20 until 2026-12-26 (J-079);
+  // now enough for one whole product library in one "Add photos" batch.
+  if (op === 'savePhoto') await callableRateLimit(request, 'priceLedgerSavePhoto', 1000, 3_600_000);
   const data = (request.data && typeof request.data.data === 'object' && request.data.data) || {};
   const out = await Store.saveOps[op](getFirestore(), caller.companyId, data, { uid: caller.uid, role: caller.role }, Date.now());
   if (!out.ok) {

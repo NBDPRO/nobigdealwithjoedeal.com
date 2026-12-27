@@ -159,7 +159,10 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-26: productcatalog brings its own sheet, first, so a page with the flag off never fetches it.
   const pc = (B.productcatalog || []).map(base);
   ok('productcatalog loads its sheet, then the logic, then the screen', pc.join() === 'css/product-catalog.css,js/product-catalog-logic.js,js/product-catalog.js', pc);
-  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  // 2026-12-26: supplierpricing brings the item pictures' own sheet, for the same reason.
+  const sp = (B.supplierpricing || []).map(base);
+  ok('supplierpricing loads the materials list, then the item pictures with their one sheet', sp.join() === 'js/price-materials.js,css/item-photos.css,js/item-photos.js,js/item-photos-bulk.js', sp);
+  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');
