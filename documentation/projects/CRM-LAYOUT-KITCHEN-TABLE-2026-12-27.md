@@ -24,11 +24,13 @@ What the page can't do is stop the phone's own notifications. The setup screen s
 | Which packages, and their prices | `estimate.prices`, or `NBDAcceptedTier.offerableTierPrices()` for a line-by-line estimate |
 | What is due when | `NBDDepositRule.fromEstimate()` |
 | What's included | line names only (`NBDCustomerEstimateRows.buildDisplayRows()`), money words left out |
-| Optional add-ons | the ones the rep put on that estimate's signing page |
+| Optional add-ons | the ones frozen on that signing page when its link was made (`deal.linkedAddOns`), never ones picked since; a link made before 2026-12-27 shows none until it is sent again |
 
-- It never makes a signing page. The estimate's Send step does, after its price and margin checks. With no signing page, or one with other prices, Review and sign does not show, and the setup screen says how to make one.
+- It never makes a signing page. The estimate's Send step does, after its price and margin checks. With no signing page, or one with other prices or another package, Review and sign does not show, and the setup screen says how to make one.
 - Nothing is saved or sent. A package tapped here changes nothing on the estimate; the setup screen shows the last one picked.
 - No monthly payment (Joe, 2026-12-02). Job photos only, no supplier product photos (Joe, 2026-11-18).
 - Signed, deleted and unpriced estimates are not offered.
+- Lincoln's wording for this screen (2026-12-27): a maker's system warranty is "included when the job meets" their requirements, "annual courtesy Roof Check" and never inspection, HailGuard in TAMKO's own claim. The signing page and contracts keep their words. No add-ons on an insurance job, whichever record says it is one. A phone number is offered only when the company has one.
+- For the attorney (Lincoln, 2026-12-27): does KRS 367.626 limit the 50% signing deposit shown on a Kentucky cash job? The terms are the ones estimates already print.
 
 Tests: `tests/layout-present-2026-12-27.test.js` (fills every other field with a marker and looks for it); painted checks in `tests/layouts-visual-audit/present.section.js` (every frame of a reload, a blocked script, a pop-up about another customer).

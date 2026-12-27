@@ -13,7 +13,7 @@ module.exports = {
       const est = { id: 'pz-est-1', leadId: 'sample-lead-07', userId: 'demo-owner', selectedTier: 'better', tier: 'better', priceMode: 'per-sq', mode: 'cash', prices: { good: 14150, better: 15950, best: 19700 }, grandTotal: 15950,
         notes: 'PRIVATE rep note', internalCost: 4321.11, marginPct: 43.21, status: 'draft',
         rows: [row('RFG RMV', 'Remove old shingles to the deck and haul them away', 2100), row('RFG 240-GAF-HDZ', 'GAF Timberline HDZ shingles', 7000), row('RFG SYN-GAF-TP', 'Synthetic underlayment', 1100), row('RFG IWS-GAF-WW', 'Ice and water shield at the eaves and valleys', 900), row('RFG DRIP', 'New drip edge', 600), row('RFG BOOT', 'New pipe boots', 300), row('X', 'Margin PRIVATE', 1)] };
-      const deal = { id: 'pz-deal-1', estimateId: est.id, status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/sample_ABCDEFGH123456', tiers: { good: { price: 14150 }, better: { price: 15950 }, best: { price: 19700 } }, choices: { addOns: [{ id: 'a1', name: 'Gutter guards', cents: 125000 }] } };
+      const deal = { id: 'pz-deal-1', estimateId: est.id, status: 'sent', acceptUrl: 'https://nobigdealwithjoedeal.com/deal/sample_ABCDEFGH123456', tiers: { good: { price: 14150 }, better: { price: 15950 }, best: { price: 19700 } }, linkedAddOns: { acceptUrl: 'https://nobigdealwithjoedeal.com/deal/sample_ABCDEFGH123456', items: [{ id: 'a1', name: 'Gutter guards', cents: 125000 }] } };
       setInterval(() => {
         if (Array.isArray(window._estimates) && !window._estimates.some((e) => e.id === est.id)) window._estimates.push(est);
         const C = window.CloseBoard; if (C && !C.__pz) { const was = C.findOpenDealForEstimate; C.__pz = 1; C.findOpenDealForEstimate = (id) => (id === est.id ? deal : was(id)); }

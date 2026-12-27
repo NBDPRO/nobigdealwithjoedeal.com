@@ -105,8 +105,9 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     est.rows.push({ code: 'X', desc: 'Crew cost $98765.43' }, { code: 'Y', desc: 'Margin LEAK' }, { code: 'Z', desc: 'Overhead LEAK' });
     const photos = PHOTOS.map((p) => fill(Object.assign({}, p), new Set(['urls', 'url', 'phase', 'internal', 'deleted'])));
     photos.push({ id: 'photo-0003', leadId: 'lead-2', url: 'https://x.example/LEAK-other-customer.jpg' }, { id: 'photo-0004', url: 'https://x.example/LEAK-nobody.jpg' }, { id: 'photo-0005', leadId: 'lead-1', url: 'javascript:LEAK' }, { id: 'photo-0006', leadId: 'lead-1', url: 'https://x.example/LEAK.jpg"onerror="x' });
-    const deal = fill(JSON.parse(JSON.stringify(DEAL)), new Set(['choices', 'acceptUrl', 'expiresAt', 'tiers']));
-    deal.choices = { addOns: [{ id: 'a', name: 'Gutter guards', cents: 120000, unitCents: 9876543, detail: 'LEAK', installer: 'LEAK' }, { name: 'LEAK markup', cents: 5 }] };
+    const deal = fill(JSON.parse(JSON.stringify(DEAL)), new Set(['choices', 'linkedAddOns', 'acceptUrl', 'expiresAt', 'tiers']));
+    deal.choices = { addOns: [{ name: 'LEAK picked after the link was made', cents: 5 }] };
+    deal.linkedAddOns = { acceptUrl: deal.acceptUrl, items: [{ id: 'a', name: 'Gutter guards', cents: 120000, unitCents: 9876543, detail: 'LEAK', installer: 'LEAK' }, { name: 'LEAK markup', cents: 5 }] };
     const brand = fill(JSON.parse(JSON.stringify(BRAND)), new Set(['logoUrl', 'displayName']));
     ok('the markers are really there (' + words.size + ' field names)', words.size > 400 && JSON.stringify(est).split('LEAK').length > 300 && JSON.stringify(photos).split('LEAK').length > 100);
     const v = view({ est, lead, photos, deal, brand }), h = L.showHtml(v, { ask: true, big: 'photo-0001' });
@@ -127,7 +128,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const v = view({ deal: DEAL });
     ok('each package: its name, its price, its order', v.cards.map((c) => c.label + ' ' + c.cents).join() === 'Standard 1310000,Preferred 1490000,Elite 1835000' && v.pick === 'better', JSON.stringify(v.cards.map((c) => [c.label, c.cents])));
     const CBC = w.CloseBoard.homeownerCards({ prices: { better: 14900 }, jobType: {}, roofMaker: 'gaf' })[0];
-    ok('its words and its warranty sentence come from the deal page\'s own code', v.cards[1].text === CBC.text && v.cards[1].warranty === CBC.warranty && /written workmanship/.test(CBC.warranty) && w.CloseBoard.generatePageHTML({ id: 'd', tiers: { better: { price: 14900 } }, roofMaker: 'gaf', address: 'Mason, OH' }).indexOf(CBC.text) !== -1);
+    ok('its words and its warranty sentence come from the deal page\'s own code', v.cards[1].text === CBC.text && v.cards[1].warranty === CBC.warranty.replace('warranty included', 'warranty included when the job meets GAF\'s requirements') && /written workmanship/.test(CBC.warranty) && w.CloseBoard.generatePageHTML({ id: 'd', tiers: { better: { price: 14900 } }, roofMaker: 'gaf', address: 'Mason, OH' }).indexOf(CBC.text) !== -1);
     ok('half down at signing, from the one deposit rule', /50%|\$7,450/.test(JSON.stringify(v.cards[1].pay)) && v.cards[1].pay.value === w.NBDDepositRule.fromEstimate(perSq(), { totalCents: 1490000, lead: LEAD, address: perSq().addr }).valueText, JSON.stringify(v.cards[1].pay));
     ok('line names on the package they were priced for; another package leaves out the parts it swaps', v.cards[1].scope.join() === 'Remove old shingles to the deck,GAF Timberline HDZ shingles,New drip edge' && v.cards[0].scope.join() === 'Remove old shingles to the deck,New drip edge', JSON.stringify(v.cards.map((c) => c.scope)));
     const tamko = view({ est: perSq({ rows: [row('RFG 240-TAMKO-TITAN', 'TAMKO Titan XT', 1, 2)] }) }), blind = L.homeownerView({ est: perSq(), lead: LEAD, brand: BRAND }, Object.assign({}, D, { RS: null }));
@@ -144,6 +145,29 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     ok('Review and sign opens the signing page made for this estimate', v.sign === DEAL.acceptUrl && /target="_blank" rel="noopener noreferrer">Review and sign/.test(L.showHtml(v, {})));
     const st = (x) => L.signing(Object.assign({}, DEAL, x), perSq().prices, NOW).state;
     ok('never one with other prices, one that ran out, or an address that is not a signing page', st({}) === 'ready' && st({ tiers: { good: { price: 1 } } }) === 'old' && st({ expiresAt: '2026-12-01T00:00:00Z' }) === 'old' && st({ acceptUrl: 'https://evil.example/x' }) === 'old' && L.signing(null, {}, NOW).state === 'none');
+    ok('nor one that offers a package this screen does not', st({ tiers: Object.assign({ beyond: { price: 21000 } }, DEAL.tiers) }) === 'old' && st({ tiers: Object.assign({ beyond: { price: 0 } }, DEAL.tiers) }) === 'ready');
+
+    // Lincoln's wording fixes, 2026-12-27
+    const guards = [{ name: 'Gutter guards', cents: 120000 }], linked = (x) => Object.assign({}, DEAL, { linkedAddOns: { acceptUrl: DEAL.acceptUrl, items: guards } }, x);
+    const adds = (x) => view(Object.assign({ deal: linked() }, x)).addOns.length;
+    ok('add-ons: the ones frozen on this signing page', adds() === 1 && /Choose any available add-ons on the signing page before you sign\./.test(L.showHtml(view({ deal: linked() }), {})));
+    ok('...not ones picked after it was made, and not another page\'s', adds({ deal: Object.assign({}, DEAL, { choices: { addOns: guards } }) }) === 0 && adds({ deal: linked({ acceptUrl: DEAL.acceptUrl + 'x' }) }) === 0);
+    ok('...and none on an insurance job, whichever record says it is one', [{ jobType: 'Insurance' }, { claimNumber: 'C1' }, { insCarrier: 'Acme' }, { insuranceCarrier: 'Acme' }].every((q) => adds({ lead: Object.assign({}, LEAD, q) }) === 0)
+      && adds({ est: perSq({ insurance: true }) }) === 0 && adds({ deal: linked({ insuranceClaim: true }) }) === 0);
+    const on = (report) => w.CloseBoard.addOnsOnLink({ choices: { addOns: [{ id: 'a', name: 'Gutter guards', cents: 120000, unitCents: 9 }, { id: 'b', name: 'Fan', cents: 4500 }] } }, 'u', report).items;
+    ok('a new link lists what the server put on it; if it kept fewer, or none, no add-on is shown', JSON.stringify(on({ addOns: 2, blocked: null })) === '[{"name":"Gutter guards","cents":120000},{"name":"Fan","cents":4500}]' && on({ addOns: 1, blocked: null }).length === 0 && on({ addOns: 0, blocked: 'insurance' }).length === 0 && on(undefined).length === 0);
+    ok('no company phone: no number is promised, and never "any time"', !/call or text|any time/.test(L.showHtml(view({ phone: '' }), { ask: true })) && /Questions\? Ask now\./.test(L.showHtml(view({ phone: '' }), { ask: true })));
+    const five = (rows) => view({ est: perSq({ rows, prices: { economy: 11000, good: 13100, better: 14900, best: 18350, beyond: 21000 } }) }).cards, gaf = five(perSq().rows), tam = five([row('RFG 240-TAMKO-TITAN', 'TAMKO Titan XT', 1, 2)]);
+    const said = gaf.concat(tam).map((c) => c.text + ' ' + c.warranty).join(' | ');
+    ok('a maker\'s system warranty is always "when the job meets" their requirements', gaf.length === 5 && /System Plus warranty included when the job meets GAF's requirements/.test(said) && /TAMKO Shield enhanced system warranty included when the job meets TAMKO's requirements/.test(said) && !/warranty included(?! when)/.test(said), said);
+    ok('a yearly courtesy Roof Check, never an inspection', /annual courtesy Roof Check included/.test(said) && !/inspection/i.test(said));
+    ok('HailGuard: what TAMKO says of it, not "the only shingle"', /TAMKO describes it as the only asphalt shingle system backed by a hail warranty/.test(said) && !/the only shingle/.test(said));
+    ok('the signing page keeps its own words', /annual courtesy inspection included/.test(w.CloseBoard.homeownerCards({ prices: { best: 1 }, jobType: {}, roofMaker: 'gaf' })[0].warranty));
+    const kp = await page({ mount: false }); vm.runInContext(read('docs/pro/js/ky-insurance-law.js'), kp.w); kp.w.ScriptLoader.loadBundle('closeboard');
+    const ky = (o2, addr) => kp.w.NBDPresentLogic.homeownerView({ est: perSq(Object.assign({ addr }, o2)), lead: Object.assign({}, LEAD, { address: addr, deductible: 1000 }), brand: BRAND, now: NOW }, { CB: kp.w.CloseBoard, AT: kp.w.NBDAcceptedTier, CER: kp.w.NBDCustomerEstimateRows, DR: kp.w.NBDDepositRule, RS: kp.w.NBDRoofSystems }).cards[0].pay;
+    const kpay = ky({ mode: 'insurance' }, '12 Sample Oak Ct, Covington, KY 41011');
+    ok('a Kentucky insurance job: nothing is due at signing', /\$0\b/.test(kpay.value) && !/1,?000/.test(kpay.value), JSON.stringify(kpay));
+
     ok('with none, there is no such button', !/Review and sign/.test(L.showHtml(view({}), {})));
   }
 
@@ -171,7 +195,7 @@ const visible = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     ok('what is remembered for a reload is ids, no name, address or price', Object.keys(kept).sort().join() === 'at,id,off,pick,uid' && !NAMES.test(p.session.nbd_presenting) && !/14900|1490000/.test(p.session.nbd_presenting));
     await p.click('pick', 'best');
     ok('tapping a package changes the total and the payment', /aria-checked="true" data-pz="pick" data-id="best"/.test(p.page()) && /<span>Elite<\/span><b>\$18,350<\/b>/.test(p.page()));
-    await p.click('ask'); ok('Ask a question', /call or text Sam Rep any time/.test(p.page()));
+    await p.click('ask'); ok('Ask a question', /Questions\? Ask now, or call or text Sam Rep: <b>\(859\) 555-0100<\/b>/.test(p.page()));
     for (const a of ['menu', 'goto', 'find', 'cover', 'choose', 'start', 'again', 'photo']) await p.click(a, 'est-2');
     ok('none of the rep\'s buttons do anything from here', /Maria Hart/.test(p.page()) && !/Otto/.test(p.page()) && p.went.length === 0);
     const k = await p.key('k', { ctrlKey: true });

@@ -109,13 +109,35 @@
   /**
    * The signing page already made for this estimate: { state: 'ready' | 'none' | 'old', url }.
    * This screen never makes one: the estimate's own Send step does, after its
-   * price checks. 'old' = its prices are not the ones on this screen, or it ran out.
+   * price checks. 'old' = its packages or prices are not the ones on this screen, or it ran out.
    */
   function signing(deal, pr, now) {
     if (!deal || !deal.acceptUrl) return { state: 'none', url: '' };
     var ok = /^https:\/\/[a-z0-9.-]+\/deal\/[A-Za-z0-9_-]{8,}$/i.test(String(deal.acceptUrl));
-    var until = Date.parse(deal.expiresAt || ''), same = Object.keys(pr).every(function (t) { return cents(deal.tiers && deal.tiers[t] && deal.tiers[t].price) === cents(pr[t]); });
+    var until = Date.parse(deal.expiresAt || ''), same = Object.keys(pr).every(function (t) { return cents(deal.tiers && deal.tiers[t] && deal.tiers[t].price) === cents(pr[t]); }) &&
+      Object.keys(deal.tiers || {}).every(function (t) { return !(deal.tiers[t] && Number(deal.tiers[t].price) > 0) || Object.prototype.hasOwnProperty.call(pr, t); });
     return ok && same && !(until && until < now) ? { state: 'ready', url: String(deal.acceptUrl) } : { state: 'old', url: '' };
+  }
+
+  /**
+   * The add-ons frozen on this signing page when its link was made (close-board.js
+   * getDealAcceptLink), never the ones picked since: the page would not have those.
+   */
+  function linkedAddOns(deal) {
+    var l = deal && deal.linkedAddOns;
+    return l && l.acceptUrl && l.acceptUrl === deal.acceptUrl && Array.isArray(l.items) ? l.items : null;
+  }
+  /** An insurance job, whichever record says so. Its page offers no add-ons. */
+  function insured(est, lead, deal) {
+    return isInsurance(est) || est.insurance === true || !!(deal && deal.insuranceClaim === true) ||
+      String(lead.jobType || '').toLowerCase() === 'insurance' || !!(lead.claimNumber || lead.insCarrier || lead.insuranceCarrier);
+  }
+  /** Lincoln's wording for this screen (2026-12-27). The signing page and contracts keep theirs. */
+  function plain(t) {
+    return String(t || '').replace(/GAF System Plus warranty included(?! when)/, '$& when the job meets GAF\'s requirements')
+      .replace(/TAMKO Shield enhanced system warranty included(?! when)/, '$& when the job meets TAMKO\'s requirements')
+      .replace(/\bannual courtesy inspection\b/gi, 'annual courtesy Roof Check')
+      .replace('the only shingle with a manufacturer hail warranty.', 'TAMKO describes it as the only asphalt shingle system backed by a hail warranty.');
   }
 
   /** White or near-black words on a colour, whichever reads better. */
@@ -147,16 +169,16 @@
       var next = p && p.ohio && p.ohio.reduced && p.ohio.milestoneCents > 0 ? 'Then ' + d.DR.fmtCents(p.ohio.milestoneCents) + ' when your materials are delivered or work begins' : '';
       return {
         id: String(c.tier), label: single ? 'Your Project' : str(c.label, 40), cents: total,
-        text: single ? 'Full scope as reviewed with your estimator.' : str(c.text, 240), warranty: str(c.warranty, 600), scope: scopeFor(est, c.tier, d),
+        text: single ? 'Full scope as reviewed with your estimator.' : str(plain(c.text), 240), warranty: str(plain(c.warranty), 600), scope: scopeFor(est, c.tier, d),
         pay: p ? { label: str(p.label, 80), value: str(p.valueText, 160), next: str(next, 160), terms: str(p.terms, 400) } : null,
       };
     });
-    var own = tierOf(est), who = str([lead.firstName, lead.lastName].filter(Boolean).join(' ') || est.owner, 80), add = x.deal && x.deal.choices && x.deal.choices.addOns, sg = signing(x.deal, pr, x.now || Date.now());
+    var own = tierOf(est), who = str([lead.firstName, lead.lastName].filter(Boolean).join(' ') || est.owner, 80), add = linkedAddOns(x.deal), sg = signing(x.deal, pr, x.now || Date.now());
     return {
       company: company(x.brand, x.phone), rep: /@/.test(String(x.rep || '')) ? '' : str(x.rep, 60), who: who, place: place,
       cards: cards, pick: cards.some(function (c) { return c.id === own; }) ? own : cards[0].id,
       photos: photosFor(x.photos, est.leadId, x.off, d).filter(function (p) { return p.on; }).map(function (p) { return { id: p.id, src: p.src, label: p.label }; }),
-      addOns: sg.state === 'ready' && !isInsurance(est) && Array.isArray(add) ? add.slice(0, MAX_ADDONS).map(function (a) { return { name: str(a && a.name, 80), cents: Math.round(Number(a && a.cents)) || 0 }; }).filter(function (a) { return a.name && a.cents > 0 && !INSIDE.test(a.name); }) : [],
+      addOns: sg.state === 'ready' && !insured(est, lead, x.deal) && add ? add.slice(0, MAX_ADDONS).map(function (a) { return { name: str(a && a.name, 80), cents: Math.round(Number(a && a.cents)) || 0 }; }).filter(function (a) { return a.name && a.cents > 0 && !INSIDE.test(a.name); }) : [],
       sign: sg.url,
     };
   }
@@ -191,9 +213,9 @@
       sec('photos', 'Your home', v.photos.length ? '<div class="pz-strip">' + v.photos.map(function (p, i) { return '<button type="button" class="pz-photo" data-pz="big" data-id="' + esc(p.id) + '" aria-label="Photo ' + (i + 1) + ', make it bigger"><img src="' + esc(p.src) + '" alt="">' + (p.label ? '<span>' + esc(p.label) + '</span>' : '') + '</button>'; }).join('') + '</div>' : '') +
       sec('cards', many ? 'Choose your package' : 'Your price', '<div class="pz-deck"' + (many ? ' role="radiogroup" aria-label="Packages"' : '') + ' data-n="' + v.cards.length + '">' + v.cards.map(function (x) { return cardHtml(x, x === c, many); }).join('') + '</div>') +
       '<div class="pz-two">' + sec('scope', 'What\'s included', c.scope.length ? '<ul class="pz-list">' + c.scope.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') +
-      '<div class="pz-side">' + sec('add', 'Optional add-ons', v.addOns.length ? '<ul class="pz-adds">' + v.addOns.map(function (a) { return '<li><span>' + esc(a.name) + '</span><b>+' + money(a.cents) + '</b></li>'; }).join('') + '</ul><p class="pz-fine">Pick these when you sign. Prices are before sales tax and are not in the total below.</p>' : '') +
+      '<div class="pz-side">' + sec('add', 'Optional add-ons', v.addOns.length ? '<ul class="pz-adds">' + v.addOns.map(function (a) { return '<li><span>' + esc(a.name) + '</span><b>+' + money(a.cents) + '</b></li>'; }).join('') + '</ul><p class="pz-fine">Choose any available add-ons on the signing page before you sign. Add-on prices are before sales tax and are not in the total below. The signing page shows which add-ons are available for your package, what they exclude, and your final total.</p>' : '') +
       sec('pay', 'Payment', c.pay ? '<p class="pz-due"><span>' + esc(c.pay.label) + '</span><b>' + esc(c.pay.value) + '</b></p>' + (c.pay.next ? '<p class="pz-fine">' + esc(c.pay.next) + '</p>' : '') + (c.pay.terms ? '<p class="pz-fine">' + esc(c.pay.terms) + '</p>' : '') : '') + '</div></div>' +
-      (u.ask ? '<div class="pz-ask" role="status"><p>Questions? Ask now, or call or text ' + esc(asks || 'us') + ' any time' + (v.company.phone ? ': <b>' + esc(v.company.phone) + '</b>' : '.') + '</p><button type="button" class="pz-btn" data-pz="ask">Close</button></div>' : '') +
+      (u.ask ? '<div class="pz-ask" role="status"><p>' + (v.company.phone ? 'Questions? Ask now, or call or text ' + esc(asks || 'us') + ': <b>' + esc(v.company.phone) + '</b>' : 'Questions? Ask now.') + '</p><button type="button" class="pz-btn" data-pz="ask">Close</button></div>' : '') +
       '<div class="pz-bar"><p class="pz-sum" role="status"><span>' + esc(c.label) + '</span><b>' + money(c.cents) + '</b></p><div class="pz-acts"><button type="button" class="pz-btn" data-pz="ask" aria-expanded="' + !!u.ask + '">Ask a question</button>' +
       (v.sign ? '<a class="pz-btn pz-go" data-pz-sign href="' + esc(v.sign) + '" target="_blank" rel="noopener noreferrer">Review and sign</a>' : '') + '</div></div>' +
       (big ? '<div class="pz-big" role="dialog" aria-modal="true" aria-label="Photo"><img src="' + esc(big.src) + '" alt=""><button type="button" class="pz-btn" data-pz="small">Close photo</button></div>' : '') + '</div>';

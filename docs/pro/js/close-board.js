@@ -1570,6 +1570,16 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   const _linkRefusal = {};
   function linkRefusal(dealId) { return _linkRefusal[String(dealId)] || null; }
 
+  // The add-ons a new link really carries, for Kitchen-Table Presentation
+  // (layouts/present-logic.js, 2026-12-27): the rep can change deal.choices
+  // later and the link does not follow. `report` is the server's; it says how
+  // many it kept, not which, so when it dropped any, none are listed.
+  function addOnsOnLink(deal, acceptUrl, report) {
+    const sent = (deal.choices && Array.isArray(deal.choices.addOns)) ? deal.choices.addOns : [];
+    const all = !!report && !report.blocked && Number(report.addOns) === sent.length;
+    return { acceptUrl, items: all ? sent.map(a => ({ name: String((a && a.name) || ''), cents: Math.round(Number(a && a.cents)) || 0 })) : [] };
+  }
+
   // Build the first-party ACCEPT link for a deal: upload the interactive HTML
   // to Storage, then mint a single-use token via createDealAcceptToken. The
   // homeowner opens /deal/<token> (served same-origin by getDealRoom) and can
@@ -1629,6 +1639,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       if (blocked && window.showToast) _loadChoices().catch(() => null).then((C) => window.showToast('The link is ready without add-ons. ' + ((C && C.why(blocked)) || ''), 'warning'));
       if (acceptUrl) {
         deal.acceptUrl = acceptUrl;
+        deal.linkedAddOns = addOnsOnLink(deal, acceptUrl, res.data.choices);
         // This link's own last day, so the board and the page name the same one.
         const until = Number(res.data.expiresAt);
         if (until > 0) {
@@ -2157,6 +2168,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
     // Upload the page + mint the single-use /deal/<token> accept link (null on
     // failure; the reason is already toasted).
     getAcceptLink: getDealAcceptLink,
+    addOnsOnLink,
     linkRefusal: linkRefusal,
     markShared,
     submitCreate: submitCreateForm,
