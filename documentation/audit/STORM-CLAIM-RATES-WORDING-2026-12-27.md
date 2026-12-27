@@ -11,7 +11,7 @@ This is a wording check, not legal advice.
 |---|---|---|
 | Ohio law that bars a home rate increase after a storm claim | ORC chapters [3935](https://codes.ohio.gov/ohio-revised-code/chapter-3935) and [3937](https://codes.ohio.gov/ohio-revised-code/chapter-3937) | None found. Loss experience and catastrophe hazards are listed rate factors. |
 | Where the "no-fault" idea may come from | [ORC 3937.22](https://codes.ohio.gov/ohio-revised-code/section-3937.22) | Bars an increase after an accident the driver didn't cause, for private passenger **auto** policies only. That this is the origin is our guess. |
-| Ohio Department of Insurance | Homeowners guide, 2012 edition | Lists claim history as a cost factor and says two or three claims in five years can lead to nonrenewal. Read from a copy on another site; the state's own link did not open. |
+| Ohio Department of Insurance | [Homeowners guide](https://insurance.ohio.gov/consumers/homeowner/homeowners-insurance-guide) (official page dated September 13, 2019) | Lists claim history as a cost factor and says two to three claims within five years may lead to cancellation or nonrenewal. Lincoln read the official page on 2026-12-27; it did not open for us, and we read a 2012 copy on another site that says the same. |
 | Kentucky law | [KRS 304.20-340(7)](https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=29505) | An insurer can't decline or end a policy only because of natural-cause losses that couldn't have been prevented. It says nothing about rates. |
 
 ## Not confirmed
@@ -35,5 +35,5 @@ Three website pages soften the rates answer instead of leaving it to the
 insurer: `docs/services/storm-damage-fairfield-oh.html` ("typically does not
 raise rates"), `storm-damage-mt-orab-oh.html` ("less likely to trigger rate
 increases") and `storm-damage-lexington-ky.html` ("generally treated
-differently"). `hail-damage-insurance-claim.html` has the answer to copy, though
+differently"). Replace the rates answer on `hail-damage-insurance-claim.html` as well, because
 it keeps the "generally treated differently" line too.

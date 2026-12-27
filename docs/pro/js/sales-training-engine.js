@@ -132,7 +132,7 @@
               feedback: 'You answered a question she didn\'t really ask by quoting dollar amounts. "$15,000" is all she heard. Now she\'s scared, not motivated. "Insurance covers storm damage" is also a promise only her insurer can make. And "get the ball rolling today" after she just learned about the problem 60 seconds ago is pushy. Let the urgency come from the situation, not from you.'
             },
             {
-              text: '"This means your roof has sustained hail damage. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect and document everything, you decide whether to file a claim, the adjuster comes out, and your insurer decides what it will pay toward. Would you like me to get started with the inspection?"',
+              text: '"This means your roof has sustained hail damage. The granules are the protective coating on your shingles. Without them, you\'re looking at UV degradation, water penetration, and eventually leaks. I deal with this every day in neighborhoods like yours after storms. The standard process is: I inspect and document everything, you decide whether to file a claim, the adjuster comes out, and your insurer decides what it will pay for. Would you like me to get started with the inspection?"',
               nextNode: 'close_win',
               score: 22,
               tags: { technical: 30, authority: 25, closing: 15, empathy: 10, rapport: 5 },
@@ -199,7 +199,7 @@
           prompt: 'She steps back. "Whoa, slow down. I didn\'t say you could get on my roof. I don\'t even know your name. And \'zero out of pocket\' sounds too good to be true. I think I need to talk to my husband first."',
           options: [
             {
-              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in [your area]. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. If you file a claim, your insurer decides what it will pay, and your deductible comes out of your pocket. So there IS a cost, and nobody can promise you the rest until your insurer decides. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
+              text: '"You\'re absolutely right, and I apologize for getting ahead of myself. I\'m [Name] with [company name] — we\'re a local company based right here in [your area]. And you\'re smart to be cautious about the \'zero out of pocket\' thing — let me explain what that actually means. If you file a claim, your insurer decides what it will pay, and your deductible comes out of your pocket. So there IS a cost, and nobody can promise you that insurance will pay the rest. Would it help if I just showed you what storm damage looks like on the shingles? I can do that right here from the ground."',
               nextNode: 'demo',
               score: 22,
               tags: { empathy: 25, rapport: 20, technical: 20, objection: 20, authority: 15 },
@@ -581,7 +581,7 @@
           prompt: 'They look at each other. He nods slowly. She says: "Okay, asking our agent first makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
           options: [
             {
-              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Depending on your policy, it\'s usually between $1,000 and $2,500. So let\'s find out what the repair costs first, then put the two numbers side by side. If the damage is small, a claim may not help you. If it\'s big, you\'ll know what you\'d be asking your insurer to look at. Some people save up over the few weeks while the claim processes, and most contractors — us included — don\'t collect the deductible until the work is complete. So you have time."',
+              text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Your deductible depends on your policy, and wind or hail may have a separate deductible, so check with your agent. So let\'s find out what the repair costs first, then put the two numbers side by side. If the damage is small, a claim may not help you. If it\'s big, you\'ll know what you\'d be asking your insurer to look at. Some people save up over the few weeks while the claim processes, and most contractors — us included — don\'t collect the deductible until the work is complete. So you have time."',
               nextNode: 'close_setup',
               score: 26,
               tags: { technical: 25, empathy: 25, objection: 25, closing: 20, rapport: 10 },
@@ -608,7 +608,7 @@
           prompt: 'She looks at him, then back at you. "I appreciate you coming by, but we\'re going to do some more research first. Can you leave us something with your info?"',
           options: [
             {
-              text: '"Absolutely. Here\'s my card. And I got ahead of myself on rates. I can\'t promise what your insurer will do, so please ask your agent." You also hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the Ohio Department of Insurance phone number at the bottom. "The state insurance department takes homeowners\' questions for free, so you don\'t have to take my word for any of it. No pressure at all."',
+              text: '"Absolutely. Here\'s my card. And I got ahead of myself on rates. I can\'t promise what your insurer will do, so please ask your agent." You also hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the phone number for the homeowner\'s state insurance department at the bottom: the Ohio Department of Insurance in Ohio, or the Kentucky Department of Insurance in Kentucky. "The state insurance department takes homeowners\' questions for free, so you don\'t have to take my word for any of it. No pressure at all."',
               nextNode: 'research_save',
               score: 22,
               tags: { authority: 25, empathy: 20, objection: 15, rapport: 15, technical: 15 },
@@ -1090,7 +1090,7 @@
           prompt: '"Still thinking about it. I\'ll call you when I\'m ready." He starts closing the door.',
           options: [
             {
-              text: '"Totally fair. One thing I should mention — a lot of policies put a deadline on storm claims, and it\'s been 5 months since the storm. Your agent can tell you your date. Want me to check back once you have it, so it doesn\'t slip by?"',
+              text: '"Totally fair. One thing I should mention — a lot of policies put a deadline on storm claims, and some time has passed since the storm. Your agent can tell you your date. Want me to check back once you have it, so it doesn\'t slip by?"',
               nextNode: 'callback_mid',
               score: 20,
               tags: { technical: 20, closing: 15, empathy: 10 },

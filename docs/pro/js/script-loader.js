@@ -80,7 +80,7 @@
     training: [
       // Step 4f (2026-05-17): sales-training.js split into engine +
       // ui modules + thin shim. Load order: engine → ui → shim.
-      'js/sales-training-engine.js?v=4',
+      'js/sales-training-engine.js?v=5',
       'js/sales-training-ui.js?v=4',
       'js/sales-training.js?v=2'
     ],
