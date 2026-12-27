@@ -740,6 +740,7 @@
     "inbox-overdue-days-2026-11-07.test.js",
     "refunds-in-revenue-2026-09-29.test.js",
     "void-invoice-no-pay-2026-12-21.test.js",
+    "hail-real-reports-2026-12-27.test.js",
     "smart-followup-ai-burst-2026-09-29.test.js",
     "stripe-crm-invoice-2026-09-29.test.js",
     "money-paper-2026-09-30.test.js",
