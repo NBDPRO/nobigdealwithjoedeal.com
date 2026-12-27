@@ -614,7 +614,7 @@
     // gated On my way path (Mission Control loads the same file).
     nextstop: [
       'css/next-stop.css?v=1',
-      'js/layouts/routeplan.js?v=2',
+      'js/layouts/routeplan.js?v=3',
       // Real road times (2026-10-16): routeDrive callable; the estimate stays the fallback.
       'js/route-drive.js?v=2',
       'js/next-stop.js?v=3'
