@@ -516,6 +516,34 @@ async function main() {
     ok('a three-hour-old draft: same question, no native confirm', B.asked.length === 1 && !B.calls.some((c) => c[0] === 'confirm'), B.calls.filter((c) => c[0] === 'confirm'));
   });
 
+  // 2026-12-27: the blank builder painted under the question autosaved over the
+  // stored draft, so a reload (or a closed tab) at the question lost the only copy.
+  await section('10b. The stored draft survives until the question is answered', async () => {
+    const d = { uid: 'u1', mode: 'line-item', tier: 'better', jobMode: 'cash', county: '', measurements: { rawSqft: 2100, pitch: 6, waste: 1.15 },
+      scope: [{ code: CODE, overrides: {} }], customer: { name: 'Devon Price', address: '1 Elm St, Dayton, OH 45402', phone: '', email: '', leadId: 'L1' }, savedAt: Date.now() - 60000 };
+    const other = Object.assign({}, d, { customer: { name: 'Glen Hartley', address: '', phone: '', email: '', leadId: 'L2' } });
+    const wait = () => new Promise(() => {});   // nobody answers
+    const B = boot({ store: { [DRAFT_KEY]: JSON.stringify(d) }, fs: { 'estimate_drafts/u1': { userId: 'u1', draft: other } } });
+    B.answers.push(wait);
+    await open(B, {});
+    await tick(500);   // past the autosave delay
+    ok('the question is up and the draft on this device is untouched', B.asked.length === 1 && B.store[DRAFT_KEY] === JSON.stringify(d), B.store[DRAFT_KEY]);
+    ok('...and so is the one in the cloud', !B.calls.some((c) => c[0] === 'setDoc') && B.fs['estimate_drafts/u1'].draft.customer.name === 'Glen Hartley');
+    const R = boot(B.carry());
+    R.answers.push('continue');
+    await open(R, {});
+    ok('reloaded without answering: asked again, and "Continue it" has all of it', R.asked.length === 1 && R.st().customer.name === 'Devon Price' && R.st().scope.length === 1 && R.st().measurements.rawSqft === 2100, [R.asked.length, R.st().customer]);
+    R.V2.updateMeasurement('rawSqft', 2400);
+    await tick(500);
+    ok('autosave runs again once it is answered', JSON.parse(R.store[DRAFT_KEY]).measurements.rawSqft === 2400, R.store[DRAFT_KEY]);
+    // Only a cloud copy: the first blank paint had already set the autosave going.
+    const C = boot({ fs: { 'estimate_drafts/u1': { userId: 'u1', draft: d } } });
+    C.answers.push(wait);
+    await open(C, {});
+    await tick(500);
+    ok('a cloud draft being asked about is not written over', C.asked.length === 1 && C.fs['estimate_drafts/u1'].draft.customer.name === 'Devon Price' && !C.calls.some((c) => c[0] === 'setDoc'), C.calls.filter((c) => c[0] === 'setDoc'));
+  });
+
   await section('11. A draft for one customer is asked about when starting for another, never thrown away (NC-10)', async () => {
     const draft = JSON.stringify({ uid: 'u1', mode: 'line-item', tier: 'better', jobMode: 'cash', county: '', measurements: { rawSqft: 2100, pitch: 6, waste: 1.15 },
       scope: [{ code: CODE, overrides: {} }], customer: { name: 'Devon Price', address: '1 Elm St, Dayton, OH 45402', phone: '', email: '', leadId: 'L1' }, savedAt: Date.now() - 60000 });
