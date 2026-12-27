@@ -54,7 +54,7 @@ function world(reports, o) {
     // both ends count, oldest first, and it stops at the cap without a word
     return { ok: true, json: async () => ({ features: rows.filter((r) => r[0] >= s && r[0] <= e).slice(0, CAP).map((r) => r[1]) }) };
   };
-  return { asked, store, async get() {
+  return { asked, store, setFail: (f) => { x.fail = f; }, async get() {
     const res = { headers: {}, status() { return this; }, json(b) { this.body = b; return this; }, set(k, v) { this.headers[k] = v; return this; } };
     await handler({ query: { lat: String(LAT), lon: String(LON) } }, res);
     return res;
@@ -103,6 +103,22 @@ const page = (() => {   // the page's own functions, run with a plain set of ele
     const w = world(hail), r = await w.get();
     ok('five years, five requests, as before', w.asked.length === 5 && r.body.counts.hail === 36, w.asked);
   }
+  {
+    const met = rep(RealDate.UTC(2025, 11, 27));
+    ok('a report on the minute two years meet counts once', (await world([met]).get()).body.counts.hail === 1);
+  }
+  {
+    // an answer kept before this change has no hailNear, and may have been cut off
+    const key = 'public_cache/' + require(F('asos-gust-logic')).stormReportCacheKey(LAT, LON);
+    const old = () => ({ fetchedAt: NOW - 3600000, data: { counts: { total: 1, hail: 1, wind: 0, tornado: 0, stormDays: 1 }, events: [], years: 5, radiusMi: 30 } });
+    const w = world(hail); w.store[key] = old();
+    const b = (await w.get()).body;
+    ok('an old kept answer is not served: it is read again', b.counts.hail === 36 && b.counts.hailNear === 36, b.counts);
+    ok('...and the new one is kept and served', typeof w.store[key].data.counts.hailNear === 'number' && (w.asked.length = 0, (await w.get()).body.counts.hail === 36) && w.asked.length <= 1, w.asked);
+    const d = world(hail, { fail: () => true }); d.store[key] = old();
+    const r = (await d.get()).body;
+    ok('...nor when the feed is down: the page says it could not check', r.empty === true && !(r.counts && r.counts.total), r);
+  }
   console.log('\n4 and 5. the page');
   {
     const old = Array.from({ length: 30 }, (_, i) => rep(NOW - (900 + i) * DAY)), wind = Array.from({ length: 260 }, (_, i) => rep(NOW - (i + 1) * DAY, { typetext: 'TSTM WND DMG', magf: null }));
@@ -113,6 +129,8 @@ const page = (() => {   // the page's own functions, run with a plain set of ele
     ok('a whole list says nothing extra', !/The list shows|could not be checked/.test(all['rc-rep-source'].textContent) && !/couldn’t be checked/.test(all['rc-teaser-sub'].textContent), all['rc-rep-source'].textContent);
     const g = page((await world(busy.concat(hail), { fail: (s, e, n) => n > 1 && e === '2026-12-27T15:00' }).get()).body);
     ok('a gap is said beside the count and under the list, with Try again', /there may be more/.test(g['rc-teaser-sub'].textContent) && /there may be more/.test(g['rc-rep-source'].textContent) && g['rc-retry'].hidden === false, [g['rc-teaser-sub'].textContent, g['rc-rep-source'].textContent]);
+    const one = page((await world([hail[0]]).get()).body), two = page((await world(hail.slice(0, 2)).get()).body);
+    ok('one report is "1 storm report", two are "2 storm reports", never "events"', one['rc-teaser-headline'].textContent === 'We found 1 storm report near this address' && two['rc-teaser-headline'].textContent === 'We found 2 storm reports near this address' && /\[1 storm report\]/.test(one['rc-rep-summary'].innerHTML), [one['rc-teaser-headline'].textContent, one['rc-rep-summary'].innerHTML]);
     const before = page({ counts: { total: 1, hail: 1 }, events: [{ type: 'hail', distanceMi: 3, date: at(NOW), magnitude: 1 }] });
     ok('an answer kept from before this change still counts its own rows', /1 hail within 10 mi/.test(before['rc-teaser-chips'].innerHTML));
   }

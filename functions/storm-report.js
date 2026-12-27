@@ -176,6 +176,8 @@ async function buildReport(lat, lon) {
     }
     streak = 0;
     for (const f of feats) {
+      // the feed answers both ends: the minute two years meet at belongs to the newer one
+      if (y > 0 && minuteOf(f.properties.valid) === minuteOf(iso(end))) continue;
       const e = toEvent(f, lat, lon);
       if (e) events.push(e);
     }
@@ -280,7 +282,8 @@ exports.stormReport = onRequest(
     try { const s = await ref.get(); if (s.exists) cached = s.data(); }
     catch (e) { logger.warn('stormReport: cache read failed', e); }
 
-    if (cached && cached.fetchedAt && now - cached.fetchedAt < CACHE_TTL_MS) {
+    // no hailNear: kept before 2026-12-27, when a year could come back cut off. Read it again.
+    if (cached && cached.fetchedAt && now - cached.fetchedAt < CACHE_TTL_MS && typeof cached.data?.counts?.hailNear === 'number') {
       let data = cached.data, through = cached.fetchedAt;
       if (now - through >= RECENT_TTL_MS) {
         const recent = await recentReports(db, now);
@@ -310,7 +313,7 @@ exports.stormReport = onRequest(
     } catch (err) {
       logger.error('stormReport: build failed', err);
       res.set('Cache-Control', 'no-store');                // a failure is retried, never held by a browser or the CDN
-      if (cached && cached.data) {
+      if (cached && cached.data && typeof cached.data.counts?.hailNear === 'number') {
         const out = await withWindGusts(cached.data, lat, lon, db);
         return res.status(200).json({ ...out, cached: true, stale: true, fetchedAt: cached.fetchedAt || 0, reportsThrough: cached.fetchedAt || null });
       }

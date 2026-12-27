@@ -318,7 +318,7 @@
       $('rc-retry').hidden = !S.data.partial;
       var h10 = hailWithin10();
       $('rc-teaser-headline').textContent = (c.total > 0)
-        ? 'We found ' + c.total + ' storm events near this address'
+        ? 'We found ' + c.total + (c.total === 1 ? ' storm report' : ' storm reports') + ' near this address'
         : 'No major storm reports logged near this address';
       $('rc-teaser-sub').textContent = (c.total > 0)
         ? 'Over the last ' + (S.data.years || 5) + ' years within ' + (S.data.radiusMi || 30) + ' miles: ' +
@@ -385,7 +385,7 @@
     var stormy = !d._err && !!(c.hail || c.tornado || c.wind > 3);
     var dataLine = '';
     if (!d._err && c.total > 0) {
-      dataLine = 'Official records show ' + c.total + ' storm event' + (c.total > 1 ? 's' : '') + ' within ' + (d.radiusMi || 30) +
+      dataLine = 'NWS records show ' + c.total + ' storm report' + (c.total === 1 ? '' : 's') + ' within ' + (d.radiusMi || 30) +
         ' miles of you in the last ' + (d.years || 5) + ' years (' + (c.hail || 0) + ' hail' + (d.maxHail ? ', up to ' + d.maxHail + '″' : '') +
         ')' + (hailNear ? ', ' + hailNear + ' hail report' + (hailNear > 1 ? 's' : '') + ' within 10 miles' : '') + '.';
     }
@@ -609,7 +609,7 @@
     var d = S.data || { counts: {}, events: [], _err: true };
     var c = d.counts || {}, failed = d._err === true;
     $('rc-rep-summary').innerHTML = failed ? '' :
-      stat(c.total || 0, 'storm events') + stat(c.hail || 0, 'hail') + stat(c.wind || 0, 'wind') +
+      stat(c.total || 0, c.total === 1 ? 'storm report' : 'storm reports') + stat(c.hail || 0, 'hail') + stat(c.wind || 0, 'wind') +
       stat(c.tornado || 0, 'tornado') + stat((Number(d.maxHail) || 0) + '″', 'max hail');
     // notable events: hail + tornado + severe/significant wind, newest first, cap 25
     var notable = (d.events || []).filter(function (e) { return e.type !== 'wind' || e.severity !== 'minor'; }).slice(0, 25);
