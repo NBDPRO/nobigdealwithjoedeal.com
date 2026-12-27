@@ -408,12 +408,35 @@ const pad = {
     this.current = null;
     el.padHint.classList.remove('hide');
   },
+  // The phone was turned with the sheet open: size the surface to the box again and keep the ink (the same fault as
+  // signature-widget.js fit(), 2026-12-26: ink past the old width was cut out of the signature).
+  fit() {
+    const r = el.pad.getBoundingClientRect();
+    if (!(r.width > 1 && r.height > 1) || (Math.abs(r.width - this.w) < 1 && Math.abs(r.height - this.h) < 1)) return;
+    const { strokes, current } = this;
+    this.init();
+    const pts = strokes.concat(current ? [current] : []).flat();
+    if (pts.length) {
+      const edge = 4;
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys);
+      const iw = Math.max(...xs) - x0, ih = Math.max(...ys) - y0;
+      const k = Math.min(1, (this.w - 2 * edge) / Math.max(iw, 1), (this.h - 2 * edge) / Math.max(ih, 1));
+      const dx = Math.max(edge, Math.min(x0, this.w - edge - iw * k));
+      const dy = Math.max(edge, Math.min(y0, this.h - edge - ih * k));
+      for (const p of pts) { p.x = dx + (p.x - x0) * k; p.y = dy + (p.y - y0) * k; }
+    }
+    this.strokes = strokes;
+    this.current = current;
+    this.redraw();
+  },
   pos(e) {
     const r = el.pad.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   },
   down(e) {
     e.preventDefault();
+    this.fit();
     try { el.pad.setPointerCapture(e.pointerId); } catch (_) {}
     this.current = [this.pos(e)];
     el.padHint.classList.add('hide');
@@ -968,6 +991,7 @@ async function boot() {
 // phone left strokes landing away from the finger.
 let resizeTimer = null;
 window.addEventListener('resize', () => {
+  if (!el.sheet.hidden && !el.padWrap.hidden) pad.fit();
   if (!pdfDoc) return;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(async () => {

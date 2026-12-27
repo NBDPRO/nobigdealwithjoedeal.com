@@ -119,7 +119,7 @@ function buildRecoveryEmailHtml({ firstName }) {
       <p style="font-size:15px;margin:0 0 16px;">Or if it's easier, just call or text me directly — I answer my own phone:</p>
       <p style="font-size:15px;margin:0 0 16px;"><strong>📞 (859) 420-7382</strong></p>
       <p style="font-size:15px;margin:0 0 8px;">Either way, no big deal.</p>
-      <p style="font-size:15px;margin:0;">— Joe</p>
+      <p style="font-size:15px;margin:0;">Joe Deal, Owner<br>No Big Deal Home Solutions</p>
     </div>
     <div style="text-align:center;font-size:12px;color:#6b7280;padding:20px 16px;">
       <p style="margin:0 0 6px;">No Big Deal Home Solutions · Greater Cincinnati, OH</p>
@@ -148,7 +148,8 @@ function buildRecoveryEmailText({ firstName }) {
     '',
     "Either way, no big deal.",
     '',
-    '— Joe',
+    'Joe Deal, Owner',
+    'No Big Deal Home Solutions',
     '',
     '---',
     'No Big Deal Home Solutions · Greater Cincinnati, OH',

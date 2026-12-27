@@ -561,7 +561,7 @@ if (!SW) { console.log('\n' + passed + ' passed, ' + failed + ' failed'); proces
   {
     const lead = read('lead-alert.js');
     ok('lead-alert: the tenant owner\'s alert text is exempt:internal', /guardTwilio\(getFirestore\(\), rawClient, \{ sendWindow: 'exempt:internal' \}\)/.test(lead));
-    ok('lead-alert: the instant request ack text is exempt:transactional', /\{ sendWindow: 'exempt:transactional' \}\)/.test(lead));
+    ok('lead-alert: the instant request ack text is exempt:transactional', /\{ sendWindow: 'exempt:transactional', exactText: true \}\)/.test(lead));
     ok('sms-functions: the three rep sends are exempt:manual (sendSMS, D2D, approved AI reply)', (read('sms-functions.js').match(/sendWindow: 'exempt:manual'/g) || []).length === 3);
     ok('call-center: the missed-call auto-text passes the lead to the central window', /messages\.create\(\{ to, from, body \}, \{ recipient/.test(read('call-center.js')));
   }

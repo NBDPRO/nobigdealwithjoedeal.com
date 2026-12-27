@@ -15,12 +15,13 @@
  *   better/good - 1 = 595/545 - 1 = 9.174% -> "roughly 9%"
  *   best/good   - 1 = 660/545 - 1 = 21.101% -> "roughly 21%"
  *
- * This suite does NOT hardcode "9%"/"21%" as the thing to protect —  it
- * computes the expected percentage from TIER_RATES directly and asserts
- * the marketing copy matches THAT, rounded the same way a human writing
- * "roughly N%" copy would round it. If TIER_RATES ever changes, this
- * suite reddens and forces a deliberate copy update instead of silently
- * drifting the way the original 15%/30% claim did for five months.
+ * This suite does NOT hardcode the percentages as the thing to protect: it
+ * computes them from the price ranges the site itself publishes (the Instant
+ * Estimate tool's asphalt ranges) and asserts every page's "+N%" agrees.
+ * 2026-12-26: it used to read TIER_RATES in estimate-config.js. A company's
+ * package prices now live in its own settings and stay out of this public
+ * repo, so that table is only the starting default and no longer NBD's price.
+ * If the published ranges change, this suite reddens until the copy follows.
  */
 const fs = require('fs');
 const path = require('path');
@@ -35,42 +36,30 @@ function assert(label, cond, detail) {
 }
 function group(name, fn) { console.log('\n' + name); fn(); }
 
-/* ── pull the real TIER_RATES out of the pricing engine ── */
-const CONFIG_SRC = read('docs/pro/js/estimate-config.js');
-const ratesBlock = CONFIG_SRC.slice(
-  CONFIG_SRC.indexOf('TIER_RATES: Object.freeze({'),
-  CONFIG_SRC.indexOf('}),', CONFIG_SRC.indexOf('TIER_RATES: Object.freeze({'))
-);
-group('TIER_RATES is present and liftable', () => {
-  assert('found TIER_RATES in docs/pro/js/estimate-config.js', ratesBlock.length > 0,
-    'if this moved, update the extractor — do NOT delete the suite');
+/* ── the published ranges, from the Instant Estimate tool ── */
+const TOOL = read('docs/assets/js/inline/4053149b2f.js');
+const m = /asphalt: \{ good: \[(\d+), (\d+)\],\s+better: \[(\d+), (\d+)\],\s+best: \[(\d+), (\d+)\] \}/.exec(TOOL);
+group('The published asphalt ranges are present and liftable', () => {
+  assert('found the three ranges in the Instant Estimate tool', !!m, 'if this moved, update the extractor, do NOT delete the suite');
 });
-const good = Number((ratesBlock.match(/good:\s*(\d+)/) || [])[1]);
-const better = Number((ratesBlock.match(/better:\s*(\d+)/) || [])[1]);
-const best = Number((ratesBlock.match(/best:\s*(\d+)/) || [])[1]);
-group('The three tier rates parsed as real numbers', () => {
-  assert('good is a positive number', good > 0, String(good));
-  assert('better is a positive number', better > 0, String(better));
-  assert('best is a positive number', best > 0, String(best));
-});
-if (!(good > 0 && better > 0 && best > 0)) {
-  console.log('\ncannot continue'); console.log(passed + ' passed, ' + (failed + 1) + ' failed'); process.exit(1);
-}
+if (!m) { console.log('\ncannot continue'); console.log(passed + ' passed, ' + failed + ' failed'); process.exit(1); }
+const mid = (a, b) => (Number(m[a]) + Number(m[b])) / 2;
+const good = mid(1, 2), better = mid(3, 4), best = mid(5, 6);
 
-// Same rounding a human writing "roughly N%" marketing copy would do —
-// round to the nearest whole percent, not truncate.
-const preferredPct = Math.round((better / good - 1) * 100);
-const elitePct = Math.round((best / good - 1) * 100);
+/* ── the figures the tier cards claim; every other page must repeat them ── */
+const GUARANTEE_CARDS = read('docs/services/the-nbd-guarantee/index.html');
+const claims = [...GUARANTEE_CARDS.matchAll(/<strong>\+(\d+)% over Standard<\/strong>/g)].map((x) => Number(x[1]));
+const [preferredPct, elitePct] = claims;
+// Ranges are rounded to $5, so "about N%" may sit up to a point from their ratio.
+const near = (claim, ratio) => Math.abs(claim - (ratio - 1) * 100) <= 1;
 
-group('The computed premiums are what this suite expects to find in copy (sanity, not the assertion itself)', () => {
-  // 2026-10-02 repricing: 660/550 - 1 = 20%, 770/550 - 1 = 40% (were 9/21 at 545/595/660).
-  assert('Preferred premium computes to 20% at current rates', preferredPct === 20,
-    'got ' + preferredPct + '% from ' + better + '/' + good);
-  assert('Elite premium computes to 40% at current rates', elitePct === 40,
-    'got ' + elitePct + '% from ' + best + '/' + good);
+group('The tier cards\' premiums agree with the published ranges', () => {
+  assert('two tier cards state a premium', claims.length === 2, String(claims));
+  assert('Preferred over Standard', near(preferredPct, better / good), preferredPct + '% vs ' + ((better / good - 1) * 100).toFixed(1) + '%');
+  assert('Elite over Standard', near(elitePct, best / good), elitePct + '% vs ' + ((best / good - 1) * 100).toFixed(1) + '%');
 });
 
-/* ── check every marketing-copy location against the COMPUTED value ── */
+/* ── check every marketing-copy location against those figures ── */
 const GUARANTEE = read('docs/services/the-nbd-guarantee/index.html');
 const BUILD = read('docs/services/the-nbd-build/index.html');
 
@@ -105,8 +94,8 @@ group('docs/services/the-nbd-build/index.html matches the real pricing engine', 
 /* 2026-09-27 price-validation lane: two more copies of the old 15%/30%
  * premiums had survived — the llms.txt "Promise" prose (what AI answer
  * engines quote) and the LumaNail FAQ, whose visible answer and FAQPage
- * JSON-LD answer must stay identical. Elite-over-Preferred is computed the
- * same way: best/better - 1 = 660/595 - 1 = 10.9% -> "~11%". */
+ * JSON-LD answer must stay identical. Elite-over-Preferred comes from
+ * the same ranges. */
 const elitePreferredPct = Math.round((best / better - 1) * 100);
 const LLMS = read('docs/llms.txt');
 const LUMA = read('docs/services/lumanail/index.html');

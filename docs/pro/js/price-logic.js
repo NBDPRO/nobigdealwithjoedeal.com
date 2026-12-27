@@ -753,7 +753,7 @@ function plByNewest(a, b) { return plNewer(a, b) ? -1 : (plNewer(b, a) ? 1 : 0);
 /**
  * What the supplier's site last showed at each branch: { <branch id>: state }. rows:
  * live rows, newest first; only sweep kinds count (a receipt or a quote is its own
- * evidence and is ranked in `best`). A newer look that found no price keeps the old
+ * evidence and is ranked in `best`). `previous` is the price at the look before. A newer look that found no price keeps the old
  * one as `lastPrice`, dated, and leaves priceMicros null: never zero, never current.
  * Worked out from the history every time, so voiding an import puts the old state back.
  */
@@ -770,8 +770,11 @@ function branchStates(rows) {
         catalogMicros: priced && plIsPosInt(r.catalogMicros) ? r.catalogMicros : null, taxIncluded: priced ? r.taxIncluded === true : null,
         verifiedOn: priced ? (r.observedOn || null) : null, checkedOn: r.observedOn || null, lastPrice: null,
         availability: AVAILABILITY.indexOf(r.availability) !== -1 ? r.availability : 'unknown', discontinued: r.discontinued === true,
-        note: r.note || '', obsId: r.obsId
+        note: r.note || '', obsId: r.obsId, previous: null
       };
+    } else if (priced && s.priceMicros !== null && s.previous === null && r.observedOn !== s.verifiedOn) {
+      // The look before this one, on an earlier day: what "up" and "down" are measured from.
+      s.previous = { priceMicros: r.priceMicros, per: r.per, statedUnit: r.statedUnit == null ? null : r.statedUnit, taxIncluded: r.taxIncluded === true, observedOn: r.observedOn || null };
     } else if (priced && s.priceMicros === null && s.lastPrice === null) {
       s.lastPrice = { priceMicros: r.priceMicros, per: r.per, statedUnit: r.statedUnit == null ? null : r.statedUnit, taxIncluded: r.taxIncluded === true, observedOn: r.observedOn || null, obsId: r.obsId };
       s.verifiedOn = r.observedOn || null;

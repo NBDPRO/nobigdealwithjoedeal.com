@@ -147,7 +147,9 @@ test.describe.serial('Bento Board @shard2', () => {
     // the tile and the grid have held still for two reads in a row.
     const boxesNow = async () => JSON.stringify([await page.locator('[data-bn-id="tasks"]').boundingBox(), await page.locator('#nbdBentoRoot .bn-grid').boundingBox()]);
     let lastBoxes = '';
-    await expect.poll(async () => { const b = await boxesNow(); const still = b === lastBoxes; lastBoxes = b; return still; }, { timeout: 5_000, intervals: [150] }).toBe(true);
+    // Scroll inside the wait: a re-pack after the first scroll left the tile's top edge above the screen (2026-12-23),
+    // and the press landed off the page.
+    await expect.poll(async () => { await page.locator('[data-bn-id="tasks"]').scrollIntoViewIfNeeded(); const b = await boxesNow(); const still = b === lastBoxes; lastBoxes = b; return still; }, { timeout: 5_000, intervals: [150] }).toBe(true);
     const grid = await page.locator('#nbdBentoRoot .bn-grid').boundingBox();
     const tasks = await page.locator('[data-bn-id="tasks"]').boundingBox();
     const t0 = await cellState(page, 'tasks');

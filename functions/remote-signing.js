@@ -107,6 +107,11 @@ function endOfDivAt(src, open) {
   return -1;
 }
 
+// The storage.rules lock (storedObjectIsSigned), as an in-person signing already sets it: no browser overwrites or deletes
+// the copy signed by a link, or the original kept beside it. Without it, the rep's page could still save an in-person
+// copy over a signature that had arrived by the link in the meantime (2026-12-26).
+const SIGNED_LOCK = { metadata: { signed: 'true' } };
+
 /**
  * Remove every <div data-nbd-sig="..."> block. Those are the ONLY regions the
  * signer is allowed to change: the widget swaps the canvas for an <img>,
@@ -1300,7 +1305,7 @@ exports.submitSignature = onRequest(
         archivePath = info.htmlPath.replace(/(\.html?)?$/i, '') + `.original-${Date.now()}.html`;
         await getStorage().bucket().file(archivePath).save(
           Buffer.from(originalHtml, 'utf8'),
-          { contentType: 'text/html', resumable: false }
+          { contentType: 'text/html', resumable: false, metadata: SIGNED_LOCK }
         );
       }
     } catch (e) {
@@ -1311,7 +1316,7 @@ exports.submitSignature = onRequest(
     for (let attempt = 1; attempt <= 2 && !recordSaved; attempt++) {
       try {
         const file = getStorage().bucket().file(info.htmlPath);
-        await file.save(Buffer.from(recordHtml, 'utf8'), { contentType: 'text/html', resumable: false });
+        await file.save(Buffer.from(recordHtml, 'utf8'), { contentType: 'text/html', resumable: false, metadata: SIGNED_LOCK });
         recordSaved = true;
       } catch (e) {
         logger.warn('[submitSignature] signed html upload failed (attempt ' + attempt + ' of 2)', { msg: e.message });

@@ -283,7 +283,7 @@ const queuedBody = (w, over) => Object.assign({
       { to: PHONE, body: 'Hi Sam, thanks for chatting today!', knockId: 'k1' });
     const sent = (r.w.twilioCalls[0] || {}).body || '';
     ok('consent on file → sent', r.res.statusCode === 200 && r.w.twilioCalls.length === 1, JSON.stringify(r.res.body));
-    ok('…with the company named (full brand, 2026-10-15) and the STOP line added', /– No Big Deal Home Solutions\. Reply STOP to opt out\.$/.test(sent), sent);
+    ok('…with the company named (full brand, 2026-10-15) and the STOP line added', /- No Big Deal Home Solutions\. Reply STOP to opt out\.$/.test(sent), sent);
     const log = [...r.w.store.entries()].find(([p]) => p.startsWith('sms_log/'));
     ok('…and the sms_log row records what was actually sent', !!log && log[1].body === sent);
   }
@@ -296,7 +296,7 @@ const queuedBody = (w, over) => Object.assign({
     // An older cached tracker still says "NBD Home Solutions": the server adds the full brand.
     const r = await sendSMS({ token: NBD_TOKEN, clockMs: NOON, docs: { 'knocks/k1': Object.assign({}, KNOCK, { smsConsent: true }) } },
       { to: PHONE, body: 'Hi Sam, Joe from NBD Home Solutions. Reply STOP to opt out.', knockId: 'k1' });
-    ok('a cached "NBD Home Solutions" body gets the full brand name appended', (r.w.twilioCalls[0] || {}).body === 'Hi Sam, Joe from NBD Home Solutions. Reply STOP to opt out. – No Big Deal Home Solutions.', (r.w.twilioCalls[0] || {}).body);
+    ok('a cached "NBD Home Solutions" body gets the full brand name appended', (r.w.twilioCalls[0] || {}).body === 'Hi Sam, Joe from NBD Home Solutions. Reply STOP to opt out. - No Big Deal Home Solutions.', (r.w.twilioCalls[0] || {}).body);
   }
   {
     const r = await sendSMS({ token: NBD_TOKEN, clockMs: NOON, docs: { 'knocks/k1': Object.assign({}, KNOCK, { smsConsent: true }) } },
