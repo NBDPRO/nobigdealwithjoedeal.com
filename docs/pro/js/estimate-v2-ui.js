@@ -2902,6 +2902,7 @@
     // unchecked, and the LF fields showed the previous session's numbers.
     const chimEl = document.getElementById('v2chimneyFlash');
     if (chimEl) chimEl.checked = !!state.measurements.hasChimneyFlash;
+    _refreshCompanyBoxes();
     const bigEl = document.getElementById('v2chimneyLarge');
     if (bigEl) bigEl.checked = !!state.measurements.chimneyLarge;
     const smallEl = document.getElementById('v2smallBuilding');
@@ -5098,7 +5099,6 @@
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
     }
     _refreshAddonPriceLabels();   // the gutter price follows the stories (2026-12-26)
-    _refreshCompanyBoxes();
   }
 
   // ═════════════════════════════════════════════════════════
@@ -8396,7 +8396,6 @@
     ensureModal();
     _refreshTenantCountyOptions();
     _refreshAddonPriceLabels();
-    _refreshCompanyBoxes();
     document.getElementById('estV2Modal').classList.add('open');
     // Phase 1b: pick the mobile starting step — a REOPENED estimate lands
     // on Review (scope + total + save/export, the "look at it" step); a
