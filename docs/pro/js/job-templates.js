@@ -42,6 +42,7 @@
     specialty_roofing: { label: 'Specialty Roofing' },
     storm_emergency:   { label: 'Storm / Emergency / Insurance' },
     exterior:          { label: 'Siding, Windows & Exterior' },
+    interior:          { label: 'Interior Repairs' },
     maintenance:       { label: 'Maintenance & Inspection' }
   };
 
@@ -56,7 +57,7 @@
   }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
-    'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
+    'PRM RES-OH': 1, 'PRM RES-KY': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
     // MAT DEL is a per-JOB supplier delivery + fuel charge (2026-08-19). It has
     // to be a singleton for the same reason LAB MOB is: merging a reroof with a
     // gutter job into one estimate is ONE trip to the site, not two, and
@@ -306,6 +307,17 @@
   function _templateMinOrNaN(v) {
     if (v == null || typeof v === 'boolean' || String(v).trim() === '') return NaN;
     return Number(v);
+  }
+
+  // The floor a template puts under the job. A template marked ownMin lets the
+  // company set it under Company prices (2026-12-26); blank keeps the shipped one.
+  // It is kept as line 9000: lines count up from 0, so no real line gets there.
+  const MIN_SLOT = 9000;   // MUST equal company-prices.js
+  function templateMin(tpl) {
+    const cc = window.NBDCatalogCosts;
+    const own = tpl.ownMin && cc && typeof cc.jobRetail === 'function'
+      ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, MIN_SLOT))) : null;
+    return own != null ? own : _templateMinOrNaN(tpl.minJobCharge);
   }
 
   function list() {
@@ -659,6 +671,7 @@
         if (own != null) item.custom.fixedRetail = own;
       });
     }
+    if (src.ownMin) copy.minJobCharge = templateMin(src);   // the company's minimum goes along too
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
@@ -759,12 +772,19 @@
   // library shipped 84 contractor cost pairs to anyone who fetched the URL.
   // See documentation/audit/JOB-TEMPLATE-COST-LEAK-2026-08-18.md.
   function customLineItem(custom, templateId, itemIndex) {
-    const key = jtCostKey(templateId, itemIndex);
     let mat = null, lab = null, costSource = null;
 
+    // custom.priceLike ('<template id>:<item index>', 2026-12-26): the same work
+    // sold in another size (one elevation, whole house). Until the company
+    // prices this line itself it uses that line's private price.
     const cc = window.NBDCatalogCosts;
-    const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
-    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
+    const like = String(custom.priceLike || '').split(':');
+    let entry = null, companyRetail = null;
+    [jtCostKey(templateId, itemIndex), like[1] ? jtCostKey(like[0], like[1]) : null].forEach(key => {
+      if (!key || !cc || entry || companyRetail != null) return;
+      entry = typeof cc.jobItem === 'function' ? cc.jobItem(key) : null;
+      companyRetail = typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(key)) : null;
+    });
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);
@@ -1409,6 +1429,11 @@
     const xact = window.NBD_XACT_CATALOG;
     const perSqOn = (opts.jobMode || 'cash') === 'cash' && !!perSqEngine();
     let perSqTier = null;
+    // Does this job's town need a permit? (Joe, 2026-12-26) opts.permit: true = yes,
+    // charge it; false = no; null = asked and not answered yet, so nothing is charged
+    // and createEstimate refuses. Left out (a price range, the editor) = as before.
+    const noPermit = opts.permit === false || opts.permit === null;
+    let permitAsk = false;
 
     sel.forEach(entry => {
       // opts.draftTemplate: the template open in the editor, priced before it
@@ -1434,7 +1459,7 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
@@ -1487,7 +1512,11 @@
         }
 
         if (!item.code) return;
-        const code = pickBrandCode(item, choice);
+        const picked = pickBrandCode(item, choice);
+        // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
+        const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
+        const code = permit ? permit.code : picked;
+        if (permit) { permitAsk = true; if (noPermit) return; }
         const rawQty = (choice && choice.qty != null) ? choice.qty
           : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
@@ -1525,6 +1554,7 @@
         // Non-destructive — spread a fresh object so the catalog's
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
+        if (permit) line.name = permit.name;
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
         } else if (autoCharge(code)) line.autoCharge = true;
@@ -1605,7 +1635,7 @@
       const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
       perSq = eng.calculatePerSq({
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
-        tier: settings.tier, mode: 'cash', county: county,
+        tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
         // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
@@ -1640,6 +1670,9 @@
       tierApplies,
       warrantyKind: warranty.kind,
       warrantyParts: warranty.parts,
+      // The permit question applies (a permit line, or a roof package that carries one), and its answer.
+      permitAsk: permitAsk || !!perSq,
+      permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
@@ -1767,6 +1800,7 @@
       warrantyParts:   warrantyParts.map(p => ({ name: String((p && p.name) || ''), kind: (p && p.kind) || null })),
       repairWarranty:  repairWarranty,
       warrantyPackage: warrantyPackage,
+      ...(typeof resolved.permitNeeded === 'boolean' ? { permitNeeded: resolved.permitNeeded } : {}),
       // Customer association
       leadId:          meta.leadId || null,
       addr:            meta.addr || '',
@@ -1790,6 +1824,7 @@
       rakeLf:          num(m.rakeLf),
       valleyLf:        num(m.valleyLf),
       wallLf:          num(m.wallLf),
+      eaveOverhangIn:  num(m.eaveOverhangIn),
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
@@ -2107,6 +2142,13 @@
       err.unpricedLines = names;
       throw err;
     }
+    // The permit question has no answer: refused, so a permit is only ever
+    // charged on a yes and no quote goes out with it open (Joe, 2026-12-26).
+    if (resolved.permitAsk && resolved.permitNeeded === null) {
+      const err = new Error('[JobTemplates] permit question not answered');
+      err.permitUnanswered = true;
+      throw err;
+    }
     // Under the crew day-rate floor (dayRateFloor above): refused, so a
     // template job never goes out underwater. opts.allowBelowFloor is the
     // owner's / company admin's own confirmed exception, asked by the UI.
@@ -2199,7 +2241,7 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
@@ -2222,6 +2264,7 @@
         } else {
           if (!item.code) return;
           code = pickBrandCode(item, choice);
+          if (opts.permit === false && /^PRM RES-/.test(code)) return; // the town needs none
           qty = (choice && choice.qty != null) ? choice.qty
             : (measured != null ? measured : (item.qty != null ? item.qty : null));
         }
@@ -2273,7 +2316,7 @@
     const D = (typeof window !== 'undefined' && window.NBDCarePlanDiscount) || null;
     const workKind = D ? D.workKindOfTemplates(usedIds.map(get).filter(Boolean)) : null;
     if (window.EstimateV2UI && typeof window.EstimateV2UI.addScopeEntries === 'function') {
-      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind }) || {};
+      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind, permit: opts.permit }) || {};
       return Object.assign({}, result, {
         optionalLeftOff,
         warnings: warnings.concat(Array.isArray(result.warnings) ? result.warnings : [])

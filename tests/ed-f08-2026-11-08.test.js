@@ -98,7 +98,7 @@ const labelLine = (key) => lines.find((l) => l.indexOf(KEYS[key]) !== -1) || '';
 const HOOK = /<span data-addon-price="(\w+)">([^<]*)<\/span>/g;
 
 // Paint the real label lines through the real refresh function.
-function paint(win) {
+function paint(win, stories) {
   const els = [];
   Object.keys(KEYS).forEach((key) => {
     let m; HOOK.lastIndex = 0;
@@ -108,7 +108,7 @@ function paint(win) {
     }
   });
   if (refreshFn) {
-    const sb = { window: win || {}, document: { querySelectorAll: (sel) => (/\[data-addon-price\]/.test(sel) ? els : []) }, Number, Object, console: { warn() {} } };
+    const sb = { window: win || {}, state: { measurements: { stories: stories || 1 } }, document: { querySelectorAll: (sel) => (/\[data-addon-price\]/.test(sel) ? els : []) }, Number, Object, console: { warn() {} } };
     vm.createContext(sb);
     vm.runInContext(fmtFn + '\n' + refreshFn + '\nthis.run = _refreshAddonPriceLabels;', sb);
     sb.run();
@@ -132,6 +132,10 @@ safe('labels', () => {
   ok('a company charging $9.25/LF sees "Valley Metal LF (@ $9.25)"', oaks.valleyMetalLf === 'Valley Metal LF (@ $9.25)', oaks.valleyMetalLf);
   ok('a rate left at the default still reads it: "Skylight Flashing (+$350)"', oaks.skylightFlash === 'Skylight Flashing (+$350)', oaks.skylightFlash);
   ok('...and "Gutters LF (@ $8.50)"', oaks.guttersLf === 'Gutters LF (@ $8.50)', oaks.guttersLf);
+
+  // A second gutter price for two stories or more (2026-12-26): the label follows the stories.
+  const TWO = { pricing: { addonPrices: { guttersLf: 10, guttersTwoStoryLf: 17 } } };
+  ok('one story reads the gutter price, two stories the two story price', paint(engine(TWO)).guttersLf === 'Gutters LF (@ $10)' && paint(engine(TWO), 2).guttersLf === 'Gutters LF (@ $17)', paint(engine(TWO), 2).guttersLf);
 
   const TODAY = { chimneyFlash: 'Chimney Flashing (+$425)', skylightFlash: 'Skylight Flashing (+$350)', valleyMetalLf: 'Valley Metal LF (@ $8.50)', guttersLf: 'Gutters LF (@ $8.50)' };
   const nbd = paint(engine(null));

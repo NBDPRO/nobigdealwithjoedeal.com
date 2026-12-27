@@ -136,13 +136,13 @@
   // template is measurement-driven (measurements: null in the schema).
   var MEAS_DEFAULTS = {
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 0, eaveLf: 0, rakeLf: 0,
-    hipLf: 0, valleyLf: 0, wallLf: 0, pipes: 0, chimneys: 0, skylights: 0,
+    hipLf: 0, valleyLf: 0, wallLf: 0, eaveOverhangIn: 0, pipes: 0, chimneys: 0, skylights: 0,
     stories: 1, tearOffLayers: 1, deckReplacePct: 0, cutUpRoof: false
   };
   var MEAS_LABELS = {
     rawSqft: 'Roof area (sqft)', pitch: 'Pitch (/12)', waste: 'Waste factor',
     ridgeLf: 'Ridge (LF)', eaveLf: 'Eave (LF)', rakeLf: 'Rake (LF)',
-    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)',
+    hipLf: 'Hip (LF)', valleyLf: 'Valley (LF)', wallLf: 'Wall (LF)', eaveOverhangIn: 'Eave overhang (in)',
     pipes: 'Pipe boots', chimneys: 'Chimneys', skylights: 'Skylights',
     stories: 'Stories', tearOffLayers: 'Tear-off layers',
     deckReplacePct: 'Deck replace %', cutUpRoof: 'Cut-up roof'
@@ -160,6 +160,7 @@
     choices: {},             // templateId -> [{included, qty, qtyTyped, brandCode, unitPriceOverride}]
     collapsed: {},           // templateId -> bool (preconfirm sections)
     tier: 'better',          // used only when a selected template is tierPriced (see tiersApply)
+    permit: null,            // "Does this job's town need a permit?" true / false / null = not answered
     repairWarranty: false,   // per-estimate "1-year workmanship warranty" box — repair-kind jobs only, off by default
     warrantyPackage: 'standard', // siding replacement's package (5/10/20-yr labor warranty) — siding jobs only; prices nothing
     jobMode: 'cash',
@@ -217,7 +218,7 @@
   // an unsaved one is set aside under its customer and comes back only when that
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
-    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '',
+    return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
       measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, measSeedKey: '', measOpen: false, qmNote: '',
       lastPaper: null, lastResolved: null, workLead: null };
   }
@@ -703,11 +704,14 @@
       // The customer (2026-10-05): a Roof Care Plan member's repair work
       // carries the 10% member line — job-templates.js applyMemberDiscount.
       leadId: state.leadId || null,
+      // Their address picks the permit line (Ohio's or Kentucky's).
+      addr: leadAddress(tiedLead()),
       tier: state.tier,
       repairWarranty: state.repairWarranty === true,
       warrantyPackage: state.warrantyPackage,
       jobMode: state.jobMode,
       county: state.county || '',
+      permit: state.permit,
       taxOn: state.taxOn === true,
       measurements: Object.assign({}, state.measurements),
       measTyped: Object.assign({}, state.measTyped)
@@ -1260,7 +1264,7 @@
       // number boxes are 16px text (iOS zooms the page on a smaller input).
       // The price sits on its own line so "150 ft × $18 = $2,700" never
       // squeezes the name at 360px.
-      '#jtUpgCard:empty{display:none;}',
+      '#jtUpgCard:empty,#jtPermit:empty{display:none;}',
       '.jt-upg{border:1px solid var(--br,#2a2f35);border-left:4px solid var(--orange,#BD5728);border-radius:10px;background:var(--s,#111418);margin-bottom:14px;overflow:hidden;}',
       '.jt-upg-hdr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--s2,#181c22);}',
       '.jt-upg-t{font-weight:800;font-size:15px;color:var(--t,#e8eaf0);}',
@@ -1803,6 +1807,7 @@
     var html = '<div class="jt-col">' +
       '<div class="jt-topctl">' + tierSeg + brandSeg + modeSeg + countySel + repairBox + packageSeg + measBtn + '</div>' +
       (state.measOpen ? renderMeasPanel() : '') +
+      '<div id="jtPermit" class="jt-topctl"></div>' +
       '<div id="jtUpgCard"></div>';
 
     state.selected.forEach(function (tid) {
@@ -2006,6 +2011,7 @@
     if (!modalOpen() || state.step !== 'preconfirm') return;
     var res = resolveCurrent();
     state.lastResolved = res;
+    paintPermit(res);
     // Offers and their footage follow the scope (a gutter-run qty edit moves
     // the guard's feet), so the card re-reads the same resolve as the total.
     var model = upgModel(res);
@@ -2037,6 +2043,31 @@
         (rt != null ? money0(rt) : '—');
     }
     refreshFollowed();
+  }
+
+  // Not every town needs a permit, so the quote asks (Joe, 2026-12-26). Shown
+  // when a picked template carries one; charged only on Yes.
+  var PERMIT_ASK = 'Does this job\'s town need a permit?';
+  function paintPermit(res) {
+    var host = document.getElementById('jtPermit');
+    if (!host) return;
+    var html = !(res && res.permitAsk) ? '' : '<div role="group" aria-label="' + esc(PERMIT_ASK) + '"><span class="jt-ctl-lbl">' + esc(PERMIT_ASK) + '</span><div class="jt-seg">' +
+      [['yes', 'Yes, charge it', true], ['no', 'No permit', false]].map(function (o) {
+        var on = state.permit === o[2];
+        return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-jt-action="set-permit" data-id="' + o[0] + '">' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      (state.permit === null ? '<div class="jt-unpriced-note">Pick one before you go on. The total below has no permit in it yet.</div>' : '') + '</div>';
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  // The question is open: say so and go back to it. true = stop here.
+  function permitOpen() {
+    var res = state.permit === null ? resolveCurrent() : null;
+    if (!res || !res.permitAsk) return false;
+    if (state.step !== 'preconfirm') { state.step = 'preconfirm'; paintModal(); }
+    toast(PERMIT_ASK + ' Pick Yes or No first.', 'error');
+    var host = document.getElementById('jtPermit');
+    if (host && host.scrollIntoView) host.scrollIntoView({ block: 'center' });
+    return true;
   }
 
   // A measurement or a line quantity changed: bring the quantity boxes and the
@@ -2882,10 +2913,21 @@
     }
     return null;
   }
+  function leadAddress(lead) { return lead ? String(lead.address || lead.addr || '') : ''; }
   function leadDisplayName(lead) {
     if (!lead) return '';
     return String(lead.name || lead.customerName ||
       ((lead.firstName || '') + ' ' + (lead.lastName || '')).trim() || '');
+  }
+
+  // The eave overhang reminder (estimate-logic-engine.js eaveIceNote), beside
+  // the Create button: for the rep, never on the paper.
+  function eaveIceHtml(lines, address) {
+    var EL = window.EstimateLogic, J = window.NBDJurisdiction;
+    var t = EL && EL.eaveIceNote && EL.eaveIceNote(lines, state.measurements, {
+      insurance: state.jobMode === 'insurance', kentucky: !!(J && J.stateFromAddress && J.stateFromAddress(address) === 'KY')
+    });
+    return t ? '<div class="jt-unpriced-note" role="status">⚠ ' + esc(t) + '</div>' : '';
   }
 
   function renderPreview(res, model) {
@@ -3034,7 +3076,7 @@
     state.lastPaper = { rows: paper.rows, totals: totals };
     var lead = tiedLead();
     var leadName = leadDisplayName(lead);
-    var leadAddr = lead ? String(lead.address || lead.addr || '') : '';
+    var leadAddr = leadAddress(lead);
     var forBlock = (leadName || leadAddr)
       ? '<div class="jt-prop-for"><span class="jt-prop-for-k">Prepared for</span> ' + esc(leadName) +
         (leadAddr ? '<br>' + esc(leadAddr) : '') + '</div>'
@@ -3085,6 +3127,7 @@
         '<div class="fld"><span class="jt-mini-lbl">Estimate name</span>' +
           '<input type="text" class="jt-in jtx-wd100" id="jtEstName" value="' + esc(defaultEstimateName()) + '"></div>' +
         leadField +
+        eaveIceHtml(lines, leadAddr) +
         '<button type="button" class="jt-btn jt-btn-primary" data-jt-action="create-estimate"' + (state.creating ? ' disabled' : '') + '>' +
           (state.creating ? 'Creating…' : saveLabel) + '</button>' +
         '<button type="button" class="jt-btn" data-jt-action="send-quick-quote"' + (state.creating ? ' disabled' : '') +
@@ -3506,6 +3549,7 @@
   }
 
   function goPreview() {
+    if (permitOpen()) return;
     state.step = 'preview';
     state.createErr = '';
     paintModal();
@@ -3514,6 +3558,7 @@
   function doInsertIntoV2() {
     var JT = engine();
     if (!JT || typeof JT.insertIntoV2 !== 'function') { toast('Template engine not ready', 'error'); return; }
+    if (permitOpen()) return;
     try {
       var sel = buildSelection();
       var result = JT.insertIntoV2(sel, resolveOpts()) || {};
@@ -3611,6 +3656,7 @@
     var name = (nameEl && nameEl.value.trim()) || defaultEstimateName();
     var leadId = (leadEl && leadEl.value) ? leadEl.value : null;
 
+    if (permitOpen()) return;
     // Upgrades ride the save through the same applyUpgrades the preview
     // rendered. A pick that cannot be priced (no measured footage, …) stops
     // the save here: an estimate missing a line the homeowner said yes to is
@@ -3885,6 +3931,7 @@
   }
 
   function sendViaQuickQuote(floorOk) {
+    if (permitOpen()) return;
     var leadEl = document.getElementById('jtLeadSel');
     var leadId = (leadEl && leadEl.value) ? String(leadEl.value) : (state.leadId ? String(state.leadId) : '');
     if (!leadId) { showCreateErr('Pick the customer first. Send opens their Quick Quote.'); return; }
@@ -3999,7 +4046,7 @@
     if (!SL || typeof SL.load !== 'function') return;
     // A .css entry loads as a stylesheet and never rejects (script-loader.js loadCss).
     Promise.resolve(SL.load('/pro/css/company-prices.css?v=1'))
-      .then(function () { return SL.load('/pro/js/company-prices.js?v=2'); })
+      .then(function () { return SL.load('/pro/js/company-prices.js?v=3'); })
       .then(open).catch(function (e) {
       console.warn('[JobTemplatesUI] company prices failed to load:', e && e.message);
     });
@@ -4058,6 +4105,7 @@
           // Warranty terms only — no price change, so no re-resolve.
           if (id && WARRANTY_PACKAGES.indexOf(id) !== -1) { state.warrantyPackage = id; paintModal(); }
           break;
+        case 'set-permit': state.permit = id === 'yes'; refreshTotals(); var on = document.querySelector('#jtPermit .on'); if (on) on.focus(); break;
         case 'set-jobmode':
           if (id === 'cash' || id === 'insurance') { state.jobMode = id; applyVentPlan(); paintModal(); }
           break;

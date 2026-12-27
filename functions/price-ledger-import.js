@@ -30,6 +30,7 @@ const MAX_ITEMS = 100;
 const MAX_FILE_ROWS = 5000;
 const UNDO_STEP = 500;
 const PRODUCT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const PACK_KEYS = ['purchaseUnit', 'catalogUnit', 'num', 'den', 'verified', 'verifiedAtMs'];
 const NO_PACK = { purchaseUnit: null, catalogUnit: null, num: null, den: null, status: 'unknown', basis: null, verified: false, verifiedBy: null, verifiedAtMs: null, note: '' };
 
 module.exports = function importOps(S) {
@@ -138,7 +139,7 @@ module.exports = function importOps(S) {
       });
       const usable = await ensureProducts(db, companyId, good, data.importId, caller, tally);
 
-      const packs = [], seen = {};
+      const packs = [], filled = [], seen = {};
       await S.inPool(good.filter((c) => { const first = !seen[c.id]; seen[c.id] = true; return first; }), S.WRITE_PARALLEL, async (c) => {
         const ref = S.offerRef(db, companyId, c.id), cur = offers[c.id], productId = usable[c.productId] ? c.productId : null;
         if (!cur) {
@@ -152,8 +153,15 @@ module.exports = function importOps(S) {
         const patch = {};
         if (cur.active === false && cur.archivedImportId) Object.assign(patch, { active: true, archivedImportId: null });
         if (!cur.productId && productId) { Object.assign(patch, { productId, match: c.value.match, linkedImport: { id: data.importId, productId } }); tally.linked++; }
+        // An item with no pack size yet takes the file's. One it already has is never changed.
+        if (!L.validPack(cur.pack) && L.validPack(c.value.pack)) {
+          Object.assign(patch, { pack: c.value.pack, packedImport: { id: data.importId, pack: c.value.pack, was: cur.pack || Object.assign({}, NO_PACK) } });
+          filled.push(c.id);
+          if (c.value.pack.verified) packs.push(c.id);
+        } else if (cur.packedImport && cur.packedImport.id === data.importId) filled.push(c.id); // a retried step
         if (Object.keys(patch).length) await ref.update(Object.assign(patch, stamp(caller)));
       });
+      tally.packs = filled.length;
 
       const rows = [];
       good.forEach((c) => c.rows.forEach((r) => rows.push(Object.assign({}, r, { offerId: c.id, doc: Object.assign({}, r && r.doc, { type: 'portal', importId: data.importId }) }))));
@@ -162,6 +170,8 @@ module.exports = function importOps(S) {
         tally.written = out.written; tally.duplicates = out.duplicates;
         out.results.forEach((r) => { if (r.status === 'rejected') refuse(r.reason, 1); });
       }
+      // The prices such an item already had are worked out again with its new size.
+      await S.inPool(filled, S.RECOMPUTE_PARALLEL, (id) => S.recomputeLatest(db, companyId, id, nowMs));
       if (packs.length) await S.writeAudit(db, companyId, { type: 'conversions_verified', targetType: 'import', targetId: data.importId, detail: { count: packs.length, offerIds: packs }, actor: caller });
       return { ok: true, id: data.importId, result: Object.assign(tally, { reasons }) };
     },
@@ -224,6 +234,14 @@ module.exports = function importOps(S) {
         const o = d.data() || {};
         // Linked to something else since: that was a person's choice.
         await d.ref.update(Object.assign(o.productId === o.linkedImport.productId ? { productId: null, linkedImport: null } : { linkedImport: null }, stamp(caller)));
+      });
+      const packed = (await offerCol(db, companyId).where('packedImport.id', '==', data.importId).limit(MAX_FILE_ROWS).get()).docs;
+      await S.inPool(packed, S.RECOMPUTE_PARALLEL, async (d) => {
+        const o = d.data() || {}, p = o.pack || {};
+        // Set or confirmed by a person since: it stays.
+        const own = PACK_KEYS.some((k) => (p[k] == null ? null : p[k]) !== (o.packedImport.pack[k] == null ? null : o.packedImport.pack[k]));
+        await d.ref.update(Object.assign(own ? { packedImport: null } : { pack: o.packedImport.was, packedImport: null }, stamp(caller)));
+        if (!own) await S.recomputeLatest(db, companyId, d.id, nowMs);
       });
       const prods = (await productCol(db, companyId).where('createdImportId', '==', data.importId).limit(MAX_FILE_ROWS).get()).docs;
       await S.inPool(prods, S.WRITE_PARALLEL, async (d) => {

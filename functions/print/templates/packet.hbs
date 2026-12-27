@@ -1,0 +1,16 @@
+{{!--
+  PAID-JOB PACKET: its cover (2026-12-26). The parts behind it are the receipt,
+  the warranty certificate and the photo report, each printed from its own
+  template (functions/job-packet.js build).
+  Payload: preparedFor, preparedBy, projectMeta, coverTagline, coverSub,
+  coverPhoto (the first After photo, if any).
+--}}
+{{> coverPage
+  eyebrow="Your finished project"
+  tagline=coverTagline
+  sub=coverSub
+  heroPhoto=coverPhoto
+  preparedFor=preparedFor
+  preparedBy=preparedBy
+  projectMeta=projectMeta
+}}

@@ -99,6 +99,8 @@ async function openProposal(ctx, srv, id) {
     b.scrollIntoView({ block: 'center' }); b.click();
   }, id);
   await page.waitForSelector('#jtModal [data-jt-action="go-preview"]');
+  await page.waitForSelector('#jtPermit [data-id="yes"]');   // every reroof asks about the permit first (2026-12-26)
+  await page.evaluate(() => { document.querySelector('#jtPermit [data-id="yes"]').click(); });
   await page.evaluate(() => document.querySelector('#jtModal [data-jt-action="go-preview"]').click());
   await page.waitForSelector('#jtModal .jt-prop table');
   await page.evaluate(() => document.fonts.ready);
