@@ -552,7 +552,7 @@
   // one still loading assets (rapid picker clicks never land out of order).
   // A homeowner has the screen (Kitchen-Table Presentation, js/layouts/present.js): until the rep takes it
   // back no other layout goes up, and a failed load is tried again instead of showing Classic's customers.
-  function presenting() { return root.classList.contains('pz-lock'); }
+  function presenting() { return !!(root.classList && root.classList.contains('pz-lock')); }
   function apply(id, opts) {
     var o = opts || {};
     if (presenting()) id = 'present';
