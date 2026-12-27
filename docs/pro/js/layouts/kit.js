@@ -286,11 +286,28 @@
   // every layout's Menu: hide and reorder this layout's cards. card-prefs.js
   // delegates [data-hc-open] on document, so no layout wires it.
   var CUSTOMIZE_LABEL = 'Customize this screen';
+  // "Switch layout" (2026-12-26): the other layouts, folded under one line.
+  // Handled here, on document, so no layout wires it.
+  function switchItems() {
+    var E = root && root.LayoutEngine, list = E && E.choices ? E.choices().filter(function (c) { return !c.on; }) : [];
+    if (!list.length) return '';
+    return '<details class="lk-switch"><summary>Switch layout</summary><div class="lk-switch-list">' + list.map(function (c) {
+      return '<button type="button" role="menuitem" data-lk-layout="' + esc(c.id) + '">' + esc(c.name) + '</button>';
+    }).join('') + '</div></details>';
+  }
+  if (root && root.document && root.document.addEventListener) {
+    root.document.addEventListener('click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-lk-layout]') : null;
+      if (!t || !root.LayoutEngine || !root.LayoutEngine.switchTo) return;
+      ev.preventDefault();
+      root.LayoutEngine.switchTo(t.getAttribute('data-lk-layout'));
+    });
+  }
   function menuItems(prefix) {
     var p = /^[a-z]{2,4}$/.test(String(prefix)) ? prefix : 'lk';
     return MENU.map(function (m) {
       return '<button type="button" role="menuitem" data-' + p + '="goto" data-to="' + m.to + '">' + esc(m.label) + '</button>';
-    }).join('') + '<button type="button" role="menuitem" data-hc-open="">' + CUSTOMIZE_LABEL + '</button>';
+    }).join('') + switchItems() + '<button type="button" role="menuitem" data-hc-open="">' + CUSTOMIZE_LABEL + '</button>';
   }
 
   // ── full-screen overlays (Field, Focus, Inbox, Mission, Crew) ───────

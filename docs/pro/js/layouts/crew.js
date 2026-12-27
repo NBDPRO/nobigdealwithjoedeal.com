@@ -1003,5 +1003,7 @@
     S.open = null; S.menu = false; S.notice = null; S.busyHtml = '';
   }
 
-  E.implement('crew', { mount: mount, unmount: unmount });
+  E.implement('crew', { mount: mount, unmount: unmount,
+    customer: function () { return S.open; },
+    openCustomer: function (id) { if (rootEl && leadById(id)) openJob(id); } });
 })(typeof window !== 'undefined' ? window : null);
