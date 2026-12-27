@@ -372,9 +372,9 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=18',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=26',
+      'js/job-templates.js?v=27',
       'js/entity-resolver.js?v=2',
-      'js/job-templates-ui.js?v=54',
+      'js/job-templates-ui.js?v=55',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
       // pure pricing core that reads it, then Settings → Upgrade prices,
       // which needs both. The Estimates settings tab loads this bundle
