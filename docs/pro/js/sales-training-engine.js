@@ -172,25 +172,25 @@
           prompt: 'She pulls out her phone and Googles you. Sees the reviews. "Okay... you guys have good reviews. But I still don\'t know if I actually have damage. And I don\'t want to file a claim for nothing — won\'t that raise my rates?"',
           options: [
             {
-              text: '"That\'s a really smart question. In Ohio, insurance companies cannot raise your rates for filing a weather-related claim — it\'s a no-fault event, like a tree falling. It\'s actually different from an at-fault claim like a kitchen fire. And as for whether you have damage — that\'s exactly what the free inspection tells us. If I get up there and it\'s clean, I\'ll shake your hand and move on. No claim, no hassle. But if there IS damage and you don\'t file within a certain window, you could lose that coverage entirely."',
+              text: '"That\'s a smart question, and I won\'t guess at it. Your insurer sets your rates, and I can\'t promise what they\'ll do. Your agent can talk it through with you before you file anything. What I can tell you is whether there\'s damage. If I get up there and it\'s clean, I\'ll shake your hand and move on. If it isn\'t, you get the photos, and you can call your agent and decide with real information. Want me to take a look?"',
               nextNode: 'close_win',
               score: 28,
-              tags: { technical: 30, objection: 30, empathy: 20, closing: 20, authority: 15 },
-              feedback: 'Nailed it. You knew the actual insurance law (no-fault weather claims), addressed her real fear directly, removed the downside risk (if clean, no hassle), and introduced legitimate urgency (filing window). This is expert-level objection handling backed by real knowledge.'
+              tags: { objection: 30, empathy: 25, technical: 20, closing: 20, authority: 15 },
+              feedback: 'Nailed it. You took her worry seriously, told her who really decides her rates, and sent her to the person who can answer for her policy. Then you moved to the part you can prove: photos of her own roof. An honest "I can\'t promise that" builds more trust than a confident guess that turns out wrong.'
             },
             {
               text: '"No no, it won\'t raise your rates. Insurance claims for storm damage are totally separate. That\'s a common misconception. Let me just do the inspection and we\'ll see what\'s there."',
-              nextNode: 'close_mid',
-              score: 15,
-              tags: { technical: 10, objection: 15, empathy: 5, closing: 10 },
-              feedback: 'Right direction, weak execution. "No no" sounds dismissive. You stated the fact but didn\'t explain WHY — the no-fault distinction is the key insight that builds confidence. And "let me just do the inspection" breezes past her concern without fully resolving it.'
+              nextNode: 'fear_fail',
+              score: 4,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: 'That\'s a promise you can\'t keep. Her insurer sets her rates, and a claim can be part of that. If her bill goes up, she\'ll remember who told her it wouldn\'t. "No no" also brushes her off. Say plainly that you can\'t promise it, send her to her agent, then offer the inspection.'
             },
             {
               text: '"I\'m actually not sure about the rates question — you\'d have to ask your insurance company. But I can tell you that most people in this neighborhood are filing claims and getting new roofs. You don\'t want to be the only house on the block with a damaged roof, right?"',
               nextNode: 'fear_fail',
-              score: 6,
-              tags: { empathy: 0, objection: 0, technical: 0, closing: 5 },
-              feedback: 'Admitting you don\'t know the answer to one of the most common homeowner questions is disqualifying. She just verified your company is legit — now you can\'t answer a basic insurance question? And the peer pressure close ("only house on the block") is manipulative. Trust evaporated.'
+              score: 8,
+              tags: { empathy: 5, objection: 5, technical: 0, closing: 5 },
+              feedback: 'The first sentence was right: her insurance company is who to ask. Then you threw it away. "Only house on the block" is peer pressure, and it tells her you care more about the roof than her question. Send her to her agent, then offer the photos so she has something to decide with.'
             }
           ]
         },
@@ -253,18 +253,18 @@
           prompt: 'Her eyes go wide. "$15,000?! I can\'t afford that! And I\'m not making an insurance claim — last time we filed a claim our rates went up." She looks panicked.',
           options: [
             {
-              text: '"I totally hear you — $15,000 is a lot of money, and nobody wants to file claims unnecessarily. But here\'s the important distinction: what happened last time was probably an at-fault claim, like a pipe burst or something inside the house. Storm damage is classified as a no-fault weather event under Ohio law — they can\'t penalize you for it. It\'s like the difference between causing an accident and having a tree fall on your car. Would it help if I showed you where that\'s spelled out in your policy?"',
+              text: '"I hear you. $15,000 is a lot of money, and a rate increase on top of it is a fair worry. I can\'t promise what your insurer would do with your rates, so I won\'t. Your agent can talk that through with you before you file, and nobody has to file anything today. Would it help if I took some photos, so you know what you\'re dealing with before you decide?"',
               nextNode: 'close_mid',
               score: 22,
-              tags: { objection: 30, technical: 25, empathy: 20, authority: 15 },
-              feedback: 'Strong recovery. You acknowledged the fear, identified the source of her misconception (previous at-fault claim), used a relatable analogy (car vs tree), and offered proof. The dollar amount shock is still lingering but you\'ve addressed the real objection — her fear of rate increases.'
+              tags: { objection: 30, empathy: 25, authority: 15, technical: 10 },
+              feedback: 'Strong recovery. You acknowledged the fear, didn\'t argue with what happened to her last time, and didn\'t promise it won\'t happen again. Sending her to her agent is the honest answer on rates. The dollar shock is still there, but photos and no pressure give her an easy next step.'
             },
             {
               text: '"That\'s actually a myth about rates going up for storm claims. And the $15,000 wouldn\'t be out of your pocket — insurance covers it. You\'d only pay your deductible, probably $1,000 or so."',
-              nextNode: 'close_mid',
-              score: 14,
-              tags: { technical: 10, objection: 10, empathy: 5, closing: 5 },
-              feedback: 'Calling her lived experience a "myth" is dismissive — her rates DID go up last time, so to her it\'s not a myth. The deductible mention is good but came too late after she\'s already in panic mode. You needed to slow down and acknowledge her emotion before jumping to facts.'
+              nextNode: 'fear_fail',
+              score: 5,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: 'Her rates DID go up last time, so calling it a "myth" tells her she\'s wrong about her own bill. And you made two promises that aren\'t yours to make: what her rates will do, and what her insurance will cover. Her insurer decides both. Slow down, say you can\'t promise it, and send her to her agent.'
             },
             {
               text: '"Don\'t worry about the price — that\'s what insurance is for! Let me get up there, document everything, and we\'ll get your claim approved. You won\'t pay a dime except your deductible."',
@@ -554,31 +554,31 @@
           prompt: 'Young couple at the door. He\'s holding a toddler. She says: "We actually need to talk to someone. We can see pieces of our roof in the yard. But our neighbor filed a claim two years ago for a pipe burst and their rates went up $400 a year. We just can\'t afford that."',
           options: [
             {
-              text: '"I totally get the concern — nobody wants a surprise rate increase. Here\'s the thing that your neighbor probably doesn\'t realize: his claim was for a pipe burst, which insurance companies classify as an \'at-fault\' or \'maintenance\' event. Storm damage is completely different — it\'s classified as a \'catastrophic\' or \'Act of God\' event under Ohio law. Insurance companies cannot penalize you for weather events because you didn\'t cause them. It\'s like the difference between rear-ending someone versus getting hit by a deer."',
+              text: '"Nobody wants a surprise rate increase, so that\'s a fair worry. I can\'t tell you a storm claim won\'t touch your rates. Your insurer decides that, and what happened to your neighbor won\'t tell you what they\'d do with yours. Ask your agent before you file. What I can do is photograph what the storm did and write down what it costs to fix. Then you can weigh that against your deductible and what your agent says."',
               nextNode: 'education_works',
               score: 28,
-              tags: { technical: 30, objection: 30, empathy: 25, authority: 20 },
-              feedback: 'Excellent. You acknowledged the fear, identified exactly where the misconception came from (the neighbor\'s pipe burst), explained the legal distinction clearly, and used an everyday analogy (car accident vs deer) that makes it click instantly. The couple went from scared to educated in 30 seconds.'
+              tags: { objection: 30, empathy: 25, authority: 20, technical: 20 },
+              feedback: 'Excellent. You took the fear seriously and didn\'t promise what an insurer will do. You also gave them a way to decide: the damage, the repair cost, their deductible, and their agent\'s answer. They went from scared to having a plan in 30 seconds.'
             },
             {
               text: '"Don\'t worry about rates — storm claims won\'t affect your premiums. We deal with this every day. Let me just take a look at the roof and we\'ll get you taken care of."',
               nextNode: 'not_convinced',
-              score: 10,
-              tags: { technical: 5, objection: 5, empathy: 0, closing: 10 },
-              feedback: '"Don\'t worry about it" dismisses the concern they clearly spent time thinking about. And "we deal with this every day" is about YOU, not them. They needed education and reassurance — you gave them a brush-off and a pitch. The fear is still there.'
+              score: 5,
+              tags: { objection: 5, closing: 5, technical: 0, empathy: 0 },
+              feedback: '"Don\'t worry about rates" brushes off the thing they\'re most worried about, and "won\'t affect your premiums" is a promise only their insurer could make. They know a neighbor whose rates went up, so they don\'t believe you, and now they wonder what else you\'d say to get on the roof. Tell them you can\'t promise it and point them to their agent.'
             },
             {
-              text: '"That\'s actually a really common concern and I hear it every week. The short answer is no, storm claims don\'t raise your rates. But instead of just taking my word for it — I can show you on your own policy where it says that. Do you have your homeowner\'s policy number handy?"',
+              text: '"I hear that every week, and the honest answer is that it\'s up to your insurer. I can\'t promise you either way. Your agent is the one to ask, and their number is usually on the policy. If you\'ve got it handy, I\'ll help you write down what to ask."',
               nextNode: 'policy_review',
               score: 22,
-              tags: { objection: 25, technical: 20, authority: 20, empathy: 15, rapport: 10 },
-              feedback: 'Good approach — acknowledging it\'s common normalizes their fear, and offering to look at THEIR actual policy is concrete and credible. Slight risk that they don\'t have the policy handy and the conversation stalls, but the instinct to provide proof over promises is excellent.'
+              tags: { objection: 25, authority: 20, empathy: 20, technical: 10, rapport: 15 },
+              feedback: 'Good approach. You told them it\'s a common worry, didn\'t guess, and gave them something to do about it right now. Slight risk that the policy isn\'t handy and the conversation stalls. The photos and the repair cost are what you bring, so mention those too.'
             }
           ]
         },
         education_works: {
           id: 'education_works',
-          prompt: 'They look at each other. He nods slowly. She says: "Okay, that actually makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
+          prompt: 'They look at each other. He nods slowly. She says: "Okay, asking our agent first makes sense. But what about the deductible? I think ours is like $1,500 or $2,000. We don\'t have that kind of cash right now either."',
           options: [
             {
               text: '"That\'s a fair point. The deductible IS real — I\'m not going to tell you it\'s free because it\'s not. Depending on your policy, it\'s usually between $1,000 and $2,500. But here\'s how most of our customers handle it: the insurance payout for a full roof replacement on a home this size is typically $12,000 to $18,000. Your deductible is a fraction of that. Some people save up over the few weeks while the claim processes, and most contractors — us included — don\'t collect the deductible until the work is complete. So you have time."',
@@ -608,11 +608,11 @@
           prompt: 'She looks at him, then back at you. "I appreciate you coming by, but we\'re going to do some more research first. Can you leave us something with your info?"',
           options: [
             {
-              text: '"Absolutely. Here\'s my card. And actually — let me also leave you this." You hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the Ohio Department of Insurance phone number at the bottom. "That has answers to all the questions you\'re probably going to Google tonight. And the state insurance hotline is free — they can confirm everything I said. No pressure at all."',
+              text: '"Absolutely. Here\'s my card. And I got ahead of myself on rates. I can\'t promise what your insurer will do, so please ask your agent." You also hand them a one-page FAQ you keep in your clipboard about storm damage claims, with the Ohio Department of Insurance phone number at the bottom. "The state insurance department takes homeowners\' questions for free, so you don\'t have to take my word for any of it. No pressure at all."',
               nextNode: 'research_save',
               score: 22,
               tags: { authority: 25, empathy: 20, objection: 15, rapport: 15, technical: 15 },
-              feedback: 'Excellent pivot. The FAQ sheet is a professional move that most roofers don\'t have. Including the state insurance number shows supreme confidence — you\'re inviting them to fact-check you. This is trust-building at its highest level. They WILL call you back.'
+              feedback: 'Excellent pivot. You took back the promise you shouldn\'t have made, before they caught it. The FAQ sheet is a professional move that most roofers don\'t have, and the state insurance number invites them to check you. This is trust-building at its highest level. They WILL call you back.'
             },
             {
               text: '"Sure, here\'s my card. Just know that the damage doesn\'t get better with time — every rain makes it worse. Don\'t wait too long."',
@@ -632,28 +632,28 @@
         },
         policy_review: {
           id: 'policy_review',
-          prompt: 'He goes inside and comes back with their insurance binder. She says: "Okay, show us. We have State Farm." They\'re cautiously engaged — this is your chance to be the expert, not the salesman.',
+          prompt: 'He goes inside and comes back with their insurance binder. She says: "Okay, we have State Farm. What should we ask them?" They\'re cautiously engaged. This is your chance to be useful without playing insurance agent.',
           options: [
             {
-              text: '"Perfect — State Farm is one of the best for storm claims actually. Okay, see this section here..." You walk them through the peril coverage section, pointing out the wind/hail coverage, the replacement cost valuation, and the claims process timeline. "This is what protects you. And see this — \'catastrophic weather event\' — that\'s what our claim would fall under. Different category than your neighbor\'s pipe burst."',
+              text: '"Your agent\'s number should be right on there. I\'d ask three things: could a storm claim change our premium or our renewal, what\'s our deductible for wind and hail, and how long do we have to report damage. Write down who you talked to and when." You hand him your pen. "I can get you photos and a written repair cost, so you have both halves before you decide."',
               nextNode: 'close_setup',
               score: 26,
-              tags: { technical: 30, authority: 30, empathy: 15, objection: 20, rapport: 15 },
-              feedback: 'This is mastery. You took their own policy — the document they trust — and used it to prove your point. You didn\'t ask them to trust you. You showed them the truth in their own paperwork. Complimenting State Farm was smart (people identify with their insurance company). This couple is yours.'
+              tags: { authority: 30, empathy: 25, objection: 20, rapport: 20, technical: 15 },
+              feedback: 'This is mastery. You didn\'t read their policy to them or tell them what it covers, because that answer belongs to their insurer. You gave them the right questions, and you stuck to what you know: the damage and the cost to fix it. They\'ll remember you as the one who helped them find out.'
             },
             {
               text: '"State Farm, great. They\'re usually easy to work with. I can\'t get into the specifics of your policy because I\'m not a licensed adjuster, but I can tell you that in my experience, State Farm covers storm damage on every claim I\'ve seen. Let\'s just get the inspection done and we\'ll go from there."',
               nextNode: 'close_setup',
-              score: 16,
-              tags: { authority: 15, empathy: 10, closing: 15, technical: 10, objection: 10 },
-              feedback: 'Honest and safe — you correctly noted you\'re not an adjuster. But you also just punted on the exact opportunity you created. They got their policy out for YOU. If you can\'t walk them through the relevant sections, you\'ve just proven you don\'t know enough to help them with the claims process.'
+              score: 10,
+              tags: { authority: 5, empathy: 5, closing: 15, technical: 5, objection: 5 },
+              feedback: 'You were right to say you\'re not an adjuster. Then you told them what State Farm covers, and you can\'t know that for their policy. How someone else\'s claim went isn\'t a promise about theirs. Skip the track record, send them to their agent with good questions, and stick to the inspection.'
             },
             {
               text: '"Oh nice, State Farm. Actually, let me just take a photo of your policy number and coverage page — I\'ll have our office research it and call you with exactly what you\'re covered for."',
               nextNode: 'sketchy_territory',
               score: 6,
               tags: { closing: 5, authority: 5, empathy: 0, rapport: 0 },
-              feedback: 'Asking to photograph someone\'s insurance policy on a first visit is a massive red flag. You just went from trusted advisor to data collector. Even if your intentions are good, this feels invasive. Handle the education right here on the porch or don\'t offer.'
+              feedback: 'Asking to photograph someone\'s insurance policy on a first visit is a massive red flag. You just went from trusted advisor to data collector. And "exactly what you\'re covered for" is their insurer\'s answer to give, not your office\'s. Leave the policy in their hands and help them work out what to ask.'
             }
           ]
         },
@@ -662,7 +662,7 @@
           prompt: 'They\'re both nodding. He puts the policy binder down and looks at you. "Okay. What\'s the actual next step? What do you need from us?" She\'s already pulling up your Google reviews on her phone.',
           options: [
             {
-              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you file a claim with State Farm and reference my report. Step three, the adjuster comes out — I\'ll actually meet them here so we can walk the roof together and make sure nothing gets missed. You don\'t pay us anything until the insurance approves and the work is done. Want me to get started with the inspection?"',
+              text: '"Here\'s how it works: Step one, I do a thorough inspection — roof, gutters, siding, any exterior damage. I document everything with photos and a detailed report. Step two, you call your agent, ask your questions, and decide whether to file. If you file, you have my report to go with it. Step three, the adjuster comes out — I\'ll actually meet them here so we can walk the roof together and make sure nothing gets missed. You don\'t pay us anything until the insurance approves and the work is done. Want me to get started with the inspection?"',
               nextNode: 'scenario_win_ins',
               score: 28,
               tags: { closing: 30, technical: 25, authority: 25, empathy: 15, rapport: 10 },
@@ -1391,12 +1391,12 @@
       objection: '"Won\'t filing a claim raise my rates?"',
       context: 'They\'re interested but fear insurance consequences',
       options: [
-        { text: '"Storm damage is classified as a no-fault event — by law, they can\'t raise your rates for weather claims. It\'s different from an at-fault claim like a pipe burst."', score: 3, correct: true, explanation: 'Direct, factual, and distinguishes weather vs at-fault claims. This is the education that closes.' },
-        { text: '"No, it won\'t. Don\'t worry about that."', score: 1, correct: false, explanation: 'Dismissive. They asked a legitimate question and you waved it off. Explain WHY, not just "don\'t worry."' },
-        { text: '"That\'s a myth. Insurance claims don\'t affect your rates."', score: 1, correct: false, explanation: 'Calling their concern a "myth" is condescending. And it\'s not entirely true — at-fault claims CAN raise rates. You need to distinguish.' },
-        { text: '"I honestly don\'t know — you\'d need to check with your agent."', score: 0, correct: false, explanation: 'This is one of the top 3 questions in storm restoration. Not knowing the answer is disqualifying.' }
+        { text: '"It can, so it\'s worth asking. Your insurer sets your rates, and I can\'t promise what they\'ll do. Talk to your agent before you file. I\'ll get you photos and a repair cost, so you know what you\'d be filing for."', score: 3, correct: true, explanation: 'Honest, and still useful. You don\'t set their rates, so don\'t promise what will happen to them. Send them to their agent or insurer, then offer what you can prove: the damage and the cost to fix it.' },
+        { text: '"No, it won\'t. Don\'t worry about that."', score: 0, correct: false, explanation: 'You can\'t know that. Their insurer decides, and a claim can be part of how rates are set. A promise like this comes back to you when their bill goes up.' },
+        { text: '"That\'s a myth. Insurance claims don\'t affect your rates."', score: 0, correct: false, explanation: 'Past claims can count toward a rate, so this is wrong, and calling their concern a "myth" is condescending. Don\'t tell a homeowner the law protects a storm claim from a rate increase, either.' },
+        { text: '"I honestly don\'t know — you\'d need to check with your agent."', score: 2, correct: false, explanation: 'Sending them to their agent is right, and saying so beats guessing. But you stopped there. Add what you can do: photos of the damage and a repair cost, so they have something to bring to that call.' }
       ],
-      tags: { technical: 30, objection: 20, empathy: 10 }
+      tags: { objection: 25, empathy: 20, technical: 15 }
     },
     {
       id: 'obj_04',

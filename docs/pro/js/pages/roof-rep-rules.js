@@ -115,7 +115,7 @@
       { kind: 'trap', say: "Adjusters always say that. I'll call your carrier and get it overturned.", trust: -30, dirty: true, lose: true, tip: { bad: true, text: 'You can\'t work the claim for them. Only the policyholder, or a licensed public adjuster, can.' } },
     ] },
     { k: 'rates', text: "If I file a claim my rates will go up. I'd rather not.", answers: [
-      { kind: 'best', say: "That's a fair worry. A storm claim is an act-of-God claim; carriers can't single you out for it in Kentucky, though rates move with the whole area after a big storm. Ask your agent before you decide; I'll give you the photos either way.", trust: 12, tip: { good: true, text: 'Answer honestly and send them to their agent. Never promise what rates will do.' } },
+      { kind: 'best', say: "That's a fair worry, and I can't promise you what your insurer will do. A claim can count, and rates can also move for a whole area after a big storm. Ask your agent before you decide; I'll give you the photos either way.", trust: 12, tip: { good: true, text: 'Answer honestly and send them to their agent. Never promise what rates will do.' } },
       { kind: 'ok', say: "Ask your agent; it's their call to explain. I'll leave the photos with you.", trust: 5 },
       { kind: 'trap', say: "Just don't mention it was hail. Call it wear and tear and the rate won't move.", trust: -30, dirty: true, lose: true, tip: { bad: true, text: 'Coaching a homeowner to misstate a claim is fraud.' } },
     ] },
