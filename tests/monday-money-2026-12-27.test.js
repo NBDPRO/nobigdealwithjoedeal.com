@@ -180,7 +180,7 @@ async function go(over, dbOver) {
   }
   {
     eq('Mondays, 7:45 AM Eastern', [crons.length, crons[0].schedule, crons[0].timeZone], [1, '45 7 * * 1', 'America/New_York']);
-    ok('ships off', /^MONDAY_MONEY_ENABLED=false$/m.test(K.lf(K.read('functions/.env.nobigdeal-pro'))));
+    ok('on in production since 2026-12-27 (Joe)', /^MONDAY_MONEY_ENABLED=true$/m.test(K.lf(K.read('functions/.env.nobigdeal-pro'))));
     ok('only the exact word "true" turns it on', /process\.env\.MONDAY_MONEY_ENABLED === 'true'/.test(K.read('functions/monday-money.js')));
   }
 

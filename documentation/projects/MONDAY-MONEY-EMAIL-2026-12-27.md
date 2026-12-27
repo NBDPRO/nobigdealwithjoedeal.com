@@ -1,10 +1,10 @@
 # Monday money email (2026-12-27, J-058)
 
-**Why:** Joe's PC is often off, so the weekly money check should not depend on it. This runs on the server. Joe asked for a draft on 2026-12-27; it has no OK to merge, to switch on or to send.
+**Why:** Joe's PC is often off, so the weekly money check should not depend on it. This runs on the server. Joe asked for it on 2026-12-27, saw a made-up sample and said to merge it and switch it on the same day.
 
 **What it is:** `mondayMoneyEmail`, Mondays 07:45 Eastern, one email to the platform owner's own address (`users/{NBD_OWNER_UID}.email`) and nobody else. It covers the Monday to Sunday that just ended, in the company's time zone. It reads the owner's company only and writes nothing.
 
-**Off by default:** `MONDAY_MONEY_ENABLED=false` in `functions/.env.nobigdeal-pro`. Off = the run works out the numbers and logs counts only (no names, no amounts). Turning it on is that line set to `true` plus a deploy.
+**Switch:** `MONDAY_MONEY_ENABLED=true` in `functions/.env.nobigdeal-pro`. Anything else = the run works out the numbers and logs counts only (no names, no amounts). To turn it off, set it to `false` and deploy.
 
 **Why not the Agent inbox:** every `company_admin` can read it, and spend, cost and margin are owner-only.
 
