@@ -321,7 +321,7 @@
     blurb: 'What each job really kept, which jobs are running over, and which have no costs logged. Owner only.',
     surfaces: SURFACES, tier: 'free', owner: true,
     script: 'js/layouts/profit.js', css: 'css/layouts/profit.css',
-    needs: { script: ['js/layouts/kit.js', 'js/job-cost-audit-logic.js?v=4', 'js/margin-floor.js?v=7', 'js/layouts/profit-logic.js'], css: ['css/layouts/kit.css'] },
+    needs: { script: ['js/layouts/kit.js', 'js/job-cost-audit-logic.js?v=4', 'js/margin-floor.js?v=8', 'js/layouts/profit-logic.js'], css: ['css/layouts/kit.css'] },
     supports: { wallpaper: false, glass: false, sunlight: false },
   });
 
