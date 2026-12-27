@@ -45,8 +45,8 @@ source that allows customer use, which neither supplier site below gives.
 
 | Source | What its terms say | Use here |
 |---|---|---|
-| QXO site | No automated copying of the site, no copying of its content; a spoken OK does not change the terms | Joe says his rep said it is fine (Joe's word, 2026-12-26). **On hold until the rep puts it in writing** |
-| ABC Supply site | No automated or manual copying without prior written consent | Same: Joe's word, **on hold until it is in writing** |
+| QXO site | No automated copying of the site, no copying of its content; a spoken OK does not change the terms | Joe confirmed he has written permission (his word, 2026-12-26 9:09 PM ET; the letter itself is not on file here). Read at a normal pace from public pages, one main photo per item |
+| ABC Supply site | No automated or manual copying without prior written consent | Same written permission, same time. Its public site has no item pages: they sit behind a customer sign-in, so nothing was taken |
 | TAMKO contractor gallery | Contractors may use pictures to promote TAMKO products, after registering and accepting terms | Joe's own step; his company only |
 | GAF, IKO, Owens Corning, CertainTeed, Oatey, SRS | Written permission needed | No |
 | Home Depot | Terms could not be read | No |
@@ -59,7 +59,7 @@ other companies see.
 
 ## Still owed
 
-- A written OK from each rep, then the collecting, QXO first.
+- A copy of the written permission for the file.
 - Loading waits for Joe's yes on the screens and for the supplier price reload (#3724) to finish.
 - Labor, permits, dump fees and the like keep a drawing: there is no product to photograph.
 
