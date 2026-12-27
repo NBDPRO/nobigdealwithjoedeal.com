@@ -198,13 +198,37 @@ console.log('QUICK PROPOSAL — the size picked is the size priced');
 }
 
 console.log('QUICK PROPOSAL — the screen');
-{
-  const ui = read('docs/pro/js/quick-proposal.js'), css = read('docs/pro/css/quick-proposal.css');
-  const body = (name) => { const i = ui.indexOf('function ' + name + '('); return ui.slice(i, ui.indexOf('\n  }\n', i)); };
-  ok('under the floor: no box to answer, and someone who may not go under is still refused', !/nbdConfirm|confirm\(/.test(body('flip')) && /canFinalizeUnder\(MF\.callerRole\(\)\)/.test(body('flip')) && /if \(!may\)[^\n]*return;/.test(body('flip')));
-  ok('the floor line is drawn under the jobs and the customer step only, never with the proposal', /floorLine\(t\)/.test(body('paintJobs')) && /floorLine\(t\)/.test(body('paintCustomerFoot')) && !/floorLine|floorNote|belowFloor/.test(body('paintPaperFoot') + body('paint')) && /S\.step !== 'customer'/.test(body('floorLine')));
-  ok('the name box takes the typing as the customer step opens', /case 'customer':[^\n]*focusName\(\)/.test(ui));
-  ok('a job\'s words are never cut short', !/line-clamp|text-overflow/.test(css));
+/** quick-proposal.js on a stand-in page: tap(action, value), html(selector), and what took the focus. */
+function screen(role, floorNote) {
+  const nodes = {}, on = {}, focused = [], boxes = [];
+  const node = (sel) => (nodes[sel] = nodes[sel] || { innerHTML: '', hidden: false, scrollTop: 0, srcdoc: '', querySelector: (x) => node(sel + ' ' + x), focus() { focused.push(sel); }, addEventListener(t, f) { on[t] = f; }, setAttribute() {}, remove() {} });
+  const root = node('root');
+  root.querySelector = node;
+  const body = { appendChild() {}, style: {} };
+  const document = { body, createElement: () => root, querySelector: () => null, querySelectorAll: () => [] };
+  const p = Object.assign(paper(), { totalCents: 72500, scopes: [{ id: 'jt_rr_pipe_boot_1', name: 'Pipe Boot', text: 'We replace the boot.' }], rows: [row({ name: 'Boot', cents: 72500 })], belowFloor: !!floorNote, floorNote, permitAsk: false });
+  const win = { document, NBDQuickProposal: L, NBDQuickQuote: QQ, JobTemplates: { get: template, search: () => [] }, JobTemplatesUI: { quickPaper: () => p },
+    ScriptLoader: { loadBundle: async () => {}, load: async () => {} }, addEventListener() {}, _leads: [], _user: { uid: 'u1' }, collection: () => ({}), doc: () => ({ id: 'e1' }),
+    nbdConfirm: async (m) => { boxes.push(m); return true; }, NBDMarginFloor: { callerRole: () => role, canFinalizeUnder: (r) => r === 'owner' }, _saveLead: () => new Promise(() => {}) };
+  new Function('window', 'document', 'location', 'MutationObserver', 'console', read('docs/pro/js/quick-proposal.js'))(win, document, { hostname: 'example.test' }, class { observe() {} }, { warn() {} });
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  return { boxes, focused, html: (sel) => nodes[sel] ? nodes[sel].innerHTML + nodes[sel].srcdoc : '', open: async () => { win.openQuickProposal(); await later(); },
+    tap: async (a, v) => { on.click({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-qp' ? a : v) }) } }); await later(); },
+    type: (k, v) => on.input({ target: { id: '', value: v, hasAttribute: (x) => x === 'data-qp-cust', getAttribute: () => k } }) };
+}
+async function screens() {
+  const NOTE = 'This job is under your 50% margin floor.';
+  const walk = async (role, note) => { const x = screen(role, note); await x.open(); await x.tap('pick', 'jt_rr_pipe_boot_1'); x.jobs = x.html('#qpFoot'); await x.tap('customer'); x.customer = x.html('#qpFoot'); x.type('name', 'Test Person'); await x.tap('show'); return x; };
+  const x = await walk('owner', NOTE);
+  ok('under the floor: one quiet line under the jobs, and no box to answer', x.jobs.includes(NOTE) && x.boxes.length === 0, [x.jobs, x.boxes]);
+  ok('the proposal shows, and the floor is nowhere on that side', /Project Proposal/.test(x.html('#qpPaper')) && !(x.html('#qpPaper') + x.html('#qpFoot') + x.customer).includes('margin floor'), x.html('#qpFoot'));
+  ok('the name box takes the typing as the customer step opens', x.focused[x.focused.length - 1] === '#qp_name', x.focused);
+  const rep = await walk('sales_rep', NOTE);
+  ok('someone who may not go under the floor is still refused', /under your company&#39;s floor/.test(rep.html('#qpFoot')) && !rep.html('#qpPaper'), rep.html('#qpFoot'));
+  ok('a price over the floor says nothing', !/floor/.test((await walk('owner', '')).jobs));
+  const kit = require('./lib/src-kit');
+  const desc = kit.cssRule(read('docs/pro/css/quick-proposal.css'), '.qp-desc');
+  ok('a job\'s words are never cut short', !!desc && !desc.overflow && !Object.keys(desc).some((k) => /clamp/.test(k)), desc);
 }
 
 console.log('QUICK PROPOSAL — ships off');
@@ -212,5 +236,7 @@ const dark = read('docs/pro/js/dark-features.js'), dash = read('docs/pro/dashboa
 ok('loaded only by the dark-features switch', /quickProposal/.test(dark) && /quick-proposal\.js/.test(dark) && !/quick-proposal/.test(dash));
 ok('the screen checks the switch and the viewer role before drawing its button', /NBDFlags\.enabled\(FLAG\)/.test(read('docs/pro/js/quick-proposal.js')) && /isViewer\(\)/.test(read('docs/pro/js/quick-proposal.js')));
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+screens().catch((e) => ok('the screen ran', false, e && e.stack)).then(() => {
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+});
