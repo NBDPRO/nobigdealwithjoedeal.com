@@ -116,7 +116,10 @@
   // `subRates` (2026-12-25): what the company pays a hired crew, keyed by
   // SUB_RATE_LINES below. COST data: margin-floor.js reads it for the
   // builder's profit after the sub.
-  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates', 'subRates'];
+  // `buyCosts` (2026-12-27): what the company really pays per unit for one estimate
+  // line's material, keyed by the line's code. It feeds the margin and nothing else:
+  // xactCosts sets the customer's price too (cost x markup), this one never does.
+  const BOOK_MAPS = ['costs', 'jtCosts', 'laborOps', 'xactCosts', 'v2Costs', 'jtRetail', 'crewDayRates', 'subRates', 'buyCosts'];
   const hasAnyMap = function (o) {
     return !!o && typeof o === 'object' &&
       BOOK_MAPS.some(function (f) { return o[f] && typeof o[f] === 'object'; });
@@ -888,6 +891,33 @@
       const lab = Number(entry.laborCost);
       if (!isFinite(mat) || !isFinite(lab) || mat < 0 || lab < 0) return null;
       return { materialCost: mat, laborCost: lab };
+    },
+
+    /**
+     * What the company pays per unit for one estimate line's material, or null.
+     * Margin only (estimate-logic-engine.js): it never moves a customer price. A
+     * line with its own xactCosts entry has none: an approved supplier price is
+     * newer, and it already sets both the cost and the price.
+     */
+    buyCost: function (code) {
+      const map = book && book.buyCosts;
+      if (!code || !map || !Object.prototype.hasOwnProperty.call(map, code)) return null;
+      if (window.NBDCatalogCosts.xactCost(code)) return null;
+      const v = cleanRetail(map[code]);
+      return v !== null && v > 0 ? v : null;
+    },
+
+    /** Save those costs. `entries` maps a line code to dollars, or to null to clear it. */
+    recordBuyCosts: function (entries) {
+      const clean = {};
+      Object.keys(entries || {}).forEach(function (code) {
+        if (!/^[A-Z0-9][A-Z0-9 _-]{0,59}$/.test(code)) return;
+        if (entries[code] === null) { clean[code] = null; return; }
+        const v = cleanRetail(entries[code]);
+        if (v !== null && v > 0) clean[code] = v;
+      });
+      if (!Object.keys(clean).length) return Promise.resolve(false);
+      return writeEntries('buyCosts', clean);
     },
 
     /**

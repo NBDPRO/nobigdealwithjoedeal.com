@@ -1013,6 +1013,7 @@
     "coach-repeat-last-2026-10-21.test.js",
     "coach-save-failure-2026-10-21.test.js",
     "review-hardening-2026-10-21.test.js",
+    "estimate-buy-cost-2026-12-27.test.js",
     "ds-sync-offline-open-2026-11-14.test.js",
     "coach-previous-rest-2026-10-21.test.js",
     "coach-history-2026-10-21.test.js",
