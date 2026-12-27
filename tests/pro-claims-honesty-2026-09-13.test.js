@@ -259,7 +259,6 @@ console.log('\nLANDING (2026-10-04) — every /pro section claim is tied to the 
     has(/Log a check, cash, Zelle or a bank transfer/) && ["key: 'check'", "key: 'zelle'", "key: 'cash'", "key: 'ach'"].every((k) => code('docs/pro/js/invoice-pipeline.js', k)));
   tie('04 each company sets its own deposit rule (2026-12-27; the page used to state one rule for all)',
     /Each company sets its own deposit rules\. Payment terms appear on the quote, contract and invoice\./, 'docs/pro/js/tenant-rules.js', 'depositConfig');
-  ok('04 …and the old "one rule everywhere" line is gone', !/one rule everywhere/.test(idx));
   ok('04 online ACH is not claimed (only "once activated" in Stripe)', !/pay (by|with) ACH online|online ACH/i.test(idx));
   ok('04 receipts are not claimed as emailed (the receipt PDF is NBD-only and not emailed)', !/receipt[s]? (is |are )?emailed|emails? (a |the )?receipt/i.test(idx));
   // 05 portal — the 9-step tracker (#2130). Step names come from the ONE

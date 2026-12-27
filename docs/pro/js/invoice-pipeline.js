@@ -2333,7 +2333,12 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       }
 
       if (_depRule && !jobCredits.length) {
-        depositPlan = _depRule.fromEstimate(est, { totalCents: Math.round(Number(total) * 100), lead: lead || null });
+        // A deposit typed on this customer's contract, at this same total, is
+        // what the invoice asks for (the draft made at signing does the same).
+        const depOpts = { totalCents: Math.round(Number(total) * 100), lead: lead || null };
+        const typed = lead && lead.docOverrides && lead.docOverrides.contract;
+        if (typed && typed.depositAmount && typed.depositBasis && typed.depositBasis.totalCents === depOpts.totalCents) depOpts.overrideAmount = typed.depositAmount;
+        depositPlan = _depRule.fromEstimate(est, depOpts);
         // What this invoice asks for before the balance: on an insurance job
         // the deductible + the carrier's first check — a Kentucky job too,
         // whose plan says $0 only because nothing is due AT SIGNING (the KY

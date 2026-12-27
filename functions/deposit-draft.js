@@ -6,6 +6,7 @@
  *   reads   leads/{leadId}
  *           deal_rooms/{dealId}                (deal_accepted only)
  *           estimates/{estimateId}             (the deal's, else the primary)
+ *           leads/{leadId}/documents/{docId}   (the signed contract: a typed deposit)
  *           invoices where leadId == leadId    (an invoice already made?)
  *           invoices/{depdraft_<lead>_<job>}   (the deterministic draft id)
  *           leads/{leadId}/tasks/…             (Collect Deposit / review task)
@@ -90,7 +91,14 @@ async function draftDepositAfterSign(db, args, deps) {
         const ps = await tx.get(db.collection('companyProfile').doc(tenantKey));
         depositConfig = TenantOps.depositConfigFor(tenantKey, ps.exists ? (ps.data() || {}) : {});
       }
-      const ctx = { leadId, event, sourceId, lead, deal, est, estimateId, nowMs, depositConfig };
+      // The contract that was signed: the deposit the rep typed on it, if any.
+      let typedDeposit = null;
+      const docId = (event === 'contract_signed' && sourceId.startsWith('doc_')) ? sourceId.slice(4) : '';
+      if (/^[A-Za-z0-9_-]{1,128}$/.test(docId)) {
+        const cs = await tx.get(leadRef.collection('documents').doc(docId));
+        typedDeposit = (cs.exists && (cs.data() || {}).typedDeposit) || null;
+      }
+      const ctx = { leadId, event, sourceId, lead, deal, est, estimateId, nowMs, depositConfig, typedDeposit };
       // Decide once without the invoice read: a skip (no estimate, cash under
       // $2k, KY hold…) needs no query.
       let decision = D.decideDepositDraft(ctx);

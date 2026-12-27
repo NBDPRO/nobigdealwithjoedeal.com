@@ -705,7 +705,7 @@ function closeBoardPage(price, mode, deductible, ohio) {
     const sched = R.compute({ total: 12000, mode: 'insurance', deductible: 2500, overrideAmount: 1000 });
     ok('insurance override on the contract schedule: $1,000, labelled, the deductible still the homeowner\'s',
       sched.depositCents === 100000 && sched.kind === 'override' && /schedule would ask \$6,000/.test(sched.repNote)
-        && sched.summary === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.', sched.summary);
+        && sched.summary === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,500 insurance deductible is your responsibility.', sched.summary);
     const schedZero = R.compute({ total: 12000, mode: 'insurance', overridePct: 0 });
     ok('a $0 override on a claim never says "No deposit"', schedZero.depositCents === 0 && !/no deposit/i.test(schedZero.summary + schedZero.valueText + schedZero.terms));
     // The terms before 2026-12-27 (an old estimate, a company without the schedule).
@@ -957,6 +957,17 @@ function closeBoardPage(price, mode, deductible, ohio) {
       const invHtml = IP.buildInvoiceHtml(Object.assign({ invoiceNumber: 'INV-L', customerName: 'Jane', customerAddress: '1 Elm St', items: [] }, cap));
       ok('invoice: the customer\'s invoice never prints the rep note', !/placeholder|customer record/.test(stripTags(invHtml)));
     }
+    // A deposit typed on the contract (2026-12-27): the invoice asks for the same.
+    const typedInv = async (totalCents) => {
+      cap = null; W._leads[0].docOverrides = { contract: { depositAmount: '1000.00', depositBasis: { totalCents } } };
+      try { await IP.createInvoiceFromEstimate('est_legacy'); } finally { delete W._leads[0].docOverrides; }
+      return cap;
+    };
+    const ti = await typedInv(1400000);
+    ok('a $1,000 deposit typed on the contract is the invoice\'s too, in its amount and its terms', !!ti && cents(ti.depositAmount) === 100000
+      && /A deposit of \$1,000 is due before work begins, and the balance of \$13,000/.test(ti.terms), ti && ti.depositAmount + ' | ' + ti.terms);
+    const moved = await typedInv(1300000);
+    ok('…not when that contract was at another total', !!moved && cents(moved.depositAmount) === 700000, moved && moved.depositAmount);
 
     // Through the contract pre-flight (the lead carries the real deductible).
     const k = await preflight('contract', legacyV2, { jobValue: 14000, deductibleOrOwedByHO: 1000 });
@@ -1030,6 +1041,8 @@ function closeBoardPage(price, mode, deductible, ohio) {
       !!typedDep.payload && JSON.stringify(typedDep.payload.paymentSchedule.map((r) => [r.stage, r.amount, r.dueDescription])) === JSON.stringify([['Deposit', 1000, 'Before work begins'], ['Balance', 11000, 'When the work is complete']])
         && typedDep.payload.paymentTerms === 'A deposit of $1,000 is due before work begins, and the balance of $11,000 is due when the work is complete. Your $2,000 insurance deductible is your responsibility.',
       typedDep.payload && JSON.stringify([typedDep.payload.paymentSchedule, typedDep.payload.paymentTerms]));
+    ok('…and the contract hands its typed deposit and total on, for the deposit invoice', !!typedDep.data && typedDep.data.depositPlan.override.amountCents === 100000 && typedDep.data.depositPlan.totalCents === 1200000,
+      typedDep.data && JSON.stringify(typedDep.data.depositPlan.override));
     const noDed = await preflight('payment_agreement', pfDoc(12000, 'insurance', { deductible: null, acv: null }), { jobValue: 12000 });
     ok('insurance, no deductible entered: Payment 1 is still 50%, and the agreement is made',
       noDed.opened.values.payment1Amount === '6000.00' && !!noDed.data, JSON.stringify(noDed.opened.values.payment1Amount));
