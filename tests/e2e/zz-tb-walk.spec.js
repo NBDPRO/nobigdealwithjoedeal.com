@@ -14,11 +14,11 @@ const DESK = { viewport: { width: 1280, height: 860 } };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' };
 const creds = { email: 'owner-walk@nbd.test', password: 'nbd-e2e-password-1' };
 
-for (const [size, use] of [['desk', DESK], ['phone', PHONE]]) {
+for (const [size, use] of [['desk', DESK], ['phone', PHONE]].filter((x) => !process.env.TB_SIZE || x[0] === process.env.TB_SIZE)) {
   test.describe('walk ' + size + ' @tbwalk', () => {
     test.use(use);
     test('walk', async ({ page, context }) => {
-      test.setTimeout(420_000);
+      test.setTimeout(420_000); page.setDefaultTimeout(9000); page.setDefaultNavigationTimeout(40000);
       const log = []; const note = (...a) => { const s = a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); log.push(s); console.log('WALK ' + size + ' ' + s); };
       page.on('pageerror', (e) => note('PAGEERROR', String(e && e.message)));
       page.on('console', (m) => { if (m.type() === 'error') note('CONSOLE', m.text().slice(0, 240)); });
@@ -106,7 +106,7 @@ for (const [size, use] of [['desk', DESK], ['phone', PHONE]]) {
       await step('print', async () => { await page.getByRole('button', { name: 'Print or save PDF' }).click(); await page.waitForTimeout(800); return toPdf(await page.locator('.tb-printer').getAttribute('srcdoc'), 'print'); });
       await step('leave a half filled form', async () => {
         await page.getByRole('button', { name: '← Templates' }).click(); await page.waitForTimeout(300);
-        const asked = await status.innerText().catch(() => ''), gone = await page.locator('.tb-cards').count() > 0;
+        const asked = await status.innerText().catch(() => ''), gone = await page.locator('.tb-cards').count() > 0; if (!gone) { await shot('leave-asks'); await status.getByRole('button', { name: 'Leave without saving' }).click(); }
         await page.locator('.tb-card', { hasText: NAME }).getByRole('button', { name: 'Fill it in' }).click();
         const kept = await page.getByLabel('Crew arrives around').inputValue();
         return { asked, wentToLibrary: gone, keptWhatITyped: kept };

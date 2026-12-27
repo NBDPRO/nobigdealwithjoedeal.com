@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [desk, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -26,6 +30,7 @@ jobs:
         env:
           PLAYWRIGHT_GREP: '@tbwalk'
           CI: ''
+          TB_SIZE: ${{ matrix.size }}
         run: |
           set -o pipefail
           cd tests
