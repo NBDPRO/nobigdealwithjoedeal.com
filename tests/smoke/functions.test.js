@@ -639,7 +639,7 @@ section('Hail (HailTrace + NOAA SPC)');
   const src = read(path.join(FUNCTIONS, 'integrations/hail.js'));
   assert('exports getHailHistory', /exports\.getHailHistory\s*=/.test(src));
   assert('uses NOAA/IEM JSON endpoint',
-    /mesonet\.agron\.iastate\.edu/.test(src));
+    /mesonet\.agron\.iastate\.edu/.test(read(path.join(FUNCTIONS, 'integrations/iem-hail.js'))) && /require\('\.\/iem-hail'\)/.test(src));
   assert('falls back to NOAA if HailTrace fails',
     /noaa-fallback/.test(src));
 }
