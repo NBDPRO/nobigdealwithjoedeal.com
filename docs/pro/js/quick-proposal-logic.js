@@ -359,8 +359,13 @@
 
   // ── the paper as a quick quote ──────────────────────────────────────────
   /** The roof size behind the price, in roofing squares and square feet. "about" when it was a guess. */
-  function roofSizeLine(z) {
-    return 'Roof size this price is based on: ' + (z.guess ? 'about ' : '') + z.sq + (z.sq === 1 ? ' square (' : ' squares (') + Math.round(z.sq * 100).toLocaleString('en-US') + ' square feet).';
+  function roofSizeLine(z, minSq) {
+    var size = (z.guess ? 'about ' : '') + z.sq + (z.sq === 1 ? ' square (' : ' squares (') + Math.round(z.sq * 100).toLocaleString('en-US') + ' square feet)';
+    return minSq > 0 ? 'Roof size used for this estimate: ' + size + ' before waste. ' + minimumLine(minSq) : 'Roof size this price is based on: ' + size + '.';
+  }
+  /** A house billed at the company's minimum squares says so (Lincoln, 2026-12-27). */
+  function minimumLine(n) {
+    return 'Minimum pricing applies: priced at ' + n + (n === 1 ? ' roofing square' : ' roofing squares') + '. One roofing square = 100 square feet.';
   }
   function plainName(n) { return String(n || '').replace(/\s*\([^)]*\)/g, '').trim(); }
   /**
@@ -395,7 +400,13 @@
     var cents = p.scopes.length === 1 ? [p.totalCents] : splitTotal(p.totalCents, p.scopes.map(function (s) { return (alone || {})[s.id]; }));
     if (!cents.every(function (c) { return c > 0; })) return null;
     var jobs = p.scopes.map(function (s) { var w = words[s.id] || {}; return { name: plainName(w.name || s.name), text: w.text || s.text }; });
-    p.scopes.forEach(function (s, i) { var z = (words[s.id] || {}).size; if (z) jobs[i].text += '\n' + roofSizeLine(z); });
+    // The minimum belongs to the roof priced per square, never to a garage or another job.
+    var house = p.minSq > 0 ? p.scopes.map(function (s) { return /^jt_fr_/.test(s.id) && s.id !== 'jt_fr_garage'; }).indexOf(true) : -1;
+    p.scopes.forEach(function (s, i) {
+      var z = (words[s.id] || {}).size, min = i === house ? p.minSq : 0;
+      if (z) jobs[i].text += '\n' + roofSizeLine(z, min);
+      else if (min) jobs[i].text += '\n' + minimumLine(min);
+    });
     // The line that says which shingle goes on, off the priced lines.
     var shingle = p.tier && p.rows.filter(function (r) { return r.included && /timberline|titan|heritage|stormfighter|hailguard/i.test(r.name); })[0];
     p.scopes.forEach(function (s, i) { if (shingle && /^jt_fr_/.test(s.id)) jobs[i].text += '\nShingle: ' + shingle.name + '.'; });

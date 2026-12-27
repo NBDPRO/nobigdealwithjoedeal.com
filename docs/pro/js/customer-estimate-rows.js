@@ -333,7 +333,7 @@
       const rawTier = String(est.selectedTier || est.tier || '');
       const tier = TIER_LABELS[rawTier] || rawTier.replace(/^./, function (c) { return c.toUpperCase(); });
       return [shape({
-        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : ''),
+        code: '', desc: 'Roofing system' + (tier ? ' — ' + tier + ' tier' : '') + (minRoofNote(est) ? '. ' + minRoofNote(est) : ''),
         unit: 'ea', qty: 1, rate: grand, total: grand,
       })];
     }
@@ -348,6 +348,20 @@
         qty: q, rate: numFrom(r.rate), total: r.total,
       });
     });
+  }
+
+  /**
+   * What a homeowner reads when a per-square roof was billed at the company's
+   * minimum squares (Lincoln, 2026-12-27): the billed squares and the roof's own
+   * size. '' when no minimum applied. est.roofMin is saved with the estimate and
+   * locks at signing, so a later settings change cannot alter it.
+   */
+  function minRoofNote(est) {
+    const m = est && est.roofMin, sq = m ? Number(m.sq) : NaN, sqft = m ? Number(m.sqft) : NaN;
+    if (!(sq > 0) || !(sqft > 0) || !isFinite(sq) || !isFinite(sqft)) return '';
+    const n = round2(sq);
+    return 'Minimum pricing applies: priced at ' + n + (n === 1 ? ' roofing square' : ' roofing squares') +
+      '. Roof size used for this estimate: ' + Math.round(sqft).toLocaleString('en-US') + ' square feet before waste. One roofing square = 100 square feet.';
   }
 
   // ── Two-shape estimate readers ──────────────────────────────────────
@@ -761,7 +775,7 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty',
+    'warrantyPackage', 'repairWarranty', 'roofMin',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text).
@@ -815,7 +829,7 @@
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change.
-      if (k === 'warrantyPackage' && est[k] == null) return;
+      if ((k === 'warrantyPackage' || k === 'roofMin') && est[k] == null) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
@@ -897,6 +911,7 @@
 
   const _api = {
     buildDocLineItems: buildDocLineItems,
+    minRoofNote: minRoofNote,
     buildDisplayRows: buildDisplayRows,
     footingRows: footingRows,
     spreadCents: spreadCents,

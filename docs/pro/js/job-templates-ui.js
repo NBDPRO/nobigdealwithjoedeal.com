@@ -4009,6 +4009,8 @@
         warranty: warrantyNoYears(warrantySentence(res)),
         floorNote: floor && floor.on && floor.below && MF && typeof MF.canSeeCosts === 'function' && MF.canSeeCosts() ? belowFloorFacts(floor) : '',
         belowFloor: !!(floor && floor.on && floor.below),
+        // The squares a house was billed at when the company's minimum applied, so the paper says so.
+        minSq: res.perSq && res.perSq.minSqApplied ? Math.round(res.perSq.sq * 100) / 100 : 0,
         permitAsk: !!res.permitAsk
       };
     } finally { Object.assign(state, keep); }

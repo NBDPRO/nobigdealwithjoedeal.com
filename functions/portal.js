@@ -71,7 +71,7 @@ const { reencodePhoto } = require('./photo-reencode');
 // a smoke drift guard in tests/customer-estimate-rows.test.js asserts the two
 // stay identical). NEVER emit est.rows raw — pre-sweep V2 rows carry the
 // contractor's COST basis.
-const { buildDisplayRows, buildDocLineItems, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
+const { buildDisplayRows, buildDocLineItems, minRoofNote, tierApplies, hasSignedPrice } = require('./customer-estimate-rows');
 const { portalPriced } = require('./signed-price');
 const { isQuietBackfill, backfillBlocksRating } = require('./quiet-backfill');
 // Pay link (stripePaymentLink OR stripeHostedUrl) + the Kentucky hold in one
@@ -3026,6 +3026,8 @@ exports.getEstimateForView = onRequest(
       validThrough: /^\d{4}-\d{2}-\d{2}$/.test(String(est.validThrough || '')) ? est.validThrough : null,
       meas:        est.meas || est.measurements || null,
       tiers:       safeTiers,
+      // The squares billed and the roof's own size, when the company's minimum applied.
+      roofMinNote: minRoofNote(priced) || null,
       // Payment terms (2026-09-25): the deposit-rule stamp, validated — see
       // functions/deposit-plan-view.js. Per-SQ docs stamp the selected tier's
       // total, so this is that tier's deposit.
@@ -3139,7 +3141,7 @@ exports.getEstimateForView = onRequest(
     // No amount means none anywhere: not in the lines, the packages or the terms.
     if (safeEstimate.pricePending) {
       Object.assign(safeEstimate, {
-        grandTotal: null, total: null, tiers: null, depositPlan: null,
+        grandTotal: null, total: null, tiers: null, roofMinNote: null, depositPlan: null,
         quote: null,   // a Quick Quote's add-on prices and terms (the deal-page change adds them)
         lines: safeEstimate.lines.map((l) => ({ ...l, lineTotal: null })),
       });

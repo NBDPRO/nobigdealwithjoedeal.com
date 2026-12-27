@@ -1400,7 +1400,12 @@
     const sq = Math.round(Number(perSq.sq) * 100) / 100;
     return {
       code: 'JT PKG-' + String(tier).toUpperCase(),
-      name: tierLabelOf(tier) + ' roof system (' + sq + ' SQ' + (perSq.minSqApplied ? ' minimum' : '') + ')',
+      // A house billed at the company's minimum says both sizes on this line (Lincoln,
+      // 2026-12-27): the saved row, the PDF, the portal and the contract print the name.
+      name: tierLabelOf(tier) + ' roof system' + (perSq.minSqApplied
+        ? ' — Roof size used for this estimate: ' + Math.round(perSq.rawSqft).toLocaleString('en-US') + ' square feet before waste. Minimum pricing applies: priced at ' +
+          sq + (sq === 1 ? ' roofing square' : ' roofing squares') + '. One roofing square = 100 square feet.'
+        : ' (' + sq + ' SQ)'),
       desc: 'Complete roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
       category: 'roofing', unit: 'JOB', qtyOverride: 1,
       // No cost of its own: the scope lines it includes carry the cost.
@@ -1421,6 +1426,14 @@
     line.fixedRetail = v;
     line.costUnset = false;
     if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
+  }
+
+  // Billed at its own size, with no house minimum, only when every roof priced per
+  // square on the quote is a garage or shed. A garage beside a house does not take
+  // the minimum off the house (Joe, 2026-12-27).
+  function onlySmallBuildings(tpls) {
+    const roofs = (tpls || []).filter(t => t && perSqPriced(t));
+    return roofs.length > 0 && roofs.every(t => t.smallBuilding === true);
   }
 
   // ─── New gutters at the company's own prices (Joe 2026-12-27) ────────
@@ -1699,7 +1712,7 @@
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
-        chimneyLarge: m.chimneyLarge === true, smallBuilding: usedTpls.some(t => t && t.smallBuilding === true),
+        chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
         hasSkylightFlash: Number(m.skylights) > 0
       });
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
@@ -1739,7 +1752,7 @@
       ratesNote,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
-        smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, measuredSq: perSq.measuredSq } : null,
+        smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
       // The tax choice travels to the saved estimate, so reopening it in the
       // V2 builder prices with the same choice (true / false / null = default).
       taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
@@ -1889,7 +1902,7 @@
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
       chimneyLarge:    m.chimneyLarge === true,
-      smallBuilding:   (resolved.sourceTemplates || []).some(id => (get(id) || {}).smallBuilding === true),
+      smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       1,
       qtyRules:        ctx.qtyRules || 2,
       autoCodes:       est.autoCodes || [],

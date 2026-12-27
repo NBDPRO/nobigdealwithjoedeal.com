@@ -7,7 +7,8 @@
  *      Proposal agree. Off until a company sets both prices.
  *   2. A house is billed at no fewer than the company's minimum squares, waste
  *      included. A garage is not, an insurance scope is not, and an estimate
- *      saved before the rule keeps the squares it was quoted at.
+ *      saved before the rule keeps the squares it was quoted at. Repair work is
+ *      not. Every customer paper says the squares billed and the roof's size.
  *   3. A large chimney can have its own flashing price.
  *   4. On a cash Elite roof the intake strip starts off with the ridge vent it
  *      serves; an insurance scope keeps both.
@@ -104,13 +105,76 @@ const near = (a, b) => Math.abs(a - b) < 0.005;
 
   const w = boot({ minHouseSq: MIN_SQ }), plain = boot(null);
   const home = w.JobTemplates.resolveSelection('jt_fr_compact_home', { taxOn: false });
-  ok('the compact home template is billed at the minimum and its line says so', home.perSq.sq === MIN_SQ && home.lines.some((l) => l.name.indexOf(MIN_SQ + ' SQ minimum') !== -1), home.lines[0].name);
+  const WORDS = 'Preferred roof system — Roof size used for this estimate: 1,200 square feet before waste. Minimum pricing applies: priced at 14 roofing squares. One roofing square = 100 square feet.';
+  ok('the compact home template is billed at the minimum and its line says both sizes', home.perSq.sq === MIN_SQ && home.lines[0].name === WORDS, home.lines[0].name);
+  ok('a roof at or over the minimum keeps the short line', /^Preferred roof system \([\d.]+ SQ\)$/.test(w.JobTemplates.resolveSelection('jt_fr_asphalt_better', { taxOn: false }).lines[0].name));
+  const named = (min) => boot({ minHouseSq: min }).JobTemplates.resolveSelection('jt_fr_compact_home', { taxOn: false, measurements: { rawSqft: 80 } }).lines[0].name;
+  ok('one square is singular, a fraction prints as set', /priced at 1 roofing square\. One/.test(named(1)) && /priced at 1\.5 roofing squares\./.test(named(1.5)), [named(1), named(1.5)]);
   ok('the garage template is not', total(w, 'jt_fr_garage') === total(plain, 'jt_fr_garage'));
+  const both = (ids) => w.JobTemplates.resolveSelection(ids.map((templateId) => ({ templateId })), { taxOn: false, measurements: { rawSqft: 870 } });
+  for (const ids of [['jt_fr_compact_home', 'jt_fr_garage'], ['jt_fr_garage', 'jt_fr_compact_home']]) {
+    const r = both(ids);
+    ok('a garage on the quote leaves the minimum on the house (Joe, 2026-12-27): ' + ids[0], r.perSq.sq === MIN_SQ && r.perSq.minSqApplied === true && w.JobTemplates.buildEstimatePayload(r, {}).smallBuilding === false, r.perSq);
+  }
+  ok('...a gutter job beside a lone garage does not put one on it', both(['jt_fr_garage', K5]).perSq.minSqApplied === false && w.JobTemplates.buildEstimatePayload(both(['jt_fr_garage', K5]), {}).smallBuilding === true);
   ok('an insurance scope is not', total(w, 'jt_fr_compact_home', { jobMode: 'insurance' }) === total(plain, 'jt_fr_compact_home', { jobMode: 'insurance' }));
   const pay = w.JobTemplates.buildEstimatePayload(home, {});
+  ok('the saved row carries the whole line', pay.rows[0].desc === WORDS, pay.rows[0]);
   ok('a new estimate is stamped with the rule', pay.minSqRule === 1 && pay.smallBuilding === false && pay.chimneyLarge === false);
   const ui = read('estimate-v2-ui.js');
   ok('an estimate with no stamp reopens without it', /minSqRule:\s+doc\.minSqRule === 1 \? 1 : 0,/.test(ui) && /smallBuilding:\s+doc\.smallBuilding === true,/.test(ui) && /chimneyLarge:\s+doc\.chimneyLarge === true,/.test(ui));
+}
+
+// 2b. every paper a homeowner reads says the squares billed AND the roof's size
+{
+  const NOTE = 'Minimum pricing applies: priced at 14 roofing squares. Roof size used for this estimate: 1,000 square feet before waste. One roofing square = 100 square feet.';
+  const BROWSER = require(path.join(PRO_JS, 'customer-estimate-rows.js')), SERVER = require('../functions/customer-estimate-rows.js');
+  const world = require('./lib/estimate-world');
+  for (const nbd of [true, false]) {
+    const who = nbd ? 'NBD' : 'another company', w = world(nbd), UI = w.EstimateV2UI, T = UI._test, st = UI.getState();
+    w._companyProfile = Object.assign({}, w._companyProfile, { pricing: { minHouseSq: MIN_SQ } });
+    st.mode = 'per-sq'; st.jobMode = 'cash'; st.tier = 'better'; st.scope = [{ code: 'LAB TO1', overrides: {} }];
+    Object.assign(st.measurements, { rawSqft: 1000, pitch: 6 });
+    const est = T.effectiveEstimate(), doc = T.buildSavePayload(est, st);
+    ok(who + ': a per-square estimate keeps the squares billed and the roof size', doc.roofMin && doc.roofMin.sq === MIN_SQ && doc.roofMin.sqft === 1000 && Object.keys(doc.roofMin).length === 2, doc.roofMin);
+    ok(who + ': the browser and the server write the same sentence', BROWSER.minRoofNote(doc) === NOTE && SERVER.minRoofNote(doc) === NOTE, SERVER.minRoofNote(doc));
+    ok(who + ': the quote on screen prints it', w.EstimateFinalization.formatEstimate(est, 'retail-quote', { customer: {}, measurements: st.measurements }).html.indexOf(NOTE) !== -1);
+    ok(who + ': the PDF payload carries it', w.EstimateFinalization.scopeData(est, { customer: {}, measurements: st.measurements }).minimumNote === NOTE);
+    ok(who + ': the document line says it', SERVER.buildDocLineItems(doc)[0].description === 'Roofing system — Preferred tier. ' + NOTE, SERVER.buildDocLineItems(doc)[0].description);
+    ok(who + ': a clean reopen prints the same', SERVER.minRoofNote(T.reconstructEstimateFromSaved(doc)) === NOTE);
+    st.measurements.rawSqft = 3000;
+    const big = T.buildSavePayload(T.effectiveEstimate(), st);
+    ok(who + ': a bigger house says nothing and clears the saved note', big.roofMin === null && SERVER.minRoofNote(big) === '');
+    st.measurements.rawSqft = 200; st.workKind = 'repair';
+    const rep = T.effectiveEstimate();
+    st.workKind = null; const roof = T.effectiveEstimate();
+    ok(who + ': repair work is billed at its own size (Joe, 2026-12-27)', rep.priceMode === 'per-sq' && rep.roofMin === null && !!roof.roofMin && rep.total < roof.total, [rep.total, roof.total]);
+    st.jobMode = 'insurance';
+    ok(who + ': an insurance scope has no minimum to say', !T.effectiveEstimate().roofMin);
+  }
+  // Signing locks it: a settings change afterwards cannot alter what was signed.
+  const signed = { grandTotal: 5000, priceMode: 'per-sq', roofMin: { sq: 14, sqft: 1000 } };
+  signed.signedPrice = { fields: SERVER.signedPriceSnapshot(signed), fingerprint: SERVER.pricedFingerprint(signed), totalCents: 500000 };
+  ok('the signed copy keeps its own note', SERVER.minRoofNote(SERVER.signedView(Object.assign({}, signed, { roofMin: { sq: 20, sqft: 1000 } }))) === NOTE);
+  ok('no minimum is the same version as an estimate signed before this', SERVER.pricedFingerprint({ grandTotal: 5000, roofMin: null }) === SERVER.pricedFingerprint({ grandTotal: 5000 }));
+  // The pages drawn elsewhere read the one sentence.
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  ok('portal, estimate page, contract, deal page and exported PDF print it',
+    /roofMinNote: minRoofNote\(priced\) \|\| null/.test(src('functions/portal.js')) && /escHtml\(est\.roofMinNote\)/.test(read('estimate-view.js'))
+    && /scopeNote: .*minRoofNote\(est\)/.test(src('functions/esign-envelope.js')) && /L\.text\(i\.scopeNote/.test(src('functions/estimate-esign-pdf.js'))
+    && /esc\(deal\.roofMinNote\)/.test(read('close-board.js')) && /R\.minRoofNote\(est\)/.test(read('customer-estimate-pdf.js')) && /\{\{scope\.minimumNote\}\}/.test(src('functions/print/templates/estimate.hbs')));
+
+  // Quick Proposal: the size line names both, on the house only.
+  const QQ = require('../functions/quick-quote-logic.js'), H = 'jt_fr_asphalt_better', G = 'jt_gr_guard_install_50lf';
+  const p = { totalCents: 900000, tier: 'Preferred', warranty: '', minSq: 14, rows: [{ name: 'Roof', qty: 1, unit: 'JOB', cents: 900000 }], scopes: [{ id: H, name: 'Roof', text: 'New roof.' }, { id: G, name: 'Guards', text: 'Guards.' }] };
+  const text = (over, words) => L.quoteFrom(Object.assign({}, p, over || {}), words || { [H]: { size: { sq: 8, guess: true } } }, QQ, false, { [H]: 800000, [G]: 100000 }).intro;
+  ok('Quick Proposal says the roof size and the squares billed', text().indexOf('Roof size used for this estimate: about 8 squares (800 square feet) before waste. Minimum pricing applies: priced at 14 roofing squares. One roofing square = 100 square feet.') !== -1 && text().split('Minimum pricing').length === 2, text());
+  ok('...one square stays singular', /estimate: 1 square \(100 square feet\) before waste/.test(text(null, { [H]: { size: { sq: 1, guess: false } } })));
+  ok('...with no size line the minimum is still said', /New roof\.\nMinimum pricing applies: priced at 14 roofing squares\./.test(text(null, {})), text(null, {}));
+  ok('...no minimum, the old line', /Roof size this price is based on: about 8 squares \(800 square feet\)\./.test(text({ minSq: 0 })) && !/Minimum/.test(text({ minSq: 0 })));
+  const w = world(true); w._companyProfile = { pricing: { minHouseSq: MIN_SQ } };
+  const quick = (id, sqft) => w.JobTemplatesUI.quickPaper({ picks: [{ id, qty: {}, sized: true }], measurements: { rawSqft: sqft }, tier: 'better', jobMode: 'cash', permit: false }).minSq;
+  ok('the real build screen hands the minimum over, never for a garage', quick(H, 800) === 14 && quick(H, 3000) === 0 && quick('jt_fr_garage', 400) === 0, [quick(H, 800), quick(H, 3000), quick('jt_fr_garage', 400)]);
 }
 
 // 3. large chimney

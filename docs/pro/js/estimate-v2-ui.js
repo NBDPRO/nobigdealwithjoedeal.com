@@ -1540,7 +1540,7 @@
             <input type="checkbox" id="v2cutup" data-field="cutUpRoof">
           </label>
           <label class="v2-field inline v2-check" for="v2smallBuilding" id="v2smallBuildingRow" hidden>
-            <span>Garage, shed or porch (no <span id="v2minHouseSq"></span> SQ minimum)</span>
+            <span>Garage, shed, porch or repair (no <span id="v2minHouseSq"></span> SQ minimum)</span>
             <input type="checkbox" id="v2smallBuilding" data-field="smallBuilding">
           </label>
 
@@ -3162,7 +3162,8 @@
       tearOffLayers:    m.tearOffLayers,
       hasChimneyFlash:  m.hasChimneyFlash,
       chimneyLarge:     m.chimneyLarge === true,
-      smallBuilding:    m.smallBuilding === true,
+      // Repair work is billed at its own size too (Joe, 2026-12-27).
+      smallBuilding:    m.smallBuilding === true || state.workKind === 'repair',
       minSqRule:        m.minSqRule === 0 ? 0 : 1,
       hasSkylightFlash: m.hasSkylightFlash,
       valleyMetalLf:    m.valleyMetalLf,
@@ -3700,6 +3701,8 @@
         _v2Tiers().forEach(k => { if (tiers[k]) estimate.prices[k] = tiers[k].total; });
         estimate.perSqTiers = tiers;        // .total now passThru-inclusive; reused in finalize
         estimate.priceMode  = 'per-sq';
+        // For the customer's paper: the squares billed and the roof's own size.
+        estimate.roofMin = chosen.minSqApplied ? { sq: Math.round(chosen.sq * 100) / 100, sqft: Math.round(chosen.rawSqft) } : null;
         // Reconcile the Internal View margin to the per-SQ customer total (it was
         // computed against the line-item cost basis → understated true margin).
         const hardCost = (estimate.hardCost != null)
@@ -6804,6 +6807,8 @@
       minJobCharge:     (state.minJobCharge != null) ? num(state.minJobCharge)
         : ((estimate.minJobApplied && Number(estimate.minJobCharge) > 0) ? Number(estimate.minJobCharge) : null),
       prices:           estimate.prices || null,           // {good,better,best} per-SQ tier prices (classic shape, close-board.js reads this)
+      // Always written: null clears it, because the edit save merges top-level keys.
+      roofMin:          (estimate.priceMode === 'per-sq' && estimate.roofMin) || null,
       selectedTier:     estimate.tier || state.tier,
       priceMode:        estimate.priceMode || state.mode,   // 'per-sq' | 'line-item' — tells consumers which model set grandTotal
       // The other tiers' rows, so the deal room may offer them and "Use it"
@@ -7018,6 +7023,7 @@
       total: n(doc.grandTotal), minJobApplied: !!doc.minJobApplied,
       prices: doc.prices || null, selectedTier: doc.selectedTier || doc.tier,
       priceMode: doc.priceMode || 'line-item',
+      roofMin: doc.roofMin || null,
       deposit: n(doc.deposit),
       // Normalize the internal block so the formatter's marginPct.toFixed(1)
       // can't throw on a partial/legacy block (live 3A docs always carry it).
@@ -9080,10 +9086,20 @@
   function _scopeNames(estimate) {
     const out = [];
     ((estimate && estimate.lines) || []).forEach((l) => {
-      const n = String((l && (l.name || l.description)) || '').trim();
+      const n = String((l && (l.name || l.description)) || '').split(' — Roof size used for this estimate')[0].trim();
       if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
     });
     return out;
+  }
+
+  // The house-minimum words for the deal page: a per-square estimate's own, or a
+  // Job Template roof line's, which carries them in its name.
+  function _roofMinNoteOf(estimate) {
+    const R = window.NBDCustomerEstimateRows;
+    const own = (R && typeof R.minRoofNote === 'function') ? R.minRoofNote(estimate) : '';
+    if (own) return own;
+    const l = ((estimate && estimate.lines) || []).find((x) => x && String(x.name || '').indexOf(' — Roof size used for this estimate') !== -1);
+    return l ? String(l.name).split(' — ').slice(1).join(' — ') : '';
   }
 
   let _dealBusy = false;
@@ -9174,7 +9190,7 @@
       workKind: estimate.workKind || state.workKind || null,
       priceMode: estimate.priceMode || state.mode || null,
     });
-    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), depositBasis, jobType,
+    const dealEst = { id: estimateId, prices, packet, packetPhotoIds: packetPhotoIds(), scopeSummary: _scopeNames(estimate), roofMinNote: _roofMinNoteOf(estimate), depositBasis, jobType,
       roofMaker: (function () {   // whose warranty the deal cards may name
         const rs = window.NBDRoofSystems, own = rs && rs.shingleOf(estimate.lines);
         return own ? (_v2OtherCardsBrand(estimate.tier || state.tier) || rs.makerOf(own) || 'other') : null;
