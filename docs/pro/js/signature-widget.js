@@ -473,6 +473,10 @@
     } else if (d.__nbd_sig === 'consent') {
       // Locked while consent is required and not yet agreed.
       setConsentLock(d.required === true && d.agreed !== true);
+    } else if (d.__nbd_sig === 'show') {
+      // "Sign your side" (company-sign.js): bring the box still to be signed into view.
+      var openPad = pads.filter(function (e) { return e.pad.isEmpty && e.block.getAttribute('data-nbd-sig-finalized') !== '1'; })[0];
+      if (openPad) openPad.block.scrollIntoView({ block: 'center' });
     } else if (d.__nbd_sig === 'savedSigs') {
       // Parent handed us this lead's previously-captured signatures
       // (role -> PNG dataURL). Offer a "Use saved" button per matching

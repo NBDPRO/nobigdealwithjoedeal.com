@@ -58,7 +58,20 @@ for (const p of ['portal', 'sign']) {
   const h = rd('docs/pro/' + p + '.html');
   ok(p + '.html loads the extension after the base layout', h.includes(tag) && h.indexOf('js/doc-phone-layout.js') < h.indexOf(tag));
 }
-for (const p of ['dashboard', 'customer']) ok(p + '.html does not load it (its boot-byte budget is full)', !rd('docs/pro/' + p + '.html').includes(tag));
+for (const p of ['dashboard', 'customer']) ok(p + '.html does not load it at start-up (its boot-byte budget is full)', !rd('docs/pro/' + p + '.html').includes(tag));
+
+// 2026-12-26: the rep's own viewer asks for it instead, on a phone only, so his preview is the page the customer gets.
+{
+  const run = (innerWidth, layout) => {
+    const asked = [], timers = [];
+    const w = { NBDDocPhoneLayout: layout, innerWidth, ScriptLoader: { load: (s) => asked.push(s), loadBundle: () => {} }, addEventListener() {} };
+    new Function('window', 'document', 'setTimeout', rd('docs/pro/js/nbd-doc-viewer.js'))(w, { addEventListener() {}, getElementById: () => null }, (f) => timers.push(f));
+    timers.forEach((f) => f());
+    return asked;
+  };
+  ok('the viewer on a phone fetches it', run(390, { STYLE_ID: 'x' }).join() === tag + '?v=2', run(390, { STYLE_ID: 'x' }).join());
+  ok('... once, and never on a computer', run(390, { STYLE_ID: 'x', DOC_PAGE_STYLE_ID: 'y' }).length === 0 && run(1280, { STYLE_ID: 'x' }).length === 0);
+}
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
