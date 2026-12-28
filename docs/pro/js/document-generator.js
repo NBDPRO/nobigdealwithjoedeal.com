@@ -544,6 +544,16 @@ window.NBDDocGen = {
   /** A user-supplied string with its "{{" separated (zero-width space): it cannot be read as an unfilled token or merged later. */
   _noTok(v) { return String(v == null ? '' : v).split('{{').join('{\u200b{'); },
 
+  /**
+   * The contract's roof details: the valley, pipe boot and drip edge picks saved on the estimate (doc-preflight.js
+   * passes them), in the words the quote prints (estimate-scope-standard.js). [] when nothing is picked.
+   */
+  _roofDetailRows(data) {
+    const S = window.NBDEstimateScope;
+    return (data && data.roofDetails && S && typeof S.roofDetailLines === 'function')
+      ? S.roofDetailLines(data.roofDetails).map((l) => ({ label: l.label, text: l.text })) : [];
+  },
+
   /** Clause text to HTML: escaped, with the packet's **bold** lead-ins. */
   _clauseHtml(text) {
     return this._escHtml(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -1967,6 +1977,7 @@ window.NBDDocGen = {
         ],
         contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
+        roofDetails: this._roofDetailRows(data),
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
           stage: p.stage || p.label,
@@ -3626,6 +3637,13 @@ window.NBDDocGen = {
               </div>`;
     }
 
+    const roofDetailRows = this._roofDetailRows(data);
+    const roofDetailsHTML = roofDetailRows.length ? `
+              <div style="margin: 0.1in 0; margin-top: 0.12in;">
+                <strong>Roof Details:</strong><br/>
+                ${roofDetailRows.map((l) => this._escHtml(this._noTok(l.label + ': ' + l.text))).join('<br/>')}
+              </div>` : '';
+
     // Kentucky SB 153 (2026-09-27). For a Kentucky insurance job — or an
     // insurance job whose state is unknown (fail closed) — the contract
     // carries the contractor's mailing address (KRS 367.624(1)), the two
@@ -3689,7 +3707,7 @@ window.NBDDocGen = {
                 <strong>Description of Work:</strong><br/>
                 {{projectDescription}}
               </div>
-              ${lineItemsTableHTML}
+              ${lineItemsTableHTML}${roofDetailsHTML}
               <div style="margin: 0.1in 0; margin-top: 0.08in;">
                 <strong>Contract Price:</strong> {{totalPrice}}<br/>
                 <strong>Start Date:</strong> {{startDate}}<br/>

@@ -799,11 +799,13 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn',
+    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails',
   ];
   // Carried with the signed price, but not part of its version: the deposit
-  // stamp is derived from the price (and carries display text).
-  const UNVERSIONED = { deposit: true, depositPlan: true };
+  // stamp is derived from the price (and carries display text), and the roof
+  // details (valleys, pipe boot and drip edge color) price nothing: the crew
+  // sheet and the material order read the ones that were signed.
+  const UNVERSIONED = { deposit: true, depositPlan: true, roofDetails: true };
   // Locked fields that a stamp made before their lock does not carry: for such
   // a stamp they stay as saved (signedView) and out of the comparison.
   const LEGACY_UNLOCKED = ['repairWarranty'];
@@ -852,8 +854,9 @@
       if (est[k] === undefined) return;
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
-      // since keeps its fingerprint and does not show an unsigned change.
-      if ((k === 'warrantyPackage' || k === 'roofMin' || k === 'deckIn') && est[k] == null) return;
+      // since keeps its fingerprint and does not show an unsigned change. The same goes
+      // for roofMin, deckIn and roofDetails.
+      if (est[k] == null && /^(warranty|roof|deckIn$)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });

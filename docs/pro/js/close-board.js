@@ -527,12 +527,13 @@
     return { packet: pk, packetPhotoIds: ids };
   }
   // The full packet's "What's included": line NAMES only (never a cost or a
-  // quantity), de-duplicated, at most 40: a list that stops early says less than was sold.
+  // quantity), de-duplicated, at most 43: 40 lines (a list that stops early says less than was sold)
+  // and the 3 roof details the builder adds after them (estimate-v2-ui.js _scopeNames).
   function _scopeSummary(list) {
     const out = [];
     (Array.isArray(list) ? list : []).forEach(n => {
       const s = String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 80);
-      if (s && out.indexOf(s) === -1 && out.length < 40) out.push(s);
+      if (s && out.indexOf(s) === -1 && out.length < 43) out.push(s);
     });
     return out;
   }

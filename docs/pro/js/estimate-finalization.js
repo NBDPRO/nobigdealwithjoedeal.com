@@ -644,6 +644,24 @@
     return shingle ? 'shingle' : (other ? 'other' : null);
   }
 
+  // Do the roof details (how the valleys are done, pipe boot and drip edge color) belong on this estimate? Only on a
+  // shingle roof replacement: a shingle line, a per-square roof price or a roof template, never a repair, a gutter
+  // job or another roof type. The builder shows its fields, and this file prints the lines, by this one answer.
+  const SHINGLE_ROOF_TEMPLATE_RE = /^jt_fr_|^jt_sp_designer_shingle_full$/;
+  function roofDetailsApply(estimate) {
+    if (!estimate || estimate.workKind === 'repair' || _isNonRoofingJob(estimate)) return false;
+    const covering = _roofCovering(estimate);
+    if (covering !== null) return covering === 'shingle';
+    return estimate.priceMode === 'per-sq' || (Array.isArray(estimate.sourceTemplates) && estimate.sourceTemplates.some(id => SHINGLE_ROOF_TEMPLATE_RE.test(String(id))));
+  }
+
+  // A job-template or repair estimate (it carries a job warranty) that is not a roof-replacement template.
+  function _isNonRoofingJob(estimate) {
+    if (jobWarrantyText(estimate) === null) return false;
+    const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
+    return !(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
+  }
+
   // The scope-standard CONTENT, as data. One source for the client HTML below and
   // for the server-PDF payload (estimate-v2-ui.js _buildEstimatePayload), so the
   // two cannot drift. null when it does not apply: the module is not loaded, or
@@ -660,20 +678,16 @@
     if (!S) return null;
     // A job-template or repair estimate (it carries a job warranty): a roof-replacement template gets the full
     // standard; any other (repair, gutters, vents, inspection) gets the short block. Joe's decision 2026-12-09.
-    if (jobWarrantyText(estimate) !== null) {
-      const R = window.NBDCustomerEstimateRows, src = (estimate && estimate.sourceTemplates) || [];
-      const roofing = !!(R && R.ROOFING_TEMPLATE_ID_RE && Array.isArray(src) && src.some(id => R.ROOFING_TEMPLATE_ID_RE.test(String(id))));
-      if (!roofing) {
-        const c = (meta && meta.customer) || {};
-        const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
-        return {
-          oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
-          subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
-          included: [],
-          notIncluded: S.SHORT_NOT_INCLUDED.slice(),
-          changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
-        };
-      }
+    if (_isNonRoofingJob(estimate)) {
+      const R = window.NBDCustomerEstimateRows, c = (meta && meta.customer) || {};
+      const nm = (R && typeof R.estimateName === 'function') ? R.estimateName(estimate) : '';
+      return {
+        oneLine: (nm && nm !== 'Estimate' ? nm : 'The work described in this estimate') + (c.address ? ' at ' + String(c.address).trim() : ''),
+        subjectToConfirmation: S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT,
+        included: [],
+        notIncluded: S.SHORT_NOT_INCLUDED.slice(),
+        changeOrders: S.SHORT_CHANGE_ORDER_TEXT,
+      };
     }
     const cp = _scopeProfile();
     const squares = S.squaresFromMeasurements(meta && meta.measurements);
@@ -685,7 +699,9 @@
     return {
       oneLine: S.oneLineScope({ squares: squares, address: customer.address }),
       subjectToConfirmation: covering === 'other' ? S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT : S.SUBJECT_TO_CONFIRMATION_TEXT,
-      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured }).map(l => ({ label: l.label, text: l.text })),
+      included: S.resolveScopeLines(cp, { squares: squares, covering: covering, measured: measured,
+        // What the rep picked on this estimate (2026-12-28); nothing picked, no line.
+        roofDetails: roofDetailsApply(estimate) ? (meta && meta.roofDetails) : null }).map(l => ({ label: l.label, text: l.text })),
       notIncluded: S.resolveNotIncluded(cp),
       changeOrders: S.changeOrderClause(cp),
     };
@@ -1790,6 +1806,7 @@ ${orderLines}
     financeNote,
     formatEstimatePair,
     scopeData,
+    roofDetailsApply,
     isZeroLine,
     formatInsuranceScope,
     formatClaimVersion,
