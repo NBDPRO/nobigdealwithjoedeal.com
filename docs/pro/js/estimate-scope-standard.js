@@ -20,6 +20,9 @@
 //     once). Extra layer and fascia are new: estimateScope.changeOrderRates.
 //     A blank rate is never invented: the clause prints only the rates that are
 //     set and otherwise promises a written change order first.
+//   - ROOF DETAILS (2026-12-28): how the valleys are done, the pipe boot color
+//     and the drip edge color, picked per estimate. Nothing is assumed: a detail
+//     nobody picked prints no line, and roofDetailGaps() tells the rep instead.
 //   - "SUBJECT TO CONFIRMATION" box and the INSURANCE additions (date and cause
 //     of loss, "repair estimate" wording, claimed amount, roof age).
 //
@@ -80,6 +83,80 @@
     nailing: { label: 'Fastening',
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
+
+  // ── roof details picked per estimate (2026-12-28) ──────────────────────
+  // Stored on the estimate as roofDetails { valley, boot, drip }. They price nothing.
+  // valley is one of these keys; 'none' (this roof has no valleys) prints no line.
+  const VALLEY_TYPES = Object.freeze({
+    closed: { name: 'Closed-cut',
+      text: 'Closed-cut. Shingles from one side of the roof run across the valley, and the shingles on the other side are cut in a straight line.' },
+    open: { name: 'Open metal',
+      text: 'Open metal. The valley is lined with metal, and the shingles are cut back on both sides so the metal shows.' },
+    woven: { name: 'Woven',
+      text: 'Woven. Shingles from both sides of the roof are laced over each other across the valley.' }
+  });
+  const ROOF_DETAIL_COLOR_MAX = 40;
+
+  // A color in the rep's own words: one line, no control characters, no closing period, 40 characters at most.
+  function _colorText(v) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, ROOF_DETAIL_COLOR_MAX).replace(/[\s.]+$/, '');
+  }
+
+  /** The picked details as { valley, boot, drip } ('' = not picked), or null when nothing is picked. */
+  function cleanRoofDetails(raw) {
+    if (!_isObj(raw)) return null;
+    const v = String(raw.valley || '');
+    const out = {
+      valley: (v === 'none' || Object.prototype.hasOwnProperty.call(VALLEY_TYPES, v)) ? v : '',
+      boot: _colorText(raw.boot),
+      drip: _colorText(raw.drip)
+    };
+    return (out.valley || out.boot || out.drip) ? out : null;
+  }
+
+  /** One "What Is Included" line per picked detail; [] when nothing is picked. */
+  function roofDetailLines(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push({ key: 'valleys', label: 'Valleys', text: VALLEY_TYPES[d.valley].text });
+    if (d.boot) out.push({ key: 'pipeBoots', label: 'Pipe boots', text: 'New pipe boots. Color: ' + d.boot + '.' });
+    if (d.drip) out.push({ key: 'dripEdge', label: 'Drip edge', text: 'New drip edge. Color: ' + d.drip + '.' });
+    return out;
+  }
+
+  /** The same details as short names, for the homeowner deal page's What's Included list. */
+  function roofDetailNames(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push('Valleys: ' + VALLEY_TYPES[d.valley].name.toLowerCase());
+    if (d.boot) out.push('New pipe boots: ' + d.boot);
+    if (d.drip) out.push('New drip edge: ' + d.drip);
+    return out;
+  }
+
+  /**
+   * What the rep should look at before the quote goes out. For the builder's screen only, never on paper.
+   * facts: { valleyLf, metalPriced, dripPriced, wovenPriced }: valley feet on the roof; is valley metal, drip edge or
+   * a woven valley line on this estimate. true / false, or undefined when the builder cannot tell (then nothing is said).
+   */
+  function roofDetailGaps(raw, facts) {
+    const d = cleanRoofDetails(raw) || { valley: '', boot: '', drip: '' }, f = facts || {}, out = [];
+    const missing = [];
+    if (!d.valley) missing.push('how the valleys are done');
+    if (!d.boot) missing.push('pipe boot color');
+    if (!d.drip) missing.push('drip edge color');
+    if (missing.length) {
+      const list = missing.length > 1 ? missing.slice(0, -1).join(', ') + ' and ' + missing[missing.length - 1] : missing[0];
+      out.push('Not picked yet: ' + list + '. ' + (missing.length > 1 ? 'They stay' : 'It stays') + ' off the quote until you pick.');
+    }
+    if (d.valley === 'none' && _posNum(f.valleyLf) !== null) out.push('You picked no valleys, but the measurements show ' + Math.round(Number(f.valleyLf)) + ' ft of valley.');
+    if (d.valley === 'open' && f.metalPriced === false) out.push('Open metal valleys are picked, but no valley metal is priced on this estimate.');
+    if ((d.valley === 'closed' || d.valley === 'woven') && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + VALLEY_TYPES[d.valley].name.toLowerCase() + '.');
+    if ((d.valley === 'closed' || d.valley === 'open') && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + VALLEY_TYPES[d.valley].name.toLowerCase() + '.');
+    if (d.drip && f.dripPriced === false) out.push('A drip edge color is picked, but no drip edge is on this estimate.');
+    return out;
+  }
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
   // this one: the count alone, no made-up schedule.
@@ -252,6 +329,7 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
+   *                          { roofDetails } the details picked on this estimate (roofDetailLines), after the flashings line
    *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
    *   blanks a line by saving an empty string for its key. The quantity line is
@@ -278,6 +356,11 @@
       const text = _fill(template, tokens).replace(/\s+/g, ' ').trim();
       if (text) out.push({ key: def.key, label: def.label, text: text });
     });
+    const details = roofDetailLines(ctx.roofDetails);
+    if (details.length) {
+      const at = out.findIndex(function (l) { return l.key === 'flashings'; });
+      out.splice.apply(out, [at === -1 ? out.length : at + 1, 0].concat(details));
+    }
     const sq = _posNum(ctx.squares);
     if (sq !== null) {
       const measured = ctx.measured === true;
@@ -413,6 +496,12 @@
     SHORT_CHANGE_ORDER_TEXT: SHORT_CHANGE_ORDER_TEXT,
     resolveScopeLines: resolveScopeLines,
     resolveNotIncluded: resolveNotIncluded,
+    VALLEY_TYPES: VALLEY_TYPES,
+    ROOF_DETAIL_COLOR_MAX: ROOF_DETAIL_COLOR_MAX,
+    cleanRoofDetails: cleanRoofDetails,
+    roofDetailLines: roofDetailLines,
+    roofDetailNames: roofDetailNames,
+    roofDetailGaps: roofDetailGaps,
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
     squaresFromMeasurements: squaresFromMeasurements,
