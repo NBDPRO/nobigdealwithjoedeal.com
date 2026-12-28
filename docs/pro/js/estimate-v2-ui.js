@@ -178,6 +178,7 @@
     { economy: 'RFG RIDG-VNT', good: 'RFG RIDG-VNT', better: 'RFG RIDG-VNT', best: 'RFG RIDG-VNT-PR', beyond: 'RFG RIDG-VNT-PR' },
     { economy: 'RFG NAIL-C',   good: 'RFG NAIL-C',   better: 'RFG NAIL-C',   best: 'RFG NAIL-R',      beyond: 'RFG NAIL-LUMA' },
   ];
+  const VALLEY_METAL = /^RFG VLY-(W|OPN)$/;
   function _v2TierPartsApply() {
     return state.mode === 'line-item' && state.jobMode !== 'insurance';
   }
@@ -201,6 +202,8 @@
       const slot = x && !(rs && rs.slotOf(x.code)) && _V2_TIER_PARTS.find((sl) => Object.keys(sl).some((t) => sl[t] === x.code));
       const to = slot && slot[tier];
       if (!to || to === x.code || !cat.find(to)) return x;
+      // Valleys picked as another style: a tier's parts never bring valley metal back.
+      if (VALLEY_METAL.test(to) && !VALLEY_METAL.test(x.code) && _valleyMetalUnpicked()) return x;
       changed = true;
       const n = Object.assign({}, x, { code: to });
       delete n.savedCost;
@@ -2278,8 +2281,7 @@
         return;
       }
       if (el.dataset.roofdetail) {
-        state.roofDetails = Object.assign({}, state.roofDetails, { [el.dataset.roofdetail]: el.value });
-        _paintRoofDetails();
+        _setRoofDetail(el.dataset.roofdetail, el.value);
         saveDraftDebounced();
         return;
       }
@@ -2366,29 +2368,72 @@
     const EF = window.EstimateFinalization;
     return !!(EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate));
   }
+  // Is this scope, as it stands, a job whose quote prints them?
+  function _roofDetailsOn() {
+    return _roofDetailsPrint(Object.assign({
+      lines: (state.scope || []).map((s) => ({ code: String((s && s.code) || '') })), workKind: state.workKind, priceMode: _perSqOverlayApplies() ? 'per-sq' : 'line-item',
+    }, state.jobType || {}));
+  }
+  // Valley metal is charged only when open metal is the pick, or nobody picked
+  // (Joe, 2026-12-28). Closed-cut, California style and woven use the shingles.
+  // Cash quotes only: a claim scope is priced by line, for what is on the house.
+  // The rep's reminder still points the metal out on both.
+  function _valleyMetalUnpicked() {
+    const S = window.NBDEstimateScope, v = (_roofDetailsOf(state) || {}).valley;
+    return state.jobMode !== 'insurance' && !!(v && v !== 'open' && S && S.VALLEY_TYPES && S.VALLEY_TYPES[v]);
+  }
+  // Takes the metal off a new quote, and puts it back where it was when the
+  // pick goes back. An estimate that is already saved keeps its lines: the rep
+  // sees the reminder and decides. Returns true when the price inputs moved.
+  function _syncValleyMetal() {
+    if (window._editingEstimateId || window._v2SavedEstimateId) { state._valleyMetalOff = null; return false; }
+    const m = state.measurements || {}, off = state._valleyMetalOff;
+    if (_valleyMetalUnpicked() && _roofDetailsOn()) {
+      const lines = (state.scope || []).filter((x) => x && VALLEY_METAL.test(x.code)), lf = Number(m.valleyMetalLf) || 0;
+      if (!lines.length && !lf) return false;
+      const at = state.scope.indexOf(lines[0]);
+      state._valleyMetalOff = { lines: lines.length ? lines : (off && off.lines) || [], at: lines.length ? at : (off ? off.at : 0), lf: lf || (off && off.lf) || 0 };
+      state.scope = state.scope.filter((x) => lines.indexOf(x) === -1);
+      state.measurements = Object.assign({}, m, { valleyMetalLf: 0 });
+    } else if (off) {
+      state._valleyMetalOff = null;
+      const has = state.scope.some((x) => x && /^RFG VLY-/.test(x.code)), next = state.scope.slice();
+      if (!has) next.splice(Math.min(off.at, next.length), 0, ...off.lines);
+      state.scope = has ? next : _v2PlainSlots(next, _v2TierPartsApply() ? state.tier : '');
+      if (off.lf && !(Number(m.valleyMetalLf) > 0)) state.measurements = Object.assign({}, m, { valleyMetalLf: off.lf });
+    } else return false;
+    state._reopenedClean = false;
+    syncMeasurementInputs();
+    return true;
+  }
+  function _setRoofDetail(key, value) {
+    state.roofDetails = Object.assign({}, state.roofDetails, { [key]: value });
+    if (key === 'valley' && _syncValleyMetal()) render(); else _paintRoofDetails();
+  }
   // Shown on a shingle roof replacement only (EstimateFinalization decides, the
   // same answer the quote prints by). The note is for the rep, never on paper.
   function _paintRoofDetails() {
     const box = document.getElementById('v2roofDetails');
     if (!box) return;
-    const EF = window.EstimateFinalization, S = window.NBDEstimateScope;
+    const S = window.NBDEstimateScope;
     const codes = (state.scope || []).map((s) => String((s && s.code) || ''));
     const perSq = _perSqOverlayApplies();
-    const on = !!(S && S.roofDetailGaps && EF && EF.roofDetailsApply && EF.roofDetailsApply(Object.assign({
-      lines: codes.map((code) => ({ code })), workKind: state.workKind, priceMode: perSq ? 'per-sq' : 'line-item',
-    }, state.jobType || {})));
+    const on = !!(S && S.roofDetailGaps && _roofDetailsOn());
     box.hidden = !on;
     const note = document.getElementById('v2rdNote');
     if (!note || !on) return;
     const has = (re) => codes.some((c) => re.test(c));
     const m = state.measurements || {};
+    const metalPriced = has(VALLEY_METAL) || (perSq && Number(m.valleyMetalLf) > 0);
     const gaps = S.roofDetailGaps(state.roofDetails, {
       valleyLf: m.valleyLf,
-      metalPriced: has(/^RFG VLY-(W|OPN)$/) || (perSq && Number(m.valleyMetalLf) > 0),
+      metalPriced,
       wovenPriced: has(/^RFG VLY-CLS$/),
       // A per-square package price lists no parts, so it cannot say.
       dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
     });
+    // The rep can add the metal back by hand and keep the pick: then it is not off.
+    if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
     note.textContent = gaps.join(' ');
   }
   function _paintModeHint() {
@@ -2419,6 +2464,7 @@
     if (changed) _layersChanged();
     state._modePicked = true;   // chosen, so a customer added later never changes it (_modeFromCustomer)
     state._reopenedClean = false;   // 3B: job-mode change → re-resolve
+    _syncValleyMetal();
     document.getElementById('v2jobInsurance').classList.toggle('active', jobMode === 'insurance');
     document.getElementById('v2jobCash').classList.toggle('active', jobMode === 'cash');
     render();
@@ -2767,6 +2813,7 @@
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
     delete state.measurements.deckRule;
+    state._valleyMetalOff = null;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -3246,6 +3293,7 @@
       state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' && state.tier !== 'beyond' ? 'best' : state.tier, state.roofBrand || 'gaf');
     }
     if (_rs && state.workKind === 'replacement' && state.jobMode !== 'insurance') state.scope = _rs.ventPlan(state.scope, state.tier, { seed: true });
+    _syncValleyMetal();
     state._reopenedClean = false;   // 3B: loading a preset is an edit
     render();
   }
@@ -3284,6 +3332,7 @@
     if (opts.workKind === 'replacement') state.workKind = 'replacement';
     else if (opts.workKind === 'repair' && (wasEmpty || !state.workKind)) state.workKind = 'repair';
     if (added || skipped) {
+      _syncValleyMetal();
       state._reopenedClean = false;
       render();
     }
@@ -5482,6 +5531,7 @@
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
       roofDetails: state.roofDetails,
+      _valleyMetalOff: state._valleyMetalOff || null,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
       permitNeeded: state.permitNeeded,
@@ -5631,7 +5681,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -7480,6 +7530,7 @@
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
     // An estimate saved before roof details reopens with none picked.
     state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
+    state._valleyMetalOff = null;
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
@@ -8702,6 +8753,7 @@
     clearTimeout(_draftLocalTimer);   // an autosave still pending belongs to the estimate being left
     _draftLocalTimer = null;
     Object.assign(state, JSON.parse(_FRESH_ESTIMATE));
+    state._valleyMetalOff = null;
     state.estimateName = '';
     state.leadId = null;
     state._leadPhotos = null;
@@ -9831,6 +9883,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
       dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
