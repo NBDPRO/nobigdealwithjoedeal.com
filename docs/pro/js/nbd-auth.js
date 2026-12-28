@@ -24,7 +24,7 @@
 let __NBD_SENTRY_BOOTSTRAPPED; // module-local (globals Tranche 1 — was window.*)
 import { initializeApp } from "/assets/vendor/firebase/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "/assets/vendor/firebase/10.12.2/firebase-auth.js";
-import { getFirestore, initializeFirestore, doc, getDoc, persistentLocalCache, persistentSingleTabManager, persistentMultipleTabManager, memoryLocalCache, waitForPendingWrites, terminate, clearIndexedDbPersistence } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, doc, getDoc, persistentLocalCache, persistentSingleTabManager, persistentMultipleTabManager, memoryLocalCache, waitForPendingWrites, terminate, clearIndexedDbPersistence, disableNetwork, enableNetwork } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "/assets/vendor/firebase/10.12.2/firebase-app-check.js";
 // Audit #3: localhost-only emulator wiring. No-op in production.
 import { connectEmulatorsIfLocal, isLocalEmulatorEnv, emulatorAppCheckFakeToken } from "./nbd-emulator-connect.js";
@@ -97,6 +97,45 @@ function _firestoreEnv() {
     ios: /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && Number(nav.maxTouchPoints) > 1),
     hasIndexedDB: typeof indexedDB !== 'undefined' && !!indexedDB,
     optOut,
+  };
+}
+
+// ── One connection for every open tab (2026-12-28, J-078) ─
+// With the 'multi' cache one tab holds the only connection and answers every
+// other tab's reads. If it hangs they wait forever: their own disableNetwork
+// does nothing. So a stuck tab asks the others to let go; each drops its
+// network for HANDOFF_MS, and the SDK gives the connection to the asking tab,
+// which also sends any save still queued on the device.
+const HANDOFF_MS = 4500;
+function _connectionHandoff(db, Channel) {
+  const ch = new Channel('nbd-firestore-connection');
+  let lettingGo = false, asking = null, heard = null;
+  ch.onmessage = async (e) => {
+    if (e.data === 'letting-go') { if (heard) heard(); return; }
+    if (e.data !== 'let-go') return;
+    ch.postMessage('letting-go');
+    if (lettingGo) return;
+    lettingGo = true;
+    try {
+      await disableNetwork(db);
+      await new Promise((r) => setTimeout(r, HANDOFF_MS));
+    } catch (err) {
+      console.warn('[nbd-auth] could not let the connection go:', err && err.message);
+    } finally {
+      try { await enableNetwork(db); } catch (_) {}
+      lettingGo = false;
+    }
+  };
+  // true: another tab let go and this one had time to take over. false: alone.
+  return function takeConnection() {
+    if (!asking) {
+      asking = new Promise((resolve) => {
+        const alone = setTimeout(() => resolve(false), 400);
+        heard = () => { heard = null; clearTimeout(alone); setTimeout(() => resolve(true), HANDOFF_MS + 500); };
+        ch.postMessage('let-go');
+      }).then((took) => { asking = heard = null; return took; });
+    }
+    return asking;
   };
 }
 
@@ -403,6 +442,10 @@ export const NBDAuth = {
         waitForPendingWrites: () => waitForPendingWrites(_db),
         cacheMode: () => window.__NBD_FS_CACHE || 'memory',
       };
+      if (window.__NBD_FS_CACHE === 'multi' && typeof BroadcastChannel === 'function') {
+        try { window.NBDFirestoreSync.takeConnection = _connectionHandoff(_db, BroadcastChannel); }
+        catch (e) { console.warn('[nbd-auth] connection hand-over unavailable:', e && e.message); }
+      }
 
       // iOS Safari (and Firefox in some configurations) restore the
       // Firebase auth session from IndexedDB asynchronously. The very
