@@ -402,8 +402,6 @@ const CASES = [
   { fn: 'submitInboxReceipt', file: 'receipt-inbox.js', kind: 'call', data: { storagePath: 'receipts/u-rep/inbox/r1.jpg' } },
   // 2026-12-27: the one-file cost import (assertNotViewer runs before the flag read and before any row is read).
   { fn: 'expenseImport', file: 'expense-import.js', kind: 'call', data: { action: 'list' } },
-  // 2026-12-28: the bank feed (assertNotViewer runs before the owner check and before any read).
-  { fn: 'bankFeed', file: 'bank-feed.js', kind: 'call', data: { action: 'status' } },
   // 2026-11-17: the supplier price ledger (priceCaller refuses a viewer before the rate limit and before any read).
   { fn: 'priceLedgerSave', file: 'price-ledger.js', kind: 'call', data: { op: 'archiveOffer', data: { offerId: 'other_testco_TEST-0001' } } },
   { fn: 'priceLedgerRecord', file: 'price-ledger.js', kind: 'call', data: { rows: [] } },
@@ -459,7 +457,10 @@ const COMPLETE_CASES = [
 // public       — no signed-in caller: homeowner token, webhook, public site
 const VERDICTS = {
   // callables
-  expenseImport: 'refused', bankFeed: 'refused',
+  expenseImport: 'refused',
+  // Bank feed (bank-feed.js, 2026-12-28): the platform owner's own login only; everyone else, staff and
+  // solo operators included, is refused before any read (tests/bank-feed-2026-12-28.test.js proves each).
+  bankFeed: 'role-gated',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',
