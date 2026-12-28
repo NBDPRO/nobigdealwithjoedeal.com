@@ -32,11 +32,25 @@ What is kept is a fixed list, so a field added to a form later is erased by defa
   another customer or company, or when the card came back.
 - The Deleted bin itself is unchanged: a card there is restorable and keeps its request.
 
+## The proof of text consent stays (Joe, 2026-12-27: "Keep the proof first")
+
+The tick on the form was stored only on the request and the card, so erasing both also erased the
+proof. Nothing else kept it: `sms_opt_outs` holds STOPs, `sms_log` holds sent texts, and the audit
+log hashes the phone number. So `functions/text-consent-proof.js` keeps, only where the person
+ticked the box: the number they typed, the date, the exact words, the page, and for storm alerts
+their YES reply. No name, email, address, IP or customer id.
+
+- It lives at `companies/{companyId}/textConsentProofs/{id}`, written in the same transaction that
+  erases the request. If it cannot be saved, the request is not erased.
+- Only the company's owner can read it; no client can write or delete it.
+- Nothing lists, searches, exports, alerts or texts from it (pinned by a test).
+- The number comes from the request, not the card, because a rep can edit the card's phone.
+- The privacy page (section 6) says we delete or anonymize "except where we are required to retain
+  it for legal or business purposes", so it does not promise that everything goes.
+
 ## Open points
 
-- **Texting consent.** The tick on the form is stored only on the request and the card, so
-  erasing both also erases that proof. Decision for Joe, with Lincoln: accept, or keep a
-  minimal consent record.
+- **How long to keep the proof of consent.** No end date is set, and no screen shows it yet.
 - **Not covered:** Thumbtack messages and reviews (stored with no link to a card), the audit log
   (short notes are kept in it as written), and copies outside NBD Pro such as Zapier's history.
 - **Backlog.** The fix covers deletes from its deploy on. `scripts/audit-orphaned-lead-requests.js`

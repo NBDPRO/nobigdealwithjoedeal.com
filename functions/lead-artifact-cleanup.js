@@ -193,7 +193,8 @@
  * A website, Thumbtack or Yelp lead is stored as it arrived in a server-only
  * collection, and the card is a copy of it. The delete took the card and left
  * the request, with the name, phone, email and address. lead-request-erase.js
- * now reduces it to a tombstone (dates and source only). A lead merged into a
+ * now reduces it to a tombstone (dates and source only), and keeps the proof of
+ * text consent apart, for the owner (text-consent-proof.js). A lead merged into a
  * customer that still exists keeps its request: it is that customer's history.
  *
  * Idempotent and best-effort throughout: a missing object, a missing
@@ -693,6 +694,7 @@ exports.onLeadDeleted = onDocumentDeleted(
       requestsErased: requests ? requests.erased : 0,
       requestVisitDocsErased: requests ? requests.visitDocsErased : 0,
       requestLinksRemoved: requests ? requests.linksRemoved : 0,
+      textProofsKept: requests ? requests.proofsKept : 0,
       requestsSkipped: requests ? requests.skipped : 0,
       // Subtree sweep (2026-09-25): counts only, collection names are code.
       subtreeRowsDeleted: subtree ? subtree.rowsDeleted : 0,

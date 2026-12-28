@@ -15,6 +15,7 @@
  *      a card that came back, a request newer than the delete, a reserved id
  *   E. nothing brings it back: a redelivery, a late answer, the update triggers
  *   F. the readers: digest, monthly report
+ *   H. the proof of text consent stays, only where they agreed, and only that
  *   G. the read-only count (scripts/audit-orphaned-lead-requests.js)
  *
  * Synthetic data only. No node_modules needed.
@@ -57,6 +58,7 @@ const refOf = (p) => ({
   listCollections: async () => [...new Set([...store.keys()].filter((k) => k.startsWith(p + '/')).map((k) => k.slice(p.length + 1).split('/')[0]))].map((n) => colOf(p + '/' + n)),
 });
 let failQuery = '';
+let failSet = '';
 const colOf = (p, filters, lim) => ({
   path: p, id: p.split('/').pop(),
   doc: (id) => refOf(p + '/' + id),
@@ -75,7 +77,14 @@ const colOf = (p, filters, lim) => ({
 const db = {
   collection: (n) => colOf(n), doc: refOf,
   batch() { const ops = []; return { delete: (r) => ops.push(() => r.delete()), commit: async () => { for (const f of ops) await f(); } }; },
-  runTransaction: async (fn) => fn({ get: (r) => r.get(), set: (r, d) => r.set(d), update: (r, d) => r.update(d) }),
+  // All or nothing, like Firestore: a write that fails takes the others with it.
+  runTransaction: async (fn) => {
+    const ops = [];
+    const out = await fn({ get: (r) => r.get(), set: (r, d) => ops.push([r, d]), update: (r, d) => r.update(d) });
+    if (failSet && ops.some(([r]) => r.path.includes(failSet))) throw new Error('unavailable');
+    for (const [r, d] of ops) await r.set(d);
+    return out;
+  },
 };
 const FieldValue = { serverTimestamp: () => 'TS', delete: () => undefined, arrayUnion: (x) => [x], increment: (n) => n };
 const logs = [];
@@ -228,6 +237,35 @@ const untouched = (d) => !!d && !d.erasedAt && d.phone === PERSON.phone;
   const real = db.collection;
   const rows = await gather({ collection: (n) => { const q = { where: () => q, limit: () => q, get: () => real(n).get() }; return q; } }, Date.now());
   ok('the digest lists the living request only', rows.length === 1 && rows[0].name === 'Pat Doe', rows);
+
+  console.log('H. the proof of text consent');
+  const proofs = (co) => [...store.keys()].filter((k) => k.startsWith(`companies/${co || NBD}/textConsentProofs/`)).map(get);
+  const at = (sec) => ({ toMillis: () => sec * 1000 });
+  const V = require(F('tcpa-consent.js'));
+  const agreed = (o) => request(Object.assign({ tcpaConsent: true, tcpaConsentAt: at(500), tcpaConsentText: V.ESTIMATE_CONSENT_VERSION, tcpaConsentSource: '/estimate', tcpaConsentIp: '192.0.2.1' }, o));
+  const run = async (o, c) => { store.clear(); const col = c || 'estimate_leads'; put(`leads/${col}__p`, card({ phone: '8595550199' })); put(`${col}/p`, agreed(o)); await remove(`${col}__p`); return proofs(); };
+  let p = await run();
+  ok('kept: the number they typed, the date, the exact words and the page', p.length === 1 && p[0].phone === PERSON.phone && p[0].agreedAt.toMillis() === 500000 && p[0].agreedTo === V.CONSENT_TEXTS[V.ESTIMATE_CONSENT_VERSION] && p[0].page === '/estimate', p);
+  ok('and nothing else about them', Object.keys(p[0]).sort().join() === 'agreedAt,agreedTo,keptAt,page,phone,requestedAt,wordingId' && !/Pat|example\.test|Test St|192\.0|estimate_leads__/.test(JSON.stringify(p)), Object.keys(p[0]));
+  ok('the request itself is still erased', clean(get('estimate_leads/p')));
+  p = await run({ tcpaConsentRenewedAt: at(700) });
+  ok('a new number under the same tick is dated from then', p[0].agreedAt.toMillis() === 700000);
+  p = await run({ smsConfirmedAt: at(600) }, 'storm_alert_subscribers');
+  ok('a storm signup also keeps their YES reply, and stays stopped', p.length === 1 && p[0].repliedYesAt.toMillis() === 600000 && get('storm_alert_subscribers/p').active === false);
+  p = await run({ tcpaConsentAt: undefined, tcpaConsentText: undefined });
+  ok('an old undated tick says so, with the day it came in', p.length === 1 && p[0].agreedAt === null && p[0].agreedTo === null && p[0].requestedAt === 'T0');
+  for (const no of [false, undefined, 'true']) ok(`no proof without a real yes (${no})`, (await run({ tcpaConsent: no })).length === 0 && clean(get('estimate_leads/p')));
+  failSet = 'textConsentProofs'; p = await run(); failSet = '';
+  ok('if the proof cannot be saved, the request is not erased', p.length === 0 && untouched(get('estimate_leads/p')));
+  store.clear();
+  put('leads/contact_leads__o', card({ userId: OTHER, companyId: OTHER })); put('contact_leads/o', agreed({ companyId: OTHER }));
+  await remove('contact_leads__o');
+  ok('it is filed under the company they agreed with', proofs(OTHER).length === 1 && proofs(NBD).length === 0);
+  const fs = require('fs');
+  const users = [];
+  const walk = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) { if (e.name !== 'node_modules') walk(f); } else if (/\.(js|html)$/.test(e.name) && /textConsentProofs|text-consent-proof/.test(fs.readFileSync(f, 'utf8'))) users.push(path.basename(f)); } };
+  walk(path.join(__dirname, '..', 'functions')); walk(path.join(__dirname, '..', 'docs'));
+  ok('nothing else in the app reads it: no list, search, export, alert or text', users.sort().join() === 'lead-artifact-cleanup.js,lead-request-erase.js,text-consent-proof.js', users);
 
   console.log('G. the read-only count');
   const r = COUNT.classify({

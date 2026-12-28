@@ -39,6 +39,10 @@
  *   - A card merged into a customer that still exists: the caller does not call
  *     this (the request is the kept customer's history).
  *
+ * THE PROOF OF TEXT CONSENT IS KEPT (Joe 2026-12-27): where the person ticked the
+ * box, text-consent-proof.js keeps the number, date, words and page, readable by
+ * the owner only, written in the same transaction as the tombstone.
+ *
  * The one-time upload/answer links for an erased request are removed with it:
  * a late thank-you answer would otherwise write the details back.
  *
@@ -50,6 +54,7 @@
 
 const L = require('./lead-bridge-logic');
 const { ALIAS_FIELD, aliasOf } = require('./lead-bridge-alias');
+const { consentProofOf, proofRef } = require('./text-consent-proof');
 const { timestampToNanos, isReservedLeadId } = require('./lead-artifact-paths');
 
 const REQUEST_COLLECTIONS = Object.freeze(Object.keys(L.BRIDGE_KINDS));
@@ -120,16 +125,16 @@ function contactKeys(data) {
  * @param {string} o.nbdOwnerUid the company an untagged request belongs to
  * @param {number} [o.deadlineAt]
  * @param {Date}   [o.now]
- * @returns {Promise<{erased:number, visitDocsErased:number, linksRemoved:number, skipped:number, keptShared:number, failures:string[]}>} never throws
+ * @returns {Promise<{erased:number, visitDocsErased:number, linksRemoved:number, skipped:number, proofsKept:number, keptShared:number, failures:string[]}>} never throws
  */
 async function eraseLeadRequests(o) {
   const { db, lead, watch, nbdOwnerUid } = o;
   const deadlineAt = typeof o.deadlineAt === 'number' ? o.deadlineAt : Infinity;
   const erasedAt = o.now || new Date();
-  const res = { erased: 0, visitDocsErased: 0, linksRemoved: 0, skipped: 0, keptShared: 0, failures: [] };
+  const res = { erased: 0, visitDocsErased: 0, linksRemoved: 0, skipped: 0, proofsKept: 0, keptShared: 0, failures: [] };
   const tenant = cardTenant(lead);
   const ids = (o.leadIds || []).filter((id) => typeof id === 'string' && id && !isReservedLeadId(id));
-  if (!tenant || !ids.length) return res;
+  if (!tenant || tenant.includes('/') || !ids.length) return res;
   const idSet = new Set(ids);
   const late = () => Date.now() > deadlineAt;
 
@@ -156,16 +161,20 @@ async function eraseLeadRequests(o) {
   // → the data that was there, or null when it was left alone.
   async function erase(collection, ref, mayErase) {
     try {
-      return await db.runTransaction(async (tx) => {
+      const done = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) return null;
         const data = snap.data() || {};
         if (isErased(data)) return null;
         const createNs = timestampToNanos(snap.createTime);
         if (createNs == null || createNs > watch.cutoffNs || !mayErase(data)) { res.skipped++; return null; }
+        const proof = consentProofOf(data, erasedAt);
+        if (proof) tx.set(proofRef(db, tenant, proof.id), proof.doc);
         tx.set(ref, tombstone(collection, data, erasedAt));
-        return data;
+        return { data, proof: !!proof };
       });
+      if (done && done.proof) res.proofsKept++;
+      return done ? done.data : null;
     } catch (e) {
       res.failures.push(`${collection} erase: ${e.message}`);
       return null;

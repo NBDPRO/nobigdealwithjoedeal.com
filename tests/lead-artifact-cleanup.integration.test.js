@@ -333,7 +333,7 @@ async function run() {
   const reqAttached = `yelp_leads/${RUN}_q2`;
   const reqOther = `yelp_leads/${RUN}_q3`;
   const reqDoc = (o) => Object.assign({ companyId: OWNER, name: 'ZZ_QA', phone: '5135550101', address: '1 ZZ_QA St', source: 'zz-qa', receivedAt: new Date() }, o);
-  await db.doc(reqOwn).set(reqDoc());
+  await db.doc(reqOwn).set(reqDoc({ tcpaConsent: true, tcpaConsentAt: new Date(), tcpaConsentSource: '/zz-qa' }));
   await db.doc(reqAttached).set(reqDoc({ attachedLeadId: leadQ }));
   await db.doc(reqOther).set(reqDoc({ companyId: STRANGER, attachedLeadId: leadQ }));
   await db.doc(`leads/${leadQ}`).set({ userId: OWNER, companyId: OWNER, stage: 'New', firstName: 'ZZ_QA Q' });
@@ -427,6 +427,9 @@ async function run() {
     ok(`Q: ${label} keeps its id, date and source and nothing personal`,
       !!left.erasedAt && !!left.receivedAt && left.source === 'zz-qa' && !left.name && !left.phone && !left.address);
   }
+  const kept = await db.collection(`companies/${OWNER}/textConsentProofs`).get();
+  ok('Q: the proof of text consent is kept, for the one that agreed only',
+    kept.size === 1 && kept.docs[0].data().phone === '5135550101' && !!kept.docs[0].data().agreedAt && !/ZZ_QA/.test(JSON.stringify(kept.docs[0].data())));
   ok('Q: another company\'s request naming the lead is untouched', ((await db.doc(reqOther).get()).data() || {}).phone === '5135550101');
 
   // R.
