@@ -26,7 +26,7 @@
   function connectHtml() {
     if (!S.f.ready) return '<p class="xi-lead">Stripe is not set up on the server yet, so the bank feed can\'t open.</p>';
     return '<p class="xi-lead">See your business account\'s charges here, ready to file as costs. NBD Pro can only read them. It can\'t move money.</p>' +
-      '<ol class="bf-steps"><li>Sign in at your bank. Stripe opens it, and NBD Pro never sees the password.</li>' +
+      '<ol class="bf-steps"><li>Sign in at your bank. Stripe opens it, and you type your bank password there.</li>' +
       '<li>Share only the business accounts.</li><li>Pick a start date. The charges then wait here for your yes.</li></ol>' +
       foot('<button type="button" class="btn btn-orange" data-bf="connect">Connect the bank</button>');
   }

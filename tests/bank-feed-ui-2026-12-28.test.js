@@ -125,6 +125,7 @@ const STRIPE_JS = `window.Stripe = (key) => ({ collectFinancialConnectionsAccoun
     await pg.waitForSelector('#bcGo:not([disabled])');
     ok('the bank page asks for the publishable key the first time', await pg.locator('#bcKey').isVisible());
     { const m = await pg.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll('button,a.bc-btn,input')].filter((x) => x.getBoundingClientRect().height < 44).length })); ok('bank page: nothing past the edge, every control a full tap', !m.wide && !m.small, JSON.stringify(m)); }
+    { const t = await pg.innerText('.bc-box'); ok('bank page says what the code does: money in is read too, digits come out, no promise about the password', /money in and money out/.test(t) && /5 or more digits/.test(t) && !/never sees/.test(t), t); }
     await shot('1b-bank-page');
     await pg.click('#bcGo'); ok('no key: asked for, and Stripe is not called', /Paste the publishable key first/.test(await pg.innerText('#bcMsg')) && !F.calls.length);
     await pg.fill('#bcKey', 'sk_' + 'live_MADEUPmadeup0001'); await pg.click('#bcGo');
