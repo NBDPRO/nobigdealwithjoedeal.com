@@ -139,7 +139,7 @@
     if (total < 0) return { ok: false, reason: 'negative' };
     return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
   }
-  /** Mark change order number i (as listed) signed by both. at + cents name the one the rep tapped: { ok:false } if the list moved. */
+  /** Mark change order number i (as listed) approved in writing (signed by both, or by email or text). at + cents name the one the rep tapped: { ok:false } if the list moved. */
   function markChangeOrderSigned(lead, i, at, cents, nowMs) {
     var list = changeOrdersOf(lead), c = list[i];
     if (!c || Number(c.at) !== Number(at) || Math.round(Number(c.cents)) !== Number(cents)) return { ok: false, reason: 'moved' };

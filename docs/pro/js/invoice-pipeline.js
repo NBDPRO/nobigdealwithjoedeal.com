@@ -4881,7 +4881,7 @@ td:first-child { word-break: break-word; }
       // view when one exists (_readEstimate).
       const base = invoiceTotalsFromEstimate(ctx.estimate, ctx.totalsOpts || {});
       const folded = applySupplementsToTotals(base, Array.isArray(ctx.supplements) ? ctx.supplements : []);
-      // …and the change orders both signed, by the same rule (2026-12-28).
+      // …and the change orders approved in writing, by the same rule (2026-12-28).
       const jobOpts = Object.assign({ estimateId: estId }, ctx.jobs === undefined ? {} : { soleJob: soleJobOf(ctx.jobs, jobId), since: ctx.estimate.createdAt });
       const co = (typeof window !== 'undefined') ? _changeOrderPlan(lead, ctx.estimate, ctx.jobs, jobEarlierBills(ctx.invoices, jobId, jobOpts), ctx.supplements) : null;
       const t = Object.assign({}, folded, applyChangeOrders(folded, co, co && co.supplementCents));

@@ -950,7 +950,8 @@
    *                  supplements, a paid invoice the job's credits do not see)
    * → { bill: [{ label, cents }], cents, left: [{ label, cents, why }] }
    * Left off, never guessed:
-   *   'unsigned' - not marked signed by both: it is not in effect yet;
+   *   'unsigned' - not marked approved in writing (signed by both, or the customer's
+   *                email or text, contract CO-1): it is not in effect yet;
    *   'jobs'     - change orders sit on the customer, so with two jobs (or the
    *                jobs unread) there is no telling whose it is;
    *   'price'    - the estimate's price already moved by that much since the
@@ -998,7 +999,7 @@
     return Number.isFinite(t) ? t : 0;
   }
   const CHANGE_ORDER_LEFT = {
-    unsigned: 'it is not marked signed by both of you',
+    unsigned: 'it is not marked approved in writing',
     jobs: 'this customer has more than one job, so add it to the right one by hand',
     price: 'the estimate price already went up or down by that much',
     taken: 'the same amount is already billed on this job',

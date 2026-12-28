@@ -11,7 +11,7 @@
  * for tests/job-statement-2026-12-26.test.js.
  *
  * The money rules:
- *   - All cents. Total = the signed price + the change orders both signed
+ *   - All cents. Total = the signed price + the change orders approved in writing
  *     (customer-estimate-rows.js changeOrderPlan, the rule the invoice bills by), or what has been
  *     invoiced when that is more (or when nothing carries a signed price). A
  *     saved but unsigned estimate and the lead's job value are never a total.

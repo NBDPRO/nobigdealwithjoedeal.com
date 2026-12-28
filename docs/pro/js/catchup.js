@@ -530,13 +530,13 @@
     // Change orders: the sold price stays on record; each change order is a dated line on top of it.
     const cos = Ln.changeOrdersOf(l);
     secs += '<section class="cu-sec"><div class="cu-sec-t">Change orders' + (cos.length ? ' — ' + money(Ln.changeOrdersCents(l)) + ' added' : '') + '</div>' +
-      (cos.length ? '<ul class="cu-list">' + cos.map((c, i) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + (c.signed === true ? ' <span class="cu-dim cu-small">Signed by both</span>'
-        : ' <button type="button" class="cu-btn" data-cu="co-signed" data-i="' + i + '" data-at="' + esc(c.at) + '" data-cents="' + esc(c.cents) + '" data-id="' + esc(l.id) + '">Mark signed by both</button>') + '</li>').join('') + '</ul>' : '') +
+      (cos.length ? '<ul class="cu-list">' + cos.map((c, i) => '<li>' + esc(c.label) + ' — ' + money(c.cents) + (c.signed === true ? ' <span class="cu-dim cu-small">Approved in writing</span>'
+        : ' <button type="button" class="cu-btn" data-cu="co-signed" data-i="' + i + '" data-at="' + esc(c.at) + '" data-cents="' + esc(c.cents) + '" data-id="' + esc(l.id) + '">Mark approved in writing</button>') + '</li>').join('') + '</ul>' : '') +
       '<div class="cu-row"><input type="text" class="cu-date" data-cu="co-label" maxlength="80" placeholder="What changed" aria-label="Change order description">' +
       '<input type="number" inputmode="decimal" step="0.01" class="cu-date" data-cu="co-amt" placeholder="$ amount (− for a credit)" aria-label="Change order amount in dollars">' +
-      '<label class="cu-small"><input type="checkbox" data-cu="co-both"> Signed by both</label>' +
+      '<label class="cu-small"><input type="checkbox" data-cu="co-both"> Approved in writing</label>' +
       '<button type="button" class="cu-btn" data-cu="add-co" data-id="' + esc(l.id) + '">Add</button></div>' +
-      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record. New invoices and the statement include a change order once it is marked signed by both.</div></section>';
+      '<div class="cu-dim cu-small">Adds to the booked price. The original stays on record. New invoices and the statement include a change order once it is marked approved in writing (signed by both, or the customer\'s email or text approval that you keep).</div></section>';
     return '<article class="cu-card" data-cu-card="job" data-id="' + esc(l.id) + '">' +
       '<div class="cu-card-h"><a class="cu-name" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(leadName(l)) + '</a>' +
         '<span class="cu-booked">' + (item.bookedCents ? money(item.bookedCents) + ' booked <span class="cu-proj">projected</span>' : 'no job value') + '</span></div>' +

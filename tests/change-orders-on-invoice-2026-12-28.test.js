@@ -45,8 +45,8 @@ const foots = (inv) => { const r = IFE.invoiceDisplayRows(inv); const c = (n) =>
 
 (async () => {
   console.log('\n1. Which change orders count');
-  ok('signed by both: billed', plan([vent()]).cents === 25000 && plan([vent()]).bill.length === 1);
-  ok('not marked signed: left off, and the rep is told', why(plan([vent({ signed: undefined })])) === 'unsigned' && /Two extra vents" \(\$250\) is not included: it is not marked signed by both/.test(CER.changeOrderNote(plan([vent({ signed: undefined })]))), CER.changeOrderNote(plan([vent({ signed: undefined })])));
+  ok('approved in writing: billed', plan([vent()]).cents === 25000 && plan([vent()]).bill.length === 1);
+  ok('not marked signed: left off, and the rep is told', why(plan([vent({ signed: undefined })])) === 'unsigned' && /Two extra vents" \(\$250\) is not included: it is not marked approved in writing\./.test(CER.changeOrderNote(plan([vent({ signed: undefined })]))), CER.changeOrderNote(plan([vent({ signed: undefined })])));
   ok('two jobs, or the jobs unread: left off', why(plan([vent()], { jobs: [{ id: 'j1' }, { id: 'j2' }] })) === 'jobs' && why(plan([vent()], { jobs: null })) === 'jobs');
   ok('a deleted second job does not count', plan([vent()], { jobs: [{ id: 'j1' }, { id: 'j2', deleted: true }] }).cents === 25000);
   ok('the estimate was raised by the same amount: left off', why(plan([vent()], null, est({ grandTotal: 10250 }))) === 'price');
@@ -66,7 +66,7 @@ const foots = (inv) => { const r = IFE.invoiceDisplayRows(inv); const c = (n) =>
   ok('…its own line, and every row adds up', r.invoice.items.some((i) => i.description === 'Change order: Two extra vents' && i.total === 250) && foots(r.invoice));
   ok('…the deposit is still called a deposit', r.invoice.items.some((i) => i.credit && /^Less deposit paid/.test(i.description)));
   const before = final(undefined, [dep()]).invoice, un = final([vent({ signed: false })], [dep()]).invoice;
-  ok('unsigned: the bill is what it was, and the note is on the rep’s side only', un.total === before.total && JSON.stringify(un.items) === JSON.stringify(before.items) && /not marked signed/.test(un.depositRepNote) && before.depositRepNote === '', un);
+  ok('unsigned: the bill is what it was, and the note is on the rep’s side only', un.total === before.total && JSON.stringify(un.items) === JSON.stringify(before.items) && /not marked approved in writing/.test(un.depositRepNote) && before.depositRepNote === '', un);
   const late = final([vent()], [dep(), dep({ id: 'F1', status: 'paid', invoiceNumber: 'S-2', kind: 'final' })]);
   ok('the job was already billed in full: a new bill for just the $250, and the earlier ones are not called deposits', late.action === 'create' && late.invoice.total === 250 && foots(late.invoice)
     && late.invoice.items.filter((i) => i.credit).every((i) => /^Less invoice paid/.test(i.description)), late);
@@ -120,7 +120,7 @@ const foots = (inv) => { const r = IFE.invoiceDisplayRows(inv); const c = (n) =>
   let s = st([vent()], [dep(), F]);
   ok('total $10,250, billed $10,250, paid $5,000, left $5,250', s.totalCents === 1025000 && s.billedCents === 1025000 && s.paidCents === 500000 && s.leftCents === 525000 && s.toInvoiceCents === 0, s);
   s = st([vent({ signed: false })], [dep()]);
-  ok('unsigned: not on the statement, and the rep is told', s.totalCents === 1000000 && s.rows.length === 1 && /not marked signed/.test(s.warnings.join()), s);
+  ok('unsigned: not on the statement, and the rep is told', s.totalCents === 1000000 && s.rows.length === 1 && /not marked approved in writing/.test(s.warnings.join()), s);
 
   console.log('\n6. Marking one signed (docs/pro/js/catchup-logic.js)');
   const add = L.addChangeOrder({ jobValue: 10000 }, 'Vents', '250', LATER);
