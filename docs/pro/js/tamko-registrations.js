@@ -1,8 +1,8 @@
 /**
  * tamko-registrations.js: the TAMKO registration tracker (flag tamkoRegistrations, J-090, 2026-12-28).
  *
- * TAMKO wants each Shield warranty registered within 90 days of finishing the roof, once the customer
- * has paid in full. This screen counts the days down, says "ready to register" only when the shared
+ * TAMKO requires each Shield warranty, HailGuard's included, to be registered within 90 days after the
+ * installation is complete; it takes effect only once the customer has paid in full. This screen counts the days down, says "ready to register" only when the shared
  * paid-in-full rule (ReviewEngine.paidInFullFor) says so, and counts the year's registrations.
  * The rules live in tamko-registrations-logic.js.
  *
@@ -107,7 +107,7 @@
 
   // ── the list ─────────────────────────────────────────────────────────
   var GROUPS = [
-    ['overdue', 'Past the 90 days', 'Ask your TAMKO rep whether these can still be registered.'],
+    ['overdue', 'Past the 90 days', 'TAMKO’s warranty says it must be registered within 90 days after the installation is complete.'],
     ['no_date', 'Needs a finish date', ''],
     ['ready', 'Ready to register', 'Finished and paid in full.'],
     ['waiting', 'Waiting on final payment', 'The 90 days are already running.'],
@@ -133,7 +133,7 @@
     var v = view(), set = L.settingsOf(w._companyProfile);
     seen = {};
     var h = '<div class="tr-head"><h2 class="tr-title" id="trTitle">TAMKO warranties</h2><button type="button" class="tr-x" data-tr-act="close" aria-label="Close">×</button></div>' +
-      '<p class="tr-sub">TAMKO wants each Shield warranty registered within 90 days of finishing the roof, once the customer has paid in full. You register each one on TAMKO’s site, then mark it here. Nothing is sent from this screen.</p>' + yearHtml(v.year, set);
+      '<p class="tr-sub">TAMKO requires each Shield warranty, including the Shield warranty for HailGuard, to be registered within 90 days after the installation is complete. The warranty takes effect only once the customer has paid in full. You register each one on TAMKO’s site, then mark it here. Nothing is sent from this screen.</p>' + yearHtml(v.year, set);
     if (!v.paidKnown) h += '<p class="tr-said" role="status">' + (st.payFailed ? 'Payments could not be read, so nothing can show as ready yet.' : 'Checking payments…') + '</p>';
     GROUPS.forEach(function (g) {
       var rows = v.rows.filter(function (r) { return r.state === g[0]; });
