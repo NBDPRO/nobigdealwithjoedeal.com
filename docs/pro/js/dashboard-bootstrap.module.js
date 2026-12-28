@@ -1703,6 +1703,7 @@
   }
   function _resetLeadsCache() {
     window._leadsLoaded = false;
+    window._savedCopyUp = false;
     window._leads = [];
     window._archivedLeads = undefined;
     _leadsCacheUid = null;
@@ -3254,6 +3255,7 @@
           if (_answered || !saved.size || _leadsCacheUid !== null || finalUid !== _sessionUid) return;
           _hydrateBook([...saved.values()]);
           window._leadsFromCache = true;
+          window._savedCopyUp = true; // editLead waits for the server's answer while this is set
           _leadsCacheUid = finalUid;
           if (healthBadge) healthBadge.title = `Showing ${window._leads.length} saved leads while they refresh`;
           for (let i = 0; i < 40 && !_answered && !_innerRender(); i++) await new Promise(r => setTimeout(r, 250));
@@ -3284,6 +3286,7 @@
       }
 
       _answered = true;
+      window._savedCopyUp = false;
       // The signed-in account changed (or signed out) while this read was in
       // flight: these are the PREVIOUS account's leads. Committing them would
       // re-arm _leadsLoaded over the wrong book, so drop the result — the new

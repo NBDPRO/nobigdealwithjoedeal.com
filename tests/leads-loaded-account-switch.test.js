@@ -589,8 +589,10 @@ console.log('\n8. saved copy first (J-078) — shown at once, never treated as t
   await settle();
   ok('server still silent: the saved customers are painted', p.calls.painted.join('|') === 'b1', JSON.stringify(p.calls.painted));
   ok('...marked as saved, not loaded', p.win._leadsFromCache === true && p.win._leadsLoaded !== true);
+  ok('...and the Edit form is told to wait', p.win._savedCopyUp === true);
   assertRefused('only the saved copy is showing', await probe(p));
   release(); await loading;
+  ok('the Edit form may open once the server has answered', p.win._savedCopyUp === false);
   ok('the server answer replaces the saved copy and confirms the book',
     p.win._leadsLoaded === true && p.win._leadsFromCache === false && ids(p).sort().join() === 'b1,b2', JSON.stringify(ids(p)));
   const n = p.calls.cacheReads;
@@ -631,8 +633,8 @@ console.log('\n8. saved copy first (J-078) — shown at once, never treated as t
   p.saved[A] = BOOK_A.slice();
   p.failFor[A] = errOf('unavailable');
   await p.bootAs(A); await settle();
-  ok('the server read fails: the saved customers stay up, still not confirmed',
-    ids(p).length === 3 && p.win._leadsLoaded !== true, JSON.stringify(ids(p)));
+  ok('the server read fails: the saved customers stay up, still not confirmed, and Edit still waits',
+    ids(p).length === 3 && p.win._leadsLoaded !== true && p.win._savedCopyUp === true, JSON.stringify(ids(p)));
 }
 {
   const p = makePage();

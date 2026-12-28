@@ -543,7 +543,25 @@ function isOverdue(d){ if(!d) return false; const dt=(typeof window.nbdFollowUpD
 // (exportLeadsCSV removed — canonical definition is in tools.js)
 
 // Edit lead
+// Save writes every field in this form, so it never opens on the saved copy the
+// dashboard shows first (J-078): a change made on another device since then would
+// be put back to its old value. It opens by itself when the server answers.
+let _editWaiting = null;
+function _editWhenFresh(id){
+  const waiting = _editWaiting !== null;
+  _editWaiting = id;
+  if (typeof showToast === 'function') showToast('Getting the latest for this customer…', 'info');
+  if (waiting) return;
+  let tries = 0;
+  (function look(){
+    if (!window._savedCopyUp) { const want = _editWaiting; _editWaiting = null; editLead(want); return; }
+    if (++tries < 120) { setTimeout(look, 250); return; }
+    _editWaiting = null;
+    if (typeof showToast === 'function') showToast('Couldn’t get the latest for this customer. Check your connection and try again.', 'error');
+  })();
+}
 function editLead(id){
+  if (window._savedCopyUp) { _editWhenFresh(id); return; }
   var _nbdReg = window.__NBD_CALL_REGISTRY;
   const l=(window._leads||[]).find(x=>x.id===id);
   if(!l) return;
