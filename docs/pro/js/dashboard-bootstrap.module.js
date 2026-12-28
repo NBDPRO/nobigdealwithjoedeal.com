@@ -1681,6 +1681,7 @@
   }
   let _sessionUid;               // uid onAuthStateChanged last reported (undefined = not yet, null = signed out)
   let _leadsCacheUid = null;     // account whose leads window._leads holds (null = none)
+  let _repProfileRead = null;    // the boot read of users/{uid}; the iPhone reconnect waits for it
   function _clearAnalyticsCardCaches() {
     // Separately guarded so one card throwing cannot leave the OTHER
     // tenant's board memoized — the whole point of this call.
@@ -1730,6 +1731,9 @@
     // instead of being argued from the current bodies.
     _clearAnalyticsCardCaches();
     try { _resetLeadsCache(); } catch (_) { /* best-effort */ }
+    // And the claims: they pick which company's saved leads loadLeads() reads
+    // off this device, so the last account's must never scope the next one's.
+    window._userClaims = {};
     // The company profile too (2026-09-25, PR #1774 review). Nothing reset
     // it: _companyProfileLoaded stayed true with the previous account's
     // profile in memory (or bare defaults, after the shared-device storage
@@ -2272,8 +2276,11 @@
     // into an SMS / email. Also stash on window._currentRep so
     // sendBookingSMS / sendFollowUpSMS (crm.js) + homeowner portal
     // resolve the right URL without a second Firestore read.
-    try {
+    // Not awaited since 2026-12-27 (J-078): the customers waited 0.5 to 1.5 s
+    // for this read and need nothing from it.
+    _repProfileRead = (async () => { try {
       const usrSnap = await getDoc(doc(db, 'users', user.uid));
+      if (_sessionUid !== user.uid) return;   // the account changed while this was in flight
       if (usrSnap.exists()) {
         const d = usrSnap.data();
         const calVal = d.calcomUsername || '';
@@ -2322,7 +2329,7 @@
         const revNudgeEl = document.getElementById('settingsReviewNudge');
         if (revNudgeEl) revNudgeEl.checked = d.reviewNudgeEnabled !== false;
       }
-    } catch (e) { /* silent — rules may deny during bootstrap */ }
+    } catch (e) { /* silent — rules may deny during bootstrap */ } })();
     // Seed demo data first if this is the demo account, then load normally
     if(typeof maybeSeedDemoData==='function') await maybeSeedDemoData(user).catch(()=>{});
     // Build dynamic kanban columns before loading leads
@@ -3046,6 +3053,8 @@
       showKanbanSkeleton();
     }
     
+    let _answered = false; // the server has spoken: the saved copy may no longer paint
+    const _askedFor = _sessionUid;
     try {
       const uid = window._user?.uid;
       
@@ -3077,41 +3086,6 @@
       // the read below is in flight — or keeps it as a "stale cache" if the
       // read fails.
       if (_leadsCacheUid !== null && _leadsCacheUid !== finalUid) _resetLeadsCache();
-
-      // Wave 187: PRE-FLIGHT connection cycle on FIRST loadLeads per
-      // page load. The Firestore SDK's WebSocket/long-poll often
-      // survives same-tab reloads in a "warm-but-dead" state — the
-      // browser killed the underlying socket during navigation but
-      // the SDK doesn't notice until getDocs hits the 10s timeout
-      // below. Doing the cycle BEFORE the first query (instead of
-      // reactively in the catch path) eliminates the "every other
-      // reload shows skeleton" alternation pattern: the user used to
-      // hit 50% stuck loads because each successful load "warmed" a
-      // socket that the next reload would inherit and then hang on.
-      //
-      // Cost: ~250-400ms added to cold start, ONCE per tab (gated by
-      // window._firestoreCycledOnBoot so subsequent loadLeads calls
-      // — view switches, manual refreshes — skip the cycle).
-      //
-      // Escape hatch: append ?nocycle=1 to the URL to skip this if it
-      // ever regresses on a specific browser. Mirror of ?nosw=1.
-      //
-      // Not on a desktop browser ('multi' cache) since 2026-12-27 (J-078). By
-      // the time this runs the first reads are already on the wire, so the
-      // cycle threw their answers away and left the page with no connection for
-      // 1.5 to 2 s (measured). The dead-socket case it covers is iOS, which
-      // keeps it, and the cycle after a timeout below still covers everyone.
-      const _nocycle = window.__NBD_FS_CACHE === 'multi' || new URLSearchParams(location.search).has('nocycle');
-      if (!window._firestoreCycledOnBoot && !_nocycle) {
-        window._firestoreCycledOnBoot = true;
-        try {
-          await disableNetwork(db);
-          await new Promise(r => setTimeout(r, 100));
-          await enableNetwork(db);
-        } catch (preflightErr) {
-          console.warn('Pre-flight network cycle failed (non-fatal):', preflightErr.message);
-        }
-      }
 
       // 10s timeout — getDocs on a stale iOS bfcache connection hangs
       // forever instead of rejecting, leaving healthBadge stuck on the
@@ -3242,7 +3216,6 @@
       // Paint that copy now; the server's answer replaces it. It is shown, never
       // confirmed: _leadsLoaded stays false, so the guards that need the real
       // book (sample data, CSV import, stage delete) still wait for the server.
-      let _answered = false;
       const _showSavedCopy = async () => {
         if (window._leadsLoaded || _leadsCacheUid !== null) return;
         if (!window.__NBD_FS_CACHE || window.__NBD_FS_CACHE === 'memory') return;
@@ -3263,6 +3236,42 @@
         } catch (e) { console.warn('[loadLeads] saved copy not shown:', e && e.message); }
       };
       _showSavedCopy();
+
+      // Wave 187: PRE-FLIGHT connection cycle on FIRST loadLeads per
+      // page load. The Firestore SDK's WebSocket/long-poll often
+      // survives same-tab reloads in a "warm-but-dead" state — the
+      // browser killed the underlying socket during navigation but
+      // the SDK doesn't notice until getDocs hits the 10s timeout
+      // below. Doing the cycle BEFORE the first query (instead of
+      // reactively in the catch path) eliminates the "every other
+      // reload shows skeleton" alternation pattern: the user used to
+      // hit 50% stuck loads because each successful load "warmed" a
+      // socket that the next reload would inherit and then hang on.
+      //
+      // Cost: ~250-400ms added to cold start, ONCE per tab (gated by
+      // window._firestoreCycledOnBoot so subsequent loadLeads calls
+      // — view switches, manual refreshes — skip the cycle).
+      //
+      // Escape hatch: append ?nocycle=1 to the URL to skip this if it
+      // ever regresses on a specific browser. Mirror of ?nosw=1.
+      //
+      // Not on a desktop browser ('multi' cache) since 2026-12-27 (J-078). By
+      // the time this runs the first reads are already on the wire, so the
+      // cycle threw their answers away and left the page with no connection for
+      // 1.5 to 2 s (measured). The dead-socket case it covers is iOS, which
+      // keeps it, and the cycle after a timeout below still covers everyone.
+      const _nocycle = window.__NBD_FS_CACHE === 'multi' || new URLSearchParams(location.search).has('nocycle');
+      if (!window._firestoreCycledOnBoot && !_nocycle) {
+        window._firestoreCycledOnBoot = true;
+        try {
+          await _repProfileRead; // the cycle would throw its answer away
+          await disableNetwork(db);
+          await new Promise(r => setTimeout(r, 100));
+          await enableNetwork(db);
+        } catch (preflightErr) {
+          console.warn('Pre-flight network cycle failed (non-fatal):', preflightErr.message);
+        }
+      }
 
       let snap;
       try {
@@ -3357,6 +3366,12 @@
     } catch(e) {
       console.error('❌ loadLeads failed:', e.message, e.code, e);
       console.error('Full error:', e);
+      // Refused, not unreachable (a removed team member, say): the copy saved on
+      // this device comes down with it.
+      if (_askedFor === _sessionUid && /permission-denied|unauthenticated/.test(e.code)) {
+        _answered = true;
+        if (window._savedCopyUp) _resetLeadsCache();
+      }
       // W159 P1: stash last error so the on-page mobile diagnostic
       // banner can show it without devtools.
       try {

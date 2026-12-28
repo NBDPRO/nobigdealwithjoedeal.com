@@ -1937,6 +1937,14 @@
     // The picked line's own name, not the template default's.
     var name = itemLabel(!it.custom && choice.brandCode ? { code: choice.brandCode } : it);
     var desc = itemDesc(it);
+    // On a TAMKO roof this line is quoted as plain jobsite protection (roof-systems.js): show what the quote will say.
+    if (it.code === 'LAB JSP-SYS' && roofSys()) {
+      var tp = getTpl(tid), roof = tp.items.map(function (x, i) { return { code: ((state.choices[tid] || [])[i] || {}).brandCode || (x && x.code) }; });
+      if (state.jobMode === 'insurance') {
+        desc = roofSys().insuranceLineCode(it.code, roof, tp.tierPriced === true ? state.tier : null);
+        name = itemLabel({ code: desc });
+      } else if (tp.pricing === 'tierRates') name = roofSys().packageLineName(it.code, name, roof);
+    }
     var qtyVal = shownQty(tid, idx);
     var note = followNote(tid, idx);
     var ventNote = window.NBDRoofSystems ? window.NBDRoofSystems.ventCovers(choice.brandCode || it.code) : '';

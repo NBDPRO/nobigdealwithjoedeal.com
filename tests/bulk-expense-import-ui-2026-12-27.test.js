@@ -50,7 +50,7 @@ const ROWS = [
 
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const CSS = ['theme-system', 'dashboard-app', 'ui-primitives', 'mobile-polish', 'expenses'];
-const JS = ['nbd-modal', 'nbd-dialog', 'expense-config', 'script-loader', 'expenses'];
+const JS = ['nbd-modal', 'standalone-compat', 'expense-config', 'script-loader', 'expenses'];
 const page = (theme) => `<!doctype html><html lang="en" data-theme="${theme}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Expenses</title>
 ${CSS.map((c) => `<link rel="stylesheet" href="/pro/css/${c}.css">`).join('')}
 <body><div id="view-expenses" style="display:block;padding:12px"><div class="view-scroll"></div></div>${JS.map((c) => `<script src="/pro/js/${c}.js"></script>`).join('')}</body></html>`;
@@ -162,6 +162,8 @@ const live = async () => (await W.db.collection('expenses').where('companyId', '
 
     await pg.click('[data-xi=save]');
     await pg.waitForSelector('#nbd-dialog-confirm'); await shot('4-one-yes');
+    t = await pg.locator('#nbd-dialog').innerText();
+    ok('the question says what will be saved, and both buttons say what they do', /Save 16 costs\?/.test(t) && /\$2,781\.21 in total/.test(t) && /Save them/.test(t) && /Not yet/.test(t) && !/object/i.test(t), t);
     await pg.click('#nbd-dialog-cancel');
     ok('"Not yet" saves nothing', (await live()).length === 2);
     await pg.click('[data-xi=save]');
@@ -177,7 +179,10 @@ const live = async () => (await W.db.collection('expenses').where('companyId', '
     await pg.click('.xi-modal .modal-close');
     await pg.click('[data-exp-action=open-import]');
     await pg.waitForSelector('[data-xi=undo]'); await fit('past imports'); await shot('6-past-imports');
-    await pg.click('[data-xi=undo]'); await pg.click('#nbd-dialog-confirm');
+    await pg.click('[data-xi=undo]');
+    t = await pg.locator('#nbd-dialog').innerText();
+    ok('undo asks in plain words too', /Undo this import\?/.test(t) && /Undo it/.test(t) && /Keep it/.test(t), t);
+    await pg.click('#nbd-dialog-confirm');
     await pg.waitForSelector('text=That import is undone');
     ok('undo takes all 16 back out', (await live()).filter((e) => e.deleted !== true).length === 2);
     ok('no page errors', !errors.length, errors.join(' | '));

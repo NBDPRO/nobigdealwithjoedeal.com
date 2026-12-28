@@ -465,6 +465,16 @@ window.NBDDocGen = {
   },
 
   /**
+   * A saved payment note without what it says about a card fee: the aside in parentheses when that is where the fee
+   * is, else the whole sentence. A decimal point ("3.5%") does not end a sentence.
+   */
+  _withoutCardFee(text) {
+    const fee = (s) => /\bcards?\b/i.test(s) && /\b(fees?|surcharges?)\b|\d\s*%|\bpercent\b/i.test(s);
+    const s = String(text == null ? '' : text).replace(/\s*\([^()]*\)/g, (m) => (fee(m) ? '' : m));
+    return (s.match(/(?:[^.!?]|[.!?](?!\s|$))+[.!?]*\s*/g) || []).filter((x) => !fee(x)).join('').trim();
+  },
+
+  /**
    * Statutory blocks for a contract-class document (contract, signable
    * proposal). `ftcStatement` + `cancelPacket` print on every one; the rest
    * is '' when the job is not a Kentucky insurance job.
@@ -3628,7 +3638,9 @@ window.NBDDocGen = {
     // pay, no co-payee language anywhere.
     const stat = this._statutoryBlocks(Object.assign({}, data, merged), cp);
     const _J = window.NBDJurisdiction;
-    const paymentMethodsText = _J ? _J.stripAssignmentSentences(cp.paymentMethodsNoCash) : cp.paymentMethodsNoCash;
+    const savedMethods = _J ? _J.stripAssignmentSentences(cp.paymentMethodsNoCash) : cp.paymentMethodsNoCash;
+    // No card fee on a Kentucky insurance job (card-fee.js isKyInsurance), so its contract never quotes one.
+    const paymentMethodsText = (stat.j && stat.j.kyInsurance) ? this._withoutCardFee(savedMethods) : savedMethods;
     // Clause set v1 (flag docClauseSetV1, default off): null when off, and every slot below prints the original markup.
     const v1 = this._clauseV1On() ? this._clauseSetV1(data, merged, cp, stat) : null;
     this._lastClauseSet = v1 ? { refs: v1.refs, missing: v1.missing, variant: v1.variant } : null;

@@ -3,8 +3,10 @@
  * documentation/projects/NBD-OS-PLAN-2026-11-06.md). It sits over EVERY layout:
  *
  *   Status tray          a cluster at the start of the header's right side:
- *                        sync, unread, storm watch, away, Do Not Disturb, clock.
- *                        Each part is a button that opens its panel.
+ *                        storm watch, away, Do Not Disturb, clock. Each part is
+ *                        a button that opens the Control Center. Sync and unread
+ *                        are not here: the header's own sync button and bell show
+ *                        them, one button each (Joe, 2026-12-28).
  *   Control Center       quick switches wired to what the CRM already has:
  *                        Do Not Disturb, Light / Dark / Auto (nbdSetModePref),
  *                        Reduce motion (nbdComfortSet), Sunlight
@@ -12,7 +14,8 @@
  *                        Layouts, Pixel Mode, Away mode settings.
  *   Notification Center  the bell's live items grouped by kind (NotifBell.items),
  *                        plus this session's toast history: a toast missed, or
- *                        held by Do Not Disturb, can be read here later.
+ *                        held by Do Not Disturb, can be read here later. Opens
+ *                        from the bottom of the bell's list (and Cmd+K).
  *   Spotlight            system entries in the existing Cmd+K palette
  *                        (NBDCommand.registerAction): open any app, the two
  *                        panels, DND, layouts. No second palette.
@@ -394,7 +397,7 @@
       if (writes === bg.writes && photos === bg.photos) return;
       bg.writes = writes;
       bg.photos = photos;
-      paintTray();
+      try { w.dispatchEvent(new w.CustomEvent('nbd:sync-queue')); } catch (e) {}   // the header's sync button shows the photos
       if (state.open === 'control') paintSheet();
     });
   }
@@ -406,8 +409,10 @@
       '<p class="os-cc-drive-line os-tone-' + esc(d.tone) + '"><span class="os-tray-dot" aria-hidden="true"></span>' +
       '<span class="os-cc-drive-text" aria-hidden="true">' + esc(d.text) + '</span><span class="os-cc-drive-sr">' + esc(d.label) + '</span></p></div>';
   }
+  // the bell's own module, on the call registry (notif-bell.js never puts it on window)
+  function bell() { var R = w.__NBD_CALL_REGISTRY; return (R && R.NotifBell) || null; }
   function unreadCount() {
-    var B = w.NotifBell;
+    var B = bell();
     var n = B && typeof B.getCount === 'function' ? call(function () { return B.getCount(); }) : 0;
     return typeof n === 'number' ? n : 0;
   }
@@ -427,31 +432,25 @@
   }
 
   // ── tray ──────────────────────────────────────────────────
-  var TRAY_PANEL = { sync: 'control', photos: 'control', notifs: 'notifs', storm: 'control', away: 'control', dnd: 'control' };
   function trayHtml() {
     var items = L.trayItems({
-      online: w.navigator ? w.navigator.onLine !== false : true,
-      pending: pendingCount(),
-      unread: unreadCount(),
       storm: stormInput(),
       away: { on: awayOn() },
       dnd: state.dnd,
-      photos: state.bg.photos,
     });
     var clock = L.clockText(new Date());
     // Phones show the clock alone, so it carries a dot for anything that
-    // needs attention (offline, storm, away, Do Not Disturb) and says so in its label.
+    // needs attention (storm, away, Do Not Disturb) and says so in its label.
     var alerts = L.clockAlerts(items);
     var dotsHtml = alerts.map(function (it) {
       return '<span class="os-clock-dot os-tone-' + esc(it.tone) + '" aria-hidden="true"></span>';
     }).join('');
     var clockLabel = ['Control Center, ' + [clock.time, clock.date].join(' ')].concat(alerts.map(function (it) { return it.label; })).join('. ');
     return items.map(function (it) {
-      return '<button type="button" class="os-tray-item os-tone-' + esc(it.tone) + '" data-os="open" data-panel="' +
-        esc(TRAY_PANEL[it.id] || 'control') + '" data-tray="' + esc(it.id) + '" aria-label="' + esc(it.label) + '">' +
+      return '<button type="button" class="os-tray-item os-tone-' + esc(it.tone) + '" data-os="open" data-panel="control" data-tray="' + esc(it.id) + '" aria-label="' + esc(it.label) + '">' +
         '<span class="os-tray-dot" aria-hidden="true"></span><span class="os-tray-text">' + esc(it.text) + '</span></button>';
     }).join('') +
-      '<button type="button" class="os-tray-item os-tray-clock" data-os="open" data-panel="control" aria-label="' +
+      '<button type="button" class="os-tray-item os-tray-clock" data-os="open" data-panel="control" title="Control Center" aria-label="' +
       esc(clockLabel) + '">' + dotsHtml + '<span class="os-tray-time">' + esc(clock.time) + '</span></button>';
   }
   function paintTray() {
@@ -467,6 +466,35 @@
       host.insertBefore(tray, host.firstChild);
     }
     tray.innerHTML = trayHtml();
+    paintBellMore();
+  }
+  // The bell is the one notification button: the foot of its list opens the
+  // Notification Center, which also holds this session's earlier messages and
+  // the ones Do Not Disturb held.
+  function paintBellMore() {
+    var dd = byId('notifDropdown');
+    if (!dd || byId('osBellMore')) return;
+    var b = doc.createElement('button');
+    b.type = 'button';
+    b.id = 'osBellMore';
+    b.className = 'os-bell-more';
+    b.setAttribute('data-os', 'open');
+    b.setAttribute('data-panel', 'notifs');
+    b.textContent = 'Open Notification Center';
+    dd.appendChild(b);
+  }
+  function isPrivate() {
+    var A = w.NBDOSActs;
+    return !!(A && typeof A.privacy === 'function' && call(function () { return A.privacy(); }) === true);
+  }
+  // In a privacy mode ("In a home") the bell opens the Notification Center,
+  // which holds back every customer's name; its own list shows them all.
+  function onBellClick(e) {
+    var t = e.target && e.target.closest ? e.target.closest('#notifBtn') : null;
+    if (!t || !isPrivate()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    open('notifs');
   }
 
   // ── sheets ────────────────────────────────────────────────
@@ -575,19 +603,19 @@
     return Math.round(h / 24) + ' d ago';
   }
   function notifsHtml() {
-    var B = w.NotifBell;
+    var B = bell();
     var items = B && typeof B.items === 'function' ? (call(function () { return B.items(); }) || []) : [];
     var groups = L.groupNotifications(items);
     var now = Date.now();
     // a privacy mode ("In a home", os/acts.js): only time-sensitive groups, no message history
-    var A = w.NBDOSActs;
-    var priv = !!(A && typeof A.privacy === 'function' && call(function () { return A.privacy(); }) === true);
-    var pg = priv ? L.privateGroups(groups) : null;
+    var pg = isPrivate() ? L.privateGroups(groups) : null;
     if (pg) groups = pg.shown;
     var h = '<div class="os-nc">';
     // not in a privacy mode: both act on every group, the hidden ones too (a tap would clear what the rep never saw)
     if (!pg) {
       h += '<div class="os-nc-tools">' +
+        // the earlier messages sit under every notification: one tap down to them
+        (groups.length && state.history.length ? '<button type="button" class="ui-btn-quiet os-nc-jump" data-os="do" data-key="history">Earlier messages (' + esc(state.history.length) + ')</button>' : '') +
         '<button type="button" class="ui-btn-quiet" data-os="do" data-key="readall">Mark all read</button>' +
         '<button type="button" class="ui-btn-quiet" data-os="do" data-key="clearall">Clear all</button></div>';
     }
@@ -605,12 +633,12 @@
         h += '<li><button type="button" class="os-nc-item' + (n.read ? '' : ' is-unread') + '" data-os="notif" data-id="' + esc(n.id) + '">' +
           '<span class="os-nc-title">' + esc(n.title) + '</span>' +
           (n.text && !pg ? '<span class="os-nc-text">' + esc(n.text) + '</span>' : '') +
-          '<span class="os-nc-meta ui-caption">' + esc([pg ? '' : n.sub, relTime(n.ts, now)].filter(Boolean).join(' · ')) + '</span></button></li>';
+          '<span class="os-nc-meta ui-caption">' + esc([pg ? '' : n.sub, !pg && /\bago\b|just now/.test(n.sub || '') ? '' : relTime(n.ts, now)].filter(Boolean).join(' · ')) + '</span></button></li>';
       });
       h += '</ul></section>';
     });
     if (state.history.length && !pg) {
-      h += '<section class="os-nc-group" aria-label="Earlier messages"><h3 class="ui-eyebrow os-nc-h">Earlier messages</h3><ul class="os-nc-list">';
+      h += '<section class="os-nc-group" id="osNcHistory" tabindex="-1" aria-label="Earlier messages"><h3 class="ui-eyebrow os-nc-h">Earlier messages</h3><ul class="os-nc-list">';
       state.history.forEach(function (e) {
         h += '<li class="os-nc-hist os-tone-' + esc(e.type) + '"><span class="os-nc-text">' + esc(e.message) + '</span>' +
           '<span class="os-nc-meta ui-caption">' + esc((e.held ? 'Held by Do Not Disturb · ' : '') + relTime(e.ts, now)) + '</span></li>';
@@ -648,6 +676,12 @@
     if (panel === 'layouts') { openLayouts(); return; }
     if (!TITLES[panel]) return;
     if (!state.open) state.returnFocus = doc.activeElement;
+    // from the bell's list: the list closes under the sheet, and focus comes back to the bell
+    var dd = byId('notifDropdown'), B = bell();
+    if (dd && B && typeof B._close === 'function') {
+      if (state.returnFocus && dd.contains(state.returnFocus)) state.returnFocus = byId('notifBtn');
+      call(function () { B._close(); });
+    }
     state.open = panel;
     if (panel === 'control') refreshBg(true);
     var el = sheetRoot();
@@ -705,6 +739,7 @@
     if (key === 'pixel') { close(); return call(function () { w.NBDPixelMode.open(); }); }
     if (key === 'away') { close(); return settingsTab('notifications', null); }
     if (key === 'lock') return lock();
+    if (key === 'history') { var hs = byId('osNcHistory'); if (hs) { hs.scrollIntoView({ block: 'start' }); hs.focus(); } return; }
     if (key === 'readall' && typeof w.markAllNotificationsRead === 'function') { call(w.markAllNotificationsRead); return setTimeout(refresh, 30); }
     if (key === 'clearall' && typeof w.clearAllNotifications === 'function') { call(w.clearAllNotifications); return setTimeout(refresh, 30); }
     if (key.indexOf('x:') === 0) {
@@ -725,7 +760,7 @@
       var held = L.holdToast(t.type, state.dnd, t.undo);
       state.history = L.pushHistory(state.history, { message: t.message, type: t.type, ts: Date.now(), held: held });
       if (state.open === 'notifs') paintSheet();
-      if (held) { paintTray(); return undefined; }
+      if (held) return undefined;
       return orig.apply(this, arguments);
     };
     wrapped.__nbdOs = true;
@@ -783,7 +818,7 @@
       e.preventDefault();
       var id = t.getAttribute('data-id');
       close();
-      var B = w.NotifBell;
+      var B = bell();
       if (B && typeof B._handleClick === 'function') call(function () { B._handleClick(id); });
     }
   }
@@ -838,6 +873,7 @@
     wrapToast();
     registerSpotlight();
     doc.addEventListener('click', onClick);
+    doc.addEventListener('click', onBellClick, true);
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('keydown', onLockKey, true);
     ['nbd:notifs-updated', 'nbd:data-refreshed', 'online', 'offline', 'nbd:flags-loaded'].forEach(function (ev) { w.addEventListener(ev, refresh); });
@@ -864,13 +900,15 @@
     clearTimeout(refreshT);
     timers.forEach(function (t) { clearInterval(t); });
     doc.removeEventListener('click', onClick);
+    doc.removeEventListener('click', onBellClick, true);
     doc.removeEventListener('keydown', onKey);
     doc.removeEventListener('keydown', onLockKey, true);
     var C = w.NBDCommand;
     if (C && typeof C.unregisterAction === 'function') registered.forEach(function (id) { call(function () { C.unregisterAction(id); }); });
     registered = [];
-    ['osTray', 'osSheet', 'osBoot'].forEach(function (id) { var el = byId(id); if (el && el.parentNode) el.parentNode.removeChild(el); });
+    ['osTray', 'osSheet', 'osBoot', 'osBellMore'].forEach(function (id) { var el = byId(id); if (el && el.parentNode) el.parentNode.removeChild(el); });
     doc.documentElement.classList.remove('os-system');
+    try { w.dispatchEvent(new w.CustomEvent('nbd:sync-queue')); } catch (e) {}
   }
 
   w.NBDOS = {
@@ -879,6 +917,7 @@
     history: function () { return state.history.slice(); },
     apps: apps, registerControl: registerControl, unregisterControl: unregisterControl, settingsTab: settingsTab,
     lock: lock, unlock: unlock, isLocked: function () { return state.locked; }, sound: sound, off: off,
+    photosWaiting: function () { return state.off ? 0 : (state.bg.photos || 0); },   // for the header's sync button
     mark: function () { return markSpec(); },   // the company mark (logo / letters / app icon), for the Start button
   };
 

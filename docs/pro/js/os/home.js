@@ -157,8 +157,7 @@
     var S = W.NBDOfflineSync;
     var n = S && typeof S.pending === 'function' ? S.pending() : 0;
     var online = W.navigator ? W.navigator.onLine !== false : true;
-    var items = L && typeof L.trayItems === 'function' ? L.trayItems({ online: online, pending: typeof n === 'number' ? n : 0 }) : [];
-    return items[0] || null;
+    return L && typeof L.syncItem === 'function' ? L.syncItem({ online: online, pending: typeof n === 'number' ? n : 0 }) : null;
   }
   function clock() {
     var L = W.NBDOSLogic;
