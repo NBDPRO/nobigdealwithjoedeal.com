@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=80',
+      'js/document-generator.js?v=81',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=53',
@@ -573,7 +573,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=6',
+      'js/tenant-rules-settings.js?v=7',
       'js/tenant-account-ui.js?v=36',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
