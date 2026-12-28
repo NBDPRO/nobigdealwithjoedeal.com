@@ -42,7 +42,8 @@ the older per-row import opens, unchanged. No real cost is in this repo.
 - `functions/expense-import.js`: `expenseImport` callable (`commit`, `list`, `undo`). Owner or company
   admin only. Reads the live ledger inside the transaction that writes, so two screens saving at
   once can't both win. Row ids are a hash of company and row, so a retry can't add a second copy.
-- `docs/pro/js/expense-import.js`, `docs/pro/css/expense-import.css`: the screen.
+- `docs/pro/js/expense-import.js`, `docs/pro/css/expense-import.css`: the screen. `expenses.js` loads
+  them on the first press, so nobody without the flag downloads them.
 - `expenseImports/{companyId}_{batchId}`: one record per import, server-only (no Firestore rule opens it),
   covered by account erasure (`functions/integrations/user-owned.js`).
 

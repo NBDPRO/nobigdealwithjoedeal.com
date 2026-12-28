@@ -43,8 +43,22 @@
   function creditsFlagOn() {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(CREDITS_FLAG));
   }
-  // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one below.
-  function bulkImport() { return !!(window.NBDExpenseImport && window.NBDExpenseImport.enabled()); }
+  // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one
+  // below, for the owner or a company admin (the server checks again). Its files load on the first press, so
+  // nobody else downloads them and the boot-loaded bundle map does not grow.
+  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=1', 'js/expense-import.js?v=1'];
+  function bulkImport() {
+    var c = claims();
+    return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bulkExpenseImport')) &&
+      (!c.companyId || c.companyId === uid() || c.role === 'company_admin');
+  }
+  async function openBulkImport() {
+    try {
+      for (var i = 0; i < BULK_FILES.length; i++) await window.ScriptLoader.load(BULK_FILES[i]); // a file already in is skipped
+      if (!window.NBDExpenseImportLogic) throw new Error('not loaded');
+      window.NBDExpenseImport.open();
+    } catch (e) { toast('The import did not load. Check your connection and press it again.', 'error'); }
+  }
   // Signed cents of one ledger row (credit = negative). Falls back to the same rule when
   // ExpenseConfig is not loaded so a total can never silently ignore a credit.
   function sgnCents(e, withTax) {
@@ -1771,7 +1785,7 @@
       if (a === 'open-form') openForm();
       else if (a === 'close-form') closeForm();
       else if (a === 'export-csv') exportCSV();
-      else if (a === 'open-import') { if (bulkImport()) window.NBDExpenseImport.open(); else openImport(); }
+      else if (a === 'open-import') { if (bulkImport()) openBulkImport(); else openImport(); }
       else if (a === 'imp-close') closeImport();
       else if (a === 'imp-approve') decideImport(parseInt(t.dataset.impIdx, 10), 'approved');
       else if (a === 'imp-reject') decideImport(parseInt(t.dataset.impIdx, 10), 'rejected');

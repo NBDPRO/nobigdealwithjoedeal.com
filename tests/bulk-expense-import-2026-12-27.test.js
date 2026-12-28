@@ -232,7 +232,7 @@ async function code(p) { try { await p; return 'none'; } catch (e) { return e.co
   eq('categories match ExpenseConfig, type for type', Object.keys(L.CATEGORY_TYPE).sort().map((k) => k + ':' + L.CATEGORY_TYPE[k]), EC.CATEGORIES.map((c) => c.key + ':' + c.costType).sort());
   eq('ways to pay match ExpenseConfig', L.PAID_FROM.slice().sort(), EC.PAID_FROM.map((p) => p.key).sort());
   const ex = read('docs/pro/js/expenses.js'), ui = read('docs/pro/js/expense-import.js');
-  ok('flag off: the old import still opens', /if \(bulkImport\(\)\) window\.NBDExpenseImport\.open\(\); else openImport\(\);/.test(ex) && /flag\('bulkExpenseImport'\)/.test(ui));
+  ok('flag off: the old import still opens', /if \(bulkImport\(\)\) openBulkImport\(\); else openImport\(\);/.test(ex) && /enabled\('bulkExpenseImport'\)/.test(ex));
   ok('the page writes no expense itself', !/addDoc|setDoc|updateDoc|deleteDoc/.test(ui));
   ok('the server call needs App Check', S.expenseImport.opts.enforceAppCheck === true);
   const O = require('../functions/monthly-overhead-logic.js');

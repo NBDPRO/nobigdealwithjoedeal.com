@@ -116,8 +116,6 @@
       'css/profit-tracker-view.css?v=1',
       'js/profit-tracker.js?v=10',
       'js/expenses.js?v=22',
-      // One-file cost import (2026-12-27): inert until the bulkExpenseImport flag is on (owner / company_admin).
-      'css/expense-import.css?v=1', 'js/expense-import-logic.js?v=1', 'js/expense-import.js?v=1',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.

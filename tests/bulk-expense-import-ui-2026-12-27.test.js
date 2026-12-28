@@ -49,8 +49,8 @@ const ROWS = [
 ];
 
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-const CSS = ['theme-system', 'dashboard-app', 'ui-primitives', 'mobile-polish', 'expenses', 'expense-import'];
-const JS = ['nbd-modal', 'nbd-dialog', 'expense-config', 'expenses', 'expense-import-logic', 'expense-import'];
+const CSS = ['theme-system', 'dashboard-app', 'ui-primitives', 'mobile-polish', 'expenses'];
+const JS = ['nbd-modal', 'nbd-dialog', 'expense-config', 'script-loader', 'expenses'];
 const page = (theme) => `<!doctype html><html lang="en" data-theme="${theme}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Expenses</title>
 ${CSS.map((c) => `<link rel="stylesheet" href="/pro/css/${c}.css">`).join('')}
 <body><div id="view-expenses" style="display:block;padding:12px"><div class="view-scroll"></div></div>${JS.map((c) => `<script src="/pro/js/${c}.js"></script>`).join('')}</body></html>`;
@@ -76,7 +76,7 @@ const live = async () => (await W.db.collection('expenses').where('companyId', '
     await pg.route('**/*', (r) => {
       const u = new URL(r.request().url());
       if (u.hostname !== 'nbd.test') return r.abort();
-      if (u.pathname === '/') return r.fulfill({ contentType: 'text/html', body: page(theme) });
+      if (u.pathname === '/pro/') return r.fulfill({ contentType: 'text/html', body: page(theme) });
       const f = path.join(ROOT, 'docs', u.pathname);
       return fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ contentType: MIME[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) }) : r.fulfill({ status: 404, body: '' });
     });
@@ -84,7 +84,7 @@ const live = async () => (await W.db.collection('expenses').where('companyId', '
     await pg.exposeFunction('__call', async (data) => {
       try { return { r: await S.expenseImport({ auth: { uid: 'owner-1', token: {} }, data }) }; } catch (e) { return { code: 'functions/' + e.code, message: e.message }; }
     });
-    await pg.goto('http://nbd.test/');
+    await pg.goto('http://nbd.test/pro/');
     await pg.evaluate((leads) => {
       window._user = { uid: 'owner-1', displayName: 'Sample Owner' }; window._userClaims = {}; window._leads = leads;
       window.NBDFlags = { enabled: (n) => ['bulkExpenseImport', 'costCredits', 'costsPaidFrom'].includes(n) };

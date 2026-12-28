@@ -10,7 +10,8 @@
  * Rows without an answer are not saved anywhere: they stay out of every total. "Download what's left"
  * writes them back out in the same columns, to finish later and load again.
  *
- * Exposes window.NBDExpenseImport { enabled, open }.
+ * Loaded by expenses.js on the first press (openBulkImport), which also checks the flag and who may use it.
+ * Exposes window.NBDExpenseImport { open }.
  */
 (function () {
   'use strict';
@@ -21,12 +22,6 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const PAGE = 60;
   let S = null;
-
-  function enabled() {
-    if (!L() || !flag('bulkExpenseImport') || !window._user) return false;
-    const c = window._userClaims || {}, uid = window._user.uid;
-    return !c.companyId || c.companyId === uid || c.role === 'company_admin'; // the server checks again
-  }
 
   // -- the rows as they stand, with the answers given here --------------------
   function localYmd(v) {
@@ -238,7 +233,7 @@
   }
 
   function open() {
-    if (!enabled() || document.getElementById('xiOverlay')) return;
+    if (!L() || !window._user || document.getElementById('xiOverlay')) return;
     S = { rows: null, msg: '', tab: 'ready', shown: PAGE, imports: null, busy: false };
     const ov = document.createElement('div');
     ov.id = 'xiOverlay'; ov.className = 'modal-bg';
@@ -284,5 +279,5 @@
     }
   }
 
-  window.NBDExpenseImport = { enabled: enabled, open: open };
+  window.NBDExpenseImport = { open: open };
 })();
