@@ -486,7 +486,7 @@
     renderPanel();
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
-    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=3').then(() => window.NBDSignedPaperwork.render(), () => {});
+    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=4').then(() => window.NBDSignedPaperwork.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }

@@ -411,6 +411,10 @@
     // 'YYYY-MM-DD' or '' (blank = 30 days from the estimate date). Saved on
     // the estimate doc as validThrough; the PDF prints from the same value.
     validThrough: '',
+    // Roof details (2026-12-28): how the valleys are done, the pipe boot color
+    // and the drip edge color. '' = not picked: no line on the quote, and a
+    // reminder on this screen (estimate-scope-standard.js). They price nothing.
+    roofDetails: { valley: '', boot: '', drip: '' },
     // Game plan row 20 (2026-12-17): two per-estimate choices, both OFF by
     // default so no saved estimate's total moves. ohpInPrices carries the
     // Overhead & Profit in the line prices (same total, no O&P line on the
@@ -513,6 +517,7 @@
     customer: state.customer, claim: state.claim, passThru: state.passThru,
     specialOrderAmount: state.specialOrderAmount, constructionLoan: state.constructionLoan,
     validThrough: state.validThrough,
+    roofDetails: state.roofDetails,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
     minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
@@ -969,6 +974,12 @@
       .v2-custom-row input#v2customAmt { flex:1; min-width:80px; }
       .v2-custom-cost { margin-bottom:6px; }
       .v2-custom-cost[hidden] { display:none; }
+      /* Roof details on the quote (2026-12-28). */
+      .v2-field[hidden] { display:none; }
+      .v2-rd-title { font-size:13px; font-weight:700; color:var(--m,#888); margin:4px 0 8px; }
+      .v2-rd-row { display:flex; gap:8px; margin-top:8px; }
+      .v2-rd-row > div { flex:1; min-width:0; }
+      .v2-rd-note { margin-top:6px; font-size:12px; line-height:1.5; color:var(--m,#888); overflow-wrap:anywhere; }
       .v2-opt-use {
         background:none; border:1px solid var(--br,#2a2f35); color:inherit; border-radius:4px;
         padding:4px 10px; min-height:44px; cursor:pointer; white-space:nowrap;
@@ -1696,6 +1707,34 @@
             <div id="v2optionalList"></div>
           </div>
 
+          <!-- Roof details (2026-12-28): each one picked prints a line under
+               What Is Included; one left blank prints nothing. -->
+          <div class="v2-field" id="v2roofDetails" role="group" aria-labelledby="v2roofDetailsTitle" hidden>
+            <div class="v2-rd-title" id="v2roofDetailsTitle">Roof details on the quote</div>
+            <label for="v2rdValley">Valleys</label>
+            <select id="v2rdValley" data-roofdetail="valley">
+              <option value="">Not picked</option>
+              <option value="open">Open metal</option>
+              <option value="closed">Closed-cut</option>
+              <option value="california">California style</option>
+              <option value="woven">Woven</option>
+              <option value="none">No valleys on this roof</option>
+            </select>
+            <div class="v2-rd-row">
+              <div>
+                <label for="v2rdBoot">Pipe boot color</label>
+                <input type="text" id="v2rdBoot" data-roofdetail="boot" list="v2rdBootColors" maxlength="40" placeholder="Pick or type" autocomplete="off">
+              </div>
+              <div>
+                <label for="v2rdDrip">Drip edge color</label>
+                <input type="text" id="v2rdDrip" data-roofdetail="drip" list="v2rdDripColors" maxlength="40" placeholder="Pick or type" autocomplete="off">
+              </div>
+            </div>
+            <datalist id="v2rdBootColors"><option value="Black"></option><option value="Brown"></option><option value="Gray"></option><option value="White"></option></datalist>
+            <datalist id="v2rdDripColors"><option value="White"></option><option value="Brown"></option><option value="Black"></option><option value="Mill finish"></option></datalist>
+            <div class="v2-rd-note" id="v2rdNote" role="status" aria-live="polite"></div>
+          </div>
+
           <!-- Ohio ORC 4722.04 payment terms (2026-10-11, deposit-rule.js): on an
                Ohio job over $25,000 only 10% may be taken before work
                begins, plus 75% of any special-order, non-returnable item. Both
@@ -2204,6 +2243,12 @@
         saveDraftDebounced();
         return;
       }
+      if (el.dataset.roofdetail) {
+        state.roofDetails = Object.assign({}, state.roofDetails, { [el.dataset.roofdetail]: el.value });
+        _paintRoofDetails();
+        saveDraftDebounced();
+        return;
+      }
       if (el.dataset.crew) { _crewTyped(el.dataset.crew, el.value); return; }
       if (el.dataset.state) {
         const key = el.dataset.state;
@@ -2274,6 +2319,42 @@
   // Per-SQ only prices when the overlay applies (Cash + a roof area). Without
   // this, picking Per-SQ on a fresh Insurance estimate silently kept
   // line-item pricing and the Settings tier rates looked dead.
+  // ── Roof details on the quote (2026-12-28) ─────────────────────────
+  // `src` is the builder state or a saved doc; null when nothing is picked.
+  function _roofDetailsOf(src) {
+    const S = window.NBDEstimateScope;
+    return (S && S.cleanRoofDetails) ? S.cleanRoofDetails(src && src.roofDetails) : null;
+  }
+  // Does the quote for this estimate print them? EstimateFinalization decides.
+  function _roofDetailsPrint(estimate) {
+    const EF = window.EstimateFinalization;
+    return !!(EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate));
+  }
+  // Shown on a shingle roof replacement only (EstimateFinalization decides, the
+  // same answer the quote prints by). The note is for the rep, never on paper.
+  function _paintRoofDetails() {
+    const box = document.getElementById('v2roofDetails');
+    if (!box) return;
+    const EF = window.EstimateFinalization, S = window.NBDEstimateScope;
+    const codes = (state.scope || []).map((s) => String((s && s.code) || ''));
+    const perSq = _perSqOverlayApplies();
+    const on = !!(S && S.roofDetailGaps && EF && EF.roofDetailsApply && EF.roofDetailsApply(Object.assign({
+      lines: codes.map((code) => ({ code })), workKind: state.workKind, priceMode: perSq ? 'per-sq' : 'line-item',
+    }, state.jobType || {})));
+    box.hidden = !on;
+    const note = document.getElementById('v2rdNote');
+    if (!note || !on) return;
+    const has = (re) => codes.some((c) => re.test(c));
+    const m = state.measurements || {};
+    const gaps = S.roofDetailGaps(state.roofDetails, {
+      valleyLf: m.valleyLf,
+      metalPriced: has(/^RFG VLY-(W|OPN)$/) || (perSq && Number(m.valleyMetalLf) > 0),
+      wovenPriced: has(/^RFG VLY-CLS$/),
+      // A per-square package price lists no parts, so it cannot say.
+      dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
+    });
+    note.textContent = gaps.join(' ');
+  }
   function _paintModeHint() {
     const el = document.getElementById('v2modeHint');
     if (!el) return;
@@ -5209,6 +5290,7 @@
     // cadence so network blips don't cost the rep their work.
     saveDraftDebounced();
     _v2PaintRoofBrand();
+    _paintRoofDetails();
     _paintScopePages();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
@@ -5252,6 +5334,7 @@
       specialOrderAmount: state.specialOrderAmount,
       constructionLoan: state.constructionLoan,
       validThrough: state.validThrough,
+      roofDetails: state.roofDetails,
       ohpInPrices: state.ohpInPrices === true,
       noSalesTax: state.noSalesTax === true,
       permitNeeded: state.permitNeeded,
@@ -5401,7 +5484,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -6949,6 +7032,10 @@
       // CRM-046: the structured valid-through date the record shows and the
       // PDF prints (blank = 30 days from the save day, the PDF's own default).
       validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
+      // The picked roof details, or null: saved only where the quote prints them, because the signed contract prints
+      // what is saved here (functions/esign-envelope.js, doc-preflight.js). Always written, because the edit save
+      // merges top-level keys and a cleared pick has to clear.
+      roofDetails:        _roofDetailsPrint(estimate) ? _roofDetailsOf(state) : null,
       // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
       materialCost:     num(estimate.materialCost),
       laborCost:        num(estimate.laborCost),
@@ -7238,6 +7325,8 @@
     state.specialOrderAmount = (Number(doc.specialOrderAmount) > 0) ? Number(doc.specialOrderAmount) : null;
     state.constructionLoan = doc.constructionLoan === true;
     state.validThrough = /^\d{4}-\d{2}-\d{2}$/.test(doc.validThrough || '') ? doc.validThrough : '';
+    // An estimate saved before roof details reopens with none picked.
+    state.roofDetails = _roofDetailsOf(doc) || { valley: '', boot: '', drip: '' };
     // The doc's tax / O&P line choices; a doc saved before them reopens off.
     state.ohpInPrices = doc.ohpInPrices === true;
     state.noSalesTax = doc.noSalesTax === true;
@@ -7477,6 +7566,8 @@
       specialOrder: state.specialOrderAmount, constructionLoan: state.constructionLoan === true,
       // Measured roof area (rawSqft) for the scope standard's quantity line.
       measurements: state.measurements,
+      // Roof details picked on this estimate (null = none, no lines).
+      roofDetails: _roofDetailsOf(state),
       // Photo embeds: the selected photos render as a Photo Documentation
       // section in the customer-facing formats (estimate-finalization.js).
       photos: (state.photos || []).slice(),
@@ -8368,6 +8459,12 @@
     if (loanEl) loanEl.checked = state.constructionLoan === true;
     const vtEl = document.getElementById('v2validThrough');
     if (vtEl) vtEl.value = state.validThrough || '';
+    const rd = state.roofDetails || {};
+    [['v2rdValley', rd.valley], ['v2rdBoot', rd.boot], ['v2rdDrip', rd.drip]].forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = v || '';
+    });
     const ohpEl = document.getElementById('v2ohpInPrices');
     if (ohpEl) ohpEl.checked = state.ohpInPrices === true;
     const ntEl = document.getElementById('v2noSalesTax');
@@ -9180,6 +9277,9 @@
       const n = String((l && (l.name || l.description)) || '').replace(/ — Garage roof\. Roof size used .*$/, ', garage roof').split(' — Roof size used for this estimate')[0].trim();
       if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
     });
+    // The roof details the rep picked, in the same list (2026-12-28).
+    const S = window.NBDEstimateScope;
+    if (S && S.roofDetailNames && _roofDetailsPrint(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
     return out;
   }
 
@@ -9552,6 +9652,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      scopeNames: _scopeNames,   // tests/roof-details-on-quote-2026-12-28.test.js
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js
