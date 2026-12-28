@@ -197,18 +197,17 @@
       id: 'mortgage-company-on-check',
       title: 'Mortgage company is on the check',
       tagline: 'Insurance check has mortgage lender as co-payee',
-      situation: 'Insurance check is made out to customer AND mortgage lender. Lender has to endorse before we can deposit.',
+      situation: 'The insurance check is made out to the customer and their mortgage company. The customer asks the mortgage company what it needs to release the money.',
       priority: 'medium',
       timeToResolve: 'days',
-      prompt: 'Help me handle an insurance claim where the mortgage company is on the check. The mortgage lender is [lender name], loan number [#]. Draft a cover letter to the lender explaining the claim, requesting endorsement, and listing the documentation they typically require (W-9, lien waiver, proof of completion, etc.).',
+      prompt: 'Help me explain to a customer, in simple terms, what to ask their mortgage company when it is named on an insurance check, and which documents about our work we can give the customer if the mortgage company asks for them. The customer pays according to the payment schedule in their agreement.',
       playbook: [
-        'Call the mortgage company\'s loss draft department (ask customer for number)',
-        'Request their "claim packet requirements" — usually W-9, lien waiver, proof of completion',
-        'Customer signs the check and sends it to the lender with the packet',
-        'Lender inspects the work (they may send their own inspector)',
-        'Lender releases funds in installments: 1/3 at start, 1/3 mid-work, 1/3 completion',
-        'Track each release in the customer timeline',
-        'Expect delays of 2-4 weeks per release'
+        'The customer calls their mortgage company and asks for the department that handles insurance checks',
+        'The customer asks what the mortgage company needs. We give the customer the documents about our own work that it asks for. A lien waiver is not given until we have been paid and the payment has cleared.',
+        'The customer follows the mortgage company\'s instructions for the check',
+        'The mortgage company may want to inspect the work',
+        'The mortgage company decides when and how it releases the money. The customer pays according to the payment schedule in their agreement',
+        'Note what the customer tells you in the customer timeline'
       ],
       codeRefs: [],
       relatedScenarios: ['two-check-process', 'delayed-payment']
