@@ -458,6 +458,9 @@ const COMPLETE_CASES = [
 const VERDICTS = {
   // callables
   expenseImport: 'refused',
+  // Bank feed (bank-feed.js, 2026-12-28): the platform owner's own login only; everyone else, staff and
+  // solo operators included, is refused before any read (tests/bank-feed-2026-12-28.test.js proves each).
+  bankFeed: 'role-gated',
   activateInvitedRep: 'self', analyzePhotoVision: 'refused', assignSeats: 'role-gated',
   // Stripe ledger (2026-09-29): owner / owner's company_admin / platform admin only.
   assignStripeTransaction: 'role-gated', getStripeOverview: 'role-gated', stripeLedgerSync: 'role-gated',

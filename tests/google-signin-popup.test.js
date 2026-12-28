@@ -85,7 +85,8 @@ function group(name) { console.log('\n' + name); }
 /* ══════════════════════════════════════════════════════════════════
    Discovery: which pages can run a popup-auth call?
    ══════════════════════════════════════════════════════════════════ */
-const POPUP_CALL_RE = /\b(?:signInWithPopup|linkWithPopup|reauthenticateWithPopup)\s*\(/;
+// collectFinancialConnectionsAccounts (2026-12-28): Stripe opens the bank's own sign-in in a window that reports back the same way.
+const POPUP_CALL_RE = /\b(?:signInWithPopup|linkWithPopup|reauthenticateWithPopup|collectFinancialConnectionsAccounts)\s*\(/;
 const REDIRECT_CALL_RE = /\b(?:signInWithRedirect|linkWithRedirect|reauthenticateWithRedirect)\s*\(/;
 const COOP_ALLOWS_POPUPS = ['same-origin-allow-popups', 'unsafe-none'];
 const COOP_DEFAULT = 'same-origin';

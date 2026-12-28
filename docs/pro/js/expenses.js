@@ -46,7 +46,25 @@
   // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one
   // below, for the owner or a company admin (the server checks again). Its files load on the first press, so
   // nobody else downloads them and the boot-loaded bundle map does not grow.
-  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=1', 'js/expense-import.js?v=1'];
+  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=2', 'js/expense-import.js?v=2'];
+  // The bank feed (bank-feed.js, flag bankFeed, 2026-12-28): the owner's own login only (the server checks who again).
+  // Its charges go through the import's screen, so it loads those files too.
+  var FEED_FILES = BULK_FILES.concat(['css/bank-feed.css?v=1', 'js/bank-feed.js?v=1']);
+  function bankFeed() {
+    var c = claims();
+    return !!(uid() && (!c.companyId || c.companyId === uid()) && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bankFeed') && window.NBDFlags.enabled('bulkExpenseImport'));
+  }
+  async function openBankFeed() {
+    try {
+      for (var i = 0; i < FEED_FILES.length; i++) await window.ScriptLoader.load(FEED_FILES[i]);
+      window.NBDBankFeed.open();
+    } catch (e) { toast('The bank feed did not load. Check your connection and press it again.', 'error'); }
+  }
+  // Back from the bank's sign-in (/pro/bank-connect): the feed opens once, by itself.
+  function reopenBankFeed() {
+    try { if (!bankFeed() || sessionStorage.getItem('nbd_bank_feed') !== 'open') return; sessionStorage.removeItem('nbd_bank_feed'); } catch (_) { return; }
+    openBankFeed();
+  }
   function bulkImport() {
     var c = claims();
     return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bulkExpenseImport')) &&
@@ -876,6 +894,7 @@
       '<div class="exx-dflex-gap8px">' +
         (_expenses.length ? '<button type="button" class="btn btn-ghost" data-exp-action="export-csv" title="Download CSV for your accountant">⬇ Export CSV</button>' : '') +
         (costsFlagOn() || bulkImport() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-import" title="Import many costs from a CSV; you see every row first">⬆ Import costs (CSV)</button>' : '') +
+        (bankFeed() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-bank-feed" title="See what the business account paid; nothing is a cost until you say so">Bank feed</button>' : '') +
         (window.NBDLowesImport ? window.NBDLowesImport.buttonHtml() : '') + (window.NBDHdImport ? '<button type="button" class="btn btn-ghost" data-hd-action="open" title="Import Home Depot Pro Xtra purchases (Purchase History › Export)">🧡 Import Home Depot</button>' : '') + (window.NBDReceiptSorter && window.NBDReceiptSorter.enabled() ? window.NBDReceiptSorter.buttonHtml() : '') + (window.NBDReceiptInbox && window.NBDReceiptInbox.enabled() ? window.NBDReceiptInbox.buttonHtml() : '') +
         (window.NBDCashPayouts ? window.NBDCashPayouts.buttonHtml() : '') +
         (window.NBDJobCostAuditor ? window.NBDJobCostAuditor.buttonHtml() : '') +
@@ -1115,6 +1134,7 @@
     } // end recent-expense list
 
     scroll.innerHTML = html;
+    reopenBankFeed();
   }
 
   // KPI tile on the canonical .stat-card spec (dashboard-app.css). Column
@@ -1785,6 +1805,7 @@
       if (a === 'open-form') openForm();
       else if (a === 'close-form') closeForm();
       else if (a === 'export-csv') exportCSV();
+      else if (a === 'open-bank-feed') openBankFeed();
       else if (a === 'open-import') { if (bulkImport()) openBulkImport(); else openImport(); }
       else if (a === 'imp-close') closeImport();
       else if (a === 'imp-approve') decideImport(parseInt(t.dataset.impIdx, 10), 'approved');

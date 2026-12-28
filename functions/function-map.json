@@ -26,6 +26,7 @@
   "awayModeTick": "./away-mode",
   "backfillAnalytics": "./handlers/migrations",
   "backupFreshnessCron": "./backup-freshness",
+  "bankFeed": "./bank-feed",
   "calcomWebhook": "./integrations/calcom",
   "callBrief": "./call-brief",
   "callBriefAuto": "./call-brief",

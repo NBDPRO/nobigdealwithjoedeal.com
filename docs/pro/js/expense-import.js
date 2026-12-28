@@ -10,6 +10,10 @@
  * Rows without an answer are not saved anywhere: they stay out of every total. "Download what's left"
  * writes them back out in the same columns, to finish later and load again.
  *
+ * open({ rows, name, skip, onClose }) starts from the bank feed's rows instead of a file (bank-feed.js, 2026-12-28): the
+ * same sorting, the same one yes. skip(ref) is "Not a cost". Rows left alone stay waiting there, so there is no
+ * download, and a category taken from last time can be changed.
+ *
  * Loaded by expenses.js on the first press (openBulkImport), which also checks the flag and who may use it.
  * Exposes window.NBDExpenseImport { open }.
  */
@@ -67,12 +71,14 @@
 
   function control(r, o) {
     const id = 'data-line="' + r.line + '"';
+    const skip = S.bank && !o.final ? '<button type="button" class="btn ui-btn-quiet" data-xi="skip" ' + id + '>Not a cost</button>' : '';
     if (o.status === 'ready') {
-      const back = S.fix[r.line] || S.confirm[r.line] ? '<button type="button" class="btn ui-btn-quiet" data-xi="back" ' + id + '>Change</button>' : '';
-      return back + '<label class="xi-keep"><input type="checkbox" data-xi-keep ' + id + (S.off[r.line] ? '' : ' checked') + ' aria-label="Save row ' + r.line + '"></label>';
+      const back = S.fix[r.line] || S.confirm[r.line] ? '<button type="button" class="btn ui-btn-quiet" data-xi="back" ' + id + '>Change</button>'
+        : S.bank ? '<button type="button" class="btn ui-btn-quiet" data-xi="ask" ' + id + '>Change</button>' : '';
+      return skip + back + '<label class="xi-keep"><input type="checkbox" data-xi-keep ' + id + (S.off[r.line] ? '' : ' checked') + ' aria-label="Save row ' + r.line + '"></label>';
     }
-    if ((o.status === 'possible' || o.status === 'duplicate' || o.status === 'repeat') && !o.final) return '<button type="button" class="btn btn-ghost" data-xi="yes" ' + id + '>Save it anyway</button>';
-    return '';
+    if ((o.status === 'possible' || o.status === 'duplicate' || o.status === 'repeat') && !o.final) return skip + '<button type="button" class="btn btn-ghost" data-xi="yes" ' + id + '>Save it anyway</button>';
+    return skip;
   }
   function fields(r, o) {
     if (o.status !== 'review') return '';
@@ -87,7 +93,7 @@
   function rowHtml(i) {
     const r = S.now[i], o = S.results[i], credit = r.entryType === 'credit';
     const where = o.lead ? o.lead.name : o.costType === 'overhead' ? 'Overhead' : 'No job yet';
-    const bits = ['Row ' + r.line, r.date ? (+r.date.slice(5, 7)) + '/' + (+r.date.slice(8, 10)) + '/' + r.date.slice(0, 4) : '', r.category ? EC().labelFor(r.category) : r.categoryText || 'No category', o.status === 'rejected' ? '' : where,
+    const bits = [S.bank ? '' : 'Row ' + r.line, r.date ? (+r.date.slice(5, 7)) + '/' + (+r.date.slice(8, 10)) + '/' + r.date.slice(0, 4) : '', r.category ? EC().labelFor(r.category) : r.categoryText || 'No category', o.status === 'rejected' ? '' : where,
       ((EC().PAID_FROM.find((p) => p.key === r.paidFrom)) || {}).label].filter(Boolean);
     return '<li class="xi-row' + (o.status === 'ready' && S.off[r.line] ? ' is-off' : '') + '"><div class="xi-main"><div class="xi-top"><b>' + esc(r.vendor || 'No payee') + '</b>' + (credit ? ' <span class="ui-badge is-success">Refund</span>' : '') + '</div>' +
       '<div class="xi-sub">' + bits.map(esc).join(' · ') + '</div>' +
@@ -101,7 +107,7 @@
     const r = S.now[idx[0]], n = idx.length + 1;
     return '<li class="xi-row"><div class="xi-main"><div class="xi-top"><b>' + esc(r.vendor || 'No payee') + '</b> <span class="ui-badge is-warn">' + n + ' the same</span></div>' +
       '<div class="xi-why">' + n + ' charges of ' + esc(money(L().total(r))) + ' on ' + (+r.date.slice(5, 7)) + '/' + (+r.date.slice(8, 10)) + ', each with its own bank reference. One is counted already. Are the other ' + idx.length + ' separate charges?</div>' +
-      '<div class="xi-sub">Rows ' + idx.slice(0, 20).map((i) => S.now[i].line).join(', ') + (idx.length > 20 ? ' and more' : '') + '</div></div>' +
+      (S.bank ? '' : '<div class="xi-sub">Rows ' + idx.slice(0, 20).map((i) => S.now[i].line).join(', ') + (idx.length > 20 ? ' and more' : '') + '</div>') + '</div>' +
       '<div class="xi-side"><span class="xi-amt">' + esc(money(idx.reduce((s, i) => s + L().total(S.now[i]) * (S.now[i].entryType === 'credit' ? -1 : 1), 0))) + '</span><button type="button" class="btn btn-ghost" data-xi="yes" data-line="' + idx.map((i) => S.now[i].line).join(',') + '">Yes, separate</button></div></li>';
   }
   function listHtml() {
@@ -120,21 +126,21 @@
     const tabs = TABS.filter((x) => x[0] === 'ready' || linesIn(x[0]).length);
     if (!tabs.some((x) => x[0] === S.tab)) S.tab = 'ready';
     const cell = (label, count, cents) => '<div class="xi-stat"><span>' + label + '</span><b>' + esc(money(cents)) + '</b><span>' + plural(count, 'row') + '</span></div>';
-    return '<p class="xi-lead"><b>' + esc(S.fileName) + ':</b> ' + plural(t.rows, 'row') + ', ' + n + ' ready to save.</p>' +
+    return '<p class="xi-lead"><b>' + esc(S.fileName) + ':</b> ' + plural(t.rows, S.bank ? 'charge' : 'row') + ', ' + n + ' ready to save.</p>' +
       '<div class="xi-stats">' + cell('Overhead', t.overheadRows, t.overheadCents) + cell('Job costs', t.jobRows, t.jobCents) + cell('Refunds', t.creditRows, -t.creditCents) + cell('Total to save', n, t.netCents) + '</div>' +
       '<div class="xi-tabs" role="group" aria-label="Show rows">' + tabs.map((x) => '<button type="button" class="ui-chip' + (S.tab === x[0] ? ' is-on' : '') + '" aria-pressed="' + (S.tab === x[0]) + '" data-xi="tab" data-tab="' + x[0] + '">' + x[1] + ' <b>' + linesIn(x[0]).length + '</b></button>').join('') + '</div>' +
-      '<p class="xi-sub">' + TABS.find((x) => x[0] === S.tab)[3] + '</p>' + listHtml() +
+      '<p class="xi-sub">' + (S.bank && S.tab === 'bad' ? 'Log these by hand if they are costs.' : TABS.find((x) => x[0] === S.tab)[3]) + '</p>' + listHtml() +
       '<datalist id="xiJobs"><option value="Overhead">No job</option>' + S.leads.filter((l) => !l.deleted).map((l) => '<option value="' + esc(l.number || l.id) + '">' + esc(l.name) + '</option>').join('') + '</datalist>' +
       '<div class="xi-foot"><div class="xi-msg" role="alert">' + esc(S.msg) + '</div>' +
-      (left ? '<button type="button" class="btn btn-ghost" data-xi="left">Download what\'s left (' + left + ')</button>' : '') +
+      (left && !S.bank ? '<button type="button" class="btn btn-ghost" data-xi="left">Download what\'s left (' + left + ')</button>' : '') +
       '<button type="button" class="btn btn-orange" data-xi="save"' + (n && !S.busy ? '' : ' disabled') + '>' + (S.busy ? 'Saving…' : 'Save ' + plural(n, 'cost') + ', ' + esc(money(t.netCents))) + '</button></div>';
   }
   function doneHtml() {
     const d = S.done;
     return '<div class="ui-empty"><div class="ui-empty-title">' + (d.undone ? 'That import is undone' : plural(d.count, 'cost') + ' saved') + '</div><div class="ui-empty-body">' +
-      (d.undone ? plural(d.count, 'cost') + ' taken back out of every total. The same file can be loaded again.' : esc(money(d.netCents)) + ' is in your expenses now.' + (d.left ? ' ' + plural(d.left, 'row') + ' still ' + (d.left === 1 ? 'needs' : 'need') + ' an answer and ' + (d.left === 1 ? "isn't" : "aren't") + ' saved.' : '')) + '</div></div>' +
+      (d.undone ? plural(d.count, 'cost') + ' taken back out of every total. ' + (S.bank ? 'The charges are waiting in the bank feed again.' : 'The same file can be loaded again.') : esc(money(d.netCents)) + ' is in your expenses now.' + (d.left ? ' ' + plural(d.left, 'row') + ' still ' + (d.left === 1 ? 'needs' : 'need') + ' an answer and ' + (d.left === 1 ? "isn't" : "aren't") + ' saved.' + (S.bank ? ' ' + (d.left === 1 ? 'It stays' : 'They stay') + ' in the bank feed.' : '') : '')) + '</div></div>' +
       '<div class="xi-msg" role="alert">' + esc(S.msg) + '</div>' +
-      '<div class="xi-foot">' + (d.left ? '<button type="button" class="btn btn-ghost" data-xi="left">Download what\'s left (' + d.left + ')</button>' : '') +
+      '<div class="xi-foot">' + (d.left && !S.bank ? '<button type="button" class="btn btn-ghost" data-xi="left">Download what\'s left (' + d.left + ')</button>' : '') +
       (d.undone ? '' : '<button type="button" class="btn btn-ghost" data-xi="undo" data-id="' + esc(d.batchId) + '">Undo this import</button>') + '<button type="button" class="btn btn-orange" data-xi="close">Done</button></div>';
   }
   function draw() {
@@ -142,7 +148,7 @@
     if (!el || !S) return;
     const list = el.querySelector('.xi-list'), top = list ? list.scrollTop : 0, same = el.dataset.tab === S.tab;
     const at = el.contains(document.activeElement) ? document.activeElement.id : '';
-    el.innerHTML = S.done ? doneHtml() : S.rows ? reviewHtml() : pickHtml();
+    el.innerHTML = S.done ? doneHtml() : S.rows && S.sum ? reviewHtml() : S.bank ? '<div class="xi-msg" role="alert">' + esc(S.msg) + '</div>' : pickHtml();
     el.dataset.tab = S.tab;
     const next = el.querySelector('.xi-list');
     if (next && same) next.scrollTop = top;
@@ -167,11 +173,15 @@
     const key = (list) => (v) => { const n = String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); const hit = n && list.find((x) => x.key.replace(/_/g, ' ') === n || x.label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === n); return hit ? hit.key : ''; };
     const p = L().parse(text, { categoryKey: key(c.CATEGORIES), paidFromKey: c.paidFromKey, entryTypeKey: c.entryTypeKey });
     if (p.error) return fail(p.error);
+    return begin(p.rows, file.name);
+  }
+  async function begin(rows, name) {
+    const fail = (m) => { if (S) { S.msg = m; draw(); } };
     S.msg = 'Checking against your saved costs…'; draw();
     await EX().refresh(); // the freshest ledger this page can see; the server looks again before it saves
     if (!S) return;
     if (EX().loadFailed()) return fail('Your saved costs did not load, so repeats can\'t be checked. Try again in a minute.');
-    Object.assign(S, { rows: p.rows, fileName: file.name, batchId: newId(), fix: {}, confirm: {}, off: {}, server: null, msg: '', shown: PAGE,
+    Object.assign(S, { rows: rows, fileName: name, batchId: newId(), fix: {}, confirm: {}, off: {}, server: null, msg: '', shown: PAGE,
       leads: (window._leads || []).filter((l) => l && l.id).map((l) => L().leadRow(l.id, l, localYmd)), ledger: EX().list().map((e) => L().ledgerRow(e.id, e, localYmd)) });
     sort();
     S.tab = S.sum.ready ? 'ready' : 'review';
@@ -196,7 +206,7 @@
       } else {
         st.server = {}; (r.rows || []).forEach((x) => { st.server[x.line] = x; });
         if (S === st) sort();
-        st.msg = 'Nothing was saved. Your costs changed since you opened the file, so some rows moved. Look again, then save.';
+        st.msg = 'Nothing was saved. Your costs changed since you opened this, so some rows moved. Look again, then save.';
       }
     } catch (e) {
       st.busy = false;
@@ -213,6 +223,20 @@
     catch (e) { st.msg = why(e); }
     st.busy = false;
     if (S === st) draw();
+  }
+  // "Not a cost": the bank feed remembers it, and the row leaves this screen.
+  async function skip(line) {
+    const st = S, row = st.rows.find((x) => String(x.line) === line);
+    if (!row) return;
+    st.busy = true;
+    try {
+      await st.bank.skip(row.ref);
+      st.rows = st.rows.filter((x) => x !== row);
+      delete st.fix[line]; delete st.confirm[line]; delete st.off[line];
+      st.server = null; st.msg = '';
+    } catch (e) { st.msg = why(e); }
+    st.busy = false;
+    if (S === st) { sort(); draw(); }
   }
   function tellPage() {
     if (EX()) EX().refresh();
@@ -232,21 +256,22 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function open() {
+  function open(bank) {
     if (!L() || !window._user || document.getElementById('xiOverlay')) return;
-    S = { rows: null, msg: '', tab: 'ready', shown: PAGE, imports: null, busy: false };
+    S = { rows: null, msg: '', tab: 'ready', shown: PAGE, imports: null, busy: false, bank: bank && Array.isArray(bank.rows) ? bank : null };
     const ov = document.createElement('div');
     ov.id = 'xiOverlay'; ov.className = 'modal-bg';
-    ov.innerHTML = '<div class="modal xi-modal"><button type="button" class="modal-close" data-xi="close" title="Close" aria-label="Close">✕</button><h3 class="exx-m0-ffbarlowco-fs26px">Import costs</h3><div id="xiBody"></div></div>';
+    ov.innerHTML = '<div class="modal xi-modal' + (S.bank ? ' is-bank' : '') + '"><button type="button" class="modal-close" data-xi="close" title="Close" aria-label="Close">✕</button><h3 class="exx-m0-ffbarlowco-fs26px">' + (S.bank ? 'Review bank charges' : 'Import costs') + '</h3><div id="xiBody"></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener('click', onClick);
     ov.addEventListener('change', onChange);
     if (window.nbdModal) window.nbdModal.open(ov, { onClose: teardown }); else ov.classList.add('open');
+    if (S.bank) return void begin(S.bank.rows, S.bank.name || 'Bank feed');
     draw();
     const st = S;
     call({ action: 'list' }).then((r) => { st.imports = r.imports || []; if (S === st && !st.rows && !st.done) draw(); }).catch(() => { /* past imports are extra; the import works without them */ });
   }
-  function teardown() { const ov = document.getElementById('xiOverlay'); if (ov) ov.remove(); S = null; }
+  function teardown() { const ov = document.getElementById('xiOverlay'), was = S && S.bank; if (ov) ov.remove(); S = null; if (was && was.onClose) was.onClose(); }
   function close() { const ov = document.getElementById('xiOverlay'); if (ov && window.nbdModal) window.nbdModal.close(ov); teardown(); }
 
   function onClick(ev) {
@@ -259,6 +284,8 @@
     else if (a === 'more') { S.shown += PAGE; draw(); }
     else if (a === 'yes') { lines.forEach((l) => { const o = S.results.find((x) => x.line === +l); S.confirm[l] = (S.confirm[l] || []).concat(o.ask); }); changed(); }
     else if (a === 'back') { lines.forEach((l) => { delete S.confirm[l]; delete S.fix[l]; }); changed(); }
+    else if (a === 'ask') { S.fix[lines[0]] = { category: '', categoryText: '' }; S.tab = 'review'; changed(); }
+    else if (a === 'skip') skip(lines[0]);
     else if (a === 'left') downloadLeft();
     else if (a === 'save') save();
     else if (a === 'undo') undo(t.dataset.id);

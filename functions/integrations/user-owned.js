@@ -53,6 +53,9 @@ const FLAT_USER_COLLECTIONS = [
   // prefix cleanup); the Firestore doc only holds receiptStoragePath.
   { name: 'expenses' },
   { name: 'expenseImports' }, // one record per bulk expense import (expense-import.js); server-only
+  // The bank feed (bank-feed.js); server-only. Holds no bank token: Stripe's ids open nothing without the server's key.
+  { name: 'bankFeeds' },
+  { name: 'bankFeedLines' },
   // Yard-sign placements (yard-signs.js, 2026-09-29). Owner-keyed on userId;
   // photos live in Storage under yard-signs/{uid}/.
   { name: 'yardSigns' },
