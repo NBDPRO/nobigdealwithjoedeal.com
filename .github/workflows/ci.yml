@@ -1594,6 +1594,20 @@ jobs:
           name: tamko-registration-screens
           path: tests/tamko-registration-screens/
           retention-days: 7
+      # The shingle color check (2026-12-28, flag shingleColorCheck): the wrapper photo beside the ordered color on the
+      # customer page, and the line in Tomorrow's installs, on a phone and a desktop. Every job and photo is made up.
+      - name: Walk the shingle color check
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/shingle-color-screens" node shingle-color-check-ui-2026-12-28.test.js
+      - name: Keep the shingle color pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shingle-color-screens
+          path: tests/shingle-color-screens/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no
