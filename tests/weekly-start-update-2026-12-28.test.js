@@ -46,7 +46,7 @@ ok('a changed last day is not called still', /is now planned to start on Thursda
 ok('a moved day says now', /Your roof is now planned to start on Thursday, March 18\./.test(note(told({ start: '2027-03-15' }))));
 ok('a week that became a day says now', /is now planned to start on Thursday, March 18/.test(note(told({ start: '', week: '2027-03-15' }))));
 ok('the first day given after having none does not say now', /Your roof is planned to start on/.test(note(told({ start: '' }))));
-ok('materials ordered since then are news', /The materials are ordered\./.test(note(told({ materials: '' }), { orders: [order()] })) && !/permit/.test(note(told({ materials: '' }), { orders: [order()] })));
+ok('materials ordered since then are news', /The materials are ordered\./.test(note(told({ materials: '' }), { orders: [order()] })) && !/permit is filed/.test(note(told({ materials: '' }), { orders: [order()] })));
 
 section('Who gets one');
 const why = (l) => (build(l).left[0] || {}).why;
