@@ -297,7 +297,9 @@
         // Due at signing. On a claim that is the deductible — the ACV check
         // is Payment 2, due when the carrier releases it, not "today" — and
         // blank when nobody has entered the deductible, so the rep must.
-        if (plan.mode === 'insurance') {
+        // On the contract's schedule (2026-12-27) it is the payment due before
+        // work begins, deductible or not.
+        if (plan.mode === 'insurance' && plan.rule !== 'insurance-schedule') {
           if (plan.deductibleCents == null) return '';
           var _ded = Math.min(plan.deductibleCents, plan.totalCents);
           // Ohio ORC 4722.04 (2026-10-11): a capped deductible is the signing
@@ -323,18 +325,29 @@
   // all four still hold.
   function depositBasisOf(plan) {
     if (!plan || !(plan.totalCents > 0)) return null;
-    return {
+    var basis = {
       totalCents: plan.totalCents,
       mode: plan.mode || 'cash',
       deductibleCents: plan.deductibleCents == null ? null : plan.deductibleCents,
       acvCents: plan.acvValueCents == null ? null : plan.acvValueCents
     };
+    // Terms typed against the old insurance schedule never reload onto the
+    // contract's (2026-12-27), or the other way round.
+    if (plan.rule === 'insurance-schedule') basis.rule = plan.rule;
+    return basis;
   }
   function sameDepositBasis(saved, now) {
     if (!saved || typeof saved !== 'object' || !now) return false;
     var n = function (v) { return (v == null || v === '') ? null : Number(v); };
-    return n(saved.totalCents) === now.totalCents && String(saved.mode) === now.mode
+    return n(saved.totalCents) === now.totalCents && String(saved.mode) === now.mode && (saved.rule || '') === (now.rule || '')
       && n(saved.deductibleCents) === now.deductibleCents && n(saved.acvCents) === now.acvCents;
+  }
+
+  // Is the first payment of this plan due before work begins, not on a date?
+  function firstDueBeforeWork(plan) {
+    var R = window.NBDDepositRule;
+    return !!(plan && plan.totalCents > 0 && R && typeof R.dueBeforeWork === 'function' && R.dueBeforeWork(plan) &&
+      (plan.rule === 'insurance-schedule' || plan.depositCents > 0));
   }
 
   function resolveDepositField(field, ctx) {
@@ -931,8 +944,8 @@
           id: 'payment', title: 'Payment & Schedule', collapsed: false,
           fields: [
             // Deposit rule (2026-09-25): both prefill from deposit-rule.js —
-            // cash under $2,000 no deposit, $2,000+ 50%, insurance the
-            // deductible + the ACV payment. A Deposit Amount the rep edits is
+            // cash $2,000 or less no deposit, over it 50%, Ohio insurance the
+            // agreement's schedule. A Deposit Amount the rep edits is
             // a rep override: the contract's schedule honors it (never below
             // an insurance deductible). Were "Typically 50%" + a 50% literal.
             // Both follow the Contract Price until edited, and save only when
@@ -1891,12 +1904,13 @@
             // balance as the final payment so the schedule foots.
             { key: 'payment1Amount', label: 'Payment 1 Amount', type: 'currency', required: true,
               source: 'computed.depositPayment1', persist: PERSIST.DOCUMENT,
-              help: 'Due at signing, from the deposit rule: the deductible on an insurance job, the deposit on a cash job.' },
+              help: 'From the deposit rule: the deposit on a cash job. An insurance job outside Kentucky: what the note below says is due first.' },
             { key: 'payment1Date', label: 'Payment 1 Date', type: 'date', required: true,
-              source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
+              source: 'computed.todayISO', persist: PERSIST.DOCUMENT,
+              help: 'If the note below says “before work begins”, leave this as filled in to print “Before work begins”. A date you enter prints as the due date.' },
             { key: 'payment2Amount', label: 'Payment 2 Amount', type: 'currency',
               source: 'computed.depositPayment2', persist: PERSIST.DOCUMENT,
-              help: 'Insurance: the ACV check, due when the carrier releases it (leave the date blank). On an Ohio job over $25,000: the payment due when materials are delivered or work begins. The balance prints as the final payment.' },
+              help: 'An ACV check due when the carrier releases it (leave the date blank), if the note below has one. On an Ohio job over $25,000: the payment due when materials are delivered or work begins. The balance prints as the final payment.' },
             { key: 'payment2Date', label: 'Payment 2 Date', type: 'date',
               source: 'literal:', persist: PERSIST.DOCUMENT },
             { key: 'paymentTerms', label: 'Terms', type: 'textarea', rows: 2,
@@ -1940,6 +1954,9 @@
     //                 is untouched, so it follows the price,
     //     dropped:  [{key,label,value}] saved figures that no longer apply }
     deposit: null,
+    // Payment Agreement: did the rep enter Payment 1 Date (2026-12-27)? The
+    // prefill, saved on every agreement, printed as the next one's due date.
+    payment1DateEntered: false,
     // Call to Close P1 (2026-11-09), proposal only: what a filed call said
     // the work includes that this proposal leaves out (saidVsProposal), and
     // the lead's briefs it was read from. Shown, never applied by itself.
@@ -2909,6 +2926,7 @@
         else if (el.type === 'number') v = el.value === '' ? '' : parseFloat(el.value);
         else v = el.value;
         state.values[key] = v;
+        if (key === 'payment1Date') state.payment1DateEntered = true;
         updateFieldMissingState(key);
         said.refresh();
         // Deposit rule (2026-09-25): an untouched deposit follows the price;
@@ -3395,7 +3413,12 @@
         depDefaults[field.key] = depositFieldDefault(field.source, depPlan);
       });
       state.deposit = { ctx: { lead: lead, estimate: estimate }, defaults: depDefaults, dropped: ctx.depositDropped };
+      // A saved Payment 1 Date nobody marked as entered is an old prefill.
+      if (fieldIndex.payment1Date && firstDueBeforeWork(depPlan) && overrides.payment1DateEntered !== true) {
+        values.payment1Date = resolveFieldValue(fieldIndex.payment1Date, Object.assign({}, ctx, { overrides: {} }));
+      }
     }
+    state.payment1DateEntered = !!fieldIndex.payment1Date && overrides.payment1DateEntered === true;
 
     state.open = true;
     state.type = type;
@@ -3592,6 +3615,12 @@
         if (state.fieldIndex.paymentSchedule && !_dpTouched.paymentSchedule) mergedData.paymentSchedule = _dpPlan.summary;
       }
 
+      if (state.fieldIndex.payment1Date) {
+        if (state.payment1DateEntered) docOverrides.payment1DateEntered = true;
+        else if (firstDueBeforeWork(_dpRule)) delete docOverrides.payment1Date;
+        _dpTouched.payment1Date = state.payment1DateEntered;
+      }
+
       if (state.type === 'payment_agreement' && _dpRule && _dpRule.totalCents > 0) {
         applyPaymentAgreementPlan(mergedData, _dpRule, _dpTouched);
       }
@@ -3696,7 +3725,22 @@
    * already carries is kept.
    */
   function applyPaymentAgreementPlan(data, plan, touched) {
-    var ins = plan.mode === 'insurance';
+    // The contract's schedule (2026-12-27): a deposit due before work begins,
+    // not a deductible due the day the paper is made.
+    // A cash deposit is due then too; its balance keeps the cash words.
+    var schedule = plan.rule === 'insurance-schedule';
+    var ins = plan.mode === 'insurance' && !schedule;
+    if (firstDueBeforeWork(plan)) {
+      // Payment 1 Date prefills with today; a date the rep entered prints as
+      // entered, today's included.
+      if (data.depositDue == null && (isEmpty(data.payment1Date) || !(touched && touched.payment1Date))) {
+        data.depositDue = 'Before work begins';
+      }
+      if (!isEmpty(data.payment2Amount) && data.progressDue == null && !data.payment2Date) {
+        data.progressDue = 'When your materials are delivered or work begins';
+      }
+      if (schedule && data.finalDue == null) data.finalDue = 'When the work is complete';
+    }
     if (data.depositLabel == null) data.depositLabel = ins ? 'Your deductible' : 'Deposit';
     if (ins && !(touched && touched.payment2Amount) && !isEmpty(data.payment2Amount)) {
       if (data.progressLabel == null) data.progressLabel = 'Insurance ACV payment (your carrier’s first check)';

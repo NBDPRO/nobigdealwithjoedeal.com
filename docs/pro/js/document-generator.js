@@ -1216,6 +1216,10 @@ window.NBDDocGen = {
                   : null,
                 // The estimate an attic form was generated for (flag docAtticAckV1; attic types only, so every other row is unchanged).
                 ...((type === 'attic_acknowledgment' || type === 'attic_not_inspected') && typeof data.estimateId === 'string' && data.estimateId ? { estimateId: data.estimateId } : {}),
+                // A deposit the rep typed on this contract: the draft deposit
+                // invoice made when it is signed asks for the same (deposit-draft.js).
+                ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
+                  ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null

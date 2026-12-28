@@ -716,8 +716,8 @@ const LEAF = ['amerimax_lockin_mesh', 'leafblaster_pro_micromesh', 'leafblaster_
     const ptH = /PROJECT TOTAL<\/strong><\/td>\s*<td class="num"><strong>(\$[\d,.]+)</.exec(rqh);
     ok('Retail Quote PROJECT TOTAL prints the cents: ' + money2(cents(eh.total)), !!ptH && ptH[1] === money2(cents(eh.total)), ptH && ptH[1]);
     // Stage labels come from deposit-rule.js (2026-09-25): a cash job over
-    // $2,000 is "50% deposit — At signing" + "Balance — On completion".
-    const depH = /50% deposit — At signing<\/strong><\/td>\s*<td class="num"><strong>(\$[\d,.]+)</.exec(rqh);
+    // $2,000 is "50% deposit — Before work begins" + "Balance — On completion".
+    const depH = /50% deposit — Before work begins<\/strong><\/td>\s*<td class="num"><strong>(\$[\d,.]+)</.exec(rqh);
     const balH = /Balance — On completion<\/strong><\/td>\s*<td class="num"><strong>(\$[\d,.]+)</.exec(rqh);
     ok('…and deposit + balance foot to it exactly', !!depH && !!balH
       && cents(depH[1].replace(/[$,]/g, '')) + cents(balH[1].replace(/[$,]/g, '')) === cents(eh.total), [depH && depH[1], balH && balH[1]].join(' + '));

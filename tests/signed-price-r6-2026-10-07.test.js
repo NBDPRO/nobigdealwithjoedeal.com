@@ -375,6 +375,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
         ok('the stale $12,000 acceptance is REFUSED (409 price_changed) with the current $13,000',
           r1.code === 409 && r1.body && r1.body.code === 'price_changed' && r1.body.tierPrice === 13000 && /\$13,000\.00/.test(r1.body.error || ''), JSON.stringify({ code: r1.code, body: r1.body }));
         ok('…with what is due at signing at the new price ($6,500 on a cash job)', r1.body && r1.body.depositDue === 6500, JSON.stringify(r1.body && r1.body.depositDue));
+        ok('…and that it is due before work begins (2026-12-27), as the estimate now says', r1.body && r1.body.depositBeforeWork === true, JSON.stringify(r1.body));
         ok('…and nothing was written: the link is still live, the deal not accepted, the estimate still $13,000',
           db.store.get('deal_accept_tokens/' + token).status === 'pending' && db.store.get('deal_rooms/DEAL0001').status === 'sent' && db.store.get('estimates/E1').grandTotal === 13000);
         const r2 = await submit({ token, tier: 'better', signature: sig, consent: true, financing: -1, confirmPrice: 12000 });
@@ -410,7 +411,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
         'deal_accept_tokens/KYTOKEN123456': { dealId: 'DEAL0001', ownerUid: U, companyId: U, leadId: 'L1', status: 'pending', tierPrices: { better: 12000 }, estimateId: 'E1', estimateFingerprint: CER.pricedFingerprint(Object.assign({}, est12, { addr: KY, mode: 'insurance', claim: { deductible: 1000 } })) },
       });
       const rk = await submit({ token: 'KYTOKEN123456', tier: 'better', signature: sig, consent: true, financing: -1 });
-      ok('Kentucky insurance job: the refusal says $0 due at signing at the new price', rk.code === 409 && rk.body && rk.body.depositDue === 0, JSON.stringify(rk.body));
+      ok('Kentucky insurance job: the refusal says $0 due at signing at the new price', rk.code === 409 && rk.body && rk.body.depositDue === 0 && rk.body.depositBeforeWork === false, JSON.stringify(rk.body));
       // Another company (repo sweep 2026-11-17, M1): the refusal quotes ITS
       // deposit rule (30%), not NBD's 50% — the same rule its draft bills.
       db = seedDeal();
@@ -419,7 +420,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
       db.store.set('deal_accept_tokens/OAKSTOKEN12345', { dealId: 'DEAL0001', ownerUid: U, companyId: 'co-oaks', leadId: 'L1', status: 'pending', tierPrices: { better: 12000 }, expiresAt: null });
       db.store.set('estimates/E1', Object.assign({}, est12, { companyId: 'co-oaks', prices: { good: 11500, better: 13000, best: 16000 }, grandTotal: 13000 }));
       const ro = await submit({ token: 'OAKSTOKEN12345', tier: 'better', signature: sig, consent: true, financing: -1 });
-      ok('another company: the refusal says its own 30% is due at signing ($3,900), not NBD\'s 50%', ro.code === 409 && ro.body && ro.body.depositDue === 3900, JSON.stringify({ code: ro.code, body: ro.body }));
+      ok('another company: the refusal says its own 30% is due at signing ($3,900), not NBD\'s 50%', ro.code === 409 && ro.body && ro.body.depositDue === 3900 && ro.body.depositBeforeWork === false, JSON.stringify({ code: ro.code, body: ro.body }));
     }
     Module._load = origLoad;
 
@@ -429,7 +430,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
       /if \(j\.code === 'price_changed'\) \{ showPriceChanged\(j\); return; \}/.test(dr)
       && /confirmPrice: \(confirmed && confirmed\.tier === selectedTier\) \? confirmed\.price : null/.test(dr)
       && /confirmed = \{ tier: j\.tier, price: Number\(j\.tierPrice\) \};/.test(dr));
-    ok('close-board.js serves the new deal-room.js (?v=9 since add-ons and colors, 2026-12-25)', /pro\/deal-room\.js\?v=9"/.test(read('docs/pro/js/close-board.js')));
+    ok('close-board.js serves the new deal-room.js (?v=10 since the price-change box names when the first payment is due, 2026-12-27)', /pro\/deal-room\.js\?v=10"/.test(read('docs/pro/js/close-board.js')));
   }
 
   // ════════════════════════════════════════════════════════════════════

@@ -2333,7 +2333,27 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       }
 
       if (_depRule && !jobCredits.length) {
-        depositPlan = _depRule.fromEstimate(est, { totalCents: Math.round(Number(total) * 100), lead: lead || null });
+        const depOpts = { totalCents: Math.round(Number(total) * 100), lead: lead || null };
+        depositPlan = _depRule.fromEstimate(est, depOpts);
+        // A deposit typed on this customer's contract is what the invoice asks
+        // for, while everything it was typed against still holds: the total, job
+        // type, claim figures and schedule (doc-preflight.js sameDepositBasis).
+        // If anything moved, the estimate's deposit stands and the rep is told.
+        const typed = lead && lead.docOverrides && lead.docOverrides.contract;
+        const tb = typed && typed.depositAmount && typed.depositBasis;
+        if (tb) {
+          const p = depositPlan;
+          // join(): a missing figure and a blank one read the same.
+          if ([tb.totalCents, tb.mode, tb.deductibleCents, tb.acvCents, tb.rule].join() ===
+              [p.totalCents, p.mode, p.deductibleCents, p.acvValueCents, p.rule === 'insurance-schedule' ? p.rule : ''].join()) {
+            depOpts.overrideAmount = typed.depositAmount;
+            depositPlan = _depRule.fromEstimate(est, depOpts);
+          } else {
+            p.repNote = 'The saved contract ' + (tb.totalCents !== p.totalCents ? 'has a different deposit, entered at another price.'
+              : 'deposit was entered for a different price, job type or claim.')
+              + ' Check the deposit before you send it. ' + p.repNote;
+          }
+        }
         // What this invoice asks for before the balance: on an insurance job
         // the deductible + the carrier's first check — a Kentucky job too,
         // whose plan says $0 only because nothing is due AT SIGNING (the KY

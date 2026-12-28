@@ -707,7 +707,7 @@ function rulesReference(profile) {
     pledge_on_contracts: PLEDGE_PROMISE,
     pledge_on_certificates: { package: CERT_PLEDGE, gutter_or_repair_job: CERT_PLEDGE_JOB },
     pledge_note: 'Use the pledge line, word for word, on estimates, proposals and outreach. Contracts and warranty certificates carry their own lines, above. The written labor warranty is by package (1 to 20 years, above). Never write "lifetime warranty" or "lifetime workmanship", and never call a product warranty lifetime.',
-    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% at signing', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
+    deposit: { cash_2000_or_less: 'no deposit', cash_over_2000: DEPOSIT.cashDepositPct + '% before work begins', insurance: DEPOSIT.insurance, ohio_over_25000: LAW_LINES.ohio_down_payment },
     law: Object.assign({}, LAW_LINES),
     kentucky_insurance_jobs: {
       never_say: KY_NEVER_SAY.slice(),

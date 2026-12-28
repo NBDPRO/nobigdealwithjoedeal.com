@@ -1599,7 +1599,7 @@ exports.createStripePaymentLink = onRequest(
                 : (invoice.kyInsuranceHold === true
                   // A Kentucky insurance job owes nothing at signing (KRS 367.626).
                   ? `Your deductible and the first insurance check; balance of $${((due.balanceCents - balanceDueCents) / 100).toFixed(2)} due on completion`
-                  : `Deposit due at signing; balance of $${((due.balanceCents - balanceDueCents) / 100).toFixed(2)} due later`),
+                  : `Deposit due ${/before work begins/i.test(String(invoice.depositTerms || '')) ? 'before work begins' : 'at signing'}; balance of $${((due.balanceCents - balanceDueCents) / 100).toFixed(2)} due later`),
             },
             unit_amount: balanceDueCents,
           },

@@ -480,7 +480,7 @@ ok('demo-mode.js: wraps fetch, XHR, sendBeacon, WebSocket and EventSource', /win
     const l = leadOfInv(i);
     if (isKyIns(l)) return !(i.depositAmount === 0 && /^Nothing is due at signing/.test(i.depositTerms) && i.kyInsuranceHold === true);
     const want = i.total < 2000 ? 0 : Math.round(i.total * 0.5 / 25) * 25;
-    const plan = R.fromEstimate({ total: i.total, mode: 'cash' }, { totalCents: Math.round(i.total * 100), lead: l });
+    const plan = R.fromEstimate({ total: i.total, mode: 'cash' }, { totalCents: Math.round(i.total * 100), config: Object.assign({}, R.DEFAULTS, { INSURANCE_SCHEDULE: 0 }), lead: l });
     return i.depositAmount !== want || plan.depositCents !== want * 100 || !/due at signing/.test(i.depositTerms);
   });
   ok('deposits follow the rule: cash under $2,000 none, $2,000+ 50% at signing; Kentucky insurance nothing at signing', ruleBad.length === 0, ruleBad.map((i) => i.id + ' ' + i.depositAmount).join(', '));

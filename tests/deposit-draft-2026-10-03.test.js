@@ -7,9 +7,9 @@
  *      carries invoice-pipeline.js's marked blocks byte-for-byte, and both
  *      runtimes produce the same lines / totals for the same estimate;
  *   B. the amount decision (deposit-draft-logic.js decideDepositDraft):
- *      cash < $2k → none, cash ≥ $2k → 50%, insurance OH → deductible + ACV,
+ *      cash < $2k → none, cash ≥ $2k → 50%, insurance OH → the contract's 50%,
  *      insurance KY → none (also a KY claim lead priced in cash mode), no
- *      deductible → none, no estimate → none, retail lines never cost, the
+ *      deductible → still 50%, no estimate → none, retail lines never cost, the
  *      deal room's accepted tier + price;
  *   C. idempotency with a fake transactional Firestore — draftDepositAfterSign
  *      and the job spine's recordJobEvent: one draft per lead + job whatever
@@ -98,7 +98,7 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       && big.invoice.balanceDue === 15000 && big.invoice.amountPaid === 0 && big.invoice.depositPaid === false);
     ok('…the same fields createInvoiceFromEstimate writes (owner createdBy, companyId, jobId, terms, Bill To)',
       big.invoice.createdBy === 'u1' && big.invoice.companyId === 'u1' && big.invoice.leadId === 'L1' && big.invoice.estimateId === 'E1'
-      && big.invoice.customerName === 'Pat Jones' && big.invoice.customerEmail === 'pat@x.test' && /^Net 7\. 50% deposit of \$7,500 due at signing/.test(big.invoice.terms)
+      && big.invoice.customerName === 'Pat Jones' && big.invoice.customerEmail === 'pat@x.test' && /^Net 7\. 50% deposit of \$7,500 due before work begins/.test(big.invoice.terms)
       && big.invoice.taxRate === 0 && big.invoice.total === 15000 && 'jobId' in big.invoice && big.invoice.kyInsuranceHold === false);
     ok('…one per-SQ summary line at the tier price, named for the customer', big.invoice.items.length === 1 && big.invoice.items[0].description === 'Roofing system — Preferred tier' && big.invoice.items[0].total === 15000);
     ok('…marked as the server draft (autoDraft.kind deposit_on_sign) and recognised by isDepositDraft',
@@ -112,7 +112,8 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       && !retail.invoice.items.some((i) => /Overhead/i.test(i.description)) && !JSON.stringify(retail.invoice).includes('"4000"'));
 
     const insOh = decide({ lead: leadOf({ jobType: 'insurance', claimNumber: 'C-1', stage: 'scope_received' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, subtotal: 12000, tax: 0, taxRate: 0, rows: [{ desc: 'Roof', qty: '1', retailTotal: 12000 }], claim: { deductible: 1000, acv: 8000 } } });
-    ok('insurance OH → deductible + ACV check up front ($1,000 + $7,000 = $8,000)', insOh.action === 'create' && insOh.plan.depositCents === 800000 && insOh.invoice.depositAmount === 8000);
+    ok('insurance OH → 50% of the contract price ($6,000) before work begins', insOh.action === 'create' && insOh.plan.depositCents === 600000 && insOh.invoice.depositAmount === 6000 && insOh.invoice.depositTerms.startsWith('50% of the contract price, $6,000, is due before work begins'));
+    ok('…and the review task says when it is due', /\$6,000 due before work begins/.test(D.reviewTask('i', 6000, '2026-12-27', insOh.plan).doc.notes) && /due at signing/.test(D.reviewTask('i', 6000, '2026-12-27').doc.notes));
 
     const insKy = decide({ lead: leadOf({ address: KY, jobType: 'insurance', claimNumber: 'C-2', stage: 'scope_received' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, rows: [{ desc: 'Roof', retailTotal: 12000 }], claim: { deductible: 1000, acv: 8000 } } });
     ok('insurance KY → NO draft (ky_insurance_hold, KRS 367.626)', insKy.action === 'skip' && insKy.reason === 'ky_insurance_hold');
@@ -126,7 +127,7 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
     ok('positive control: a KY RETAIL job (no claim) gets its 50% draft', kyRetail.action === 'create' && kyRetail.invoice.depositAmount === 7500);
 
     const noDed = decide({ lead: leadOf({ jobType: 'insurance', claimNumber: 'C-4' }), est: { leadId: 'L1', userId: 'u1', mode: 'insurance', grandTotal: 12000, rows: [{ desc: 'Roof', retailTotal: 12000 }] } });
-    ok('insurance with no deductible entered → NO draft (needs_deductible)', noDed.action === 'skip' && noDed.reason === 'needs_deductible');
+    ok('insurance OH with no deductible entered → the same 50% ($6,000)', noDed.action === 'create' && noDed.invoice.depositAmount === 6000);
 
     ok('no estimate → NO draft', decide({ lead: leadOf(), est: null }).reason === 'no_estimate');
     ok('estimate with no total → NO draft', decide({ lead: leadOf(), est: { leadId: 'L1', userId: 'u1', rows: [] } }).reason === 'no_total');
@@ -238,6 +239,52 @@ const decide = (o) => D.decideDepositDraft(Object.assign({ leadId: 'L1', event: 
       ok('a SECOND signing event for the same job (deal room after the contract) writes nothing', r3.created === false && db.writes.length === n && invoicesIn(db).length === 1);
       ok('only invoices/ and the lead\'s tasks were written — no mail, sms, outbox or Stripe doc',
         db.writes.every((w) => /^invoices\/depdraft_L1_job$/.test(w[1]) || /^leads\/L1\/tasks\//.test(w[1])));
+    }
+    {
+      // A deposit typed on the signed contract (2026-12-27): the draft asks for
+      // the contract's number, not the estimate's 50%.
+      const total = async () => { const db = makeDb(seed()); await DD.draftDepositAfterSign(db, { leadId: 'L1', event: 'contract_signed', sourceId: 'doc_d1' }, deps); return Math.round(db.store.get('invoices/depdraft_L1_job').total * 100); };
+      const T = await total();
+      const run = async (typedDeposit, sourceId) => {
+        const s = seed(); s['leads/L1/documents/d1'] = { type: 'contract', typedDeposit };
+        const db = makeDb(s);
+        const r = await DD.draftDepositAfterSign(db, { leadId: 'L1', event: 'contract_signed', sourceId: sourceId || 'doc_d1' }, deps);
+        return { r, inv: db.store.get('invoices/depdraft_L1_job'), task: db.store.get('leads/L1/tasks/review-deposit-depdraft_L1_job') };
+      };
+      const t = await run({ amountCents: 100000, totalCents: T });
+      ok('a deposit typed on the signed contract ($1,000) is the draft invoice\'s deposit, its terms and its task', t.inv && t.inv.depositAmount === 1000
+        && t.inv.terms === 'Net 7. Deposit of $1,000 due at signing; balance of $14,000 due on completion.' && t.task.notes.startsWith('A draft deposit invoice ($1,000 '), JSON.stringify([t.inv && t.inv.depositAmount, t.inv && t.inv.terms]));
+      // The stamp the invoice reads, written by the real generator when the contract is made.
+      const rowOf = async (depositPlan) => {
+        let row = null;
+        const el = () => ({ style: {}, appendChild() {}, setAttribute() {}, addEventListener() {}, classList: { add() {}, remove() {} } });
+        const win = { _brand: () => ({ legalName: 'X Co', colors: {}, contact: {} }), _companyProfileLoaded: true, NBDFlags: { enabled: () => false }, NBDDocViewer: { open() {} }, showToast() {},
+          db: {}, _user: { uid: 'u1' }, collection: (...a) => a, addDoc: async (c, d) => { if (c.indexOf('documents') !== -1) row = d; return { id: 'd1' }; } };
+        win.window = win;
+        const globals = { window: win, showToast() {}, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el() },
+          console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Date, Math, JSON, Intl, TextEncoder };
+        require('./lib/src-kit').loadInVm(['ky-insurance-law.js', 'doc-send-checks.js', 'estimate-config.js', 'deposit-rule.js', 'document-generator.js', 'document-generator-templates.js'].map((f) => 'docs/pro/js/' + f), globals);
+        await win.NBDDocGen.generate('contract', { leadId: 'L1', homeownerName: 'Jane', address: OH, contractPrice: '$12,000.00', depositPlan, signers: [] });
+        await new Promise((r) => setTimeout(r, 20));
+        return row;
+      };
+      const DR0 = require('../functions/deposit-rule.js');
+      const planOf = (extra) => DR0.toStored(DR0.compute(Object.assign({ total: 12000, mode: 'cash', address: OH }, extra)));
+      const rTyped = await rowOf(planOf({ overrideAmount: 1000 }));
+      ok('the contract saved on the customer carries its typed deposit and total', !!rTyped && JSON.stringify(rTyped.typedDeposit) === JSON.stringify({ amountCents: 100000, totalCents: 1200000 }), JSON.stringify(rTyped));
+      const rRule = await rowOf(planOf({}));
+      ok('…and one with no typed deposit carries nothing', !!rRule && !('typedDeposit' in rRule), JSON.stringify(rRule));
+      ok('…the total and lines are unchanged', Math.round(t.inv.total * 100) === T);
+      const z = await run({ amountCents: 0, totalCents: T });
+      ok('a typed $0: no draft deposit invoice, as the contract asks for none', z.r.created === false && !z.inv, JSON.stringify(z.r));
+      const plain = await run(undefined);
+      const other = await run({ amountCents: 100000, totalCents: T + 50000 });
+      ok('a contract at another price: the estimate\'s deposit stands and the rep is told to check it', other.inv.depositAmount === plain.inv.depositAmount
+        && other.inv.depositRepNote === 'The signed contract has a typed deposit of $1,000 on a $15,500 price, and this invoice is for $15,000. Check the deposit before you send it.'
+        && other.inv.terms === plain.inv.terms, other.inv.depositRepNote);
+      const bad = await run({ amountCents: -5, totalCents: T });
+      const env = await run({ amountCents: 100000, totalCents: T }, 'env_d1');
+      ok('a bad value, or a signature on another paper, changes nothing', bad.inv.depositAmount === plain.inv.depositAmount && env.inv.depositAmount === plain.inv.depositAmount);
     }
     {
       // A concurrent delivery that created the invoice between read and commit.
