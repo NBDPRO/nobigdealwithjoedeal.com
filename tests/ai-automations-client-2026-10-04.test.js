@@ -150,7 +150,7 @@ function makeDom() {
     const b = run(undefined);
     await b.win.sendMessage(); await tick();
     ok('proxy missing → a message, and NO fetch to Anthropic with a stored key', b.fetches.length === 0);
-    ok('ask-joe.html cache-busts the page script', /js\/pages\/ask-joe-main\.js\?v=3/.test(read('docs/pro/ask-joe.html')));
+    ok('ask-joe.html cache-busts the page script', /js\/pages\/ask-joe-main\.js\?v=4/.test(read('docs/pro/ask-joe.html')));
   }
 
   // ═══════════════════════════════════════════════════════════════
