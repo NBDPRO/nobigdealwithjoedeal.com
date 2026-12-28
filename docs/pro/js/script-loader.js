@@ -115,7 +115,7 @@
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
       'js/profit-tracker.js?v=10',
-      'js/expenses.js?v=22',
+      'js/expenses.js?v=23',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -159,7 +159,7 @@
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=11',
-      'js/money-dashboard.js?v=19'
+      'js/money-dashboard.js?v=20'
     ],
     repos: [
       'js/rep-os.js?v=4'

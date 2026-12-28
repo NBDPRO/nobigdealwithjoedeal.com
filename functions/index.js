@@ -443,6 +443,8 @@ exports.recordInPersonSignature = require('./in-person-signing').recordInPersonS
 exports.recordAtticOverride = require('./attic-override').recordAtticOverride;
 // One-file expense import (2026-12-27, J-085, flag bulkExpenseImport): saves the rows the owner approved, or none. By name only: it also exports _test.
 exports.expenseImport = require('./expense-import').expenseImport;
+// Year-end package for the CPA (2026-12-27, J-086, flag cpaYearEndPackage): one spreadsheet, to the company's owner only. Reads, writes nothing. By name only: it also exports _test.
+exports.yearEndPackage = require('./year-end-package').yearEndPackage;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;

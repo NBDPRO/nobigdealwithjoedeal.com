@@ -228,6 +228,11 @@ async function code(p) { try { await p; return 'none'; } catch (e) { return e.co
   ok('nothing about a payee, customer or amount is logged', logs.length > 5 && !/Sample|Pat|\d{4,}/.test(logs.join(' ').replace(/"count":\d+/g, '')));
 
   console.log('C. WIRING');
+  // The dashboard's nbdConfirm (standalone-compat.js) takes the text first and prints an object as "[object Object]".
+  const askLine = read('docs/pro/js/expense-import.js').match(/^  const ask = .*$/m)[0], seen = [];
+  vm.runInNewContext('(() => {' + askLine + '\nask({ title: "Save 2 costs?", message: "$5.00 in total.", confirmText: "Save them", cancelText: "Not yet" }); })()',
+    { window: { nbdConfirm: (msg, labels) => { seen.push(msg, labels); return Promise.resolve(false); } }, Promise });
+  eq('the save and undo questions reach the dialog as words', seen, ['Save 2 costs?\n\n$5.00 in total.', { confirmText: 'Save them', cancelText: 'Not yet' }]);
   ok('the two copies of the rules are byte-identical', read('functions/expense-import-logic.js') === read('docs/pro/js/expense-import-logic.js'));
   eq('categories match ExpenseConfig, type for type', Object.keys(L.CATEGORY_TYPE).sort().map((k) => k + ':' + L.CATEGORY_TYPE[k]), EC.CATEGORIES.map((c) => c.key + ':' + c.costType).sort());
   eq('ways to pay match ExpenseConfig', L.PAID_FROM.slice().sort(), EC.PAID_FROM.map((p) => p.key).sort());
