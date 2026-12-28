@@ -2269,6 +2269,26 @@ async function run() {
     await assertSucceeds(getDoc(doc(next, PT)));
     await assertSucceeds(deleteDoc(doc(next, PT)));
   }
+  // 29d. PROOF OF TEXT CONSENT (2026-12-27, J-058): companies/{cid}/textConsentProofs/{id}.
+  //      The owner alone reads it; no client writes or deletes it, the owner included.
+  {
+    const PT = 'companies/co-tp/textConsentProofs/p1';
+    const as = (uid, claims) => env.authenticatedContext(uid, claims).firestore();
+    const boss = as('co-tp', { role: 'company_admin', companyId: 'co-tp' });
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), PT), { phone: '5135550101' }); });
+    await assertSucceeds(getDoc(doc(boss, PT)));
+    for (const [uid, role] of [['tp-adm', 'company_admin'], ['tp-mgr', 'manager'], ['tp-rep', 'sales_rep'], ['tp-vic', 'viewer']]) {
+      await assertFails(getDoc(doc(as(uid, { role, companyId: 'co-tp' }), PT)));
+    }
+    for (const them of [admin, bob, anon]) await assertFails(getDoc(doc(them, PT)));
+    await assertFails(setDoc(doc(boss, PT), { phone: '5135550102' }));
+    await assertFails(setDoc(doc(boss, 'companies/co-tp/textConsentProofs/forged'), { phone: '5135550102' }));
+    await assertFails(deleteDoc(doc(boss, PT)));
+    // After a hand-off the company doc names the owner; the former owner (uid == id) is out.
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'companies/co-tp'), { ownerId: 'tp-new' }); });
+    await assertFails(getDoc(doc(boss, PT)));
+    await assertSucceeds(getDoc(doc(as('tp-new', { role: 'company_admin', companyId: 'co-tp' }), PT)));
+  }
   // 29b. COMPANY JOB TEMPLATES (2026-12-25, J-060): companies/{cid}/jobTemplates/{id}.
   //      Only the owner writes (uid == company id, or the uid the company doc names);
   //      everyone in the company reads. version + 1 on every write. Never deleted.

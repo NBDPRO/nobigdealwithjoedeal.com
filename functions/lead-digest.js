@@ -14,6 +14,7 @@ const { logger } = require('firebase-functions/v2');
 const { Resend } = require('resend');
 const { Timestamp, getFirestore } = require('firebase-admin/firestore');
 const L = require('./lead-bridge-logic');
+const { isErased } = require('./lead-request-erase');
 const Absorb = require('./morning-brief-absorb');
 const SystemMail = require('./system-mail'); // [NBD Pro System] label for Jo's own digests (2026-12-10)
 
@@ -53,6 +54,7 @@ async function gatherDigestRows(db, nowMs) {
       // estimate_leads carries follow-up event docs alongside real leads —
       // same skip the instant alerts use.
       if (L.isFollowUpEvent(collection, d)) continue;
+      if (isErased(d)) continue; // the customer was deleted; only the date is left
       rows.push({
         label,
         name: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.name || '(no name)',

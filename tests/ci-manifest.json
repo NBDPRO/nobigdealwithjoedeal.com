@@ -538,6 +538,7 @@
     "ourwork-detail-pages.test.js",
     "ourwork-retired-slugs.test.js",
     "before-after-component.test.js",
+    "lead-request-erase-2026-12-27.test.js",
     "project-price-context.test.js",
     "pdf-render-retention.test.js",
     "prefix-reservation.test.js",

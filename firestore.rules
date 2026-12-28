@@ -4079,6 +4079,17 @@ service cloud.firestore {
         allow create, update: if ccDocOk() && ccOwner();
       }
 
+      // ── PROOF OF TEXT CONSENT (2026-12-27, J-058) ──
+      // companies/{companyId}/textConsentProofs/{id}: the number, date and words a deleted customer agreed to
+      // (functions/text-consent-proof.js). Read by the company's owner alone (as carrierScopes above: not a
+      // company_admin, manager, rep, viewer or platform admin). Evidence, so no client ever writes or deletes it.
+      match /textConsentProofs/{proofId} {
+        allow read: if isAuth() && notViewer()
+          && (ownsTenantByUid(companyId)
+              || get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid);
+        allow write: if false;
+      }
+
       // ── COMPANY JOB TEMPLATES (2026-12-25, J-060) ──
       // companies/{companyId}/jobTemplates/{templateId}: the job templates the owner
       // shared with the team (job-templates-shared.js). Joe: "Only the owner" edits
