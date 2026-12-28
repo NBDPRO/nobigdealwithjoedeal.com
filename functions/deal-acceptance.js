@@ -10,7 +10,7 @@
  *   - deal_accept_tokens/{token} is admin-SDK only (firestore.rules)
  *   - token = 24 chars over a 32-char no-confusable alphabet (~120 bits),
  *     infeasible to brute-force against the per-IP rate limit
- *   - 14-day server-checked expiry; SINGLE-USE (burned atomically on accept)
+ *   - 30-day server-checked expiry (a company setting); SINGLE-USE (burned atomically on accept)
  *
  * Exports:
  *   createDealAcceptToken (onCall)    — rep mints a token for a deal they own
@@ -28,7 +28,7 @@
  *
  * Security exception: getDealRoom + submitDealAcceptance are NOT App-Check or
  * Firebase-auth gated — that's the whole point of a no-login accept link.
- * Compensating controls: unguessable token + 14-day expiry + single-use burn
+ * Compensating controls: unguessable token + 30-day expiry + single-use burn
  * + per-IP rate limit + server-side tier-price snapshot + signature size cap.
  */
 'use strict';
@@ -451,9 +451,10 @@ async function mintDealLink(db, o) {
 
   const now = Date.now();
   // Link life is a company setting since 2026-10-03
-  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default still
-  // 14): stuck leads median 46 days in an estimate stage, so a 14-day link
-  // was usually dead by the time the homeowner came back to it.
+  // (companyProfile/{tenant}.salesLinks.dealLinkDays, 1–90, default 30
+  // since 2026-12-28, the days an estimate is good for): stuck leads median 46
+  // days in an estimate stage, so a 14-day link was usually dead by the time
+  // the homeowner came back to it.
   let ttlDays = ESL.DEAL_LINK_DEFAULT_DAYS;
   let timeZone = null;   // the company's own, for the date the page prints (restampValidUntil)
   try {

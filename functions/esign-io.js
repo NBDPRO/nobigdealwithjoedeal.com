@@ -27,7 +27,8 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const EMAIL_FROM = defineSecret('EMAIL_FROM');
 
 const SIGN_URL_BASE = 'https://nobigdealwithjoedeal.com/pro/esign.html?t=';
-const TTL_DAYS = 14;
+// As long as an estimate is good for (Joe, 2026-12-28; 14 before). A link already out keeps its own date.
+const TTL_DAYS = 30;
 
 // 32-char no-confusable alphabet (no 0/O, 1/I/L) — same as portal.js.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -329,7 +329,7 @@ function linkEmail(o) {
   // p.tenantKey: the envelope's companyId || ownerUid (see senderName).
   const brand = escHtml(senderName(p.brand, p.tenantKey));
   const title = escHtml(p.title || 'a document');
-  const days = Number(p.ttlDays) || 14;
+  const days = Number(p.ttlDays) || 30;
   const lead = p.reminder
     ? (brand
       ? `A friendly reminder: <strong>${title}</strong> from ${brand} is still waiting for your signature.`

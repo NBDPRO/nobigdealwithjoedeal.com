@@ -704,7 +704,9 @@ exports.createSignRequest = onCall(
     }
 
     const now = Date.now();
-    const ttlDays = signPanelOn ? 14 : 7; // Q61: 14 days, only for a caller with docSignPanelV1
+    // Q61: 14 days, only for a caller with docSignPanelV1. A contract is signed at the estimate's price, so its link lasts
+    // the estimate's 30 days (Joe, 2026-12-28).
+    const ttlDays = signPanelOn ? (isContract ? 30 : 14) : 7;
     const expiresAt = Timestamp.fromMillis(now + ttlDays * 86_400_000);
     const token = mintSignToken();
     // Flag docSignPanelV1 (security review item 5): a strictly increasing per-document sequence number, taken in a transaction on

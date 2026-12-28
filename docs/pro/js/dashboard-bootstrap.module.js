@@ -6640,7 +6640,7 @@
     };
     // Sales links (2026-10-03): deal accept-link life in days, 1–90. Blank /
     // out of range keeps the default (14) — the server clamps the same way.
-    const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 14;
+    const slDef = (defaults.salesLinks && defaults.salesLinks.dealLinkDays) || 30;
     const slDays = Math.floor(parseFloat(document.getElementById('cp_salesLinks_dealLinkDays')?.value));
     out.salesLinks = { dealLinkDays: (Number.isFinite(slDays) && slDays >= 1 && slDays <= 90) ? slDays : slDef };
     // Referral thank-you (2026-12-16): blank by default, no amount built in.

@@ -572,8 +572,8 @@ el.send.addEventListener('click', async () => {
     el.link.value = d.link || '';
     el.open.href = d.link || '#';
     el.sentNote.textContent = d.emailed
-      ? `Emailed to ${el.signerEmail.value.trim()}. The link expires in 14 days and can only be used once.`
-      : 'Link ready — text it to the signer or hand them the phone. It expires in 14 days and can only be used once.';
+      ? `Emailed to ${el.signerEmail.value.trim()}. The link expires in 30 days and can only be used once.`
+      : 'Link ready — text it to the signer or hand them the phone. It expires in 30 days and can only be used once.';
     el.sent.hidden = false;
     currentStatus = 'sent';
     updateVoidVisibility();
