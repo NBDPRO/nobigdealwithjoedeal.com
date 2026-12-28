@@ -1404,7 +1404,6 @@
     QTY_BY_SUB,
     QTY_BY_CODE,
     QTY_RULES,
-    qtyRulesOf,
     ICE_AT,
     TEAR_OFF: TEAR_OFF.slice(),
     tearOffCode,

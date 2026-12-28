@@ -7119,7 +7119,7 @@
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
-      qtyRules:         window.EstimateLogic.qtyRulesOf(state.measurements.qtyRules),
+      qtyRules:         Number(state.measurements.qtyRules) || window.EstimateLogic.QTY_RULES,
       // Height and pitch labor this roof does not need today: kept so a pitch
       // changed after a reopen still brings the charge in.
       autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),
