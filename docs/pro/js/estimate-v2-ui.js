@@ -4832,7 +4832,7 @@
           </div>
           <div class="total">$${Math.round(lineRetail(line, estimate.materialMarkupPct)).toLocaleString()}</div>
           <div class="name">${escLocal(isUpg || line.source === 'custom' ? (line.name || '') : (line.name || '').substring(0, 38))}</div>
-          <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
+          <div class="qty">${safeQty} ${escLocal(line.unit)} · ${escLocal(line.code)}${overridden ? ' · <span style="color:var(--blue,#22d3ee);">manual</span>' : !(line.quantity > 0) && !isUpg ? ' · <span class="v2-needs-qty" style="color:var(--orange,#BD5728);">not priced yet: tap ✎ to type how many</span>' : ''}${isUpg ? ' · <span style="color:var(--orange,#BD5728);">upgrade · quoted price</span>' : ''}</div>
           ${costs ? '<div class="qty">' + (flat.cost > 0 ? 'Your cost: ' + escLocal(_fmtTotal(flat.cost)) + ' (internal)' : 'No cost entered. Tap $ to add it.') + '</div>' : ''}
           ${lineNote ? `<div class="line-note" style="font-size:11px;color:var(--m,#9ca3af);font-style:italic;margin-top:2px;">📝 ${escLocal(lineNote)}</div>` : ''}
           ${_v2VentNoteHtml(line, escLocal)}${_eaveIceHtml(line, escLocal)}${_v2TierMismatch(line.tier) ? `<div class="tier-warn">⚠ ${escLocal(line.tier)}-tier item on a ${escLocal(state.tier)}-tier job</div>` : ''}
@@ -6883,7 +6883,7 @@
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
-      qtyRules:         state.measurements.qtyRules === 1 ? 1 : 2,
+      qtyRules:         [1, 2].indexOf(state.measurements.qtyRules) !== -1 ? state.measurements.qtyRules : window.EstimateLogic.QTY_RULES,
       // Height and pitch labor this roof does not need today: kept so a pitch
       // changed after a reopen still brings the charge in.
       autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),

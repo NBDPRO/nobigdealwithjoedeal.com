@@ -1987,7 +1987,7 @@
       deckRule:        1,
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
-      qtyRules:        ctx.qtyRules || 2,
+      qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {

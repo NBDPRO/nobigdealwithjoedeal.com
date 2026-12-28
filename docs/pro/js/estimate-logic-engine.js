@@ -138,7 +138,7 @@
       ownHipCap:       input.ownHipCap ? 1 : 0,
       ownApron:        input.ownApron ? 1 : 0,
       // Which counting rules this estimate uses (QTY_RULES below).
-      qtyRules:        Number(input.qtyRules) === 1 ? 1 : QTY_RULES
+      qtyRules:        [1, 2].indexOf(Number(input.qtyRules)) !== -1 ? Number(input.qtyRules) : QTY_RULES
     };
   }
 
@@ -662,7 +662,13 @@
   // An estimate saved under version 1 keeps version 1 when it is reopened
   // (measurements.qtyRules === 1), so a later edit never moves a price the
   // customer already has.
-  const QTY_RULES = 2;
+  //
+  // Version 3 (2026-12-28): a line picked by hand from the catalog starts from the
+  // measurement it is bought by, or at 0 until a quantity is typed. Drywall,
+  // ceiling paint and texture started at the whole ROOF's square feet; end caps,
+  // miters and splash blocks at one per foot of gutter; valley labor at the eaves.
+  // No job template leans on these counts.
+  const QTY_RULES = 3;
   // 3 ft of membrane up every valley, on top of the eaves and penetrations.
   const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
   // One piece per course: 5-5/8 in of exposure.
@@ -678,6 +684,16 @@
     'RFG STPF-AL': 'wallLf', 'RFG STPF-CU': 'wallLf', 'RFG CAP-P': 'sq * 40',
     'RFG IWS': _ICE_WATER_1, 'RFG IWS-HT': _ICE_WATER_1, 'RFG IWS-TAMKO': _ICE_WATER_1,
     'RFG IWS-GAF-WW': _ICE_WATER_1, 'RFG IWS-GAF-SG': _ICE_WATER_1, 'RFG RNB-MEM': _ICE_WATER_1
+  };
+
+  // Version 2, for the lines version 3 changed. An estimate saved under 1 or 2 reads these.
+  const QTY_RULES_2 = {
+    'interior-drywall': 'adjustedSqft', 'interior-paint': 'adjustedSqft', 'interior-texture': 'adjustedSqft',
+    'INT DW-S': '1', 'INT DW-M': '1', 'INT PNT-T': '1', 'INT PNT-R': '0',
+    'GTR HNG-H': GUTTER_LF, 'GTR EC': GUTTER_LF, 'GTR MITR': GUTTER_LF, 'GTR SPLASH': GUTTER_LF, 'GTR UND-DR': GUTTER_LF,
+    'LAB CHM-D': '1', 'LAB SKY-D': '1', 'LAB VLY-D': 'eaveLf', 'LAB INST-IWS': 'sq * 0.10',
+    'RFG BRD': 'adjustedSqft * deckReplacePct', 'RFG FBLK': 'adjustedSqft * deckReplacePct', 'RFG TMETAL': 'eaveLf', 'SFT TG': 'eaveLf',
+    'LND FNC-P': '1', 'LND DRV-P': '1', 'LND GDN-P': '1'
   };
 
   const QTY_BY_SUB = {
@@ -706,6 +722,9 @@
     'gutters':           GUTTER_LF,
     'downspout':         'stories * 10',      // ~10 LF per story
     'guards':            GUTTER_LF,
+    'interior-drywall':  '0',                 // typed: the room, never the roof
+    'interior-paint':    '0',
+    'interior-texture':  '0',
     'fascia':            'eaveLf + rakeLf',
     'soffit':            'eaveLf',
     'labor-teardown':    'sq',
@@ -722,6 +741,25 @@
   };
 
   const QTY_BY_CODE = {
+    // Version 3 (QTY_RULES_2 above has what these were)
+    'INT DW-S':        '1',
+    'INT DW-M':        '1',
+    'INT PNT-T':       '1',
+    'GTR HNG-H':       'Math.ceil((' + GUTTER_LF + ') / 2)',   // one every 2 ft
+    'GTR EC':          '0',
+    'GTR MITR':        '0',
+    'GTR SPLASH':      '0',
+    'GTR UND-DR':      '0',
+    'LAB CHM-D':       'chimneys',
+    'LAB SKY-D':       'skylights',
+    'LAB VLY-D':       'valleyLf',
+    'RFG BRD':         '0',
+    'RFG FBLK':        '0',
+    'RFG TMETAL':      '0',
+    'SFT TG':          '0',                   // square feet; the eave is a length
+    'LND FNC-P':       '0',
+    'LND DRV-P':       '0',
+    'LND GDN-P':       '0',
     // Ridge vents follow ridge length, not per-300-SF rule
     'RFG RIDG-VNT':    'ridgeLf',
     'RFG RIDG-VNT-PL': 'ridgeLf',
@@ -829,7 +867,7 @@
     'LAB INST-SH':     'sq',
     'LAB INST-MT':     'sq',
     'LAB INST-MB':     'sq',
-    'LAB INST-IWS':    'sq * 0.10',
+    'LAB INST-IWS':    ICE_WATER,   // the same squares as the ice & water it lays
     'LAB INST-FL':     'wallLf',
     'LAB INST-RC':     'ridgeLf + hipLf',
     'LAB INST-DE':     'eaveLf + rakeLf',
@@ -876,6 +914,10 @@
     if (item.qtyFormula) return item.qtyFormula;
     if (rules === 1) {
       const old = QTY_RULES_1[item.code] || (!QTY_BY_CODE[item.code] && QTY_RULES_1[item.sub]);
+      if (old) return old;
+    }
+    if (rules === 1 || rules === 2) {
+      const old = QTY_RULES_2[item.code] || (!QTY_BY_CODE[item.code] && QTY_RULES_2[item.sub]);
       if (old) return old;
     }
     if (QTY_BY_CODE[item.code]) return QTY_BY_CODE[item.code];

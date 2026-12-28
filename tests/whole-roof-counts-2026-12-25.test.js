@@ -77,7 +77,7 @@ console.log('\n3. An estimate saved before this change keeps its counts');
   ok('ridge, starter, ice & water and step flashing count as they did', near(q['RFG RIDG-ARC'] || q['RFG RIDG-GAF'], 40) && near(q['RFG STRT'] || q['RFG STRT-GAF'], 180) && near(q['RFG STPF-AL'], 30), JSON.stringify(q));
   ok('no steep or two-story line appears on it', !old.lines.some((l) => /^LAB ADR/.test(l.code)));
   const fresh = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: ROOF }), {});
-  ok('a new estimate is stamped with today\'s rules and the labor it may need later', fresh.qtyRules === 2 && fresh.autoCodes.join() === 'LAB ADR-2S,LAB ADR-SS,LAB ADR-VS', fresh.qtyRules + ' ' + fresh.autoCodes);
+  ok('a new estimate is stamped with today\'s rules and the labor it may need later', fresh.qtyRules === 3 && fresh.autoCodes.join() === 'LAB ADR-2S,LAB ADR-SS,LAB ADR-VS', fresh.qtyRules + ' ' + fresh.autoCodes);
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/estimate-v2-ui.js'), 'utf8');
   ok('a reopened estimate with no stamp opens on the old rules', /qtyRules:\s+Number\(doc\.qtyRules\) \|\| 1,/.test(src));
   ok('a cleared scope starts on today\'s', /state\.scope = \[\];\s*\n\s*delete state\.measurements\.qtyRules;/.test(src));
