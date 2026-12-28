@@ -157,6 +157,7 @@
 
   // -- actions -------------------------------------------------------------
   const call = (data) => window._httpsCallable(window._functions, 'expenseImport')(data).then((r) => r.data);
+  const ask = (o) => (window.nbdConfirm ? window.nbdConfirm(o) : Promise.resolve(window.confirm(o.title + '\n\n' + o.message)));
   const why = (e) => (e && e.message && !/^internal$/i.test(e.message) ? e.message : 'That did not go through.');
   function newId() { const b = new Uint8Array(18); window.crypto.getRandomValues(b); return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''); }
 
@@ -185,7 +186,7 @@
   async function save() {
     const take = S.results.filter((o) => o.status === 'ready' && !S.off[o.line]).map((o) => o.line), t = S.sum;
     if (!take.length || S.busy) return;
-    const yes = await window.nbdConfirm({ title: 'Save ' + plural(t.ready, 'cost') + '?', message: money(t.netCents) + ' in total: ' + money(t.overheadCents) + ' overhead, ' + money(t.jobCents) + ' job costs' + (t.creditCents ? ', ' + money(-t.creditCents) + ' refunds' : '') + '. You can undo the whole import afterwards.', confirmText: 'Save them', cancelText: 'Not yet' });
+    const yes = await ask({ title: 'Save ' + plural(t.ready, 'cost') + '?', message: money(t.netCents) + ' in total: ' + money(t.overheadCents) + ' overhead, ' + money(t.jobCents) + ' job costs' + (t.creditCents ? ', ' + money(-t.creditCents) + ' refunds' : '') + '. You can undo the whole import afterwards.', confirmText: 'Save them', cancelText: 'Not yet' });
     if (!yes || !S || S.busy) return;
     S.busy = true; S.msg = ''; draw();
     const st = S;
@@ -210,7 +211,7 @@
   }
   async function undo(id) {
     if (S.busy) return;
-    const yes = await window.nbdConfirm({ title: 'Undo this import?', message: 'Every cost it saved comes out of your totals, including any you changed since. Nothing else is touched.', confirmText: 'Undo it', cancelText: 'Keep it', danger: true });
+    const yes = await ask({ title: 'Undo this import?', message: 'Every cost it saved comes out of your totals, including any you changed since. Nothing else is touched.', confirmText: 'Undo it', cancelText: 'Keep it', danger: true });
     if (!yes || !S) return;
     const st = S; st.busy = true;
     try { const r = await call({ action: 'undo', batchId: id }); st.done = { undone: true, count: r.count }; st.msg = ''; tellPage(); }
