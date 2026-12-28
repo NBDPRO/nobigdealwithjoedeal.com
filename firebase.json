@@ -529,7 +529,7 @@
       },
       {
         "_comment": "Private /pro APP pages (2026-07-16): robots.txt's old Disallow lines used the .html forms, which NEVER match under cleanUrls (the served canonical URL is extensionless, and RFC 9309 prefix-matching means 'Disallow: /pro/dashboard.html' does not cover '/pro/dashboard') — so the CRM app shells were crawlable AND indexable, polluting brand search results. Same fix rationale as /pro/blog above: X-Robots-Tag noindex is the authoritative signal, and the pages deliberately stay OUT of robots.txt so crawlers can SEE the noindex instead of leaving a URL-only listing. Enumerated (not /pro/**) because /pro, /pro/pricing, /pro/how-to and /pro/terms are the public B2B pages in sitemap-pro.xml and must stay indexable. (/pro/landing was a byte-identical duplicate of /pro and was folded into it with a 301 on 2026-08-18.) /pro/sandbox left this list on 2026-10-06: it is now the public guided demo (sample data, no app shell) and is listed in sitemap-pro.xml; /pro/demo 301s to it (and stays listed here, so the redirect response itself is noindex).",
-        "source": "/pro/@(roof-rep|dashboard|vault|codex|analytics|leaderboard|demo|diagnostic|daily-success|workout|stripe-success|ask-joe|ai-tree|ai-tool-finder|project-codex|understand|customer|estimate-view|photo-review|portal|onboarding|refer|sign|esign|esign-setup|pdf-templates|template-builder|login|register)",
+        "source": "/pro/@(roof-rep|dashboard|vault|codex|analytics|leaderboard|demo|diagnostic|daily-success|workout|stripe-success|bank-connect|ask-joe|ai-tree|ai-tool-finder|project-codex|understand|customer|estimate-view|photo-review|portal|onboarding|refer|sign|esign|esign-setup|pdf-templates|template-builder|login|register)",
         "headers": [
           { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
         ]
@@ -566,6 +566,15 @@
         "source": "/pro/stripe-success",
         "headers": [
           { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' https://www.gstatic.com https://apis.google.com https://js.stripe.com https://www.google.com https://www.recaptcha.net; script-src-attr 'none'; script-src-elem 'self' https://www.gstatic.com https://apis.google.com https://js.stripe.com https://www.google.com https://www.recaptcha.net; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://firebasestorage.googleapis.com https://*.firebasestorage.app https://api.stripe.com https://www.google.com https://www.recaptcha.net; frame-src https://js.stripe.com https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net; worker-src 'self' blob:;" }
+        ]
+      },
+      {
+        "_comment": "The bank sign-in (2026-12-28, J-089, flag bankFeed). Stripe opens the bank's own page in a new window from inside its frame, and the '**' Cross-Origin-Opener-Policy same-origin cuts that window off (window.open returns null), so this one page allows popups, as /pro/login does. Stripe's hosts are the ones in docs.stripe.com/security/guide.",
+        "source": "/pro/bank-connect",
+        "headers": [
+          { "key": "Content-Security-Policy", "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' https://www.gstatic.com https://apis.google.com https://js.stripe.com https://*.js.stripe.com https://www.google.com https://www.recaptcha.net; script-src-attr 'none'; script-src-elem 'self' https://www.gstatic.com https://apis.google.com https://js.stripe.com https://*.js.stripe.com https://www.google.com https://www.recaptcha.net; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://firebasestorage.googleapis.com https://*.firebasestorage.app https://api.stripe.com https://www.google.com https://www.recaptcha.net; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net; worker-src 'self' blob:;" },
+          { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
+          { "key": "Cache-Control", "value": "no-store, max-age=0, must-revalidate" }
         ]
       },
       {

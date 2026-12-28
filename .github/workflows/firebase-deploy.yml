@@ -802,9 +802,6 @@ jobs:
           # hasSecret() check in integrations/_shared.js treats as
           # "not configured" and falls through to the lazy-opt-in path.
           STUB='__unset__'
-          # A key NBD Pro makes for itself (it locks the bank feed's saved connection): random, made
-          # once here, never printed, never seen by a person. Everything else starts as the stub.
-          first_value() { case "$1" in BANK_FEED_KEY) openssl rand -base64 32 | tr -d '\n' ;; *) printf '%s' "$STUB" ;; esac; }
           for SECRET in $ALL_SECRETS; do
             if gcloud secrets describe "$SECRET" --project "$PRO_PROJECT" >/dev/null 2>&1; then
               # Make sure there's at least one version. If the secret
@@ -813,13 +810,13 @@ jobs:
               # now so Firebase CLI is satisfied.
               if ! gcloud secrets versions list "$SECRET" --project "$PRO_PROJECT" --limit=1 --format='value(name)' 2>/dev/null | grep -q .; then
                 echo "+ $SECRET exists but has zero versions — adding sentinel"
-                first_value "$SECRET" | gcloud secrets versions add "$SECRET" --data-file=- --project "$PRO_PROJECT" --quiet
+                printf '%s' "$STUB" | gcloud secrets versions add "$SECRET" --data-file=- --project "$PRO_PROJECT" --quiet
               else
                 echo "✓ $SECRET already exists with a version (leaving real value intact)"
               fi
             else
               echo "+ creating stub $SECRET with sentinel value — integration will no-op at runtime until you set a real value"
-              first_value "$SECRET" | gcloud secrets create "$SECRET" --data-file=- --project "$PRO_PROJECT" --quiet
+              printf '%s' "$STUB" | gcloud secrets create "$SECRET" --data-file=- --project "$PRO_PROJECT" --quiet
             fi
           done
 

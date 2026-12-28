@@ -4,7 +4,7 @@
  *
  *   payeeOf(text)                    "POS DEBIT SAMPLE STORE 0042 OH" -> { vendor, paidFrom|'' }
  *   guesses(expenses)                payee -> the category its last costs used
- *   review(docs, ctx)                stored bank lines -> { rows, moneyIn, skipped } for the review screen
+ *   review(docs, ctx)                stored bank lines -> { rows, moneyIn, skipped, takenBack } for the review screen
  *
  * Rows come out in the shape expense-import-logic.js reads, so the bank feed and the cost file share one set of
  * duplicate rules and one save. Money in is never a cost: it is a refund only when the payee is one the
@@ -54,7 +54,9 @@ function review(docs, ctx) {
     if (e.externalRef) paid[L.refKey(e.externalRef)] = true;
     const k = L.vendorKey(e.supplier); if (k) known[k] = true;
   });
-  const items = docs.filter((d) => ctx.paidFrom[d.accountId] && !paid[L.refKey(d.ref)]).map((d) => Object.assign({ p: payeeOf(d.text) }, d))
+  // The bank can take a posted line back. It stops waiting; if it was saved as a cost, the owner has to hear about it.
+  const takenBack = docs.filter((d) => d.void === true && paid[L.refKey(d.ref)]).map((d) => ({ ref: d.ref, date: d.date, cents: d.cents, vendor: payeeOf(d.text).vendor || d.text }));
+  const items = docs.filter((d) => ctx.paidFrom[d.accountId] && d.void !== true && !paid[L.refKey(d.ref)]).map((d) => Object.assign({ p: payeeOf(d.text) }, d))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ref < b.ref ? -1 : 1));
   items.forEach((d) => { if (d.cents < 0 && d.status !== 'skipped') known[L.vendorKey(d.p.vendor)] = true; });
   const brief = (d) => ({ ref: d.ref, date: d.date, cents: d.cents, vendor: d.p.vendor || d.text });
@@ -68,7 +70,7 @@ function review(docs, ctx) {
       creditRef: '', reason: '', relatedExpenseId: '', relatedRef: '', ref: d.ref, hint: '', flipped: false, errors: [],
       flagged: transfer ? 'This looks like a transfer or a card payment. The purchases on that card are the costs, not the payment' : !out && !d.refund ? 'Money in from someone you also pay. Is it a refund?' : '' });
   });
-  return { rows, moneyIn: moneyIn.reverse(), skipped: skipped.reverse() };
+  return { rows, moneyIn: moneyIn.reverse(), skipped: skipped.reverse(), takenBack };
 }
 
 module.exports = { REF, payeeOf, guesses, review };

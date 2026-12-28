@@ -3,9 +3,8 @@
  * connect, pick the accounts, then what is waiting. "Review" hands the charges to the cost import's own screen
  * (expense-import.js), so nothing becomes a cost without the same look and the same one yes.
  *
- * The server (functions/bank-feed.js) answers only the owner's own login. The setup token typed here works once
- * and is traded for the real key on the server; that key never comes to the browser. No balance is shown
- * or stored, and nothing here can move money.
+ * The server (functions/bank-feed.js) answers only the owner's own login. The bank sign-in itself is on its own page,
+ * /pro/bank-connect. No key, balance or full account number comes to the browser, and nothing here can move money.
  *
  * Loaded by expenses.js on the first press. Exposes window.NBDBankFeed { open }.
  */
@@ -25,22 +24,21 @@
 
   // -- the three screens ----------------------------------------------------
   function connectHtml() {
-    if (!S.f.ready) return '<p class="xi-lead">The bank feed is not set up on the server yet. It turns on with the next NBD Pro update.</p>';
+    if (!S.f.ready) return '<p class="xi-lead">Stripe is not set up on the server yet, so the bank feed can\'t open.</p>';
     return '<p class="xi-lead">See your business account\'s charges here, ready to file as costs. NBD Pro can only read them. It can\'t move money.</p>' +
-      '<ol class="bf-steps"><li>Open an account at <a href="https://beta-bridge.simplefin.org/" target="_blank" rel="noopener noreferrer">SimpleFIN</a>, the service that reads the bank.</li>' +
-      '<li>Add your bank there, and share only the business account.</li><li>Make a setup token there and paste it below. It works once.</li></ol>' +
-      '<label class="ui-label-caps" for="bfToken">Setup token</label><input id="bfToken" class="ui-input-lg" type="password" autocomplete="off" spellcheck="false" maxlength="2000">' +
-      '<p class="xi-sub">Never paste a bank password here. NBD Pro doesn\'t need it.</p>' + foot('<button type="button" class="btn btn-orange" data-bf="connect"' + off() + '>' + (S.busy ? 'Connecting…' : 'Connect') + '</button>');
+      '<ol class="bf-steps"><li>Sign in at your bank. Stripe opens it, and NBD Pro never sees the password.</li>' +
+      '<li>Share only the business accounts.</li><li>Pick a start date. The charges then wait here for your yes.</li></ol>' +
+      foot('<button type="button" class="btn btn-orange" data-bf="connect">Connect the bank</button>');
   }
   function pickHtml() {
     const f = S.f, a = f.accounts || [];
-    if (!a.length) return '<p class="xi-lead">SimpleFIN is connected, but it shows no account yet. Add your bank on its site, then look again.</p>' + foot('<button type="button" class="btn btn-ghost" data-bf="disconnect"' + off() + '>Disconnect</button><button type="button" class="btn btn-orange" data-bf="look"' + off() + '>Look again</button>');
     return '<p class="xi-lead">Pick the business accounts. NBD Pro never reads the ones you leave out.</p><ul class="xi-list bf-accounts">' +
-      a.map((x, i) => '<li class="xi-row"><label class="bf-pick"><input type="checkbox" data-bf-acct="' + i + '"' + (f.picked[x.id] ? ' checked' : '') + '><span><b>' + esc(x.name) + '</b><span class="xi-sub">' + esc(x.bank) + '</span></span></label>' +
-        '<select class="ui-input-lg bf-paid" data-bf-paid="' + i + '" aria-label="What ' + esc(x.name) + ' is"><option value="business_debit_card">Checking / debit card</option><option value="business_credit_card"' + (f.picked[x.id] === 'business_credit_card' ? ' selected' : '') + '>Credit card</option></select></li>').join('') + '</ul>' +
+      a.map((x, i) => { const credit = (f.picked[x.id] || x.kind) === 'business_credit_card'; return '<li class="xi-row"><label class="bf-pick"><input type="checkbox" data-bf-acct="' + i + '"' + (f.picked[x.id] ? ' checked' : '') + '><span><b>' + esc(x.name) + '</b><span class="xi-sub">' + esc(x.bank) + (x.asleep ? ' · needs you to sign in at the bank again' : '') + '</span></span></label>' +
+        '<select class="ui-input-lg bf-paid" data-bf-paid="' + i + '" aria-label="What ' + esc(x.name) + ' is"><option value="business_debit_card">Checking / debit card</option><option value="business_credit_card"' + (credit ? ' selected' : '') + '>Credit card</option></select></li>'; }).join('') + '</ul>' +
       '<div class="bf-since"><label class="ui-label-caps" for="bfSince">Read charges from</label><input id="bfSince" class="ui-input-lg" type="date" max="' + today() + '" value="' + esc(f.since || today()) + '">' +
-      '<p class="xi-sub">Pick the day after your cost file ends, so the two don\'t overlap.</p></div>' +
-      foot((Object.keys(f.picked).length ? '<button type="button" class="btn btn-ghost" data-bf="home">Back</button>' : '') + '<button type="button" class="btn btn-orange" data-bf="accounts"' + off() + '>' + (S.busy ? 'Saving…' : 'Use these accounts') + '</button>');
+      '<p class="xi-sub">Pick the day after your cost file ends, so the two don\'t overlap. The bank gives up to ' + (f.backDays || 180) + ' days back.</p></div>' +
+      foot((Object.keys(f.picked).length ? '<button type="button" class="btn btn-ghost" data-bf="home">Back</button>' : '<button type="button" class="btn ui-btn-quiet" data-bf="disconnect"' + off() + '>Disconnect</button>') +
+        '<button type="button" class="btn btn-ghost" data-bf="connect">Sign in at the bank</button><button type="button" class="btn btn-orange" data-bf="accounts"' + off() + '>' + (S.busy ? 'Saving…' : 'Use these accounts') + '</button>');
   }
   function lineHtml(x, button, label) {
     return '<li class="xi-row"><div class="xi-main"><div class="xi-top">' + esc(x.vendor || 'No name') + '</div><div class="xi-sub">' + day(x.date) + '</div></div><div class="xi-side"><span class="xi-amt">' + esc(L().money(Math.abs(x.cents))) + '</span>' +
@@ -59,8 +57,8 @@
         '<button type="button" class="btn btn-orange" data-bf="review"' + (n && !S.busy ? '' : ' disabled') + '>Review ' + plural(n, 'charge') + '</button>');
   }
   function goneHtml() {
-    return '<div class="ui-empty"><div class="ui-empty-title">Disconnected</div><div class="ui-empty-body">NBD Pro has erased its key and every charge that was waiting. Costs you saved are still in your expenses.</div></div>' +
-      (S.gone.length ? '<p class="xi-lead"><b>Finish at the other end:</b></p><ol class="bf-steps">' + S.gone.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '') +
+    return '<div class="ui-empty"><div class="ui-empty-title">Disconnected</div><div class="ui-empty-body">NBD Pro has stopped reading the bank and erased every charge that was waiting. Costs you saved are still in your expenses.</div></div>' +
+      (S.gone.length ? '<p class="xi-lead"><b>If you want to go further:</b></p><ol class="bf-steps">' + S.gone.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '') +
       foot('<button type="button" class="btn btn-orange" data-bf="close">Done</button>');
   }
   const off = () => (S.busy ? ' disabled' : '');
@@ -89,14 +87,8 @@
     const box = document.querySelector('#bfBody .xi-msg'); if (box) box.textContent = fail;
   }
   const load = (fresh) => async (st) => { st.f = await call({ action: 'review', fresh: fresh }); };
-  const connect = () => go(async (st) => {
-    const token = (document.getElementById('bfToken') || {}).value || '';
-    if (!token.trim()) throw new Error('Paste the setup token first.');
-    try { st.f = await call({ action: 'connect', setupToken: token }); }
-    // The token may have been taken before the answer was lost: ask the server where things stand.
-    catch (e) { const f = await call({ action: 'status' }).catch(() => null); if (!f || !f.connected) throw e; st.f = f; }
-    st.step = 'pick';
-  });
+  // Its own page: the bank's window has to report back, which this page's headers don't let it do.
+  const connect = () => window.location.assign('/pro/bank-connect');
   const useAccounts = () => go(async (st) => {
     const picks = [...document.querySelectorAll('[data-bf-acct]')].filter((x) => x.checked).map((x) => ({ id: st.f.accounts[+x.dataset.bfAcct].id, paidFrom: document.querySelector('[data-bf-paid="' + x.dataset.bfAcct + '"]').value }));
     if (!picks.length) throw new Error('Pick at least one account.');
@@ -106,7 +98,7 @@
   });
   const mark = (ref, as) => go(async (st) => { await call({ action: 'mark', ref: ref, as: as }); await load(false)(st); });
   async function disconnect() {
-    const yes = await ask({ title: 'Disconnect the bank?', message: 'NBD Pro erases its key and the charges still waiting. Costs you already saved stay.', confirmText: 'Disconnect', cancelText: 'Keep it', danger: true });
+    const yes = await ask({ title: 'Disconnect the bank?', message: 'Stripe stops reading the bank, and NBD Pro erases the charges still waiting. Costs you already saved stay.', confirmText: 'Disconnect', cancelText: 'Keep it', danger: true });
     if (yes) go(async (st) => { const r = await call({ action: 'disconnect' }); st.step = 'gone'; st.gone = r.steps || []; });
   }
   function review() {
@@ -139,7 +131,6 @@
     if (S.busy) return;
     if (a === 'connect') connect();
     else if (a === 'accounts') useAccounts();
-    else if (a === 'look') go(async (st) => { st.f = await call({ action: 'refreshAccounts' }); });
     else if (a === 'pick') { S.step = 'pick'; S.msg = ''; go(async (st) => { const f = await call({ action: 'refreshAccounts' }); Object.assign(st.f, { accounts: f.accounts, picked: f.picked, since: f.since }); }); }
     else if (a === 'home') { S.step = ''; S.msg = ''; draw(); }
     else if (a === 'fresh') go(load(true));

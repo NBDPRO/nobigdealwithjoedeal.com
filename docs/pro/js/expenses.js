@@ -60,6 +60,11 @@
       window.NBDBankFeed.open();
     } catch (e) { toast('The bank feed did not load. Check your connection and press it again.', 'error'); }
   }
+  // Back from the bank's sign-in (/pro/bank-connect): the feed opens once, by itself.
+  function reopenBankFeed() {
+    try { if (!bankFeed() || sessionStorage.getItem('nbd_bank_feed') !== 'open') return; sessionStorage.removeItem('nbd_bank_feed'); } catch (_) { return; }
+    openBankFeed();
+  }
   function bulkImport() {
     var c = claims();
     return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bulkExpenseImport')) &&
@@ -1129,6 +1134,7 @@
     } // end recent-expense list
 
     scroll.innerHTML = html;
+    reopenBankFeed();
   }
 
   // KPI tile on the canonical .stat-card spec (dashboard-app.css). Column

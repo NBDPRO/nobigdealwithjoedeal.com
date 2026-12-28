@@ -1533,7 +1533,7 @@ jobs:
           cd tests
           NBD_SHOTS="$PWD/expense-import-screens" node bulk-expense-import-ui-2026-12-27.test.js
       # The read-only bank feed (2026-12-28, J-089, flag bankFeed) on the same page, with the real server
-      # modules and a stand-in SimpleFIN. No network, and every bank, payee and amount is made up.
+      # modules and a stand-in Stripe. No network, and every bank, payee and amount is made up.
       - name: Walk the bank feed screen
         run: |
           cd tests

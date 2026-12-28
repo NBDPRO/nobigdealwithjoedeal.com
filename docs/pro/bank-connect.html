@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="nbd-original" class="nbdp-public">
+<head>
+<link rel="icon" href="/pro/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
+<link rel="stylesheet" href="/pro/css/theme-system.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Connect your bank | NBD Pro</title>
+<!-- App Check key: bankFeed is enforceAppCheck:true. -->
+<script src="/pro/js/dashboard-appcheck-config.js?v=1"></script>
+<link rel="stylesheet" href="/assets/css/nbd-fonts-pro.css">
+<link rel="stylesheet" href="/assets/css/nbd-mobile.css">
+<link rel="stylesheet" href="/pro/css/nbd-pro-chrome.css?v=1">
+<link rel="stylesheet" href="/pro/css/bank-connect.css?v=1">
+</head>
+<body>
+<!-- Its own page, not a window over the dashboard (2026-12-28, J-089): the bank's sign-in opens in a new window that
+     has to report back, which the dashboard's Cross-Origin-Opener-Policy blocks. It also keeps Stripe's script off the
+     pages that hold customers. Stripe.js is loaded by the module below, only for the owner. -->
+<main class="bc-box">
+  <a class="nbdp nbdp--lg bc-mark" href="/pro/" aria-label="NBD Pro"><svg viewBox="0 0 556 123" aria-hidden="true"><path d="M294 0L412 56L414 54L415 33L450 32L452 34L452 74L488 92L548 118L556 123L439 84L353 52L296 28L241 47L138 82L57 106L2 122L0 122L220 32L294 0Z"/></svg><span class="nbdp-t">NBD <b>PRO</b></span></a>
+  <h1>Connect your bank</h1>
+  <p class="bc-lead">NBD Pro reads the charges on the business accounts you pick, so you can file them as costs. That is all it uses them for.</p>
+  <ul class="bc-list">
+    <li>It can't move money, and it never sees your bank password, your balance or your full account number.</li>
+    <li>Stripe opens your bank's sign-in. Share only the business accounts.</li>
+    <li>Nothing becomes a cost until you say so, and you can disconnect at any time.</li>
+  </ul>
+  <div id="bcKeyBox" class="bc-field" hidden>
+    <label for="bcKey">Stripe publishable key</label>
+    <input id="bcKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="pk_live_" aria-describedby="bcKeyHelp">
+    <p id="bcKeyHelp" class="bc-small">In Stripe, open Developers, then API keys. Copy the one that starts with pk_live_. You do this once. Never paste the secret key here.</p>
+  </div>
+  <p id="bcMsg" class="bc-msg" role="alert"></p>
+  <button type="button" id="bcGo" class="bc-btn" disabled>Opening…</button>
+  <a id="bcBack" class="bc-btn bc-quiet" href="/pro/dashboard#/expenses">Back to Expenses</a>
+</main>
+<script type="module" src="/pro/js/pages/bank-connect.js?v=1"></script>
+</body>
+</html>
