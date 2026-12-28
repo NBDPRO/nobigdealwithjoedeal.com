@@ -118,6 +118,33 @@ console.log('\nC. Where, how, photos');
   ok('an upgrade is on the build scope and marked as not on the insurance scope', /Copper valley/.test(up.html) && /upgrade, not on the insurance scope/.test(up.html));
 }
 
+console.log('\nC1b. Decking: bad spots, or the whole roof');
+{
+  // A full redeck used to tell the crew to replace only the bad wood (found on a real estimate, 2026-12-28).
+  const SPOTS = /Replace only soft or rotted wood/, WHOLE = /on the whole roof area in this estimate, not only the bad spots/;
+  const resolve = (codes, m) => EL.resolveEstimate(codes.map((c) => (Array.isArray(c) ? Object.assign(priced(c[0]), { qtyOverride: c[1] }) : priced(c))), m, { tier: 'good', mode: 'insurance' });
+  const make = (codes, m) => BS.format(resolve(codes, m), Object.assign({}, META, { measurements: m }));
+  const deck = (d, code) => d.rows.find((r) => r.code === (code || 'RFG OSB716'));
+  const says = (r) => r.how.join(' ');
+  const WITH = CODES.concat(['RFG OSB716', ['RFG CLIPS', 80], ['RFG STRUCT', 2]]);
+  const some = make(WITH, Object.assign({}, M, { deckReplacePct: 0.15 })), full = make(WITH, Object.assign({}, M, { deckReplacePct: 1 }));
+  ok('15% of the deck: only the soft or rotted wood', SPOTS.test(says(deck(some))) && !WHOLE.test(says(deck(some))) && deck(some).photos.includes('Bad wood, before'), says(deck(some)));
+  ok('a full redeck: the whole roof, not only the bad spots, and the photos to go with it', deck(full).quantity >= M.rawSqft && WHOLE.test(says(deck(full))) && !SPOTS.test(full.html) && deck(full).photos.includes('New decking, each slope') && !/Bad wood/.test(full.html), j([deck(full).quantity, says(deck(full))]));
+  ok('extra wood still needs a written change order, either way', [some, full].every((d) => /written change order first/.test(says(deck(d)))));
+  ok('clips and framing on a full redeck are not told to replace only bad wood either', ['RFG CLIPS', 'RFG STRUCT'].every((c) => deck(full, c) && !SPOTS.test(says(deck(full, c)))));
+  ok('decking at the measured size, with no waste added, is a full redeck; just under it is not', WHOLE.test(says(deck(make(CODES.concat([['RFG OSB716', 2400]]), M)))) && SPOTS.test(says(deck(make(CODES.concat([['RFG OSB716', 2000]]), M)))));
+  const split = make(CODES.concat([['RFG OSB716', 1400], ['RFG PLY12', 1000]]), M);
+  ok('two kinds of panel that cover the roof together are a full redeck', WHOLE.test(says(deck(split))) && WHOLE.test(says(deck(split, 'RFG PLY12'))));
+  // Signed, then changed: the page leaves the roof size off, so the estimate's own tear-off and shingle lines stand in.
+  const lines = resolve(WITH, Object.assign({}, M, { deckReplacePct: 1 }));
+  const noSize = (e) => deck(BS.format(e, Object.assign({}, META, { measurements: null, build: { changed: true, signedAt: 1 } })));
+  ok('no roof size on the page: a full redeck is still read from the lines', WHOLE.test(says(noSize(lines))), says(noSize(lines)));
+  const partLines = resolve(WITH, Object.assign({}, M, { deckReplacePct: 0.15 }));
+  ok('and so is a partial one', SPOTS.test(says(noSize(partLines))));
+  const only = make([['RFG OSB716', 320], 'LAB CLN-M'], Object.assign({}, M, { rawSqft: 320 }));
+  ok('a decking-only repair, with no roofing on it, keeps the bad-wood step', SPOTS.test(says(deck(only))));
+}
+
 console.log('\nC2. The five packages');
 {
   // What Joe locked on 2026-12-22, written out by hand: nails per shingle, the nail, where ice barrier goes.

@@ -32,12 +32,18 @@
 
   const STAGES = ['Tear-off', 'Deck', 'Edges and underlayment', 'Roofing', 'Flashing and openings', 'Vents and ridge', 'Other work', 'Cleanup'];
 
+  const PANEL = /^RFG (OSB|PLY|TG34)/;   // roof decking sold by the square foot
+
   // What a line is, by its code: [test, stage, how it goes on, photos]. First hit wins.
   // `how` and `photos` may be a function of f, the job's facts.
   const KINDS = [
     [/^LAB TO/, 0, ['Take off every layer, down to the deck.', 'Take the photos before anything goes in the dumpster.'],
       ['Each slope before', 'Old underlayment', 'Old valley lining', 'Old eave and rake edges']],
-    [/^RFG (OSB|PLY|TG34|BRD|ROTR|CLIPS|STRUCT|FBLK)|^CUP (DCK|HC|RB)|^LAB (CARP|STR)\b/, 1, ['Walk the whole deck first. Replace only soft or rotted wood.', 'More than the quantity here needs a written change order first.'], ['Bad wood, before', 'New wood, after']],
+    [/^RFG (OSB|PLY|TG34|BRD|ROTR|CLIPS|STRUCT|FBLK)|^CUP (DCK|HC|RB)|^LAB (CARP|STR)\b/, 1,
+      (f, r) => (!f.redeck ? ['Walk the whole deck first. Replace only soft or rotted wood.']
+        : PANEL.test(r.code) ? ['New decking on the whole roof area in this estimate, not only the bad spots.', 'Check the rafters, and any old boards that stay, before it goes on. Rafter work that is not on this page needs a written change order first.'] : [])
+        .concat(['More than the quantity here needs a written change order first.']),
+      (f, r) => (!f.redeck ? ['Bad wood, before', 'New wood, after'] : PANEL.test(r.code) ? ['Rafters or old boards, before covering', 'New decking, each slope'] : ['Before', 'After'])],
     [/^(RFG|CUP) (DRPE|RAKE|GAPR)/, 2, ['Eaves: nailed to the deck, before the ice barrier.', 'Rakes: over the underlayment.'], ['Eave edge', 'Rake edge']],
     [/^RFG CAP-P|^LAB (INST-IWS|INST-DE|VLY)/, 2, [], []],
     [/^RFG (IWS-FC|IWS-TAMKO-FC)/, 2, ['Over the eave drip edge, then up the whole deck. Each row laps over the one below.'], ['Deck covered, each slope']],
@@ -63,6 +69,7 @@
     [/^(LAB JSP|PRT)/, 0, ['Tarps over the beds before tear-off.'], []],
   ];
 
+  const ROOFING = /^(shingles|(metal|wood|tile|slate|low-slope)$)/;   // the catalog's groups for what covers the roof
   const SHINGLES_AT = KINDS.findIndex((k) => k[0].test('RFG STRT')) + 0.5;
 
   function kindOf(row, sub) {
@@ -71,7 +78,7 @@
     if (/^shingles/.test(sub)) {
       return [null, 3, (f) => ['From the bottom up, nails in the maker\'s nailing area.', f.nails], ['Bundle label', 'Each slope, finished']];
     }
-    if (/^(metal|wood|tile|slate|low-slope)$/.test(sub)) return [null, 3, ['Fasteners and laps by the maker\'s instructions.'], ['Product label', 'Each slope, finished']];
+    if (ROOFING.test(sub)) return [null, 3, ['Fasteners and laps by the maker\'s instructions.'], ['Product label', 'Each slope, finished']];
     return [null, 6, [], []];
   }
 
@@ -86,6 +93,16 @@
     if (/^RFG STRT|^(RFG|CUP) DRPE/.test(row.code)) return split(ctx.eaveLf, 'Eaves', ctx.rakeLf, 'rakes');
     if (row.name === 'Hip and ridge cap') return split(ctx.ridgeLf, 'Ridge', ctx.hipLf, 'hips');
     return '';
+  }
+
+  // A full redeck: the decking lines cover the roof being done, so nobody is told to replace only the bad wood. The roof is
+  // its measured size; with no size on the page (signed, then changed), the smaller of the estimate's tear-off and roofing
+  // lines. No roofing on the estimate = a decking repair, never a redeck.
+  function isRedeck(rows, measurements) {
+    const sum = (test) => rows.filter(test).reduce((n, r) => n + (Number(r.quantity) || 0), 0);
+    const roofing = sum((r) => r.unit === 'SQ' && r.covers) * 100, tearOff = sum((r) => r.unit === 'SQ' && /^LAB TO/.test(r.code)) * 100;
+    const size = Number(measurements && measurements.rawSqft) || Math.min(roofing, tearOff || roofing);
+    return roofing > 0 && size > 0 && sum((r) => r.unit === 'SF' && PANEL.test(r.code)) >= size * 0.99;
   }
 
   // The package the job is on and the crew's rules that come with it. Joe's five packages live in roof-systems.js, the
@@ -141,8 +158,11 @@
     const ctx = (EL && EL.buildContext && meta.measurements) ? EL.buildContext(meta.measurements) : null;
     const f = { state: meta.state || '', valley: meta.valley || '', nails: pkg.nails + '.', openings: pkg.openings };
     const val = (v, r) => (typeof v === 'function' ? v(f, r) : v);
-    return PS.plainRows(estimate, meta.measurements, f.state).map((r) => {
-      const sub = str(r.line.subcategory || (cat && cat.byCode && cat.byCode[r.code] && cat.byCode[r.code].sub));
+    const plain = PS.plainRows(estimate, meta.measurements, f.state);
+    const subOf = (r) => str(r.line.subcategory || (cat && cat.byCode && cat.byCode[r.code] && cat.byCode[r.code].sub));
+    f.redeck = isRedeck(plain.map((r) => ({ code: r.code, unit: r.unit, quantity: r.quantity, covers: ROOFING.test(subOf(r)) })), meta.measurements);
+    return plain.map((r) => {
+      const sub = subOf(r);
       const k = kindOf(r, sub), at = KINDS.indexOf(k);
       return { code: r.code, name: noMoney(r.name), quantity: r.quantity, unit: r.unit, codeRef: r.codeRef, note: noMoney(r.note),
         product: noMoney(r.line.name) || r.name, office: OFFICE.test(r.code), upgrade: r.line.upgrade === true, stage: k[1],
