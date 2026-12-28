@@ -1763,6 +1763,7 @@
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="claim-version" title="The like-kind scope only, with quantities and a total: no packages, no upgrades, no payment terms. For insurance documentation">🗂 Claim version</button>
             <button type="button" id="v2plainScopeBtn" data-action="finalize" data-arg="plain-scope" hidden title="For the insurer: plain names, quantities and one total. The exact products stay on this estimate">📝 Plain scope</button>
+            <button type="button" id="v2buildScopeBtn" data-action="finalize" data-arg="build-scope" hidden title="For the crew: exact products, where they go, how they go on and the photos to take. No prices">🔨 Build scope</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
 
@@ -4114,14 +4115,46 @@
     return window.NBDEstimatePages;
   }
 
-  // The plain-name scope for the insurer (plain-scope.js, J-092): shipped off. Same rule as the pages above:
-  // its file is fetched only where flag plainInsuranceScope is on, and only when the button is pressed.
-  function _plainScopeOn() {
-    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('plainInsuranceScope'));
+  // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
+  // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
+  const SCOPE_PAGES = {
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=1'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=1', '/pro/js/build-scope.js?v=1'] },
+  };
+  function _scopePageOn(p) {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
   }
-  function _paintPlainScope() {
-    const btn = document.getElementById('v2plainScopeBtn');
-    if (btn) btn.hidden = !_plainScopeOn();
+  function _paintScopePages() {
+    Object.keys(SCOPE_PAGES).forEach((k) => {
+      const btn = document.getElementById(SCOPE_PAGES[k].btn);
+      if (btn) btn.hidden = !_scopePageOn(SCOPE_PAGES[k]);
+    });
+  }
+  // What the build scope prints from: the estimate AS SIGNED once it is signed (the crew sheet's own source,
+  // signed-paperwork.js), else the one on screen; and what the job already holds, so the two crew papers agree.
+  function _buildScopeSource() {
+    const R = window.NBDCustomerEstimateRows, EF = window.EstimateFinalization, doc = state._reopenedDoc;
+    const signed = !!(doc && R && R.hasSignedPrice && R.hasSignedPrice(doc));
+    // Read straight from the signed rows: this page needs no price, so an old estimate that can't replay its prices still
+    // prints what was signed, never the version on screen.
+    const view = signed ? R.signedView(doc) : null, cat = window.NBD_XACT_CATALOG;
+    const signedEst = view ? { mode: view.mode, tier: view.tier, priceMode: view.priceMode, total: view.grandTotal,
+      lines: (view.rows || []).filter((r) => r && r.code).map((r) => ({ code: r.code, name: r.desc || r.code, category: r.category || '', unit: r.unit || '',
+        quantity: Number(r.quantity), upgrade: _isUpgradeRow(r), repNote: r.note || '', codeRefs: ((cat && cat.byCode && cat.byCode[r.code]) || {}).codeRefs || {} })) } : null;
+    const lead = (EF && EF.docParts && EF.docParts.quoteLead({ leadId: state.leadId, customer: state.customer })) || {};
+    const cs = lead.crewSheet && (lead.crewSheet.jobId || 'j1') === (lead.activeJobId || 'j1') ? lead.crewSheet : null;
+    const mine = cs && doc && cs.estimateId === doc.id ? cs : null;
+    const g = doc && doc.garageRoof && Number(doc.garageRoof.sq) > 0 ? doc.garageRoof : null;
+    return {
+      estimate: signedEst || effectiveEstimate(),
+      build: {
+        estimateId: doc ? doc.id : null, signedAt: signedEst ? Number(doc.signedPrice.at) : null,
+        changed: !!signedEst && (!state._reopenedClean || R.hasUnsignedChanges(doc)),
+        crewSheet: mine, color: (mine && mine.color) || lead.jobColorChoice || lead.shingleColor || '', access: lead.accessNotes || '', notes: (mine && mine.notes) || '',
+        roofDetails: state.roofDetails || null,   // valley, pipe boot and drip edge picks, once the builder has them
+        garage: g ? 'Garage roof too: ' + Number(g.sq) + ' SQ with waste, ' + Number(g.pitch) + '/12 pitch.' : '',
+      },
+    };
   }
 
   function renderPhotos() {
@@ -5117,7 +5150,7 @@
     // cadence so network blips don't cost the rep their work.
     saveDraftDebounced();
     _v2PaintRoofBrand();
-    _paintPlainScope();
+    _paintScopePages();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -7388,20 +7421,24 @@
       toast('Only the owner or a company admin can open the Internal View.', 'warning');
       return;
     }
-    if (format === 'plain-scope') {
-      if (!_plainScopeOn()) return;
-      try { if (!window.NBDPlainScope) await window.ScriptLoader.load('/pro/js/plain-scope.js?v=1'); } catch (_) { /* said below */ }
-      if (!window.NBDPlainScope) { toast('The plain scope did not load. Check your connection and try again.', 'error'); return; }
+    const page = SCOPE_PAGES[format];
+    if (page) {
+      if (!_scopePageOn(page)) return;
+      try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
+      if (!page.api()) { toast('The ' + page.name + ' did not load. Check your connection and try again.', 'error'); return; }
     }
+    // The company's own copies: no price reaches a customer on them.
+    const inHouse = format === 'internal-view' || format === 'build-scope';
     // Margin floor: a customer-facing document is a price reaching a customer.
-    // The Internal View is not gated.
-    if (format !== 'internal-view' && !(await _floorGate(effectiveEstimate()))) return;
+    // The Internal View and the build scope are not gated.
+    if (!inHouse && !(await _floorGate(effectiveEstimate()))) return;
 
     // 3B: on a clean reopen of a 3A-capable doc this replays the saved numbers
     // (B-8 retail honored); otherwise it re-resolves live. The claim version
     // prints the like-kind scope instead (claimVersionEstimate, 2026-12-17);
     // the floor above is still checked on the estimate as priced.
-    const estimate = (format === 'claim-version' || format === 'plain-scope') ? claimVersionEstimate() : effectiveEstimate();
+    const src = format === 'build-scope' ? _buildScopeSource() : null;
+    const estimate = src ? src.estimate : (format === 'claim-version' || format === 'plain-scope') ? claimVersionEstimate() : effectiveEstimate();
     if (!estimate) {
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
@@ -7429,7 +7466,9 @@
     // CRM-046: one valid-through value for this print. A customer document
     // whose date has already passed is not sent out.
     meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
-    if (format !== 'internal-view' && meta.estimate.validThrough.days < 1) {
+    // A signed estimate changed since keeps no roof size on the crew's copy (the crew sheet's rule).
+    if (src) { meta.build = src.build; if (src.build.changed) meta.measurements = null; }
+    if (!inHouse && meta.estimate.validThrough.days < 1) {
       toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
       const vtEl = document.getElementById('v2validThrough');
       if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
@@ -7492,7 +7531,7 @@
     // is the call threw and the exception bubbled unnoticed.
     let result;
     try {
-      result = (format === 'plain-scope') ? window.NBDPlainScope.format(estimate, meta)
+      result = page ? page.api().format(estimate, meta)
         : window.EstimateFinalization.formatEstimate(estimate, format, meta);
     } catch (e) {
       console.error('[V2 finalize] formatEstimate threw:', e);

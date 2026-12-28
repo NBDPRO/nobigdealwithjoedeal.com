@@ -1806,8 +1806,8 @@ ${orderLines}
     fmtDate,
     fmtCodeRefs,
     groupByCategory,
-    // The parts plain-scope.js builds its page from (2026-12-28).
-    docParts: { resolveBrand, brandHeaderHtml, buildBaseCss, categorySections, photoBlock, validityText, isInsuranceJob: _isInsuranceJob },
+    // The parts plain-scope.js and build-scope.js build their pages from (2026-12-28).
+    docParts: { quoteLead: _quoteLead, resolveBrand, brandHeaderHtml, buildBaseCss, categorySections, photoBlock, validityText, isInsuranceJob: _isInsuranceJob },
     BASE_CSS
   };
 

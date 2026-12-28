@@ -114,7 +114,7 @@
   }
 
   // Every line of the estimate as the insurer reads it, in the estimate's order.
-  // `codes` ties each row back to its line; it is never printed.
+  // `line` and `code` tie each row back to its line; neither is printed (build-scope.js reads them).
   function plainRows(estimate, measurements, state) {
     const EF = window.EstimateFinalization;
     const ctx = _context(measurements);
@@ -134,7 +134,7 @@
       const r = line.codeRefs || {};
       const ref = EF && EF.fmtCodeRefs ? EF.fmtCodeRefs({ oh: r.oh, ky: r.ky }, state) : '';
       rows.forEach((row, i) => out.push(Object.assign(row, {
-        category: line.category || 'other', code: code, codeRef: i === 0 ? ref : '', note: i === 0 ? (line.repNote || '') : '',
+        category: line.category || 'other', line: line, code: code, codeRef: i === 0 ? ref : '', note: i === 0 ? (line.repNote || '') : '',
       })));
     });
     return out;
