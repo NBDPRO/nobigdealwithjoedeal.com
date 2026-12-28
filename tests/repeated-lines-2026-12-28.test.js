@@ -49,6 +49,9 @@ T.applyQtyOverride(second, '3');
 ok('a quantity typed on the second line stays on it', qty(second) === 3 && qty(first) === q1, [qty(first), qty(second)]);
 const saved = JSON.parse(JSON.stringify(T.buildSavePayload(T.effectiveEstimate(), st)));
 ok('...and is saved on it', saved.rows.filter((x) => x.code === first).map((x) => x.quantity).join() === [q1, 3].join());
+T.applyNote(second, 'Rear slope only');
+const noted = JSON.parse(JSON.stringify(T.buildSavePayload(T.effectiveEstimate(), st))).rows.filter((x) => x.code === first).map((x) => x.note || '');
+ok('a note typed on the second line stays on it when saved', noted.join('|') === '|Rear slope only', noted);
 U.removeFromScope(second);
 ok('taking off the second leaves the first', codes().filter((c) => c === first).length === 1 && qty(first) === q1);
 
