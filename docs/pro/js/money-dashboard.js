@@ -668,6 +668,8 @@
     // Close last month (2026-10-01) — checklist card, near the top.
     html += monthCloseHtml(m.monthClose);
 
+    html += yearEndCardHtml();
+
     // Cash (this year)
     html += '<div class="mdx-caps12">Cash — ' + m.year + ' (collected vs spent)</div>';
     // Always-visible rule label (2026-10-13): the month-close card carries the
@@ -889,6 +891,31 @@
     render(m);
   }
 
+  // Year-end package for the CPA (flag cpaYearEndPackage, 2026-12-27). Its files load on the first press, so
+  // nobody else downloads them. The server refuses anyone but the company's owner (functions/year-end-package.js).
+  var YEAR_END_FILES = ['css/year-end-package.css?v=1', 'js/year-end-package.js?v=1'];
+  function canYearEnd() {
+    var c = claims();
+    return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('cpaYearEndPackage')) &&
+      (!c.companyId || c.companyId === uid() || c.role === 'company_admin');
+  }
+  function yearEndCardHtml() {
+    if (!canYearEnd()) return '';
+    return '<div class="ui-card mdx-mb20"><h3 class="mdx-h3">Year-end package for your CPA</h3>' +
+      '<div class="mdx-m12-mb">One spreadsheet: costs by tax line, job profit, what each sub was paid, Stripe fees and what is still missing.</div>' +
+      '<button type="button" class="btn btn-ghost mdx-btn-wrap" data-action="module" data-target="MoneyDashboard.openYearEnd">Make the file</button></div>';
+  }
+  async function openYearEnd() {
+    if (!canYearEnd()) return;
+    try {
+      for (var i = 0; i < YEAR_END_FILES.length; i++) await window.ScriptLoader.load(YEAR_END_FILES[i]);
+      window.NBDYearEndPackage.open();
+    } catch (e) {
+      console.warn('[money] year-end package did not load', e);
+      if (typeof showToast === 'function') showToast('That did not load. Check your connection and press it again.', 'error');
+    }
+  }
+
   var _loaded = false;
   async function refreshAndRender() {
     var scroll = document.querySelector('#view-money .view-scroll');
@@ -910,6 +937,7 @@
     monthClose: monthClose, // pure — previous ET calendar month's close checklist
     monthCloseHtml: monthCloseHtml, // the card's markup (exported for tests)
     markMonthClosed: markMonthClosed, // month-close button's data-action="module" target
+    openYearEnd: openYearEnd, // Year-end package button's data-action="module" target
     _setLastData: function (d) { _lastData = d; }, // test hook
   };
 })();

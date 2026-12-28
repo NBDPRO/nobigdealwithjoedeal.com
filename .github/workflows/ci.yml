@@ -1539,6 +1539,19 @@ jobs:
           name: expense-import-screens
           path: tests/expense-import-screens/
           retention-days: 7
+      # The CPA year-end package (2026-12-27, J-086, flag cpaYearEndPackage): the button on Money, the real
+      # server module behind it, and the spreadsheet it downloads. Every name and amount is made up.
+      - name: Walk the year-end package screen
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/year-end-package-screens" node cpa-year-end-package-ui-2026-12-27.test.js
+      - name: Keep the year-end pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: year-end-package-screens
+          path: tests/year-end-package-screens/
+          retention-days: 7
       # The TAMKO registration tracker (2026-12-28, J-090, flag tamkoRegistrations): the board button, the
       # Home line, the list and the customer page block, on a phone and a desktop. Every job is made up.
       - name: Walk the TAMKO registration screen
