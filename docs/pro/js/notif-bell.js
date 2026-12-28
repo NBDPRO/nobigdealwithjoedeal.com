@@ -1114,7 +1114,7 @@
     toggleNotificationDropdown: toggleDropdown,
     toggleDismissedNotifications: toggleDismissedView,
     // The NBD OS layer (os/system.js) reads the count and the items here. It used
-    // to read window.NotifBell, which this file never sets (globals guard), so its
+    // to look for it on window, where this file never puts it (globals guard), so its
     // count was always 0 and its Notification Center always empty (2026-12-28).
     NotifBell: NotifBell
   });
