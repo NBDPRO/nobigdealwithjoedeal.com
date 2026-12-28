@@ -84,7 +84,7 @@ test.describe.serial('Bots & API — an owner connects their own bot @stranger',
     expect(listed.body.result.tools.length).toBe(toolCount);
     const init = await mcp(key, 'initialize');
     expect(init.body.result.instructions).toContain(name);
-    expect(init.body.result.instructions).not.toMatch(/\bJo\b|Jo's|Quinn/);
+    expect(init.body.result.instructions).not.toMatch(/\bJo\b|Jo's|Quinn|Lincoln/);
 
     // "I saved it": the key is gone from the page for good — only its prefix.
     await page.locator('[data-ab-act="hidekey"]').click();
