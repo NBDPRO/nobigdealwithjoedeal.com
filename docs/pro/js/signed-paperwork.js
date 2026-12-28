@@ -5,9 +5,12 @@
  * On the customer page, once an estimate is signed (estimates/{id}.signedPrice,
  * stamped by functions/signed-price.js), a panel under Production opens two
  * forms that are already filled in:
- *   - the crew sheet: roof, shingle, color, the work by line, access, notes;
+ *   - the crew sheet: roof, shingle, color, roof details, the work by line, access, notes;
  *   - the material order: every material line as it is bought (materials-list.js,
  *     brand by brand), one supplier for the order, and any line can name its own.
+ * The roof details are the signed estimate's valley, pipe boot and drip edge picks,
+ * in the words of estimate-scope-standard.js: on the sheet, and on the order as
+ * colors on their own lines and a note. They add no line, quantity or cost.
  * With flag buildScope on, "Build scope" opens the crew sheet's detail page
  * beside it: the same signed lines, with where, how and photos (J-092).
  * Every box can be changed. Nothing is saved, ordered or sent until someone
@@ -51,6 +54,28 @@
   const rowsOf = (est) => { const v = CER().signedView(est); return Array.isArray(v && v.rows) ? v.rows : []; };
   const nameOf = (r, find) => { const m = find(str(r.code)) || {}; return noMoney((!/^Economy sh/.test(str(r.desc)) && r.desc) || m.name || r.code); };
 
+  // The valley, pipe boot and drip edge picks as signed: [{ key, text }]. words = estimate-scope-standard.js.
+  const WORDS = () => (root && root.NBDEstimateScope) || (typeof require === 'function' ? require('./estimate-scope-standard.js') : null);
+  const signedDetails = (est) => (CER().signedView(est) || {}).roofDetails || null;
+  const detailsOf = (est) => { const d = signedDetails(est), W = d && WORDS(); return W ? W.roofDetailsForCrew(d) : []; };
+  // The order lines a color belongs on, and the metal an open valley needs.
+  const GOODS = [{ key: 'boot', is: /^RFG PIPE/, gap: 'A pipe boot color is picked, but no pipe boot is on this order.' },
+    { key: 'drip', is: /^(RFG|CUP) DRPE/, gap: 'A drip edge color is picked, but no drip edge is on this order.' },
+    { key: 'open', is: /^RFG VLY-(W|OPN)/, gap: 'Open metal valleys are picked, but no valley metal is on this order.' }];
+
+  /** Where the order and the picks disagree, in words. Nothing is added or taken off for them. */
+  function orderGaps(est, lines) {
+    const d = signedDetails(est) || {}, live = (lines || []).filter((x) => str(x.name));
+    if (!live.length) return [];
+    const has = { boot: !!str(d.boot), drip: !!str(d.drip), open: d.valley === 'open' };
+    const on = (g) => live.some((x) => g.is.test(str(x.code)));
+    const out = GOODS.filter((g) => has[g.key] && !on(g)).map((g) => g.gap);
+    if (d.valley && d.valley !== 'open' && on(GOODS[2])) out.push('Valley metal is on this order, but open metal valleys are not picked. Remove it if this roof does not need it.');
+    return out;
+  }
+  /** The picks as the order's note, for whoever calls it in. */
+  const orderNote = (est) => { const t = detailsOf(est).map((x) => x.text); return t.length ? 'Roof details. ' + t.join('. ') + '.' : ''; };
+
   /** The crew sheet's boxes, from the signed estimate. find(code) → the catalog line. */
   function crewSheetFrom(est, lead, find) {
     const f = find || (() => ({}));
@@ -73,6 +98,7 @@
     return {
       sq: n(est.sq), pitch: moved ? '' : str(est.pl), stories: n(est.stories), layers: n(est.tearOffLayers),
       shingle, color: noMoney(l.jobColorChoice || l.shingleColor), work: work.join('\n'), access: str(l.accessNotes),
+      details: noMoney(detailsOf(est).map((x) => x.text).join('\n')),
       // The squares above are the house's: a garage quoted with it is its own roof.
       notes: g ? 'Garage roof too: ' + n(g.sq) + ' SQ with waste, ' + Number(g.pitch) + '/12 pitch.' : '',
     };
@@ -86,6 +112,7 @@
     if (roof) out.push('Roof: ' + roof);
     if (s.shingle) out.push('Shingle: ' + s.shingle);
     if (s.color) out.push('Color: ' + s.color);
+    if (s.details) out.push('Roof details:\n' + s.details.split('\n').map(str).filter(Boolean).map((x) => '- ' + x).join('\n'));
     if (s.work) out.push('Work:\n' + s.work.split('\n').map(str).filter(Boolean).map((x) => '- ' + x).join('\n'));
     if (s.notes) out.push('Notes: ' + s.notes);
     return noMoney(out.join('\n')).slice(0, 6000);
@@ -93,8 +120,14 @@
 
   /** The order's lines from the signed estimate, as bought: [{ name, code, qty, unit, store }]. store '' = the order's supplier. */
   function orderLinesFrom(est, buildList, fromList) {
+    const d = signedDetails(est) && WORDS() ? WORDS().cleanRoofDetails(signedDetails(est)) || {} : {};
+    // "Drip Edge Aluminum (F-Style), White": the color the customer signed, on the line the supplier reads.
+    const colored = (i) => {
+      const g = GOODS.find((x) => x.is.test(str(i.code))), c = g && str(d[g.key]), name = noMoney(i.name);
+      return c && name.toLowerCase().indexOf(c.toLowerCase()) === -1 ? name.slice(0, 120 - c.length - 2) + ', ' + c : name;
+    };
     return fromList(buildList(rowsOf(est).filter((r) => r && !OFFICE.test(str(r.code)))))
-      .map((i) => Object.assign({}, i, { name: noMoney(i.name), store: /^roofivent/i.test(i.store) ? 'Roofivent' : '' }));
+      .map((i) => Object.assign({}, i, { name: colored(i), store: /^roofivent/i.test(i.store) ? 'Roofivent' : '' }));
   }
 
   // Goods not every supplier sells. HailGuard: ABC Supply was its one national
@@ -134,7 +167,7 @@
       + g[s].map((i) => '- ' + i.qty + ' ' + i.unit + ', ' + i.name).join('\n'))).join('\n');
   }
 
-  const api = { SINCE, pick, crewSheetFrom, sheetText, orderLinesFrom, mayNotCarry, orderProblem, bySupplier, orderText };
+  const api = { SINCE, pick, crewSheetFrom, sheetText, orderLinesFrom, mayNotCarry, orderProblem, bySupplier, orderText, orderGaps, orderNote };
   if (typeof module === 'object' && module.exports) module.exports = api;
   const doc = root && root.document;
   if (!doc || root.NBDSignedPaperwork) return;
@@ -165,7 +198,7 @@
       S.supplier = orders[0].store; S.notes = str(orders[0].notes);
       S.lines = [].concat.apply([], orders.map((o) => (o.items || []).map((i) => Object.assign({}, i, { store: o.store === orders[0].store && !mayNotCarry(o.store, i.name) ? '' : o.store }))));
     } else {
-      S.supplier = str((root._companyProfile || {}).materialSupplier); S.notes = '';
+      S.supplier = str((root._companyProfile || {}).materialSupplier); S.notes = orderNote(est);
       S.lines = orderLinesFrom(est, root.NBDMaterials.buildList, P().orderItemsFromList);
     }
   }
@@ -179,6 +212,7 @@
     return '<div class="pr-edit">' + field('Squares with waste', 'sheet.sq', s.sq, 'inputmode="decimal"') + field('Pitch', 'sheet.pitch', s.pitch)
       + field('Stories', 'sheet.stories', s.stories, 'inputmode="numeric"') + field('Layers to tear off', 'sheet.layers', s.layers, 'inputmode="numeric"')
       + field('Shingle', 'sheet.shingle', s.shingle) + field('Color', 'sheet.color', s.color)
+      + '<div class="pr-row">' + area('Roof details, one line each', 'sheet.details', s.details, 3) + '</div>'
       + '<div class="pr-row">' + area('Work, one line each', 'sheet.work', s.work, 10) + '</div>'
       + '<div class="pr-row">' + area('Access (gate code, dog, parking, power)', 'sheet.access', s.access, 2) + area('Notes for the crew', 'sheet.notes', s.notes, 2) + '</div>'
       + btn('save-sheet', 'Save crew sheet', 'btn-orange pr-save') + btn('refill-sheet', 'Fill in again')
@@ -200,11 +234,14 @@
       + field('Supplier for this order', 'supplier', S.supplier, 'list="pwSuppliers" maxlength="80" placeholder="Not picked"')
       + '<datalist id="pwSuppliers">' + P().STORES.map((s) => '<option value="' + esc(s) + '"></option>').join('') + '</datalist>'
       + (S.lines.length ? S.lines.map(lineHtml).join('') : '<div class="pr-muted">The signed estimate has no material lines. Add what the job needs.</div>')
+      + orderGaps(est, S.lines).map((g) => '<div class="pr-warn">' + esc(g) + '</div>').join('')
       + '<div class="pr-row">' + btn('add', '+ Add a line') + btn('copy', 'Copy the list, no prices') + btn('refill-order', 'Fill in again') + '</div>'
       + '<div class="pr-row">' + area('Notes for this order', 'notes', S.notes, 2) + '</div>'
       + btn('save-order', 'Save material order', 'btn-orange pr-save')
       + '<div class="pr-muted">Saves as planned, one order for each supplier. Nothing is ordered until you call it in.</div></div>';
   }
+
+  const detailsMoved = (est) => ['valley', 'boot', 'drip'].some((k) => str((signedDetails(est) || {})[k]) !== str(est.roofDetails[k]));
 
   function render() {
     const host = $('productionPanel'), l = leadOf(), est = estOf();
@@ -237,6 +274,7 @@
     el.innerHTML = '<div class="panel-head pr-head"><div class="panel-title">From the signed estimate</div></div>'
       + '<div class="pr-muted">Signed ' + esc(new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '. The crew sheet and the material order are filled in from what the customer signed. Check them, change anything, then save. Nothing is ordered or sent by itself.</div>'
       + (CER().hasUnsignedChanges(est) ? '<div class="pr-warn">The estimate has changes the customer has not signed. These use the signed version, so the roof size is left blank.</div>' : '')
+      + (est.roofDetails && !CER().hasUnsignedChanges(est) && detailsMoved(est) ? '<div class="pr-warn">The valley, pipe boot or drip edge pick was changed after signing. These use the signed one.</div>' : '')
       + (older ? '<div class="pr-warn">The customer has signed a newer version since this was saved. Open each one and press Fill in again.</div>' : '')
       + '<div class="pr-row">' + tab('sheet', 'Crew sheet', s)
       + (buildScopeOn() ? btn('build-scope', 'Build scope', 'btn-ghost pr-small', 'title="The same job line by line: exact products, where they go, how they go on and the photos to take"') : '')
@@ -245,10 +283,16 @@
       + '<div class="pr-msg" data-pw-msg aria-live="polite">' + esc(message || '') + '</div>';
   }
 
+  // Same key as script-loader.js's estimates bundle and doc-preflight.js.
+  const SCOPE_JS = '/pro/js/estimate-scope-standard.js?v=10';
   async function open(what, fresh) {
     const est = estOf();
     // The catalog says how each brand is bought and what an unnamed shingle is.
     if (!est || !root.NBDMaterials || !(await root.NBDMaterials.ready())) return;
+    if (signedDetails(est) && !root.NBDEstimateScope) {
+      if (root.ScriptLoader) await root.ScriptLoader.load(SCOPE_JS);
+      if (!root.NBDEstimateScope) { paint('The roof details did not load. Check your connection and try again.'); return; }
+    }
     fill(est, leadOf(), what, fresh); S.open = what; paint();
   }
 
@@ -256,7 +300,7 @@
   async function saveSheet() {
     const est = estOf(), l = leadOf(), id = cp().leadId, s = S.sheet;
     const crewSheet = { estimateId: est.id, signedAt: Number(est.signedPrice.at), jobId: jobOf(l), text: sheetText(s) };
-    ['sq', 'pitch', 'stories', 'layers', 'shingle', 'color', 'work', 'notes'].forEach((k) => { crewSheet[k] = noMoney(s[k]).slice(0, 4000); });
+    ['sq', 'pitch', 'stories', 'layers', 'shingle', 'color', 'details', 'work', 'notes'].forEach((k) => { crewSheet[k] = noMoney(s[k]).slice(0, 4000); });
     const patch = { crewSheet, accessNotes: str(s.access).slice(0, 1000) };
     await root.updateDoc(root.doc(root.db, 'leads', id), Object.assign({}, patch, { updatedAt: now() }));
     Object.assign(l, patch); if (root._leadDoc) Object.assign(root._leadDoc, patch);

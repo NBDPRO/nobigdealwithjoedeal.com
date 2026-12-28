@@ -3492,6 +3492,9 @@
   /**
    * Validate, persist, and fire the document generator.
    */
+  // Same key as script-loader.js's estimates bundle (tests/roof-details-on-contract-2026-12-28.test.js compares them).
+  var SCOPE_JS = 'js/estimate-scope-standard.js?v=10';
+
   async function submit() {
     // A money or number box holding something that isn't a number reads as
     // blank to the page, so a typo silently became $0 on a signed change order
@@ -3681,6 +3684,19 @@
     } catch (err) {
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
       return;
+    }
+
+    // The contract states the roof details picked on its estimate (valleys, pipe boot color, drip edge color) in the
+    // quote's words, from the estimate builder's file, loaded only here. No wording, no contract: never one that
+    // quietly leaves them out.
+    if (state.type === 'contract' && state.estimate && state.estimate.roofDetails) {
+      if (!window.NBDEstimateScope && window.ScriptLoader) await window.ScriptLoader.load(SCOPE_JS);
+      if (!window.NBDEstimateScope) {
+        toast('The roof details on this estimate did not load. Check your connection and try again.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Generate Document →'; }
+        return;
+      }
+      mergedData.roofDetails = state.estimate.roofDetails;
     }
 
     // Which customer this document is for (Grok QA 2026-12-20, P0). generate()

@@ -63,6 +63,7 @@
     ['#v2search', 'scope items'], ['#v2cats', 'scope items'], ['#v2items', 'scope items'],
     ['#v2scopeList', 'scope items review'],
     ['#v2customLines', 'scope items review'],   // custom flat lines + O&P / tax opt-in (J-021)
+    ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
     ['.v2-total-card', 'review'],

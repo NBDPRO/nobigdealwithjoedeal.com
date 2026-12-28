@@ -72,7 +72,7 @@ section('standard scope lines');
   const own = S.resolveScopeLines({ estimateScope: { lines: { nailing: 'Panels are clipped to the deck.', flashings: '' } } }, { covering: 'other' });
   ok('non-shingle roof: a company\'s own wording for a line still wins, and so does a line it removed', line(own, 'nailing').text === 'Panels are clipped to the deck.' && !own.some(l => l.key === 'flashings') && line(own, 'underlayment').label === 'Underlayment');
   ok('a shingle roof, and a roof whose covering is not known, keep the standard wording', ['shingle', null, undefined, ''].every(c => S.resolveScopeLines({}, { squares: 28.5, covering: c }).map(l => l.label + l.text).join('|') === lines.map(l => l.label + l.text).join('|')));
-  ok('the subject-to-confirmation box has a wording with no shingle in it', !/shingle/i.test(S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT) && S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT === S.SUBJECT_TO_CONFIRMATION_TEXT.replace('shingle color', 'product color') && /shingle color/.test(S.SUBJECT_TO_CONFIRMATION_TEXT));
+  ok('the subject-to-confirmation box has a wording with no shingle in it', !/shingle/i.test(S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT) && S.NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT === S.SUBJECT_TO_CONFIRMATION_TEXT.replace('shingle color, pipe boot color, drip edge color', 'product color') && /shingle color/.test(S.SUBJECT_TO_CONFIRMATION_TEXT));
   // The underlayment line is the same sentence on every document. "The product for your package is named in the package
   // table." was taken out (owner, 2026-12-15), so the old ctx.packages flag no longer changes anything.
   const UNDER = 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
