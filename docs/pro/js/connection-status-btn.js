@@ -15,126 +15,51 @@
 'use strict';
 
 // ── CSS ──────────────────────────────────────────────────────
+// Comments live out here: the ones inside the style string ship to every page load.
+// #nbd-conn-btn color: a <button> with no color of its own paints the UA's
+// buttontext (black), so the ↻ beside the status dot was invisible on the
+// always-dark header in BOTH modes (1.08:1 dark, 1.13:1 light; phone audit
+// views#11, 2026-09-25). The bar is a fixed near-black (dashboard-app.css header),
+// so the glyph gets the same fixed light ink the rest of the chrome uses; its own
+// opacity:.5 keeps it the quiet secondary cue it was drawn as.
+// min-width/height: it measured 33x19 on desktop, under the 24px minimum target
+// (WCAG 2.5.8; 2026-10-23 audit), and 31x19 on phones, in a header where every
+// neighbour is 40-44px (2026-10-03). The glyphs stay centred and the same size.
+// .conn-label: the state in words is for computers, the phone header has no room.
+// ::after is the desktop hover tooltip; conn-spin runs on a refresh tap.
 function injectCSS() {
   if (document.getElementById('nbd-conn-btn-css')) return;
   const style = document.createElement('style');
   style.id = 'nbd-conn-btn-css';
   style.textContent = `
-
-#nbd-conn-btn {
-  background:transparent;
-  border:none;
-  /* A <button> with no color of its own paints the UA's buttontext — black —
-     so the ↻ beside the status dot was invisible on the always-dark header
-     in BOTH modes (1.08:1 dark, 1.13:1 light; phone audit views#11,
-     2026-09-25). The bar is a fixed near-black (dashboard-app.css header),
-     so the glyph gets the same fixed light ink the rest of the chrome uses;
-     its own opacity:.5 keeps it the quiet secondary cue it was drawn as. */
-  color:#e8eaf0;
-  cursor:pointer;
-  font-size:15px;
-  padding:4px 6px;
-  transition:color .15s, transform .15s;
-  line-height:1;
-  position:relative;
-  -webkit-tap-highlight-color:transparent;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  /* Desktop too (2026-10-24): it measured 33x19, under the 24px minimum
-     target (WCAG 2.5.8; 2026-10-23 audit). Phones get 44px below. */
-  min-width:24px;
-  min-height:24px;
-}
-#nbd-conn-btn:active {
-  transform:scale(.88);
-}
-/* Phones (2026-10-03): the button measured 31x19 — a dot and a 11px ↻ —
-   in a header where every neighbour is 40-44px. 44x44 like them; the
-   glyphs stay centred and the same size. */
+#nbd-conn-btn { background:transparent; border:none; color:#e8eaf0; cursor:pointer; font-size:15px; padding:4px 6px; transition:color .15s, transform .15s; line-height:1; position:relative; -webkit-tap-highlight-color:transparent; display:flex; align-items:center; justify-content:center; min-width:24px; min-height:24px; }
+#nbd-conn-btn:active { transform:scale(.88); }
 @media (max-width:768px), (pointer:coarse) {
   #nbd-conn-btn { min-width:44px; min-height:44px; padding:0 4px; }
 }
-
-/* The dot indicator */
-.conn-dot {
-  width:8px;
-  height:8px;
-  border-radius:50%;
-  transition:background .3s, box-shadow .3s;
-}
-
-/* The state in words: computers only, the phone header has no room */
-.conn-label {
-  margin-left:6px;
-  font-size:12px;
-  color:#9ca3af;
-  white-space:nowrap;
-}
+.conn-dot { width:8px; height:8px; border-radius:50%; transition:background .3s, box-shadow .3s; }
+.conn-label { margin-left:6px; font-size:12px; color:#9ca3af; white-space:nowrap; }
 #nbd-conn-btn:hover .conn-label { color:#e8eaf0; }
 @media (max-width:768px) {
   .conn-label { display:none; }
 }
-
-/* States */
-.conn-dot.online {
-  background:var(--green);
-  box-shadow:0 0 6px rgba(16,185,129,.5);
-}
-.conn-dot.loading {
-  background:var(--gold);
-  box-shadow:0 0 6px rgba(251,191,36,.4);
-  animation:conn-pulse 1.4s ease-in-out infinite;
-}
-.conn-dot.offline {
-  background:var(--red);
-  box-shadow:0 0 6px rgba(239,68,68,.4);
-  animation:conn-pulse 1.4s ease-in-out infinite;
-}
-
+.conn-dot.online { background:var(--green); box-shadow:0 0 6px rgba(16,185,129,.5); }
+.conn-dot.loading { background:var(--gold); box-shadow:0 0 6px rgba(251,191,36,.4); animation:conn-pulse 1.4s ease-in-out infinite; }
+.conn-dot.offline { background:var(--red); box-shadow:0 0 6px rgba(239,68,68,.4); animation:conn-pulse 1.4s ease-in-out infinite; }
 @keyframes conn-pulse {
   0%,100% { opacity:1; transform:scale(1); }
   50%     { opacity:.5; transform:scale(.85); }
 }
-
-/* Spin animation on refresh tap */
-#nbd-conn-btn.refreshing .conn-dot {
-  animation:conn-spin .6s ease;
-}
+#nbd-conn-btn.refreshing .conn-dot { animation:conn-spin .6s ease; }
 @keyframes conn-spin {
   from { transform:rotate(0deg); }
   to   { transform:rotate(360deg); }
 }
-
-/* Tooltip on hover (desktop) */
-#nbd-conn-btn::after {
-  content:attr(data-tooltip);
-  position:absolute;
-  top:calc(100% + 6px);
-  left:50%;
-  transform:translateX(-50%);
-  background:var(--s, #111318);
-  border:1px solid var(--br, #1e2530);
-  color:var(--t, #e8eaf0);
-  font-family:'Barlow Condensed',sans-serif;
-  font-size:10px;
-  font-weight:600;
-  letter-spacing:.04em;
-  white-space:nowrap;
-  padding:4px 10px;
-  border-radius:6px;
-  pointer-events:none;
-  opacity:0;
-  transition:opacity .15s;
-  z-index:var(--z-overlay-top);
-}
-#nbd-conn-btn:hover::after {
-  opacity:1;
-}
+#nbd-conn-btn::after { content:attr(data-tooltip); position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%); background:var(--s, #111318); border:1px solid var(--br, #1e2530); color:var(--t, #e8eaf0); font-family:'Barlow Condensed',sans-serif; font-size:10px; font-weight:600; letter-spacing:.04em; white-space:nowrap; padding:4px 10px; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .15s; z-index:var(--z-overlay-top); }
+#nbd-conn-btn:hover::after { opacity:1; }
 @media (max-width:768px) {
   #nbd-conn-btn::after { display:none; }
 }
-
   `;
   document.head.appendChild(style);
 }
@@ -184,7 +109,7 @@ function waiting() {
 }
 function showOffline() {
   const q = waiting();
-  updateStatus('offline', q.n ? `Offline, ${q.text} saved on this device — tap to retry` : 'Offline — tap to retry', q.n ? `Offline · ${q.n}` : 'Offline');
+  updateStatus('offline', q.n ? `Offline, ${q.text} saved on this device` : 'Offline', q.n ? `Offline · ${q.n}` : 'Offline');
 }
 
 
@@ -198,11 +123,11 @@ function updateStatus(newStatus, tooltip, label) {
   if (dot) {
     dot.className = 'conn-dot ' + newStatus;
   }
-  btn.setAttribute('data-tooltip', tooltip);
+  btn.setAttribute('data-tooltip', tooltip + ({ online: ' — tap to refresh', offline: ' — tap to retry' }[newStatus] || ''));
   const words = btn.querySelector('.conn-label');
   if (words && words.textContent !== label) words.textContent = label;
   // starts with the visible words, so voice control can say them
-  btn.setAttribute('aria-label', `${label}. ${tooltip.replace(/ — tap to \w+$/, '')}. Refresh`);
+  btn.setAttribute('aria-label', `${label}. ${tooltip}. Refresh`);
 }
 
 
@@ -222,46 +147,25 @@ function checkStatus() {
     return;
   }
 
-  // Check CRM health badge if it exists
+  // The CRM health badge, when it exists; else auth alone
   const healthBadge = document.getElementById('crmHealthBadge');
-  if (healthBadge) {
-    if (healthBadge.classList.contains('healthy')) {
-      _loadingSince = 0;
-      const leadCount = window._leads?.length || 0;
-      const q = waiting();
-      if (q.n) updateStatus('loading', `${q.text} still uploading — tap to refresh`, `${q.n} uploading`);
-      else updateStatus('online', `Connected, ${leadCount} leads — tap to refresh`, 'Synced');
-    } else if (healthBadge.classList.contains('loading')) {
-      // Watchdog: if we've been "loading" longer than the timeout,
-      // assume the load silently hung and surface a retry affordance.
-      if (!_loadingSince) _loadingSince = Date.now();
-      const stuckFor = Date.now() - _loadingSince;
-      if (stuckFor > STUCK_LOADING_MS) {
-        updateStatus('offline', 'Connection stuck — tap to retry', 'Sync failed');
-      } else {
-        updateStatus('loading', 'Loading your data…', 'Loading');
-      }
-    } else if (healthBadge.classList.contains('error')) {
-      _loadingSince = 0;
-      updateStatus('offline', 'Connection error — tap to retry', 'Sync failed');
-    } else {
-      // Default: check if we have auth
-      _loadingSince = 0;
-      if (window.auth?.currentUser) {
-        updateStatus('online', 'Connected — tap to refresh', 'Synced');
-      } else {
-        updateStatus('loading', 'Signing in…', 'Connecting');
-      }
-    }
-  } else {
-    // No health badge — just use navigator.onLine + auth
-    if (window.auth?.currentUser) {
-      _loadingSince = 0;
-      updateStatus('online', 'Connected — tap to refresh', 'Synced');
-    } else {
-      updateStatus('loading', 'Signing in…', 'Connecting');
-    }
+  const is = (state) => !!healthBadge && healthBadge.classList.contains(state);
+  if (!is('healthy') && is('loading')) {
+    // Watchdog: if we've been "loading" longer than the timeout,
+    // assume the load silently hung and surface a retry affordance.
+    if (!_loadingSince) _loadingSince = Date.now();
+    if (Date.now() - _loadingSince > STUCK_LOADING_MS) updateStatus('offline', 'Connection stuck', 'Sync failed');
+    else updateStatus('loading', 'Loading your data…', 'Loading');
+    return;
   }
+  _loadingSince = 0;
+  if (is('healthy')) {
+    const q = waiting();
+    if (q.n) updateStatus('loading', `${q.text} still uploading`, `${q.n} uploading`);
+    else updateStatus('online', `Connected, ${window._leads?.length || 0} leads`, 'Synced');
+  } else if (is('error')) updateStatus('offline', 'Connection error', 'Sync failed');
+  else if (window.auth?.currentUser) updateStatus('online', 'Connected', 'Synced');
+  else updateStatus('loading', 'Signing in…', 'Connecting');
 }
 
 
@@ -320,7 +224,7 @@ async function handleTap() {
     checkStatus();
 
   } catch(e) {
-    updateStatus('offline', 'Refresh failed — tap to retry', 'Sync failed');
+    updateStatus('offline', 'Refresh failed', 'Sync failed');
   }
 
   if (btn) btn.classList.remove('refreshing');

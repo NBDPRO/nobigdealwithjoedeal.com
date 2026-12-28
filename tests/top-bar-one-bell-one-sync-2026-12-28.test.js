@@ -87,6 +87,7 @@ function page(o) {
     ok('offline with work saved here -> "Offline · 1"', T.words() === 'Offline · 1' && /1 change saved on this device/.test(T.conn().getAttribute('aria-label')), T.conn().getAttribute('aria-label'));
     T = await at({ health: 'error', photos: 2 });
     ok('a failed load wins over waiting photos -> "Sync failed", red', T.words() === 'Sync failed' && /offline/.test(T.dot()), T.words());
+    ok('...and its hint offers the retry', T.conn().getAttribute('data-tooltip') === 'Connection error — tap to retry', T.conn().getAttribute('data-tooltip'));
     T = await at({ health: 'loading' });
     ok('still loading -> "Loading"', T.words() === 'Loading');
     T = await at({ noLayer: true, changes: 1 });
