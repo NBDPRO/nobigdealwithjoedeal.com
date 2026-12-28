@@ -441,6 +441,8 @@ Object.assign(exports, remoteSigningFunctions);
 // exports _test. See functions/in-person-signing.js.
 exports.recordInPersonSignature = require('./in-person-signing').recordInPersonSignature;
 exports.recordAtticOverride = require('./attic-override').recordAtticOverride;
+// One-file expense import (2026-12-27, J-085, flag bulkExpenseImport): saves the rows the owner approved, or none. By name only: it also exports _test.
+exports.expenseImport = require('./expense-import').expenseImport;
 // Paper certification (2026-11-18, flag docClauseSetV1): the rep certifies an uploaded paper-signed document; the server writes
 // the attestation and files the contract through the job spine. By name only: paper-cert.js also exports _test.
 exports.attestWetSigned = require('./paper-cert').attestWetSigned;

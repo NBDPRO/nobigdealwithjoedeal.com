@@ -267,7 +267,7 @@ const rows = (c) => [...DB.docs.entries()].filter(([k]) => k.startsWith(c + '/')
   r = await call(jo, { action: 'sent', id: txt.id, body: 'Hi Maria, Joe from No Big Deal — Thursday works?\nReply STOP to opt out.' });
   const sms = rows('sms_log');
   ok('sent → one sms_log row with leadId + uid + date (comm-log contract)', r.r && r.r.ok === true && sms.length === 1 && sms[0].leadId === 'ok1' && sms[0].uid === NBD && !!sms[0].date && sms[0].companyId === NBD && sms[0].status === 'sent_by_owner' && /Thursday works/.test(sms[0].body), JSON.stringify(sms));
-  ok('…a note on the customer\'s card', rows('notes').some((n) => n.leadId === 'ok1' && n.userId === NBD && /Texted from my phone/.test(n.text) && /drafted by Marcus/.test(n.text)));
+  ok('…a note on the customer\'s card', rows('notes').some((n) => n.leadId === 'ok1' && n.userId === NBD && /Texted from my phone/.test(n.text) && /drafted by Henry Ford/.test(n.text)));
   const after = DB.docs.get('agent_inbox/' + txt.id);
   ok('…and the item is sent_by_owner with the edited text', after.status === 'sent_by_owner' && after.decidedBy === NBD && /Thursday works/.test(after.text) && /^sms_log:/.test(after.result || ''));
   r = await call(jo, { action: 'sent', id: txt.id, body: 'Hi Maria, Joe from No Big Deal — Thursday works?\nReply STOP to opt out.' });

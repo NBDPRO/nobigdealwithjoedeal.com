@@ -13,7 +13,7 @@
  *      touched; a failure reports the run failed (softFail); the 'server'
  *      platform stamp, which no key can be minted with
  *
- * The filing itself (dedupe on the second run, drafts "Not checked by Quinn",
+ * The filing itself (dedupe on the second run, drafts "Not checked by Lincoln",
  * keyPlatform 'server' on the item) runs against the Firestore emulator in
  * tests/office-planner.integration.test.js.
  *

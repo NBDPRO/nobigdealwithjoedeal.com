@@ -281,8 +281,8 @@ function quinnLabel(item) {
   if (!quinnGated(item)) return null;
   const s = quinnState(item);
   if (s === 'passed') return null;
-  if (s === 'flagged') return 'Quinn flagged: ' + clean((item.quinn && item.quinn.reason) || item.quinnNote || 'see the note', 500);
-  return 'Not checked by Quinn';
+  if (s === 'flagged') return CHECKER_NAME + ' flagged: ' + clean((item.quinn && item.quinn.reason) || item.quinnNote || 'see the note', 500);
+  return 'Not checked by ' + CHECKER_NAME;
 }
 /** The owner's send: null when it may go, else the failed-precondition message. */
 function sendGateProblem(item, confirmUnverified) {
@@ -323,21 +323,26 @@ const FILE = ['file_note', 'file_reminder', 'file_report'];
 
 // ── Bots → tools ───────────────────────────────────────────────────────
 // Nova is deliberately absent: no NBD key can be made for her.
+// `name` is a label only: Joe's Legends names since 2026-12-27. The ids (cos,
+// marcus, quinn…) are what keys, inbox items, audit rows, pauses and the office
+// planner store, so an id never changes when a bot is renamed.
 const BOTS = {
-  cos:    { name: 'Chief of Staff', tools: ['crm_summary', 'schedule', 'overdue_followups', 'collected_revenue', 'lead_sources', 'inbox_pending', 'team_activity', 'closes_this_week', 'file_report'] },
-  marcus: { name: 'Marcus · NBD Ops', tools: READ.concat(['estimates_status', 'closes_this_week', 'storm_near_customers', 'match_photo_location', 'rules_reference', 'review_sprint'], FILE, ['draft_text', 'draft_email']) },
-  quinn:  { name: 'Quinn · Fact & Compliance', tools: READ.concat(['estimates_status', 'collected_revenue', 'rules_reference', 'storm_near_customers', 'inbox_pending', 'verify_item', 'file_report']) },
-  tucker: { name: 'Tucker · Customer Care', tools: ['post_job', 'list_leads', 'lead_detail', 'overdue_followups', 'estimates_status', 'rules_reference', 'review_sprint', 'file_note', 'file_reminder', 'draft_text', 'draft_email'] },
-  dana:   { name: 'Dana · Marketing', tools: ['crm_summary', 'lead_sources', 'rules_reference', 'file_report', 'file_social_draft'] },
-  frank:  { name: 'Frank · Finance', tools: ['crm_summary', 'collected_revenue', 'job_profit', 'margin_review', 'lead_sources', 'estimates_status', 'closes_this_week', 'post_job', 'file_report', 'file_reminder'] },
-  priya:  { name: 'Priya · Product Manager', tools: ['team_activity', 'file_report', 'file_social_draft'] },
-  theo:   { name: 'Theo · Venture Scout', tools: ['crm_summary', 'lead_sources', 'file_report'] },
+  cos:    { name: 'JFK · Chief of Staff', tools: ['crm_summary', 'schedule', 'overdue_followups', 'collected_revenue', 'lead_sources', 'inbox_pending', 'team_activity', 'closes_this_week', 'file_report'] },
+  marcus: { name: 'Henry Ford · NBD Ops', tools: READ.concat(['estimates_status', 'closes_this_week', 'storm_near_customers', 'match_photo_location', 'rules_reference', 'review_sprint'], FILE, ['draft_text', 'draft_email']) },
+  quinn:  { name: 'Lincoln · Fact & Compliance', tools: READ.concat(['estimates_status', 'collected_revenue', 'rules_reference', 'storm_near_customers', 'inbox_pending', 'verify_item', 'file_report']) },
+  tucker: { name: 'Dale Carnegie · Customer Care', tools: ['post_job', 'list_leads', 'lead_detail', 'overdue_followups', 'estimates_status', 'rules_reference', 'review_sprint', 'file_note', 'file_reminder', 'draft_text', 'draft_email'] },
+  dana:   { name: 'Ogilvy · NBD Marketing', tools: ['crm_summary', 'lead_sources', 'rules_reference', 'file_report', 'file_social_draft'] },
+  frank:  { name: 'Ben Franklin · Business Finance', tools: ['crm_summary', 'collected_revenue', 'job_profit', 'margin_review', 'lead_sources', 'estimates_status', 'closes_this_week', 'post_job', 'file_report', 'file_reminder'] },
+  priya:  { name: 'Priya · Product Manager (dormant until NBD Pro launch)', tools: ['team_activity', 'file_report', 'file_social_draft'] },
+  theo:   { name: 'Edison · New Opportunities', tools: ['crm_summary', 'lead_sources', 'file_report'] },
   // Personal side (Jo, 2026-10-02): these read ONLY the key owner's own
   // tracker (userSettings/{ownerUid}.dsSnapshot / dsReviews) — never the CRM.
   // Their keys are made with scope 'personal' and checked on every call.
   coach:  { name: 'Coach · Personal', scope: 'personal', tools: ['my_today', 'my_week', 'my_reviews'] },
   board:  { name: 'Finance Board · Personal', scope: 'personal', tools: ['my_money', 'my_week', 'my_reviews'] },
 };
+// The fact checker's short name, for the owner's send warnings (the Quinn gate).
+const CHECKER_NAME = BOTS.quinn.name.split(' · ')[0];
 const PERSONAL_TOOLS = ['my_today', 'my_week', 'my_reviews', 'my_money'];
 function isPersonalBot(botId) { return Object.prototype.hasOwnProperty.call(BOTS, botId) && BOTS[botId].scope === 'personal'; }
 function isPersonalTool(name) { return PERSONAL_TOOLS.indexOf(name) !== -1; }

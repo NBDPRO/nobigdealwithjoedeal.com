@@ -74,7 +74,7 @@ const L = require(path.join(ROOT, 'functions', 'agent-mcp-logic.js'));
   ok('…while documenting damage / meeting the adjuster is fine', L.claimWordingProblem('We document the damage and meet the adjuster; the claim stays hers.') === null);
 
   console.log('E. protocol + guards');
-  ok('initialize echoes a supported protocol version and names the bot', L.initializeResult({ protocolVersion: '2025-03-26' }, 'marcus').protocolVersion === '2025-03-26' && /Marcus/.test(L.initializeResult({}, 'marcus').instructions) && L.initializeResult({ protocolVersion: '1999' }, 'cos').protocolVersion === L.PROTOCOL_VERSIONS[0]);
+  ok('initialize echoes a supported protocol version and names the bot', L.initializeResult({ protocolVersion: '2025-03-26' }, 'marcus').protocolVersion === '2025-03-26' && /Henry Ford/.test(L.initializeResult({}, 'marcus').instructions) && L.initializeResult({ protocolVersion: '1999' }, 'cos').protocolVersion === L.PROTOCOL_VERSIONS[0]);
   const src = read('functions/agent-mcp.js');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   ok('keys: Bearer nbdk_… → SHA-256 doc lookup, must be active and for a known bot', /\^Bearer\\s\+\(nbdk_/.test(src) && /db\(\)\.collection\('agent_keys'\)\.doc\(id\)\.get\(\)/.test(src) && /if \(!k \|\| k\.active !== true\) return refuse\(\);/.test(src) && /if \(!hasOwn\(L\.BOTS, k\.botId\)\) return refuse\(\);/.test(src) && /b\.active !== true \|\| b\.companyId !== k\.companyId\) return refuse\(\);/.test(src));
@@ -110,10 +110,10 @@ const L = require(path.join(ROOT, 'functions', 'agent-mcp-logic.js'));
     const filed = (await call(marcus, 'file_note', { lead_id: 'mL1', text: 'Went quiet after the June estimate.' })).result;
     const fid = JSON.parse(filed.content[0].text).item_id;
     const item = (await db.doc('agent_inbox/' + fid).get()).data();
-    ok('file_note lands pending + unverified in the company inbox', item && item.status === 'pending' && item.verified === false && item.companyId === CO && item.kind === 'note' && item.bot === 'Marcus · NBD Ops');
+    ok('file_note lands pending + unverified in the company inbox', item && item.status === 'pending' && item.verified === false && item.companyId === CO && item.kind === 'note' && item.bot === 'Henry Ford · NBD Ops');
     await call(marcus, 'file_reminder', { lead_id: 'mL1', text: 'Call Maria', due_date: '2026-10-09' });
     const notifs = (await db.collection('notifications').where('type', '==', 'agent_inbox').where('userId', '==', CO).get()).docs.map((d) => d.data());
-    ok('one bell notification per bot per day, counting filings', notifs.length === 1 && notifs[0].count === 2 && /Marcus/.test(notifs[0].title), JSON.stringify(notifs.map((n) => n.title)));
+    ok('one bell notification per bot per day, counting filings', notifs.length === 1 && notifs[0].count === 2 && /Henry Ford/.test(notifs[0].title), JSON.stringify(notifs.map((n) => n.title)));
     const foreign = (await call(marcus, 'file_note', { lead_id: 'mX1', text: 'x' })).result;
     ok('another company\'s customer is refused', foreign.isError === true);
     const ky = (await call(marcus, 'file_note', { lead_id: 'mL1', text: 'Tell her we will handle the insurance claim.' })).result;
@@ -122,7 +122,7 @@ const L = require(path.join(ROOT, 'functions', 'agent-mcp-logic.js'));
     ok('CoS calling a tool outside its role is refused', denied.isError === true && /not part of your role/.test(denied.content[0].text));
     const v = (await call(quinn, 'verify_item', { item_id: fid, ok: true, note: 'Matches the June estimate date.' })).result;
     const after = (await db.doc('agent_inbox/' + fid).get()).data();
-    ok('Quinn\'s verify_item marks it checked', !v.isError && after.verified === true && /Quinn/.test(after.verifiedBy));
+    ok('Quinn\'s verify_item marks it checked', !v.isError && after.verified === true && /Lincoln/.test(after.verifiedBy));
   } else {
     console.log('F. (skipped — no FIRESTORE_EMULATOR_HOST)');
   }

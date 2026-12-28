@@ -5,12 +5,12 @@
  *   - system-logic driveOff: "All synced" only when both real queues are known and
  *     empty; "2 photos still uploading" / "1 change still syncing" from the counts;
  *     null (say nothing) when unknown
- *   - trayItems: a photos item only while the photo upload queue holds some (a dot on
- *     the phone's clock); the existing items unchanged
+ *   - queued photos reach the header's one sync button through NBDOS.photosWaiting()
+ *     (2026-12-28; the tray had a photos item of its own until then)
  *   - system.js over the fake DOM: the counts come from NBDOfflineSync.countPending
  *     (Firestore's own on-device mutation queue, null = unknown) and
  *     NBDPhotoQueueStore.pendingForUid (this member's rows only), never a default; the
- *     Control Center shows the line, the tray shows the photos; nothing when unknown
+ *     Control Center shows the line; nothing when unknown
  *   - lazy: system.js / system-logic.js load at runtime (layout-system.js), no <script> tag
  *
  * Run: node tests/nbd-os-drive-off-2026-11-09.test.js
@@ -57,7 +57,6 @@ function sys(o) {
   vm.runInContext(SYS, W, { filename: 'system.js' });
   return T;
 }
-const tray = (T) => T.document.getElementById('osTray');
 const sheetBody = (T) => T.document.getElementById('osSheetBody');
 
 (async () => {
@@ -77,24 +76,25 @@ const sheetBody = (T) => T.document.getElementById('osSheetBody');
     ok('junk counts are unknown, not zero', L.driveOff({ writes: 'x', photos: NaN }) === null && L.driveOff({ writes: -1, photos: 0 }) === null);
   });
 
-  console.log('\n2. trayItems: a photos item only while photos are queued');
+  console.log('\n2. queued photos go to the header\'s one sync button, not to the tray (2026-12-28)');
   await G(async () => {
-    ok('a calm day is unchanged (sync + notifs)', L.trayItems({ online: true, pending: 0, unread: 0, photos: 0 }).map((x) => x.id).join() === 'sync,notifs');
-    const t = L.trayItems({ online: true, photos: 2 });
-    const ph = t.filter((x) => x.id === 'photos')[0];
-    ok('2 photos -> a "2 photos" item labelled "still uploading", tone warn', !!ph && ph.text === '2 photos' && ph.label === '2 photos still uploading' && ph.tone === 'warn', J(ph));
-    ok('offline: "waiting for signal"', L.trayItems({ online: false, photos: 1 }).filter((x) => x.id === 'photos')[0].label === '1 photo waiting for signal');
-    ok('...and it puts a dot on the phone\'s clock (clockAlerts)', L.clockAlerts(t).some((x) => x.id === 'photos'));
-    ok('unknown or junk photos -> no item', !L.trayItems({ photos: null }).some((x) => x.id === 'photos') && !L.trayItems({ photos: 'x' }).some((x) => x.id === 'photos'));
+    ok('no photos item in the tray', L.trayItems({ online: true, photos: 2 }).length === 0);
+    const Tp = sys({ writes: 0, photos: 2 });
+    let told = 0;
+    Tp.W.addEventListener('nbd:sync-queue', () => { told++; });
+    ok('unknown before the first read -> 0, never a guess', Tp.W.NBDOS.photosWaiting() === 0);
+    await flush(); await flush();
+    ok('photosWaiting() is this member\'s queued photos, and the sync button is told to repaint', Tp.W.NBDOS.photosWaiting() === 2 && told >= 1, Tp.W.NBDOS.photosWaiting() + ' / ' + told);
+    Tp.W.NBDOS.off();
+    ok('the layer switched off answers 0', Tp.W.NBDOS.photosWaiting() === 0);
   });
 
-  console.log('\n3. system.js: the line in the Control Center and the tray, from the real queues');
+  console.log('\n3. system.js: the line in the Control Center, from the real queues');
   await G(async () => {
     const T = sys({ writes: 0, photos: 2 });
     await flush(); await flush();
     ok('it asked Firestore\'s mutation queue and this member\'s photo rows (uid u1), never the unfiltered count', T.W.queueCalls.indexOf('countPending') !== -1 && T.W.queueCalls.indexOf('pendingForUid:u1') !== -1 &&
       T.W.queueCalls.indexOf('count') === -1 && T.W.queueCalls.indexOf('lastKnownCount') === -1, J(T.W.queueCalls));
-    ok('the tray shows "2 photos"', /2 photos/.test(text(tray(T))) && !!tray(T).querySelector('[data-tray="photos"]'), tray(T) && tray(T).innerHTML.slice(0, 300));
     T.W.NBDOS.open('control');
     await flush(); await flush();
     const cc = sheetBody(T);
@@ -109,7 +109,7 @@ const sheetBody = (T) => T.document.getElementById('osSheetBody');
     await flush(); await flush();
     T0.W.NBDOS.open('control');
     await flush(); await flush();
-    ok('both queues empty -> "All synced"', /All synced/.test(text(sheetBody(T0))) && !tray(T0).querySelector('[data-tray="photos"]'));
+    ok('both queues empty -> "All synced"', /All synced/.test(text(sheetBody(T0))));
     const Tu = sys({ writes: null, photos: 0 });   // a memory cache: Firestore's queue can't be read
     await flush(); await flush();
     Tu.W.NBDOS.open('control');

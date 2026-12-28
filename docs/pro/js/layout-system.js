@@ -321,7 +321,7 @@
     blurb: 'Turn the screen to the homeowner: their photos, packages and prices, with your costs and other customers hidden.',
     surfaces: SURFACES, tier: 'free',
     script: 'js/layouts/present.js', css: 'css/layouts/present.css',
-    needs: { script: ['js/layouts/kit.js', 'js/accepted-tier-chip.js?v=5', 'js/roof-systems.js?v=1', 'js/deal-packet.js?v=1', 'js/layouts/present-logic.js'], css: ['css/layouts/kit.css', 'css/layouts/present.css'] },
+    needs: { script: ['js/layouts/kit.js', 'js/accepted-tier-chip.js?v=5', 'js/roof-systems.js?v=2', 'js/deal-packet.js?v=1', 'js/layouts/present-logic.js'], css: ['css/layouts/kit.css', 'css/layouts/present.css'] },
     supports: { wallpaper: false, glass: false, sunlight: false },
   });
 
@@ -978,9 +978,9 @@
   var systemLoading = null;
   function loadSystemLayer() {
     if (systemLoading) return systemLoading;
-    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=5'] } })
+    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=6'] } })
       .then(function () { return loadScriptPath('js/os/system-logic.js'); })
-      .then(function () { return loadScriptPath('js/os/system.js?v=3'); });
+      .then(function () { return loadScriptPath('js/os/system.js?v=4'); });
     return systemLoading;
   }
 
