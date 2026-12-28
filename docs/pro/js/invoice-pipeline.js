@@ -1809,6 +1809,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
    * or more jobs, or no estimate date, it stays out as before: the final
    * invoice then shows no credit for it (visible on the paper, the rep fixes
    * it) — never a silent credit to the wrong job.
+   *
+   * opts.estimateId (2026-12-28): a PAID invoice made from this same estimate is
+   * this job's, stamp or not. Without it a job paid in full was billed again.
    */
   function jobInvoicesOf(invoices, jobId, opts) {
     const jid = _jbJobId(jobId);
@@ -1822,6 +1825,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       const ij = _jbJobId(inv.jobId);
       if (jid && ij) return ij === jid;
       if (st !== 'paid') return true;
+      if (o.estimateId && inv.estimateId === o.estimateId) return true;
       return adopt && !ij && _jbMs(inv.createdAt) >= sinceMs;
     }).sort(function (a, b) { return _jbMs(a.createdAt) - _jbMs(b.createdAt); });
   }
@@ -2305,7 +2309,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // was paid after this estimate (nbd:job-billing jobInvoicesOf opts).
         const jobs = jobId ? await _loadLeadJobs(db, est.leadId) : null;
         const plan = planJobInvoice(Math.round(Number(total) * 100), existing, jobId,
-          { soleJob: soleJobOf(jobs, jobId), since: est.createdAt });
+          { soleJob: soleJobOf(jobs, jobId), since: est.createdAt, estimateId });
         if (plan.action === 'open' && plan.invoiceId) {
           // An insurance invoice made before the carrier's numbers were on
           // the claim bills nothing (awaitingCarrierNumbers). Opening it again
@@ -4777,7 +4781,9 @@ td:first-child { word-break: break-word; }
    *   { lead, invoices, estimate?, estimateId?, totalsOpts?, supplements? }
    * → { kind: 'existing', invoices: [live…] }   pay the job's live invoice
    *   | { kind: 'estimate', estimateId, totalCents, supplementCents }   make it
-   *     from the estimate (totalCents includes approved supplements)
+   *     from the estimate (totalCents includes approved supplements, less what
+   *     paid invoices already cover: creditedCents)
+   *   | { kind: 'paid', totalCents, invoiceId }   earlier invoices cover it all
    *   | { kind: 'jobValue', suggestedCents }    the rep confirms a total
    */
   function recordPaymentTarget(ctx) {
@@ -4800,7 +4806,14 @@ td:first-child { word-break: break-word; }
       const t = applySupplementsToTotals(base, Array.isArray(ctx.supplements) ? ctx.supplements : []);
       const c = Math.round(Number(t.total) * 100);
       const supC = Math.round(Number(t.supplementTotal) * 100) || 0;
-      if (c > 0) return { kind: 'estimate', estimateId: estId, totalCents: c, supplementCents: supC, jobId };
+      if (c > 0) {
+        // The same plan the invoice is made by, so the sheet never offers to bill
+        // a paid job again, or the whole price after a paid deposit.
+        const plan = planJobInvoice(c, ctx.invoices, jobId, { estimateId: estId });
+        if (plan.action === 'open') return { kind: 'paid', totalCents: c, invoiceId: plan.invoiceId, jobId };
+        return Object.assign({ kind: 'estimate', estimateId: estId, totalCents: c - plan.creditCents, supplementCents: supC, jobId },
+          plan.creditCents > 0 ? { creditedCents: plan.creditCents } : {});
+      }
     }
     const jv = toCents(Math.max(0, Number(lead.jobValue) || 0));
     return { kind: 'jobValue', suggestedCents: Number.isFinite(jv) && jv > 0 ? jv : 0, jobId };
@@ -5002,8 +5015,12 @@ td:first-child { word-break: break-word; }
       return false;
     }
 
-    const today = localDateInputValue(new Date());
     const fmt = (c) => formatCurrency((Number(c) || 0) / 100);
+    if (target.kind === 'paid') {
+      _toast('This job is paid in full (' + fmt(target.totalCents) + '). To record more, open its paid invoice.', 'info');
+      return false;
+    }
+    const today = localDateInputValue(new Date());
     let targetHtml = '';
     let amountDefault = '';
     if (target.kind === 'existing') {
@@ -5020,7 +5037,9 @@ td:first-child { word-break: break-word; }
            <select id="nbd-rp-inv" class="fi ipx-field ipx-rp-input">${opts}</select>`
         : `<div class="ipx-rp-target" data-rp-target="existing">Applies to the open invoice — ${escHtml(formatCurrency(firstBal))} owed.</div>`;
     } else if (target.kind === 'estimate') {
-      targetHtml = `<div class="ipx-rp-target" data-rp-target="estimate">No invoice yet — saving makes one from the estimate (${escHtml(fmt(target.totalCents))}${target.supplementCents > 0 ? escHtml(', including ' + fmt(target.supplementCents) + ' in approved supplements') : ''}), then records this payment.</div>`;
+      targetHtml = target.creditedCents > 0
+        ? `<div class="ipx-rp-target" data-rp-target="estimate">${escHtml(fmt(target.creditedCents))} is already billed and paid. Saving makes the final invoice for the ${escHtml(fmt(target.totalCents))} left, then records this payment.</div>`
+        : `<div class="ipx-rp-target" data-rp-target="estimate">No invoice yet — saving makes one from the estimate (${escHtml(fmt(target.totalCents))}${target.supplementCents > 0 ? escHtml(', including ' + fmt(target.supplementCents) + ' in approved supplements') : ''}), then records this payment.</div>`;
     } else {
       targetHtml = `<div class="ipx-rp-target" data-rp-target="jobValue">No invoice and no estimate on file. Confirm the job total — saving makes the invoice, then records this payment.</div>
         <label for="nbd-rp-total" class="ipx-label">Job total</label>
@@ -5325,7 +5344,8 @@ td:first-child { word-break: break-word; }
         case 'createInvoiceUI': if (typeof IP.createInvoiceUI === 'function') IP.createInvoiceUI(id); break;
         case 'renderDetail':    if (typeof IP.renderInvoiceDetail === 'function') IP.renderInvoiceDetail(target, id); break;
         case 'sendInvoice':     if (typeof IP.sendInvoiceUI === 'function') IP.sendInvoiceUI(id); break;
-        case 'markPaid':        if (typeof IP.markPaidUI === 'function') IP.markPaidUI(id); break;
+        // The customer page behind the invoice repaints too: it kept saying "$0 paid".
+        case 'markPaid':        if (typeof IP.markPaidUI === 'function') Promise.resolve(IP.markPaidUI(id)).then((paid) => { if (paid && window._customerId && typeof window.loadInvoices === 'function') window.loadInvoices(window._customerId); }); break;
         case 'attachProof': {
           const idx = parseInt(t.dataset.ipIdx, 10);
           const rec = t.dataset.ipRec != null ? Number(t.dataset.ipRec) : NaN;

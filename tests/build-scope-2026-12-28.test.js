@@ -118,6 +118,13 @@ console.log('\nC. Where, how, photos');
   ok('an upgrade is on the build scope and marked as not on the insurance scope', /Copper valley/.test(up.html) && /upgrade, not on the insurance scope/.test(up.html));
 }
 
+{
+  const m3 = Object.assign({}, M, { qtyRules: 3 }), m2 = Object.assign({}, M, { qtyRules: 2 });
+  const make = (m) => EL.resolveEstimate(CODES.map(priced), m, { tier: 'good', mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 });
+  const says = (m) => /Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste\./.test(text(BS.format(make(m), Object.assign({}, META, { measurements: m })).html));
+  ok('labor counted on the measured squares is said on the crew page, and only then', says(m3) && !says(m2), j([says(m3), says(m2)]));
+}
+
 console.log('\nC1b. Decking: bad spots, or the whole roof');
 {
   // A full redeck used to tell the crew to replace only the bad wood (found on a real estimate, 2026-12-28).

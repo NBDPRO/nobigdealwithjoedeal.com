@@ -1205,6 +1205,12 @@
       if (pre < minCents) { addOnsCents.smallRoofMin = minCents - pre; smallRoofApplied = true; }
     }
 
+    // New decking is extra work the per-square rate does not cover (Joe,
+    // 2026-12-21, J-052). input.deckingExtra is the scope's own decking lines at
+    // their line price (estimate-v2-ui.js _deckingExtra), on top of the package
+    // and of its small-roof minimum, as Job Templates bills it.
+    addOnsCents.decking = Number(input.deckingExtra) > 0 ? _toCents(input.deckingExtra) : 0;
+
     const addOnsTotalCents = Object.keys(addOnsCents).reduce((sum, k) => sum + (addOnsCents[k] || 0), 0);
 
     // Subtotal + tax (insurance hides tax; so does this estimate's own
@@ -1249,6 +1255,8 @@
     const addOnCostCents = costConfigured
       ? Object.keys(addOnsCents).reduce(function (sum, k) {
           const chargedCents = addOnsCents[k] || 0;
+          // Decking brings its own cost with it; no ratio to guess at.
+          if (k === 'decking' && Number(input.deckingCost) > 0) return chargedCents ? sum + _toCents(input.deckingCost) : sum;
           return chargedCents ? sum + Math.round(chargedCents * _addonCostRatio(s, k)) : sum;
         }, 0)
       : 0;
