@@ -238,7 +238,7 @@
       + '<div class="pr-muted">Signed ' + esc(new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '. The crew sheet and the material order are filled in from what the customer signed. Check them, change anything, then save. Nothing is ordered or sent by itself.</div>'
       + (CER().hasUnsignedChanges(est) ? '<div class="pr-warn">The estimate has changes the customer has not signed. These use the signed version, so the roof size is left blank.</div>' : '')
       + (older ? '<div class="pr-warn">The customer has signed a newer version since this was saved. Open each one and press Fill in again.</div>' : '')
-      + '<div class="pr-row">' + tab('sheet', 'Crew sheet', s) 
+      + '<div class="pr-row">' + tab('sheet', 'Crew sheet', s)
       + (buildScopeOn() ? btn('build-scope', 'Build scope', 'btn-ghost pr-small', 'title="The same job line by line: exact products, where they go, how they go on and the photos to take"') : '')
       + tab('order', 'Material order', ord.length) + '</div>'
       + (S.open === 'sheet' && S.sheet ? sheetHtml() : S.open === 'order' && S.lines ? orderHtml(est) : '')

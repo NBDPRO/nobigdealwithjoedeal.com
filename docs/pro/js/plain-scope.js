@@ -77,9 +77,9 @@
   const ICE_WATER = /^RFG (IWS|IWS-HT|IWS-GAF-WW|IWS-GAF-SG|IWS-TAMKO|RNB-MEM)$/;
   const RIDGE_CAP = /^RFG RIDG(-(ARC|PRE|IMP|GAF|GAF-TT|TAMKO|TAMKO-PL))?$/;
 
-  // Printed under the total. The wording waits on the fact and compliance check
-  // (J-092); the feature stays switched off until then.
-  const PRODUCTS_LINE = 'Product names and colors are listed in the owner\'s contract and are available on request.';
+  // Printed under the total. Says nothing about the contract: not every contract lists products and colors
+  // (fact and compliance check, 2026-12-28).
+  const PRODUCTS_LINE = 'The exact product names and colors are available on request.';
 
   function _sub(line) {
     if (line.subcategory) return line.subcategory;
