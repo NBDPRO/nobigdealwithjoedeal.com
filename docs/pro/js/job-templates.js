@@ -1240,7 +1240,8 @@
   // The code one template line is quoted as: the rep's pick, then roof-systems.js's rule for a TAMKO
   // insurance scope. The preview, the saved quote and the V2 insert all ask here, so they agree.
   function quotedCode(tpl, entry, item, choice, opts) {
-    const code = pickBrandCode(item, choice);
+    const layers = Math.max(Number((opts.measurements || {}).tearOffLayers) || 1, Number((tpl.measurements || {}).tearOffLayers) || 1);
+    const code = window.EstimateLogic.tearOffCode(pickBrandCode(item, choice), layers);
     const rs = window.NBDRoofSystems;
     if (code !== 'LAB JSP-SYS' || opts.jobMode !== 'insurance' || !rs) return code;
     const roof = tpl.items.map((it, i) => ({ it, c: itemChoice(entry.itemChoices, i) }))

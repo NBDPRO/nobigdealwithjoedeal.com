@@ -858,6 +858,18 @@
   // insurer's paper) and comes back when the pitch or stories change.
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS', 'LAB ADR-CU'];
 
+  // Tear-off labor is a line per layer count. The typed layers pick the line, so
+  // a second layer is paid for on a scope priced by its lines (insurance, or cash
+  // by line) as it already was on a package price (2026-12-28). Never fewer
+  // layers than the scope was written for.
+  const TEAR_OFF = ['LAB TO1', 'LAB TO2', 'LAB TO3'];
+  function tearOffCode(code, layers) {
+    const at = TEAR_OFF.indexOf(code);
+    if (at === -1) return code;
+    const n = Math.min(3, Math.max(1, Math.floor(Number(layers)) || 1));
+    return TEAR_OFF[Math.max(at, n - 1)];
+  }
+
   // rules: 1 = the counts an older saved estimate was quoted with.
   function inferQtyFormula(item, rules) {
     if (!item) return '0';
@@ -1325,6 +1337,8 @@
     QTY_BY_SUB,
     QTY_BY_CODE,
     QTY_RULES,
+    TEAR_OFF: TEAR_OFF.slice(),
+    tearOffCode,
     HEIGHT_PITCH,
 
     buildContext,

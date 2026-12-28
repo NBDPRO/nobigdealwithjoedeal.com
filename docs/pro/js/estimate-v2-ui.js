@@ -2325,8 +2325,36 @@
     // integer, so the rise/run ratio is pitch/12. Without this, waste stayed stuck
     // at the initial default (1.17) regardless of the chosen pitch.
     if (key === 'pitch' || key === 'cutUpRoof') _syncWaste();
+    if (key === 'tearOffLayers') _layersChanged();
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
     render();
+  }
+
+  // The tear-off line follows the typed layers (estimate-logic-engine.js
+  // tearOffCode). A line just added follows by itself; a line reopened from a
+  // saved estimate keeps the one it was quoted with until the layers are changed.
+  function _layersChanged() {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.TEAR_OFF) return;
+    const to = EL.tearOffCode('LAB TO1', state.measurements.tearOffLayers);
+    state.scope = (state.scope || []).map((x) => {
+      if (EL.TEAR_OFF.indexOf(x.code) === -1 || x.code === to) return x;
+      const n = Object.assign({}, x, { code: to });
+      delete n.savedCost;
+      return n;
+    });
+  }
+  function _v2SyncLayers() {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.tearOffCode || state._reopenedClean) return;
+    let changed = false;
+    const next = (state.scope || []).map((x) => {
+      const to = x && !x.savedCost && !('savedItem' in x) ? EL.tearOffCode(x.code, state.measurements.tearOffLayers) : (x && x.code);
+      if (!x || to === x.code) return x;
+      changed = true;
+      return Object.assign({}, x, { code: to });
+    });
+    if (changed) state.scope = next;
   }
 
   // The waste factor in use: the pitch's own (plus 3% on a cut-up roof), or the
@@ -3612,6 +3640,7 @@
     const cat = window.NBD_XACT_CATALOG;
     if (!cat) return null;
     _v2SyncPermit();
+    _v2SyncLayers();
     // Merge each scope entry's override.qty onto the catalog item
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
@@ -8692,6 +8721,7 @@
       case 'tearOffLayers':
         if ([1, 2, 3].indexOf(value) === -1) return false;
         state.measurements[key] = value;
+        if (key === 'tearOffLayers') _layersChanged();
         state._reopenedClean = false;
         return true;
       case 'hasChimneyFlash':
