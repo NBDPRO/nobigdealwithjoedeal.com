@@ -115,7 +115,7 @@
       // cannot be lazy there. Same cache key on both pages.
       'css/profit-tracker-view.css?v=1',
       'js/profit-tracker.js?v=10',
-      'js/expenses.js?v=22',
+      'js/expenses.js?v=23',
       // Cash paid out to crew / subs (2026-10-19): inert until the cashPayoutsLog flag is on.
       'css/cash-payouts.css?v=1', 'js/cash-payouts.js?v=1',
       // Job cost auditor (2026-10-19): inert until the jobCostAuditor flag is on.
@@ -573,7 +573,7 @@
     // + Texting rules (2026-10-05): the texting switch and Do Not Text list
     // under Settings → AI Texting. Hooks the tab, and paints a tab already open.
     tenantsettings: [
-      'js/tenant-rules-settings.js?v=6',
+      'js/tenant-rules-settings.js?v=7',
       'js/tenant-account-ui.js?v=36',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',

@@ -152,7 +152,9 @@
 
   // -- actions -------------------------------------------------------------
   const call = (data) => window._httpsCallable(window._functions, 'expenseImport')(data).then((r) => r.data);
-  const ask = (o) => (window.nbdConfirm ? window.nbdConfirm(o) : Promise.resolve(window.confirm(o.title + '\n\n' + o.message)));
+  // Text first, then the button words: the one form both nbdConfirm providers take (standalone-compat.js on
+  // the dashboard prints an object as "[object Object]", 2026-12-28).
+  const ask = (o) => { const q = o.title + '\n\n' + o.message; return window.nbdConfirm ? window.nbdConfirm(q, { confirmText: o.confirmText, cancelText: o.cancelText }) : Promise.resolve(window.confirm(q)); };
   const why = (e) => (e && e.message && !/^internal$/i.test(e.message) ? e.message : 'That did not go through.');
   function newId() { const b = new Uint8Array(18); window.crypto.getRandomValues(b); return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''); }
 
@@ -206,7 +208,7 @@
   }
   async function undo(id) {
     if (S.busy) return;
-    const yes = await ask({ title: 'Undo this import?', message: 'Every cost it saved comes out of your totals, including any you changed since. Nothing else is touched.', confirmText: 'Undo it', cancelText: 'Keep it', danger: true });
+    const yes = await ask({ title: 'Undo this import?', message: 'Every cost it saved comes out of your totals, including any you changed since. Nothing else is touched.', confirmText: 'Undo it', cancelText: 'Keep it' });
     if (!yes || !S) return;
     const st = S; st.busy = true;
     try { const r = await call({ action: 'undo', batchId: id }); st.done = { undone: true, count: r.count }; st.msg = ''; tellPage(); }
