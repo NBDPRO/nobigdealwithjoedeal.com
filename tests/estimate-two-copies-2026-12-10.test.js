@@ -470,8 +470,10 @@ const dollars = (n) => { const c = Math.round(Number(n) * 100); return '$' + (c 
     const item = await click(app, 'insurance-scope');
     const est = item.estimate, doc = item.screen, words = wordsOf(doc);
     const tearOff = doc.$$('tbody tr').map((tr) => tr.$$('td')).find((tds) => tds.length === 6 && /^Tear Off/.test(flat(tds[1].text)));
-    // The roof measures 28.5 squares. The tear-off line carries the 15% waste factor: 32.78 squares.
-    ok(label + ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)', est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && /^32\.78 SQ$/.test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
+    // The roof measures 28.5 squares. On a cash copy the tear-off line carries the 15% waste factor: 32.78 squares.
+    // On an insurance scope it is the squares measured (Joe, 2026-12-28), and the note says so.
+    const ins = label === 'insurance';
+    ok(label + (ins ? ': the tear-off line prints the squares without waste, 28.5 SQ, and the note says so' : ': the tear-off line prints the order quantity, 32.78 SQ, not the measured 28.5 (gate)'), /labor is counted on the squares without waste/.test(words) === ins && est.context.rawSqft === 2850 && est.context.waste === 1.15 && !!tearOff && (ins ? /^28\.50? SQ$/ : /^32\.78 SQ$/).test(flat(tearOff[2].text)), tearOff && flat(tearOff[2].text));
     ok(label + ': nothing on the copy calls its quantities measured', !/measured quantit/i.test(words), (/[^.]*measured quantit[^.]*/i.exec(words) || [''])[0]);
     ok(label + ': no report attached (the area was typed): it states the roof area used and that roof-area quantities include the waste factor', /Roof area used for this estimate: 28\.5 squares/.test(words) && /include 15% for waste/.test(words), (/[^.\n]*roof area[^\n]*/i.exec(words) || ['(no such sentence)'])[0]);
     ok(label + ': ...and calls the area measured nowhere: not "Measured roof area", not "(measured)"', !/Measured roof area|\(measured\)/i.test(words), (/[^.\n]*measured[^\n]*/i.exec(words) || [''])[0]);

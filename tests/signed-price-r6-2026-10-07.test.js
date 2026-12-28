@@ -430,7 +430,7 @@ for (const m of ['log', 'info', 'warn', 'error']) {
       /if \(j\.code === 'price_changed'\) \{ showPriceChanged\(j\); return; \}/.test(dr)
       && /confirmPrice: \(confirmed && confirmed\.tier === selectedTier\) \? confirmed\.price : null/.test(dr)
       && /confirmed = \{ tier: j\.tier, price: Number\(j\.tierPrice\) \};/.test(dr));
-    ok('close-board.js serves the new deal-room.js (?v=10 since the price-change box names when the first payment is due, 2026-12-27)', /pro\/deal-room\.js\?v=10"/.test(read('docs/pro/js/close-board.js')));
+    ok('close-board.js serves the new deal-room.js (?v=11 since the only price is already picked, 2026-12-28)', /pro\/deal-room\.js\?v=11"/.test(read('docs/pro/js/close-board.js')));
   }
 
   // ════════════════════════════════════════════════════════════════════
