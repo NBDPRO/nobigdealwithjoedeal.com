@@ -135,6 +135,13 @@
     return out;
   }
 
+  /** The contract's line under those details, only when a color is on it (Joe, 2026-12-28; Lincoln's words). */
+  const CONTRACT_COLOR_TEXT = 'Pipe boot and drip edge colors are subject to confirmation. A change to either is documented as a written change order.';
+  function contractColorLine(raw) {
+    const d = cleanRoofDetails(raw);
+    return d && (d.boot || d.drip) ? CONTRACT_COLOR_TEXT : '';
+  }
+
   /** The same details as short names, for the homeowner deal page's What's Included list. */
   function roofDetailNames(raw) {
     const d = cleanRoofDetails(raw), out = [];
@@ -551,6 +558,7 @@
     ROOF_DETAIL_COLOR_MAX: ROOF_DETAIL_COLOR_MAX,
     cleanRoofDetails: cleanRoofDetails,
     roofDetailLines: roofDetailLines,
+    contractColorLine: contractColorLine,
     roofDetailNames: roofDetailNames,
     roofDetailsForCrew: roofDetailsForCrew,
     roofDetailGaps: roofDetailGaps,

@@ -931,6 +931,13 @@
     return TEAR_OFF[Math.max(at, n - 1)];
   }
 
+  // The dumpster this roof needs: the one size whose own count is not zero.
+  const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
+  function dumpsterCode(measurements) {
+    const ctx = buildContext(measurements || {});
+    return DUMPSTERS.find((c) => calcQuantity(QTY_BY_CODE[c], ctx) > 0) || DUMPSTERS[0];
+  }
+
   // rules: 1 = the counts an older saved estimate was quoted with.
   function inferQtyFormula(item, rules) {
     if (!item) return '0';
@@ -1407,6 +1414,8 @@
     ICE_AT,
     TEAR_OFF: TEAR_OFF.slice(),
     tearOffCode,
+    DUMPSTERS: DUMPSTERS.slice(),
+    dumpsterCode,
     HEIGHT_PITCH,
 
     buildContext,
