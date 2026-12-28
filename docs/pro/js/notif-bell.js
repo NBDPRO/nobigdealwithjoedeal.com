@@ -1093,6 +1093,7 @@
       text: n.text || '', sub: n.sub || '', ts: n.ts instanceof Date ? n.ts.getTime() : (typeof n.ts === 'number' ? n.ts : null),
       read: itemIsRead(n), server: n._source === 'server',
     })),
+    _close: closeDropdown,
     _handleClick: handleClick,
     _dismiss: dismissOne,
     _restore: restoreOne,
@@ -1111,7 +1112,11 @@
   window.__NBD_CALL_REGISTRY = window.__NBD_CALL_REGISTRY || Object.create(null);
   Object.assign(window.__NBD_CALL_REGISTRY, {
     toggleNotificationDropdown: toggleDropdown,
-    toggleDismissedNotifications: toggleDismissedView
+    toggleDismissedNotifications: toggleDismissedView,
+    // The NBD OS layer (os/system.js) reads the count and the items here. It used
+    // to look for it on window, where this file never puts it (globals guard), so its
+    // count was always 0 and its Notification Center always empty (2026-12-28).
+    NotifBell: NotifBell
   });
   // The two data-fn markup handlers keep their window exposure (allowlisted).
   window.markAllNotificationsRead = markAllRead;
