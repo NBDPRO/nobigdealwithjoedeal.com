@@ -447,5 +447,24 @@ for (const page of ['roof-check.html', 'estimate.html']) {
     !!box && words.includes('AI-drafted') && /hasn['’]t seen your roof/.test(words), words.slice(0, 160));
 }
 
+// ── 16. The TAMKO warranty Pro Gold can register (2026-12-28) ──────────
+// tamko.com/strong lists TAMKO Shield for Pro Gold; ProShield starts at Pro
+// Platinum. NBD is Pro Gold (credentials.json), so a homeowner page offers
+// TAMKO Shield. The footers' trademark notice may still name ProShield.
+console.log('\n16. TAMKO warranty name fits the Pro Gold level');
+{
+  const TM_NOTICE = /TAMKO®[^.]{0,80}?ProShield[^.]{0,80}?are trademarks/g;
+  const bad = [];
+  let named = 0;
+  for (const f of FILES) {
+    const t = f.own.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/&reg;/g, '®').replace(/&trade;/g, '™').replace(TM_NOTICE, '');
+    const at = t.search(/ProShield/i);
+    if (at !== -1) bad.push(f.rel + ': ' + t.slice(Math.max(0, at - 40), at + 50));
+    if (/TAMKO Shield/.test(t)) named++;
+  }
+  ok('no homeowner page offers ProShield', bad.length === 0, show(bad));
+  ok('the TAMKO pages name TAMKO Shield', named >= 100, String(named));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('\nFailures:'); fails.forEach((f) => console.log('  - ' + f)); process.exit(1); }
