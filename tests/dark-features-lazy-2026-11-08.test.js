@@ -48,7 +48,7 @@ const FEATURES = {
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
-  tamkoRegistrations: ['tamkoregistrations', 'docs/pro/js/tamko-registrations.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
+  tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -164,9 +164,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-26: supplierpricing brings the item pictures' own sheet, for the same reason.
   const sp = (B.supplierpricing || []).map(base);
   ok('supplierpricing loads the materials list, then the item pictures with their one sheet', sp.join() === 'js/price-materials.js,css/item-photos.css,js/item-photos.js,js/item-photos-bulk.js', sp);
-  // 2026-12-28: tamkoregistrations brings its own sheet, then the roof lineup and the finished-job rule it reads.
-  const tr = (B.tamkoregistrations || []).map(base);
-  ok('tamkoregistrations loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
+  // 2026-12-28: tamko is one short loader (boot budget); it brings the sheet, then the roof lineup and the finished-job rule the screen reads.
+  const tr = ((read('docs/pro/js/tamko-load.js').match(/FILES = \[([^\]]*)\]/) || [])[1] || '').split(',').map((s) => base(s.trim().replace(/'/g, '')));
+  ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
   ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 

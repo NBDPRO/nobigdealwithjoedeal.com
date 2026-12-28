@@ -402,13 +402,13 @@
   }
 
   // TAMKO registration block (flag tamkoRegistrations, absent = off), drawn by tamko-registrations.js, which
-  // tamko-registrations-card.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
+  // tamko-load.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
   function tamkoHtml(lead, paid, paidKnown) {
     var F = root.NBDFlags, T = root.NBDTenantRules, SL = root.ScriptLoader;
     if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
     if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
       root.__jcoTamko = 1;
-      Promise.resolve(SL.load('js/tamko-registrations-card.js?v=1')).catch(function () { root.__jcoTamko = 0; });
+      Promise.resolve(SL.load('js/tamko-load.js?v=1')).catch(function () { root.__jcoTamko = 0; });
     }
     return '';
   }
