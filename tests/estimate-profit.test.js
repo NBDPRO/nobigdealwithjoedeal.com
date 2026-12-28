@@ -224,7 +224,7 @@ function loadIIFE(file, pre) {
   EST.depositPctOverride = 40;
   await IP.createInvoiceFromEstimate('est1');
   ok('classic rep override (40%) is honored on the invoice ($225)', near(captured.depositAmount, 225)
-    && /^Net 7\. 40% deposit of \$225 due at signing; balance of \$312\.50 due on completion\.$/.test(captured.terms));
+    && /^Net 7\. 40% deposit of \$225 due before work begins; balance of \$312\.50 due on completion\.$/.test(captured.terms));
   delete EST.depositPctOverride;
   delete EST.deposit;
 

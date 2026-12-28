@@ -120,7 +120,8 @@
     if (st.mode === 'ky') {
       return R.compute({ total: total, mode: 'insurance', deductible: SAMPLE.deductible, acv: SAMPLE.acv, address: address() });
     }
-    return R.compute({ total: total, mode: 'cash', address: address() });
+    // Any company's rule (config {}), not NBD's contract dates.
+    return R.compute({ total: total, mode: 'cash', address: address(), config: {} });
   }
 
   // Is the pay link held? The real Kentucky test (payLinkHold), on the

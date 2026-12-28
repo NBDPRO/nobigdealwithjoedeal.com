@@ -179,10 +179,17 @@ function noDepositReason(plan) {
   return 'no_deposit';
 }
 
+function _typedDeposit(t) {
+  const ok = (v) => Number.isInteger(v) && v >= 0;
+  return (t && typeof t === 'object' && ok(t.amountCents) && ok(t.totalCents) && t.totalCents > 0) ? t : null;
+}
+
 /**
  * Decide the draft. Pure.
  *   ctx = { leadId, event, sourceId, lead, deal?, est?, estimateId?, nowMs,
- *           existingInvoices?: [{ id, ...doc }] }
+ *           existingInvoices?: [{ id, ...doc }],
+ *           typedDeposit?: { amountCents, totalCents } — a deposit the rep typed
+ *             on the contract that was signed (its documents row) }
  * → { action: 'create', invoiceId, invoice, plan, totals }
  *   | { action: 'skip', reason, plan? }
  * invoice has no createdAt / updatedAt — the I/O layer stamps those.
@@ -244,7 +251,17 @@ function decideDepositDraft(ctx) {
   // The deposit — deposit-rule.js, exactly as createInvoiceFromEstimate asks it.
   // The COMPANY's cash deposit rule (2026-10-04, tenant-ready): the caller
   // passes it (tenant-ops-logic depositConfigFor); absent = NBD's rule.
-  const plan = DR.fromEstimate(est, ctx.depositConfig ? { totalCents, lead, config: ctx.depositConfig } : { totalCents, lead });
+  // A deposit typed on the signed contract is the one this invoice asks for, as
+  // long as that contract was for this same total; if not, the rep is told.
+  const typed = _typedDeposit(ctx.typedDeposit);
+  const opts = { totalCents, lead };
+  if (ctx.depositConfig) opts.config = ctx.depositConfig;
+  if (typed && typed.totalCents === totalCents) opts.overrideAmount = typed.amountCents / 100;
+  const plan = DR.fromEstimate(est, opts);
+  if (typed && typed.totalCents !== totalCents) {
+    plan.repNote = 'The signed contract has a typed deposit of ' + DR.fmtCents(typed.amountCents) + ' on a ' + DR.fmtCents(typed.totalCents) +
+      ' price, and this invoice is for ' + DR.fmtCents(totalCents) + '. Check the deposit before you send it.' + (plan.repNote ? ' ' + plan.repNote : '');
+  }
   // Kentucky insurance job → nothing at signing. deposit-rule.js decides it
   // from the estimate's mode; the contract decides it from the LEAD too (a
   // claim number or carrier makes it an insurance job). classifyLead is that
@@ -313,13 +330,13 @@ function decideDepositDraft(ctx) {
 }
 
 /** The "Review deposit invoice" task (stage-entry task shape). */
-function reviewTask(invoiceId, depositAmount, todayYmd) {
+function reviewTask(invoiceId, depositAmount, todayYmd, plan) {
   return {
     id: reviewTaskId(invoiceId),
     doc: {
       text: '🧾 Review deposit invoice',
       title: 'Review deposit invoice',
-      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + ' due at signing) was made when the contract was signed. '
+      notes: 'A draft deposit invoice (' + DR.fmtCents(Math.round(Number(depositAmount) * 100)) + (DR.dueBeforeWork(plan) ? ' due before work begins' : ' due at signing') + ') was made when the contract was signed. '
         + 'Nothing has been sent — open it, check it, and tap Send.',
       source: 'deposit_draft',
       invoiceId,

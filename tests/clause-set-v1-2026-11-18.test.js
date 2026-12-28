@@ -18,6 +18,9 @@
  *      PDFs and work authorizations do not print it and are unchanged.
  *      2026-12-25: the two proposal.* hashes re-recorded for Joe's warranty sentence. The one changed line is the
  *      "NBD Pledge:" line; the six contract.* hashes hold, because contracts keep their own line.
+ *      2026-12-27: the six contract.* and two proposal.* hashes re-recorded for the payment terms Joe approved ("Yes to
+ *      all four"): money due before work begins, not at signing, and the Ohio insurance schedule. The one changed
+ *      paragraph is the printed payment-terms policy; the PDFs and work authorizations do not print it and are unchanged.
  *   ...later sections are added with each step.
  *
  * Run: node tests/clause-set-v1-2026-11-18.test.js   (needs functions/node_modules for pdf-lib)

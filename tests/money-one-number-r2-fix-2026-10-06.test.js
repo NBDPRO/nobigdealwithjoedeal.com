@@ -190,7 +190,9 @@ function dealPage(estimateData, leadData) {
   // Each tier card's "Due at signing" figure, in tier order on the page.
   const deps = (html.match(/class="tier-deposit">[^<]*<strong>([^<]*)<\/strong>/g) || [])
     .map((m) => Number(m.replace(/.*<strong>/, '').replace(/<\/strong>/, '').replace(/[^0-9.]/g, '')));
-  return { deal, html, deps };
+  // A deal already on the Close Board, shared again: generatePageHTML re-reads it.
+  const reshare = (d, estimates) => { sb._estimates = estimates; return sb.CloseBoard.generatePageHTML(d) || ''; };
+  return { deal, html, deps, reshare };
 }
 
 // ── The contract pre-flight (doc-preflight.js) "Deposit Amount" ─────────
@@ -379,8 +381,26 @@ function preflightDeposit(lead, estimate) {
   {
     const basis = { mode: 'insurance', claim: { deductible: 1000, acv: 8000 }, addr: OH };
     const p = dealPage({ id: 'E1', prices: { better: 12000 }, depositBasis: basis }, leadOH);
-    ok('FIXED (was KNOWN BUG R2-2-5): an Ohio insurance deal ($12,000, $1,000 deductible, $8,000 ACV) says $8,000 due at signing — as the estimate and invoice do',
-      p.deps.length >= 1 && p.deps.every((d) => d === 8000), JSON.stringify(p.deps));
+    ok('FIXED (was KNOWN BUG R2-2-5): an Ohio insurance deal ($12,000, $1,000 deductible, $8,000 ACV) says $6,000 (the contract\'s 50%, 2026-12-27) — as the estimate and invoice do',
+      p.deps.length >= 1 && p.deps.every((d) => d === 6000), JSON.stringify(p.deps));
+    // New documents only (Joe, 2026-12-27): an estimate on the older insurance
+    // terms keeps them on its deal page, as its invoice does.
+    const old = dealPage({ id: 'E1', prices: { better: 12000 }, depositBasis: Object.assign({}, basis, { depositPlan: { override: null, rule: 'insurance' } }) }, leadOH);
+    ok('…a deal from an estimate on the older terms still says $8,000', old.deps.length >= 1 && old.deps.every((d) => d === 8000), JSON.stringify(old.deps));
+    // Lincoln's F2 (2026-12-27): what a re-shared or newly made deal page says.
+    const line = (h) => ((/class="tier-deposit">([^<]*)<strong>([^<]*)</.exec(h) || []).slice(1).join('') || 'none');
+    const before = JSON.parse(JSON.stringify(p.deal)); delete before.payTerms; delete before.depositBasis.payTerms; before.depositBasis.claim.acv = null; before.depositBasis.claim.deductible = 2000;
+    ok('a deal made before the change, shared again: its old terms ("Due at signing: $2,000")', line(p.reshare(before)) === 'Due at signing: $2,000', line(p.reshare(before)));
+    const R = require(path.join(ROOT, 'functions/deposit-rule.js'));
+    const stamp = (more) => ({ id: 'E1', depositPlan: R.toStored(R.compute(Object.assign({ total: 12000, mode: 'insurance', deductible: 2000, address: OH }, more))) });
+    ok('…still, while its estimate carries the old terms', line(p.reshare(before, [stamp({ priorInsuranceTerms: true })])) === 'Due at signing: $2,000');
+    ok('…and the contract\'s schedule once the estimate itself has moved to it', line(p.reshare(before, [stamp()])) === 'Due before work begins: $6,000', line(p.reshare(before, [stamp()])));
+    for (const [mark, want] of [[{ status: 'sent' }, 'Due at signing: $6,000'], [{ signatureStatus: 'signed' }, 'Due at signing: $6,000'], [{}, 'Due before work begins: $6,000']]) {
+      const n = dealPage(Object.assign({ id: 'E9', prices: { better: 12000 }, mode: 'cash', addr: OH }, mark), { id: 'LC', firstName: 'Ca', lastName: 'Sh', address: OH });
+      ok('a new deal page from a cash estimate with no saved plan, ' + (Object.keys(mark)[0] ? 'already ' + Object.values(mark)[0] : 'never sent') + ': "' + want + '"', line(n.html) === want, line(n.html));
+    }
+    const soldIns = dealPage(Object.assign({ id: 'E8', prices: { better: 12000 }, status: 'sent' }, basis), leadOH);
+    ok('…and a sent insurance one keeps its old $8,000', soldIns.deps.every((d) => d === 8000), JSON.stringify(soldIns.deps));
     ok('…the deal carries the estimate\'s deposit inputs (depositBasis)', p.deal.depositBasis && p.deal.depositBasis.claim.acv === 8000);
   }
   {
@@ -444,7 +464,7 @@ function preflightDeposit(lead, estimate) {
   await table('cash job with a 30% rep override', { est: cashEst({ depositPctOverride: 30 }), lead: ohLead, want: 3600 });
   await table('Ohio insurance job with an $8,000 ACV ($1,000 deductible)', {
     est: cashEst({ mode: 'insurance', claim: { deductible: 1000, acv: 8000 } }),
-    lead: Object.assign({ insCarrier: 'State Farm', claimNumber: 'C-1', deductibleOrOwedByHO: 1000 }, ohLead), want: 8000 });
+    lead: Object.assign({ insCarrier: 'State Farm', claimNumber: 'C-1', deductibleOrOwedByHO: 1000 }, ohLead), want: 6000 });
   await table('Kentucky insurance job — nothing due at signing', {
     est: cashEst({ mode: 'insurance', claim: { deductible: 1000, acv: 8000 }, addr: KY }),
     lead: { address: KY, state: 'KY', insCarrier: 'State Farm', claimNumber: 'C-2', deductibleOrOwedByHO: 1000, primaryEstimateId: 'E', activeJobId: 'J1' },

@@ -3,7 +3,7 @@
  *
  * WHY (2026-09-25): the deposit rule lives in ONE place,
  * docs/pro/js/deposit-rule.js (cash under $2,000 no deposit, cash $2,000+ 50%
- * at signing, insurance the deductible + the ACV payment). The rep's builder
+ * at signing, Ohio insurance the agreement's schedule). The rep's builder
  * stamps its answer onto the saved estimate as `depositPlan` (display strings
  * + integer cents, never a cost figure). The homeowner portal and
  * /pro/estimate-view print that stamp, so they say exactly what the quote,

@@ -5,6 +5,19 @@ statute text (codes.ohio.gov, fetched 2026-10-11), not legal advice. Every
 number and switch below is config, so counsel's answer changes a value, not the
 code.
 
+**2026-12-27 (Joe): route 5 below no longer describes NBD's own jobs.** The signed
+agreement pays an Ohio insurance job on the same schedule as any other: over
+$2,000, 50% before work begins and the balance when the work is complete; $2,000 or
+less, all of it when the work is complete. `INSURANCE_SCHEDULE` (NBD only) turns that
+on, and over $25,000 the cap splits it 10 / 40 / 50 like a cash job. The agreement
+itself names no 10% limit; that is still an open question for counsel. The older
+"deductible at signing" terms stay for other companies and for papers made from an
+estimate that already carries them (`keepsPriorInsuranceTerms`). Kentucky
+insurance jobs are unchanged. A cash deposit, in Ohio and Kentucky, keeps its
+amounts (this cap included) and is now "due before work begins", not "at signing",
+as both agreements say (Joe, same day). A deal page made before the change keeps
+its old terms when it is shared again (`payTermsOf`). Tests: `tests/ohio-insurance-schedule-2026-12-27.test.js`.
+
 Source finding: the Grok public-site audit (PR #2337, the audit note
 `GROK-SITE-AUDIT-OHIO-4722-2026-10-11` under `documentation/audit/`) found that
 `docs/pro/js/deposit-rule.js` asked a flat 50% at signing on cash jobs of

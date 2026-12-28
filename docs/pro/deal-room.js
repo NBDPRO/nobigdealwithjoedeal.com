@@ -349,7 +349,7 @@ function clearSig() {
 
 // ── The price changed since this page was made (review R6-2-5, 2026-10-07) ──
 // submitDealAcceptance refuses an old price with 409 { code: 'price_changed',
-// tier, tierPrice, currentPrices, depositDue }. The homeowner sees the
+// tier, tierPrice, currentPrices, depositDue, depositBeforeWork }. The homeowner sees the
 // CURRENT price here before anything is accepted; Accept then sends that
 // price back as confirmPrice and the server checks it against its own.
 let confirmed = null;
@@ -376,9 +376,10 @@ function showPriceChanged(j) {
     const p = document.createElement('p');
     p.style.margin = '6px 0 0';
     if (has) {
+      const when = j.depositBeforeWork === true ? 'before work begins' : 'at signing';
       const due = (j.depositDue != null && Number(j.depositDue) > 0)
-        ? ' ' + formatCurrency(j.depositDue) + ' is due at signing.'
-        : (j.depositDue != null ? ' Nothing is due at signing.' : '');
+        ? ' ' + formatCurrency(j.depositDue) + ' is due ' + when + '.'
+        : (j.depositDue != null ? ' Nothing is due ' + when + '.' : '');
       p.textContent = 'Your rep changed this estimate after this page was made. The package you picked is now '
         + formatCurrency(j.tierPrice) + '.' + due + ' Tap Accept again to agree to the new price, or call your rep with questions.';
     } else {

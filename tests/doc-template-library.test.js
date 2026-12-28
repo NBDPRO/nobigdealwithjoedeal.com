@@ -213,10 +213,10 @@ for (const kind of ['conditional_progress', 'unconditional_progress', 'condition
   ok('options: another company\'s Economy card keeps the wording it had', /Economy-grade architectural shingles \(never a 3-tab\)/.test(other) && !/three colors/.test(other), other);
   // The figure is deposit-rule.js's own (50%, rounded to its step) — asked of
   // the rule here, never re-derived.
-  const dep = env.win.NBDDepositRule.fromEstimate({}, { totalCents: 1452000 });
+  const dep = env.win.NBDDepositRule.fromEstimate({}, { totalCents: 1452000, address: OH.address });
   const prefCard = (html.match(/data-tier="better">([\s\S]*?)<\/dl><\/div>/) || [])[1] || '';
-  ok('options: deposit from deposit-rule.js (cash $14,520 → ' + dep.valueText + ' at signing)',
-    dep.depositCents > 0 && text(prefCard).includes('Due at signing: ' + dep.valueText), text(prefCard));
+  ok('options: deposit from deposit-rule.js (cash $14,520 → ' + dep.valueText + ' before work begins, an Ohio home)',
+    dep.depositCents > 0 && text(prefCard).includes('Due before work begins: ' + dep.valueText), text(prefCard));
   const ky = text(render('renderProposalOptions', Object.assign({}, KY, { tierPrices: ESTIMATE.prices, deductible: 1000 })));
   ok('options KY insurance: nothing due at signing on any package (KRS 367.626)',
     (ky.match(/Due at signing: \$0\b/g) || []).length === 5 && !/Due at signing: \$[1-9]/.test(ky));

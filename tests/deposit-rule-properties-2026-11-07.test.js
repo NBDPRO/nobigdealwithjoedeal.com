@@ -19,8 +19,10 @@
  *   4. Kentucky insurance job: $0 at signing, whatever the rep override says
  *   5. Ohio property over $25,000 (no special order, no construction loan):
  *      never more than 10% at signing
- *   6. insurance, not Kentucky, no override: the deductible is always
- *      collected (deposit >= the deductible, or the whole total if smaller)
+ *   6. insurance, not Kentucky, no override: the contract's schedule
+ *      (2026-12-27): $2,000 or less nothing before work, else exactly 50%,
+ *      whatever the deductible; on the terms before it (a company without the
+ *      schedule, an old estimate) the deductible is always collected
  *   7. a cash dollar override is used as-is, clamped to [0, total]
  *   8. the browser copy and the server copy give the same plan
  *
@@ -142,9 +144,13 @@ prop('5. Ohio over $25,000, no special order or construction loan: at most 10% a
   return p.depositCents <= Math.floor(j.totalCents * D.OH_CAP_PCT / 100);
 });
 
-prop('6. insurance, not Kentucky, no override: the deductible is always collected', () => [totalCents(), int(1, 1000000)], ([t, dedCents]) => {
-  const p = CLIENT.compute({ totalCents: t, mode: 'insurance', deductible: dedCents / 100 });
-  return p.depositCents >= Math.min(dedCents, t);
+prop('6. insurance, not Kentucky, no override: the contract schedule; the older terms always collect the deductible', () => [totalCents(), int(1, 1000000)], ([t, dedCents]) => {
+  const job6 = { totalCents: t, mode: 'insurance', deductible: dedCents / 100 };
+  const prior = CLIENT.compute(Object.assign({ priorInsuranceTerms: true }, job6));
+  const other = CLIENT.compute(Object.assign({ config: { CASH_DEPOSIT_PCT: 50 } }, job6));
+  const p = CLIENT.compute(job6);
+  return prior.depositCents >= Math.min(dedCents, t) && other.depositCents === prior.depositCents
+    && p.depositCents === (t <= D.CASH_NO_DEPOSIT_UNDER_CENTS ? 0 : Math.round(t / 2));
 });
 
 prop('7. a cash dollar override is used as-is, clamped to [0, total]', () => [totalCents(), int(0, 8000000)], ([t, ovCents]) => {
