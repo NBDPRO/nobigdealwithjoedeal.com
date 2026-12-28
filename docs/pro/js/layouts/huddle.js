@@ -30,7 +30,7 @@
 (function (root) {
   'use strict';
 
-  var DAY_MS = 86400000, GRACE_MS = 30 * 60000, HOT_PCT = 50, LOOK_DAYS = 6, CAP = 6;
+  var DAY_MS = 86400000, GRACE_MS = 30 * 60000, HOT_PCT = 50, LOOK_DAYS = 6, CAP = 10, OLD_DAYS = 14;
   // The work is done (or was only a claim on finished work): nothing to get ready.
   var DONE = { install_complete: 1, final_photos: 1, final_payment: 1, deductible_collected: 1, invoiced: 1, collections: 1, closed: 1, complete: 1 };
   var STARTED = { install_in_progress: 1 };
@@ -98,12 +98,21 @@
 
   /**
    * What needs an answer today, most pressing first. act: call | estimate | remind | open.
-   * o: { jobs, money } — money false leaves every invoice out.
+   * o: { jobs, money, now, finished(leadId) } — money false leaves every invoice out.
+   * The order is by what it is (a late promise, an urgent call, a job not ready, a late to-do, a
+   * missed call, an opened estimate, a late invoice, then the quieter ones), newest first within
+   * each. A call or to-do more than OLD_DAYS late sits below all of those, and a to-do on a
+   * finished or lost job is last: a hundred month-old to-dos used to bury this week's missed
+   * calls (2026-12-27). Nothing is dropped.
    */
   function decisions(plan, o) {
     var p = plan || {}, x = o || {}, out = [];
-    function push(rank, r, act, why) {
-      out.push({ key: act + ':' + str(r.key || r.leadId), rank: rank, act: act, leadId: r.leadId ? String(r.leadId) : '', name: str(r.name) || 'Customer', phone: str(r.phone), why: clip(why, 110) });
+    function days(ms) { return x.now && isFinite(ms) && ms > 0 ? Math.max(0, Math.floor((x.now - ms) / DAY_MS)) : 0; }
+    function ymdMs(v) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(str(v)); return m ? new Date(+m[1], m[2] - 1, +m[3]).getTime() : NaN; }
+    function push(rank, r, act, why, age, finished) {
+      var old = age > OLD_DAYS || !!finished;
+      if (old) rank += finished ? 200 : 100;
+      out.push({ age: age || 0, old: old, key: act + ':' + str(r.key || r.leadId), rank: rank, act: act, leadId: r.leadId ? String(r.leadId) : '', name: str(r.name) || 'Customer', phone: str(r.phone), why: clip(why, 110) });
     }
     (p.promises || []).forEach(function (r) {
       var t = (r.promiseTasks || [])[0] || {}, late = (r.promiseTasks || []).some(function (k) { return k.overdue; });
@@ -111,12 +120,12 @@
     });
     (p.calls || []).forEach(function (r) {
       push(r.urgent ? 12 : r.missed ? 20 : 32, r, 'call', r.urgent ? 'Marked urgent: ' + (r.summary || 'they need a call back') : r.missed ? 'Missed call' + (r.count > 1 ? ', ' + r.count + ' tries' : '')
-        : r.summary || (r.text ? 'Waiting on a text back' : 'Waiting on a call back'));
+        : r.summary || (r.text ? 'Waiting on a text back' : 'Waiting on a call back'), days(Number(r.latestMs)));
     });
     (x.jobs || []).forEach(function (j) { if (j.missing.length) push(15, j, 'open', j.when + ': ' + j.missing.join(', ')); });
     (p.promised || []).forEach(function (r) {
       var t = (r.tasks || [])[0];
-      push(r.overdue ? 14 : 34, r, 'call', (r.overdue ? 'Overdue: ' : 'Due today: ') + ((r.promises || [])[0] || (t && (t.text || t.title)) || 'a task you set'));
+      push(r.overdue ? 16 : 34, r, 'call', (r.overdue ? 'Overdue: ' : 'Due today: ') + ((r.promises || [])[0] || (t && (t.text || t.title)) || 'a task you set'), r.overdue ? days(ymdMs(r.dueYmd)) : 0, !!(r.leadId && x.finished && x.finished(r.leadId)));
     });
     (p.estimates || []).forEach(function (r) {
       push(r.opened ? 22 : 40, r, 'estimate', r.opened ? 'Opened your estimate' + (r.openedLabel ? ' ' + String(r.openedLabel).replace(/^opened\s+/i, '') : '') : 'Estimate out ' + plural(r.daysOut || 0, 'day') + ', no answer yet');
@@ -131,7 +140,7 @@
       Object.keys(seen).forEach(function (k) { seen[k].why = seen[k].n === 1 ? 'Invoice past due' : seen[k].n + ' invoices past due'; });
     }
     (p.stalled || []).forEach(function (r) { push(50, r, 'call', r.daysLate > 0 ? 'Follow-up was due ' + plural(r.daysLate, 'day') + ' ago' : 'Follow-up is due today'); });
-    return out.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+    return out.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rank - b.rank || a.age - b.age || a.i - b.i; });
   }
   function remindText(name) { var f = first(name); return (f ? 'Hi ' + f + ', ' : 'Hi, ') + 'checking in on your open invoice. Do you have any questions about it?'; }
 
@@ -276,9 +285,11 @@
     return open;
   }
   function decisionRows(list) {
-    var shown = S.all ? list : list.slice(0, CAP);
+    var shown = S.all ? list : list.slice(0, CAP), split = shown.some(function (r) { return !r.old; }), said = false;
     return '<ul class="hu-list">' + shown.map(function (r) {
-      return '<li class="hu-row"><span class="hu-main">' + (r.leadId ? '<a class="hu-name" href="' + esc(K.customerUrl(r.leadId)) + '">' + esc(r.name) + '</a>' : '<span class="hu-name">' + esc(r.name) + '</span>') +
+      var head = split && r.old && !said ? '<li class="hu-row hu-note">Over two weeks old, or on a finished job</li>' : '';
+      if (head) said = true;
+      return head + '<li class="hu-row"><span class="hu-main">' + (r.leadId ? '<a class="hu-name" href="' + esc(K.customerUrl(r.leadId)) + '">' + esc(r.name) + '</a>' : '<span class="hu-name">' + esc(r.name) + '</span>') +
         '<span class="hu-why">' + esc(r.why) + '</span></span>' + actBtn(r) + '</li>';
     }).join('') + '</ul>' + (list.length > CAP ? '<button type="button" class="hu-btn hu-more" data-hu="all" aria-expanded="' + S.all + '">' + (S.all ? 'Show fewer' : 'Show all ' + list.length) + '</button>' : '');
   }
@@ -319,9 +330,9 @@
     var stops = stopList(p.appointments, Date.now(), doneMarks()), list = jobs();
     askWeather(stops, list);
     var M = W.NBDNextStop && W.NBDNextStop.model ? W.NBDNextStop.model() : null, nx = M && M.next;
-    var todo = decisions(p, { jobs: list, money: seesMoney() });
+    var todo = decisions(p, { jobs: list, money: seesMoney(), now: Date.now(), finished: function (id) { var l = leadById(id); return !!l && (/^(closed|complete|lost|closed_lost)$/.test(stageOf(l)) || l._stageRole === 'lost'); } });
     var checking = st.state === 'checking' ? '<p class="hu-note" role="status">Still checking your calls…</p>' : '';
-    var needs = sec('needs', 'Needs a decision', checking + (todo.length ? decisionRows(todo) : checking || note ? '' : '<p class="hu-note">Nobody is waiting on you.</p>'), todo.length ? String(todo.length) : '');
+    var needs = sec('needs', 'Needs a decision', checking + (todo.length ? decisionRows(todo) : checking || note ? '' : '<p class="hu-note">Nobody is waiting on you.</p>'), !todo.length ? '' : todo.length > CAP && !S.all ? 'top ' + CAP + ' of ' + todo.length : String(todo.length));
     if (S.screen === 'close') {
       var ph = K._sync && K._sync.queued;
       var lines = dayClose({ stops: stops, open: todo.filter(function (r) { return r.act !== 'open'; }).length, photos: ph, tomorrow: M && M.tomorrow || null, jobs: list });
