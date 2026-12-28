@@ -978,9 +978,9 @@
   var systemLoading = null;
   function loadSystemLayer() {
     if (systemLoading) return systemLoading;
-    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=5'] } })
+    systemLoading = loadNeedsCss({ needs: { css: ['css/os/system.css?v=6'] } })
       .then(function () { return loadScriptPath('js/os/system-logic.js'); })
-      .then(function () { return loadScriptPath('js/os/system.js?v=3'); });
+      .then(function () { return loadScriptPath('js/os/system.js?v=4'); });
     return systemLoading;
   }
 
