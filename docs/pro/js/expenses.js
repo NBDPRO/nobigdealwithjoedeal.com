@@ -46,7 +46,7 @@
   // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one
   // below, for the owner or a company admin (the server checks again). Its files load on the first press, so
   // nobody else downloads them and the boot-loaded bundle map does not grow.
-  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=1', 'js/expense-import.js?v=1'];
+  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=1', 'js/expense-import.js?v=2'];
   function bulkImport() {
     var c = claims();
     return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bulkExpenseImport')) &&
