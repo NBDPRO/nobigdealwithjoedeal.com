@@ -936,7 +936,86 @@
   }
   // ── end signed price ──
 
+  // ── change orders on the bill (Joe, 2026-12-28) ──
+  // A change order logged on the customer (leads.changeOrders, Catch up screen)
+  // raised the job's value and showed on the statement, but no invoice billed
+  // it. ONE rule for the invoice makers, the statement and the job packet.
+  /**
+   * Which logged change orders the job is billed for.
+   *   lead = { changeOrders: [{ label, cents, at, signed? }], originalJobValue? }
+   *   o    = { jobs, est?, takenCents? }
+   *     jobs       = leads/{id}/jobs; anything but a list = could not be read
+   *     est        = the estimate being billed (its signed view)
+   *     takenCents = amounts already on this job's bills another way (insurance
+   *                  supplements, a paid invoice the job's credits do not see)
+   * → { bill: [{ label, cents }], cents, left: [{ label, cents, why }] }
+   * Left off, never guessed:
+   *   'unsigned' - not marked signed by both: it is not in effect yet;
+   *   'jobs'     - change orders sit on the customer, so with two jobs (or the
+   *                jobs unread) there is no telling whose it is;
+   *   'price'    - the estimate's price already moved by that much since the
+   *                job was sold (a price signed before the change order cannot
+   *                hold it). $12.50 slack: a quote rounds to the nearest $25;
+   *   'taken'    - the same amount is already billed on this job.
+   */
+  function changeOrderPlan(lead, o) {
+    const l = lead || {};
+    o = o || {};
+    const out = { bill: [], cents: 0, left: [] };
+    const list = (Array.isArray(l.changeOrders) ? l.changeOrders : []).filter(function (c) { return c && Math.round(Number(c.cents)); });
+    if (!list.length) return out;
+    const live = Array.isArray(o.jobs) ? o.jobs.filter(function (j) { return j && j.deleted !== true; }).length : 2;
+    const est = o.est || null;
+    const signedMs = est && hasSignedPrice(est) ? _ms((est.signedPrice && est.signedPrice.at) || est.signedAt) : 0;
+    const orig = l.originalJobValue == null || l.originalJobValue === '' ? NaN : moneyValue(l.originalJobValue);
+    const price = est ? Number(estimateValue(est)) : NaN;
+    let moved = orig > 0 && price > 0 ? Math.round(price * 100) - Math.round(orig * 100) : 0;
+    const taken = (Array.isArray(o.takenCents) ? o.takenCents : []).map(function (c) { return Math.round(Number(c) || 0); });
+    list.forEach(function (c) {
+      const cents = Math.round(Number(c.cents));
+      const row = { label: String(c.label || 'Change').trim().slice(0, 80), cents: cents };
+      const leave = function (why) { out.left.push(Object.assign(row, { why: why })); };
+      if (c.signed !== true) return leave('unsigned');
+      if (live > 1) return leave('jobs');
+      const after = signedMs > 0 && _ms(c.at) > signedMs;
+      if (!after && (moved < 0) === (cents < 0) && moved !== 0 && Math.abs(cents) <= Math.abs(moved) + 1250) {
+        moved = Math.abs(cents) >= Math.abs(moved) ? 0 : moved - cents;
+        return leave('price');
+      }
+      const i = taken.indexOf(cents);
+      if (i !== -1) { taken.splice(i, 1); return leave('taken'); }
+      out.bill.push(row);
+      out.cents += cents;
+    });
+    return out;
+  }
+  function _ms(v) {
+    if (!v) return 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.toDate === 'function') return v.toDate().getTime();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : 0;
+  }
+  const CHANGE_ORDER_LEFT = {
+    unsigned: 'it is not marked signed by both of you',
+    jobs: 'this customer has more than one job, so add it to the right one by hand',
+    price: 'the estimate price already went up or down by that much',
+    taken: 'the same amount is already billed on this job',
+  };
+  /** What the rep reads about the change orders on a bill ('' = none logged). Never printed for the customer. */
+  function changeOrderNote(plan, o) {
+    const p = plan || {};
+    const usd = function (c) { return (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
+    const out = (p.left || []).map(function (c) { return 'Change order "' + c.label + '" (' + usd(c.cents) + ') is not included: ' + CHANGE_ORDER_LEFT[c.why] + '.'; });
+    if (o && o.taxed && (p.bill || []).length) out.push('Change orders are billed at the amount you typed, with no sales tax added.');
+    return out.join(' ');
+  }
+  // ── end change orders ──
+
   const _api = {
+    changeOrderPlan: changeOrderPlan,
+    changeOrderNote: changeOrderNote,
     buildDocLineItems: buildDocLineItems,
     minRoofNote: minRoofNote,
     buildDisplayRows: buildDisplayRows,

@@ -488,6 +488,23 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     } catch (e) { return null; }
   }
 
+  /** The customer's change orders as saved now: the page's copy may be older than the Catch up screen's. */
+  async function _freshChangeOrders(db, leadId, lead) {
+    try {
+      const s = await window.getDoc(window.doc(db, 'leads', String(leadId)));
+      if (s.exists()) return s.data() || {};
+    } catch (e) { /* the page's copy */ }
+    return lead || {};
+  }
+  /** changeOrderPlan (customer-estimate-rows.js) for a bill made here, with the rep's note. */
+  function _changeOrderPlan(lead, est, jobs, earlier, supplements) {
+    const R = window.NBDCustomerEstimateRows;
+    if (!R || typeof R.changeOrderPlan !== 'function') return { bill: [], left: [], cents: 0, note: '', supplementCents: 0 };
+    const sup = (supplements || []).filter(s => s && s.deleted !== true).map(s => Math.round(supplementBillableAmount(s) * 100)).filter(Boolean);
+    const plan = R.changeOrderPlan(lead, { est, jobs, takenCents: earlier.takenCents.concat(sup) });
+    return Object.assign(plan, { note: R.changeOrderNote(plan, { taxed: Number(est.taxAmount != null ? est.taxAmount : est.tax) > 0 }), supplementCents: earlier.supplementCents });
+  }
+
   /** The payment's timeline note (nbd:payment-timeline), at its stable doc id. */
   async function _writePaymentTimeline(db, invoiceId, leadId, entry) {
     const id = paymentTimelineNoteId(invoiceId, entry);
@@ -1740,7 +1757,9 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     });
     rows.push({ kind: 'subtotal', label: 'Subtotal', amount: baseC / 100 });
     if (taxC !== 0) {
-      const pct = (Number.isFinite(rate) && rate > 0) ? String(Math.round(rate * 100000) / 1000) + '%' : '';
+      // A change order is billed untaxed: the tax is no longer that percent of the subtotal above it.
+      const mixed = lines.some(function (it) { return it.changeOrder === true; });
+      const pct = (!mixed && Number.isFinite(rate) && rate > 0) ? String(Math.round(rate * 100000) / 1000) + '%' : '';
       rows.push({ kind: 'tax', label: 'Sales tax' + (pct ? ' (' + pct + ')' : ''), amount: taxC / 100 });
     }
     if (adjC !== 0) {
@@ -1757,6 +1776,31 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     }
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
     return rows;
+  }
+  /**
+   * Put the change orders both sides signed on a bill (Joe, 2026-12-28; the
+   * rule is customer-estimate-rows.js changeOrderPlan). Each is its own line at
+   * the amount signed, untaxed, in the subtotal and the total, the way an
+   * approved supplement is. priorSupplementCents: supplements the job's earlier
+   * invoices billed. Those invoices are credited in full, so their supplements
+   * go back in the job total or the change order would never come due.
+   * Nothing to bill → base, unchanged.
+   */
+  function applyChangeOrders(base, plan, priorSupplementCents) {
+    base = base || {};
+    const bill = (plan && plan.bill) || [];
+    if (!bill.length) return base;
+    const line = function (label, cents, flag) {
+      const it = { description: label, quantity: 1, unitPrice: cents / 100, total: cents / 100, taxable: false };
+      it[flag] = true;
+      return it;
+    };
+    const supC = Math.max(0, Math.round(Number(priorSupplementCents) || 0));
+    const add = (supC ? [line('Insurance supplements billed earlier', supC, 'priorSupplement')] : [])
+      .concat(bill.map(function (c) { return line('Change order: ' + c.label, c.cents, 'changeOrder'); }));
+    const addC = supC + plan.cents;
+    const up = function (v) { return (Math.round((Number(v) || 0) * 100) + addC) / 100; };
+    return Object.assign({}, base, { items: (base.items || []).concat(add), subtotal: up(base.subtotal), total: up(base.total) });
   }
   // nbd:invoice-from-estimate:end
 
@@ -1903,6 +1947,30 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
     });
     const totalC = Math.max(0, _jbCents(base.total) - creditC);
     return Object.assign({}, base, { items: items, total: totalC / 100, creditTotal: creditC / 100 });
+  }
+  /**
+   * What this job's earlier bills hold that its change orders must not repeat
+   * (changeOrderPlan takenCents) or lose (applyChangeOrders):
+   *   takenCents       paid invoices with no job stamp that the credits skip:
+   *                    one may be the extra, already billed by hand;
+   *   supplementCents  supplements billed on the invoices that are credited.
+   */
+  function jobEarlierBills(invoices, jobId, opts) {
+    const mine = jobInvoicesOf(invoices, jobId, opts);
+    const taken = (Array.isArray(invoices) ? invoices : []).filter(function (inv) {
+      return inv && mine.indexOf(inv) === -1 && inv.deleted !== true && !inv.deletedAt && !_jbJobId(inv.jobId)
+        && String(inv.status || '').toLowerCase() === 'paid';
+    }).map(function (inv) { return _jbCents(inv.total); });
+    return { takenCents: taken, supplementCents: mine.reduce(function (s, inv) { return s + Math.max(0, _jbCents(inv.supplementTotal)); }, 0) };
+  }
+  /**
+   * The credits once a change order comes due on a job whose contract price is
+   * already billed in full: the earlier bill is then not a deposit.
+   */
+  function changeOrderCredits(credits, contractCents) {
+    const list = Array.isArray(credits) ? credits : [];
+    if (list.reduce(function (s, c) { return s + c.cents; }, 0) < contractCents) return list;
+    return list.map(function (c) { return Object.assign({}, c, { label: c.paid ? 'Less invoice paid' : 'Less invoice billed' }); });
   }
   // nbd:job-billing:end
 
@@ -2300,6 +2368,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       // OPENED, not duplicated, and a new one credits the earlier ones.
       // Unreadable → refuse rather than risk billing the job twice.
       let jobCredits = [];
+      const contractTotal = total;   // before change orders: what the deposit was agreed on
+      let coNote = '';
       if (est.leadId) {
         let existing;
         try { existing = await _loadLeadInvoices(db, est.leadId); }
@@ -2307,9 +2377,15 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // A deposit paid through the Stripe dashboard is mirrored in with no
         // job stamp: credit it when this is the customer's only job and it
         // was paid after this estimate (nbd:job-billing jobInvoicesOf opts).
-        const jobs = jobId ? await _loadLeadJobs(db, est.leadId) : null;
-        const plan = planJobInvoice(Math.round(Number(total) * 100), existing, jobId,
-          { soleJob: soleJobOf(jobs, jobId), since: est.createdAt, estimateId });
+        const co = await _freshChangeOrders(db, est.leadId, lead);
+        const jobs = (jobId || (co.changeOrders || []).length) ? await _loadLeadJobs(db, est.leadId) : null;
+        const jobOpts = { soleJob: soleJobOf(jobs, jobId), since: est.createdAt, estimateId };
+        const coPlan = _changeOrderPlan(co, est, jobs, jobEarlierBills(existing, jobId, jobOpts), supplements);
+        coNote = coPlan.note;
+        const withCo = applyChangeOrders({ items, subtotal, tax, total }, coPlan, coPlan.supplementCents);
+        items = withCo.items; subtotal = withCo.subtotal; total = withCo.total;
+        const plan = planJobInvoice(Math.round(Number(total) * 100), existing, jobId, jobOpts);
+        if (coPlan.bill.length && plan.credits) plan.credits = changeOrderCredits(plan.credits, Math.round(Number(contractTotal) * 100));
         if (plan.action === 'open' && plan.invoiceId) {
           // An insurance invoice made before the carrier's numbers were on
           // the claim bills nothing (awaitingCarrierNumbers). Opening it again
@@ -2337,7 +2413,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
       }
 
       if (_depRule && !jobCredits.length) {
-        const depOpts = { totalCents: Math.round(Number(total) * 100), lead: lead || null };
+        // The deposit is on the contract price: a change order is due with the balance.
+        const depOpts = { totalCents: Math.round(Number(contractTotal) * 100), lead: lead || null };
         depositPlan = _depRule.fromEstimate(est, depOpts);
         // A deposit typed on this customer's contract is what the invoice asks
         // for, while everything it was typed against still holds: the total, job
@@ -2366,7 +2443,7 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         depositSplit = (typeof _depRule.invoiceDeposit === 'function')
           ? _depRule.invoiceDeposit(depositPlan)
           : { depositCents: depositPlan.depositCents, awaitingCarrierNumbers: false, note: '' };
-        depositAmount = depositSplit.depositCents / 100;
+        depositAmount = Math.min(depositSplit.depositCents, Math.round(Number(total) * 100)) / 100;
       }
       // A FINAL invoice: the deposit was billed on the earlier invoice(s), so
       // no deposit here — each one is a "Less deposit …" line instead.
@@ -2423,8 +2500,8 @@ let _NBD_IP_DELEGATE_BOUND; // module-local (globals Tranche 1 — was window.*)
         // invoice then shows no deposit line at all), the old $2,500
         // placeholder. Shown in the invoice detail view, never on the
         // customer's invoice (buildInvoiceHtml does not read it).
-        depositRepNote: (depositSplit && depositSplit.awaitingCarrierNumbers) ? depositSplit.note
-          : ((depositPlan && depositPlan.repNote) ? depositPlan.repNote : ''),
+        depositRepNote: [(depositSplit && depositSplit.awaitingCarrierNumbers) ? depositSplit.note
+          : ((depositPlan && depositPlan.repNote) ? depositPlan.repNote : ''), coNote].filter(Boolean).join(' '),
         // Insurance job with no deductible (or a Kentucky job with no ACV) on
         // the claim: the pay link, Stripe and the portal charge nothing until
         // the rep enters them (invoice-charge.js chargeDueNow 'awaiting').
@@ -4803,13 +4880,17 @@ td:first-child { word-break: break-word; }
       // (review R6-2-9, 2026-10-07). The estimate here is already the SIGNED
       // view when one exists (_readEstimate).
       const base = invoiceTotalsFromEstimate(ctx.estimate, ctx.totalsOpts || {});
-      const t = applySupplementsToTotals(base, Array.isArray(ctx.supplements) ? ctx.supplements : []);
+      const folded = applySupplementsToTotals(base, Array.isArray(ctx.supplements) ? ctx.supplements : []);
+      // …and the change orders both signed, by the same rule (2026-12-28).
+      const jobOpts = Object.assign({ estimateId: estId }, ctx.jobs === undefined ? {} : { soleJob: soleJobOf(ctx.jobs, jobId), since: ctx.estimate.createdAt });
+      const co = (typeof window !== 'undefined') ? _changeOrderPlan(lead, ctx.estimate, ctx.jobs, jobEarlierBills(ctx.invoices, jobId, jobOpts), ctx.supplements) : null;
+      const t = Object.assign({}, folded, applyChangeOrders(folded, co, co && co.supplementCents));
       const c = Math.round(Number(t.total) * 100);
       const supC = Math.round(Number(t.supplementTotal) * 100) || 0;
       if (c > 0) {
         // The same plan the invoice is made by, so the sheet never offers to bill
         // a paid job again, or the whole price after a paid deposit.
-        const plan = planJobInvoice(c, ctx.invoices, jobId, { estimateId: estId });
+        const plan = planJobInvoice(c, ctx.invoices, jobId, jobOpts);
         if (plan.action === 'open') return { kind: 'paid', totalCents: c, invoiceId: plan.invoiceId, jobId };
         return Object.assign({ kind: 'estimate', estimateId: estId, totalCents: c - plan.creditCents, supplementCents: supC, jobId },
           plan.creditCents > 0 ? { creditedCents: plan.creditCents } : {});
@@ -4990,7 +5071,9 @@ td:first-child { word-break: break-word; }
       try { supplements = await loadEstimateSupplements(db, estimate.id, { leadId: estimate.leadId || leadId, estimateOwnerId: estimate.userId || null }); }
       catch (e) { supErr = e; }
     }
-    const target = recordPaymentTarget({ lead, invoices, estimate, estimateId: estimate && estimate.id, totalsOpts: _totalsOpts(), supplements });
+    // Read only when a change order may be billed: the rule needs to know this is the only job.
+    const jobs = (lead.changeOrders || []).length ? await _loadLeadJobs(db, leadId) : undefined;
+    const target = recordPaymentTarget({ lead, invoices, estimate, estimateId: estimate && estimate.id, totalsOpts: _totalsOpts(), supplements, jobs });
     // An existing invoice is paid as it stands. Anything that makes a NEW one
     // (from the estimate, or from the job total when the estimate has none) is
     // refused while the supplements cannot be read (review 2026-11-14).
@@ -5225,6 +5308,9 @@ td:first-child { word-break: break-word; }
     isLiveInvoice,
     planJobInvoice,
     applyJobCredits,
+    applyChangeOrders,
+    jobEarlierBills,
+    changeOrderCredits,
     homeownerPayUrl: _homeownerPayUrl,
     paymentIdOf,
     paymentTimelineNoteId,

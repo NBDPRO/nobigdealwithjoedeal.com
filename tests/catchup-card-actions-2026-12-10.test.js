@@ -518,7 +518,29 @@ const ok = T.ok;
       && JSON.stringify(w[0].data.changeOrders) === JSON.stringify([{ label: 'Extra vent', cents: 25000, at: NOW }])
       && w[0].data.originalJobValue === 9800 && w[0].data.jobValue === 10050, JSON.stringify(w));
     ok('…toast "Change order added ✓"', h.lastToast() && h.lastToast().msg === 'Change order added ✓');
-    ok('…the card lists it', h.text('.cu-list li') === 'Extra vent — $250', h.text('.cu-list li'));
+    ok('…the card lists it, not signed yet', h.text('.cu-list li') === 'Extra vent — $250 Mark signed by both', h.text('.cu-list li'));
+  }
+
+  {
+    // A change order goes on a bill once both signed it (2026-12-28).
+    const h = await open({ leads: [wonLead('L1')] });
+    h.type('[data-cu="co-label"]', 'Extra vent'); h.type('[data-cu="co-amt"]', '250');
+    await h.tap('[data-cu="add-co"]');
+    h.reset();
+    await h.tap('[data-cu="co-signed"]');
+    const w = h.leadWrites();
+    ok('Mark signed by both: one write of the list, the price untouched', w.length === 1 && sortedKeys(w[0].data) === 'changeOrders,updatedAt'
+      && w[0].data.changeOrders[0].signed === true && w[0].data.changeOrders[0].cents === 25000 && h.lead('L1').jobValue === 10050, JSON.stringify(w));
+    ok('…the card says so', h.text('.cu-list li') === 'Extra vent — $250 Signed by both', h.text('.cu-list li'));
+    h.reset();
+    await h.tap('[data-cu="undo"]');
+    ok('…Undo takes the mark off and keeps the change order', h.lead('L1').changeOrders.length === 1 && !h.lead('L1').changeOrders[0].signed && h.lead('L1').jobValue === 10050, JSON.stringify(h.lead('L1').changeOrders));
+  }
+  {
+    const h = await open({ leads: [wonLead('L1', { jobValue: 10050, originalJobValue: 9800, changeOrders: [{ label: 'Extra vent', cents: 25000, at: 1 }] })] });
+    h.fs.docs['leads/L1'].changeOrders = [{ label: 'Drip edge', cents: 40000, at: 2 }];
+    await h.tap('[data-cu="co-signed"]');
+    ok('the list changed on another phone: nothing is marked', h.leadWrites().length === 0, JSON.stringify(h.leadWrites()));
   }
 
   // ── 8. Not a win (the button; the stage move is its own section) ──────
@@ -884,7 +906,7 @@ const ok = T.ok;
     ok('$250.55 is stored as 25055 cents, and the job value becomes $10,050.55', w.length === 1 && w[0].data.changeOrders[0].cents === 25055 && w[0].data.jobValue === 10050.55 && w[0].data.originalJobValue === 9800, JSON.stringify(w));
     ok('…the saved lead has the same three fields', h.fs.docs['leads/L1'].jobValue === 10050.55 && h.fs.docs['leads/L1'].changeOrders.length === 1 && h.fs.docs['leads/L1'].originalJobValue === 9800);
     ok('…the card re-renders with the new booked total (the app rounds $10k and up)', h.text('.cu-booked') === '$10k booked projected', h.text('.cu-booked'));
-    ok('…and the change-order line and its total', h.text('.cu-list li') === 'Extra vent — $251' && /Change orders — \$251 added/.test(h.text('.cu-card')), h.text('.cu-list li'));
+    ok('…and the change-order line and its total', h.text('.cu-list li') === 'Extra vent — $251 Mark signed by both' && /Change orders — \$251 added/.test(h.text('.cu-card')), h.text('.cu-list li'));
     ok('…the log can put back all three fields', JSON.stringify(h.lastLog().undo) === '{"changeOrders":null,"originalJobValue":null,"jobValue":9800}', JSON.stringify(h.lastLog()));
 
     h.reset();
@@ -1453,7 +1475,7 @@ const ok = T.ok;
   }
   {
     const h = await open({ leads: [wonLead('L1', { jobValue: 9700, originalJobValue: 9800, changeOrders: [{ label: 'Credit', cents: -10000, at: 1 }] })] });
-    const li = h.text('.cu-list li') || '';
+    const li = (h.text('.cu-list li') || '').replace(' Mark signed by both', '');
     ok('a credit change order is listed as a minus, not as money added', li === 'Credit — −$100' || li === 'Credit — -$100', li);
   }
   {

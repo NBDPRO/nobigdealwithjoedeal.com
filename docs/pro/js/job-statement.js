@@ -11,7 +11,8 @@
  * for tests/job-statement-2026-12-26.test.js.
  *
  * The money rules:
- *   - All cents. Total = the signed price + change orders, or what has been
+ *   - All cents. Total = the signed price + the change orders both signed
+ *     (customer-estimate-rows.js changeOrderPlan, the rule the invoice bills by), or what has been
  *     invoiced when that is more (or when nothing carries a signed price). A
  *     saved but unsigned estimate and the lead's job value are never a total.
  *   - A final invoice already takes the deposit off, so the invoices of one
@@ -140,7 +141,9 @@
     var billedC = sum(invoices), totalC = billedC;
     if (signed) {
       rows.push({ label: 'Your signed estimate', cents: signed.cents });
-      (group.changeOrders || []).forEach(function (c) { rows.push({ label: 'Change order: ' + c.label, cents: Math.round(Number(c.cents)) }); });
+      var co = d.changeOrderPlan ? d.changeOrderPlan(d.lead, { est: signed.est, jobs: d.jobs || [] }) : { bill: [] };
+      co.bill.forEach(function (c) { rows.push({ label: 'Change order: ' + c.label, cents: c.cents }); });
+      if (d.changeOrderNote && d.changeOrderNote(co)) warn.push(d.changeOrderNote(co));
       totalC = Math.max(sum(rows), billedC);
       if (totalC > sum(rows)) rows.push({ label: 'Added on your invoices', cents: totalC - sum(rows) });
       if (signed.count > 1) warn.push('This job has ' + signed.count + ' signed estimates; the statement uses ' + money(signed.cents) + '. Check the total.');
@@ -230,12 +233,8 @@
     var rows = root.NBDCustomerEstimateRows || {}, XI = root.NBDExternalInvoice;
     var jobs = (root.NBDJobs && root.NBDJobs.forLead(String(leadId))) || [];
     var d = { lead: lead, jobs: jobs, estimates: root._customerEstimates || [], invoices: invoices,
-      signedTotalCents: rows.signedTotalCents, shadowed: XI && XI.shadowedExternalIds ? XI.shadowedExternalIds(invoices) : {} };
+      signedTotalCents: rows.signedTotalCents, changeOrderPlan: rows.changeOrderPlan, changeOrderNote: rows.changeOrderNote, shadowed: XI && XI.shadowedExternalIds ? XI.shadowedExternalIds(invoices) : {} };
     var parts = split(d);
-    // Change orders are kept on the customer, so they belong to a job only when there is one.
-    if (parts.groups.length === 1) {
-      parts.groups[0].changeOrders = (Array.isArray(lead.changeOrders) ? lead.changeOrders : []).filter(function (c) { return c && Number(c.cents); });
-    }
     var SI = root.NBDCustomerStageInvoice, key = function (n) { return XI ? XI.numberKey(n) : String(n || '').trim().toUpperCase(); };
     if (SI && SI.externalInvoicesFor) {
       var linked = invoices.filter(function (i) { return i.source === 'external'; }).map(function (i) { return key(i.externalNumber); });
