@@ -2431,6 +2431,9 @@
       wovenPriced: has(/^RFG VLY-CLS$/),
       // A per-square package price lists no parts, so it cannot say.
       dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
+      // The maker's own valley rule, read off the shingle on the scope (2026-12-28).
+      shingle: window.NBDRoofSystems ? window.NBDRoofSystems.shingleOf(state.scope) : null,
+      pitch: m.pitch,
     });
     // The rep can add the metal back by hand and keep the pick: then it is not off.
     if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
@@ -9925,6 +9928,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
       setRoofDetail: _setRoofDetail, addScopeEntries: addScopeEntries, loadPreset: loadPreset, setJobMode: setJobMode,   // tests/valley-metal-charge-2026-12-28.test.js
       dealPricesFor: _dealPricesFor, scopeNames: _scopeNames, packageShingles: _packageShingles,
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
