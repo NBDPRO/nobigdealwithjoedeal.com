@@ -50,7 +50,7 @@
   // Identity of a script = its resolved path, NOT the src string as written.
   // Two things used to defeat the old raw-string comparison:
   //   1. path form   — '/pro/js/x.js' (customer.html) vs 'js/x.js' (bundles)
-  //   2. cache-buster — 'js/x.js?v=10' vs 'js/x.js?v=10' (same bytes on disk)
+  //   2. cache-buster — 'js/x.js?v=7' vs 'js/x.js?v=10' (same bytes on disk)
   // Both resolve to the same pathname, so both dedupe correctly now.
   function cacheKey(src) {
     if (!src) return '';
