@@ -320,7 +320,7 @@
     let text = (ctx.measured === true ? 'Measured roof area: ' : 'Roof area used for this estimate: ') + String(Math.round(sq * 100) / 100) + ' squares.';
     const waste = _posNum(ctx && ctx.waste);
     const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
-    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.';
+    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.' + (ctx.laborMeasured === true ? ' Tear-off, steep and height labor is counted on the squares without waste.' : '');
     return text;
   }
 

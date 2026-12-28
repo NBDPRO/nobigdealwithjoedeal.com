@@ -93,9 +93,9 @@ const ROOFS = {
 };
 const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
 const PIN = {
-  'gable, 6/12, one story, no walls': [13875, 14175],
-  'hip roof, 8/12, one story': [17825, 20125],
-  'two-story, 10/12, valleys and walls': [22525, 25700]
+  'gable, 6/12, one story, no walls': [13875, 13925],
+  'hip roof, 8/12, one story': [17825, 19700],
+  'two-story, 10/12, valleys and walls': [22525, 25125]
 };
 Object.entries(ROOFS).forEach(([name, m]) => {
   const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);

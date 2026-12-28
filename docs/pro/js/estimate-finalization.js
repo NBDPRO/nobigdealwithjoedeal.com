@@ -830,6 +830,7 @@
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
+      laborMeasured: insurance && (estimate.lines || []).some((l) => l && /^LAB (TO|ADR)/.test(l.code) && Number(l.quantity) > 0 && Math.abs(l.quantity - _S.squaresFromMeasurements(meta.measurements)) < 0.02),
       waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block

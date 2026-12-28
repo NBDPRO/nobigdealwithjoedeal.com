@@ -44,6 +44,7 @@
     'rawSqft',          // Actual roof area (pitch applied)
     'sq',               // Adjusted squares (rawSqft × waste ÷ 100)
     'adjustedSqft',     // rawSqft × waste
+    'laborSq',          // Squares roof labor is counted on (QTY_RULES 3 below)
     'pitchRatio',       // Rise/run (e.g., 8/12 = 0.667)
     'pitch',            // Numeric pitch rise (e.g., 8)
     'waste',            // Waste factor multiplier
@@ -112,6 +113,7 @@
     return {
       rawSqft:         rawSqft,
       sq:              sq,
+      laborSq:         sq,   // resolveEstimate moves it to the measured squares on an insurance scope
       adjustedSqft:    adjustedSqft,
       pitchRatio:      pitchRatio,
       pitch:           pitch,
@@ -668,6 +670,9 @@
   // ceiling paint and texture started at the whole ROOF's square feet; end caps,
   // miters and splash blocks at one per foot of gutter; valley labor at the eaves.
   // No job template leans on these counts.
+  // On an insurance scope, tear-off, steep, height and other labor sold by the square
+  // is counted on the MEASURED squares (Joe, 2026-12-28): waste is shingles bought, not
+  // roof torn off. Materials keep it. Cash quotes are unchanged.
   const QTY_RULES = 3;
   // 3 ft of membrane up every valley, on top of the eaves and penetrations.
   const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
@@ -727,10 +732,10 @@
     'interior-texture':  '0',
     'fascia':            'eaveLf + rakeLf',
     'soffit':            'eaveLf',
-    'labor-teardown':    'sq',
-    'labor-install':     'sq',
+    'labor-teardown':    'laborSq',
+    'labor-install':     'laborSq',
     'labor-overhead':    '1',
-    'labor-adder':       'sq',
+    'labor-adder':       'laborSq',
     'disposal':          '1',
     'permits':           '1',
     'warranty':          '1',
@@ -833,18 +838,18 @@
     'CUP DCK-R':       'adjustedSqft',
     'CUP RB':          'adjustedSqft',
     // Tear-off labor lines (scale by layers)
-    'LAB TO1':         'sq',
-    'LAB TO2':         'sq',
-    'LAB TO3':         'sq',
-    'LAB TO-TL':       'sq',
-    'LAB TO-MT':       'sq',
-    'LAB TO-WD':       'sq',
-    'LAB TO-SL':       'sq',
+    'LAB TO1':         'laborSq',
+    'LAB TO2':         'laborSq',
+    'LAB TO3':         'laborSq',
+    'LAB TO-TL':       'laborSq',
+    'LAB TO-MT':       'laborSq',
+    'LAB TO-WD':       'laborSq',
+    'LAB TO-SL':       'laborSq',
     // Adders apply per SQ
-    'LAB ADR-2S':      'stories > 1 ? sq : 0',
-    'LAB ADR-SS':      'pitch >= 8 ? sq : 0',
-    'LAB ADR-VS':      'pitch >= 12 ? sq : 0',
-    'LAB ADR-CU':      'cutUpRoof ? sq : 0',
+    'LAB ADR-2S':      'stories > 1 ? laborSq : 0',
+    'LAB ADR-SS':      'pitch >= 8 ? laborSq : 0',
+    'LAB ADR-VS':      'pitch >= 12 ? laborSq : 0',
+    'LAB ADR-CU':      'cutUpRoof ? laborSq : 0',
     'LAB ADR-WK':      '0',        // Manual toggle
     'LAB ADR-OT':      '0',        // Manual hours
     // Overhead / docs — 1 per job
@@ -863,9 +868,9 @@
     'LAB CARP':        '0',
     'LAB STR':         '0',
     'LAB BND-M':       '0',
-    'LAB INST-SH':     'sq',
-    'LAB INST-MT':     'sq',
-    'LAB INST-MB':     'sq',
+    'LAB INST-SH':     'laborSq',
+    'LAB INST-MT':     'laborSq',
+    'LAB INST-MB':     'laborSq',
     'LAB INST-IWS':    ICE_WATER,   // the same squares as the ice & water it lays
     'LAB INST-FL':     'wallLf',
     'LAB INST-RC':     'ridgeLf + hipLf',
@@ -1064,6 +1069,7 @@
 
     const tier = settings.tier || 'better';
     const mode = settings.mode || 'cash';
+    if (mode === 'insurance' && context.qtyRules === 3) context.laborSq = context.rawSqft / 100;
     const overheadPct = Number(settings.overheadPct != null ? settings.overheadPct : 0.10);
     const profitPct   = Number(settings.profitPct != null ? settings.profitPct : 0.10);
     const materialMarkupPct = Number(settings.materialMarkupPct != null ? settings.materialMarkupPct : 0.25);
