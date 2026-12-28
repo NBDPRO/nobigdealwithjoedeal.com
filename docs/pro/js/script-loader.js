@@ -50,7 +50,7 @@
   // Identity of a script = its resolved path, NOT the src string as written.
   // Two things used to defeat the old raw-string comparison:
   //   1. path form   — '/pro/js/x.js' (customer.html) vs 'js/x.js' (bundles)
-  //   2. cache-buster — 'js/x.js?v=7' vs 'js/x.js?v=10' (same bytes on disk)
+  //   2. cache-buster — 'js/x.js?v=10' vs 'js/x.js?v=10' (same bytes on disk)
   // Both resolve to the same pathname, so both dedupe correctly now.
   function cacheKey(src) {
     if (!src) return '';
@@ -355,7 +355,7 @@
       'js/estimate-finalization.js?v=44',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/estimate-v2-ui.js?v=155',
+      'js/estimate-v2-ui.js?v=158',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.
       'js/estimate-v3-wizard.js?v=20',
