@@ -164,7 +164,7 @@ const EMAIL_HTML = ({ firstName, address, summary, gust, postalAddress, quiet })
       <h2>Hi ${esc(firstName)},</h2>
       <p>Thanks for checking your address. Here's the verified storm history I pulled for your home${nearLine}, straight from National Weather Service records:</p>
       <div class="callout">
-        <div class="big">${quiet ? 'No major storm reports logged near this address' : esc(summary)}</div>
+        <div class="big">${quiet ? 'No hail, wind or tornado reports found near this address' : esc(summary)}</div>
         <div class="muted" style="margin-top:6px;">Source: NWS Local Storm Reports (NOAA), last 5 years.</div>
       </div>${gustBlock}${stormCopy}
       <p style="text-align:center;">
