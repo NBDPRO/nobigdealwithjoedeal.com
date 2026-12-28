@@ -190,6 +190,8 @@
       feeCents: fee > 0 ? fee : 0, source: vendorKey(l.source), created: ymdOf(l.createdAt) || '', deleted: !!l.deleted, prospect: !!l.isProspect };
   }
   function refKey(v) { return str(v).toLowerCase(); }
+  // A row from the bank feed (functions/bank-feed.js) carries a reference that starts with bank:
+  function isBank(x) { return refKey(x.ref).indexOf('bank:') === 0; }
 
   var OVERHEAD_WORD = /^(general )?overhead$/;
   function findJob(cell, leads) {
@@ -292,7 +294,7 @@
     var on = function (l) { return ' on ' + (+l.date.slice(5, 7)) + '/' + (+l.date.slice(8, 10)); };
 
     // 0. The file itself marks the row for a check and nobody has named a job since.
-    rows.forEach(function (r, i) { if (out[i].status === 'ready' && r.flagged && !str(r.job)) hold(i, 'possible', 'flag', 'The file says to check this one: ' + r.flagged); });
+    rows.forEach(function (r, i) { if (out[i].status === 'ready' && r.flagged && (isBank(r) || !str(r.job))) hold(i, 'possible', 'flag', isBank(r) ? r.flagged : 'The file says to check this one: ' + r.flagged); });
     // 1. The same reference: never twice, whatever else changed.
     rows.forEach(function (r, i) {
       if (!live(i) || !r.ref) return;
@@ -323,6 +325,17 @@
       if (!l) return;
       used[l.id] = true; out[i].matched = true;
       hold(i, 'possible', 'near', 'Same payee and amount already logged' + on(l) + '. Banks can post a few days late');
+    });
+    // 3b. The bank's words for a payee rarely match a name typed by hand or in a file. A bank feed row against a cost
+    // from anywhere else: the same amount within a few days is asked about, whatever the two names say.
+    rows.forEach(function (r, i) {
+      if (!open(i)) return;
+      var d = dayNo(r.date), far = total(r) < NEAR_MIN_CENTS ? 0 : NEAR_DAYS;
+      var l = ledger.filter(function (x) { return !used[x.id] && x.date && isBank(r) !== isBank(x) && sameMoney(r, x) && Math.abs(dayNo(x.date) - d) <= far; })
+        .sort(function (a, b) { return Math.abs(dayNo(a.date) - d) - Math.abs(dayNo(b.date) - d); })[0];
+      if (!l) return;
+      used[l.id] = true; out[i].matched = true;
+      hold(i, 'possible', 'near', 'The same amount is already logged' + on(l) + (l.vendor ? ' under "' + l.vendor + '"' : '') + '. Is this the same charge?');
     });
     // 4. Lead fees and ads: a monthly total logged by hand, or fees already on customer cards.
     rows.forEach(function (r, i) {

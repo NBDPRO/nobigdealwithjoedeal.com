@@ -1,0 +1,27 @@
+/* bank-feed.css: Expenses -> Bank feed (js/bank-feed.js, flag bankFeed, 2026-12-28). Built on expense-import.css; only what
+   that file has no word for is here. Targets are 44px. */
+.bf-steps { margin: 0 0 14px; padding-left: 20px; font-size: var(--ui-fs-body-sm); color: var(--t); line-height: 1.7; }
+.bf-steps a { color: var(--t); text-decoration: underline; }
+.bf-now { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; font-size: var(--ui-fs-body); color: var(--t); }
+.bf-count { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.bf-accounts .xi-row { align-items: center; flex-wrap: wrap; }
+.bf-pick { display: flex; align-items: center; gap: 12px; min-height: 44px; flex: 1 1 220px; min-width: 0; cursor: pointer; color: var(--t); font-size: var(--ui-fs-body); overflow-wrap: anywhere; }
+.bf-pick input { width: 20px; height: 20px; flex: none; accent-color: var(--orange); }
+.bf-pick .xi-sub { display: block; }
+.bf-paid { width: auto; flex: 0 1 210px; }
+.bf-since { margin-top: 14px; max-width: 320px; }
+.bf-modal .xi-help .xi-list { max-height: 32vh; }
+/* A closed list says it opens. */
+.bf-modal .xi-help summary::after { content: 'Show'; margin-left: 10px; color: var(--m); text-decoration: underline; }
+.bf-modal .xi-help[open] summary::after { content: 'Hide'; }
+/* On a phone the review's extra buttons sit under each charge, not stacked beside it. */
+@media (max-width: 640px) {
+  .xi-modal.is-bank .xi-row { flex-wrap: wrap; gap: 4px; }
+  .xi-modal.is-bank .xi-main, .xi-modal.is-bank .xi-side { flex: 1 1 100%; }
+  .xi-modal.is-bank .xi-side { flex-flow: row nowrap; align-items: center; }
+  .xi-modal.is-bank .xi-amt { margin-right: auto; }
+  .xi-modal.is-bank .xi-keep { margin-top: 0; }
+  .xi-modal.is-bank .xi-side .btn { padding-left: 8px; padding-right: 8px; letter-spacing: 0; white-space: nowrap; }
+  .xi-modal.is-bank .xi-foot .btn, .bf-modal .xi-foot .btn { justify-content: center; text-align: center; }
+}
+@media (max-width: 640px) { .bf-paid { flex: 1 1 100%; font-size: 16px; } .bf-since { max-width: none; } .bf-modal .xi-help .xi-list { max-height: none; } }

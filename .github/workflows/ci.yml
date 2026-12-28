@@ -1532,6 +1532,12 @@ jobs:
         run: |
           cd tests
           NBD_SHOTS="$PWD/expense-import-screens" node bulk-expense-import-ui-2026-12-27.test.js
+      # The read-only bank feed (2026-12-28, J-089, flag bankFeed) on the same page, with the real server
+      # modules and a stand-in SimpleFIN. No network, and every bank, payee and amount is made up.
+      - name: Walk the bank feed screen
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/expense-import-screens/bank-feed" node bank-feed-ui-2026-12-28.test.js
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
