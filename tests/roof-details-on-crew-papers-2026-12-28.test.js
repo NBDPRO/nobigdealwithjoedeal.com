@@ -78,16 +78,19 @@ console.log('\n3. The material order');
   ok('every other name is the same', a.every((x, i) => /DRPE|^RFG PIPE/.test(x.code) || x.name === b[i].name));
   ok('the note names all three', SP.orderNote(A) === 'Roof details. Valleys: California style. Pipe boots: Black. Drip edge: White.', SP.orderNote(A));
   ok('the copied list carries the colors', /Drip Edge[^\n]*, White/.test(SP.orderText('Made Up Supply', a, '')));
-  ok('everything picked is on the order: no gap', SP.orderGaps(A, a).length === 0, SP.orderGaps(A, a));
+  // The full roof templates price valley metal, so a job picked as another style gets a line to look at, and keeps the metal.
+  const metal = /^RFG VLY-(W|OPN)/, noMetal = a.filter((x) => !metal.test(x.code));
+  ok('valley metal on the order with another valley picked is pointed out, and stays on', at(a, metal).length === 1 && J(SP.orderGaps(A, a)) === J(['Valley metal is on this order, but open metal valleys are not picked. Remove it if this roof does not need it.']), SP.orderGaps(A, a));
+  ok('once it is removed there is no gap', SP.orderGaps(A, noMetal).length === 0, SP.orderGaps(A, noMetal));
   const open = sign(estimate({ valley: 'open', boot: 'Black', drip: '' })), lines = order(open).filter((x) => !/^RFG VLY-(W|OPN)/.test(x.code));
   ok('open metal with no valley metal on the order is pointed out, never added', J(SP.orderGaps(open, lines)) === J(['Open metal valleys are picked, but no valley metal is on this order.']) && order(open).length === b.length, SP.orderGaps(open, lines));
-  ok('so is a boot color with no boot', SP.orderGaps(A, a.filter((x) => !/^RFG PIPE/.test(x.code))).join() === 'A pipe boot color is picked, but no pipe boot is on this order.');
+  ok('so is a boot color with no boot', SP.orderGaps(A, noMetal.filter((x) => !/^RFG PIPE/.test(x.code))).join() === 'A pipe boot color is picked, but no pipe boot is on this order.');
 }
 
 console.log('\n4. Nothing picked');
 {
   const n = sign(estimate(null)), none = sign(estimate({ valley: 'none', boot: '', drip: '' }));
-  [['null', n], ['no valleys on this roof', none]].forEach(([k, e]) => ok(k + ': both papers read as before', SP.sheetText(SP.crewSheetFrom(e, {}, find)) === SP.sheetText(SP.crewSheetFrom(plain, {}, find)) && J(order(e)) === J(order(plain)) && SP.orderNote(e) === '' && SP.orderGaps(e, order(e)).length === 0));
+  [['null', n], ['no valleys on this roof', none]].forEach(([k, e]) => ok(k + ': both papers read as before', SP.sheetText(SP.crewSheetFrom(e, {}, find)) === SP.sheetText(SP.crewSheetFrom(plain, {}, find)) && J(order(e)) === J(order(plain)) && SP.orderNote(e) === '' && SP.orderGaps(e, order(e)).length === (e === none ? 1 : 0)));
 }
 
 (async () => {

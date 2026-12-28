@@ -61,12 +61,15 @@
     { key: 'drip', is: /^(RFG|CUP) DRPE/, gap: 'A drip edge color is picked, but no drip edge is on this order.' },
     { key: 'open', is: /^RFG VLY-(W|OPN)/, gap: 'Open metal valleys are picked, but no valley metal is on this order.' }];
 
-  /** What the picks call for and the order lacks, in words. Nothing is added for them. */
+  /** Where the order and the picks disagree, in words. Nothing is added or taken off for them. */
   function orderGaps(est, lines) {
     const d = signedDetails(est) || {}, live = (lines || []).filter((x) => str(x.name));
     if (!live.length) return [];
     const has = { boot: !!str(d.boot), drip: !!str(d.drip), open: d.valley === 'open' };
-    return GOODS.filter((g) => has[g.key] && !live.some((x) => g.is.test(str(x.code)))).map((g) => g.gap);
+    const on = (g) => live.some((x) => g.is.test(str(x.code)));
+    const out = GOODS.filter((g) => has[g.key] && !on(g)).map((g) => g.gap);
+    if (d.valley && d.valley !== 'open' && on(GOODS[2])) out.push('Valley metal is on this order, but open metal valleys are not picked. Remove it if this roof does not need it.');
+    return out;
   }
   /** The picks as the order's note, for whoever calls it in. */
   const orderNote = (est) => { const t = detailsOf(est).map((x) => x.text); return t.length ? 'Roof details. ' + t.join('. ') + '.' : ''; };
