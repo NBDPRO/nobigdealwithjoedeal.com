@@ -231,12 +231,15 @@ async function buildEstimateContractPdf(input) {
       : 'The work described in your estimate.', { gap: 2 });
   }
   if (i.scopeNote) L.text(i.scopeNote, { size: 9.5, gap: 2 });
-  const details = i.roofDetails ? require('./estimate-scope-standard').roofDetailLines(i.roofDetails) : [];
+  const Scope = require('./estimate-scope-standard');
+  const details = i.roofDetails ? Scope.roofDetailLines(i.roofDetails) : [];
   if (details.length) {
     L.y -= 4;
     L.ensure(40);
     L.text('ROOF DETAILS', { size: 8.5, bold: true, gap: 3, color: LABEL });
     details.forEach((d) => L.text(d.label + ': ' + d.text, { size: 9.5, gap: 2 }));
+    const colorLine = Scope.contractColorLine(i.roofDetails);
+    if (colorLine) L.text(colorLine, { size: 9.5, gap: 2 });
   }
   if (i.tierName && lines.length) L.text('Package: ' + i.tierName, { size: 9, gap: 2, color: [0.35, 0.37, 0.42] });
   L.y -= 4;
