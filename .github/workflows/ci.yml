@@ -1525,6 +1525,20 @@ jobs:
           name: server-pdfs
           path: tests/server-pdfs/
           retention-days: 7
+      # The one-file cost import (2026-12-27, J-085, flag bulkExpenseImport): the real Expenses page
+      # on a phone and a desktop, dark and light, with the real server module behind it. The
+      # pictures are kept a week so a person can look at them; every payee and amount is made up.
+      - name: Walk the cost import screen
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/expense-import-screens" node bulk-expense-import-ui-2026-12-27.test.js
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expense-import-screens
+          path: tests/expense-import-screens/
+          retention-days: 7
 
   # Same "wired-individually" contract as esign-suites above: a plain node
   # script that spins its own static server + drives Chromium directly, no

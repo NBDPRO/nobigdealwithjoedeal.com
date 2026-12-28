@@ -43,6 +43,8 @@
   function creditsFlagOn() {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(CREDITS_FLAG));
   }
+  // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one below.
+  function bulkImport() { return !!(window.NBDExpenseImport && window.NBDExpenseImport.enabled()); }
   // Signed cents of one ledger row (credit = negative). Falls back to the same rule when
   // ExpenseConfig is not loaded so a total can never silently ignore a credit.
   function sgnCents(e, withTax) {
@@ -859,7 +861,7 @@
       '<div class="exx-fs12px-cm-mt2px">' + (isStaff() && claims().companyId ? 'Team-wide (all reps)' : 'Your expenses') + ' · ' + _expenses.length + ' logged</div></div>' +
       '<div class="exx-dflex-gap8px">' +
         (_expenses.length ? '<button type="button" class="btn btn-ghost" data-exp-action="export-csv" title="Download CSV for your accountant">⬇ Export CSV</button>' : '') +
-        (costsFlagOn() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-import" title="Import many costs from a CSV; you approve each row">⬆ Import costs (CSV)</button>' : '') +
+        (costsFlagOn() || bulkImport() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-import" title="Import many costs from a CSV; you see every row first">⬆ Import costs (CSV)</button>' : '') +
         (window.NBDLowesImport ? window.NBDLowesImport.buttonHtml() : '') + (window.NBDHdImport ? '<button type="button" class="btn btn-ghost" data-hd-action="open" title="Import Home Depot Pro Xtra purchases (Purchase History › Export)">🧡 Import Home Depot</button>' : '') + (window.NBDReceiptSorter && window.NBDReceiptSorter.enabled() ? window.NBDReceiptSorter.buttonHtml() : '') + (window.NBDReceiptInbox && window.NBDReceiptInbox.enabled() ? window.NBDReceiptInbox.buttonHtml() : '') +
         (window.NBDCashPayouts ? window.NBDCashPayouts.buttonHtml() : '') +
         (window.NBDJobCostAuditor ? window.NBDJobCostAuditor.buttonHtml() : '') +
@@ -1769,7 +1771,7 @@
       if (a === 'open-form') openForm();
       else if (a === 'close-form') closeForm();
       else if (a === 'export-csv') exportCSV();
-      else if (a === 'open-import') openImport();
+      else if (a === 'open-import') { if (bulkImport()) window.NBDExpenseImport.open(); else openImport(); }
       else if (a === 'imp-close') closeImport();
       else if (a === 'imp-approve') decideImport(parseInt(t.dataset.impIdx, 10), 'approved');
       else if (a === 'imp-reject') decideImport(parseInt(t.dataset.impIdx, 10), 'rejected');

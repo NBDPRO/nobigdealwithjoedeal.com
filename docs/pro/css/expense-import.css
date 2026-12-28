@@ -1,0 +1,45 @@
+/* expense-import.css: the one-file cost import (js/expense-import.js, flag bulkExpenseImport, 2026-12-27).
+   Rows are cards, not a table, so a phone never scrolls sideways. Targets are 44px. */
+.xi-modal { max-width: 860px; width: 96vw; }
+.xi-lead { margin: 8px 0 12px; font-size: var(--ui-fs-body); color: var(--t); }
+.xi-h { margin: 20px 0 4px; font-size: var(--ui-fs-body); color: var(--t); }
+.xi-sub { margin: 2px 0 0; font-size: var(--ui-fs-caption); color: var(--m); overflow-wrap: anywhere; }
+.xi-why { margin: 4px 0 0; font-size: var(--ui-fs-body-sm); color: var(--ui-warn-text); overflow-wrap: anywhere; }
+.xi-msg { min-height: 18px; margin: 8px 0 0; font-size: var(--ui-fs-body-sm); color: var(--ui-warn-text); }
+.xi-none { padding: 24px 0; text-align: center; color: var(--m); font-size: var(--ui-fs-body-sm); }
+.xi-help { margin-top: 12px; font-size: var(--ui-fs-body-sm); color: var(--m); }
+.xi-help summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--t); }
+.xi-help ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+
+.xi-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.xi-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--ui-line-divider); border-radius: var(--ui-radius-md); font-size: var(--ui-fs-caption); color: var(--m); min-width: 0; }
+.xi-stat b { font-size: var(--ui-fs-heading); color: var(--t); font-variant-numeric: tabular-nums; }
+.xi-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.xi-tabs .ui-chip { min-height: 44px; }
+
+.xi-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--ui-line-divider); }
+.xi-row { display: flex; gap: 12px; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--ui-line-hair); }
+.xi-row.is-off .xi-main, .xi-row.is-off .xi-amt { opacity: .5; }
+.xi-main { min-width: 0; flex: 1; }
+.xi-top { font-size: var(--ui-fs-body); color: var(--t); overflow-wrap: anywhere; }
+.xi-side { display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; flex-wrap: wrap; text-align: right; flex: 0 1 auto; }
+.xi-amt { font-size: var(--ui-fs-body); font-weight: 700; color: var(--t); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 24px; }
+.xi-side .btn { min-height: 44px; }
+.xi-keep { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-top: -10px; cursor: pointer; }
+.xi-keep input { width: 20px; height: 20px; accent-color: var(--orange); }
+.xi-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+.xi-more { width: 100%; min-height: 44px; margin-top: 8px; }
+
+.xi-past { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--ui-line-hair); font-size: var(--ui-fs-body-sm); color: var(--t); }
+.xi-past > div { min-width: 0; overflow-wrap: anywhere; }
+.xi-past .btn, .xi-foot .btn { min-height: 44px; }
+.xi-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+.xi-foot .xi-msg { flex: 1 1 100%; margin: 0; }
+
+@media (max-width: 640px) {
+  .xi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xi-list { max-height: none; overflow: visible; }
+  .xi-side { flex-direction: column; align-items: flex-end; }
+  .xi-fields input, .xi-fields select { font-size: 16px; }
+  .xi-foot .btn { flex: 1 1 100%; }
+}
