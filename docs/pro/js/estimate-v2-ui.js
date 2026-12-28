@@ -1762,6 +1762,8 @@
             <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="claim-version" title="The like-kind scope only, with quantities and a total: no packages, no upgrades, no payment terms. For insurance documentation">🗂 Claim version</button>
+            <button type="button" id="v2plainScopeBtn" data-action="finalize" data-arg="plain-scope" hidden title="For the insurer: plain names, quantities and one total. The exact products stay on this estimate">📝 Plain scope</button>
+            <button type="button" id="v2buildScopeBtn" data-action="finalize" data-arg="build-scope" hidden title="For the crew: exact products, where they go, how they go on and the photos to take. No prices">🔨 Build scope</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
 
@@ -4113,6 +4115,107 @@
     return window.NBDEstimatePages;
   }
 
+  // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
+  // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
+  const SCOPE_PAGES = {
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=1'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=1', '/pro/js/build-scope.js?v=1'] },
+  };
+  function _scopePageOn(p) {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
+  }
+  function _paintScopePages() {
+    Object.keys(SCOPE_PAGES).forEach((k) => {
+      const btn = document.getElementById(SCOPE_PAGES[k].btn);
+      if (btn) btn.hidden = !_scopePageOn(SCOPE_PAGES[k]);
+    });
+  }
+  // The roof's measurements as saved on an estimate: the builder's reopen and the build scope read the same ones.
+  function _measurementsOf(doc) {
+    return {
+      rawSqft: Number(doc.raw) || 0,
+      reportSqft: Number(doc.reportSqft) || 0,
+      pitch: _parsePitchRise(doc.pl),
+      waste: Number(doc.wf) || 1.15,
+      ridgeLf: Number(doc.ridge) || 0,
+      eaveLf: Number(doc.eave) || 0,
+      hipLf: Number(doc.hip) || 0,
+      pipes: Number(doc.pipes) || 0,
+      // Restore the complexity + add-on inputs from the saved doc (now persisted
+      // by _buildSavePayload). A still-fresh object (no spread of prior state) so
+      // a previous session's values can't bleed in; docs that predate this
+      // persistence simply lack the keys and fall back to the SAME neutral
+      // defaults as before — but new saves now round-trip faithfully, so a
+      // reopen+edit no longer drops the 2-story/access/cut-up adders, flashing,
+      // or the LF-driven line quantities, and county no longer reverts.
+      rakeLf:          Number(doc.rakeLf) || 0,
+      valleyLf:        Number(doc.valleyLf) || 0,
+      wallLf:          Number(doc.wallLf) || 0,
+      eaveOverhangIn:  Number(doc.eaveOverhangIn) || 0,
+      reportWaste:     Number(doc.reportWaste) || 0,
+      chimneys:        Number(doc.chimneys) || 0,
+      skylights:       Number(doc.skylights) || 0,
+      stories:         Number(doc.stories) || 1,
+      tearOffLayers:   Number(doc.tearOffLayers) || 1,
+      deckReplacePct:  (doc.deckReplacePct != null ? Number(doc.deckReplacePct) : 0.15),
+      cutUpRoof:       !!doc.cutUpRoof,
+      hasChimneyFlash: !!doc.hasChimneyFlash,
+      chimneyLarge:    doc.chimneyLarge === true,
+      smallBuilding:   doc.smallBuilding === true,
+      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      hasSkylightFlash: !!doc.hasSkylightFlash,
+      valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
+      guttersLf:       Number(doc.guttersLf) || 0,
+      accessLevel:     doc.accessLevel || 'standard',
+      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
+      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
+      qtyRules:        Number(doc.qtyRules) || 1,
+    };
+  }
+
+  // What the build scope prints from: the estimate AS SIGNED once it is signed (the crew sheet's own source,
+  // signed-paperwork.js), else `live`, the one on screen; and what the job already holds, so the two crew papers agree.
+  function _buildScopeSource(doc, lead, live, edited) {
+    const R = window.NBDCustomerEstimateRows, cat = window.NBD_XACT_CATALOG;
+    const view = doc && R && R.hasSignedPrice && R.hasSignedPrice(doc) ? R.signedView(doc) : null;
+    // Read straight from the signed rows: this page needs no price, so an old estimate that can't replay its prices still
+    // prints what was signed, never the version on screen.
+    const signedEst = view ? { mode: view.mode, tier: view.tier, priceMode: view.priceMode, total: view.grandTotal,
+      lines: (view.rows || []).filter((r) => r && r.code).map((r) => ({ code: r.code, name: r.desc || r.code, category: r.category || '', unit: r.unit || '',
+        quantity: Number(r.quantity), upgrade: _isUpgradeRow(r), repNote: r.note || '', codeRefs: ((cat && cat.byCode && cat.byCode[r.code]) || {}).codeRefs || {} })) } : null;
+    const cs = lead.crewSheet && (lead.crewSheet.jobId || 'j1') === (lead.activeJobId || 'j1') ? lead.crewSheet : null;
+    const mine = cs && doc && cs.estimateId === doc.id ? cs : null;
+    const g = doc && doc.garageRoof && Number(doc.garageRoof.sq) > 0 ? doc.garageRoof : null;
+    return {
+      estimate: signedEst || live,
+      build: {
+        estimateId: doc ? doc.id : null, signedAt: signedEst ? Number(doc.signedPrice.at) : null,
+        changed: !!signedEst && (!!edited || R.hasUnsignedChanges(doc)),
+        crewSheet: mine, color: (mine && mine.color) || lead.jobColorChoice || lead.shingleColor || '', access: lead.accessNotes || '', notes: (mine && mine.notes) || '',
+        roofDetails: (view ? view.roofDetails : state.roofDetails) || null,   // valley, pipe boot and drip edge picks, once the builder has them
+        garage: g ? 'Garage roof too: ' + Number(g.sq) + ' SQ with waste, ' + Number(g.pitch) + '/12 pitch.' : '',
+      },
+    };
+  }
+
+  // The same page from the customer page, beside the crew sheet (signed-paperwork.js). Reads the signed estimate it is
+  // given and nothing in the builder. Returns '' or what went wrong, in words.
+  async function openBuildScope(doc, lead) {
+    const page = SCOPE_PAGES['build-scope'], l = lead || {};
+    if (!_scopePageOn(page)) return 'The build scope is switched off.';
+    await _awaitBrandHydration();
+    try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
+    if (!page.api() || !window.EstimateFinalization || !window.NBDDocViewer) return 'The build scope did not load. Check your connection and try again.';
+    const src = _buildScopeSource(doc, l, null, false);
+    if (!src.estimate) return 'This estimate is not signed yet. Open it in the builder for its build scope.';
+    const address = (doc && doc.addr) || l.address || '';
+    const out = page.api().format(src.estimate, { customer: { address }, claim: (doc && doc.claim) || null, build: src.build,
+      measurements: src.build.changed ? null : _measurementsOf(doc), estimate: { number: await _v2EstNumber(Date.now()), date: _nbdTenantTodayYmd() } });
+    const base = 'Build-Scope-' + _nbdTenantTodayYmd() + '.pdf';
+    window.NBDDocViewer.open({ html: out.html, title: 'Build Scope' + (address ? ' — ' + address : ''), filename: window._tenantFileName ? await window._tenantFileName(base) : base });
+    return '';
+  }
+
   function renderPhotos() {
     renderPacket();
     // The company's own pages around the estimate (flag templateBuilder).
@@ -5106,6 +5209,7 @@
     // cadence so network blips don't cost the rep their work.
     saveDraftDebounced();
     _v2PaintRoofBrand();
+    _paintScopePages();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -7158,45 +7262,7 @@
     // Fully reset measurements to defaults + the doc's saved values, so a field
     // a PREVIOUS reopen/session set (stories, accessLevel, chimney flags, …)
     // that this doc doesn't carry can't bleed into the reopened estimate.
-    state.measurements = {
-      rawSqft: Number(doc.raw) || 0,
-      reportSqft: Number(doc.reportSqft) || 0,
-      pitch: _parsePitchRise(doc.pl),
-      waste: Number(doc.wf) || 1.15,
-      ridgeLf: Number(doc.ridge) || 0,
-      eaveLf: Number(doc.eave) || 0,
-      hipLf: Number(doc.hip) || 0,
-      pipes: Number(doc.pipes) || 0,
-      // Restore the complexity + add-on inputs from the saved doc (now persisted
-      // by _buildSavePayload). A still-fresh object (no spread of prior state) so
-      // a previous session's values can't bleed in; docs that predate this
-      // persistence simply lack the keys and fall back to the SAME neutral
-      // defaults as before — but new saves now round-trip faithfully, so a
-      // reopen+edit no longer drops the 2-story/access/cut-up adders, flashing,
-      // or the LF-driven line quantities, and county no longer reverts.
-      rakeLf:          Number(doc.rakeLf) || 0,
-      valleyLf:        Number(doc.valleyLf) || 0,
-      wallLf:          Number(doc.wallLf) || 0,
-      eaveOverhangIn:  Number(doc.eaveOverhangIn) || 0,
-      reportWaste:     Number(doc.reportWaste) || 0,
-      chimneys:        Number(doc.chimneys) || 0,
-      skylights:       Number(doc.skylights) || 0,
-      stories:         Number(doc.stories) || 1,
-      tearOffLayers:   Number(doc.tearOffLayers) || 1,
-      deckReplacePct:  (doc.deckReplacePct != null ? Number(doc.deckReplacePct) : 0.15),
-      cutUpRoof:       !!doc.cutUpRoof,
-      hasChimneyFlash: !!doc.hasChimneyFlash,
-      chimneyLarge:    doc.chimneyLarge === true,
-      smallBuilding:   doc.smallBuilding === true,
-      minSqRule:       doc.minSqRule === 1 ? 1 : 0,
-      hasSkylightFlash: !!doc.hasSkylightFlash,
-      valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
-      guttersLf:       Number(doc.guttersLf) || 0,
-      accessLevel:     doc.accessLevel || 'standard',
-      // Saved before the 2026-12-25 counting rules (no stamp): it keeps the
-      // counts it was quoted with (estimate-logic-engine.js QTY_RULES).
-      qtyRules:        Number(doc.qtyRules) || 1,
-    };
+    state.measurements = _measurementsOf(doc);
     // Rebuild the scope from the saved catalog codes (skip pass-through/service
     // rows, which aren't catalog items). Quantities re-resolve from measurements.
     //
@@ -7376,15 +7442,26 @@
       toast('Only the owner or a company admin can open the Internal View.', 'warning');
       return;
     }
+    const page = SCOPE_PAGES[format];
+    if (page) {
+      if (!_scopePageOn(page)) return;
+      try { if (!page.api()) for (const f of page.files) await window.ScriptLoader.load(f); } catch (_) { /* said below */ }
+      if (!page.api()) { toast('The ' + page.name + ' did not load. Check your connection and try again.', 'error'); return; }
+    }
+    // The company's own copies: no price reaches a customer on them.
+    const inHouse = format === 'internal-view' || format === 'build-scope';
     // Margin floor: a customer-facing document is a price reaching a customer.
-    // The Internal View is not gated.
-    if (format !== 'internal-view' && !(await _floorGate(effectiveEstimate()))) return;
+    // The Internal View and the build scope are not gated.
+    if (!inHouse && !(await _floorGate(effectiveEstimate()))) return;
 
     // 3B: on a clean reopen of a 3A-capable doc this replays the saved numbers
     // (B-8 retail honored); otherwise it re-resolves live. The claim version
     // prints the like-kind scope instead (claimVersionEstimate, 2026-12-17);
     // the floor above is still checked on the estimate as priced.
-    const estimate = (format === 'claim-version') ? claimVersionEstimate() : effectiveEstimate();
+    const parts = (window.EstimateFinalization || {}).docParts;
+    const src = format === 'build-scope'
+      ? _buildScopeSource(state._reopenedDoc, (parts && parts.quoteLead({ leadId: state.leadId, customer: state.customer })) || {}, effectiveEstimate(), !state._reopenedClean) : null;
+    const estimate = src ? src.estimate : (format === 'claim-version' || format === 'plain-scope') ? claimVersionEstimate() : effectiveEstimate();
     if (!estimate) {
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
@@ -7412,7 +7489,9 @@
     // CRM-046: one valid-through value for this print. A customer document
     // whose date has already passed is not sent out.
     meta.estimate.validThrough = _v2ValidThrough(state.validThrough, meta.estimate.date);
-    if (format !== 'internal-view' && meta.estimate.validThrough.days < 1) {
+    // A signed estimate changed since keeps no roof size on the crew's copy (the crew sheet's rule).
+    if (src) { meta.build = src.build; if (src.build.changed) meta.measurements = null; }
+    if (!inHouse && meta.estimate.validThrough.days < 1) {
       toast('This estimate\'s valid-through date has passed. Pick a later date (or clear it for 30 days) before you print it.', 'warning');
       const vtEl = document.getElementById('v2validThrough');
       if (vtEl && typeof vtEl.focus === 'function') vtEl.focus();
@@ -7475,7 +7554,8 @@
     // is the call threw and the exception bubbled unnoticed.
     let result;
     try {
-      result = window.EstimateFinalization.formatEstimate(estimate, format, meta);
+      result = page ? page.api().format(estimate, meta)
+        : window.EstimateFinalization.formatEstimate(estimate, format, meta);
     } catch (e) {
       console.error('[V2 finalize] formatEstimate threw:', e);
       toast('Preview failed to render: ' + (e.message || 'unknown error'), 'error');
@@ -9405,6 +9485,7 @@
 
   window.EstimateV2UI = {
     open,
+    openBuildScope,
     close,
     setMode,
     setJobMode,

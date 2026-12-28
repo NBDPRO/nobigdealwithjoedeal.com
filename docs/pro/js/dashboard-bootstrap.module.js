@@ -1681,6 +1681,12 @@
   }
   let _sessionUid;               // uid onAuthStateChanged last reported (undefined = not yet, null = signed out)
   let _leadsCacheUid = null;     // account whose leads window._leads holds (null = none)
+  // Take the connection the open tabs share over from a stuck one (nbd-auth.js).
+  const _takeConnection = async () => {
+    const s = window.NBDFirestoreSync;
+    if (!s || !s.takeConnection || navigator.onLine === false) return false;
+    try { return await s.takeConnection(); } catch (_) { return false; }
+  };
   let _repProfileRead = null;    // the boot read of users/{uid}; the iPhone reconnect waits for it
   function _clearAnalyticsCardCaches() {
     // Separately guarded so one card throwing cannot leave the OTHER
@@ -2278,8 +2284,15 @@
     // resolve the right URL without a second Firestore read.
     // Not awaited since 2026-12-27 (J-078): the customers waited 0.5 to 1.5 s
     // for this read and need nothing from it.
-    _repProfileRead = (async () => { try {
-      const usrSnap = await getDoc(doc(db, 'users', user.uid));
+    _repProfileRead = (async () => {
+      // Still silent once the customers are in: another tab is stuck on it (J-078).
+      const stuck = setInterval(() => {
+        if (!window._leadsLoaded) return;
+        clearInterval(stuck);
+        _takeConnection();
+      }, 10000);
+      try {
+      const usrSnap = await getDoc(doc(db, 'users', user.uid)).finally(() => clearInterval(stuck));
       if (_sessionUid !== user.uid) return;   // the account changed while this was in flight
       if (usrSnap.exists()) {
         const d = usrSnap.data();
@@ -3289,8 +3302,15 @@
         } catch (cycleErr) {
           console.warn('Network cycle failed (non-fatal):', cycleErr.message);
         }
+        // The cycle above only helps if the stuck connection is this tab's own.
+        const took = /timeout/.test(firstErr.message) && await _takeConnection();
         // Second attempt — if this fails the outer catch handles it.
         snap = await _runQuery();
+        // Mid-hand-over a read answers from this device: ask again, so Edit waits.
+        for (let i = 0; took && _anyFromCache && i < 3; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          snap = await _runQuery();
+        }
         console.log('✅ loadLeads recovered on retry');
       }
 

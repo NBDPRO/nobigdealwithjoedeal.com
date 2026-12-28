@@ -15,7 +15,7 @@ function fakeDb() {
   const snap = (p) => { const d = store.get(p); return { id: p.split('/').pop(), ref: ref(p), exists: d !== undefined, data: () => (d === undefined ? undefined : Object.assign({}, d)) }; };
   const query = (name, wheres) => ({
     where: (f, op, v) => query(name, wheres.concat([[f, op, v]])), orderBy: () => query(name, wheres), select: () => query(name, wheres), doc: (id) => ref(name + '/' + id),
-    get: async () => { const docs = [...store.keys()].filter((k) => k.startsWith(name + '/')).map(snap).filter((d) => wheres.every(([f, op, v]) => { const a = val(d.data()[f]), b = val(v); return a !== undefined && (op === '==' ? a === b : op === '>=' ? a >= b : a <= b); })); return { docs, size: docs.length }; },
+    get: async () => { const docs = [...store.keys()].filter((k) => k.startsWith(name + '/')).map(snap).filter((d) => wheres.every(([f, op, v]) => { const a = val(d.data()[f]), b = val(v); return a !== undefined && (op === '==' ? a === b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b); })); return { docs, size: docs.length }; },
   });
   return { store, collection: (n) => query(n, []), doc: ref,
     runTransaction: async (fn) => {
