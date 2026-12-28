@@ -308,7 +308,8 @@
     var a = doc.activeElement;
     if (overlay && !(a && overlay.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) paint();
   }
-  ['nbd:data-refreshed', 'nbd:jobs-loaded', 'nbd:invoices-loaded', 'nbd:flags-loaded'].forEach(function (e) { w.addEventListener(e, refreshed); });
+  // 'nbd:view-entered' = the Pipeline was just drawn: its Filters menu did not exist before, so the button goes in now.
+  ['nbd:data-refreshed', 'nbd:view-entered', 'nbd:jobs-loaded', 'nbd:invoices-loaded', 'nbd:flags-loaded'].forEach(function (e) { w.addEventListener(e, refreshed); });
   sync();
 
   w.NBDTamkoReg = { open: open, close: close, sync: sync, available: available, cardHtml: cardHtml };
