@@ -3137,7 +3137,7 @@
     // HailGuard preset is TAMKO already; a repair keeps the shingle listed.
     const _rs = window.NBDRoofSystems;
     if (_rs && _rs.isPlatform() && state.workKind === 'replacement' && presetKey !== 'tamko-storm-hailguard') {
-      state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' ? 'best' : state.tier, state.roofBrand || 'gaf');
+      state.scope = _rs.applyToScope(state.scope, presetKey === 'hail-damage-insurance' && state.tier !== 'beyond' ? 'best' : state.tier, state.roofBrand || 'gaf');
     }
     if (_rs && state.workKind === 'replacement' && state.jobMode !== 'insurance') state.scope = _rs.ventPlan(state.scope, state.tier, { seed: true });
     state._reopenedClean = false;   // 3B: loading a preset is an edit
@@ -4287,7 +4287,18 @@
       const own = _rs.shingleOf(state.scope);
       if (_rs.inLineup(own) || !_rs.offered(own)) state.scope = _rs.applyToScope(state.scope, arg, _brand);
     }
+    const _was = _rs && _rs.shingleOf(state.scope);
     _v2EnforceTierShingles(arg);    // Beyond → HailGuard, Economy → no 3-tab
+    // A lock that changed the shingle's maker brings that maker's own parts, on an
+    // insurance scope too: Beyond and back left TAMKO parts under a GAF shingle.
+    if (_rs && !_keep && state.jobMode === 'insurance' && _rs.isPlatform()) {
+      const now = _rs.shingleOf(state.scope), maker = _rs.brandOf(state.scope);
+      if (now !== _was && maker) {
+        const mixed = state.scope.some((x) => { const m = _rs.makerOf(x.code); return m && m !== maker; });
+        if (mixed) state.scope = _rs.applyToScope(state.scope, arg, maker, { shingle: false });
+        _syncMakerWarranty();
+      }
+    }
     if (_v2TierPartsApply() && !_keep) state.scope = _v2TierScope(state.scope, arg);  // each tier's own parts
     if (!_keep) state.scope = _v2VentScope(state.scope, arg, _from);
     _v2Tiers().forEach(t => {

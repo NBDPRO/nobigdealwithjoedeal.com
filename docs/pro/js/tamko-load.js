@@ -10,7 +10,7 @@
   'use strict';
   var FLAG = 'tamkoRegistrations';
   // The order matters: the screen reads the roof lineup, the finished-job rule and its own logic.
-  var FILES = ['css/tamko-registrations.css?v=1', 'js/roof-systems.js?v=2', 'js/job-closeout.js?v=9', 'js/tamko-registrations-logic.js?v=1', 'js/tamko-registrations.js?v=1'];
+  var FILES = ['css/tamko-registrations.css?v=1', 'js/roof-systems.js?v=3', 'js/job-closeout.js?v=10', 'js/tamko-registrations-logic.js?v=1', 'js/tamko-registrations.js?v=1'];
   var tries = 0;
   function go() {
     var SL = w.ScriptLoader, F = w.NBDFlags;
