@@ -49,9 +49,10 @@
     [/^RFG (IWS-FC|IWS-TAMKO-FC)/, 2, ['Over the eave drip edge, then up the whole deck. Each row laps over the one below.'], ['Deck covered, each slope']],
     [/^(RFG|CUP) (IWS|RNB)/, 2, (f, r) => (r.name === 'Valley lining'
       ? ['Centered in the valley, under the whole valley, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : [])
+      : r.name === ICE_OPENINGS ? ['On the deck, before the flashing: a 24 in. square at each pipe, a full roll width around each chimney, at least 12 in. onto the roof around each skylight.', 'Run it up the side of each one.']
       : ['Laps over the eave drip edge.'].concat(f.state === 'OH' ? ['Runs at least 24 in. past the inside of the outside wall, measured along the slope.'] : [])
-        .concat(!f.openings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
-      (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : ['Tape on the eave rows, showing how far up they run'])],
+        .concat(!f.openings || f.iceOpenings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
+      (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : r.name === ICE_OPENINGS ? ['Ice barrier around each one'] : ['Tape on the eave rows, showing how far up they run'])],
     [/^RFG VLY/, 2, (f) => ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : []), ['Each valley before shingles']],
     [/^RFG (SYN|15F|30F|VB)/, 2, ['Laps over the ice barrier. Each row laps over the one below, so water runs out.'], ['Each slope covered']],
     [/^RFG STRT/, 3, ['Sealant strip along the edge. Overhang by the wrapper.'], ['Eave', 'Rake']],
@@ -82,6 +83,8 @@
     return [null, 6, [], []];
   }
 
+  const ICE_OPENINGS = 'Ice barrier around pipes, chimneys and skylights';   // plain-scope.js OPENINGS
+
   // Where a line goes, in feet, only when the feet add up to the line itself.
   function whereOf(row, ctx) {
     if (!ctx) return '';
@@ -89,6 +92,7 @@
     const split = (a, an, b, bn) => (a > 0 && b > 0 && is(a + b) ? an + ' ' + feet(a) + ', ' + bn + ' ' + feet(b) : '');
     if (row.name === 'Ice barrier at eaves') return feet(ctx.eaveLf) + ' of eave, ' + (ctx.iceCourses === 1 ? 'one row' : ctx.iceCourses + ' rows') + ' 3 ft wide';
     if (row.name === 'Ice barrier at eaves and openings') return 'Eaves ' + feet(ctx.eaveLf) + ', then around pipes, chimneys and skylights';
+    if (row.name === ICE_OPENINGS) return [[ctx.pipes, 'pipe'], [ctx.chimneys, 'chimney'], [ctx.skylights, 'skylight']].filter((x) => x[0] > 0).map((x) => x[0] + ' ' + x[1] + (x[0] === 1 ? '' : 's')).join(', ');
     if (row.name === 'Valley lining') return '3 ft wide, the full length of each valley';
     if (/^RFG STRT|^(RFG|CUP) DRPE/.test(row.code)) return split(ctx.eaveLf, 'Eaves', ctx.rakeLf, 'rakes');
     if (row.name === 'Hip and ridge cap') return split(ctx.ridgeLf, 'Ridge', ctx.hipLf, 'hips');
@@ -160,6 +164,7 @@
     const val = (v, r) => (typeof v === 'function' ? v(f, r) : v);
     const plain = PS.plainRows(estimate, meta.measurements, f.state);
     const subOf = (r) => str(r.line.subcategory || (cat && cat.byCode && cat.byCode[r.code] && cat.byCode[r.code].sub));
+    f.iceOpenings = plain.some((r) => r.name === ICE_OPENINGS);   // counted on a line of its own
     f.redeck = isRedeck(plain.map((r) => ({ code: r.code, unit: r.unit, quantity: r.quantity, covers: ROOFING.test(subOf(r)) })), meta.measurements);
     return plain.map((r) => {
       const sub = subOf(r);

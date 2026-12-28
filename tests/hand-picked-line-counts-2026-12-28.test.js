@@ -29,18 +29,18 @@ for (const rules of [1, 2]) ok('rules ' + rules + ' keep the old counts', Object
 
 // Save, reopen, touch: under each version of the rules.
 const total = () => T.effectiveEstimate().total;
-for (const rules of [undefined, 2, 1]) {
+for (const rules of [undefined, 3, 2, 1]) {
   w.EstimateV2UI.clearScope();
   ['RFG 240-GAF-HDZ', 'GTR SPLASH', 'INT PNT-C1', 'LAB VLY-D'].forEach((code) => st.scope.push({ code, overrides: {} }));
   Object.assign(st, { mode: 'line-item', jobMode: 'cash', tier: 'better' }); Object.assign(st.measurements, M, rules ? { qtyRules: rules } : {}); st._reopenedClean = false;
   const doc = JSON.parse(JSON.stringify(Object.assign({ id: 'e' + rules }, T.buildSavePayload(T.effectiveEstimate(), st)))), was = total();
-  ok('saved with its rules: ' + (rules || 'today'), doc.qtyRules === (rules || 3), doc.qtyRules);
+  ok('saved with its rules: ' + (rules || 'today'), doc.qtyRules === (rules || w.EstimateLogic.QTY_RULES), doc.qtyRules);
   w._estimates = [doc]; T.rehydrateFromSaved(doc.id); st._reopenedClean = false;
   ok('reopened and touched, the total stands: ' + (rules || 'today'), total() === was && was === doc.grandTotal, [total(), was]);
 }
 // No whole-job template leans on a count this changed.
 const plain = w.JobTemplates.list().map((t) => w.JobTemplates.get(t.id)).flatMap((t) => t.items.filter((i) => i.code && i.qty == null && !i.optional).map((i) => [t.id, i.code]));
-const moved = plain.filter(([, c]) => cat.find(c) && Math.abs(count(c) - count(c, { qtyRules: 2 })) > 1e-9);
+const moved = plain.filter(([, c]) => cat.find(c) && Math.abs(count(c, { qtyRules: 3 }) - count(c, { qtyRules: 2 })) > 1e-9);
 ok('no template line changes its count', moved.length === 0, moved);
 
 console.log('hand-picked-line-counts: ' + passed + ' passed, ' + failed + ' failed');

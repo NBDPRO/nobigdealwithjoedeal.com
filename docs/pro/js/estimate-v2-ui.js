@@ -4322,8 +4322,8 @@
   // One job, two scopes (J-092), both shipped off: the plain-name scope for the insurer and the build scope for the
   // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
   const SCOPE_PAGES = {
-    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=2'] },
-    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=2', '/pro/js/build-scope.js?v=3'] },
+    'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=3'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=3', '/pro/js/build-scope.js?v=4'] },
   };
   function _scopePageOn(p) {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
@@ -7119,7 +7119,7 @@
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
-      qtyRules:         [1, 2].indexOf(state.measurements.qtyRules) !== -1 ? state.measurements.qtyRules : window.EstimateLogic.QTY_RULES,
+      qtyRules:         window.EstimateLogic.qtyRulesOf(state.measurements.qtyRules),
       // Height and pitch labor this roof does not need today: kept so a pitch
       // changed after a reopen still brings the charge in.
       autoCodes:        (state.scope || []).filter(s => s.auto).map(s => s.code),

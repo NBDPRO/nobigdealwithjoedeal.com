@@ -60,7 +60,8 @@ const PS = W.NBDPlainScope;
 // 24 squares, 6/12, 100 ft of eave with a typed 12 in overhang, 62 ft of valley.
 //   ice rows: ceil(((12 + 24) × √(1 + 0.25) − 0.5) / 36) = ceil(39.75 / 36) = 2
 //   eaves  = 100 × 3 × 2 = 600 SF; a tenth of the roof = 24 × 1.17 × 0.10 = 2.808 SQ, less, so the eaves win
-//   valley = 62 LF × 3 ft = 186 SF. The line itself = 7.86 SQ
+//   openings = 3 pipes × 4 SF = 12 SF (2026-12-28)
+//   valley = 62 LF × 3 ft = 186 SF. The line itself = 7.98 SQ
 const M = { rawSqft: 2400, waste: 1.17, pitch: 6, pitchRatio: 0.5, eaveLf: 100, eaveOverhangIn: 12, rakeLf: 80, ridgeLf: 40, hipLf: 30, valleyLf: 62, pipes: 3 };
 const CODES = ['LAB TO1', 'RFG 240-TAMKO-HERITAGE', 'RFG SYN-TAMKO', 'RFG IWS-TAMKO', 'RFG STRT-TAMKO', 'RFG RIDG-TAMKO', 'RFG DRPE-AL', 'RFG PIPE-STD', 'RFG KICK', 'RFG NAIL-C', 'DSP 30YD'];
 const SET = { tier: 'good', mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 };
@@ -93,13 +94,14 @@ console.log('\nB. Ice and water: the eaves and the valleys');
 {
   const iceOf = (codes, m, over) => PS.plainRows(estOf(codes || ['RFG IWS'], m || M), over === undefined ? (m || M) : over, 'OH').filter((r) => /^RFG IWS/.test(r.code));
   const est = estOf(['RFG IWS']);
-  ok('control: the line counts 7.86 squares', Math.abs(est.lines[0].quantity - 7.86) < 1e-9, est.lines[0].quantity);
-  const two = iceOf();
-  ok('eaves 600 SF and valleys 62 LF', two.length === 2 && two[0].name === 'Ice barrier at eaves' && Math.round(two[0].quantity) === 600 && two[0].unit === 'SF'
+  ok('control: the line counts 7.98 squares', Math.abs(est.lines[0].quantity - 7.98) < 1e-9, est.lines[0].quantity);
+  const all = iceOf(), two = [all[0], all[2]];
+  ok('the openings are a row of their own: 12 SF, with no code section on it', all.length === 3 && all[1].name === 'Ice barrier around pipes, chimneys and skylights' && Math.round(all[1].quantity) === 12 && all[1].unit === 'SF' && all[1].codeRef === '', j(all));
+  ok('eaves 600 SF and valleys 62 LF', two[0].name === 'Ice barrier at eaves' && Math.round(two[0].quantity) === 600 && two[0].unit === 'SF'
     && two[1].name === 'Valley lining' && two[1].quantity === 62 && two[1].unit === 'LF', j(two));
-  ok('the two parts add up to the line: 600 SF + 62 × 3 ft = 786 SF', Math.abs(two[0].quantity + two[1].quantity * 3 - est.lines[0].quantity * 100) < 0.5);
+  ok('the parts add up to the line: 600 SF + 12 SF + 62 × 3 ft = 798 SF', Math.abs(two[0].quantity + all[1].quantity + two[1].quantity * 3 - est.lines[0].quantity * 100) < 0.5);
   ok('the eave code section sits on the eaves only, not on the valley lining', /905\.1\.2/.test(two[0].codeRef) && two[1].codeRef === '', j(two.map((r) => r.codeRef)));
-  const none = iceOf(null, Object.assign({}, M, { valleyLf: 0 }));
+  const none = iceOf(null, Object.assign({}, M, { valleyLf: 0, pipes: 0 }));
   ok('no valleys: one eave row and no valley row', none.length === 1 && none[0].name === 'Ice barrier at eaves');
   const floor = iceOf(null, Object.assign({}, M, { eaveLf: 40, eaveOverhangIn: 0 }));   // 40 × 3 = 120 SF, less than a tenth of the roof (280.8 SF)
   ok('when a tenth of the roof is the count, the row says eaves and openings (281 SF)', floor[0].name === 'Ice barrier at eaves and openings' && Math.round(floor[0].quantity) === 281, j(floor));
@@ -107,7 +109,7 @@ console.log('\nB. Ice and water: the eaves and the valleys');
   ok('a typed quantity is not split: one row, the typed number', whole(iceOf([priced('RFG IWS', { qtyOverride: 5 })]), 5));
   ok('a typed quantity reopened from a saved estimate (no mark left on it) is not split either', whole(PS.plainRows({ lines: [{ code: 'RFG IWS', name: 'x', unit: 'SQ', quantity: 5 }] }, M, 'OH'), 5));
   ok('an estimate on the older count is not split', whole(iceOf(null, Object.assign({}, M, { qtyRules: 1 })), 3));
-  ok('no measurements on hand: not split', whole(iceOf(null, M, null), 7.86));
+  ok('no measurements on hand: not split', whole(iceOf(null, M, null), 7.98));
 }
 
 console.log('\nC. The page');
@@ -116,7 +118,7 @@ const est = estOf(CODES);
   const before = j(est);
   const doc = PS.format(est, META), t = text(doc.html);
   ok('making the page changes nothing on the estimate', j(est) === before);
-  ok('every line of the estimate is on it, and only the ice and water line became two', new Set(doc.rows.map((r) => r.code)).size === CODES.length && doc.rows.length === CODES.length + 1, doc.rows.length);
+  ok('every line of the estimate is on it, and only the ice and water line became three', new Set(doc.rows.map((r) => r.code)).size === CODES.length && doc.rows.length === CODES.length + 2, doc.rows.length);
   const off = est.lines.filter((l) => !/IWS/.test(l.code) && !doc.rows.some((r) => r.code === l.code && r.quantity === l.quantity && r.unit === l.unit));
   ok('every other quantity is the estimate\'s own', !off.length, j(off.map((l) => l.code)));
   ok('a line counted at nothing (the dumpster size this roof does not use) is left off', PS.format(estOf(CODES.concat('DSP 20YD')), META).rows.length === doc.rows.length);
