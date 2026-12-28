@@ -254,11 +254,11 @@
   /**
    * On an itemized insurance scope that same line is priced, and its price holds the cost of registering a GAF
    * System Plus warranty. A TAMKO roof never gets that warranty, so a new TAMKO scope carries plain jobsite
-   * protection instead (Joe, 2026-12-27: "Take it out"). GAF, cash, Economy (no maker named) and every saved
-   * estimate keep the line. NBD only.
+   * protection instead (Joe, 2026-12-27: "Take it out"). Nor does another maker's roof (2026-12-28). GAF, Economy
+   * (no maker named), a cash package and every saved estimate keep the line. NBD only.
    */
   function insuranceLineCode(code, lines, tier) {
-    return (code === 'LAB JSP-SYS' && tier !== 'economy' && isPlatform() && brandOf(lines) === 'tamko') ? 'LAB JSP' : code;
+    return (code === 'LAB JSP-SYS' && tier !== 'economy' && isPlatform() && !!shingleOf(lines) && brandOf(lines) !== 'gaf') ? 'LAB JSP' : code;
   }
 
   // TAMKO Shield needs three TAMKO accessories from different categories and a

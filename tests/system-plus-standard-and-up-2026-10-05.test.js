@@ -135,6 +135,10 @@ function snapshot(root, rules) {
   const out = {};
   for (const [bk, book] of [['nobook', null], ['book', BOOK]]) {
     const win = boot(book, root); const JT = win.JobTemplates;
+    // The 10 yard dumpster these templates gained on 2026-12-28 (a roof of 15 SQ or less billed none) is left
+    // out here, which proves it is the only thing that moved the small-roof values.
+    // tests/scope-lines-fit-the-job-2026-12-28.test.js covers it.
+    (win.NBD_JOB_TEMPLATES || []).filter((t) => /^jt_(fr_asphalt|sp_designer)/.test(t.id)).forEach((t) => { t.items = t.items.filter((i) => i.code !== 'DSP 10YD'); });
     for (const [sk, ids] of Object.entries(SELECTIONS)) for (const [mk, m] of Object.entries(MEAS)) for (const mode of ['cash', 'insurance']) for (const tier of TIERS) {
       const t = JT.resolveSelection(ids.map((id) => ({ templateId: id })), { tier, jobMode: mode, measurements: Object.assign({ qtyRules }, m) }).totals;
       out[['tpl', bk, sk, mk, mode, tier].join('|')] = [t.total, cents(t.hardCost), cents(t.materialCost), cents(t.laborCost), cents(t.retailBeforeOHP)].join(',');

@@ -244,8 +244,25 @@
     // A Class 4 shingle on a Preferred job (the hail preset) moves to the other maker's Class 4.
     const next = rs.applyToScope(state.scope, rs.tierOfShingle(rs.shingleOf(state.scope), state.tier), brand);
     if (next !== state.scope) { state.scope = next; state._reopenedClean = false; }
+    if (state.jobMode === 'insurance') _syncMakerWarranty();
     render();
     saveDraftDebounced();
+  }
+  // Changing the maker takes the GAF warranty registration cost off a roof that is
+  // no longer GAF's, and puts it back with GAF (roof-systems.js insuranceLineCode).
+  function _syncMakerWarranty() {
+    const rs = window.NBDRoofSystems;
+    let changed = false;
+    const next = (state.scope || []).map((x) => {
+      const was = x.warrantyLine || x.code;
+      const to = was === 'LAB JSP-SYS' ? rs.insuranceLineCode(was, state.scope, state.tier) : x.code;
+      if (to === x.code) return x;
+      changed = true;
+      const n = Object.assign({}, x, { code: to, warrantyLine: was });
+      delete n.savedCost;
+      return n;
+    });
+    if (changed) { state.scope = next; state._reopenedClean = false; }
   }
   function _v2PaintRoofBrand() {
     const rs = window.NBDRoofSystems;
@@ -2965,16 +2982,18 @@
   // Two-story, 8/12+ and 12/12+ labor. One that does not apply to the roof is
   // left off the estimate (autoCharge, estimate-logic-engine.js).
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
+  // Every size: the roof picks the one it needs and the rest stay at zero.
+  const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
     // chimney + step flashing which the prior preset was missing,
     // so the quote doesn't short the field crew on flashing labor.
     //
-    // Dumpster sizes: we include all three sq-gated sizes so the
+    // Dumpster sizes: we include every sq-gated size so the
     // engine's self-selecting formulas pick exactly one based on
     // the actual roof size. A 22-sq roof gets 20YD, a 33-sq roof
-    // gets 30YD, a 45-sq roof gets 40YD. The other two resolve
+    // gets 30YD, a 45-sq roof gets 40YD. The others resolve
     // to qty=0 and sit at $0 in the scope list. User can remove
     // the zero-qty ones if they want a cleaner quote.
     'standard-reroof': {
@@ -2983,7 +3002,7 @@
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
       measurements: null
@@ -2998,7 +3017,7 @@
         'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 20YD', 'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M', 'LAB PHOTO',
         'LAB WALK', 'CUP KICK'
       ],
@@ -3051,7 +3070,7 @@
         'RFG STRT', 'RFG DRPE-AL', 'RFG RIDG-ARC', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT', 'RFG NAIL-C', ...HEIGHT_PITCH,
-        'DSP 30YD', 'DSP 40YD',
+        ...DUMPSTERS,
         'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M'
       ],
       // Partial measurement override — only the keys listed get
@@ -3070,7 +3089,7 @@
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
-        'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
+        ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
       ],
       measurements: null
@@ -3087,7 +3106,7 @@
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
         'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
-        'DSP 30YD', 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
+        ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
         'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
       ],
       measurements: null
