@@ -175,7 +175,7 @@
 
   // Wording of the box near the total.
   const SUBJECT_TO_CONFIRMATION_TEXT =
-    'Subject to confirmation: final measurements, shingle color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
+    'Subject to confirmation: final measurements, shingle color, pipe boot color, drip edge color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.';
 
   // The same box for a roof that is not shingles.
   const NON_SHINGLE_SUBJECT_TO_CONFIRMATION_TEXT =

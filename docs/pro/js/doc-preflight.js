@@ -3629,6 +3629,9 @@
     // Derive extra fields the templates expect
     hydrateDerivedFields(mergedData);
 
+    // The contract states the roof details picked on its estimate (valleys, pipe boot color, drip edge color).
+    if (state.type === 'contract' && state.estimate && state.estimate.roofDetails) mergedData.roofDetails = state.estimate.roofDetails;
+
     // Which law the document is written under (ky-insurance-law.js). The
     // generator re-derives it too and only ever ADDS a Kentucky signal.
     var _jur = legalJurisdiction();

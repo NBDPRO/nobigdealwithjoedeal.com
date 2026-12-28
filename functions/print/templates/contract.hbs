@@ -7,6 +7,7 @@
     preparedFor, preparedBy, projectMeta (cover)
     contract { number, date, startDate, completionDate }
     scope (string or array)
+    roofDetails[] { label, text }  — valley, pipe boot and drip edge picks from the estimate; none, no block
     contractPrice (number)
     paymentSchedule[] { stage, amount, dueDescription, amountText? }
       (from deposit-rule.js via doc pre-flight, 2026-09-25; amountText
@@ -69,6 +70,12 @@
 
   <h2>1 · Scope of Work</h2>
   {{#if scope}}<div style="line-height: 1.65; white-space: pre-wrap;">{{scope}}</div>{{else}}<p class="meta">See attached Estimate for itemized scope.</p>{{/if}}
+  {{#if roofDetails.length}}
+  <h3>Roof Details</h3>
+  <ul>
+    {{#each roofDetails}}<li><strong>{{label}}:</strong> {{text}}</li>{{/each}}
+  </ul>
+  {{/if}}
 
   {{#if paymentSchedule.length}}
   <h2>2 · Payment Schedule</h2>

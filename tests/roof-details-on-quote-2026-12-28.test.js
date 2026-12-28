@@ -9,6 +9,7 @@
  *   3. never on a repair, a metal roof, the itemized copy or the claim version
  *   4. saved, reopened, cleared, kept in a draft
  *   5. the rep's reminder, and the menu for each company
+ *   6. the "Subject to confirmation" box names both colors on a shingle roof
  *
  * Run: node tests/roof-details-on-quote-2026-12-28.test.js
  */
@@ -95,6 +96,9 @@ section('4. saved, reopened, cleared');
   b.T.rehydrateFromSaved('old');
   ok('an estimate saved before this reopens with none, not the last one\'s', J(b.st.roofDetails) === J({ valley: '', boot: '', drip: '' }));
   ok('clearing the picks saves null, so the old ones go', b.T.buildSavePayload(b.est(), b.st).roofDetails === null);
+  const g = Object.assign({}, b.est(), { workKind: 'repair' });
+  b.st.roofDetails = Object.assign({}, PICKED);
+  ok('picks left on a job whose quote does not print them are not saved, so its contract has none', b.T.buildSavePayload(g, b.st).roofDetails === null && J(b.T.buildSavePayload(b.est(), b.st).roofDetails) === J(PICKED));
   ok('junk is dropped', S.cleanRoofDetails({ valley: 'constructor', boot: 7, drip: null }) === null && S.cleanRoofDetails('x') === null && S.cleanRoofDetails({ boot: 'x'.repeat(99) }).boot.length === 40);
 }
 
@@ -115,6 +119,15 @@ section('5. the rep\'s reminder and the menu');
   ok('another company\'s valley menu offers woven', b.T.wovenOffered() === true);
   b.win._isNbdPlatformTenant = () => true;
   ok('the platform company\'s does not: its own guide says it never weaves', b.T.wovenOffered() === false);
+}
+
+section('6. the "Subject to confirmation" box');
+{
+  const b = builder(), est = b.est(), box = (e) => b.EF.scopeData(e, META(null)).subjectToConfirmation;
+  // Lincoln's words, 2026-12-28 (J-091); Joe said yes to them the same day.
+  ok('a shingle roof: both colors are named, whether or not they are picked yet', box(est) === 'Subject to confirmation: final measurements, shingle color, pipe boot color, drip edge color, roof openings, flashings, and any condition found during tear-off. Anything that changes the scope or the price is documented as a written change order.', box(est));
+  ok('the PDF payload says the same', b.T.buildEstimatePayload('retail-quote', est, META(PICKED)).scope.subjectToConfirmation === box(est));
+  ok('a metal roof and a repair keep their own box', !/pipe boot|drip edge/.test(box({ lines: [{ code: 'X', subcategory: 'metal' }], total: 1 }) + S.SHORT_SUBJECT_TO_CONFIRMATION_TEXT));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

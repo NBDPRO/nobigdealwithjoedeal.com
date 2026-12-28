@@ -2322,6 +2322,11 @@
     const S = window.NBDEstimateScope;
     return (S && S.cleanRoofDetails) ? S.cleanRoofDetails(src && src.roofDetails) : null;
   }
+  // Does the quote for this estimate print them? EstimateFinalization decides.
+  function _roofDetailsPrint(estimate) {
+    const EF = window.EstimateFinalization;
+    return !!(EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate));
+  }
   // The platform tenant's own published roof guide says it never weaves a
   // valley, so its menu leaves woven out. Every other company gets it.
   function _wovenOffered() {
@@ -6929,9 +6934,10 @@
       // CRM-046: the structured valid-through date the record shows and the
       // PDF prints (blank = 30 days from the save day, the PDF's own default).
       validThrough:       _v2ValidThrough(state && state.validThrough).ymd,
-      // The picked roof details, or null. Always written, because the edit save
+      // The picked roof details, or null: saved only where the quote prints them, because the signed contract prints
+      // what is saved here (functions/esign-envelope.js, doc-preflight.js). Always written, because the edit save
       // merges top-level keys and a cleared pick has to clear.
-      roofDetails:        _roofDetailsOf(state),
+      roofDetails:        _roofDetailsPrint(estimate) ? _roofDetailsOf(state) : null,
       // num(): Firestore refuses the whole save over one undefined field. null = no cost behind this estimate.
       materialCost:     num(estimate.materialCost),
       laborCost:        num(estimate.laborCost),
@@ -9200,8 +9206,8 @@
       if (n && out.indexOf(n) === -1 && out.length < 15) out.push(n);
     });
     // The roof details the rep picked, in the same list (2026-12-28).
-    const S = window.NBDEstimateScope, EF = window.EstimateFinalization;
-    if (S && S.roofDetailNames && EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
+    const S = window.NBDEstimateScope;
+    if (S && S.roofDetailNames && _roofDetailsPrint(estimate)) out.push(...S.roofDetailNames(state.roofDetails));
     return out;
   }
 
