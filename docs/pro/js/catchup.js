@@ -614,7 +614,7 @@
       '<label class="cu-dim cu-small" for="cuCsvFile">Thumbtack › Billing › Download — any CSV with a date and an amount column.</label>' +
       '<input type="file" id="cuCsvFile" accept=".csv,text/csv" class="cu-file" data-key="' + esc(s.key) + '">' +
       (_csv ? '<div class="cu-csv"><strong>' + _csv.rows.length + ' charges</strong>' + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') +
-        '<ul class="cu-list">' + Object.keys(_csv.byMonth).sort().reverse().map((m) => '<li>' + esc(m) + ': ' + esc(exact(_csv.byMonth[m])) + '</li>').join('') + '</ul>' +
+        '<ul class="cu-list">' + Object.keys(_csv.byMonth).sort().reverse().map((m) => { const was = Number(((((_data && _data.spend && _data.spend.months) || {})[m]) || {})[_csv.key]) || 0; return '<li>' + esc(m) + ': ' + esc(exact(_csv.byMonth[m])) + (was && was !== _csv.byMonth[m] ? ' <span class="cu-dim">replaces ' + esc(exact(was)) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
         '<div class="cu-row"><button type="button" class="cu-btn cu-btn-ghost" data-cu="csv-cancel">Cancel</button>' +
         '<button type="button" class="cu-btn cu-btn-primary" data-cu="csv-save">Save these months</button></div></div>' : '') +
       '</div>';

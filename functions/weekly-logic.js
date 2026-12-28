@@ -303,7 +303,7 @@
     // Leads not confirmed yet may be this source's: then the week has no CONFIRMED leads, not no leads.
     var waiting = rep.rows.reduce(function (s, r) { return s + (r.source === 'unconfirmed' ? r.leads : 0); }, 0);
     if (th.zeroLeadSpend === true) rep.rows.forEach(function (r) {
-      if (r.spendCents != null && r.leads === 0) {
+      if (r.spendCents > 0 && r.leads === 0) {   // a month set to $0 is nothing spent
         var label = name(r.source);
         out.push({ type: 'zeroLeadSpend', source: r.source, label: label, spendCents: r.spendCents, unconfirmedLeads: waiting,
           message: label + ': ' + fmtDollars(r.spendCents) + ' spent, ' + (waiting ? 'no confirmed leads that week (' + waiting + ' lead' + (waiting === 1 ? '' : 's') + ' not confirmed yet).' : 'no leads that week.') });
