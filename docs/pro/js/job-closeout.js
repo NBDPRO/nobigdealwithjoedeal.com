@@ -34,9 +34,7 @@
    ScriptLoader while the flag is on); the margin is the profit scoreboard's
    (#3494) math. Its one write: the "none on this job" tick.
 
-   TAMKO registration (2026-12-28, flag tamkoRegistrations): on a TAMKO roof the
-   owner also sees the days left to register it, under the prompt. That block is
-   tamko-registrations.js (loaded on demand); it never counts toward the five.
+   TAMKO days left (flag tamkoRegistrations): see tamkoHtml.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -403,16 +401,15 @@
     }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
   }
 
-  // ── TAMKO registration: browser part (flag tamkoRegistrations, absent = off) ──
-  var TAMKO_FILES = ['css/tamko-registrations.css?v=1', 'js/roof-systems.js?v=2', 'js/tamko-registrations-logic.js?v=1', 'js/tamko-registrations.js?v=1'];
+  // TAMKO registration block (flag tamkoRegistrations, absent = off), drawn by tamko-registrations.js, which
+  // tamko-registrations-card.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
   function tamkoHtml(lead, paid, paidKnown) {
-    if (!(root.NBDFlags && typeof root.NBDFlags.enabled === 'function' && root.NBDFlags.enabled('tamkoRegistrations'))) return '';
+    var F = root.NBDFlags, T = root.NBDTenantRules, SL = root.ScriptLoader;
     if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
-    var tr = root.NBDTenantRules, SL = root.ScriptLoader;
-    if (root.__jcoTamkoAsked || !SL || typeof SL.load !== 'function' || !(tr && typeof tr.isPlatformTenant === 'function' && tr.isPlatformTenant() === true)) return '';
-    root.__jcoTamkoAsked = true;
-    TAMKO_FILES.reduce(function (p, f) { return p.then(function () { return SL.load(f); }); }, Promise.resolve())
-      .then(function () { if (root._currentLead) api.render(root._currentLead); }, function () { root.__jcoTamkoAsked = false; /* the next render tries again */ });
+    if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
+      root.__jcoTamko = 1;
+      Promise.resolve(SL.load('js/tamko-registrations-card.js?v=1')).catch(function () { root.__jcoTamko = 0; });
+    }
     return '';
   }
 

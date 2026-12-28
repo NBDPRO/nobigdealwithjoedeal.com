@@ -39,7 +39,9 @@ TAMKO's document does not define "complete". The tracker uses the day the roof w
 ## Where the code is
 
 `docs/pro/js/tamko-registrations-logic.js` (rules, pure), `tamko-registrations.js` (screen), and its css. `dark-features.js`
-loads them on the dashboard, `job-closeout.js` on the customer page, both only with the flag on.
+loads them on the dashboard, `job-closeout.js` on the customer page through
+`tamko-registrations-card.js` (its own file, so the customer page's boot scripts stay under budget), both only with
+the flag on.
 
 ## The two price lines
 
