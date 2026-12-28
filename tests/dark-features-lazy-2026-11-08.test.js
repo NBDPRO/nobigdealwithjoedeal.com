@@ -165,7 +165,12 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   const sp = (B.supplierpricing || []).map(base);
   ok('supplierpricing loads the materials list, then the item pictures with their one sheet', sp.join() === 'js/price-materials.js,css/item-photos.css,js/item-photos.js,js/item-photos-bulk.js', sp);
   // 2026-12-28: tamko is one short loader (boot budget); it brings the sheet, then the roof lineup and the finished-job rule the screen reads.
-  const tr = ((read('docs/pro/js/tamko-load.js').match(/FILES = \[([^\]]*)\]/) || [])[1] || '').split(',').map((s) => base(s.trim().replace(/'/g, '')));
+  const now = { then(fn) { fn(); return now; } }; // a promise that settles at once, so this stays a plain test
+  const lw = { loads: [], NBDFlags: { enabled: (n) => n === 'tamkoRegistrations' }, setTimeout() {}, Promise: { resolve: () => now } };
+  lw.ScriptLoader = { load(src) { lw.loads.push(base(src)); return now; } };
+  lw.window = lw;
+  vm.runInNewContext(read('docs/pro/js/tamko-load.js'), lw);
+  const tr = lw.loads;
   ok('tamko-load.js loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
   ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
