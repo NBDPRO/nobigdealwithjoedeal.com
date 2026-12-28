@@ -46,9 +46,13 @@ loads them on the dashboard, `job-closeout.js` on the customer page, both only w
 - **Manufacturer Warranty Registration (`WAR MFG`)** is off the platform company's pickers. Saved estimates keep it, and so
   does the Warranty Compliance check, whose total includes it.
 - **Jobsite Protection & Warranty Registration (`LAB JSP-SYS`)** on a TAMKO roof sold as one package now reads
-  "Jobsite Protection (Tarps/Ground Cover)". It has no price there and no total moves. On an itemized
-  (insurance) scope it carries a price that includes the old GAF System Plus cost, so its name stays until Joe
-  decides: renaming a priced line would only hide what is charged.
+  "Jobsite Protection (Tarps/Ground Cover)". It has no price there and no total moves.
+- **On a new TAMKO insurance scope** the same line was priced, and the price held the cost of registering a GAF System
+  Plus warranty the roof never gets. Joe, 2026-12-27: "Take it out". `insuranceLineCode` in `roof-systems.js` now quotes plain
+  `LAB JSP` there, in the preview, the saved quote and the builder insert, so those totals come down. GAF, cash, Economy (it names no maker),
+  other companies and every saved estimate keep the old line. This is not behind the flag.
+- Not covered: a saved GAF insurance estimate whose shingle is changed to TAMKO inside the estimate builder keeps its
+  line, because a saved estimate's own lines are never swapped.
 
 ## To turn on
 

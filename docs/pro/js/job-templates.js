@@ -1237,6 +1237,17 @@
     return item.code;
   }
 
+  // The code one template line is quoted as: the rep's pick, then roof-systems.js's rule for a TAMKO
+  // insurance scope. The preview, the saved quote and the V2 insert all ask here, so they agree.
+  function quotedCode(tpl, entry, item, choice, opts) {
+    const code = pickBrandCode(item, choice);
+    const rs = window.NBDRoofSystems;
+    if (code !== 'LAB JSP-SYS' || opts.jobMode !== 'insurance' || !rs) return code;
+    const roof = tpl.items.map((it, i) => ({ it, c: itemChoice(entry.itemChoices, i) }))
+      .filter(x => x.it && x.it.code && lineIncluded(tpl, x.it, x.c)).map(x => ({ code: pickBrandCode(x.it, x.c) }));
+    return rs.insuranceLineCode(code, roof, tpl.tierPriced === true ? opts.tier : null);
+  }
+
   /**
    * resolveSelection(selection, opts) — canonical UI↔engine contract:
    *   selection: [{ templateId, itemChoices?: { <itemIndex>: {
@@ -1620,7 +1631,7 @@
         }
 
         if (!item.code) return;
-        const picked = pickBrandCode(item, choice);
+        const picked = quotedCode(tpl, entry, item, choice, opts);
         // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
         const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
         const code = permit ? permit.code : picked;
@@ -2414,7 +2425,7 @@
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
-          code = pickBrandCode(item, choice);
+          code = quotedCode(tpl, entry, item, choice, opts);
           if (opts.permit === false && /^PRM RES-/.test(code)) return; // the town needs none
           qty = (choice && choice.qty != null) ? choice.qty
             : (measured != null ? measured : (item.qty != null ? item.qty : null));

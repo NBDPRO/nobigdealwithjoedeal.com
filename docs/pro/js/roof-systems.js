@@ -251,6 +251,16 @@
     return (code === 'LAB JSP-SYS' && isPlatform() && brandOf(lines) === 'tamko') ? 'Jobsite Protection (Tarps/Ground Cover)' : name;
   }
 
+  /**
+   * On an itemized insurance scope that same line is priced, and its price holds the cost of registering a GAF
+   * System Plus warranty. A TAMKO roof never gets that warranty, so a new TAMKO scope carries plain jobsite
+   * protection instead (Joe, 2026-12-27: "Take it out"). GAF, cash, Economy (no maker named) and every saved
+   * estimate keep the line. NBD only.
+   */
+  function insuranceLineCode(code, lines, tier) {
+    return (code === 'LAB JSP-SYS' && tier !== 'economy' && isPlatform() && brandOf(lines) === 'tamko') ? 'LAB JSP' : code;
+  }
+
   // TAMKO Shield needs three TAMKO accessories from different categories and a
   // Pro-certified installer. Joe includes it on Titan XT and StormFighter FLEX.
   var SHIELD_SHINGLES = ['RFG 240-TAMKO-TITAN', 'RFG 240-TAMKO-SFFLEX'];
@@ -359,7 +369,7 @@
     VENTS: VENTS, RETIRED: RETIRED.slice(), NOT_SOLD_BY_NBD: NOT_SOLD_BY_NBD.slice(), CLASS_4: CLASS_4.slice(), ECONOMY_NAME: ECONOMY_NAME,
     isPlatform: isPlatform, makerOf: makerOf, isShingleCode: isShingleCode, shingleOf: shingleOf, brandOf: brandOf,
     brandList: brandList, codeFor: codeFor, slotOf: slotOf, inLineup: inLineup, tierOfShingle: tierOfShingle, offered: offered,
-    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, packageLineName: packageLineName, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
+    applyToScope: applyToScope, ventPlan: ventPlan, ventFor: ventFor, ventCovers: ventCovers, ventText: ventText, isRidgeVent: function (c) { return RIDGE_VENT.test(String(c || '')); }, customerName: customerName, packageLineName: packageLineName, insuranceLineCode: insuranceLineCode, tamkoShieldOn: tamkoShieldOn, warrantySentence: warrantySentence,
     cardBrand: cardBrand, tierCard: tierCard, beyondParts: beyondParts
   };
   if (typeof window !== 'undefined') window.NBDRoofSystems = API;

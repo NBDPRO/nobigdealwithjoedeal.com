@@ -109,6 +109,9 @@ function world(platform) {
   return w;
 }
 const nbd = world(true), other = world(false);
+// The same company with only the insurance rule switched off: what its quotes were before.
+const before = world(true);
+before.NBDRoofSystems.insuranceLineCode = (code) => code;
 const resolve = (w, id, code, mode) => {
   const items = w.JobTemplates.get(id).items, i = items.findIndex((x) => x.code === 'RFG 240-GAF-UHDZ');
   return w.JobTemplates.resolveSelection([{ templateId: id, itemChoices: i < 0 ? {} : { [i]: { brandCode: code } } }], { tier: 'best', jobMode: mode });
@@ -119,8 +122,29 @@ const cash = resolve(nbd, 'jt_fr_asphalt_best', W.FLEX, 'cash');
 ok('a TAMKO roof sold as one package: the line has no price and no longer says registration', jsp(cash).retailPerUnit === 0 && !/registration/i.test(jsp(cash).name), jsp(cash).name);
 ok('no line on that quote says registration', !cash.lines.some((l) => /registration/i.test(l.name)));
 ok('a GAF roof keeps its line (GAF System Plus is in that package)', jsp(resolve(nbd, 'jt_fr_asphalt_best', 'RFG 240-GAF-UHDZ', 'cash')).name === FULL);
-const ins = resolve(nbd, 'jt_fr_asphalt_best', W.FLEX, 'insurance');
-ok('where the line carries a price, its name still says what is charged', jsp(ins).retailPerUnit > 0 && jsp(ins).name === FULL);
+
+section('New TAMKO insurance quotes leave the GAF registration cost out (Joe, 2026-12-27)');
+const ins = resolve(nbd, 'jt_fr_asphalt_best', W.FLEX, 'insurance'), was = resolve(before, 'jt_fr_asphalt_best', W.FLEX, 'insurance');
+const codes = (r) => r.lines.map((l) => l.code);
+const plain = ins.lines.find((l) => l.code === 'LAB JSP');
+const cat = nbd.NBD_XACT_CATALOG, retail = (c) => { const i = cat.find(c); return i.materialCost * 1.25 + i.laborCost; };
+ok('the line is plain jobsite protection, once, and nothing says registration', !!plain && !jsp(ins) && codes(ins).filter((c) => c === 'LAB JSP').length === 1 && !ins.lines.some((l) => /registration/i.test(l.name)), codes(ins).join());
+ok('only that line changed', JSON.stringify(codes(ins)) === JSON.stringify(codes(was).map((c) => (c === 'LAB JSP-SYS' ? 'LAB JSP' : c))));
+ok('it comes down by exactly the GAF part of its price', Math.abs((jsp(was).retailPerUnit - plain.retailPerUnit) - retail('WAR SYSP-GAF')) < 0.01, [jsp(was).retailPerUnit, plain.retailPerUnit]);
+ok('and the total drops with it, by that part plus overhead, profit and tax', was.totals.total - ins.totals.total >= retail('WAR SYSP-GAF') - 25 && was.totals.total - ins.totals.total <= retail('WAR SYSP-GAF') * 1.35 + 25, [was.totals.total, ins.totals.total]);
+const same = (id, code, mode, tier) => { const run = (w) => { const items = w.JobTemplates.get(id).items, i = items.findIndex((x) => x.code === 'RFG 240-GAF-UHDZ');
+  return w.JobTemplates.resolveSelection([{ templateId: id, itemChoices: i < 0 || !code ? {} : { [i]: { brandCode: code } } }], { tier, jobMode: mode }).totals.total; }; return run(nbd) === run(before); };
+ok('GAF insurance quotes do not move', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-NS', 'RFG 240-GAF-HDZ', 'RFG 240-GAF-UHDZ'].every((c) => same('jt_fr_asphalt_best', c, 'insurance', t))) && same('jt_sp_designer_shingle_full', null, 'insurance'));
+ok('cash quotes do not move, GAF or TAMKO', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-UHDZ', W.TITAN, W.FLEX, W.HERITAGE].every((c) => same('jt_fr_asphalt_best', c, 'cash', t))) && same('jt_sp_designer_shingle_full', null, 'cash'));
+ok('Economy, which names no maker, does not move', same('jt_fr_asphalt_best', W.HERITAGE, 'insurance', 'economy'));
+ok('every other template prices the same, both ways', nbd.NBD_JOB_TEMPLATES.every((t) => ['cash', 'insurance'].every((m) => same(t.id, null, m, t.defaultTier || 'better'))));
+const items = nbd.JobTemplates.get('jt_fr_asphalt_best').items, at = items.findIndex((x) => x.code === 'RFG 240-GAF-UHDZ');
+const insert = (code, mode) => nbd.JobTemplates.insertIntoV2([{ templateId: 'jt_fr_asphalt_best', itemChoices: { [at]: { brandCode: code } } }], { tier: 'best', jobMode: mode }).entries.map((e) => e.code);
+ok('putting the template in the estimate builder picks the same line', insert(W.FLEX, 'insurance').includes('LAB JSP') && !insert(W.FLEX, 'insurance').includes('LAB JSP-SYS') && insert('RFG 240-GAF-UHDZ', 'insurance').includes('LAB JSP-SYS') && insert(W.FLEX, 'cash').includes('LAB JSP-SYS'));
+ok('a saved estimate\'s own line still reads and prices as it did', cat.find('LAB JSP-SYS').name === FULL && cat.find('LAB JSP-SYS').materialCost === other.NBD_XACT_CATALOG.find('LAB JSP-SYS').materialCost);
+ok('another company\'s insurance quote is untouched', jsp(resolve(other, 'jt_fr_asphalt_best', W.FLEX, 'insurance')).retailPerUnit === jsp(was).retailPerUnit);
+
+section('The other line');
 ok('another company\'s quote is untouched', jsp(resolve(other, 'jt_fr_asphalt_best', W.FLEX, 'cash')).name === FULL);
 ok('the total is the same as with the old name (only the name moved)', cash.totals.total === resolve(other, 'jt_fr_asphalt_best', W.FLEX, 'cash').totals.total, [cash.totals.total]);
 ok('"Manufacturer Warranty Registration" is off this company\'s pickers', !nbd.NBD_XACT_CATALOG.search('warranty registration').some((i) => i.code === 'WAR MFG') && nbd.NBD_XACT_CATALOG.find('WAR MFG').name === 'Manufacturer Warranty Registration');
