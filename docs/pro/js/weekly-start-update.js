@@ -67,13 +67,18 @@
     const l = lead || {}, w = SW(), r = PL().jobRange(l), week = w.mondayOf(str(l.scheduledWeek)) || '';
     const f = { start: r ? r.start : '', end: r && r.end !== r.start ? r.end : '', week: r ? '' : week, passed: false, permit: !!str(l.permitFiledAt) && l.permitNotRequired !== true, materials: null, delivery: '' };
     f.passed = f.start ? f.start < todayYmd : !!week && w.addDays(week, 6) < todayYmd;
-    const stage = stageOf(l), sum = orders ? PL().summarizeOrders(orders.filter((o) => (o.jobId || 'j1') === jobOf(l))) : null;
-    if ((sum && sum.delivery && sum.delivery.delivered) || stage === 'materials_delivered') f.materials = 'delivered';
-    else if ((sum && sum.ordered) || stage === 'materials_ordered') f.materials = 'ordered';
-    else if (sum) f.materials = '';
-    // A delivery day that has passed, or that lands after the start, is a mistake to fix and not news.
-    const d = sum && sum.delivery && !sum.delivery.delivered ? str(sum.delivery.date) : '';
-    if (f.materials === 'ordered' && d && d >= todayYmd && !(f.start && d > f.start)) f.delivery = d;
+    if (!orders) return f;
+    // The order records win; the stage counts only when no order is on file. "Delivered" and "ordered" are said
+    // only when they are true of every order that is not cancelled (Lincoln, 2026-12-28).
+    const live = orders.filter((o) => o && (o.jobId || 'j1') === jobOf(l) && o.status !== 'cancelled' && !o.deleted), stage = stageOf(l);
+    const placed = (o) => o.status === 'ordered' || o.status === 'delivered' || !!str(o.orderedDate);
+    if (live.length ? live.every((o) => o.status === 'delivered') : stage === 'materials_delivered') f.materials = 'delivered';
+    else if (live.length ? live.every(placed) : stage === 'materials_ordered') f.materials = 'ordered';
+    else f.materials = '';
+    // One delivery day, from orders that are placed. A day that has passed, or that lands after the start, is a
+    // mistake to fix and not news.
+    const on = live.filter((o) => o.status !== 'delivered').map((o) => str(o.deliveryDate)), d = on[0] || '';
+    if (f.materials === 'ordered' && d && on.every((x) => x === d) && d >= todayYmd && !(f.start && d > f.start)) f.delivery = d;
     return f;
   }
 
@@ -87,21 +92,19 @@
   /** The note, from the facts and what the last note said. ctx: { companyName }. */
   function noteText(lead, f, last, ctx) {
     const l = lead || {}, day = PL().longDate, was = last || null, what = 'your ' + thing(l), out = [];
-    const still = !!was && was.start === f.start && was.week === f.week, moved = !!was && !still && !!(was.start || was.week);
-    if (f.start) {
-      out.push((moved ? 'The start day for ' + what + ' is now ' + day(f.start) : 'You are ' + (still ? 'still ' : '') + 'on the schedule for ' + day(f.start)) + (f.end ? ', through ' + day(f.end) : '') + '.');
-    } else if (f.week) {
-      out.push(what.charAt(0).toUpperCase() + what.slice(1) + (/s$/.test(what) ? ' are ' : ' is ') + (moved ? 'now ' : still ? 'still ' : '') + 'planned for the week of ' + day(f.week) + '. I will send you the exact day as soon as it is set.');
-    } else {
-      out.push('I do not have a start day for ' + what + ' yet. I will send it to you as soon as it is set.');
-    }
+    // A plan, never a promise: the signed contract has its own start date (Lincoln, 2026-12-28).
+    const still = !!was && was.start === f.start && was.week === f.week && str(was.end) === f.end, moved = !!was && !still && !!(was.start || was.week);
+    const plan = 'Y' + what.slice(1) + (/s$/.test(what) ? ' are ' : ' is ') + (moved ? 'now ' : still ? 'still ' : '') + 'planned to start ';
+    if (f.start) out.push(plan + 'on ' + day(f.start) + (f.end ? ', and to finish by ' + day(f.end) : '') + '.');
+    else if (f.week) out.push(plan + 'during the week of ' + day(f.week) + '. I will send you the planned day when it is set.');
+    else out.push('My current schedule does not show a planned start day for ' + what + '. I will send you the planned day when it is set.');
     const news = [];
     if (f.permit && !(was && was.permit)) news.push('the permit is filed');
     if (f.materials === 'delivered' && !(was && was.materials === 'delivered')) news.push('the materials have been delivered');
-    if (f.materials === 'ordered' && !(was && was.materials === 'ordered' && was.delivery === f.delivery)) news.push('the materials are ordered' + (f.delivery ? ', with delivery set for ' + day(f.delivery) : ''));
+    if (f.materials === 'ordered' && !(was && was.materials === 'ordered' && was.delivery === f.delivery)) news.push('the materials are ordered' + (f.delivery ? ', with delivery expected on ' + day(f.delivery) : ''));
     if (news.length) { const s = news.join(' and '); out.push(s.charAt(0).toUpperCase() + s.slice(1) + '.'); }
-    else if (still) out.push('Nothing else has changed since my last note.');
-    if (f.start || f.week) out.push('Weather can move that, and I will tell you right away if it does.');
+    if (f.start || f.week) out.push('The planned start can change because of weather, materials, permits, safety or site access. If it changes, I will let you know as soon as I can.');
+    out.push('This is a scheduling update only and does not change your signed contract.');
     out.push('Questions? Just reply here.');
     const co = str(ctx && ctx.companyName), first = firstOf(l);
     return 'Hi' + (first ? ' ' + first : '') + ', a quick update. ' + out.join(' ') + (co ? '\n\n' + co : '');
@@ -140,7 +143,7 @@
     return out;
   }
 
-  const sent = (l, f, via, nowIso, uid) => ({ at: nowIso, by: uid || null, via, facts: { start: f.start, week: f.week, permit: f.permit, materials: f.materials || '', delivery: f.delivery }, skippedAt: null });
+  const sent = (l, f, via, nowIso, uid) => ({ at: nowIso, by: uid || null, via, facts: { start: f.start, end: f.end, week: f.week, permit: f.permit, materials: f.materials || '', delivery: f.delivery }, skippedAt: null });
   const skipped = (l, nowIso) => Object.assign({ at: null, by: null, via: null, facts: null }, l.startUpdate || {}, { skippedAt: nowIso });
 
   const api = { FLAG, isWaiting, factsOf, noteText, quietSince, build, sent, skipped, canText, canEmail };

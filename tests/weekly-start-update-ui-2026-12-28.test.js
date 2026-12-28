@@ -81,7 +81,7 @@ const HOLD = () => { const go = window.NBDPhoneShare.share; window.NBDPhoneShare
   const shot = async (pg, name) => { if (!OUT) return; await pg.waitForTimeout(300); await pg.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true }); };
   const row = (pg, id) => pg.locator(`#schedUpdates [data-su-lead="${id}"]`);
   const press = (pg, id, act) => row(pg, id).locator(`[data-su-act="${act}"]`).click();
-  const schedule = async (pg) => { await pg.evaluate((h) => window.__goto(h, '#/schedule'), SCHED); await pg.getByText('with delivery set for').waitFor(); };
+  const schedule = async (pg) => { await pg.evaluate((h) => window.__goto(h, '#/schedule'), SCHED); await pg.getByText('with delivery expected on').waitFor(); };
 
   section('Who sees it');
   for (const [why, o] of [['flag off', { flag: false }], ['a viewer', { claims: { role: 'viewer', companyId: 'owner-1' } }]]) {
@@ -102,7 +102,7 @@ const HOLD = () => { const go = window.NBDPhoneShare.share; window.NBDPhoneShare
     await schedule(pg);
     const all = await pg.locator('#schedUpdates').innerText();
     ok('three notes are ready', await pg.locator('.su-row').count() === 3 && /Nothing goes out until you send it/.test(all));
-    ok('a moved day, and the materials ordered since the last note', /Hi Pat, a quick update\. The start day for your roof is now Thursday, March 18\. The materials are ordered, with delivery set for Monday, March 15\./.test(await row(pg, 'pat').innerText()), await row(pg, 'pat').innerText());
+    ok('a moved day, and the materials ordered since the last note', /Hi Pat, a quick update\. Your roof is now planned to start on Thursday, March 18\. The materials are ordered, with delivery expected on Monday, March 15\./.test(await row(pg, 'pat').innerText()), await row(pg, 'pat').innerText());
     ok('every note is signed No Big Deal Home Solutions', (await pg.locator('.su-text').allInnerTexts()).every((t) => /\n\s*No Big Deal Home Solutions$/.test(t.trim())));
     ok('a customer with no phone number gets Email and no Text', await row(pg, 'lee').locator('[data-su-act="text"]').count() === 0 && await row(pg, 'lee').locator('[data-su-act="email"]').count() === 1);
     ok('a passed start day asks for a new one first', /The start day has passed for Kim Fictional\. Set a new day in Plan Jobs/.test(all));
@@ -157,7 +157,7 @@ const HOLD = () => { const go = window.NBDPhoneShare.share; window.NBDPhoneShare
     const s = await open([1280, 900], {});
     await s.pg.evaluate((h) => { window.__ordersDown = true; window.__goto(h, '#/schedule'); }, SCHED);
     await s.pg.getByText('The material orders did not load').waitFor();
-    ok('orders that did not load: it says so, and the notes make no guess', !/delivery set for/.test(await s.pg.locator('#schedUpdates').innerText()));
+    ok('orders that did not load: it says so, and the notes make no guess', !/delivery expected/.test(await s.pg.locator('#schedUpdates').innerText()));
     ok('every button is at least 44px tall', await s.pg.evaluate(() => Array.from(document.querySelectorAll('#schedUpdates button')).every((b) => b.offsetHeight >= 44)));
     await s.close();
   }
