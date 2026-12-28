@@ -6465,7 +6465,7 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=21"></script>
+<script defer src="js/customer-estimate-rows.js?v=22"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
 <script defer src="js/customer-photo-hub.js?v=4"></script>
@@ -7497,7 +7497,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=37"></script>
+<script defer src="js/dark-features.js?v=38"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7547,7 +7547,7 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=20"></script>
+<script defer src="js/layout-system.js?v=21"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
@@ -7566,7 +7566,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=56"></script>
+<script defer src="js/invoice-pipeline.js?v=57"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7597,7 +7597,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/production-logic.js?v=5"></script>
-<script defer src="js/production.js?v=26"></script>
+<script defer src="js/production.js?v=27"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through

@@ -44,6 +44,7 @@
     'rawSqft',          // Actual roof area (pitch applied)
     'sq',               // Adjusted squares (rawSqft × waste ÷ 100)
     'adjustedSqft',     // rawSqft × waste
+    'laborSq',          // Squares roof labor is counted on (QTY_RULES 3 below)
     'pitchRatio',       // Rise/run (e.g., 8/12 = 0.667)
     'pitch',            // Numeric pitch rise (e.g., 8)
     'waste',            // Waste factor multiplier
@@ -112,6 +113,7 @@
     return {
       rawSqft:         rawSqft,
       sq:              sq,
+      laborSq:         sq,   // resolveEstimate moves it to the measured squares on an insurance scope
       adjustedSqft:    adjustedSqft,
       pitchRatio:      pitchRatio,
       pitch:           pitch,
@@ -138,7 +140,7 @@
       ownHipCap:       input.ownHipCap ? 1 : 0,
       ownApron:        input.ownApron ? 1 : 0,
       // Which counting rules this estimate uses (QTY_RULES below).
-      qtyRules:        Number(input.qtyRules) === 1 ? 1 : QTY_RULES
+      qtyRules:        [1, 2].indexOf(Number(input.qtyRules)) !== -1 ? Number(input.qtyRules) : QTY_RULES
     };
   }
 
@@ -662,7 +664,16 @@
   // An estimate saved under version 1 keeps version 1 when it is reopened
   // (measurements.qtyRules === 1), so a later edit never moves a price the
   // customer already has.
-  const QTY_RULES = 2;
+  //
+  // Version 3 (2026-12-28): a line picked by hand from the catalog starts from the
+  // measurement it is bought by, or at 0 until a quantity is typed. Drywall,
+  // ceiling paint and texture started at the whole ROOF's square feet; end caps,
+  // miters and splash blocks at one per foot of gutter; valley labor at the eaves.
+  // No job template leans on these counts.
+  // On an insurance scope, tear-off, steep, height and other labor sold by the square
+  // is counted on the MEASURED squares (Joe, 2026-12-28): waste is shingles bought, not
+  // roof torn off. Materials keep it. Cash quotes are unchanged.
+  const QTY_RULES = 3;
   // 3 ft of membrane up every valley, on top of the eaves and penetrations.
   const ICE_WATER = 'max(sq * 0.10, eaveLf * 3 * iceCourses / 100) + valleyLf * 3 / 100';
   // One piece per course: 5-5/8 in of exposure.
@@ -678,6 +689,16 @@
     'RFG STPF-AL': 'wallLf', 'RFG STPF-CU': 'wallLf', 'RFG CAP-P': 'sq * 40',
     'RFG IWS': _ICE_WATER_1, 'RFG IWS-HT': _ICE_WATER_1, 'RFG IWS-TAMKO': _ICE_WATER_1,
     'RFG IWS-GAF-WW': _ICE_WATER_1, 'RFG IWS-GAF-SG': _ICE_WATER_1, 'RFG RNB-MEM': _ICE_WATER_1
+  };
+
+  // Version 2, for the lines version 3 changed. An estimate saved under 1 or 2 reads these.
+  const QTY_RULES_2 = {
+    'interior-drywall': 'adjustedSqft', 'interior-paint': 'adjustedSqft', 'interior-texture': 'adjustedSqft',
+    'INT DW-S': '1', 'INT DW-M': '1', 'INT PNT-T': '1', 'INT PNT-R': '0',
+    'GTR EC': GUTTER_LF, 'GTR MITR': GUTTER_LF, 'GTR SPLASH': GUTTER_LF, 'GTR UND-DR': GUTTER_LF,
+    'LAB CHM-D': '1', 'LAB SKY-D': '1', 'LAB VLY-D': 'eaveLf', 'LAB INST-IWS': 'sq * 0.10',
+    'RFG BRD': 'adjustedSqft * deckReplacePct', 'RFG FBLK': 'adjustedSqft * deckReplacePct', 'RFG TMETAL': 'eaveLf', 'SFT TG': 'eaveLf',
+    'LND FNC-P': '1', 'LND DRV-P': '1', 'LND GDN-P': '1'
   };
 
   const QTY_BY_SUB = {
@@ -706,12 +727,15 @@
     'gutters':           GUTTER_LF,
     'downspout':         'stories * 10',      // ~10 LF per story
     'guards':            GUTTER_LF,
+    'interior-drywall':  '0',                 // typed: the room, never the roof
+    'interior-paint':    '0',
+    'interior-texture':  '0',
     'fascia':            'eaveLf + rakeLf',
     'soffit':            'eaveLf',
-    'labor-teardown':    'sq',
-    'labor-install':     'sq',
+    'labor-teardown':    'laborSq',
+    'labor-install':     'laborSq',
     'labor-overhead':    '1',
-    'labor-adder':       'sq',
+    'labor-adder':       'laborSq',
     'disposal':          '1',
     'permits':           '1',
     'warranty':          '1',
@@ -722,6 +746,24 @@
   };
 
   const QTY_BY_CODE = {
+    // Version 3 (QTY_RULES_2 above has what these were)
+    'INT DW-S':        '1',
+    'INT DW-M':        '1',
+    'INT PNT-T':       '1',
+    'GTR EC':          '0',
+    'GTR MITR':        '0',
+    'GTR SPLASH':      '0',
+    'GTR UND-DR':      '0',
+    'LAB CHM-D':       'chimneys',
+    'LAB SKY-D':       'skylights',
+    'LAB VLY-D':       'valleyLf',
+    'RFG BRD':         '0',
+    'RFG FBLK':        '0',
+    'RFG TMETAL':      '0',
+    'SFT TG':          '0',                   // square feet; the eave is a length
+    'LND FNC-P':       '0',
+    'LND DRV-P':       '0',
+    'LND GDN-P':       '0',
     // Ridge vents follow ridge length, not per-300-SF rule
     'RFG RIDG-VNT':    'ridgeLf',
     'RFG RIDG-VNT-PL': 'ridgeLf',
@@ -796,18 +838,18 @@
     'CUP DCK-R':       'adjustedSqft',
     'CUP RB':          'adjustedSqft',
     // Tear-off labor lines (scale by layers)
-    'LAB TO1':         'sq',
-    'LAB TO2':         'sq',
-    'LAB TO3':         'sq',
-    'LAB TO-TL':       'sq',
-    'LAB TO-MT':       'sq',
-    'LAB TO-WD':       'sq',
-    'LAB TO-SL':       'sq',
+    'LAB TO1':         'laborSq',
+    'LAB TO2':         'laborSq',
+    'LAB TO3':         'laborSq',
+    'LAB TO-TL':       'laborSq',
+    'LAB TO-MT':       'laborSq',
+    'LAB TO-WD':       'laborSq',
+    'LAB TO-SL':       'laborSq',
     // Adders apply per SQ
-    'LAB ADR-2S':      'stories > 1 ? sq : 0',
-    'LAB ADR-SS':      'pitch >= 8 ? sq : 0',
-    'LAB ADR-VS':      'pitch >= 12 ? sq : 0',
-    'LAB ADR-CU':      'cutUpRoof ? sq : 0',
+    'LAB ADR-2S':      'stories > 1 ? laborSq : 0',
+    'LAB ADR-SS':      'pitch >= 8 ? laborSq : 0',
+    'LAB ADR-VS':      'pitch >= 12 ? laborSq : 0',
+    'LAB ADR-CU':      'cutUpRoof ? laborSq : 0',
     'LAB ADR-WK':      '0',        // Manual toggle
     'LAB ADR-OT':      '0',        // Manual hours
     // Overhead / docs — 1 per job
@@ -826,10 +868,10 @@
     'LAB CARP':        '0',
     'LAB STR':         '0',
     'LAB BND-M':       '0',
-    'LAB INST-SH':     'sq',
-    'LAB INST-MT':     'sq',
-    'LAB INST-MB':     'sq',
-    'LAB INST-IWS':    'sq * 0.10',
+    'LAB INST-SH':     'laborSq',
+    'LAB INST-MT':     'laborSq',
+    'LAB INST-MB':     'laborSq',
+    'LAB INST-IWS':    ICE_WATER,   // the same squares as the ice & water it lays
     'LAB INST-FL':     'wallLf',
     'LAB INST-RC':     'ridgeLf + hipLf',
     'LAB INST-DE':     'eaveLf + rakeLf',
@@ -858,12 +900,28 @@
   // insurer's paper) and comes back when the pitch or stories change.
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS', 'LAB ADR-CU'];
 
+  // Tear-off labor is a line per layer count. The typed layers pick the line, so
+  // a second layer is paid for on a scope priced by its lines (insurance, or cash
+  // by line) as it already was on a package price (2026-12-28). Never fewer
+  // layers than the scope was written for.
+  const TEAR_OFF = ['LAB TO1', 'LAB TO2', 'LAB TO3'];
+  function tearOffCode(code, layers) {
+    const at = TEAR_OFF.indexOf(code);
+    if (at === -1) return code;
+    const n = Math.min(3, Math.max(1, Math.floor(Number(layers)) || 1));
+    return TEAR_OFF[Math.max(at, n - 1)];
+  }
+
   // rules: 1 = the counts an older saved estimate was quoted with.
   function inferQtyFormula(item, rules) {
     if (!item) return '0';
     if (item.qtyFormula) return item.qtyFormula;
     if (rules === 1) {
       const old = QTY_RULES_1[item.code] || (!QTY_BY_CODE[item.code] && QTY_RULES_1[item.sub]);
+      if (old) return old;
+    }
+    if (rules === 1 || rules === 2) {
+      const old = QTY_RULES_2[item.code] || (!QTY_BY_CODE[item.code] && QTY_RULES_2[item.sub]);
       if (old) return old;
     }
     if (QTY_BY_CODE[item.code]) return QTY_BY_CODE[item.code];
@@ -1011,6 +1069,7 @@
 
     const tier = settings.tier || 'better';
     const mode = settings.mode || 'cash';
+    if (mode === 'insurance' && context.qtyRules === 3) context.laborSq = context.rawSqft / 100;
     const overheadPct = Number(settings.overheadPct != null ? settings.overheadPct : 0.10);
     const profitPct   = Number(settings.profitPct != null ? settings.profitPct : 0.10);
     const materialMarkupPct = Number(settings.materialMarkupPct != null ? settings.materialMarkupPct : 0.25);
@@ -1325,6 +1384,8 @@
     QTY_BY_SUB,
     QTY_BY_CODE,
     QTY_RULES,
+    TEAR_OFF: TEAR_OFF.slice(),
+    tearOffCode,
     HEIGHT_PITCH,
 
     buildContext,

@@ -1237,12 +1237,14 @@
     return item.code;
   }
 
-  // The code one template line is quoted as: the rep's pick, then roof-systems.js's rule for a TAMKO
-  // insurance scope. The preview, the saved quote and the V2 insert all ask here, so they agree.
+  // The code one template line is quoted as: the rep's pick, the typed tear-off layers, then
+  // roof-systems.js's rule for a roof that is not GAF's. The preview, the saved quote and the V2 insert all ask here, so they agree.
   function quotedCode(tpl, entry, item, choice, opts) {
-    const code = pickBrandCode(item, choice);
+    const layers = Math.max(Number((opts.measurements || {}).tearOffLayers) || 1, Number((tpl.measurements || {}).tearOffLayers) || 1);
+    const code = window.EstimateLogic.tearOffCode(pickBrandCode(item, choice), layers);
     const rs = window.NBDRoofSystems;
-    if (code !== 'LAB JSP-SYS' || opts.jobMode !== 'insurance' || !rs) return code;
+    // A cash package carries the line at $0. Everywhere else its cost is billed.
+    if (code !== 'LAB JSP-SYS' || !rs || ((opts.jobMode || 'cash') === 'cash' && perSqPriced(tpl))) return code;
     const roof = tpl.items.map((it, i) => ({ it, c: itemChoice(entry.itemChoices, i) }))
       .filter(x => x.it && x.it.code && lineIncluded(tpl, x.it, x.c)).map(x => ({ code: pickBrandCode(x.it, x.c) }));
     return rs.insuranceLineCode(code, roof, tpl.tierPriced === true ? opts.tier : null);
@@ -1982,9 +1984,10 @@
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       1,
+      deckRule:        1,
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
-      qtyRules:        ctx.qtyRules || 2,
+      qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {

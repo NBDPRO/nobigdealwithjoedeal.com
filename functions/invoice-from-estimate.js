@@ -449,6 +449,9 @@
    * or more jobs, or no estimate date, it stays out as before: the final
    * invoice then shows no credit for it (visible on the paper, the rep fixes
    * it) — never a silent credit to the wrong job.
+   *
+   * opts.estimateId (2026-12-28): a PAID invoice made from this same estimate is
+   * this job's, stamp or not. Without it a job paid in full was billed again.
    */
   function jobInvoicesOf(invoices, jobId, opts) {
     const jid = _jbJobId(jobId);
@@ -462,6 +465,7 @@
       const ij = _jbJobId(inv.jobId);
       if (jid && ij) return ij === jid;
       if (st !== 'paid') return true;
+      if (o.estimateId && inv.estimateId === o.estimateId) return true;
       return adopt && !ij && _jbMs(inv.createdAt) >= sinceMs;
     }).sort(function (a, b) { return _jbMs(a.createdAt) - _jbMs(b.createdAt); });
   }

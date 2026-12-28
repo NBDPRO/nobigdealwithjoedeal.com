@@ -408,7 +408,7 @@
     if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
     if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
       root.__jcoTamko = 1;
-      Promise.resolve(SL.load('js/tamko-load.js?v=1')).catch(function () { root.__jcoTamko = 0; });
+      Promise.resolve(SL.load('js/tamko-load.js?v=2')).catch(function () { root.__jcoTamko = 0; });
     }
     return '';
   }

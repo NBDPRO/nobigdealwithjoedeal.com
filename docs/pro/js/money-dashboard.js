@@ -192,7 +192,10 @@
   // ── Pure P&L computation (exported for tests) ───────────────────────
   function computePnL(data) {
     var leads = data.leads || [], expenses = data.expenses || [],
-        invoices = data.invoices || [], suppliers = data.suppliers || [];
+        suppliers = data.suppliers || [];
+    // A deleted invoice keeps its payments but is not income (monthClose and
+    // collected-revenue.js skip it too). Most are cleaned-up duplicates.
+    var invoices = (data.invoices || []).filter(function (inv) { return !!inv && inv.deleted !== true; });
     var year = data.year || etYear(new Date());
 
     // Cash basis (dated): collected (paid invoices) vs spent (expenses) this year.

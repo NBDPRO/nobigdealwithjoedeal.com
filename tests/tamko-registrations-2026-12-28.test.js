@@ -134,10 +134,12 @@ ok('it comes down by exactly the GAF part of its price', Math.abs((jsp(was).reta
 ok('and the total drops with it, by that part plus overhead, profit and tax', was.totals.total - ins.totals.total >= retail('WAR SYSP-GAF') - 25 && was.totals.total - ins.totals.total <= retail('WAR SYSP-GAF') * 1.35 + 25, [was.totals.total, ins.totals.total]);
 const same = (id, code, mode, tier) => { const run = (w) => { const items = w.JobTemplates.get(id).items, i = items.findIndex((x) => x.code === 'RFG 240-GAF-UHDZ');
   return w.JobTemplates.resolveSelection([{ templateId: id, itemChoices: i < 0 || !code ? {} : { [i]: { brandCode: code } } }], { tier, jobMode: mode }).totals.total; }; return run(nbd) === run(before); };
-ok('GAF insurance quotes do not move', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-NS', 'RFG 240-GAF-HDZ', 'RFG 240-GAF-UHDZ'].every((c) => same('jt_fr_asphalt_best', c, 'insurance', t))) && same('jt_sp_designer_shingle_full', null, 'insurance'));
-ok('cash quotes do not move, GAF or TAMKO', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-UHDZ', W.TITAN, W.FLEX, W.HERITAGE].every((c) => same('jt_fr_asphalt_best', c, 'cash', t))) && same('jt_sp_designer_shingle_full', null, 'cash'));
+ok('GAF insurance quotes do not move', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-NS', 'RFG 240-GAF-HDZ', 'RFG 240-GAF-UHDZ'].every((c) => same('jt_fr_asphalt_best', c, 'insurance', t))));
+ok('cash quotes do not move, GAF or TAMKO', ['good', 'better', 'best'].every((t) => ['RFG 240-GAF-UHDZ', W.TITAN, W.FLEX, W.HERITAGE].every((c) => same('jt_fr_asphalt_best', c, 'cash', t))));
 ok('Economy, which names no maker, does not move', same('jt_fr_asphalt_best', W.HERITAGE, 'insurance', 'economy'));
-ok('every other template prices the same, both ways', nbd.NBD_JOB_TEMPLATES.every((t) => ['cash', 'insurance'].every((m) => same(t.id, null, m, t.defaultTier || 'better'))));
+ok('every other template prices the same, both ways', nbd.NBD_JOB_TEMPLATES.filter((t) => t.id !== 'jt_sp_designer_shingle_full').every((t) => ['cash', 'insurance'].every((m) => same(t.id, null, m, t.defaultTier || 'better'))));
+// Its default shingle is not GAF's (Camelot II is not sold), so the GAF cost comes off it (2026-12-28).
+ok('the designer template drops with its shingle, both ways', ['cash', 'insurance'].every((m) => !same('jt_sp_designer_shingle_full', null, m)));
 const items = nbd.JobTemplates.get('jt_fr_asphalt_best').items, at = items.findIndex((x) => x.code === 'RFG 240-GAF-UHDZ');
 const insert = (code, mode) => nbd.JobTemplates.insertIntoV2([{ templateId: 'jt_fr_asphalt_best', itemChoices: { [at]: { brandCode: code } } }], { tier: 'best', jobMode: mode }).entries.map((e) => e.code);
 ok('putting the template in the estimate builder picks the same line', insert(W.FLEX, 'insurance').includes('LAB JSP') && !insert(W.FLEX, 'insurance').includes('LAB JSP-SYS') && insert('RFG 240-GAF-UHDZ', 'insurance').includes('LAB JSP-SYS') && insert(W.FLEX, 'cash').includes('LAB JSP-SYS'));

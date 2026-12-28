@@ -59,3 +59,8 @@ Loan interest, owner draws, home office and equipment from earlier years are not
 - Found, not changed here: Money's `computePnL` still counts voided costs (`deleted: true`) in Spent, Top
   Suppliers and the 1099 worklist. This file leaves them out, so the two differ when a cost was voided or a
   cost import was undone.
+- 2026-12-28: Money's Collected no longer counts deleted invoices, so it agrees with this file (it was adding
+  cleaned-up duplicates back in). A voided invoice nobody paid is no longer listed here as a payment with no
+  date; it was only on the missing list, never in the income.
+- Found 2026-12-28, not changed: `computeFullAnalytics` in `analytics-kpi.js` (total revenue and the monthly
+  trend) and `pages/leaderboard.js` still count deleted invoices.

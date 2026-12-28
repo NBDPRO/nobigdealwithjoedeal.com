@@ -261,7 +261,7 @@ ${warn.length ? `<div class="bs-warn"><strong>Check before the crew starts</stro
 <p class="scope-note" style="margin-bottom:14px;">Every line agrees with the crew sheet saved on this job.</p>` : ''}
 <div class="field-grid">${facts.map((x) => `<div class="field"><label>${esc(x[0])}</label><div class="v">${esc(x[1])}</div></div>`).join('')}</div>
 <h2>The build, in order</h2>
-<p class="scope-note">Quantities are order quantities, waste included where the line is measured in roof area. Follow the maker's instructions on the wrapper. If they differ from this page, the wrapper wins.</p>
+<p class="scope-note">Quantities are order quantities, waste included where the line is measured in roof area.${insurance && S && S.laborOnMeasured && S.laborOnMeasured(estimate.lines, meta.measurements) ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste.' : ''} Follow the maker's instructions on the wrapper. If they differ from this page, the wrapper wins.</p>
 ${stages}
 ${office.length ? `<h2>For the office</h2>
 <p class="scope-note">${office.map((r) => esc(r.product + ', ' + qty(r))).join('<br>')}</p>` : ''}

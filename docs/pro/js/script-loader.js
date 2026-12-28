@@ -99,7 +99,7 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/close-board.js?v=48'
+      'js/close-board.js?v=49'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
     // expense-config.js (the shared category/money source of truth) MUST load
@@ -159,7 +159,7 @@
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=11',
-      'js/money-dashboard.js?v=20'
+      'js/money-dashboard.js?v=21'
     ],
     repos: [
       'js/rep-os.js?v=4'
@@ -238,7 +238,7 @@
       'js/document-generator.js?v=82',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=54',
+      'js/doc-preflight.js?v=55',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -323,12 +323,12 @@
       'js/price-sweep-ui.js?v=1',
       'js/price-compare-ui.js?v=2',
       'js/estimate-labor-catalog.js?v=3',
-      'js/estimate-builder-v2.js?v=22',
+      'js/estimate-builder-v2.js?v=23',
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
-      'js/roof-systems.js?v=2',
+      'js/roof-systems.js?v=3',
       'js/estimate-catalog-xactimate.js?v=13',
-      'js/estimate-logic-engine.js?v=16',
+      'js/estimate-logic-engine.js?v=17',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
       'js/care-plan-discount.js?v=1',
@@ -349,10 +349,10 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=10',
+      'js/estimate-scope-standard.js?v=11',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=43',
+      'js/estimate-finalization.js?v=44',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=154',
@@ -370,9 +370,9 @@
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=25',
+      'js/job-templates-data.js?v=26',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=31',
+      'js/job-templates.js?v=32',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=60',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the

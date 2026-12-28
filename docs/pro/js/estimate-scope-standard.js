@@ -405,6 +405,14 @@
     return raw !== null && rep !== null && Math.round(raw) === Math.round(rep);
   }
 
+  // True when every labor line the sentence names carries the measured squares, not the waste-padded ones
+  // (insurance scopes since 2026-12-28). Older saved scopes keep their quantities, so the lines decide, not the date.
+  function laborOnMeasured(lines, m) {
+    const sq = squaresFromMeasurements(m);
+    const labor = sq === null ? [] : (Array.isArray(lines) ? lines : []).filter(function (l) { return !!l && /^LAB (TO\d|TO-|ADR-(2S|SS|VS|CU)|INST-(SH|MT|MB))\b/.test(l.code) && Number(l.quantity) > 0; });
+    return labor.length > 0 && labor.every(function (l) { return Math.abs(l.quantity - sq) < 0.02; });
+  }
+
   function roofQuantityText(squares, measured) {
     const sq = _posNum(squares);
     if (sq === null) return '';
@@ -423,7 +431,7 @@
     let text = (ctx.measured === true ? 'Measured roof area: ' : 'Roof area used for this estimate: ') + String(Math.round(sq * 100) / 100) + ' squares.';
     const waste = _posNum(ctx && ctx.waste);
     const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
-    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.';
+    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.' + (ctx.laborMeasured === true ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted on the squares without waste.' : '');
     return text;
   }
 
@@ -525,6 +533,7 @@
     roofDetailGaps: roofDetailGaps,
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
+    laborOnMeasured: laborOnMeasured,
     squaresFromMeasurements: squaresFromMeasurements,
     isReportMeasured: isReportMeasured,
     oneLineScope: oneLineScope,
