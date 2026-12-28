@@ -24,6 +24,7 @@ const html = (theme, js, body) => `<!doctype html><html lang="en" data-theme="${
 ${CSS.map((c) => `<link rel="stylesheet" href="/pro/css/${c}.css">`).join('')}<body style="overflow:auto">${body}<script src="/seed.js"></script>${js.map((c) => `<script src="/pro/js/${c}.js"></script>`).join('')}</body></html>`;
 const BASE = ['tenant-rules', 'collected-revenue', 'review-engine', 'customer-estimate-rows', 'jobs-store', 'script-loader'];
 const DASH = '<main style="padding:16px"><div class="crm-hdr" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px"><button class="btn btn-ghost crm-hdr-btn" id="speedToLeadBtn" type="button">⚡ Speed to lead</button></div><div id="homeAttention" class="ha-strip" hidden></div></main>';
+const LATE = DASH.replace('<div class="crm-hdr"', '<template id="tplPipeline"><div class="crm-hdr"').replace('</button></div>', '</button></div></template>');
 const CUST = '<main style="padding:16px;max-width:640px"><div class="panel" id="closeoutPanel" hidden style="padding:16px"></div></main>';
 const OWNER = 'owner-1';          // the platform company in this made-up world (tenant-rules.js reads __NBD_OWNER_UID)
 
@@ -50,7 +51,7 @@ const PAID = () => { window.NBDRevenue.cached = () => window.__inv; window.dispa
     await pg.route('**/*', (r) => {
       const u = new URL(r.request().url());
       if (u.hostname !== 'nbd.test') { got.push('OUTSIDE ' + u.href); return r.abort(); }
-      if (u.pathname === '/pro/') return r.fulfill({ contentType: 'text/html', body: html(o.theme || 'nbd-original', BASE.concat(kind === 'dash' ? ['dark-features'] : ['job-closeout']), kind === 'dash' ? DASH : CUST) });
+      if (u.pathname === '/pro/') return r.fulfill({ contentType: 'text/html', body: html(o.theme || 'nbd-original', BASE.concat(kind === 'dash' ? ['dark-features'] : ['job-closeout']), kind === 'dash' ? (o.late ? LATE : DASH) : CUST) });
       if (u.pathname === '/seed.js') return r.fulfill({ contentType: 'text/javascript', body: seed(o) });
       got.push(u.pathname);
       const f = path.join(ROOT, 'docs', u.pathname);
@@ -75,6 +76,20 @@ const PAID = () => { window.NBDRevenue.cached = () => window.__inv; window.dispa
     await c.pg.waitForTimeout(300);
     ok(why + ': no block on the customer page', await c.pg.locator('#closeoutPanel').isVisible() && await c.pg.locator('.tr-card').count() === 0);
     await c.close();
+  }
+
+  section('The Pipeline drawn after the tracker loads');
+  {
+    // Joe's login, 2026-12-28: Home opens first, so the Pipeline (and its Filters menu) is still an inert <template>.
+    const s = await open('dash', [1280, 900], { uid: OWNER, late: true });
+    await s.pg.waitForFunction(() => !!window.NBDTamkoReg);
+    await s.pg.evaluate(() => {
+      const t = document.getElementById('tplPipeline');
+      t.replaceWith(t.content.cloneNode(true));
+      window.dispatchEvent(new CustomEvent('nbd:view-entered', { detail: { name: 'crm' } }));
+    });
+    ok('the button is there the first time the Pipeline opens', await s.pg.evaluate(() => { const b = document.getElementById('tamkoRegBtn'); return !!b && !b.hidden; }));
+    await s.close();
   }
 
   for (const [name, theme, size] of [['desktop', 'nbd-original', [1280, 900]], ['phone', 'nbd-original', [390, 844]], ['desktop-light', 'daylight', [1280, 900]], ['phone-light', 'daylight', [390, 844]]]) {
