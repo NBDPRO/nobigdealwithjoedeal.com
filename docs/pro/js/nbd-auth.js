@@ -101,14 +101,11 @@ function _firestoreEnv() {
 }
 
 // ── One connection for every open tab (2026-12-28, J-078) ─
-// With the 'multi' cache one tab holds the only Firestore connection and
-// answers every other NBD Pro tab's reads. When that connection hangs, the
-// other tabs wait forever, and their own disable/enableNetwork does nothing:
-// the connection isn't theirs (seen live: no answer in 40 s, twice in ten
-// opens). So the stuck tab asks the others to let go. Each drops its network for
-// HANDOFF_MS; the SDK then gives up its hold and the asking tab takes over.
-// No data is in the message, and a queued save stays queued on the device: the
-// tab that takes over sends it.
+// With the 'multi' cache one tab holds the only connection and answers every
+// other tab's reads. If it hangs they wait forever: their own disableNetwork
+// does nothing. So a stuck tab asks the others to let go; each drops its
+// network for HANDOFF_MS, and the SDK gives the connection to the asking tab,
+// which also sends any save still queued on the device.
 const HANDOFF_MS = 4500;
 function _connectionHandoff(db, Channel) {
   const ch = new Channel('nbd-firestore-connection');
@@ -129,8 +126,7 @@ function _connectionHandoff(db, Channel) {
       lettingGo = false;
     }
   };
-  // → true once another tab has let go and this one has had time to take over;
-  //   false, almost at once, when no other tab answers.
+  // true: another tab let go and this one had time to take over. false: alone.
   return function takeConnection() {
     if (!asking) {
       asking = new Promise((resolve) => {
@@ -446,7 +442,6 @@ export const NBDAuth = {
         waitForPendingWrites: () => waitForPendingWrites(_db),
         cacheMode: () => window.__NBD_FS_CACHE || 'memory',
       };
-      // Only tabs that share a connection can hand it over (never iPhone/iPad).
       if (window.__NBD_FS_CACHE === 'multi' && typeof BroadcastChannel === 'function') {
         try { window.NBDFirestoreSync.takeConnection = _connectionHandoff(_db, BroadcastChannel); }
         catch (e) { console.warn('[nbd-auth] connection hand-over unavailable:', e && e.message); }

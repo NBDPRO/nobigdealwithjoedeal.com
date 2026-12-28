@@ -1681,8 +1681,7 @@
   }
   let _sessionUid;               // uid onAuthStateChanged last reported (undefined = not yet, null = signed out)
   let _leadsCacheUid = null;     // account whose leads window._leads holds (null = none)
-  // Asks the other open NBD Pro tabs to let go of the shared Firestore connection
-  // (nbd-auth.js). true: this tab has had time to take it over. false: no other tab.
+  // Take the connection the open tabs share over from a stuck one (nbd-auth.js).
   const _takeConnection = async () => {
     const s = window.NBDFirestoreSync;
     if (!s || !s.takeConnection || navigator.onLine === false) return false;
@@ -2286,8 +2285,7 @@
     // Not awaited since 2026-12-27 (J-078): the customers waited 0.5 to 1.5 s
     // for this read and need nothing from it.
     _repProfileRead = (async () => {
-      // No answer long after the customers have one: another tab's connection is
-      // stuck on it (J-078). While they are loading too, loadLeads asks instead.
+      // Still silent once the customers are in: another tab is stuck on it (J-078).
       const stuck = setInterval(() => {
         if (!window._leadsLoaded) return;
         clearInterval(stuck);
@@ -3304,12 +3302,11 @@
         } catch (cycleErr) {
           console.warn('Network cycle failed (non-fatal):', cycleErr.message);
         }
-        // The cycle above only helps when the stuck connection is this tab's own.
+        // The cycle above only helps if the stuck connection is this tab's own.
         const took = /timeout/.test(firstErr.message) && await _takeConnection();
         // Second attempt — if this fails the outer catch handles it.
         snap = await _runQuery();
-        // While the connection changes hands a read answers from this device: ask
-        // again before letting that stand, so Edit keeps waiting for the server.
+        // Mid-hand-over a read answers from this device: ask again, so Edit waits.
         for (let i = 0; took && _anyFromCache && i < 3; i++) {
           await new Promise(r => setTimeout(r, 3000));
           snap = await _runQuery();
