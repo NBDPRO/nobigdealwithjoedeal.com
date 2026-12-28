@@ -52,6 +52,9 @@ const e = T.effectiveEstimate(), p = T.dealPricesFor(e), several = Object.keys(p
 ok('a roof still offers more than one package', several, p);
 const names = T.scopeNames(e, true), shingle = T.packageShingles(e, p);
 ok('with several packages, no one shingle is named for all of them', !names.some((n) => /Timberline|GAF|TAMKO|HDZ/i.test(n)) && names.includes('Shingles for the package you choose'), names);
+ok('...and the package line names no package either (Lincoln, J-093)', !names.some((n) => /\b(Economy|Standard|Preferred|Elite|Beyond) roof system/.test(n)) && names.includes('Roof system for the package you choose'), names);
+const PKGS = { lines: ['ECONOMY', 'BEST'].map((t) => ({ code: 'JT PKG-' + t, name: 'Elite roof system (25.3 SQ)', quantity: 1 })).concat([{ code: 'JT PKG-BEST-GARAGE', name: 'Elite roof system — Garage roof. Roof size used for this estimate: 700 square feet before waste.', quantity: 1 }]) };
+ok('...a garage beside the house says so, and one package offered keeps its name', JSON.stringify(T.scopeNames(PKGS, true)) === JSON.stringify(['Roof system for the package you choose', 'Roof system for the package you choose, garage roof']) && T.scopeNames(PKGS, false)[0] === 'Elite roof system (25.3 SQ)', T.scopeNames(PKGS, true));
 ok('each package card names its own shingle', shingle.good === 'GAF Timberline NS' && shingle.better === 'GAF Timberline HDZ' && shingle.best === 'GAF Timberline UHDZ', shingle);
 const roof = page({ prices: p, scopeSummary: names, shingleNames: shingle, jobType: { workKind: 'replacement', tierApplies: true } });
 ok('...and the page prints them', /GAF Timberline NS\. Scope exactly/.test(roof) && /GAF Timberline UHDZ\. Scope exactly/.test(roof) && /Choose Your Roof Package/.test(roof));

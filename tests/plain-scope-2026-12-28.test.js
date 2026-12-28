@@ -147,7 +147,7 @@ const est = estOf(CODES);
 {
   // Insurance labor is counted on the measured squares (24), the shingles with waste (24 x 1.17 = 28.08): the page says which is which.
   const m3 = Object.assign({}, M, { qtyRules: 3 }), now = estOf(CODES, m3), old = estOf(CODES, Object.assign({}, M, { qtyRules: 2 }));
-  const says = (e, m) => /labor is counted on the squares without waste/.test(text(PS.format(e, Object.assign({}, META, { measurements: m })).html));
+  const says = (e, m) => /modified bitumen, is counted on the squares without waste/.test(text(PS.format(e, Object.assign({}, META, { measurements: m })).html));
   const tear = (e) => e.lines.find((l) => l.code === 'LAB TO1').quantity;
   ok('labor on measured squares: the note says so, and an older scope that carries waste does not claim it', tear(now) === 24 && says(now, m3) && Math.abs(tear(old) - 28.08) < 0.011 && !says(old, M), j([tear(now), tear(old), says(now, m3), says(old, M)]));
 }

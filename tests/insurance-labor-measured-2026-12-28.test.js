@@ -51,7 +51,12 @@ for (const qtyRules of [2, undefined]) {
 // The paper says which squares are which.
 const S = w.NBDEstimateScope || require('../docs/pro/js/estimate-scope-standard.js');
 const note = (o) => S.itemizedQuantityNote(Object.assign({ squares: 24, waste: 1.15 }, o));
-ok('the note on the quote says labor is without waste, only where it is', /labor is counted on the squares without waste/.test(note({ laborMeasured: true })) && !/labor/.test(note({})));
+ok('the note on the quote says labor is without waste, only where it is', note({ laborMeasured: true }).endsWith('Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted on the squares without waste.') && !/labor/.test(note({})));
+// It is said only when every line it names is on the measured squares (Lincoln, J-093).
+const on = (...l) => S.laborOnMeasured(l.map(([code, quantity]) => ({ code, quantity })), { rawSqft: 2400 });
+ok('one of those lines typed back to the squares with waste: not said', on(['LAB TO1', 24], ['LAB ADR-2S', 24]) && !on(['LAB TO1', 24], ['LAB ADR-2S', 27.6]) && !on(['LAB TO1', 24], ['LAB INST-SH', 27.6]));
+ok('...installation labor counts, a line at zero or another kind of labor does not', on(['LAB INST-MT', 24]) && on(['LAB TO1', 24], ['LAB ADR-SS', 0], ['LAB INST-IWS', 5], ['LAB CLN-M', 1]) && !on(['LAB CLN-M', 1]) && !on());
+ok('the words cover every labor line counted that way', cat.items.filter((i) => /\blaborSq\b/.test(EL.inferQtyFormula(cat.find(i.code), EL.QTY_RULES))).every((i) => on([i.code, 24])), cat.items.filter((i) => /\blaborSq\b/.test(EL.inferQtyFormula(cat.find(i.code), EL.QTY_RULES))).map((i) => i.code));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

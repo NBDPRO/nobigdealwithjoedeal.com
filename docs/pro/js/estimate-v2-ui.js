@@ -9436,6 +9436,7 @@
       let n = String(l.name || l.description || '').replace(/ — Garage roof\. Roof size used .*$/, ', garage roof').split(' — Roof size used for this estimate')[0].trim();
       const slot = (several && rs && rs.slotOf) ? (rs.slotOf(l.code) || (/^RFG VNT-(FLOW|ROTO)$/.test(l.code) ? 'vent' : null)) : null;
       if (slot) n = _SLOT_WORDS[slot] + ' for the package you choose' + (/, garage roof$/.test(n) ? ', garage roof' : '');
+      else if (several && /^JT PKG-/.test(String(l.code || ''))) n = 'Roof system for the package you choose' + (/, garage roof$/.test(n) ? ', garage roof' : '');
       if (n && out.indexOf(n) === -1 && out.length < 40) out.push(n);
     });
     // The roof details the rep picked, in the same list (2026-12-28).

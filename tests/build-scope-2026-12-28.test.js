@@ -121,7 +121,7 @@ console.log('\nC. Where, how, photos');
 {
   const m3 = Object.assign({}, M, { qtyRules: 3 }), m2 = Object.assign({}, M, { qtyRules: 2 });
   const make = (m) => EL.resolveEstimate(CODES.map(priced), m, { tier: 'good', mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 });
-  const says = (m) => /Tear-off, steep and height labor is counted without waste\./.test(text(BS.format(make(m), Object.assign({}, META, { measurements: m })).html));
+  const says = (m) => /Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste\./.test(text(BS.format(make(m), Object.assign({}, META, { measurements: m })).html));
   ok('labor counted on the measured squares is said on the crew page, and only then', says(m3) && !says(m2), j([says(m3), says(m2)]));
 }
 

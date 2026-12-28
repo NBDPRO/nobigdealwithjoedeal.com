@@ -405,11 +405,12 @@
     return raw !== null && rep !== null && Math.round(raw) === Math.round(rep);
   }
 
-  // True when a tear-off, steep or height labor line carries the measured squares, not the waste-padded ones
+  // True when every labor line the sentence names carries the measured squares, not the waste-padded ones
   // (insurance scopes since 2026-12-28). Older saved scopes keep their quantities, so the lines decide, not the date.
   function laborOnMeasured(lines, m) {
     const sq = squaresFromMeasurements(m);
-    return sq !== null && (Array.isArray(lines) ? lines : []).some(function (l) { return !!l && /^LAB (TO|ADR)/.test(l.code) && Number(l.quantity) > 0 && Math.abs(l.quantity - sq) < 0.02; });
+    const labor = sq === null ? [] : (Array.isArray(lines) ? lines : []).filter(function (l) { return !!l && /^LAB (TO\d|TO-|ADR-(2S|SS|VS|CU)|INST-(SH|MT|MB))\b/.test(l.code) && Number(l.quantity) > 0; });
+    return labor.length > 0 && labor.every(function (l) { return Math.abs(l.quantity - sq) < 0.02; });
   }
 
   function roofQuantityText(squares, measured) {
@@ -430,7 +431,7 @@
     let text = (ctx.measured === true ? 'Measured roof area: ' : 'Roof area used for this estimate: ') + String(Math.round(sq * 100) / 100) + ' squares.';
     const waste = _posNum(ctx && ctx.waste);
     const pct = waste === null ? 0 : Math.round((waste - 1) * 100);
-    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.' + (ctx.laborMeasured === true ? ' Tear-off, steep and height labor is counted on the squares without waste.' : '');
+    if (pct > 0) text += ' Quantities figured from roof area include ' + pct + '% for waste, so they are order quantities.' + (ctx.laborMeasured === true ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted on the squares without waste.' : '');
     return text;
   }
 
