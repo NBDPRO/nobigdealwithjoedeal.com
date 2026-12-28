@@ -1,8 +1,14 @@
 // ══════════════════════════════════════════════════════════════
 // NBD PRO — CONNECTION STATUS BUTTON
 // Subtle status indicator in header icon row
-// Green = online + connected, Yellow = loading, Red = offline/error
+// Green = synced, Yellow = loading or uploading, Red = offline/error
 // Tap to refresh CRM data
+//
+// The header's ONE sync button (Joe, 2026-12-28): the NBD OS tray had a second
+// one beside it. On a computer it says its state in words (Synced, 3 uploading,
+// Offline, Sync failed); on a phone it is the dot and ↻, with the words in its
+// label. Waiting counts: NBDOfflineSync.pending() for changes saved on this
+// device, NBDOS.photosWaiting() for photos.
 // ══════════════════════════════════════════════════════════════
 
 (function() {
@@ -56,6 +62,18 @@ function injectCSS() {
   height:8px;
   border-radius:50%;
   transition:background .3s, box-shadow .3s;
+}
+
+/* The state in words: computers only, the phone header has no room */
+.conn-label {
+  margin-left:6px;
+  font-size:12px;
+  color:#9ca3af;
+  white-space:nowrap;
+}
+#nbd-conn-btn:hover .conn-label { color:#e8eaf0; }
+@media (max-width:768px) {
+  .conn-label { display:none; }
 }
 
 /* States */
@@ -134,14 +152,15 @@ function createButton() {
   const btn = document.createElement('button');
   btn.id = 'nbd-conn-btn';
   btn.setAttribute('data-tooltip', 'Checking connection…');
-  btn.title = 'Tap to refresh / sync data';
-  btn.innerHTML = '<span class="conn-dot loading"></span><span style="font-size:11px;margin-left:2px;opacity:.5;transition:opacity .15s;">↻</span>';
+  btn.setAttribute('aria-label', 'Connecting. Refresh');
+  btn.innerHTML = '<span class="conn-dot loading"></span><span class="conn-label">Connecting</span><span aria-hidden="true" style="font-size:11px;margin-left:2px;opacity:.5;transition:opacity .15s;">↻</span>';
   btn.onmouseenter = function() { btn.querySelector('span:last-child').style.opacity = '1'; };
   btn.onmouseleave = function() { btn.querySelector('span:last-child').style.opacity = '.5'; };
   btn.onclick = handleTap;
 
-  // Find the header icon row — it's the div with gap:4px inside .hright
-  const iconRow = document.querySelector('.hright > div');
+  // Find the header icon row — it's the div with gap:4px inside .hright. Never
+  // the OS tray, which sits before it and rewrites its own contents.
+  const iconRow = document.querySelector('.hright > div:not(#osTray)');
   if (iconRow) {
     // Insert as the first button in the row (before 🕒)
     const firstBtn = iconRow.querySelector('div, button');
@@ -154,8 +173,23 @@ function createButton() {
 }
 
 
+// ── WAITING TO UPLOAD ────────────────────────────────────────
+function count(v) { return typeof v === 'number' && v > 0 ? Math.floor(v) : 0; }
+function many(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+function waiting() {
+  let changes = 0, photos = 0;
+  try { changes = count(window.NBDOfflineSync.pending()); } catch (_) {}
+  try { photos = count(window.NBDOS.photosWaiting()); } catch (_) {}
+  return { n: changes + photos, text: [changes && many(changes, 'change'), photos && many(photos, 'photo')].filter(Boolean).join(' and ') };
+}
+function showOffline() {
+  const q = waiting();
+  updateStatus('offline', q.n ? `Offline, ${q.text} saved on this device — tap to retry` : 'Offline — tap to retry', q.n ? `Offline · ${q.n}` : 'Offline');
+}
+
+
 // ── UPDATE STATUS ────────────────────────────────────────────
-function updateStatus(newStatus, tooltip) {
+function updateStatus(newStatus, tooltip, label) {
   _status = newStatus;
   const btn = document.getElementById('nbd-conn-btn');
   if (!btn) return;
@@ -164,9 +198,11 @@ function updateStatus(newStatus, tooltip) {
   if (dot) {
     dot.className = 'conn-dot ' + newStatus;
   }
-  if (tooltip) {
-    btn.setAttribute('data-tooltip', tooltip);
-  }
+  btn.setAttribute('data-tooltip', tooltip);
+  const words = btn.querySelector('.conn-label');
+  if (words && words.textContent !== label) words.textContent = label;
+  // starts with the visible words, so voice control can say them
+  btn.setAttribute('aria-label', `${label}. ${tooltip.replace(/ — tap to \w+$/, '')}. Refresh`);
 }
 
 
@@ -182,7 +218,7 @@ function checkStatus() {
   // Check browser online status first
   if (!navigator.onLine) {
     _loadingSince = 0;
-    updateStatus('offline', 'Offline — tap to retry');
+    showOffline();
     return;
   }
 
@@ -192,36 +228,38 @@ function checkStatus() {
     if (healthBadge.classList.contains('healthy')) {
       _loadingSince = 0;
       const leadCount = window._leads?.length || 0;
-      updateStatus('online', `Connected · ${leadCount} leads`);
+      const q = waiting();
+      if (q.n) updateStatus('loading', `${q.text} still uploading — tap to refresh`, `${q.n} uploading`);
+      else updateStatus('online', `Connected, ${leadCount} leads — tap to refresh`, 'Synced');
     } else if (healthBadge.classList.contains('loading')) {
       // Watchdog: if we've been "loading" longer than the timeout,
       // assume the load silently hung and surface a retry affordance.
       if (!_loadingSince) _loadingSince = Date.now();
       const stuckFor = Date.now() - _loadingSince;
       if (stuckFor > STUCK_LOADING_MS) {
-        updateStatus('offline', 'Connection stuck — tap to retry');
+        updateStatus('offline', 'Connection stuck — tap to retry', 'Sync failed');
       } else {
-        updateStatus('loading', 'Syncing data…');
+        updateStatus('loading', 'Loading your data…', 'Loading');
       }
     } else if (healthBadge.classList.contains('error')) {
       _loadingSince = 0;
-      updateStatus('offline', 'Connection error — tap to retry');
+      updateStatus('offline', 'Connection error — tap to retry', 'Sync failed');
     } else {
       // Default: check if we have auth
       _loadingSince = 0;
       if (window.auth?.currentUser) {
-        updateStatus('online', 'Connected');
+        updateStatus('online', 'Connected — tap to refresh', 'Synced');
       } else {
-        updateStatus('loading', 'Authenticating…');
+        updateStatus('loading', 'Signing in…', 'Connecting');
       }
     }
   } else {
     // No health badge — just use navigator.onLine + auth
     if (window.auth?.currentUser) {
       _loadingSince = 0;
-      updateStatus('online', 'Connected');
+      updateStatus('online', 'Connected — tap to refresh', 'Synced');
     } else {
-      updateStatus('loading', 'Connecting…');
+      updateStatus('loading', 'Signing in…', 'Connecting');
     }
   }
 }
@@ -239,7 +277,7 @@ async function handleTap() {
   // asking for a fresh attempt; give the new load a clean window
   // before we start counting against the stuck-loading threshold.
   _loadingSince = Date.now();
-  updateStatus('loading', 'Refreshing…');
+  updateStatus('loading', 'Getting the latest…', 'Refreshing');
 
   try {
     // Try to call loadLeads if exposed (it's inside the module scope,
@@ -282,7 +320,7 @@ async function handleTap() {
     checkStatus();
 
   } catch(e) {
-    updateStatus('offline', 'Refresh failed — tap to retry');
+    updateStatus('offline', 'Refresh failed — tap to retry', 'Sync failed');
   }
 
   if (btn) btn.classList.remove('refreshing');
@@ -311,9 +349,9 @@ function init() {
     // Auto-refresh on reconnect
     setTimeout(() => handleTap(), 300);
   });
-  window.addEventListener('offline', () => {
-    updateStatus('offline', 'Offline — tap to retry');
-  });
+  window.addEventListener('offline', showOffline);
+  // The NBD OS layer re-read the photo queue
+  window.addEventListener('nbd:sync-queue', checkStatus);
 
   // Initial status check
   checkStatus();
