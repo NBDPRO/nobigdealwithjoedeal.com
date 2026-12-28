@@ -1459,16 +1459,38 @@
     'DSP 20YD': 'DSP 10YD', 'DSP 30YD': 'DSP 10YD', 'DSP 40YD': 'DSP 10YD'
   };
   const SIZED_NAME = { 'LAB TO1': 'Tear Off Comp Shingles, by the layers typed', 'DSP 10YD': 'Dumpster, sized to the roof' };
+  // Lines no job template and no preset uses (Joe, 2026-12-28). NBD's builder leaves
+  // them off its list until they are searched for. Same names, same prices.
+  const SEARCH_ONLY = [
+    'RFG METAL-SSAL', 'RFG METAL-GAL', 'RFG METAL-CORR', 'RFG METAL-STN', 'RFG CEDAR-SHG', 'RFG TILE-CLAY',
+    'RFG SLATE-SYN', 'RFG EPDM 60', 'RFG ROLLED', 'RFG 15F', 'RFG IWS-FC', 'RFG VB-SYN', 'RFG RNB-MEM', 'RFG DRPE-ST',
+    'RFG DRPE-CU', 'RFG RAKE-AL', 'RFG TMETAL', 'RFG STPF-CU', 'RFG SKY-CUS', 'RFG SDWL', 'RFG CORNR',
+    'RFG RIDG-VNT-PL', 'RFG BOX-PRE', 'RFG TURB14', 'RFG GBL', 'RFG GBL-OCT', 'RFG GBL-RND', 'RFG CUP', 'RFG HIP-VNT',
+    'RFG OSB12', 'RFG OSB58', 'RFG PLY12', 'RFG PLY58', 'RFG PLY34', 'RFG TG34', 'RFG BRD', 'RFG CLIPS', 'RFG FBLK',
+    'RFG NAIL-CAP', 'RFG NAIL-SS', 'RFG CAP-P', 'GTR 5K-ST', 'GTR 5K-CU', 'GTR 6K-ST', 'GTR 6K-CU', 'GTR BOX-AL',
+    'GTR DSP34-ST', 'GTR GG-REV', 'FSC AL-10', 'FSC AL-12', 'FSC WD-08', 'FSC PVC-06', 'SFT AL-SC', 'SFT VNL-S',
+    'SFT TG', 'LAB TO-TL', 'LAB TO-MT', 'LAB TO-SL', 'LAB ADR-WK', 'LAB ADR-OT', 'LAB SUP', 'DSP TARP', 'PRM COM',
+    'PRM HIS', 'PRM HOA', 'PRM INS', 'PRM REINS', 'INT DW-S', 'INT DW-L', 'INT CLG-P', 'INT PNT-T', 'INT PNT-C1',
+    'INT PNT-R', 'INT FLR-R', 'LND TRP-G', 'LND AC-C', 'LND FNC-P', 'LND DRV-P', 'LND GDN-P', 'LND POOL', 'LND DCK',
+    'EMR WTR', 'EMR STR', 'EQP BOOM-D', 'EQP SCISS-D', 'EQP SCAF', 'EQP LDR-40', 'EQP GEN', 'EQP AIR', 'EQP NAIL-R',
+    'CUP DCK-R', 'CUP RB', 'SPC LR', 'SPC CUP-I', 'SPC WTV', 'SPC FNL', 'WAR SYSP-GAF'
+  ];
   const own = (map, code) => Object.prototype.hasOwnProperty.call(map, code);
   // The line that does this one's job (itself, for most lines).
   function lineFor(code) { return (own(ONE_LINE, code) && ONE_LINE[code]) || (own(SIZED, code) ? SIZED[code] : code); }
   // What a rep can pick, best match for `q` or everything. forBuilder: one line per
   // sized job. Words that only match a folded line find the line picked instead.
-  function picks(q, forBuilder) {
+  // pkg { tier, brand }: NBD's short list, with nothing searched for: one line for each
+  // roof part, the package's own, and none of SEARCH_ONLY. A search finds every line.
+  function picks(q, forBuilder, pkg) {
     const rs = window.NBDRoofSystems, words = String(q || '').toLowerCase();
     const sold = (i) => !(rs && typeof rs.offered === 'function') || rs.offered(i.code);
     const hit = (i) => [i.name, i.code].concat(i.tags || []).some(t => String(t || '').toLowerCase().includes(words));
     const listed = (i) => sold(i) && !own(ONE_LINE, i.code) && !(forBuilder && own(SIZED, i.code));
+    if (!words && pkg && rs && rs.isPlatform()) {
+      const parts = ['shingle', 'underlayment', 'iceWater', 'starter', 'ridge', 'nails'].map(s => BY_CODE[rs.codeFor(s, pkg.tier, pkg.brand || (s === 'shingle' ? 'gaf' : null))]);
+      return parts.concat(ITEMS.filter(i => listed(i) && !rs.slotOf(i.code) && SEARCH_ONLY.indexOf(i.code) === -1));
+    }
     if (!words) return ITEMS.filter(listed);
     const via = {};
     ITEMS.forEach(i => { if (sold(i) && hit(i) && (own(ONE_LINE, i.code) || forBuilder)) via[lineFor(i.code)] = true; });
@@ -1478,6 +1500,7 @@
   window.NBD_XACT_CATALOG = {
     permitLine: permitLine,
     ONE_LINE: Object.assign({}, ONE_LINE),
+    SEARCH_ONLY: SEARCH_ONLY.slice(),
     lineFor: lineFor,
     picks: picks,
     pickName: function(item) { return SIZED_NAME[item.code] || item.name; },

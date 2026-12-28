@@ -2587,6 +2587,28 @@
     const cat = window.NBD_XACT_CATALOG, of = (c) => (cat && typeof cat.lineFor === 'function' ? cat.lineFor(c) : c);
     return (state.scope || []).find((s) => s && s.code && of(s.code) === of(code));
   }
+  // NBD: one line for each roof part (Joe, 2026-12-28). The line on the estimate for the
+  // same part as `code` (shingles, underlayment, ice and water, starter, ridge cap, nails).
+  function _samePart(code) {
+    const rs = window.NBDRoofSystems, slot = rs && rs.isPlatform() ? rs.slotOf(code) : null;
+    return slot ? (state.scope || []).find((s) => s && rs.slotOf(s.code) === slot) : undefined;
+  }
+  // Picking another line for a part swaps it, keeping a typed quantity unless ice and
+  // water goes between the eaves and the whole deck. Picking a shingle brings its maker's parts.
+  function _putPart(code) {
+    const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
+    if (was) {
+      const n = Object.assign({}, was, { code });
+      delete n.savedCost; delete n.savedItem;
+      if (deck(code) !== deck(was.code)) delete n.overrides;
+      state.scope = state.scope.map((s) => (s === was ? n : s));
+    } else state.scope.push({ code });
+    if (rs.slotOf(code) === 'shingle') {
+      state.scope = rs.applyToScope(state.scope, rs.tierOfShingle(code, state.tier), rs.brandOf(state.scope), { shingle: false });
+      if (state.jobMode === 'insurance') _syncMakerWarranty();
+    }
+    return was;
+  }
   function addToScope(code) {
     if (state.scope.find(s => s.code === code)) return;  // Already in scope
     // Steer, don't block — same call as the esign re-upload fix (PR #1614):
@@ -2616,7 +2638,11 @@
         'warning'
       );
     }
-    state.scope.push({ code });
+    const rs = window.NBDRoofSystems, slot = rs && rs.isPlatform() ? rs.slotOf(code) : null;
+    const was = slot ? _putPart(code) : void state.scope.push({ code });
+    if (was && typeof window.showToast === 'function') {
+      window.showToast('Swapped "' + ((_itemFor(cat, was) || {}).name || was.code) + '" for "' + ((item && item.name) || code) + '"', 'info');
+    }
     state._reopenedClean = false;   // 3B: edit → re-resolve live, stop replaying
     render();
   }
@@ -4828,7 +4854,9 @@
     // If the last selection was removed while viewing it, fall back to All.
     if (state.categoryFilter === 'selected' && selectedCount === 0) state.categoryFilter = 'all';
 
-    const pickable = cat.picks('', true), inCat = (c) => pickable.filter(i => i.category === c).length;
+    // NBD's list starts short: the package's own roof parts and the lines its jobs use.
+    const pkg = { tier: state.tier, brand: _v2RoofBrand() };
+    const pickable = cat.picks('', true, pkg), inCat = (c) => pickable.filter(i => i.category === c).length;
     const cats = Object.keys(cat.byCategory || {}).filter(inCat).sort();
     catTabs.innerHTML = [
       selectedCount
@@ -4849,7 +4877,7 @@
 
     // Filter items
     // Lines this company no longer sells, and folded ones, stay readable, never pickable.
-    const items = cat.picks(state.searchFilter, true).filter(i => state.categoryFilter === 'all' || i.category === state.categoryFilter);
+    const items = cat.picks(state.searchFilter, true, pkg).filter(i => state.categoryFilter === 'all' || i.category === state.categoryFilter);
     // A sized line shows the price of the size this roof takes.
     const EL = window.EstimateLogic;
     const sizedTo = (code) => (EL && code === 'DSP 10YD' ? EL.dumpsterCode(state.measurements) : EL && code === 'LAB TO1' ? EL.tearOffCode(code, state.measurements.tearOffLayers) : code);
@@ -4870,7 +4898,7 @@
       .replace(/'/g, '&#39;');
 
     catDiv.innerHTML = limited.map(item => {
-      const inScope = !!_sameJob(item.code);
+      const inScope = !!_sameJob(item.code), other = inScope ? null : _samePart(item.code);
       const priced = cat.byCode[sizedTo(item.code)] || item, name = cat.pickName(item);
       const mat = Number(priced.materialCost) || 0;
       const lab = Number(priced.laborCost) || 0;
@@ -4887,7 +4915,7 @@
           <div class="cost">
             <div style="color:var(--t,#e8eaf0);font-weight:700;">$${unitCost.toFixed(0)}</div>
             <div style="font-size:9px;">/${esc(item.unit)}</div>
-            ${inScope ? '<div style="color:var(--green,#065f46);font-size:9px;margin-top:2px;">✓ IN SCOPE</div>' : ''}
+            ${inScope ? '<div style="color:var(--green,#065f46);font-size:9px;margin-top:2px;">✓ IN SCOPE</div>' : other ? '<div style="font-size:9px;margin-top:2px;">Swaps ' + esc(other.code) + '</div>' : ''}
           </div>
         </div>
       `;
@@ -4895,6 +4923,9 @@
 
     if (totalCount > limited.length) {
       catDiv.innerHTML += `<div class="v2-empty">Showing ${limited.length} of ${totalCount}. Type to refine search.</div>`;
+    }
+    if (!state.searchFilter && pickable.length < cat.picks('', true).length) {
+      catDiv.innerHTML += '<div class="v2-empty">These are the lines most jobs use. Search finds every other line and brand.</div>';
     }
     if (!items.length) {
       catDiv.innerHTML = '<div class="nbd-empty" style="padding:24px 8px;"><div class="ne-icon">🔍</div><div class="ne-msg">No items match your search</div><div class="ne-sub">Try a different code, name, or tag.</div></div>';
