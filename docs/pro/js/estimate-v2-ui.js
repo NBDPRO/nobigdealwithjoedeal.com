@@ -4200,7 +4200,7 @@
   // crew. Same rule as the pages above: files are fetched only where the flag is on, and only when the button is pressed.
   const SCOPE_PAGES = {
     'plain-scope': { flag: 'plainInsuranceScope', btn: 'v2plainScopeBtn', name: 'plain scope', api: () => window.NBDPlainScope, files: ['/pro/js/plain-scope.js?v=1'] },
-    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=1', '/pro/js/build-scope.js?v=1'] },
+    'build-scope': { flag: 'buildScope', btn: 'v2buildScopeBtn', name: 'build scope', api: () => window.NBDBuildScope, files: ['/pro/js/plain-scope.js?v=1', '/pro/js/build-scope.js?v=2'] },
   };
   function _scopePageOn(p) {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(p.flag));
