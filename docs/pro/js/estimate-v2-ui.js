@@ -180,7 +180,7 @@
   ];
   const VALLEY_METAL = /^RFG VLY-(W|OPN)$/;
   function _v2TierPartsApply() {
-    return state.mode === 'line-item' && state.jobMode !== 'insurance';
+    return (state.mode === 'line-item' || state.modeForced === true) && state.jobMode !== 'insurance';
   }
   // The scope with each slot line on `tier`'s code. Pure: returns the same
   // array when nothing changes. A swapped line drops its saved cost basis
@@ -517,6 +517,10 @@
     // replacement presets, the V3 Repair-or-roof choice, Job Template
     // inserts, and the rep's "This is repair work" button; saved and reopened.
     workKind: null,
+    // A new cash roof is quoted as a package (_syncCashRoof): modeForced = the builder
+    // switched it. cashByLine = reopened from one saved by line, which stays by line.
+    modeForced: false,
+    cashByLine: false,
     // Margin floor (2026-11-17, js/margin-floor.js): the private note kept when an
     // owner or admin confirms sending this estimate under the company's floor
     // ({ by, role, marginPct, floorPct, atMs }), else null. Saved and reopened;
@@ -556,7 +560,7 @@
     validThrough: state.validThrough,
     roofDetails: state.roofDetails,
     ohpInPrices: state.ohpInPrices, noSalesTax: state.noSalesTax, permitNeeded: state.permitNeeded,
-    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind,
+    minJobCharge: state.minJobCharge, jobType: state.jobType, workKind: state.workKind, modeForced: false, cashByLine: false,
     upgrades: state.upgrades, upgradeLog: state.upgradeLog,
     floorConfirm: state.floorConfirm,
     floorMarkupPct: state.floorMarkupPct, floorProfitPct: state.floorProfitPct,
@@ -2168,6 +2172,9 @@
           if (code) addToScope(code);
           break;
         }
+        case 'charge-outside':
+          if (target.dataset.code) _chargeOutside(target.dataset.code);
+          break;
         case 'remove-from-scope': {
           const item = target.closest('.v2-scope-item');
           const code = item && item.dataset.code;
@@ -2344,9 +2351,38 @@
   // State management
   // ═════════════════════════════════════════════════════════
 
+  // A new cash shingle roof goes out as a package, never by line (Joe, 2026-12-28): by
+  // line it came out under the package price of the same roof. Repairs, insurance, roofs
+  // with no package (metal, cedar, designer, flat) and estimates saved by line stay as
+  // they are. It is this company's rule; another company picks its own way.
+  const PACKAGE_SHINGLES = ['shingles-3tab', 'shingles-arch', 'shingles-impact', 'shingles-cool'];
+  function _cashRoofPackaged() {
+    const rs = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
+    if (state.jobMode !== 'cash' || state.workKind === 'repair' || state.cashByLine || !rs || !rs.isPlatform() || !cat || !cat.byCode) return false;
+    return (state.scope || []).some((s) => {
+      const i = s && !s.savedItem && cat.byCode[s.code], q = s && s.overrides && s.overrides.qty;
+      // A typed count of shingles with no kind of work said may be a patch.
+      return !!i && PACKAGE_SHINGLES.indexOf(i.sub) !== -1 && (state.workKind === 'replacement' || q === undefined || q === null || q === '');
+    });
+  }
+  function _syncCashRoof() {
+    const on = _cashRoofPackaged();
+    if (on ? state.mode === 'line-item' : (state.modeForced && state.mode === 'per-sq')) {
+      state.mode = on ? 'per-sq' : 'line-item';
+      state.modeForced = on;
+      state._reopenedClean = false;
+      _layersChanged();
+    }
+    if (!on) state.modeForced = false;
+    _syncModeToggles();
+    const byLine = document.getElementById('v2modeLine');
+    if (byLine) byLine.disabled = on;
+  }
+
   function setMode(mode) {
     const changed = state.mode !== mode;
     state.mode = mode;
+    state.modeForced = false;
     if (changed) _layersChanged();
     state._reopenedClean = false;   // 3B: mode change → re-resolve
     document.getElementById('v2modePerSq').classList.toggle('active', mode === 'per-sq');
@@ -2449,6 +2485,8 @@
         else msg = 'Enter the raw roof area below — Per-SQ prices from it.';
       } else if (!(state.scope && state.scope.length)) {
         msg = 'Add the roofing system from Items — Per-SQ then prices the job at your tier rate.';
+      } else if (_cashRoofPackaged()) {
+        msg = 'Cash roofs are quoted as packages. Repairs and insurance still price by line.';
       }
     } else if (state.mode === 'line-item' && state.jobMode !== 'insurance' && (state.scope || []).length) {
       // J-006 SWP-003: in Line-item mode the price is the sum of the lines,
@@ -2881,6 +2919,7 @@
     delete state.measurements.minSqRule;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
+    state.presetExtras = null;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -3206,6 +3245,12 @@
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
   // Every size: the roof picks the one it needs and the rest stay at zero.
   const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
+  // Work only some houses need. A hail preset offers each one and adds none
+  // (Joe, 2026-12-28): the rep adds it when the work will be done.
+  const HAIL_EXTRAS = [
+    { code: 'RFG CHIM-SAD', label: 'Chimney cricket' },
+    { code: 'CUP HC', label: 'Hurricane clips' }
+  ];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
@@ -3302,17 +3347,18 @@
       }
     },
     // Hail Damage Insurance: impact-rated shingles, code upgrades,
-    // hurricane clips, chimney saddle, step flashing, full
-    // insurance doc package. This is the premium claim scope.
+    // step flashing, full insurance doc package. The chimney
+    // cricket and hurricane clips are offered, not added. This is the premium claim scope.
     'hail-damage-insurance': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     },
     // TAMKO HailGuard: Class 4 (tested beyond) + the first
@@ -3325,11 +3371,12 @@
       codes: [
         'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     }
   };
@@ -3352,6 +3399,7 @@
     state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
+    state.presetExtras = preset.extras || null;
     (preset.codes || []).forEach(c => state.scope.push(HEIGHT_PITCH.indexOf(c) !== -1 ? { code: c, overrides: {}, auto: true } : { code: c, overrides: {} }));
     // A roof preset loads in the picked maker's system for the tier (Joe,
     // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
@@ -3484,13 +3532,16 @@
   // Templates does (Joe, 2026-12-21, J-052). The builder listed it with a price
   // and left it out of the total. An estimate saved before this (deckRule 0)
   // keeps its total, and the note below says the decking is not in it.
+  function _priceOnTop(items) {
+    const set = Object.assign(tierSettings(state.tier), { mode: 'cash', minJobCharge: 0 });
+    return window.EstimateLogic.resolveEstimate(items, state.measurements, set);
+  }
   function _deckingExtra() {
     const none = { retail: 0, sf: 0 };
     if ((state.measurements || {}).deckRule === 0 || !window.EstimateLogic) return none;
     const items = _scopeItems(state.scope).filter((i) => (i.sub || i.subcategory) === 'decking');
     if (!items.length) return none;
-    const set = Object.assign(tierSettings(state.tier), { mode: 'cash', minJobCharge: 0 });
-    const r = window.EstimateLogic.resolveEstimate(items, state.measurements, set);
+    const r = _priceOnTop(items);
     if (!(Number(r.subtotal) > 0)) return none;
     return { retail: Number(r.subtotal), cost: Number(r.hardCost) || 0,
       sf: Math.round((r.lines || []).reduce((n, l) => n + (l.unit === 'SF' ? Number(l.quantity) || 0 : 0), 0)) };
@@ -3509,6 +3560,34 @@
     if (line.subcategory === 'gutters' || line.subcategory === 'downspout' || /^GTR (HNG-H|EC|MITR)$/.test(code)) return !(Number(m.guttersLf) > 0);
     return NOT_IN_PACKAGE.indexOf(code) !== -1 || PACKAGE_CATS.indexOf(line.category) === -1;
   }
+  // What the loaded preset leaves for the rep to decide, one tap each.
+  function _presetExtrasHtml() {
+    const left = (state.presetExtras || []).filter((x) => !state.scope.some((s) => s.code === x.code));
+    if (!left.length) return '';
+    return '<div class="v2-upg-off" data-preset-extras>Not on this quote. Add only if the work will be done: ' + left.map((x) =>
+      '<button type="button" class="v2-custom-add" data-action="add-to-scope" data-code="' + x.code + '">+ ' + x.label + '</button>').join(' ') + '</div>';
+  }
+  // An outside line with no box of its own to tick can be charged in one tap: it
+  // becomes a flat-price line at the price it has by line.
+  function _chargeable(line) {
+    return _outsidePackage(line) && !/^(RFG (CHIM|SKY)-|LAB (CHM|SKY)-D)/.test(line.code)
+      && line.subcategory !== 'gutters' && line.subcategory !== 'downspout' && !/^GTR (HNG-H|EC|MITR)$/.test(line.code);
+  }
+  function _chargeOf(code) {
+    const row = (state.scope || []).filter((s) => s.code === code);
+    if (row.length !== 1 || !window.EstimateLogic) return null;
+    const r = _priceOnTop(_scopeItems(row)), l = r && r.lines && r.lines[0];
+    if (!l || !(Number(r.subtotal) > 0)) return null;
+    return { amount: Math.round(Number(r.subtotal) * 100) / 100, cost: Math.round((Number(r.hardCost) || 0) * 100) / 100,
+      desc: String(l.name || code) + ' (' + fmtQty(l.quantity, l.unit) + ' ' + l.unit + ')' };
+  }
+  function _chargeOutside(code) {
+    const c = _chargeOf(code);
+    if (!c || !addCustomLine(c.cost > 0 ? c : { amount: c.amount, desc: c.desc })) return false;
+    state.scope = state.scope.filter((s) => s.code !== code);
+    render();
+    return true;
+  }
   function _outsidePackageHtml(estimate) {
     if (!estimate || estimate.priceMode !== 'per-sq') return '';
     const m = state.measurements || {};
@@ -3518,8 +3597,10 @@
     if (!names.length) return '';
     const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const shown = names.slice(0, 5).map(esc).join(', ') + (names.length > 5 ? ' and ' + (names.length - 5) + ' more' : '');
+    const taps = (estimate.lines || []).filter(_chargeable).map((l) => ({ l, c: _chargeOf(l.code) })).filter((x) => x.c)
+      .map((x) => ' <button type="button" class="v2-custom-add" data-action="charge-outside" data-code="' + esc(String(x.l.code)) + '">Charge ' + _fmtTotal(x.c.amount) + ' for ' + esc(String(x.l.name || x.l.code)) + '</button>').join('');
     return '<div class="v2-upg-off" role="status" data-outside-package>⚠ Not in this package price: ' + shown +
-      '. To charge for ' + (names.length === 1 ? 'it' : 'them') + ', add a flat-price line. For chimney or skylight flashing, tick its box; for gutters, type their feet.</div>';
+      '. To charge for ' + (names.length === 1 ? 'it' : 'them') + ', add a flat-price line. For chimney or skylight flashing, tick its box; for gutters, type their feet.' + taps + '</div>';
   }
 
   // Overlay a reopened line's SAVED cost basis onto the live catalog item.
@@ -5149,7 +5230,7 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    listDiv.innerHTML = _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
       const key = lineKeys[estimate.lines.indexOf(line)];
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
@@ -5547,6 +5628,7 @@
   function render() {
     // Tier shingle lock on EVERY scope path (V3 E2E 2026-10-02).
     if (_v2EnforceTierShingles(state.tier)) state._reopenedClean = false;
+    _syncCashRoof();
     renderCatalog();
     renderScope();
     renderCustomLines((state.optionalLines || []).length ? getCurrentEstimate() : null);
@@ -5610,6 +5692,8 @@
       noSalesTax: state.noSalesTax === true,
       permitNeeded: state.permitNeeded,
       workKind: state.workKind,
+      modeForced: state.modeForced === true,
+      cashByLine: state.cashByLine === true,
       crewPlan: state.crewPlan,
       // …and still carry the homeowner's upgrades (stage 2, 2026-09-25).
       upgrades: state.upgrades,
@@ -5755,7 +5839,7 @@
   const MSG_DRAFTS_FULL = 'You have ' + KEPT_MAX + ' drafts on this device. Delete one under New Estimate, Unsaved drafts, then try again.';
   // What a draft may put back into `state` (the keys collectDraft() writes).
   const DRAFT_KEYS = ['mode', 'tier', 'jobMode', 'county', 'measurements', 'scope', 'customer', 'claim', 'passThru', 'optionalLines', 'ohpOn',
-    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'upgrades', 'upgradeLog'];
+    'photos', 'crewPlan', 'minJobCharge', 'jobType', 'specialOrderAmount', 'constructionLoan', 'roofDetails', '_valleyMetalOff', 'ohpInPrices', 'noSalesTax', 'permitNeeded', 'workKind', 'modeForced', 'cashByLine', 'upgrades', 'upgradeLog'];
   let _baseline = null;       // _print() of the estimate as opened / last saved
   let _slotChecked = false;   // a draft left by an earlier page load is asked about once
   let _asking = false;        // the "Continue it, or start new?" question is on screen
@@ -7616,6 +7700,8 @@
     loadLeadPhotos(true);
     state.jobMode = doc.mode || 'insurance';
     state.mode = (doc.priceMode === 'per-sq') ? 'per-sq' : 'line-item';
+    state.modeForced = false;
+    state.cashByLine = state.jobMode === 'cash' && state.mode === 'line-item';
     state.tier = doc.tier || doc.selectedTier || 'better';
     state.roofBrand = null;   // read off the saved shingle
     // A Job Template estimate keeps its job type (and so its workmanship
@@ -7643,6 +7729,7 @@
     // pass-through fees immediately below — this is that fix applied to cost.
     // Only trusted when BOTH halves are finite: a partially-written legacy row
     // must fall through to the catalog rather than resolve at half its cost.
+    state.presetExtras = null;
     state.scope = (doc.rows || [])
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
@@ -9952,7 +10039,9 @@
     // Test seam — pure builders + reopen helpers, exercised by
     // tests/estimate-v2-payload.test.js.
     _test: {
+      chargeOutside: _chargeOutside,   // tests/cash-roof-packages-2026-12-28.test.js
       outsidePackageHtml: _outsidePackageHtml,   // tests/package-decking-2026-12-28.test.js
+      presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
