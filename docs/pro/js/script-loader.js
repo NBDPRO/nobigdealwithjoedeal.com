@@ -239,8 +239,6 @@
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=54',
-      // The contract's roof details print in the quote's words (window.NBDEstimateScope). Same key as the estimates bundle.
-      'js/estimate-scope-standard.js?v=10',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -264,6 +262,8 @@
       'js/attic-panel.js?v=7',
       // 2026-11-18 card fee v1 (flag docCardFeeV1): pure fee rules, read by the invoice and receipt at call time. No fee is charged.
       'js/card-fee.js?v=2',
+      // The contract's roof details print in the quote's words (window.NBDEstimateScope). Same key as the estimates bundle.
+      'js/estimate-scope-standard.js?v=10',
       // 2026-11-19 phase 5 forms (flag docClauseSetV1): wording + specs shared with the server. Read at render time.
       'js/p5-forms.js?v=2'
     ],
