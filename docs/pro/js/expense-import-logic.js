@@ -175,10 +175,14 @@
   }
 
   // -- the ledger and the customers, in one small shape for both sides -----------
-  /** One saved expense. ymdOf turns its stored date into 'YYYY-MM-DD' in the company's zone. */
+  /** One saved expense. ymdOf turns its stored date into 'YYYY-MM-DD' in the company's zone.
+   *  was = the payee, day, amount and card it was first saved with, once Edit has changed one of them
+   *  (expense-edit.js firstSaved, J-094): the file still says the old values, and it is still that cost. */
   function ledgerRow(id, e, ymdOf) {
+    var f = e.firstSaved && typeof e.firstSaved === 'object' ? e.firstSaved : null, type = e.entryType === 'credit' || e.entryType === 'adjustment' ? e.entryType : 'cost';
     return { id: id, vendor: vendorKey(e.supplier), date: ymdOf(e.date) || '', cents: parseInt(e.amountCents, 10) || 0, taxCents: parseInt(e.taxCents, 10) || 0,
-      entryType: e.entryType === 'credit' || e.entryType === 'adjustment' ? e.entryType : 'cost', paidFrom: e.paidFrom || '', category: e.category || '',
+      entryType: type, paidFrom: e.paidFrom || '', category: e.category || '',
+      was: f ? { vendor: vendorKey(f.supplier), date: str(f.date), cents: parseInt(f.amountCents, 10) || 0, taxCents: parseInt(f.taxCents, 10) || 0, entryType: type, paidFrom: str(f.paidFrom) } : null,
       ref: e.source === 'import' && e.externalRef ? refKey(e.externalRef) : '', imported: e.source === 'import' && !!e.importBatchId,
       related: e.relatedExpenseId || '', deleted: e.deleted === true };
   }
@@ -289,6 +293,10 @@
       if (o.status === 'ready') o.status = status;
     };
     var sameMoney = function (r, l) { return l.entryType === r.entryType && (l.cents === total(r) || l.cents + l.taxCents === total(r)); };
+    // The saved cost as it reads now, or as it read before somebody corrected it. null = neither is this row.
+    var asSaved = function (r, x, v, near) {
+      return [x, x.was].filter(function (s) { return s && s.date && s.vendor === v && sameMoney(r, s) && (near ? Math.abs(dayNo(s.date) - dayNo(r.date)) <= NEAR_DAYS : s.date === r.date); })[0] || null;
+    };
     var on = function (l) { return ' on ' + (+l.date.slice(5, 7)) + '/' + (+l.date.slice(8, 10)); };
 
     // 0. The file itself marks the row for a check and nobody has named a job since.
@@ -306,22 +314,24 @@
     rows.forEach(function (r, i) {
       if (!open(i)) return;
       var v = vendorKey(r.vendor);
-      var l = ledger.filter(function (x) { return !used[x.id] && x.date === r.date && x.vendor === v && sameMoney(r, x); })
-        .sort(function (a, b) { return (b.paidFrom === r.paidFrom) - (a.paidFrom === r.paidFrom); })[0];
-      if (!l) return;
-      used[l.id] = true; out[i].matched = true;
-      if (l.ref && r.ref) hold(i, 'repeat', 'match', 'An identical charge that day was imported before, with a different reference');
-      else if (l.paidFrom && l.paidFrom === r.paidFrom) hold(i, 'duplicate', 'match', 'Already logged' + on(l));
-      else hold(i, 'possible', 'match', 'Looks like one already logged' + on(l) + (l.paidFrom ? ', paid another way' : ''));
+      var hit = ledger.filter(function (x) { return !used[x.id]; }).map(function (x) { return { x: x, s: asSaved(r, x, v) }; }).filter(function (h) { return h.s; })
+        .sort(function (a, b) { return (b.s === b.x) - (a.s === a.x) || (b.s.paidFrom === r.paidFrom) - (a.s.paidFrom === r.paidFrom); })[0];
+      if (!hit) return;
+      var ref = hit.x.ref, l = hit.s, since = l === hit.x ? '' : ', and corrected since';
+      used[hit.x.id] = true; out[i].matched = true;
+      if (ref && r.ref) hold(i, 'repeat', 'match', 'An identical charge that day was imported before, with a different reference');
+      else if (l.paidFrom && l.paidFrom === r.paidFrom) hold(i, 'duplicate', 'match', 'Already logged' + on(l) + since);
+      else hold(i, 'possible', 'match', 'Looks like one already logged' + on(l) + (l.paidFrom ? ', paid another way' : '') + since);
     });
     // 3. Same payee and amount a few days apart: the receipt was logged by hand, the bank posted it later.
     rows.forEach(function (r, i) {
       if (!open(i) || total(r) < NEAR_MIN_CENTS) return;
       var v = vendorKey(r.vendor), d = dayNo(r.date);
-      var l = ledger.filter(function (x) { return !used[x.id] && !x.imported && x.date && x.vendor === v && sameMoney(r, x) && Math.abs(dayNo(x.date) - d) <= NEAR_DAYS; })
-        .sort(function (a, b) { return Math.abs(dayNo(a.date) - d) - Math.abs(dayNo(b.date) - d); })[0];
-      if (!l) return;
-      used[l.id] = true; out[i].matched = true;
+      var hit = ledger.filter(function (x) { return !used[x.id] && !x.imported; }).map(function (x) { return { x: x, s: asSaved(r, x, v, true) }; }).filter(function (h) { return h.s; })
+        .sort(function (a, b) { return Math.abs(dayNo(a.s.date) - d) - Math.abs(dayNo(b.s.date) - d); })[0];
+      if (!hit) return;
+      var l = hit.s;
+      used[hit.x.id] = true; out[i].matched = true;
       hold(i, 'possible', 'near', 'Same payee and amount already logged' + on(l) + '. Banks can post a few days late');
     });
     // 4. Lead fees and ads: a monthly total logged by hand, or fees already on customer cards.

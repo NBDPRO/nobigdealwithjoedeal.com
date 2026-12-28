@@ -1539,6 +1539,20 @@ jobs:
           name: expense-import-screens
           path: tests/expense-import-screens/
           retention-days: 7
+      # Edit and find an expense, and a $0 lead spend month (2026-12-28, J-094): the real Expenses page and
+      # Sunday review on a phone and a desktop, dark and light. Every payee and amount is made up.
+      - name: Walk the expense edit and the $0 spend month
+        if: always()
+        run: |
+          cd tests
+          NBD_SHOTS="$PWD/expense-edit-screens" node expense-edit-ui-2026-12-28.test.js
+      - name: Keep the expense edit pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expense-edit-screens
+          path: tests/expense-edit-screens/
+          retention-days: 7
       # The TAMKO registration tracker (2026-12-28, J-090, flag tamkoRegistrations): the board button, the
       # Home line, the list and the customer page block, on a phone and a desktop. Every job is made up.
       - name: Walk the TAMKO registration screen

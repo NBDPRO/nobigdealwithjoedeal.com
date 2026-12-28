@@ -310,10 +310,12 @@
   }
   /**
    * Parse a billing CSV: find a date column and an amount column by header
-   * name, keep rows with a positive amount. Refunds / credits (negative) are
-   * kept as negative so a month nets out.
+   * name, keep rows with an amount. Refunds / credits (negative) are kept as
+   * negative so a month nets out. A typed zero counts: it is how an older month
+   * is set to $0 (J-094). A blank or wordy cell is still skipped.
    * @returns {{ rows: {ymd:string, cents:number}[], byMonth: {[k:string]:number}, skipped:number, error:(string|null) }}
    */
+  function isZeroCell(raw) { return /^[-$(]*\s*0*(0|0\.|\.0)0*\)?$/.test(String(raw).trim()); }
   function parseSpendCsv(text) {
     var lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
     if (lines.length < 2) return { rows: [], byMonth: {}, skipped: 0, error: 'The file has no rows.' };
@@ -332,7 +334,7 @@
       var raw = String(cells[ai] || '');
       var neg = /^\(.*\)$/.test(raw.trim()) || /^-/.test(raw.trim());
       var cents = Math.abs(dollarsToCents(raw));
-      if (!ms || !cents) { skipped++; continue; }
+      if (!ms || (!cents && !isZeroCell(raw))) { skipped++; continue; }
       if (neg) cents = -cents;
       var mk = monthKey(ms);
       rows.push({ ymd: ymd(ms), cents: cents });
