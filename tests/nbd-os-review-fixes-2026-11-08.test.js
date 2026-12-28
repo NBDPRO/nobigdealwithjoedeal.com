@@ -69,7 +69,7 @@ console.log('\n2. phones: the clock shows DND');
   ok('clockAlerts exists', typeof L.clockAlerts === 'function');
   const items = L.trayItems({ online: false, pending: 0, unread: 3, storm: { active: true, warnings: 1 }, away: { on: true }, dnd: true });
   const al = L.clockAlerts(items).map((it) => it.id);
-  ok('offline, storm, away and DND reach the clock; unread (its own bell) does not', al.join() === 'sync,storm,away,dnd', al.join());
+  ok('storm, away and DND reach the clock; offline (the sync button) and unread (the bell) do not', al.join() === 'storm,away,dnd', al.join());
   const calm = L.clockAlerts(L.trayItems({ online: true, pending: 0, unread: 0, storm: { active: false }, away: { on: false }, dnd: false }));
   ok('a calm tray puts no dot on the clock', calm.length === 0, JSON.stringify(calm));
   ok('the DND alert keeps its quiet tone and its label for the clock\'s aria-label', L.clockAlerts(items).some((it) => it.id === 'dnd' && it.tone === 'quiet' && /Do Not Disturb/.test(it.label)));

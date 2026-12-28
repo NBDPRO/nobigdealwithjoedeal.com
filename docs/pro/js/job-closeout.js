@@ -33,6 +33,8 @@
    Kinds and sums come from job-cost-audit-logic.js (loaded on demand through
    ScriptLoader while the flag is on); the margin is the profit scoreboard's
    (#3494) math. Its one write: the "none on this job" tick.
+
+   TAMKO days left (flag tamkoRegistrations): see tamkoHtml.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -399,6 +401,18 @@
     }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
   }
 
+  // TAMKO registration block (flag tamkoRegistrations, absent = off), drawn by tamko-registrations.js, which
+  // tamko-load.js fetches: this file loads at boot, so only the hook is here. Never counts toward the five.
+  function tamkoHtml(lead, paid, paidKnown) {
+    var F = root.NBDFlags, T = root.NBDTenantRules, SL = root.ScriptLoader;
+    if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
+    if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
+      root.__jcoTamko = 1;
+      Promise.resolve(SL.load('js/tamko-load.js?v=1')).catch(function () { root.__jcoTamko = 0; });
+    }
+    return '';
+  }
+
   function money0(cents) { var CA = costLogic(); return CA ? CA.money(cents) : '$' + Math.round((Number(cents) || 0) / 100); }
 
   // The owner-only detail under the rows: the two kinds, the optional lines, the margin.
@@ -526,7 +540,7 @@
     }
     panel.innerHTML =
       '<div class="jco-head"><div class="panel-title">Finished-job check</div>' +
-        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + drafts;
+        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + tamkoHtml(lead, paid, inv !== null) + drafts;
     bind(panel);
     if (costsBlock) bindCosts(panel);
     panel.hidden = false;

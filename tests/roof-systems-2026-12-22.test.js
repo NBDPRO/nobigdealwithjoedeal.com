@@ -57,7 +57,8 @@ ok('UHDZ says Class 4 in its name and its test listing, and is Elite', /Class 4/
 ok('Titan XT is Class 3', /Class 3/.test(nameOf('RFG 240-TAMKO-TITAN')));
 const badTpl = W.NBD_JOB_TEMPLATES.filter((t) => {
   const res = W.JobTemplates.resolveSelection([{ templateId: t.id }], { tier: t.defaultTier || 'better', jobMode: 'insurance' });
-  return res.lines.some((l) => !RS.offered(l.code)) || RETIRED_NAME.test(t.name + ' ' + t.description + ' ' + (/^jt_sp_designer/.test(t.id) ? '' : t.scopeNotes));
+  // WAR MFG is off the pickers (J-090), but the Warranty Compliance check keeps it: taking it out would change that total, which is Joe's call.
+  return res.lines.some((l) => !RS.offered(l.code) && !(l.code === 'WAR MFG' && t.id === 'jt_mt_warranty_compliance')) || RETIRED_NAME.test(t.name + ' ' + t.description + ' ' + (/^jt_sp_designer/.test(t.id) ? '' : t.scopeNotes));
 }).map((t) => t.id);
 ok('no job template opens on a line NBD does not sell, or names one', badTpl.length === 0, badTpl);
 ok('every full-reroof template offers TAMKO', W.NBD_JOB_TEMPLATES.filter((t) => t.pricing === 'tierRates').every((t) => t.items.some((i) => [i.code].concat((i.brandOptions || []).map((o) => o.code)).some((c) => /240-TAMKO/.test(c || '')))));

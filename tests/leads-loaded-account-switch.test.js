@@ -651,6 +651,117 @@ for (const [mode, want] of [['multi', 0], ['single', 1]]) {
   ok('start-up reconnect: ' + (want ? 'iPhone/iPad keeps it' : 'a computer no longer cuts its own first reads'), p.calls.cycles === want, 'cycles ' + p.calls.cycles);
 }
 
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n9. quick start (J-078) — the customers no longer wait for the rep profile read');
+// ═════════════════════════════════════════════════════════════════════
+// Runs the WHOLE auth callback, not just its prelude: claims answer, the
+// users/{uid} read is held open, and the real tail reaches loadLeads() itself.
+const CO = 'co-1';
+const BOOK_CO = [
+  { id: 'c1', userId: 'uid-owner', companyId: CO, firstName: 'Co', lastName: 'One', stage: 'new' },
+  { id: 'c2', userId: B, companyId: CO, firstName: 'Co', lastName: 'Two', stage: 'new' },
+];
+function bootPage(mode, claimsOf) {
+  const p = makePage();
+  const w = p.win;
+  w.__NBD_FS_CACHE = mode;
+  w._firestoreCycledOnBoot = false;
+  const order = [];
+  const profile = Object.create(null), claimGate = Object.create(null);
+  w.doc = (_db, coll, id) => ({ coll, id });
+  w.getDoc = async (d) => {
+    order.push('getDoc:' + d.coll);
+    if (d.coll !== 'users') return { exists: () => false, data: () => ({}) };
+    await new Promise((r) => { profile[d.id] = r; });
+    return { exists: () => true, data: () => ({ calcomUsername: 'cal-' + d.id }) };
+  };
+  w.disableNetwork = async () => { p.calls.cycles++; order.push('cycle'); };
+  w.DEFAULT_KANBAN_VIEW = 'v'; w.applyPipelineConfig = () => {};
+  w.loadEstimates = w.loadPins = w.loadZones = () => {};
+  const userFor = (uid) => {
+    const u = p.userOf(uid);
+    u.displayName = 'Rep'; u.metadata = {};
+    u.getIdTokenResult = async () => { if (claimGate[uid]) await claimGate[uid]; return { claims: claimsOf(uid) }; };
+    w.localStorage.setItem('nbd_invite_checked_' + uid, '1');
+    w.localStorage.setItem('nbd_rep_activated_' + uid, '1');
+    return u;
+  };
+  return {
+    p, w, order, profile, claimGate,
+    signIn(uid) { return p.authCb(userFor(uid)).catch((e) => { order.push('threw:' + e.message); }); },
+  };
+}
+{
+  const b = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  b.p.saved[A] = BOOK_A.slice(); b.p.server[A] = BOOK_A.slice();
+  const release = b.p.hold(A);
+  b.signIn(A); await settle(40);
+  ok('harness: the profile read is still open', typeof b.profile[A] === 'function', b.order.join());
+  ok('computer: the saved customers show while the profile read is still open', b.p.calls.painted.join('|') === 'a1,a2,a3', JSON.stringify(b.p.calls.painted) + ' ' + b.order.join());
+  ok('...and the full list has already been asked for', b.p.calls.getDocs.includes(A));
+  release(); await settle(40);
+  ok('...and lands without the profile', b.w._leadsLoaded === true);
+  b.profile[A](); await settle();
+  ok('the profile still arrives after it', b.w._currentRep && b.w._currentRep.calcomUsername === 'cal-' + A);
+}
+{
+  const b = bootPage('single', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  b.p.saved[A] = BOOK_A.slice(); b.p.server[A] = BOOK_A.slice();
+  b.signIn(A); await settle(40);
+  ok('iPhone: the saved customers show before the reconnect', b.p.calls.painted[0] === 'a1,a2,a3' && b.p.calls.cycles === 0, b.order.join());
+  ok('...and the reconnect waits for the profile read, so it is never cut off', !b.order.includes('cycle'));
+  b.profile[A](); await settle(40);
+  ok('...then runs once, and the full list loads', b.p.calls.cycles === 1 && b.w._leadsLoaded === true && b.w._currentRep.calcomUsername === 'cal-' + A);
+}
+{
+  // A sales rep on a device that also holds the whole company book.
+  const b = bootPage('multi', () => ({ role: 'sales_rep', companyId: CO }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.saved[B] = [BOOK_CO[1]];
+  b.p.hold(B);
+  b.signIn(B); await settle(40);
+  ok('sales rep: only their own saved customer shows, never the company book', b.p.calls.painted.join('|') === 'c2', JSON.stringify(b.p.calls.painted));
+}
+{
+  // Nothing is read off the device before the login's claims are in.
+  const b = bootPage('multi', () => ({ role: 'sales_rep', companyId: CO }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.saved[B] = [BOOK_CO[1]];
+  b.claimGate[B] = new Promise(() => {});
+  b.signIn(B); await settle(40);
+  ok('claims not in yet: the saved copy is not even read', b.p.calls.cacheReads === 0 && b.p.calls.painted.length === 0);
+}
+{
+  // The company's admin, then another account, in the same tab.
+  const b = bootPage('multi', (uid) => (uid === A ? { role: 'company_admin', companyId: CO } : { role: 'company_admin', companyId: B }));
+  b.p.saved[CO] = BOOK_CO.slice(); b.p.server[CO] = BOOK_CO.slice();
+  b.p.saved[B] = BOOK_B.slice(); b.p.server[B] = BOOK_B.slice();
+  b.signIn(A); await settle(40);
+  ok('harness: the admin sees the company book', ids(b.p).includes('c1'));
+  let letB; b.claimGate[B] = new Promise((r) => { letB = r; });
+  const painted0 = b.p.calls.painted.length;
+  b.signIn(B); await settle();
+  ok('switch: the last account\'s claims are gone at once', !b.w._userClaims.companyId && !b.w._userClaims.role);
+  b.w._user = b.p.userOf(B); b.p.hold(B);
+  b.p.boot.loadLeads(); await settle(40);   // a refresh that lands before B's claims do
+  ok('...so an early refresh cannot show the old company\'s saved customers',
+    !b.p.calls.painted.slice(painted0).some((x) => /c\d/.test(x)), JSON.stringify(b.p.calls.painted.slice(painted0)));
+  letB(); await settle(40);
+  b.profile[A](); await settle();
+  ok('...and the old account\'s late profile answer is dropped', !(b.w._currentRep && b.w._currentRep.uid === A), JSON.stringify(b.w._currentRep));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  p.failFor[A] = errOf('permission-denied');
+  const release = p.hold(A);
+  p.authReports(A);
+  const loading = p.finishBoot(A); await settle();
+  ok('harness: the saved copy is up', ids(p).length === 3);
+  release(); await loading; await settle();
+  ok('the server refuses this login: the saved customers come down, Edit included',
+    ids(p).length === 0 && p.win._savedCopyUp === false && p.calls.painted[p.calls.painted.length - 1] === '', JSON.stringify(p.calls.painted));
+}
+
 await settle();
 ok('no promise rejection escaped the code under test anywhere in this suite',
   escapedRejections.length === 0, escapedRejections.join(' | '));
