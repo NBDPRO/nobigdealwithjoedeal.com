@@ -135,11 +135,19 @@
     return day ? { day: day, from: 'stage' } : { day: '', from: '' };
   }
 
+  var NEW_ROOF_WORK = ['full_replacement', 'partial_replacement', 'new_construction'];   // job-classification.js Work Type
   function isRoofJob(card, est) {
-    return !!(est && (est.selectedTier || est.tier)) || card.subType === 'full_replace';
+    if ((est && (est.selectedTier || est.tier)) || card.subType === 'full_replace') return true;
+    var trades = Array.isArray(card.trades) ? card.trades : [];
+    return NEW_ROOF_WORK.indexOf(card.workType) !== -1 && (!trades.length || trades.indexOf('roofing') !== -1 || trades.indexOf('roof') !== -1);
   }
   function live(l) {
     return !!l && l.deleted !== true && l.archived !== true && l._test !== true && l.isSample !== true && l.isProspect !== true;
+  }
+
+  function baseRow(card) {
+    return { leadId: card.id, jobId: card._jobId || null, key: card.id + ':' + (card._jobId || ''),
+      name: [card.firstName, card.lastName].map(text).join(' ').trim() || 'No name', jobTitle: card._jobTitle || '', card: card };
   }
 
   /**
@@ -154,8 +162,7 @@
     var est = estimateFor(card, estimates);
     if (est && ctx.signedView) est = ctx.signedView(est);
     var roof = roofOf(est, ctx.RS);
-    var base = { leadId: card.id, jobId: card._jobId || null, key: card.id + ':' + (card._jobId || ''),
-      name: [card.firstName, card.lastName].map(text).join(' ').trim() || 'No name', jobTitle: card._jobTitle || '', card: card };
+    var base = baseRow(card);
     if (roof.maker !== 'tamko' && !reg) {
       return roof.maker === null && isRoofJob(card, est) ? Object.assign(base, { unknown: true }) : null;
     }
@@ -203,22 +210,27 @@
     };
   }
 
-  /** Every tracked roof, most pressing first, and the year's count. */
+  /**
+   * Every tracked roof, most pressing first, and the year's count. unknown: finished roofs whose shingle is not on
+   * file. others: finished jobs that nothing marks as a roof (older jobs often say nothing), so the owner can add one.
+   */
   function build(cards, estimates, ctx) {
-    var rows = [], unknown = [];
+    var rows = [], unknown = [], others = [];
     (cards || []).forEach(function (c) {
       var r = rowFor(c, estimates, ctx);
       if (r) (r.unknown ? unknown : rows).push(r);
+      else if (live(c) && ctx.isFinished(c) && roofOf(estimateFor(c, estimates), ctx.RS).maker === null) others.push(baseRow(c));
     });
     rows.sort(function (a, b) {
       if (a.state !== b.state) return ORDER[a.state] - ORDER[b.state];
       if (a.state === 'registered') return a.registeredOn < b.registeredOn ? 1 : -1;
       return (a.daysLeft == null ? 0 : a.daysLeft) - (b.daysLeft == null ? 0 : b.daysLeft);
     });
+    others.sort(function (a, b) { return a.name.localeCompare(b.name); });
     var set = ctx.settings || settingsOf(null), year = yearOf(ctx.today, set.startMonth);
     year.goal = set.goal;
     year.count = rows.filter(function (r) { return r.state === 'registered' && r.registeredOn >= year.from && r.registeredOn <= year.to; }).length;
-    return { rows: rows, unknown: unknown, year: year, attention: rows.filter(needsOwner).length };
+    return { rows: rows, unknown: unknown, others: others, year: year, attention: rows.filter(needsOwner).length };
   }
 
   /**

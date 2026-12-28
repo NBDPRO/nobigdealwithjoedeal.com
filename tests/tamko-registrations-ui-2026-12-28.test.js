@@ -125,6 +125,12 @@ const PAID = () => { window.NBDRevenue.cached = () => window.__inv; window.dispa
     await pg.locator('.tr-group summary', { hasText: 'no shingle on file' }).waitFor({ state: 'detached' });
     ok('a roof with no shingle on file can be ruled out', await pg.evaluate(() => window.__writes.slice(-1)[0][0] === 'leads/noest' && window.__writes.slice(-1)[0][1].warrantyReg.status === 'skipped'));
 
+    await pg.locator('.tr-group summary', { hasText: 'Add an older TAMKO roof' }).click();
+    await pg.locator('#trAdd').selectOption({ label: 'Olive Older' });
+    await pg.getByRole('button', { name: 'Add', exact: true }).click();
+    await group(pg, 'Ready to register').locator('.tr-row', { hasText: 'Olive Older' }).waitFor();
+    ok('an older job can be added by hand', await pg.evaluate(() => window.__writes.slice(-1)[0][1].warrantyReg.status === 'tracking'));
+
     await pg.getByRole('button', { name: 'Goal and papers' }).click();
     await pg.locator('#trPapers').fill('One <b>thing</b>\n\n  Two  ');
     await pg.locator('#trGoal').fill('7');

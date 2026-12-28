@@ -146,6 +146,11 @@
       h += '<details class="tr-group"><summary>Finished roofs with no shingle on file (' + v.unknown.length + ')</summary><p class="tr-dim">The estimate does not say whose shingles went on.</p><ul class="tr-list">' +
         v.unknown.map(function (r) { seen[r.key] = r; return '<li class="tr-row"><div class="tr-name">' + title(r) + '</div><div class="tr-acts">' + btn('track', r, 'TAMKO roof') + btn('skip', r, 'Not TAMKO') + '</div>' + said(r.key) + '</li>'; }).join('') + '</ul></details>';
     }
+    if (v.others.length) {
+      v.others.forEach(function (r) { seen[r.key] = r; });
+      h += '<details class="tr-group"><summary>Add an older TAMKO roof</summary><p class="tr-dim">Finished jobs with no shingle on file. Pick one to track it.</p><div class="tr-form"><label class="tr-lbl">Finished job<select class="tr-in" id="trAdd"><option value="">Pick a job</option>' +
+        v.others.map(function (r) { return '<option value="' + esc(r.key) + '">' + esc(r.name + (r.jobTitle ? ', ' + r.jobTitle : '')) + '</option>'; }).join('') + '</select></label><button type="button" class="tr-btn tr-main" data-tr-act="add">Add</button></div></details>';
+    }
     if (!v.rows.length && !v.unknown.length) h += '<p class="tr-empty">No finished TAMKO roofs yet.</p>';
     return h;
   }
@@ -285,6 +290,7 @@
     else if (act === 'close') close();
     else if (act === 'settings') { st.settings = !st.settings; st.setSaid = ''; paint(); }
     else if (act === 'save-settings') saveSettings();
+    else if (act === 'add') { var pick = doc.getElementById('trAdd'); save(seen[pick ? pick.value : ''], 'track'); }
     else if (!r) return;
     else if (act === 'ask-register' || act === 'ask-finished') { st.edit = { key: r.key, act: act.slice(4), day: '' }; delete st.said[r.key]; repaint(); }
     else if (act === 'cancel') { st.edit = null; delete st.said[r.key]; repaint(); }

@@ -28,6 +28,7 @@ add('heritage', 'Casey', 'Invented', { finished: '2026-12-20', code: HERITAGE, t
 add('gaf', 'Gail', 'Other', { finished: '2026-12-20', code: GAF });
 add('economy', 'Eve', 'Economy', { finished: '2026-12-20', code: HERITAGE, tier: 'economy', parts: 0 });
 add('noest', 'Quinn', 'Unknown', { finished: '2026-06-01', code: null });
+add('old', 'Olive', 'Older', { finished: '2026-12-05', code: null, lead: { subType: '' } });
 add('open', 'Ona', 'Going', { stage: 'install_in_progress', code: TITAN });
 
 module.exports = { TODAY: '2027-01-15', PARTS, TITAN, FLEX, HAIL, HERITAGE, GAF, at, rows, leads, estimates, invoices };

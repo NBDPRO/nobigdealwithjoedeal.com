@@ -28,6 +28,8 @@ ok('a roof that is not finished is not', row('open') === null);
 ok('deleted, archived, sample, test and prospect cards never count', ['deleted', 'archived', 'isSample', '_test', 'isProspect'].every((f) => row('ready', { [f]: true }) === null));
 ok('a finished roof with no estimate asks, it does not guess', state(row('noest')) === 'unknown');
 ok('a finished repair with no estimate is left out', row('noest', { subType: 'repair' }) === null);
+ok('a Full Replacement work type is a roof too, unless the trades say otherwise', state(row('old', { workType: 'full_replacement' })) === 'unknown' && state(row('old', { workType: 'full_replacement', trades: ['roofing', 'gutters'] })) === 'unknown' &&
+  row('old', { workType: 'full_replacement', trades: ['siding'] }) === null && row('old', { workType: 'repair', trades: ['roofing'] }) === null);
 const typed = [{ id: 'e', leadId: 'ready', status: 'signed', rows: [{ code: 'CUSTOM', desc: 'TAMKO Titan XT shingles, Black Walnut' }] }];
 ok('a hand-typed line is read by its words', row('ready', {}, typed).shingle === 'TAMKO Titan XT');
 ok('fewer than 3 kinds of TAMKO parts is flagged, not hidden', row('unpaidsoon').partsShort === true && row('unpaidsoon').parts === 2 && row('ready').partsShort === false);
@@ -61,6 +63,7 @@ section('The list and the count');
 const v = L.build(W.leads, W.estimates, ctx());
 ok('most pressing first', v.rows.map((r) => r.leadId).join() === 'late,nodate,ready2,ready,heritage,unpaidsoon,unpaid,done1,done2', v.rows.map((r) => r.leadId).join());
 ok('unknown roofs are listed apart', v.unknown.map((r) => r.leadId).join() === 'noest');
+ok('a finished job nothing marks as a roof can be added by hand', v.others.map((r) => r.leadId).join() === 'old' && state(row('old', { warrantyReg: { maker: 'tamko', status: 'tracking' } })) === 'ready');
 ok('the count is this year only', v.year.count === 1 && v.year.from === '2027-01-01' && v.year.to === '2027-12-31');
 const mid = L.build(W.leads, W.estimates, ctx({ settings: L.settingsOf({ tamkoRegistrations: { goal: 3, startMonth: 9 } }) })).year;
 ok('a company can start its year in another month', mid.count === 2 && mid.from === '2026-09-01' && mid.to === '2027-08-31' && mid.goal === 3);

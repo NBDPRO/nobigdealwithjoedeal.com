@@ -26,7 +26,8 @@ TAMKO's document does not define "complete". The tracker uses the day the roof w
 - **Paid in full:** `ReviewEngine.paidInFullFor`, the rule the review ask uses. It counts a closed job with no
   invoice on file as paid. Until payments load, nothing is called ready.
 - **The shingle:** the estimate the job was sold on (`roof-systems.js` codes, else the line's words). Economy
-  is left out. A finished roof with nothing to go on is listed apart and asks.
+  is left out. A finished roof (Work Type or package says so) with nothing to go on is listed apart and
+  asks. Any other finished job with no shingle on file can be added by hand: most older jobs have no estimate.
 - **Heritage** is shown as an extra while it can still count, and never as late: the quote does not promise it.
 
 ## What it writes
