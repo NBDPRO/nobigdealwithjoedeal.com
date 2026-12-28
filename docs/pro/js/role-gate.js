@@ -142,7 +142,7 @@
     // Expenses view (expenses.js): log, supplier, recurring, deletes.
     '[data-exp-action="open-form"]', '[data-exp-action="open-supplier"]',
     '[data-exp-action="add-recurring"]', '[data-exp-action="del-recurring"]',
-    '[data-exp-action="del-supplier"]', '[data-exp-action="delete"]',
+    '[data-exp-action="del-supplier"]', '[data-exp-action="delete"]', '[data-exp-action="edit"]',
     // Yard Signs view (yard-signs.js): place, pick up, extend, mark missing.
     '[data-ys-action="open-place"]', '[data-ys-action="save-place"]', '[data-ys-action="pickup"]',
     '[data-ys-action="extend"]', '[data-ys-action="missing"]',
