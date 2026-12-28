@@ -43,17 +43,18 @@
     [/^RFG (IWS-FC|IWS-TAMKO-FC)/, 2, ['Over the eave drip edge, then up the whole deck. Each row laps over the one below.'], ['Deck covered, each slope']],
     [/^(RFG|CUP) (IWS|RNB)/, 2, (f, r) => (r.name === 'Valley lining'
       ? ['Centered in the valley, under the whole valley, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : [])
-      : ['Laps over the eave drip edge.'].concat(f.state === 'OH' ? ['Runs at least 24 in. past the inside of the outside wall, measured along the slope.'] : [])),
+      : ['Laps over the eave drip edge.'].concat(f.state === 'OH' ? ['Runs at least 24 in. past the inside of the outside wall, measured along the slope.'] : [])
+        .concat(!f.openings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
       (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : ['Tape on the eave rows, showing how far up they run'])],
     [/^RFG VLY/, 2, (f) => ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : []), ['Each valley before shingles']],
     [/^RFG (SYN|15F|30F|VB)/, 2, ['Laps over the ice barrier. Each row laps over the one below, so water runs out.'], ['Each slope covered']],
     [/^RFG STRT/, 3, ['Sealant strip along the edge. Overhang by the wrapper.'], ['Eave', 'Rake']],
     [/^RFG NAIL|^CUP FNR/, 3, (f) => [f.nails], []],
     [/^RFG SCRW|^LAB INST-(SH|MT|MB)/, 3, [], []],
-    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, ['Every lap points downhill: under the shingles above, over the shingles below.'], ['Each one, finished']],
+    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, (f) => (f.openings ? ['Ice barrier on the deck around it first.'] : []).concat(['Every lap points downhill: under the shingles above, over the shingles below.']), (f) => (f.openings ? ['Ice barrier around each one'] : []).concat(['Each one, finished'])],
     [/^RFG STPF/, 4, ['One piece for each course. Each laps the one below by at least 2 in.'], ['Old flashing', 'New flashing, before the shingles hide it']],
     [/^(RFG|CUP) KICK/, 4, ['At the bottom of the wall. It turns water into the gutter, not behind the siding.'], ['Each one, finished']],
-    [/^RFG (CNTR|CHIM|HDWL|SDWL|PARAP|CORNR|TMETAL)|^LAB (CHM|INST-FL|BND)/, 4, ['Step flashing first, counter flashing over it.'], ['Old flashing', 'New flashing']],
+    [/^RFG (CNTR|CHIM|HDWL|SDWL|PARAP|CORNR|TMETAL)|^LAB (CHM|INST-FL|BND)/, 4, (f, r) => (f.openings && /^RFG CHIM|^LAB CHM/.test(r.code) ? ['Ice barrier on the deck around it first.'] : []).concat(['Step flashing first, counter flashing over it.']), ['Old flashing', 'New flashing']],
     [/^RFG (RIDG-VNT|HIP-VNT|BFL)/, 5, ['Cut the slot to the vent maker\'s size. Check that the soffit intake is open.'], ['Slot cut', 'Vent on']],
     [/^RFG (BOX|VNT|TURB|PWR|SOLAR|SFT|SMT|GBL|CUP)|^CUP VNT/, 5, ['Check that the soffit intake is open.'], ['Each one, finished']],
     [/^RFG (RIDG|HIPC)|^LAB INST-RC/, 5, ['Goes on last.'], ['Finished ridge']],
@@ -87,15 +88,33 @@
     return '';
   }
 
-  // Six nails when the estimate or its package says six (roof-systems.js is the one source for packages).
-  function nailText(estimate) {
-    const lines = (estimate && estimate.lines) || [], RS = window.NBDRoofSystems;
-    let six = lines.some((l) => l && l.code === 'CUP FNR');
-    if (!six && RS && RS.tierCard) {
-      const card = RS.tierCard({ tier: estimate.tier, lines: lines, selected: true });
-      six = ((card && card.before) || []).concat(estimate.tier === 'beyond' && RS.beyondParts ? RS.beyondParts(lines) : []).some((t) => /^six nails/i.test(t));
-    }
-    return six ? 'Six nails in each shingle.' : 'At least four nails in each shingle, more where the wrapper calls for it.';
+  // The package the job is on and the crew's rules that come with it. Joe's five packages live in roof-systems.js, the
+  // one source: nails per shingle, the nail, and where ice barrier goes. Another company's packages set no such rules
+  // here. `off` = where this estimate's own lines don't follow its package.
+  function packageOf(estimate) {
+    const lines = ((estimate && estimate.lines) || []).filter((l) => l && Number(l.quantity) > 0);
+    const RS = window.NBDRoofSystems, C = window.NBD_ESTIMATE_CONFIG, cat = window.NBD_XACT_CATALOG, tier = str(estimate && estimate.tier);
+    const shingle = RS ? RS.shingleOf(lines) : null, sixLine = lines.some((l) => l.code === 'CUP FNR');
+    const count = (six) => (six ? 'Six nails in each shingle' : 'At least four nails in each shingle, more where the wrapper calls for it');
+    const p = { name: '', nails: count(sixLine), rule: '', ice: '', openings: false, off: [] };
+    if (!RS || RS.TIERS.indexOf(tier) === -1 || !(shingle || lines.some((l) => /^JT PKG-/.test(str(l.code))))) return p;
+    p.name = C && C.tierLabel ? C.tierLabel(tier) : tier;
+    if (!RS.isPlatform()) return p;
+    const six = sixLine || RS.SIX_NAIL_TIERS.indexOf(tier) !== -1, nail = RS.codeFor('nails', tier);
+    const deck = /-FC$/.test(RS.codeFor('iceWater', tier, RS.brandOf(lines) || 'gaf'));
+    const named = (l) => noMoney(l.name) || str(l.code);
+    p.nails = count(six);
+    p.rule = p.nails + (nail === 'RFG NAIL-LUMA' ? '. LumaNails, ring shank' : '. Coil roofing nails');
+    p.openings = !deck && tier !== 'economy';
+    p.ice = deck ? 'The whole deck' : p.openings ? 'Eaves, valleys and around openings' : 'Eaves and valleys';
+    if (!shingle) return p;
+    if (RS.inLineup(shingle) && RS.tierOfShingle(shingle, tier) !== tier) p.off.push('The shingle on this estimate is not the ' + p.name + ' shingle: ' + named(lines.find((l) => l.code === shingle)) + '.');
+    const nailLine = lines.find((l) => RS.slotOf(l.code) === 'nails');
+    if (nailLine && nailLine.code !== nail) p.off.push(p.name + ' calls for ' + (nail === 'RFG NAIL-LUMA' ? 'LumaNails' : 'coil roofing nails') + '. This estimate lists ' + named(nailLine) + '.');
+    const ice = lines.filter((l) => /^(RFG|CUP) (IWS|RNB)/.test(str(l.code)));
+    if (!ice.length) p.off.push(p.name + ' calls for ice barrier. This estimate has no line for it.');
+    else if (deck !== ice.some((l) => /-FC$/.test(l.code))) p.off.push(p.name + ' calls for ice barrier on ' + p.ice.charAt(0).toLowerCase() + p.ice.slice(1) + '. This estimate lists ' + named(ice[0]) + '.');
+    return p;
   }
 
   const workLine = (l) => {
@@ -117,9 +136,10 @@
   }
 
   function buildRows(estimate, meta) {
+    const pkg = meta.pkg || packageOf(estimate);
     const PS = window.NBDPlainScope, EL = window.EstimateLogic, cat = window.NBD_XACT_CATALOG;
     const ctx = (EL && EL.buildContext && meta.measurements) ? EL.buildContext(meta.measurements) : null;
-    const f = { state: meta.state || '', valley: meta.valley || '', nails: nailText(estimate) };
+    const f = { state: meta.state || '', valley: meta.valley || '', nails: pkg.nails + '.', openings: pkg.openings };
     const val = (v, r) => (typeof v === 'function' ? v(f, r) : v);
     return PS.plainRows(estimate, meta.measurements, f.state).map((r) => {
       const sub = str(r.line.subcategory || (cat && cat.byCode && cat.byCode[r.code] && cat.byCode[r.code].sub));
@@ -145,7 +165,8 @@
     const state = (J && J.stateFromAddress && J.stateFromAddress(customer.address)) || '';
     const d = (S && S.cleanRoofDetails && S.cleanRoofDetails(src.roofDetails)) || {};
     const vt = S && S.VALLEY_TYPES && S.VALLEY_TYPES[d.valley];
-    const rows = buildRows(estimate, Object.assign({}, meta, { state: state, valley: vt ? vt.text : '' }));
+    const pkg = packageOf(estimate);
+    const rows = buildRows(estimate, Object.assign({}, meta, { pkg: pkg, state: state, valley: vt ? vt.text : '' }));
     const crew = rows.filter((r) => !r.office), office = rows.filter((r) => r.office);
     const insurance = P.isInsuranceJob(estimate, meta);
     const m = meta.measurements || {}, sq = S && S.squaresFromMeasurements ? S.squaresFromMeasurements(meta.measurements) : null;
@@ -155,7 +176,8 @@
 
     const roof = [sq ? round2(sq) + ' squares measured' : '', Number(m.pitch) > 0 ? round2(m.pitch) + '/12 pitch' : '', Number(m.stories) > 0 ? round2(m.stories) + (Number(m.stories) === 1 ? ' story' : ' stories') : '',
       Number(m.tearOffLayers) > 0 ? round2(m.tearOffLayers) + (Number(m.tearOffLayers) === 1 ? ' layer' : ' layers') + ' to tear off' : ''].filter(Boolean).join(', ');
-    const facts = [['Property', customer.address], ['Roof', roof], ['Shingle', shingle ? shingle.product : ''], ['Shingle color', noMoney(src.color) || open],
+    const facts = [['Property', customer.address], ['Roof', roof], ['Package', pkg.name], ['Nails', pkg.rule], ['Ice barrier goes on', pkg.ice],
+      ['Shingle', shingle ? shingle.product : ''], ['Shingle color', noMoney(src.color) || open],
       ['Valleys', d.valley === 'none' ? 'None on this roof' : (vt ? vt.name : open)], ['Pipe boot color', d.boot || open], ['Drip edge color', d.drip || open],
       ['Access', noMoney(src.access) || 'None noted']].filter((x) => str(x[1]));
 
@@ -163,6 +185,7 @@
     if (src.changed) warn.push('This estimate has changes the customer has not signed. This page is the signed version, so the roof size and the feet are left off.');
     if (!src.signedAt) warn.push('Not signed yet. Check it again after the customer signs, before anything is ordered.');
     if (rows.some((r) => /^JT PKG-/.test(r.code))) warn.push('This estimate is one package price, so its parts are not listed here. Write them on the crew sheet.');
+    pkg.off.forEach((x) => warn.push(x));
     (diffs || []).forEach((x) => warn.push(x));
 
     const li = (x) => `<li>${esc(x)}</li>`;
@@ -191,7 +214,7 @@
     .bs-qty { font-size:14px; font-weight:700; margin-top:2px; }
     .bs-up { font-size:11px; color:#4C4C4D; margin-top:3px; }
     .bs-ph div { margin-bottom:4px; }
-    .bs-only { font-size:12px; font-weight:700; color:#b91c1c; margin-top:6px; }
+    .bs-only { font-size:12px; font-weight:700; color:#4C4C4D; margin-top:6px; }
     .bs-warn { border:1px solid #111; border-left:4px solid #b91c1c; padding:10px 14px; margin:0 0 14px; font-size:12px; }
     .bs-warn ul { margin:4px 0 0 16px; line-height:1.5; }
     .scope-note { font-size:12px; color:#4C4C4D; margin-bottom:6px; }
@@ -205,7 +228,7 @@
 <div class="hdr">
   <div>
     <div class="brand">${P.brandHeaderHtml(b)}</div>
-    <div class="bs-only">For the crew and the office only. Not for the homeowner or the insurer.</div>
+    <div class="bs-only">Crew and office copy</div>
   </div>
   <div class="doc-hdr">
     <div class="doc-title">Build Scope</div>
@@ -229,5 +252,5 @@ ${src.garage ? `<p class="scope-note">${esc(noMoney(src.garage))}</p>` : ''}${sr
     return { format: 'build-scope', title: 'Build Scope', html: html, rows: rows, warnings: warn, lineCount: rows.length, total: estimate.total };
   }
 
-  window.NBDBuildScope = { format: format, buildRows: buildRows, crewSheetDiffs: crewSheetDiffs, workLine: workLine, OFFICE: OFFICE, STAGES: STAGES };
+  window.NBDBuildScope = { format: format, packageOf: packageOf, buildRows: buildRows, crewSheetDiffs: crewSheetDiffs, workLine: workLine, OFFICE: OFFICE, STAGES: STAGES };
 })();

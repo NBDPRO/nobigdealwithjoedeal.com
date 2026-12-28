@@ -8,7 +8,9 @@
  *   C. Where, how and photos: feet only when they add up; Ohio's 24 inches only in
  *      Ohio; nails follow the estimate or its package; an unpicked detail says so
  *   D. The crew sheet: the same lines, by the same rule, and any difference is said
+ *   C2. The five packages: nails, the nail and where ice barrier goes, as Joe locked them (2026-12-22)
  *   E. The builder: flag off = nothing; a signed estimate prints as signed
+ *   F. The customer page: the button beside the crew sheet, on the same switch
  *
  * Run: node tests/build-scope-2026-12-28.test.js
  */
@@ -50,7 +52,7 @@ const V2 = W.EstimateV2UI && W.EstimateV2UI._test;
 if (!EL || !CAT || !PS || !BS || !V2) { console.log('FATAL: the estimate stack did not load'); process.exit(1); }
 
 // 24 squares, 6/12, eaves 100 ft with a 12 in overhang (two 3 ft rows), rakes 80, ridge 40, hips 30, valleys 62.
-const M = { rawSqft: 2400, waste: 1.17, pitch: 6, pitchRatio: 0.5, stories: 2, tearOffLayers: 1, eaveLf: 100, eaveOverhangIn: 12, rakeLf: 80, ridgeLf: 40, hipLf: 30, valleyLf: 62, pipes: 3 };
+const M = { rawSqft: 2400, waste: 1.17, pitch: 6, pitchRatio: 0.5, stories: 2, tearOffLayers: 1, eaveLf: 100, eaveOverhangIn: 12, rakeLf: 80, ridgeLf: 40, hipLf: 30, valleyLf: 62, pipes: 3, chimneys: 1 };
 const CODES = ['PRM RES-OH', 'LAB TO1', 'LAB ADR-2S', 'RFG 240-TAMKO-HERITAGE', 'RFG SYN-TAMKO', 'RFG IWS-TAMKO', 'RFG STRT-TAMKO', 'RFG RIDG-TAMKO', 'RFG DRPE-AL', 'RFG PIPE-STD', 'RFG KICK', 'RFG NAIL-C', 'DSP 30YD'];
 const priced = (code) => Object.assign({}, CAT.find(code), { materialCost: 1234.56, laborCost: 77.77 });
 const estOf = (codes) => EL.resolveEstimate(codes.map(priced), M, { tier: 'good', mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 });
@@ -84,7 +86,7 @@ console.log('\nB. What must not be on it');
 {
   ok('no dollar figure, no cost, no margin wording', !/\$|1,?234\.56|77\.77|margin|markup|profit|overhead\b/i.test(t.replace(/overhang/gi, '')), (t.match(/\$[^ ]*|1,?234\.56|77\.77|margin|markup|profit/i) || [])[0]);
   ok('no homeowner name, phone, email or claim details', !/Pat Sample|555-0100|pat@example|Test Mutual|CLM-1/.test(doc.html));
-  ok('says who it is for', /Not for the homeowner or the insurer/.test(t));
+  ok('labelled plainly as the crew and office copy', /Crew and office copy/.test(t) && !/not for the/i.test(t));
   const evil = BS.format({ total: 1, lines: [{ code: 'X', name: '<img src=x onerror=1> $900 extra', unit: '<b>', quantity: 1, repNote: '<script>1</script> pay $50' }] },
     { customer: { address: '<svg onload=1>' }, estimate: {}, build: { color: '<i>x', access: '<u>', notes: '<b>n $75', garage: '<s>' } }).html;
   ok('typed text is escaped and typed dollars are taken out', !/<img src=x|<svg|<script|<i>|<u>|<b>|<s>/.test(evil) && !/\$\d/.test(evil), (evil.replace(/<style[\s\S]*?<\/style>/g, '').match(/<img src=x|<svg|<script|<i>|<u>|<b>|<s>|\$\d+/) || [])[0]);
@@ -114,6 +116,39 @@ console.log('\nC. Where, how, photos');
   ok('photos are asked for before the old roof is gone', /Old valley lining/.test(row(doc, 'Remove shingles and underlayment, 1 layer').photos.join()));
   const up = BS.format(Object.assign({}, est, { lines: est.lines.concat([{ code: 'UPG X', name: 'Copper valley', quantity: 1, unit: 'EA', upgrade: true }]) }), META);
   ok('an upgrade is on the build scope and marked as not on the insurance scope', /Copper valley/.test(up.html) && /upgrade, not on the insurance scope/.test(up.html));
+}
+
+console.log('\nC2. The five packages');
+{
+  // What Joe locked on 2026-12-22, written out by hand: nails per shingle, the nail, where ice barrier goes.
+  const RS = W.NBDRoofSystems;
+  const WANT = { economy: ['Economy', 'At least four', 'Coil roofing nails', 'Eaves and valleys'], good: ['Standard', 'At least four', 'Coil roofing nails', 'Eaves, valleys and around openings'],
+    better: ['Preferred', 'Six', 'Coil roofing nails', 'Eaves, valleys and around openings'], best: ['Elite', 'Six', 'LumaNails', 'Eaves, valleys and around openings'], beyond: ['Beyond', 'Six', 'LumaNails', 'The whole deck'] };
+  const make = (tier, brand, swap) => {
+    const c = (slot) => RS.codeFor(slot, tier, brand);
+    const codes = ['LAB TO1', c('shingle'), c('underlayment'), c('iceWater'), c('starter'), c('ridge'), c('nails'), 'RFG DRPE-AL', 'RFG PIPE-STD', 'RFG CHIM-STD', 'DSP 30YD'].map((x) => (swap && swap[x]) || x).filter((x) => x !== 'none');
+    return Object.assign(EL.resolveEstimate(codes.map(priced), M, { tier: tier, mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 }), { tier: tier });
+  };
+  Object.keys(WANT).forEach((tier) => ['gaf', 'tamko'].forEach((brand) => {
+    const d = BS.format(make(tier, brand), META), x = text(d.html), w = WANT[tier], pipe = row(d, 'Pipe jack flashing');
+    const shingleHow = d.rows.find((q) => /^Laminated/.test(q.name)).how.join(' '), around = /openings/.test(w[3]);
+    ok(w[0] + ' on ' + brand.toUpperCase() + ': named, ' + w[1].toLowerCase() + ' nails, ' + w[2] + ', ice barrier on ' + w[3].toLowerCase(),
+      x.includes('Package ' + w[0] + ' ') && x.includes('Nails ' + w[1] + ' nails in each shingle') && x.includes('. ' + w[2]) && x.includes('Ice barrier goes on ' + w[3]) && shingleHow.includes(w[1] + ' nails in each shingle')
+      && /Ice barrier on the deck around it first/.test(pipe.how.join(' ')) === around && /Ice barrier on the deck around it first/.test(row(d, 'Chimney flashing').how.join(' ')) === around
+      && !d.warnings.some((q) => /calls for|is not the/.test(q)), j([x.slice(0, 700), pipe.how, d.warnings]));
+  }));
+  const sum = (d) => d.rows.filter((q) => /^Ice barrier at eaves/.test(q.name)).map((q) => q.how.join(' ')).join(' ');
+  ok('the pieces around openings are told apart from the count of the eave rows', /around each pipe, chimney and skylight\. Those pieces are not in this count/.test(sum(BS.format(make('good', 'tamko'), META))) && !/around each pipe/.test(sum(BS.format(make('economy', 'tamko'), META))));
+  const warns = (e) => BS.format(e, META).warnings.join(' | ');
+  ok('Elite with standard nails on the estimate is called out', /Elite calls for LumaNails\. This estimate lists Coil Roofing Nails/.test(warns(make('best', 'tamko', { 'RFG NAIL-LUMA': 'RFG NAIL-C' }))));
+  ok('Beyond with eaves-only ice barrier is called out', /Beyond calls for ice barrier on the whole deck\. This estimate lists TAMKO Moisture Guard/.test(warns(make('beyond', 'tamko', { 'RFG IWS-TAMKO-FC': 'RFG IWS-TAMKO' }))));
+  ok('Standard with no ice barrier line is called out', /Standard calls for ice barrier\. This estimate has no line for it/.test(warns(make('good', 'gaf', { 'RFG IWS-GAF-WW': 'none' }))));
+  ok('a shingle from another package is called out', /not the Elite shingle: GAF Timberline HDZ/.test(warns(make('best', 'gaf', { 'RFG 240-GAF-UHDZ': 'RFG 240-GAF-HDZ' }))));
+  ok('Preferred with unbranded parts still says six nails', /Nails Six nails in each shingle/.test(text(BS.format(make('better', 'gaf', { 'RFG SYN-GAF-TP': 'RFG SYN', 'RFG IWS-GAF-WW': 'RFG IWS', 'RFG STRT-GAF': 'RFG STRT', 'RFG RIDG-GAF': 'RFG RIDG' }), META).html)));
+  const tr = W.NBDTenantRules; W.NBDTenantRules = Object.assign({}, tr || {}, { isPlatformTenant: () => false });
+  const other = BS.format(make('best', 'gaf'), META), ox = text(other.html); W.NBDTenantRules = tr;
+  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/around it first/.test(ox));
+  ok('a job with no shingles names no package', !/Ice barrier goes on|Package /.test(text(BS.format(estOf(['RFG DRPE-AL']), META).html)));
 }
 
 console.log('\nD. The crew sheet');
@@ -175,6 +210,40 @@ console.log('\nE. The builder');
   s._reopenedDoc = signed;
   ok('printing it leaves the estimate on screen alone', s._reopenedDoc === signed && /Timberline HDZ/.test(j(signed.rows)));
   ok('both buttons start hidden', /id="v2buildScopeBtn"[^>]* hidden[ >]/.test(read('docs/pro/js/estimate-v2-ui.js')));
+
+
+  console.log('\nF. The button beside the crew sheet');
+  const els = {}, on2 = {}, flagHear = {}, msg = { textContent: '' };
+  const mk = (id) => ({ id, innerHTML: '', className: '', hidden: false });
+  els.productionPanel = Object.assign(mk('productionPanel'), { parentNode: { insertBefore(n) { els[n.id] = n; } } });
+  const lead = { id: 'L1', primaryEstimateId: 'e1', address: '100 Test St, Cincinnati, OH 45202', shingleColor: 'Rustic Black', accessNotes: 'Dog in back', firstName: 'Pat', phone: '513-555-0100' };
+  const saved = Object.assign({}, base, { raw: 2400, wf: 1.17, pl: '6/12', stories: 2, tearOffLayers: 1, eave: 100, eaveOverhangIn: 12, rakeLf: 80, ridge: 40, hip: 30, valleyLf: 62, pipes: 3, chimneys: 1, qtyRules: M.qtyRules || 2, addr: lead.address });
+  saved.signedPrice = { at: Date.UTC(2026, 11, 27, 15), totalCents: 100, fields: JSON.parse(j(R.signedPriceSnapshot(saved))) };
+  let flagOn = false, bundle = 0;
+  const page = {
+    document: { getElementById: (id) => els[id] || null, createElement: () => mk(''), querySelector: (q) => (q === '[data-pw-msg]' ? msg : null), addEventListener: (t2, f) => { on2[t2] = f; } },
+    addEventListener: (t2, f) => { flagHear[t2] = f; }, showToast() {}, _customerEstimates: [saved], NBDCustomerEstimateRows: R, NBD_XACT_CATALOG: CAT,
+    NBDFlags: { enabled: (n) => flagOn && n === 'buildScope' }, NBDMaterials: { ready: async () => { bundle++; return true; } }, NBDProduction: { _state: { leadId: 'L1', lead, orders: [] } }, EstimateV2UI: UI,
+  };
+  new Function('window', 'module', 'require', read('docs/pro/js/signed-paperwork.js'))(page, undefined, undefined);
+  page.NBDSignedPaperwork.render();
+  const panel = () => els.signedPaperwork.innerHTML;
+  ok('switched off: the crew sheet panel has no such button', /Crew sheet/.test(panel()) && !/Build scope/.test(panel()));
+  flagOn = true; flagHear['nbd:flags-loaded']();
+  ok('switched on: it sits right after the crew sheet, also when the switch arrives late', /Crew sheet<\/button><button[^>]*data-pw-act="build-scope"[^>]*>Build scope<\/button><button[^>]*>Material order/.test(panel()), panel().slice(-700));
+  const before = opened.length, stateWas = j([s._reopenedDoc && s._reopenedDoc.id, s.measurements, s.customer]);
+  const press = () => on2.click({ target: { closest: () => ({ dataset: { pwAct: 'build-scope' } }) } });
+  on = false; await press();
+  ok('the page itself checks the switch too', opened.length === before && /switched off/.test(msg.textContent), msg.textContent);
+  on = true; await press();
+  const b = opened[before] ? opened[before].html : '', bt = text(b);
+  ok('pressing it opens the signed estimate\'s build scope with the job\'s own color and access', bundle > 0 && /^Build Scope/.test(opened[before].title) && /TAMKO Heritage/.test(b) && /Rustic Black/.test(b) && /Dog in back/.test(b) && msg.textContent === '', msg.textContent);
+  ok('with the roof as measured: 24 squares, 100 ft of eave, 2 rows', /24 squares measured, 6\/12 pitch, 2 stories/.test(bt) && /100 ft of eave, 2 rows 3 ft wide/.test(bt), bt.slice(0, 900));
+  ok('no homeowner name, phone or price on it', !/Pat|555-0100|\$/.test(bt));
+  ok('and the builder is left as it was', j([s._reopenedDoc && s._reopenedDoc.id, s.measurements, s.customer]) === stateWas);
+  lead.crewSheet = { estimateId: 'e1', signedAt: saved.signedPrice.at, jobId: 'j1', work: 'Only this' };
+  await press();
+  ok('a crew sheet that disagrees is called out from here too', /Only on the crew sheet: Only this/.test(opened[before + 1].html));
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILED:\n  - ' + fails.join('\n  - ')); process.exit(1); }
