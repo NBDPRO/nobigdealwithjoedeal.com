@@ -4595,6 +4595,9 @@
     const _none = () => { const o = {}; _v2Tiers().forEach(t => { o[t] = null; }); return o; };
     // The same repair re-priced with a dearer shingle is not a second package.
     if (_onePrice(current)) return Object.assign(_none(), { [state.tier]: current.total });
+    // An insurance job is one package: its scope doesn't change with the cards, so Economy's
+    // lighter ice and water must not read as a second price (nor every card the same one).
+    if (state.jobMode === 'insurance' && current.priceMode !== 'per-sq') return Object.assign(_none(), { [state.tier]: current.total });
     if (current.prices && current.prices.good != null) {
       const o = _none();
       _v2Tiers().forEach(t => { if (current.prices[t] != null) o[t] = current.prices[t]; });

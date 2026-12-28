@@ -46,6 +46,14 @@ const id = 'jt_fr_storm_claim', up = quote(id, 'insurance', 'better', OPEN) - qu
 ok('an insurance quote goes up, by the extra ice and water only', up > 0, up);
 ok('…and not at all with no openings', quote(id, 'insurance', 'better') === quote(id, 'insurance', 'better', { qtyRules: 3 }));
 
+for (const tier of ['economy', 'better', 'beyond']) {
+  w.EstimateV2UI.clearScope();
+  ['RFG 240-GAF-HDZ', 'RFG IWS', 'RFG PIPE-STD'].forEach((code) => st.scope.push({ code, overrides: {} }));
+  Object.assign(st, { mode: 'line-item', jobMode: 'insurance', tier }); Object.assign(st.measurements, M, OPEN); st._reopenedClean = false;
+  const cards = w.EstimateV2UI.tierTotals(), priced = Object.keys(cards).filter((t) => cards[t] != null);
+  ok('an insurance quote on ' + tier + ' stays one price, never a cheaper Economy beside it', priced.join() === tier && cards[tier] === T.effectiveEstimate().total, cards);
+}
+
 console.log('\n3. Saved quotes keep their counts');
 ok('rules 1, 2 and 3 count as they did', [[1, 3.6], [2, 4.8], [3, 4.8]].every(([r, q]) => near(count('RFG IWS', Object.assign({ qtyRules: r }, OPEN)), q)));
 ok('rules 3 keeps insurance labor on the measured squares', near(count('LAB TO1', { qtyRules: 3 }), 24) && near(count('LAB TO1'), 24) && near(count('LAB TO1', { qtyRules: 2 }), 27.6));
