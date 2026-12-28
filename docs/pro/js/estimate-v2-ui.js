@@ -1714,8 +1714,9 @@
             <label for="v2rdValley">Valleys</label>
             <select id="v2rdValley" data-roofdetail="valley">
               <option value="">Not picked</option>
-              <option value="closed">Closed-cut</option>
               <option value="open">Open metal</option>
+              <option value="closed">Closed-cut</option>
+              <option value="california">California style</option>
               <option value="woven">Woven</option>
               <option value="none">No valleys on this roof</option>
             </select>
@@ -2327,11 +2328,6 @@
     const EF = window.EstimateFinalization;
     return !!(EF && EF.roofDetailsApply && EF.roofDetailsApply(estimate));
   }
-  // The platform tenant's own published roof guide says it never weaves a
-  // valley, so its menu leaves woven out. Every other company gets it.
-  function _wovenOffered() {
-    return !(typeof window._isNbdPlatformTenant === 'function' && window._isNbdPlatformTenant() === true);
-  }
   // Shown on a shingle roof replacement only (EstimateFinalization decides, the
   // same answer the quote prints by). The note is for the rep, never on paper.
   function _paintRoofDetails() {
@@ -2344,8 +2340,6 @@
       lines: codes.map((code) => ({ code })), workKind: state.workKind, priceMode: perSq ? 'per-sq' : 'line-item',
     }, state.jobType || {})));
     box.hidden = !on;
-    const woven = Array.from((document.getElementById('v2rdValley') || {}).options || []).find((o) => o.value === 'woven');
-    if (woven && !_wovenOffered() && (state.roofDetails || {}).valley !== 'woven') woven.remove();
     const note = document.getElementById('v2rdNote');
     if (!note || !on) return;
     const has = (re) => codes.some((c) => re.test(c));
@@ -8389,8 +8383,6 @@
     [['v2rdValley', rd.valley], ['v2rdBoot', rd.boot], ['v2rdDrip', rd.drip]].forEach(([id, v]) => {
       const el = document.getElementById(id);
       if (!el) return;
-      // A saved "woven" stays readable where the menu does not offer it.
-      if (id === 'v2rdValley' && v === 'woven' && !el.querySelector('option[value="woven"]')) el.insertAdjacentHTML('beforeend', '<option value="woven">Woven</option>');
       el.value = v || '';
     });
     const ohpEl = document.getElementById('v2ohpInPrices');
@@ -9579,7 +9571,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
-      scopeNames: _scopeNames, wovenOffered: _wovenOffered,   // tests/roof-details-on-quote-2026-12-28.test.js
+      scopeNames: _scopeNames,   // tests/roof-details-on-quote-2026-12-28.test.js
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
       applyNote: applyNote,   // tests/estimate-reopen-min-job-2026-11-14.test.js

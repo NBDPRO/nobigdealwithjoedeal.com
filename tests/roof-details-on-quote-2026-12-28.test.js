@@ -8,7 +8,7 @@
  *   2. picked: one line each under What Is Included, in the same place on screen and in the PDF payload
  *   3. never on a repair, a metal roof, the itemized copy or the claim version
  *   4. saved, reopened, cleared, kept in a draft
- *   5. the rep's reminder, and the menu for each company
+ *   5. the rep's reminder, and the valley menu
  *   6. the "Subject to confirmation" box names both colors on a shingle roof
  *
  * Run: node tests/roof-details-on-quote-2026-12-28.test.js
@@ -115,10 +115,15 @@ section('5. the rep\'s reminder and the menu');
 }
 
 {
-  const b = builder(false);
-  ok('another company\'s valley menu offers woven', b.T.wovenOffered() === true);
-  b.win._isNbdPlatformTenant = () => true;
-  ok('the platform company\'s does not: its own guide says it never weaves', b.T.wovenOffered() === false);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../docs/pro/js/estimate-v2-ui.js'), 'utf8');
+  const menu = /<select id="v2rdValley"[\s\S]*?<\/select>/.exec(src)[0], vals = (menu.match(/<option value="[a-z]*"/g) || []).map((o) => o.slice(15, -1));
+  // Joe, 2026-12-28: "We can't do only one."
+  ok('the menu offers every valley he does, with nothing picked first', J(vals) === J(['', 'open', 'closed', 'california', 'woven', 'none']), J(vals));
+  ok('and every company sees the same menu', !/_wovenOffered|woven\.remove/.test(src));
+  const line = (v) => S.roofDetailLines({ valley: v })[0].text, all = ['open', 'closed', 'california', 'woven'].map(line);
+  ok('each one prints its own words', new Set(all).size === 4 && /^California style\. .*On the other side, a row of shingles is laid along the valley/.test(line('california')) && /^Closed-cut\. .*are cut in a straight line\.$/.test(line('closed')));
+  ok('and its own short name', J(['open', 'closed', 'california', 'woven'].map((v) => S.roofDetailNames({ valley: v })[0])) === J(['Valleys: open metal', 'Valleys: closed-cut', 'Valleys: California style', 'Valleys: woven']));
+  ok('California style with valley metal, or a woven line, on the estimate is pointed out', /Valley metal is priced.*picked as California style/.test(S.roofDetailGaps(Object.assign({}, PICKED, { valley: 'california' }), { metalPriced: true })[0]) && /woven valley line.*California style/.test(S.roofDetailGaps(Object.assign({}, PICKED, { valley: 'california' }), { wovenPriced: true })[0]));
 }
 
 section('6. the "Subject to confirmation" box');

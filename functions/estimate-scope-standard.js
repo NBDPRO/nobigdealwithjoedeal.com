@@ -86,12 +86,16 @@
 
   // ── roof details picked per estimate (2026-12-28) ──────────────────────
   // Stored on the estimate as roofDetails { valley, boot, drip }. They price nothing.
-  // valley is one of these keys; 'none' (this roof has no valleys) prints no line.
+  // valley is one of these keys; 'none' (this roof has no valleys) prints no line. Joe does all of them, by the job
+  // and the customer's pick (2026-12-28). California style is not closed-cut: a row of shingles laid along the valley
+  // makes the straight edge, and nothing is cut there (GAF bulletin R-148; Professional Roofing, "Technical Elements").
   const VALLEY_TYPES = Object.freeze({
     closed: { name: 'Closed-cut',
       text: 'Closed-cut. Shingles from one side of the roof run across the valley, and the shingles on the other side are cut in a straight line.' },
     open: { name: 'Open metal',
       text: 'Open metal. The valley is lined with metal, and the shingles are cut back on both sides so the metal shows.' },
+    california: { name: 'California style',
+      text: 'California style. Shingles from one side of the roof run across the valley. On the other side, a row of shingles is laid along the valley, and the rest are laid over it to a straight edge.' },
     woven: { name: 'Woven',
       text: 'Woven. Shingles from both sides of the roof are laced over each other across the valley.' }
   });
@@ -115,6 +119,12 @@
     return (out.valley || out.boot || out.drip) ? out : null;
   }
 
+  // A valley's name inside a sentence or after a label: "closed-cut", "California style".
+  function _valleyWords(key) {
+    const n = VALLEY_TYPES[key].name;
+    return key === 'california' ? n : n.toLowerCase();
+  }
+
   /** One "What Is Included" line per picked detail; [] when nothing is picked. */
   function roofDetailLines(raw) {
     const d = cleanRoofDetails(raw), out = [];
@@ -129,9 +139,19 @@
   function roofDetailNames(raw) {
     const d = cleanRoofDetails(raw), out = [];
     if (!d) return out;
-    if (VALLEY_TYPES[d.valley]) out.push('Valleys: ' + VALLEY_TYPES[d.valley].name.toLowerCase());
+    if (VALLEY_TYPES[d.valley]) out.push('Valleys: ' + _valleyWords(d.valley));
     if (d.boot) out.push('New pipe boots: ' + d.boot);
     if (d.drip) out.push('New drip edge: ' + d.drip);
+    return out;
+  }
+
+  /** The same details for the crew sheet and the material order (signed-paperwork.js): [{ key, text }]. */
+  function roofDetailsForCrew(raw) {
+    const d = cleanRoofDetails(raw), out = [];
+    if (!d) return out;
+    if (VALLEY_TYPES[d.valley]) out.push({ key: 'valley', text: 'Valleys: ' + _valleyWords(d.valley) });
+    if (d.boot) out.push({ key: 'boot', text: 'Pipe boots: ' + d.boot });
+    if (d.drip) out.push({ key: 'drip', text: 'Drip edge: ' + d.drip });
     return out;
   }
 
@@ -152,8 +172,8 @@
     }
     if (d.valley === 'none' && _posNum(f.valleyLf) !== null) out.push('You picked no valleys, but the measurements show ' + Math.round(Number(f.valleyLf)) + ' ft of valley.');
     if (d.valley === 'open' && f.metalPriced === false) out.push('Open metal valleys are picked, but no valley metal is priced on this estimate.');
-    if ((d.valley === 'closed' || d.valley === 'woven') && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + VALLEY_TYPES[d.valley].name.toLowerCase() + '.');
-    if ((d.valley === 'closed' || d.valley === 'open') && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + VALLEY_TYPES[d.valley].name.toLowerCase() + '.');
+    if (VALLEY_TYPES[d.valley] && d.valley !== 'open' && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
+    if (VALLEY_TYPES[d.valley] && d.valley !== 'woven' && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
     if (d.drip && f.dripPriced === false) out.push('A drip edge color is picked, but no drip edge is on this estimate.');
     return out;
   }
@@ -501,6 +521,7 @@
     cleanRoofDetails: cleanRoofDetails,
     roofDetailLines: roofDetailLines,
     roofDetailNames: roofDetailNames,
+    roofDetailsForCrew: roofDetailsForCrew,
     roofDetailGaps: roofDetailGaps,
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
