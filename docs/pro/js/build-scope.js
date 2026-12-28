@@ -49,19 +49,19 @@
     [/^RFG (IWS-FC|IWS-TAMKO-FC)/, 2, ['Over the eave drip edge, then up the whole deck. Each row laps over the one below.'], ['Deck covered, each slope']],
     [/^(RFG|CUP) (IWS|RNB)/, 2, (f, r) => (r.name === 'Valley lining'
       ? ['Centered in the valley, under the whole valley, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : [])
-      : r.name === ICE_OPENINGS ? ['On the deck, before the flashing: a 24 in. square at each pipe, a full roll width around each chimney, at least 12 in. onto the roof around each skylight.', 'Run it up the side of each one.']
+      : r.name === ICE_OPENINGS ? ['Over the underlayment, before the flashing: a 24 in. square at each pipe, a full roll width around each chimney, at least 12 in. onto the roof around each skylight.', 'Run it up the side of each one.']
       : ['Laps over the eave drip edge.'].concat(f.state === 'OH' ? ['Runs at least 24 in. past the inside of the outside wall, measured along the slope.'] : [])
-        .concat(!f.openings || f.iceOpenings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
+        .concat(!f.openings || f.iceOpenings ? [] : ['Also goes over the underlayment around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
       (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : r.name === ICE_OPENINGS ? ['Ice barrier around each one'] : ['Tape on the eave rows, showing how far up they run'])],
     [/^RFG VLY/, 2, (f) => ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : []), ['Each valley before shingles']],
     [/^RFG (SYN|15F|30F|VB)/, 2, (f) => [(f.ice === 'Eaves and valleys' || f.ice === 'Eaves, valleys and around openings' ? 'Laps 6 in. onto the ice barrier.' : 'Laps over the ice barrier.') + ' Each row laps over the one below, so water runs out.'], ['Each slope covered']],
     [/^RFG STRT/, 3, ['Sealant strip along the edge. Overhang by the wrapper.'], ['Eave', 'Rake']],
     [/^RFG NAIL|^CUP FNR/, 3, (f) => [f.nails], []],
     [/^RFG SCRW|^LAB INST-(SH|MT|MB)/, 3, [], []],
-    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, (f) => (f.openings ? ['Ice barrier on the deck around it first.'] : []).concat(['Every lap points downhill: under the shingles above, over the shingles below.']), (f) => (f.openings ? ['Ice barrier around each one'] : []).concat(['Each one, finished'])],
+    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, (f) => (f.openings ? ['Ice barrier over the underlayment around it, before the flashing (follow the product\'s instructions).'] : []).concat(['Every lap points downhill: under the shingles above, over the shingles below.']), (f) => (f.openings ? ['Ice barrier around each one'] : []).concat(['Each one, finished'])],
     [/^RFG STPF/, 4, ['One piece for each course. Each laps the one below by at least 2 in.'], ['Old flashing', 'New flashing, before the shingles hide it']],
     [/^(RFG|CUP) KICK/, 4, ['At the bottom of the wall. It turns water into the gutter, not behind the siding.'], ['Each one, finished']],
-    [/^RFG (CNTR|CHIM|HDWL|SDWL|PARAP|CORNR|TMETAL)|^LAB (CHM|INST-FL|BND)/, 4, (f, r) => (f.openings && /^RFG CHIM|^LAB CHM/.test(r.code) ? ['Ice barrier on the deck around it first.'] : []).concat(['Step flashing first, counter flashing over it.']), ['Old flashing', 'New flashing']],
+    [/^RFG (CNTR|CHIM|HDWL|SDWL|PARAP|CORNR|TMETAL)|^LAB (CHM|INST-FL|BND)/, 4, (f, r) => (f.openings && /^RFG CHIM|^LAB CHM/.test(r.code) ? ['Ice barrier over the underlayment around it, before the flashing (follow the product\'s instructions).'] : []).concat(['Step flashing first, counter flashing over it.']), ['Old flashing', 'New flashing']],
     [/^RFG (RIDG-VNT|HIP-VNT|BFL)/, 5, ['Cut the slot to the vent maker\'s size. Check that the soffit intake is open.'], ['Slot cut', 'Vent on']],
     [/^RFG (BOX|VNT|TURB|PWR|SOLAR|SFT|SMT|GBL|CUP)|^CUP VNT/, 5, ['Check that the soffit intake is open.'], ['Each one, finished']],
     [/^RFG (RIDG|HIPC)|^LAB INST-RC/, 5, ['Goes on last.'], ['Finished ridge']],

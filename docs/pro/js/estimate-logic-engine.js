@@ -704,7 +704,7 @@
   // and down both sides of a valley, and eave courses lap 3 in. Around pipes, chimneys
   // and skylights the makers put it ON TOP of the underlayment, so nothing comes off there.
   // Never more than the ice & water on the quote. A whole-deck membrane (Beyond) is left
-  // alone: TAMKO's hail warranty asks for the underlayment as well.
+  // alone: Beyond is sold as underlayment over the full deck plus whole-deck ice and water.
   const ICE_BAND = /^(RFG (IWS|IWS-HT|IWS-TAMKO|IWS-GAF-WW|IWS-GAF-SG|RNB-MEM)|CUP IWS-E)$/;
   const ICE_DECK = /^RFG IWS-(TAMKO-)?FC$/;
   // `items` are catalog lines; `qtyOf` counts one of them.
