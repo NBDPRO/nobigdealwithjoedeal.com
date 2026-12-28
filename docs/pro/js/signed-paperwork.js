@@ -284,7 +284,7 @@
   }
 
   // Same key as script-loader.js's estimates bundle and doc-preflight.js.
-  const SCOPE_JS = '/pro/js/estimate-scope-standard.js?v=11';
+  const SCOPE_JS = '/pro/js/estimate-scope-standard.js?v=12';
   async function open(what, fresh) {
     const est = estOf();
     // The catalog says how each brand is bought and what an unnamed shingle is.
