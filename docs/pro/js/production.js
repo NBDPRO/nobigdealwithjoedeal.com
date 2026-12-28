@@ -486,7 +486,7 @@
     renderPanel();
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
-    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=5').then(() => window.NBDSignedPaperwork.render(), () => {});
+    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=6').then(() => window.NBDSignedPaperwork.render(), () => {});
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
   }
