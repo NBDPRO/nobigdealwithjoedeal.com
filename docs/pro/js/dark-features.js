@@ -83,7 +83,7 @@
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
-    tamko: ['js/tamko-load.js?v=1']
+    tamko: ['js/tamko-load.js?v=2']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',

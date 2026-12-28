@@ -377,7 +377,7 @@ section('Items step: "✓ Selected (N)" filter shows WHAT is picked, not just ho
   // Rows carry RESOLVED qty + line total (the real numbers), not catalog
   // list price — that's what makes it a scope list instead of a filter.
   assert('rows use resolved lines (qty + lineTotal) with catalog fallback',
-    /function renderSelectedList\(catDiv, cat\)[\s\S]{0,900}getCurrentEstimate\(\)[\s\S]{0,300}byCode\[l\.code\] = l/.test(src)
+    /function renderSelectedList\(catDiv, cat\)[\s\S]{0,900}getCurrentEstimate\(\)[\s\S]{0,300}byCode\[lk\[i\]\] = l/.test(src)
     && /qty: line \? \(Number\(line\.quantity\) \|\| 0\) : null/.test(src));
   assert('pass-through lines are included in the selected view',
     /\(state\.passThru \|\| \[\]\)\.forEach\(p => \{[\s\S]{0,300}passThru: true/.test(src));
@@ -387,7 +387,7 @@ section('Items step: "✓ Selected (N)" filter shows WHAT is picked, not just ho
   // not the Review pane's .v2-scope-item.
   assert('remove-selected case wired to removeFromScope',
     /case 'remove-selected':[\s\S]{0,400}removeFromScope\(code\)/.test(src)
-    && /data-action="remove-selected" data-code="\$\{esc\(r\.code\)\}"/.test(src));
+    && /data-action="remove-selected" data-code="\$\{esc\(r\.key \|\| r\.code\)\}"/.test(src));
   // Two dead-end guards: removing the last pick, and searching from the view.
   assert('removing the last selection falls back to All',
     /if \(state\.categoryFilter === 'selected' && selectedCount === 0\) state\.categoryFilter = 'all';/.test(src));
@@ -665,7 +665,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
     && /case 'edit-note':/.test(v2)
     && /class="line-note"/.test(v2));
   assert('saved rows persist the note and reopen restores it into overrides',
-    /note:\s*\(\(state\.scope \|\| \[\]\)\.find\(s => s\.code === line\.code\)\?\.overrides\?\.note \?\? null\)/.test(v2)
+    /note:\s*\(own\?\.overrides\?\.note \?\? null\)/.test(v2)
     && /r\.note \? \{ note: String\(r\.note\) \} : \{\}/.test(v2));
   // Since 2026-10-04 the signed contract is built on the SERVER from the
   // saved estimate (estimate-esign-pdf.js), so finalize() is the one client

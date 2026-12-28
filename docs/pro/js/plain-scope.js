@@ -159,7 +159,7 @@
     const field = (label, v) => `<div class="field"><label>${esc(label)}</label><div class="v">${esc(v || '—')}</div></div>`;
     const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? EF.fmtDate(d) : d);
     const qtyNote = S && S.itemizedQuantityNote ? S.itemizedQuantityNote({ squares: S.squaresFromMeasurements(meta.measurements),
-      measured: S.isReportMeasured(meta.measurements), waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
+      measured: S.isReportMeasured(meta.measurements), laborMeasured: insurance && S.laborOnMeasured(estimate.lines, meta.measurements), waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
     const email = b.isNbd ? 'info@nobigdealwithjoedeal.com' : b.email, phone = b.isNbd ? '(859) 420-7382' : b.phone;
 
     const tables = P.categorySections(EF.groupByCategory(rows)).map((sec) => `

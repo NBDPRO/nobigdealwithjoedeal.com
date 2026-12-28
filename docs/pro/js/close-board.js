@@ -126,6 +126,12 @@
   // estimateData.jobType → the job-type sentence, or null for roofing.
   // Fails closed: with the rows helper missing, a repair or a non-roof Job
   // Template job prints no warranty rather than a roofing tier's.
+  // Work with one price (a repair, gutters): no packages to choose from.
+  function _isOnePrice(estimateData) {
+    const jt = (estimateData && estimateData.jobType) || {};
+    return jt.priceMode !== 'per-sq' && (jt.workKind === 'repair' || jt.tierApplies === false);
+  }
+  const SCOPE_WORDS = 'Scope exactly as written in your estimate.';
   function _jobWarrantyOf(estimateData) {
     const jt = estimateData && estimateData.jobType;
     if (!jt || typeof jt !== 'object') return null;
@@ -521,13 +527,13 @@
     return { packet: pk, packetPhotoIds: ids };
   }
   // The full packet's "What's included": line NAMES only (never a cost or a
-  // quantity), de-duplicated, at most 18: 15 lines and the 3 roof details the
-  // builder adds after them (estimate-v2-ui.js _scopeNames).
+  // quantity), de-duplicated, at most 43: 40 lines (a list that stops early says less than was sold)
+  // and the 3 roof details the builder adds after them (estimate-v2-ui.js _scopeNames).
   function _scopeSummary(list) {
     const out = [];
     (Array.isArray(list) ? list : []).forEach(n => {
       const s = String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 80);
-      if (s && out.indexOf(s) === -1 && out.length < 18) out.push(s);
+      if (s && out.indexOf(s) === -1 && out.length < 43) out.push(s);
     });
     return out;
   }
@@ -577,6 +583,7 @@
       // The job type's warranty sentence (dealWarrantyText): a string for a
       // repair or other Job Template job ('' = none), null for roofing.
       jobWarranty: typeof opts.jobWarranty === 'string' ? opts.jobWarranty : null,
+      onePrice: opts.onePrice === true,
       roofMaker: typeof opts.roofMaker === 'string' ? opts.roofMaker : null,   // dealWarrantyText
 
       // Insurance
@@ -781,6 +788,8 @@
   function createFromEstimate(estimateData, leadData) {
     // Pull pricing from current estimate
     const tiers = blankTiers(t => estimateData?.prices?.[t]);
+    const _names = estimateData?.shingleNames || {};
+    dealTiers().forEach(t => { if (_names[t]) tiers[t].description = String(_names[t]).slice(0, 80) + '. ' + SCOPE_WORDS; });
     // The saved estimate this deal is for (2026-10-03: the deal used to carry
     // no estimate id, and "Create Deal Room" never saved the estimate at all).
     const estimateId = estimateData?.id || leadData?.estimateId || null;
@@ -836,6 +845,7 @@
         tiers,
         depositBasis: _depBasis || existing.depositBasis || null,
         jobWarranty: _jobWarranty,
+        onePrice: _isOnePrice(estimateData),
         roofMaker: estimateData?.roofMaker || null,
         insuranceClaim: _isIns,
         insuranceCarrier: _carrier,
@@ -857,6 +867,7 @@
       roofMinNote: estimateData?.roofMinNote,
       depositBasis: _depBasis,
       jobWarranty: _jobWarranty,
+      onePrice: _isOnePrice(estimateData),
       roofMaker: estimateData?.roofMaker,
       selectedProducts,
       insuranceClaim: _isIns,
@@ -986,7 +997,7 @@
     const _noWarranty = deal.jobWarranty === '';
     const trust = '<div class="section-title">Why Homeowners Choose Us</div><div class="trust">' +
       '<div class="trust-row">✓ ' + esc(BRAND.insured) + '</div>' +
-      (_noWarranty ? '' : '<div class="trust-row">✓ Every package above carries its own written warranty</div>') +
+      (_noWarranty ? '' : '<div class="trust-row">✓ ' + (deal.onePrice === true ? 'This work carries its own written warranty' : 'Every package above carries its own written warranty') + '</div>') +
       '<div class="trust-row">✓ Questions? Call or text ' + esc(_repNameFor(deal, BRAND) || 'your rep') + ' any time</div>' +
       reviews + '</div>';
     return PHOTO_MARKER + scopeHtml + trust;
@@ -1000,7 +1011,10 @@
     const _dt = deal.tiers || {};
     // Then the company's proposal order / package choice (presentDealTiers).
     const pricedTiers = presentDealTiers(dealTiers().filter(t => _dt[t] && Number(_dt[t].price) > 0));
-    const _recommended = pricedTiers.indexOf('better') !== -1 ? 'better' : null;
+    // One price: no package name, no star, nothing "recommended" (2026-12-28). A repair
+    // went out as "Choose Your Roof Package" with two or three prices for the same work.
+    const _one = deal.onePrice === true && pricedTiers.length === 1;
+    const _recommended = !_one && pricedTiers.indexOf('better') !== -1 ? 'better' : null;
     const _stars = { economy: '○', good: '☆', better: '★★', best: '★★★', beyond: '★★★★' };
     const BRAND = _dealBrand();
     // The band carries NBD's own Acorn dealer link. No other company has a
@@ -1232,13 +1246,13 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
 </div>
 
 <div class="container">
-  <div class="section-title">Choose Your Roof Package</div>
+  <div class="section-title">${_one ? 'Your Price' : 'Choose Your Roof Package'}</div>
   <div class="tier-cards">
     ${pricedTiers.map(t => `
     <div class="tier${t === _recommended ? ' recommended' : ''}" id="tier-${t}" data-deal-tier="${t}">
-      <div class="tier-name">${_stars[t] || ''} ${esc(tierDisplayLabel(t))}</div>
+      <div class="tier-name">${_one ? 'Your Project' : `${_stars[t] || ''} ${esc(tierDisplayLabel(t))}`}</div>
       <div class="tier-price">${fmtCurrency(_dt[t].price)}</div>
-      <div class="tier-desc">${esc(_dt[t].description || TIER_DESCRIPTIONS[t] || '')}</div>
+      <div class="tier-desc">${esc(_one ? SCOPE_WORDS : (_dt[t].description || TIER_DESCRIPTIONS[t] || ''))}</div>
       ${dealWarrantyText(deal, t) ? `<div class="tier-warranty">🛡️ ${esc(dealWarrantyText(deal, t))}</div>` : ''}
       ${depositLine(_dt[t].price)}
     </div>`).join('')}
@@ -1266,7 +1280,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   ${kyNotices}
   ${cxlStatement}
   <div class="sign-section">
-    <p class="sign-lead">By signing below, you authorize ${BRAND.nameEsc} to proceed with the selected roof package.</p>
+    ${_one ? `<p class="sign-lead">By signing below, you authorize ${BRAND.nameEsc} to proceed with the work in this estimate.</p>` : `<p class="sign-lead">By signing below, you authorize ${BRAND.nameEsc} to proceed with the selected roof package.</p>`}
     <div class="sign-canvas-wrap">
       <canvas id="sigCanvas" class="sign-canvas" role="img" aria-label="Signature box. Draw your signature with a finger or a mouse."></canvas>
     </div>
@@ -1300,7 +1314,7 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
       prices: Object.fromEntries(pricedTiers.map(t => [t, _dt[t].price])),
     }).replace(/</g, '\\u003c')
   }</script>
-<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=10"><\/script>
+<script src="https://nobigdealwithjoedeal.com/pro/deal-room.js?v=11"><\/script>
 </body></html>`;
   }
 

@@ -430,7 +430,7 @@ function decideFinalDraft(ctx) {
       : _priceEstimate(estRaw, _recordedAcceptance(estRaw));
   const jobId = jobIdFor(est0, lead);
   const invoices = Array.isArray(ctx.invoices) ? ctx.invoices : [];
-  const jobOpts = { soleJob: IFE.soleJobOf(ctx.jobs, jobId), since: est0 ? est0.createdAt : null };
+  const jobOpts = { soleJob: IFE.soleJobOf(ctx.jobs, jobId), since: est0 ? est0.createdAt : null, estimateId: ctx.estimateId || null };
 
   // Already drafted (this id) and still in play → nothing new.
   const mine = IFE.jobInvoicesOf(invoices, jobId, jobOpts);

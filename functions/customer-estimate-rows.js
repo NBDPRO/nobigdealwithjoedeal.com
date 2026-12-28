@@ -357,6 +357,19 @@
    * locks at signing, so a later settings change cannot alter it.
    */
   function minRoofNote(est) {
+    return [_minSquaresNote(est), _deckingNote(est)].filter(Boolean).join(' ');
+  }
+  // A package price that carries new decking says so (2026-12-28): the paper
+  // prints one price, so the decking inside it would otherwise go unnamed.
+  // est.deckIn is saved with the estimate and locks at signing, like roofMin.
+  function _deckingNote(est) {
+    const d = est && est.deckIn;
+    if (!d) return '';
+    const sf = Math.round(Number(d.sf));
+    return sf > 0 ? 'This price includes ' + sf.toLocaleString('en-US') + (sf === 1 ? ' square foot' : ' square feet') + ' of new roof decking.'
+      : 'This price includes the extra decking, framing or related roof work in your scope.';
+  }
+  function _minSquaresNote(est) {
     const m = est && est.roofMin, sq = m ? Number(m.sq) : NaN, sqft = m ? Number(m.sqft) : NaN;
     if (!(sq > 0) || !(sqft > 0) || !isFinite(sq) || !isFinite(sqft)) return '';
     const n = round2(sq);
@@ -398,11 +411,19 @@
   // "Show N hidden" toggle. Junk is any of:
   //   - a stored total of $1 or less (grandTotal / total / amount present
   //     and ≤ 1 — a record with no total at all is a draft, not junk)
-  //   - "(COPY)" in its name (an untouched Duplicate)
+  //   - "(COPY)" in its name (an untouched Duplicate). One made in the last
+  //     week, or saved again since, stays: Duplicate used to hide its own copy
   //   - the word TEST in its name
   // and never: the lead's primary estimate, one out for or through e-sign,
   // one shared with the homeowner, or a quick quote that was sent.
-  const JUNK_RULE_TEXT = 'a total of $1 or less, "(COPY)" in the name, or the word TEST in the name';
+  const JUNK_RULE_TEXT = 'a total of $1 or less, an old untouched "(COPY)", or the word TEST in the name';
+  function stampMs(v) {
+    if (!v) return 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const n = new Date(v).getTime();
+    return isFinite(n) ? n : 0;
+  }
   function isJunkEstimate(est, opts) {
     if (!est || typeof est !== 'object') return false;
     const o = opts || {};
@@ -412,7 +433,10 @@
     if (est.sharedWithHomeowner === true) return false;
     if (est.type === 'quick_quote' && est.status && String(est.status).toLowerCase() !== 'draft') return false;
     const label = [est.title, est.name].filter(function (s) { return typeof s === 'string'; }).join(' ');
-    if (/\(\s*copy\s*\)/i.test(label)) return true;
+    if (/\(\s*copy\s*\)/i.test(label)) {
+      const made = stampMs(est.createdAt);
+      if (!(made && ((o.now || Date.now()) - made < 7 * 86400000 || stampMs(est.updatedAt) > made))) return true;
+    }
     if (/\btest\b/i.test(label)) return true;
     const hasTotal = est.grandTotal != null || est.total != null || est.amount != null;
     return hasTotal && estimateValue(est) <= 1;
@@ -775,7 +799,7 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin', 'roofDetails',
+    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn', 'roofDetails',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text), and the roof
@@ -831,8 +855,8 @@
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change. The same goes
-      // for roofMin and roofDetails.
-      if (est[k] == null && /^(warranty|roof)/.test(k)) return;
+      // for roofMin, deckIn and roofDetails.
+      if (est[k] == null && /^(warranty|roof|deckIn$)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
