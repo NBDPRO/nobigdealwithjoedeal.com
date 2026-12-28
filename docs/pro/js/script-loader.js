@@ -238,7 +238,7 @@
       'js/document-generator.js?v=82',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=55',
+      'js/doc-preflight.js?v=56',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -349,10 +349,10 @@
       // pricing math) split out of estimates.js.
       'js/estimate-crm-ops.js?v=9',
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
-      'js/estimate-scope-standard.js?v=11',
+      'js/estimate-scope-standard.js?v=12',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
-      'js/estimate-finalization.js?v=44',
+      'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=155',
@@ -372,7 +372,7 @@
       // before job-templates-ui.js, which calls it from paintModal.
       'js/job-templates-data.js?v=26',
       'js/job-templates-shared.js?v=2',
-      'js/job-templates.js?v=32',
+      'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
       'js/job-templates-ui.js?v=60',
       // Upgrades & Add-ons (2026-09-25): the retail upgrade library, then the
