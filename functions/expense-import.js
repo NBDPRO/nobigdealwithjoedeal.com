@@ -94,6 +94,7 @@ async function commit({ db, uid, companyId, creditsOn, data, stamp = () => Field
 
   const expenses = db.collection('expenses'), batchRef = db.collection('expenseImports').doc(companyId + '_' + batchId);
   const refId = (ref) => 'imp_' + hash([companyId, 'ref', L.refKey(ref)]);
+  const rowId = (r) => 'imp_' + hash([companyId, 'row', r.entryType, L.vendorKey(r.vendor), r.date, L.total(r), r.paidFrom]);
 
   return db.runTransaction(async (tx) => {
     const prior = await tx.get(batchRef);
@@ -102,9 +103,10 @@ async function commit({ db, uid, companyId, creditsOn, data, stamp = () => Field
     const windowOf = (f) => tx.get(expenses.where(f, '==', companyId).where('date', '>=', from).where('date', '<=', to).orderBy('date', 'desc'));
     const found = new Map();
     for (const sn of [await windowOf('companyId'), await windowOf('userId')]) sn.docs.forEach((d) => { const e = d.data(); if (!e.companyId || e.companyId === companyId) found.set(d.id, e); });
-    // Saved rows this file names directly: by bank reference (whatever date they carry now) or by related id.
+    // Saved rows this file names directly: by bank reference or its own row id (whatever date an edit gave them
+    // since: J-094), or by related id.
     const known = {}, named = [];
-    rows.forEach((r) => { if (r.ref) named.push(refId(r.ref)); if (r.relatedRef) named.push(refId(r.relatedRef)); if (r.relatedExpenseId && !r.relatedExpenseId.includes('/')) named.push(r.relatedExpenseId); });
+    rows.forEach((r) => { named.push(r.ref ? refId(r.ref) : rowId(r)); if (r.relatedRef) named.push(refId(r.relatedRef)); if (r.relatedExpenseId && !r.relatedExpenseId.includes('/')) named.push(r.relatedExpenseId); });
     const ids = [...new Set(named)];
     if (ids.length) (await tx.getAll(...ids.map((id) => expenses.doc(id)))).forEach((d) => { if (d.exists && d.data().companyId === companyId) { known[d.id] = d.data(); found.set(d.id, d.data()); } });
 
@@ -119,7 +121,7 @@ async function commit({ db, uid, companyId, creditsOn, data, stamp = () => Field
     // reference uses only that. A row the owner said to import anyway gets its own id from this import.
     const picks = [];
     rows.forEach((r, i) => { if (take.has(r.line)) picks.push({ r, o: results[i], id: r.ref ? refId(r.ref)
-      : 'imp_' + hash([companyId, 'row', r.entryType, L.vendorKey(r.vendor), r.date, L.total(r), r.paidFrom].concat(results[i].confirmed ? [batchId, r.line] : [])) }); });
+      : results[i].confirmed ? 'imp_' + hash([companyId, 'row', r.entryType, L.vendorKey(r.vendor), r.date, L.total(r), r.paidFrom, batchId, r.line]) : rowId(r) }); });
     const had = await tx.getAll(...picks.map((p) => expenses.doc(p.id)));
     picks.forEach((p, i) => {
       const old = had[i].exists ? had[i].data() : null;
