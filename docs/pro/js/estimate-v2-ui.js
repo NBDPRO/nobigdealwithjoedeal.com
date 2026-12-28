@@ -1762,6 +1762,7 @@
             <button type="button" data-action="finalize" data-arg="retail-quote" title="The Customer Total copy: scope, total and packages, no minor line pricing">💼 Customer Total copy</button>
             <button type="button" data-action="finalize" data-arg="single-quote">📄 Single Quote</button>
             <button type="button" data-action="finalize" data-arg="claim-version" title="The like-kind scope only, with quantities and a total: no packages, no upgrades, no payment terms. For insurance documentation">🗂 Claim version</button>
+            <button type="button" id="v2plainScopeBtn" data-action="finalize" data-arg="plain-scope" hidden title="For the insurer: plain names, quantities and one total. The exact products stay on this estimate">📝 Plain scope</button>
             <button type="button" data-action="finalize" data-arg="internal-view">🔒 Internal</button>
           </div>
 
@@ -4113,6 +4114,16 @@
     return window.NBDEstimatePages;
   }
 
+  // The plain-name scope for the insurer (plain-scope.js, J-092): shipped off. Same rule as the pages above:
+  // its file is fetched only where flag plainInsuranceScope is on, and only when the button is pressed.
+  function _plainScopeOn() {
+    return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('plainInsuranceScope'));
+  }
+  function _paintPlainScope() {
+    const btn = document.getElementById('v2plainScopeBtn');
+    if (btn) btn.hidden = !_plainScopeOn();
+  }
+
   function renderPhotos() {
     renderPacket();
     // The company's own pages around the estimate (flag templateBuilder).
@@ -5106,6 +5117,7 @@
     // cadence so network blips don't cost the rep their work.
     saveDraftDebounced();
     _v2PaintRoofBrand();
+    _paintPlainScope();
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -7376,6 +7388,11 @@
       toast('Only the owner or a company admin can open the Internal View.', 'warning');
       return;
     }
+    if (format === 'plain-scope') {
+      if (!_plainScopeOn()) return;
+      try { if (!window.NBDPlainScope) await window.ScriptLoader.load('/pro/js/plain-scope.js?v=1'); } catch (_) { /* said below */ }
+      if (!window.NBDPlainScope) { toast('The plain scope did not load. Check your connection and try again.', 'error'); return; }
+    }
     // Margin floor: a customer-facing document is a price reaching a customer.
     // The Internal View is not gated.
     if (format !== 'internal-view' && !(await _floorGate(effectiveEstimate()))) return;
@@ -7384,7 +7401,7 @@
     // (B-8 retail honored); otherwise it re-resolves live. The claim version
     // prints the like-kind scope instead (claimVersionEstimate, 2026-12-17);
     // the floor above is still checked on the estimate as priced.
-    const estimate = (format === 'claim-version') ? claimVersionEstimate() : effectiveEstimate();
+    const estimate = (format === 'claim-version' || format === 'plain-scope') ? claimVersionEstimate() : effectiveEstimate();
     if (!estimate) {
       toast('Add line items to the scope before generating a preview.', 'error');
       return;
@@ -7475,7 +7492,8 @@
     // is the call threw and the exception bubbled unnoticed.
     let result;
     try {
-      result = window.EstimateFinalization.formatEstimate(estimate, format, meta);
+      result = (format === 'plain-scope') ? window.NBDPlainScope.format(estimate, meta)
+        : window.EstimateFinalization.formatEstimate(estimate, format, meta);
     } catch (e) {
       console.error('[V2 finalize] formatEstimate threw:', e);
       toast('Preview failed to render: ' + (e.message || 'unknown error'), 'error');
