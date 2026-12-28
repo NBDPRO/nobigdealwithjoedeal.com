@@ -391,6 +391,7 @@
     }
     var cat = window.NBD_XACT_CATALOG;
     if (Array.isArray(cat)) cat.forEach(push);
+    else if (cat && Array.isArray(cat.items)) cat.items.forEach(push);
     else if (cat && typeof cat === 'object') {
       Object.keys(cat).forEach(function (k) {
         var v = cat[k];
@@ -407,8 +408,8 @@
   }
 
   function catalogCodes() {
-    var RS = roofSys();
-    return Object.keys(codeMap()).filter(function (c) { return !RS || RS.offered(c); }).sort();
+    var RS = roofSys(), folded = (window.NBD_XACT_CATALOG && window.NBD_XACT_CATALOG.ONE_LINE) || {};
+    return Object.keys(codeMap()).filter(function (c) { return !(c in folded) && (!RS || RS.offered(c)); }).sort();
   }
 
   function itemLabel(it) {

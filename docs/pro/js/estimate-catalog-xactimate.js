@@ -1442,8 +1442,45 @@
     return to ? { code: to, name: BY_CODE[to].name } : { code: code, name: 'Residential Building Permit' };
   }
 
+  // One line for each job (Joe, 2026-12-28). A line here is left out of every
+  // picker and search, and stays on the saved estimates and templates that have
+  // it: same name, same price. The value is the line a rep picks instead.
+  // '' = no line instead: laying that part is already in the part's own price.
+  const ONE_LINE = {
+    'LAB INST-SH': '', 'LAB INST-MT': '', 'LAB INST-MB': '', 'LAB INST-IWS': '',
+    'LAB INST-FL': '', 'LAB INST-RC': '', 'LAB INST-DE': '',
+    'CUP KICK': 'RFG KICK', 'CUP DRPE': 'RFG DRPE-AL', 'CUP IWS-E': 'RFG IWS',
+    'SPC CRK': 'RFG CHIM-SAD', 'LAB STR': 'RFG STRUCT', 'RFG ROTR': 'SFT DMG-R', 'SPC DRM': 'LAB DTL-HR'
+  };
+  // The estimate builder sets these from the roof itself, so it lists one of each.
+  // A supplement or a template has no roof to go by and still lists every size.
+  const SIZED = {
+    'LAB TO2': 'LAB TO1', 'LAB TO3': 'LAB TO1',
+    'DSP 20YD': 'DSP 10YD', 'DSP 30YD': 'DSP 10YD', 'DSP 40YD': 'DSP 10YD'
+  };
+  const SIZED_NAME = { 'LAB TO1': 'Tear Off Comp Shingles, by the layers typed', 'DSP 10YD': 'Dumpster, sized to the roof' };
+  const own = (map, code) => Object.prototype.hasOwnProperty.call(map, code);
+  // The line that does this one's job (itself, for most lines).
+  function lineFor(code) { return (own(ONE_LINE, code) && ONE_LINE[code]) || (own(SIZED, code) ? SIZED[code] : code); }
+  // What a rep can pick, best match for `q` or everything. forBuilder: one line per
+  // sized job. Words that only match a folded line find the line picked instead.
+  function picks(q, forBuilder) {
+    const rs = window.NBDRoofSystems, words = String(q || '').toLowerCase();
+    const sold = (i) => !(rs && typeof rs.offered === 'function') || rs.offered(i.code);
+    const hit = (i) => [i.name, i.code].concat(i.tags || []).some(t => String(t || '').toLowerCase().includes(words));
+    const listed = (i) => sold(i) && !own(ONE_LINE, i.code) && !(forBuilder && own(SIZED, i.code));
+    if (!words) return ITEMS.filter(listed);
+    const via = {};
+    ITEMS.forEach(i => { if (sold(i) && hit(i) && (own(ONE_LINE, i.code) || forBuilder)) via[lineFor(i.code)] = true; });
+    return ITEMS.filter(i => listed(i) && (hit(i) || via[i.code]));
+  }
+
   window.NBD_XACT_CATALOG = {
     permitLine: permitLine,
+    ONE_LINE: Object.assign({}, ONE_LINE),
+    lineFor: lineFor,
+    picks: picks,
+    pickName: function(item) { return SIZED_NAME[item.code] || item.name; },
     items: ITEMS,
     byCategory: BY_CATEGORY,
     bySub: BY_SUB,
@@ -1496,19 +1533,9 @@
       return ITEMS.filter(i => i.tier === tier || i.tier === 'any');
     },
 
-    // Search by keyword (name or tags)
-    // Lines the company no longer sells (roof-systems.js) are left out.
-    search: function(q) {
-      q = (q || '').toLowerCase();
-      const rs = window.NBDRoofSystems;
-      const pool = (rs && typeof rs.offered === 'function') ? ITEMS.filter(i => rs.offered(i.code)) : ITEMS.slice();
-      if (!q) return pool;
-      return pool.filter(i =>
-        (i.name || '').toLowerCase().includes(q) ||
-        (i.code || '').toLowerCase().includes(q) ||
-        (i.tags || []).some(t => t.toLowerCase().includes(q))
-      );
-    },
+    // Search by keyword (name, code or tags). Lines the company no longer sells
+    // (roof-systems.js) and folded lines (ONE_LINE) are left out.
+    search: function(q) { return picks(q); },
 
     // Get all insurance-default items (auto-add to insurance scope)
     insuranceDefaults: function() {
