@@ -221,6 +221,7 @@ const priced = (r) => JSON.stringify([r.lines, r.totals]);
       const old = JT.resolveSelection([{ templateId: t.id }], { jobMode, draftTemplate: before });
       const now = JT.resolveSelection([{ templateId: t.id, itemChoices: every(t, true) }], { jobMode });
       if (priced(old) !== priced(now)) allBad.push(t.id + ' ' + jobMode);
+      const starts = JT.resolveSelection([{ templateId: t.id }], { jobMode });
       t.items.forEach((it, i) => {
         if (wantOn(t, it)) return;
         const one = JT.resolveSelection([{ templateId: t.id, itemChoices: every(t, (x, k) => k === i || wantOn(t, x)) }], { jobMode });
@@ -228,7 +229,7 @@ const priced = (r) => JSON.stringify([r.lines, r.totals]);
         // A line that starts at 0 (the 2-story downspout add-on) is no line until the rep types a length.
         const same = one.lines.filter((l) => it.custom ? l.name === it.custom.name : l.code === code)
           .every((l) => old.lines.some((o) => JSON.stringify(o) === JSON.stringify(l)));
-        if (!same || one.lines.length !== t.items.filter((x) => wantOn(t, x) && !(x.custom && x.custom.qty === 0)).length + 1) oneBad.push(t.id + ' ' + labelOf(it) + ' ' + jobMode);
+        if (!same || one.lines.length !== starts.lines.length + 1) oneBad.push(t.id + ' ' + labelOf(it) + ' ' + jobMode);
       });
     }));
     none('all ' + WITH.length + ' templates, cash and insurance: every line and total as before', allBad);
