@@ -2352,6 +2352,9 @@
       wovenPriced: has(/^RFG VLY-CLS$/),
       // A per-square package price lists no parts, so it cannot say.
       dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
+      // The maker's own valley rule, read off the shingle on the scope (2026-12-28).
+      shingle: window.NBDRoofSystems ? window.NBDRoofSystems.shingleOf(state.scope) : null,
+      pitch: m.pitch,
     });
     note.textContent = gaps.join(' ');
   }
@@ -9652,6 +9655,7 @@
       reconstructEstimateFromSaved: _reconstructEstimateFromSaved,
       rehydrateFromSaved: rehydrateFromSaved,
       effectiveEstimate: effectiveEstimate,
+      paintRoofDetails: _paintRoofDetails,   // tests/valley-maker-reminder-2026-12-28.test.js
       scopeNames: _scopeNames,   // tests/roof-details-on-quote-2026-12-28.test.js
       roofMinNoteOf: _roofMinNoteOf,   // tests/garage-roof-beside-house-2026-12-27.test.js
       claimVersionEstimate: claimVersionEstimate,   // tests/estimate-claim-version-2026-12-17.test.js
