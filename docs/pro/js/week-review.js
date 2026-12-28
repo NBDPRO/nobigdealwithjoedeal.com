@@ -51,6 +51,7 @@
     return '<a class="wr-link" href="/pro/customer.html?id=' + encodeURIComponent(l.id) + '">' + esc(text || leadName(l)) + '</a>';
   }
   function money(c) { return N().fmtMoney(c); }
+  function exact(c) { const n = Number(c) || 0; return (n < 0 ? '-$' : '$') + (Math.abs(n) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function stageLabel(k) { return typeof window.stageLabel === 'function' ? window.stageLabel(k) : k; }
   function toast(m, t) { if (typeof window.showToast === 'function') window.showToast(m, t || 'info'); }
   function ymd(ms) { return N().ymd(ms); }
@@ -292,14 +293,14 @@
       }).join('') + '</tr>';
     }).join('');
     const csv = _csv
-      ? '<div class="wr-csv-preview"><strong>' + esc(_csv.sourceLabel) + '</strong> — ' + _csv.rows.length + ' charges' + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') + ':<ul class="wr-list wr-list-tight">' +
-          Object.keys(_csv.byMonth).sort().reverse().map((m) => '<li>' + esc(m) + ': ' + money(_csv.byMonth[m]) + '</li>').join('') + '</ul>' +
+      ? '<div class="wr-csv-preview"><strong>' + esc(_csv.sourceLabel) + '</strong> — ' + _csv.rows.length + (_csv.rows.length === 1 ? ' row' : ' rows') + (_csv.skipped ? ', ' + _csv.skipped + ' rows skipped' : '') + ':<ul class="wr-list wr-list-tight">' +
+          Object.keys(_csv.byMonth).sort().reverse().map((m) => { const was = Number((months[m] || {})[_csv.key]) || 0; return '<li>' + esc(m) + ': <strong>' + exact(_csv.byMonth[m]) + '</strong>' + (was && was !== _csv.byMonth[m] ? ' <span class="wr-dim">replaces ' + exact(was) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
           '<div class="wr-row-end"><button type="button" class="wr-btn wr-btn-ghost" data-wr="csv-cancel">Cancel</button>' +
           '<button type="button" class="wr-btn wr-btn-primary" data-wr="csv-save">Save these months</button></div></div>'
       : '';
     return '<div class="wr-dim wr-small">Monthly spend per paid source. When a lead has no price of its own, its cost is that month’s spend ÷ that month’s leads from the source. Owner-only.</div>' +
       '<div class="wr-table-wrap"><table class="wr-table wr-spend">' + head + rows + '</table></div>' +
-      '<div class="wr-csv"><label class="wr-dim" for="wrCsvFile">Import a billing CSV (Thumbtack: Billing › Download) — date + amount columns:</label>' +
+      '<div class="wr-csv"><label class="wr-dim" for="wrCsvFile">Import a billing CSV (Thumbtack: Billing › Download) — date + amount columns. An amount of 0 sets that month to $0:</label>' +
         '<div class="wr-row-end"><select class="wr-sel" id="wrCsvSource" aria-label="Source the CSV is for">' +
           sources.map((s) => '<option value="' + esc(Nn.spendKey(s)) + '">' + esc(Nn.normalizeSource(s)) + '</option>').join('') + '</select>' +
           '<input type="file" id="wrCsvFile" accept=".csv,text/csv" class="wr-file"></div></div>' + csv;
