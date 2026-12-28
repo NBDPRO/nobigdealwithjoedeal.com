@@ -2428,7 +2428,8 @@
     const gaps = S.roofDetailGaps(state.roofDetails, {
       valleyLf: m.valleyLf,
       metalPriced,
-      wovenPriced: has(/^RFG VLY-CLS$/),
+      // A quote saved before 2026-12-28 still prints "Closed Valley (Woven)" until it is edited. A new one never does.
+      wovenPriced: !!(state._reopenedClean && ((state._reopenedDoc || {}).rows || []).some((r) => r && r.code === 'RFG VLY-CLS' && /woven/i.test(String(r.desc || r.name || '')))),
       // A per-square package price lists no parts, so it cannot say.
       dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
       // The maker's own valley rule, read off the shingle on the scope (2026-12-28).

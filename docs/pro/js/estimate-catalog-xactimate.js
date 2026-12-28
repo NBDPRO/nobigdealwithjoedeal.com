@@ -511,9 +511,9 @@
   A({ code:'RFG VLY-OPN', name:'Valley Metal Open-Style Aluminum', sub:'valley', cat:'roofing', unit:'LF', mat:4.25, lab:4.65,
       tier:'better', reason:'Open valley metal provides positive drainage.',
       tags:['valley','metal','open','aluminum'] });
-  A({ code:'RFG VLY-CLS', name:'Closed Valley (Woven)', sub:'valley', cat:'roofing', unit:'LF', mat:0, lab:3.25,
-      desc:'Woven closed valley — labor only, uses field shingles.', tier:'good',
-      reason:'Closed woven valley per NRCA low-cost alternative.',
+  A({ code:'RFG VLY-CLS', name:'Closed Valley (Shingled)', sub:'valley', cat:'roofing', unit:'LF', mat:0, lab:3.25,
+      desc:'Closed valley covered with the field shingles, labor only.', tier:'good',
+      reason:'Closed valley per NRCA low-cost alternative.',
       tags:['valley','closed','woven','labor-only'] });
   A({ code:'RFG PIPE-STD', name:'Pipe Boot / Plumbing Vent Flashing', sub:'flashing', cat:'roofing', unit:'EA', mat:18, lab:28,
       desc:'Standard neoprene-collared aluminum pipe flashing.', tier:'good',
