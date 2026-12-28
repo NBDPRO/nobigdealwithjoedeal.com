@@ -814,6 +814,7 @@
     "roof-systems-2026-12-22.test.js",
     "whole-roof-counts-2026-12-25.test.js",
     "ice-water-openings-2026-12-28.test.js",
+    "no-underlayment-under-ice-2026-12-28.test.js",
     "price-import-sweep-2026-12-26.test.js",
     "quickmeasure-import-2026-12-25.test.js",
     "signed-paperwork-2026-12-25.test.js",

@@ -688,7 +688,8 @@
   //
   // Version 5 (Joe, 2026-12-28): his crews lay no underlayment under the ice & water at
   // the eaves and in the valleys, so new quotes stop charging for it there. The 6 in
-  // the two share along each edge stays (iceUnderSq).
+  // the two share along each edge stays (iceUnderSq). NBD's own rule: another company
+  // on the CRM says how its crews work.
   const QTY_RULES = 5;
   // The rules a saved estimate was counted by; anything else reads today's.
   function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
@@ -708,7 +709,8 @@
   const ICE_DECK = /^RFG IWS-(TAMKO-)?FC$/;
   // `items` are catalog lines; `qtyOf` counts one of them.
   function iceUnderSq(items, ctx, qtyOf) {
-    if (ctx.qtyRules < 5 || items.some((l) => l && ICE_DECK.test(l.code))) return 0;
+    const own = window.NBDRoofSystems;
+    if (ctx.qtyRules < 5 || !(own && own.isPlatform && own.isPlatform()) || items.some((l) => l && ICE_DECK.test(l.code))) return 0;
     const laid = items.reduce((n, l) => n + (l && ICE_BAND.test(l.code) ? qtyOf(l) * (l.code === 'CUP IWS-E' ? 0.03 : 1) : 0), 0);
     const covered = (Math.max(0, ctx.eaveLf) * (2.75 * ctx.iceCourses - 0.25) + Math.max(0, ctx.valleyLf) * 2) / 100;
     return Math.min(covered, laid);

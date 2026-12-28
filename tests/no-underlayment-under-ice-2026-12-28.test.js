@@ -59,7 +59,24 @@ console.log('\n4. The material order and the build scope read the same count');
   ok('a garage follows its own eaves', two.length === 2 && two[1].quantity < 480 * 1.15 / 100, two.map((l) => l.quantity));
 }
 
-console.log('\n5. Saved quotes keep their counts');
+console.log('\n5. The sentence on the quote');
+{
+  const S = require('../docs/pro/js/estimate-scope-standard.js');
+  w.NBDEstimateScope = w.NBDEstimateScope || S;
+  const said = (codes, m) => w.EstimateFinalization.scopeData({ lines: codes.map((c) => ({ code: c, quantity: 5, subcategory: cat.find(c).sub })), total: 1 }, { measurements: Object.assign({}, M, m) }).included.find((l) => /^Underlayment/.test(l.label)).text;
+  const OLD = 'Underlayment is installed over the full deck, with ice and water barrier at the eaves, valleys and other vulnerable areas.';
+  const NOW = 'Ice and water barrier is installed at the eaves, valleys and other vulnerable areas, and underlayment covers the rest of the deck.';
+  const ROOF = ['RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS'];
+  ok('a new quote says where each one goes', said(ROOF) === NOW, said(ROOF));
+  ok('a quote saved before says what it said', [1, 2, 3, 4].every((r) => said(ROOF, { qtyRules: r }) === OLD));
+  ok('…and so does Beyond, whose underlayment does cover the deck', said(['RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC']) === OLD);
+  ok('the package copy reads the same', said(ROOF, { eaveLf: 100 }) === NOW);
+  const other = require('./lib/estimate-world')(false);
+  ok('another company on the CRM keeps the whole deck, in the count and in the words', near(other.EstimateLogic.resolveEstimate([line('RFG SYN'), line('RFG IWS')], M, { tier: 'better', mode: 'insurance' }).lines[0].quantity, 27.6)
+    && other.EstimateLogic.iceUnderSq([{ code: 'RFG IWS' }], other.EstimateLogic.buildContext(M), () => 5) === 0);
+}
+
+console.log('\n6. Saved quotes keep their counts');
 ok('rules 1 to 4 count the whole deck', [1, 2, 3, 4].every((r) => near(count(['RFG SYN', 'RFG IWS'], { qtyRules: r }), 27.6)));
 const total = () => T.effectiveEstimate().total;
 for (const rules of [undefined, 4, 3, 2, 1]) {

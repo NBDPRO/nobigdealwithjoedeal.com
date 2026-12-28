@@ -84,6 +84,11 @@
       text: 'The new roofing is fastened or attached the way its manufacturer requires for the product and the roof slope.' }
   });
 
+  // New NBD quotes (counting rules 5, 2026-12-28): the crews lay no underlayment under the ice and water at the eaves and
+  // in the valleys, and the quote does not charge for it. A quote saved before keeps its sentence and its count.
+  const ICE_ALONE_TEXT = 'Ice and water barrier is installed at the eaves, valleys and other vulnerable areas, and underlayment covers the rest of the deck.';
+  const NON_SHINGLE_ICE_ALONE_TEXT = 'The underlayment or base layers your roof system calls for are installed on the deck before the new roofing goes on.';
+
   // ── roof details picked per estimate (2026-12-28) ──────────────────────
   // Stored on the estimate as roofDetails { valley, boot, drip }. They price nothing.
   // valley is one of these keys; 'none' (this roof has no valleys) prints no line. Joe does all of them, by the job
@@ -349,6 +354,7 @@
    * @param {object} profile  companyProfile (reads profile.estimateScope)
    * @param {object} ctx      { squares }  measured roof squares, if known
    *                          { covering } 'other' for a roof that is not shingles (see NON_SHINGLE_SCOPE_LINES)
+   *                          { iceAlone } true when no underlayment goes under the ice and water (see ICE_ALONE_TEXT)
    *                          { roofDetails } the details picked on this estimate (roofDetailLines), after the flashings line
    *                          { measured } true only when a measurement report supplied the squares (see isReportMeasured)
    * @returns {Array<{key,label,text}>}  never contains an empty line; a tenant
@@ -368,6 +374,7 @@
     DEFAULT_SCOPE_LINES.forEach(function (std) {
       const def = (ctx.covering === 'other' && NON_SHINGLE_SCOPE_LINES[std.key]) ? Object.assign({ key: std.key }, NON_SHINGLE_SCOPE_LINES[std.key]) : std;
       let template = (def.key === 'sweeps' && passes !== 2) ? SWEEPS_COUNT_ONLY_TEXT : def.text;
+      if (def.key === 'underlayment' && ctx.iceAlone === true) template = ctx.covering === 'other' ? NON_SHINGLE_ICE_ALONE_TEXT : ICE_ALONE_TEXT;
       if (Object.prototype.hasOwnProperty.call(overrides, def.key) && typeof overrides[def.key] === 'string') {
         template = overrides[def.key];            // '' = the tenant removed this line
       }

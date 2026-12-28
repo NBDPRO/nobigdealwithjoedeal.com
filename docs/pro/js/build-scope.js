@@ -54,7 +54,7 @@
         .concat(!f.openings || f.iceOpenings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
       (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : r.name === ICE_OPENINGS ? ['Ice barrier around each one'] : ['Tape on the eave rows, showing how far up they run'])],
     [/^RFG VLY/, 2, (f) => ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : []), ['Each valley before shingles']],
-    [/^RFG (SYN|15F|30F|VB)/, 2, ['Laps over the ice barrier. Each row laps over the one below, so water runs out.'], ['Each slope covered']],
+    [/^RFG (SYN|15F|30F|VB)/, 2, (f) => [(f.ice === 'Eaves and valleys' || f.ice === 'Eaves, valleys and around openings' ? 'Laps 6 in. onto the ice barrier.' : 'Laps over the ice barrier.') + ' Each row laps over the one below, so water runs out.'], ['Each slope covered']],
     [/^RFG STRT/, 3, ['Sealant strip along the edge. Overhang by the wrapper.'], ['Eave', 'Rake']],
     [/^RFG NAIL|^CUP FNR/, 3, (f) => [f.nails], []],
     [/^RFG SCRW|^LAB INST-(SH|MT|MB)/, 3, [], []],
