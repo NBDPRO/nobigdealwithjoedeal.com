@@ -54,6 +54,7 @@ const SUB_CATS = ['subcontractor', 'direct_labor'];             // the two Money
 const CORP = /^(s_corp|c_corp|s corporation|c corporation)$/i;
 const CLASS_LABEL = { individual: 'Individual / sole proprietor', partnership: 'Partnership', llc: 'LLC (not taxed as a corporation)', attorney: 'Attorney / law firm', c_corp: 'C corporation', s_corp: 'S corporation', materials_only: 'Materials only' };
 const UNKNOWN_PAYEE = /\b(payee unknown|unknown payee|unknown|unidentified|cash withdrawal|atm withdrawal)\b/i;
+const NOT_BILLED = new Set(['void', 'voided', 'cancelled', 'canceled', 'uncollectible']); // Money's owed rule, less paid and draft
 /** 1099-NEC limit in cents: Money's thresholdCents (a test pins it). */
 const limitCents = (year) => ({ 2024: 60000, 2025: 60000, 2026: 200000 }[year] || 200000);
 
@@ -137,9 +138,13 @@ function build(inp) {
   invoices.forEach((inv) => {
     const list = AM.paymentsOf(inv).map((p) => ({ cents: cents(p.amount), day: dayOf(p.at, tz), refund: p.refund === true, leadId: inv.leadId || '', inv }));
     list.forEach((p) => { if (p.day) paid.push(p); });
-    const got = Math.max(0, cents(inv.total) - (inv.balanceDue != null ? cents(inv.balanceDue) : 0));
     const dated = sum(list.filter((p) => !p.refund && p.day), (p) => p.cents);
-    const loose = (Array.isArray(inv.payments) ? inv.payments : []).some((p) => p && parseFloat(p.amount) && p.at == null && p.date == null);
+    const looseCents = sum((Array.isArray(inv.payments) ? inv.payments : []).filter((p) => p && parseFloat(p.amount) && p.at == null && p.date == null), (p) => cents(p.amount));
+    const loose = looseCents !== 0, status = String(inv.status || '').toLowerCase();
+    // Voiding sets the balance to 0 with nothing paid, and an unpaid invoice may never have recorded a balance.
+    // On those, only a payment somebody typed in is a payment.
+    const typedOnly = NOT_BILLED.has(status) || (inv.balanceDue == null && status !== 'paid');
+    const got = typedOnly ? dated + Math.max(0, looseCents) : Math.max(0, cents(inv.total) - cents(inv.balanceDue || 0));
     if (got - dated >= 1 && (loose || !list.some((p) => !p.refund && p.day))) undated.push({ inv, cents: got - dated });
     if (shadow.has(inv.id) && list.some((p) => p.day && inYear(p.day))) twice.push({ inv, cents: sum(list.filter((p) => inYear(p.day)), (p) => p.cents) });
   });

@@ -159,7 +159,7 @@
       'js/external-invoice.js?v=1',
       // One-tap overdue reminder (2026-10-01): the Collections queue's "Remind".
       'js/invoice-reminder.js?v=11',
-      'js/money-dashboard.js?v=20'
+      'js/money-dashboard.js?v=21'
     ],
     repos: [
       'js/rep-os.js?v=4'
