@@ -52,6 +52,7 @@ const FLAT_USER_COLLECTIONS = [
   // Receipt images live in Storage under receipts/{uid}/ (see the Storage
   // prefix cleanup); the Firestore doc only holds receiptStoragePath.
   { name: 'expenses' },
+  { name: 'expenseImports' }, // one record per bulk expense import (expense-import.js); server-only
   // Yard-sign placements (yard-signs.js, 2026-09-29). Owner-keyed on userId;
   // photos live in Storage under yard-signs/{uid}/.
   { name: 'yardSigns' },
