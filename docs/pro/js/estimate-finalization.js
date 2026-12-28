@@ -830,7 +830,7 @@
     // The quantities on this copy are order quantities. Say what was measured and what the waste factor adds.
     const _S = window.NBDEstimateScope;
     const qtyNote = (_S && _S.itemizedQuantityNote) ? _S.itemizedQuantityNote({ squares: _S.squaresFromMeasurements(meta.measurements), measured: _S.isReportMeasured(meta.measurements),
-      laborMeasured: insurance && (estimate.lines || []).some((l) => l && /^LAB (TO|ADR)/.test(l.code) && Number(l.quantity) > 0 && Math.abs(l.quantity - _S.squaresFromMeasurements(meta.measurements)) < 0.02),
+      laborMeasured: insurance && _S.laborOnMeasured(estimate.lines, meta.measurements),
       waste: (estimate.context && estimate.context.waste) || (meta.measurements && meta.measurements.waste) }) : '';
 
     // Header block
@@ -1807,6 +1807,8 @@ ${orderLines}
     fmtDate,
     fmtCodeRefs,
     groupByCategory,
+    // The parts plain-scope.js and build-scope.js build their pages from (2026-12-28).
+    docParts: { quoteLead: _quoteLead, resolveBrand, brandHeaderHtml, buildBaseCss, categorySections, photoBlock, validityText, isInsuranceJob: _isInsuranceJob },
     BASE_CSS
   };
 

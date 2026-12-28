@@ -299,7 +299,7 @@ T.section('CRM-046: one valid-through value for record and PDF');
   const field = K.parseTags(SRC).byId('v2validThrough');
   ok('the field is a native date input bound to state.validThrough, with its hint linked',
     !!field && field.attr('type') === 'date' && field.attr('data-state') === 'validThrough' && field.attr('aria-describedby') === 'v2validThroughHint');
-  ok('an expired date blocks the customer formats, not the Internal View (the print gate)', /format !== 'internal-view' && meta\.estimate\.validThrough\.days < 1/.test(SRC));
+  ok('an expired date blocks the customer formats, not the Internal View or the build scope (the print gate)', /const inHouse = format === 'internal-view' \|\| format === 'build-scope';/.test(SRC) && /if \(!inHouse && meta\.estimate\.validThrough\.days < 1\)/.test(SRC));
   const wz = K.loadInVm('docs/pro/js/estimate-v3-wizard.js', { window: { EstimateV2UI: { getState: () => ({}) }, _leads: [] }, console,
     document: { getElementById: () => null } });
   const tags = (wz.window.EstimateV3 && wz.window.EstimateV3._test.TAGS) || [];

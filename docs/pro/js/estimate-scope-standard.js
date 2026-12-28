@@ -302,6 +302,13 @@
     return raw !== null && rep !== null && Math.round(raw) === Math.round(rep);
   }
 
+  // True when a tear-off, steep or height labor line carries the measured squares, not the waste-padded ones
+  // (insurance scopes since 2026-12-28). Older saved scopes keep their quantities, so the lines decide, not the date.
+  function laborOnMeasured(lines, m) {
+    const sq = squaresFromMeasurements(m);
+    return sq !== null && (Array.isArray(lines) ? lines : []).some(function (l) { return !!l && /^LAB (TO|ADR)/.test(l.code) && Number(l.quantity) > 0 && Math.abs(l.quantity - sq) < 0.02; });
+  }
+
   function roofQuantityText(squares, measured) {
     const sq = _posNum(squares);
     if (sq === null) return '';
@@ -415,6 +422,7 @@
     resolveNotIncluded: resolveNotIncluded,
     roofQuantityText: roofQuantityText,
     itemizedQuantityNote: itemizedQuantityNote,
+    laborOnMeasured: laborOnMeasured,
     squaresFromMeasurements: squaresFromMeasurements,
     isReportMeasured: isReportMeasured,
     oneLineScope: oneLineScope,
