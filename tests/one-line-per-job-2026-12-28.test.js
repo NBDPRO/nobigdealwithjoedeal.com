@@ -76,8 +76,9 @@ ok('every folded line comes back', old.every((c) => st.scope.some((s) => s.code 
 ok('…at the same total', total() === doc.grandTotal, [total(), doc.grandTotal]);
 st._reopenedClean = false; const again = T.buildSavePayload(T.effectiveEstimate(), st);
 ok('…and after an edit and another save', again.grandTotal === doc.grandTotal && old.every((c) => again.rows.some((r) => r.code === c)), [again.grandTotal, doc.grandTotal]);
+const kept = () => SIZES.map((c) => T.effectiveEstimate().lines.filter((l) => l.code === c).map((l) => [l.quantity, l.lineTotal]).join()).join('|'), before = kept();
 UI.updateMeasurement('pipes', 4);
-ok('a count that leaves the roof the same size leaves its dumpsters alone', SIZES.every((c) => st.scope.some((s) => s.code === c)) && total() === doc.grandTotal);
+ok('a count that leaves the roof the same size leaves its dumpsters alone', SIZES.every((c) => st.scope.some((s) => s.code === c)) && kept() === before, [before, kept()]);
 start(roof(20)); UI.addToScope('RFG SYN'); UI.addToScope('DSP 10YD'); total(); save('new1'); T.rehydrateFromSaved('new1');
 UI.updateMeasurement('rawSqft', 3000);
 ok('one saved today, reopened and measured bigger, still has its dumpster', bins() === 'DSP 30YD' && T.effectiveEstimate().lines.find((l) => l.code === 'DSP 30YD').quantity === 1, bins());
