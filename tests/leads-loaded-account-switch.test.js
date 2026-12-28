@@ -762,6 +762,76 @@ function bootPage(mode, claimsOf) {
     ids(p).length === 0 && p.win._savedCopyUp === false && p.calls.painted[p.calls.painted.length - 1] === '', JSON.stringify(p.calls.painted));
 }
 
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n10. stuck behind another tab (J-078) — take the shared connection over, then read again');
+// ═════════════════════════════════════════════════════════════════════
+const timedOut = () => new Error('getDocs(leads) timeout after 10000ms');
+function stuckPage(fail) {
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice(0, 1);
+  p.failFor[A] = fail;
+  p.asks = 0;
+  p.win.NBDFirestoreSync = { takeConnection: async () => { p.asks++; delete p.failFor[A]; return true; } };
+  return p;
+}
+{
+  const p = stuckPage(timedOut());
+  await p.bootAs(A);
+  ok('no answer in 10 s: the other tabs are asked to let go, once', p.asks === 1, 'asks ' + p.asks);
+  ok('...and the read that follows brings the full list', p.win._leadsLoaded === true && ids(p).length === 3, JSON.stringify(ids(p)));
+}
+{
+  const p = stuckPage(timedOut());
+  const real = p.win.getDocs; let cached = 1;   // the first read after the hand-over is answered by this device
+  p.win.getDocs = async (q) => { const s = await real(q); return cached-- > 0 ? Object.assign(s, { metadata: { fromCache: true } }) : s; };
+  const loading = p.bootAs(A); await settle(40);
+  ok('an answer from this device during the hand-over is not taken as the server\'s', p.win._leadsLoaded !== true && p.win._savedCopyUp === true);
+  p.timers.forEach((fn) => fn()); await loading;  // the 3 s pause
+  ok('...it asks again and Edit opens on the server\'s answer', p.win._leadsLoaded === true && p.win._savedCopyUp === false && p.win._leadsFromCache === false);
+}
+{
+  const p = stuckPage(errOf('permission-denied'));
+  await p.bootAs(A);
+  ok('a refusal is an answer: no other tab is disturbed', p.asks === 0, 'asks ' + p.asks);
+}
+{
+  const p = stuckPage(timedOut());
+  p.win.navigator.onLine = false;
+  await p.bootAs(A);
+  ok('offline: no other tab is disturbed', p.asks === 0, 'asks ' + p.asks);
+}
+{
+  const p = stuckPage(timedOut());
+  delete p.win.NBDFirestoreSync;                 // iPhone, or a page without the hand-over
+  await p.bootAs(A);
+  ok('nothing to ask: the load fails the way it did before, saved customers still up', p.win._leadsLoaded !== true && ids(p).join() === 'a1', JSON.stringify(ids(p)));
+}
+{
+  // The profile read is the one left hanging (seen live: 16 s after the customers had loaded).
+  const b = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  const every = new Map(); let n = 0, asks = 0;
+  b.w.setInterval = (fn, ms) => { every.set(++n, { fn, ms }); return n; };
+  b.w.clearInterval = (id) => { every.delete(id); };
+  b.w.NBDFirestoreSync = { takeConnection: async () => { asks++; return true; } };
+  const tenSec = () => [...every.values()].filter((t) => t.ms === 10000);
+  const release = b.p.hold(A);
+  b.signIn(A); await settle(40);
+  ok('harness: the profile read is being watched', tenSec().length === 1);
+  tenSec().forEach((t) => t.fn()); await settle();
+  ok('customers still loading: the profile leaves the asking to them', asks === 0);
+  release(); await settle(40);
+  tenSec().forEach((t) => t.fn()); await settle();
+  ok('customers in, profile still silent: it asks, once', asks === 1 && tenSec().length === 0, 'asks ' + asks);
+  b.profile[A](); await settle();
+  const c = bootPage('multi', () => ({ owner: true, role: 'company_admin', companyId: A }));
+  const e2 = new Map(); let k = 0;
+  c.w.setInterval = (fn, ms) => { e2.set(++k, ms); return k; };
+  c.w.clearInterval = (id) => { e2.delete(id); };
+  c.signIn(A); await settle(40); c.profile[A](); await settle();
+  ok('a profile that answers is no longer watched', ![...e2.values()].includes(10000));
+}
+
 await settle();
 ok('no promise rejection escaped the code under test anywhere in this suite',
   escapedRejections.length === 0, escapedRejections.join(' | '));

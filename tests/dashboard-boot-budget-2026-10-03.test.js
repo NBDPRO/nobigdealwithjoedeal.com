@@ -372,6 +372,9 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // +2 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): a paid job is not billed
 // again (invoice-pipeline.js) and a new copy of an estimate is not hidden (customer-estimate-rows.js). Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
+// takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
+SHIPPED_CEILING.localBytes += 1 * 1024;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
