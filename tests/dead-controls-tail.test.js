@@ -176,7 +176,7 @@ console.log('DEAD CONTROLS — palette globals, lazy bundles, maps redraw, toast
   // them offline; behaviour in tests/photo-queue-unblock-2026-11-14.test.js.
   ok('camera fallback saves picked files through the queue and always reports',
     /fallback\.onchange = \(e\) => _saveFallbackFiles\(/.test(pe)
-    && /_saveBurstShot\(file, leadId, null\)/.test(pe)
+    && /_saveBurstShot\(file, leadId, null, part\)/.test(pe)
     && /Could not save the selected photos/.test(pe));
   // The real toast global this all rides on must stay early on dashboard.
   const boot = read('dashboard-ui-prefs-boot.js');
