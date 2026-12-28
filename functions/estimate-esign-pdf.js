@@ -120,7 +120,7 @@ class Layout {
  *   companyName, sellerAddress, title, estimateNumber, preparedDate (string),
  *   customer: { name, address, phone, email },
  *   lines: [{ name, quantity, lineTotalCents }], scopeNote (one sentence under the scope, or ''), tierName, totalCents,
- *   roofDetails: [{ label, text }] (the valley, pipe boot and drip edge lines the quote prints; [] or absent = none),
+ *   roofDetails: { valley, boot, drip } | null (the picks saved on the estimate; printed in the quote's own words),
  *   depositPlan: { label, valueText, summary, rows: [{ label, due, amountText }] } | null,
  *   signers: [{ id, name }],
  *   clauseSet: ClauseSet.renderV1 result + party (flag docClauseSetV1, set by the caller) | absent = today's document
@@ -231,7 +231,7 @@ async function buildEstimateContractPdf(input) {
       : 'The work described in your estimate.', { gap: 2 });
   }
   if (i.scopeNote) L.text(i.scopeNote, { size: 9.5, gap: 2 });
-  const details = Array.isArray(i.roofDetails) ? i.roofDetails.filter((d) => d && d.label && d.text) : [];
+  const details = i.roofDetails ? require('./estimate-scope-standard').roofDetailLines(i.roofDetails) : [];
   if (details.length) {
     L.y -= 4;
     L.ensure(40);

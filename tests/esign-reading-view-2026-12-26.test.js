@@ -59,7 +59,7 @@ const CASES = {
   '3 line items in Ohio': { state: 'OH', lines: lines(3), tierName: 'Preferred' },
   '45 line items over two pages': { lines: lines(45) },
   'a deposit plan': { depositPlan: { label: 'Due at signing', valueText: '$7,500.00', summary: 'Half now, half when done.', rows: [{ label: 'Deposit', due: 'at signing', amountText: '$7,500.00' }, { label: 'Balance', due: 'on completion', amountText: '$7,500.00' }] } },
-  'the roof details': { state: 'OH', lines: lines(3), roofDetails: [{ label: 'Valleys', text: 'Closed-cut. Shingles from one side of the roof run across the valley.' }, { label: 'Pipe boots', text: 'New pipe boots. Color: Black.' }] },
+  'the roof details': { state: 'OH', lines: lines(3), roofDetails: { valley: 'closed', boot: 'Black', drip: 'White' } },
   'two signers in Kentucky': { state: 'KY', signers: [{ id: 'signer', name: 'Pat Homeowner' }, { id: 'cosigner', name: 'Sam Homeowner' }] },
   'the clause set': { clauseSet: { refs: ['A_V1'], missing: [], party: { paragraphs: ['This is between **Acme** and the homeowner.'] }, partyBlock: { nameLine: 'Acme Roofing', byLine: 'By: Al Acme, Managing Member' },
     sections: [{ title: 'Warranty', items: [{ paragraphs: ['**Workmanship.** What we promise.', 'And a second paragraph.'] }, { byRef: true, paragraphs: ['Printed elsewhere.'] }] }] } },

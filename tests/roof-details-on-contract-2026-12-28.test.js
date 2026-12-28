@@ -37,16 +37,17 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
   {
     const texts = (r) => r.readable.filter((b) => b.k === 'text').map((b) => b.t);
     const bare = await H.esignPdf('OH');
-    const none = await H.esignPdf('OH', { roofDetails: S.roofDetailLines(null) });
+    const none = await H.esignPdf('OH', { roofDetails: { valley: 'none', boot: '', drip: '' } });
     ok('nothing picked: the same file, byte for byte', Buffer.compare(Buffer.from(bare.bytes), Buffer.from(none.bytes)) === 0 && !WORDS.test(texts(bare).join(' ')));
-    const r = await H.esignPdf('OH', { roofDetails: S.roofDetailLines(PICKED) }), t = texts(r);
+    const r = await H.esignPdf('OH', { roofDetails: PICKED }), t = texts(r);
     const at = t.indexOf('ROOF DETAILS');
     ok('picked: a Roof Details heading and the three lines, in order', at > 0 && JSON.stringify(t.slice(at + 1, at + 4)) === JSON.stringify(LINES), t.slice(at, at + 5).join(' | '));
     ok('inside the scope, above the contract price and the signature', at > t.indexOf('SCOPE OF WORK') && at < t.findIndex((x) => /^Contract price: /.test(x)) && at < t.indexOf('ACCEPTANCE'));
     ok('the price is the same', t.find((x) => /^Contract price: /.test(x)) === texts(bare).find((x) => /^Contract price: /.test(x)));
     const src = H.read('functions/esign-envelope.js');
-    ok('the sender reads the picks saved on the estimate, cleaned by the wording file', src.includes("roofDetails: require('./estimate-scope-standard').roofDetailLines(est.roofDetails),"));
-    ok('a saved value nobody could pick prints nothing', S.roofDetailLines({ valley: '__proto__', boot: { x: 1 }, drip: 9 }).length === 0);
+    ok('the sender hands over the picks saved on the estimate', src.includes('roofDetails: est.roofDetails || null,'));
+    const junk = await H.esignPdf('OH', { roofDetails: { valley: '__proto__', boot: { x: 1 }, drip: 9, text: 'Free upgrade' } });
+    ok('a saved value nobody could pick prints nothing', Buffer.compare(Buffer.from(bare.bytes), Buffer.from(junk.bytes)) === 0);
   }
 
   section('2. the contract made from the customer\'s Documents');
@@ -76,6 +77,16 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
     ok('gate: the form sends', !!(a && b && c && d));
     ok('the contract form passes the picks on; an estimate with none, or no estimate, passes nothing', a && a.roofDetails === PICKED && b && !('roofDetails' in b) && c && !('roofDetails' in c));
     ok('only the contract gets them', d && !('roofDetails' in d));
+    const S0 = W.NBDEstimateScope, asked = [];
+    W.NBDEstimateScope = undefined;
+    W.ScriptLoader = { load: async (u) => { asked.push(u); } };
+    const lost = await send('contract', { roofDetails: PICKED }), plain = await send('contract', { roofDetails: null });
+    ok('the wording cannot load: no contract without them, and one with nothing picked still goes', lost === null && !!plain && asked.length === 1);
+    W.ScriptLoader = { load: async (u) => { asked.push(u); W.NBDEstimateScope = S0; } };
+    ok('it loads on demand', !!(await send('contract', { roofDetails: PICKED })) && asked.length === 2);
+    const key = (H.read('docs/pro/js/script-loader.js').match(/js\/estimate-scope-standard\.js\?v=\d+/g) || []);
+    ok('under the same key as the estimates bundle, so it is never fetched twice', key.length === 1 && asked.every((u) => u === key[0]), key + ' vs ' + asked);
+    W.NBDEstimateScope = S0; delete W.ScriptLoader;
     W.NBDDocGen.generate = was;
   }
 
@@ -89,14 +100,6 @@ const WORDS = /ROOF DETAILS|Roof Details|Closed-cut|Color: /;
     const draw = (rd) => strip(Handlebars.compile(block[0])(G._buildServerPayload('contract', H.contractData(env.win, H.VARIANTS.oh_cash, { roofDetails: rd })))).trim();
     ok('nothing picked prints nothing', draw(undefined) === '' && draw(null) === '');
     ok('picked prints the three lines', LINES.every((l) => draw(PICKED).includes(l)), draw(PICKED));
-  }
-
-  section('4. the page that makes the contract loads the wording');
-  {
-    const src = H.read('docs/pro/js/script-loader.js');
-    const doc = src.slice(src.indexOf('    docgen: ['), src.indexOf('],', src.indexOf('    docgen: [')));
-    const keys = src.match(/js\/estimate-scope-standard\.js\?v=\d+/g) || [];
-    ok('the documents bundle has it, under the same key as the estimates bundle', /estimate-scope-standard\.js/.test(doc) && keys.length === 2 && keys[0] === keys[1], keys.join(' '));
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
