@@ -222,7 +222,7 @@ function planSupplementInvoice(o) {
   let jobCredits = [];
   if (o.leadId) {
     const plan = IFE.planJobInvoice(Math.round(total * 100), o.invoices || [], o.jobId,
-      { soleJob: IFE.soleJobOf(o.jobs, o.jobId), since: est.createdAt });
+      { soleJob: IFE.soleJobOf(o.jobs, o.jobId), since: est.createdAt, estimateId: o.estimateId || null });
     if (plan.action === 'open' && plan.invoiceId) return { action: 'open', invoiceId: plan.invoiceId, reason: plan.reason };
     if (plan.action === 'create') jobCredits = (plan.credits || []).slice();
     // Every invoice an already-billed supplement is on is credited, paid or

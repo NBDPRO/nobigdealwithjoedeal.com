@@ -411,11 +411,19 @@
   // "Show N hidden" toggle. Junk is any of:
   //   - a stored total of $1 or less (grandTotal / total / amount present
   //     and ≤ 1 — a record with no total at all is a draft, not junk)
-  //   - "(COPY)" in its name (an untouched Duplicate)
+  //   - "(COPY)" in its name (an untouched Duplicate). One made in the last
+  //     week, or saved again since, stays: Duplicate used to hide its own copy
   //   - the word TEST in its name
   // and never: the lead's primary estimate, one out for or through e-sign,
   // one shared with the homeowner, or a quick quote that was sent.
-  const JUNK_RULE_TEXT = 'a total of $1 or less, "(COPY)" in the name, or the word TEST in the name';
+  const JUNK_RULE_TEXT = 'a total of $1 or less, an old untouched "(COPY)", or the word TEST in the name';
+  function stampMs(v) {
+    if (!v) return 0;
+    if (typeof v.toMillis === 'function') return v.toMillis();
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const n = new Date(v).getTime();
+    return isFinite(n) ? n : 0;
+  }
   function isJunkEstimate(est, opts) {
     if (!est || typeof est !== 'object') return false;
     const o = opts || {};
@@ -425,7 +433,10 @@
     if (est.sharedWithHomeowner === true) return false;
     if (est.type === 'quick_quote' && est.status && String(est.status).toLowerCase() !== 'draft') return false;
     const label = [est.title, est.name].filter(function (s) { return typeof s === 'string'; }).join(' ');
-    if (/\(\s*copy\s*\)/i.test(label)) return true;
+    if (/\(\s*copy\s*\)/i.test(label)) {
+      const made = stampMs(est.createdAt);
+      if (!(made && ((o.now || Date.now()) - made < 7 * 86400000 || stampMs(est.updatedAt) > made))) return true;
+    }
     if (/\btest\b/i.test(label)) return true;
     const hasTotal = est.grandTotal != null || est.total != null || est.amount != null;
     return hasTotal && estimateValue(est) <= 1;
