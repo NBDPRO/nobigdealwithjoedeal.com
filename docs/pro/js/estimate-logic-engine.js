@@ -690,7 +690,7 @@
   const QTY_RULES_2 = {
     'interior-drywall': 'adjustedSqft', 'interior-paint': 'adjustedSqft', 'interior-texture': 'adjustedSqft',
     'INT DW-S': '1', 'INT DW-M': '1', 'INT PNT-T': '1', 'INT PNT-R': '0',
-    'GTR HNG-H': GUTTER_LF, 'GTR EC': GUTTER_LF, 'GTR MITR': GUTTER_LF, 'GTR SPLASH': GUTTER_LF, 'GTR UND-DR': GUTTER_LF,
+    'GTR EC': GUTTER_LF, 'GTR MITR': GUTTER_LF, 'GTR SPLASH': GUTTER_LF, 'GTR UND-DR': GUTTER_LF,
     'LAB CHM-D': '1', 'LAB SKY-D': '1', 'LAB VLY-D': 'eaveLf', 'LAB INST-IWS': 'sq * 0.10',
     'RFG BRD': 'adjustedSqft * deckReplacePct', 'RFG FBLK': 'adjustedSqft * deckReplacePct', 'RFG TMETAL': 'eaveLf', 'SFT TG': 'eaveLf',
     'LND FNC-P': '1', 'LND DRV-P': '1', 'LND GDN-P': '1'
@@ -745,7 +745,6 @@
     'INT DW-S':        '1',
     'INT DW-M':        '1',
     'INT PNT-T':       '1',
-    'GTR HNG-H':       'Math.ceil((' + GUTTER_LF + ') / 2)',   // one every 2 ft
     'GTR EC':          '0',
     'GTR MITR':        '0',
     'GTR SPLASH':      '0',

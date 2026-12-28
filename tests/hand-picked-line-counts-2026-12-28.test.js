@@ -17,7 +17,7 @@ const M = { rawSqft: 2000, waste: 1.15, pitch: 6, eaveLf: 120, rakeLf: 60, ridge
 const count = (code, over) => EL.resolveLineItem(cat.find(code), Object.assign({}, M, over), {}).quantity;
 
 for (const c of ['INT DW-L', 'INT PNT-C1', 'INT PNT-C2', 'INT TEX', 'GTR EC', 'GTR MITR', 'GTR SPLASH', 'GTR UND-DR', 'RFG BRD', 'RFG FBLK', 'RFG TMETAL', 'SFT TG', 'LND FNC-P', 'LND DRV-P', 'LND GDN-P']) ok(c + ' waits for a typed quantity', count(c) === 0, count(c));
-ok('a hanger every 2 ft of gutter', count('GTR HNG-H') === 60 && count('GTR HNG-H', { guttersLf: 151 }) === 76, count('GTR HNG-H'));
+ok('hangers still follow the gutter', count('GTR HNG-H') === 120 && count('GTR HNG-H', { guttersLf: 151 }) === 151, count('GTR HNG-H'));
 ok('valley labor by the valleys', count('LAB VLY-D') === 30 && count('LAB VLY-D', { valleyLf: 0 }) === 0);
 ok('chimney and skylight labor by the count', count('LAB CHM-D') === 2 && count('LAB SKY-D') === 3);
 ok('ice and water labor on the squares it lays', count('LAB INST-IWS') === count('RFG IWS'));

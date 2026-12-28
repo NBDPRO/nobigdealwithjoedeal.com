@@ -2279,7 +2279,9 @@
   // ═════════════════════════════════════════════════════════
 
   function setMode(mode) {
+    const changed = state.mode !== mode;
     state.mode = mode;
+    if (changed) _layersChanged();
     state._reopenedClean = false;   // 3B: mode change → re-resolve
     document.getElementById('v2modePerSq').classList.toggle('active', mode === 'per-sq');
     document.getElementById('v2modeLine').classList.toggle('active', mode === 'line-item');
@@ -2312,7 +2314,9 @@
   }
 
   function setJobMode(jobMode) {
+    const changed = state.jobMode !== jobMode;
     state.jobMode = jobMode;
+    if (changed) _layersChanged();
     state._modePicked = true;   // chosen, so a customer added later never changes it (_modeFromCustomer)
     state._reopenedClean = false;   // 3B: job-mode change → re-resolve
     document.getElementById('v2jobInsurance').classList.toggle('active', jobMode === 'insurance');
@@ -2349,11 +2353,13 @@
 
   // The tear-off line follows the typed layers (estimate-logic-engine.js
   // tearOffCode). A line just added follows by itself; a line reopened from a
-  // saved estimate keeps the one it was quoted with until the layers are changed.
+  // saved estimate keeps the one it was quoted with until its layers, or the way it
+  // is priced, are changed. A package charges for layers itself, so its scope is left
+  // alone and the margin check still says that charge has no cost behind it.
   function _layersChanged() {
     const EL = window.EstimateLogic;
     if (!EL || !EL.TEAR_OFF) return;
-    const to = EL.tearOffCode('LAB TO1', state.measurements.tearOffLayers);
+    const to = EL.tearOffCode('LAB TO1', _perSqOverlayApplies() ? 1 : state.measurements.tearOffLayers);
     state.scope = (state.scope || []).map((x) => {
       if (EL.TEAR_OFF.indexOf(x.code) === -1 || x.code === to) return x;
       const n = Object.assign({}, x, { code: to });
@@ -2363,7 +2369,7 @@
   }
   function _v2SyncLayers() {
     const EL = window.EstimateLogic;
-    if (!EL || !EL.tearOffCode || state._reopenedClean) return;
+    if (!EL || !EL.tearOffCode || state._reopenedClean || _perSqOverlayApplies()) return;
     let changed = false;
     const next = (state.scope || []).map((x) => {
       const to = x && !x.savedCost && !('savedItem' in x) ? EL.tearOffCode(x.code, state.measurements.tearOffLayers) : (x && x.code);

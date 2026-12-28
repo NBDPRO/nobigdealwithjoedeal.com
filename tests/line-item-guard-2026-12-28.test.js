@@ -31,7 +31,7 @@ const ACROSS = {
   'RFG IWS': '3 ft courses along the eaves and valleys, in squares', 'RFG IWS-HT': 'same', 'RFG IWS-TAMKO': 'same', 'RFG IWS-GAF-WW': 'same', 'RFG IWS-GAF-SG': 'same', 'RFG RNB-MEM': 'same', 'LAB INST-IWS': 'the labor for it',
   'RFG STPF-AL': 'one piece per course of wall', 'RFG STPF-CU': 'same',
   'RFG BOX-STD': 'one vent per 300 sq ft', 'RFG BOX-PRE': 'same', 'RFG TURB': 'one per 600 sq ft', 'RFG TURB14': 'one per 800 sq ft', 'RFG SFT-I': 'one vent per 4 ft of eave',
-  'RFG CLIPS': 'two per foot of eave', 'RFG SCRW-M': '80 screws a square', 'RFG CAP-P': '100 caps a square', 'GTR HNG-H': 'one hanger every 2 ft', 'CUP HC': 'one per rafter along the eave',
+  'RFG CLIPS': 'two per foot of eave', 'RFG SCRW-M': '80 screws a square', 'RFG CAP-P': '100 caps a square', 'GTR HNG-H': 'one hanger a foot', 'CUP HC': 'one per rafter along the eave',
   'DSP 10YD': 'picked by the size of the roof', 'DSP 20YD': 'same', 'DSP 30YD': 'same', 'DSP 40YD': 'same',
 };
 // A line whose cost is other lines' costs, and the words its name must carry.

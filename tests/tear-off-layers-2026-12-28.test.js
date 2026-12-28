@@ -59,5 +59,12 @@ ok('a saved estimate keeps the line it was quoted with', tear(st.scope) === 'LAB
 w.EstimateV2UI.updateMeasurement('tearOffLayers', 3); T.effectiveEstimate();
 ok('...until its layers are changed', tear(st.scope) === 'LAB TO3', tear(st.scope));
 
+// A package quote saved with two layers, turned into an insurance scope.
+w.EstimateV2UI.clearScope(); Object.assign(st, { mode: 'per-sq', jobMode: 'cash' }); w.EstimateV2UI.loadPreset('storm-claim'); Object.assign(st.measurements, house(1)); w.EstimateV2UI.updateMeasurement('tearOffLayers', 2);
+const pack = JSON.parse(JSON.stringify(Object.assign({ id: 'p1' }, T.buildSavePayload(T.effectiveEstimate(), st))));
+ok('a package charges for layers itself, so its scope is left alone', tear(st.scope) === 'LAB TO1' && T.effectiveEstimate().perSqTiers.better.addOns.tearOffExtra > 0, tear(st.scope));
+w._estimates = [pack]; T.rehydrateFromSaved('p1'); w.document.getElementById = () => w.document.createElement('div'); w.EstimateV2UI.setJobMode('insurance'); T.effectiveEstimate();
+ok('...and becomes the two-layer line when the job turns to insurance', tear(st.scope) === 'LAB TO2', tear(st.scope));
+
 console.log('tear-off-layers: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
