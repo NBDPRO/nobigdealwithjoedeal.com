@@ -315,17 +315,17 @@
       $('rc-teaser-chips').innerHTML = '';
       $('rc-retry').hidden = !(S.lat != null && S.lon != null);
     } else {
-      $('rc-retry').hidden = !S.data.partial;
+      $('rc-retry').hidden = !(S.data.partial || S.data.stale);
       var h10 = hailWithin10();
       $('rc-teaser-headline').textContent = (c.total > 0)
         ? 'We found ' + c.total + (c.total === 1 ? ' storm report' : ' storm reports') + ' near this address'
-        : 'No major storm reports logged near this address';
+        : 'No hail, wind or tornado reports found near this address';
       $('rc-teaser-sub').textContent = (c.total > 0)
         ? 'Over the last ' + (S.data.years || 5) + ' years within ' + (S.data.radiusMi || 30) + ' miles: ' +
           (c.hail || 0) + ' hail, ' + (c.wind || 0) + ' wind, ' + (c.tornado || 0) + ' tornado' +
           (S.data.maxHail ? ' · hail up to ' + S.data.maxHail + '″' : '') + '.' +
-          (S.data.partial ? ' Some of the records couldn’t be checked just now, so there may be more.' : '')
-        : 'That doesn’t rule out damage. A free inspection is the only way to be sure.';
+          (S.data.partial ? ' Some of the records couldn’t be checked just now, so there may be more.' : '') + staleLine()
+        : 'That doesn’t rule out damage. A free inspection is the only way to be sure.' + staleLine();
       $('rc-teaser-chips').innerHTML =
         chip((c.hail || 0) + ' hail') + chip((c.wind || 0) + ' wind') +
         chip((c.tornado || 0) + ' tornado') + chip((c.stormDays || 0) + ' storm days') +
@@ -335,6 +335,14 @@
     show('rc-teaser', PROGRESS[2]);
     trackStep('form_step_view', 2, { lookup_failed: !!S.data._err });
     gtagEvent('roof_check_history', { events: S.data._err ? -1 : (c.total || 0), lookup_failed: !!S.data._err });
+  }
+  // The lookup failed and the server sent the last good result it kept: say how old it is.
+  function staleLine() {
+    var d = S.data || {}, at = Number(d.reportsThrough || d.fetchedAt) || 0;
+    if (!d.stale) return '';
+    var day = at ? fmtDate(new Date(at).toISOString()) : '—';
+    return (day !== '—' ? ' These records were last checked ' + day + '.' : ' These records may be out of date.') +
+      ' We couldn’t check for newer ones just now.';
   }
   function chip(t) { return '<span class="rc-chip">' + t + '</span>'; }
 
@@ -624,7 +632,7 @@
     $('rc-rep-source').textContent = failed ? 'Storm records for this address could not be checked just now.' :
       'Source: ' + (d.source || 'NWS Local Storm Reports (NOAA)') + '. Report range: ' + (d.years || 5) + ' years within ' + (d.radiusMi || 30) + ' miles.' +
       ((c.total || 0) > notable.length && notable.length ? ' The list shows ' + notable.length + ' of the ' + c.total + ' reports.' : '') +
-      (d.partial ? ' Some of the records could not be checked just now, so there may be more.' : '');
+      (d.partial ? ' Some of the records could not be checked just now, so there may be more.' : '') + staleLine();
     // No map of an address we could not look up: an empty one reads as "nothing nearby".
     ['rc-map', 'rc-map-legend'].forEach(function (id) { var m = $(id); if (m) m.style.display = failed ? 'none' : ''; });
   }

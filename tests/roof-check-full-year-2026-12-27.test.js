@@ -71,7 +71,7 @@ const page = (() => {   // the page's own functions, run with a plain set of ele
     const $ = (id) => els[id] || (els[id] = { style: {}, textContent: '', innerHTML: '', hidden: false });
     const cut = (name) => K.sliceFn(src, name);
     const run = new Function('S', '$', 'show', 'trackStep', 'gtagEvent', 'PROGRESS', 'esc', 'fmtDate', 'stat', 'renderGusts',
-      ['nearWithin', 'hailWithin10', 'chip', 'renderTeaser', 'renderReport'].map(cut).join('\n') + '\nrenderTeaser(); renderReport();');
+      ['nearWithin', 'hailWithin10', 'staleLine', 'chip', 'renderTeaser', 'renderReport'].map(cut).join('\n') + '\nrenderTeaser(); renderReport();');
     run({ data, lat: LAT, lon: LON }, $, () => {}, () => {}, () => {}, {}, String, String, (n, t) => '[' + n + ' ' + t + ']', () => {});
     return els;
   };

@@ -149,6 +149,7 @@ function loadPage(fetchImpl, extra) {
     setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
   };
   Object.assign(sandbox, extra || {});
+  vm.runInNewContext(read('docs/pro/js/storm-time.js'), sandbox, { filename: 'storm-time.js' });
   vm.runInNewContext(read('docs/assets/js/roof-check.js'), sandbox, { filename: 'roof-check.js' });
   const click = (action) => clickHandler({ target: { closest: (sel) => (sel === '[data-action]' ? { dataset: { action } } : null) } });
   win._rcAc = [{ display_name: '123 Main St, Cincinnati, OH', lat: String(LAT), lon: String(LON) }];
@@ -172,7 +173,7 @@ const GOOD = { counts: { total: 3, hail: 2, wind: 1, tornado: 0, stormDays: 2 },
   events: [{ date: '2026-05-17T00:25:00Z', type: 'hail', magnitude: 1.5, unit: 'in', distanceMi: 2, severity: 'significant' }] };
 const ZERO = { counts: { total: 0, hail: 0, wind: 0, tornado: 0, stormDays: 0 }, maxHail: null, years: 5, radiusMi: 30, events: [], source: 'NWS Local Storm Reports (NOAA) via Iowa Environmental Mesonet' };
 const SERVER_FALLBACK = Object.assign({}, ZERO, { empty: true, source: 'NWS LSR via IEM' });
-const FALSE_ALL_CLEAR = /No major storm reports|doesn.t rule out damage|Light storm history|No individual reports|Report range/;
+const FALSE_ALL_CLEAR = /No hail, wind or tornado reports|No major storm reports|doesn.t rule out damage|Light storm history|No individual reports|Report range/;
 
 let failedStory = null;   // the line the page really posts for a failed lookup
 (async () => {
@@ -307,7 +308,7 @@ let failedStory = null;   // the line the page really posts for a failed lookup
   {
     const p = loadPage(respond(200, ZERO));
     await p.generate();
-    ok('a clean zero-event lookup still says no major storm reports (that IS the verified answer)', p.el('rc-teaser-headline').textContent === 'No major storm reports logged near this address', p.el('rc-teaser-headline').textContent);
+    ok('a clean zero-event lookup says no reports were found (that IS the verified answer)', p.el('rc-teaser-headline').textContent === 'No hail, wind or tornado reports found near this address', p.el('rc-teaser-headline').textContent);
     ok('…with Retry hidden', p.el('rc-retry').hidden === true);
     const g = loadPage(respond(200, GOOD));
     await g.generate();
@@ -317,6 +318,27 @@ let failedStory = null;   // the line the page really posts for a failed lookup
     ok('…the result, its storm table source line and the lead story carry the real numbers', g.active === 'rc-result'
       && g.posted && g.posted.payload.story === 'ROOF CHECK | 3 events/5yr (2 hail, 1 wind, 0 tornado, max 1.5″) | roof age: 5-10 (asphalt) | signs: none'
       && /Report range: 5 years within 30 miles\. The list shows 1 of the 3 reports\.$/.test(g.el('rc-rep-source').textContent), g.posted && g.posted.payload.story);
+  }
+
+  console.log('\nPAGE — an older kept result says how old it is');
+  {
+    const OLD_AT = Date.parse('2026-12-20T17:00:00Z');
+    const LINE = 'These records were last checked Dec 20, 2026. We couldn’t check for newer ones just now.';
+    const p = loadPage(respond(200, Object.assign({}, GOOD, { stale: true, cached: true, reportsThrough: OLD_AT })));
+    await p.generate();
+    ok('the counts still show, with the day they were checked and Retry', p.el('rc-teaser-headline').textContent === 'We found 3 storm reports near this address'
+      && p.el('rc-teaser-sub').textContent.endsWith(LINE) && p.el('rc-retry').hidden === false, p.el('rc-teaser-sub').textContent);
+    await p.unlock();
+    ok('the full report says so too', p.el('rc-rep-source').textContent.endsWith(LINE), p.el('rc-rep-source').textContent);
+    const z = loadPage(respond(200, Object.assign({}, ZERO, { stale: true, cached: true, reportsThrough: OLD_AT })));
+    await z.generate();
+    ok('an older "none found" says so as well', z.el('rc-teaser-sub').textContent.endsWith(LINE), z.el('rc-teaser-sub').textContent);
+    const n = loadPage(respond(200, Object.assign({}, GOOD, { stale: true, reportsThrough: null })));
+    await n.generate();
+    ok('with no date kept it still says it may be out of date', /These records may be out of date\. We couldn’t check for newer/.test(n.el('rc-teaser-sub').textContent));
+    const f = loadPage(respond(200, Object.assign({}, GOOD, { stale: false, reportsThrough: OLD_AT })));
+    await f.generate();
+    ok('a current result says nothing about age', !/last checked|out of date/.test(f.el('rc-teaser-sub').textContent) && f.el('rc-retry').hidden === true);
   }
 
   console.log('\nPAGE — Retry runs the lookup again and restores the normal teaser when it works');
