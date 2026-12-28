@@ -1480,10 +1480,12 @@
     return out;
   }
   // A garage line's quantity at the garage's own size (null: no formula, one each).
-  function garageQty(item, base, gm) {
+  function garageQty(item, base, gm, items) {
     const EL = window.EstimateLogic;
     if (item.custom || !EL || typeof EL.calcQuantity !== 'function') return null;
     const ctx = EL.buildContext(gm);
+    // No underlayment under this garage's own ice & water either.
+    ctx.undlSq = Math.max(0, ctx.sq - EL.iceUnderSq(items, ctx, (l) => EL.calcQuantity(EL.inferQtyFormula(l, ctx.qtyRules), ctx)));
     const q = EL.calcQuantity(base.qtyFormula || EL.inferQtyFormula(base, ctx.qtyRules), ctx);
     return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
   }
@@ -1564,6 +1566,10 @@
       if (inPackage && !perSqTier) perSqTier = tpl.defaultTier || 'better';
       const gm = garageSized && isGarage(tpl) ? garageMeasurements(tpl, Object.assign({}, measurements, opts.measurements)) : null;
       if (gm) garageM = gm;
+      const garageItems = () => (tpl.items || []).map((it, n) => {
+        const c = itemChoice(entry.itemChoices, n);
+        return it && it.code && lineIncluded(tpl, it, c) ? { code: quotedCode(tpl, entry, it, c, opts) } : null;
+      });
 
       // Overlay, never wholesale: a template's PARTIAL measurements object
       // (e.g. {deckReplacePct: 1}) merges over the typical-house defaults.
@@ -1683,7 +1689,7 @@
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
         if (permit) line.name = permit.name;
-        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm) : null;
+        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm, garageItems()) : null;
         if (garageOwn === 0) return; // no steep charge, valley or hip on this garage
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
