@@ -40,6 +40,9 @@
  *   quickProposal       → quickproposal       (js/quick-proposal-logic.js, js/quick-proposal.js: what's
  *                                              wrong to the job template proposal in the
  *                                              customer's email, J-075, 2026-12-26)
+ *   tamkoRegistrations  → tamkoregistrations  (js/tamko-registrations-logic.js, js/tamko-registrations.js: days
+ *                                              left to register each TAMKO warranty and the year's count,
+ *                                              platform company's owner only, J-090, 2026-12-28)
  *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
@@ -79,7 +82,8 @@
     apptreminders: ['js/estimate-follow-board.js?v=3', 'js/appt-reminders-logic.js?v=1', 'js/appt-reminders.js?v=1'],
     qualifyleads: ['js/lead-qualify-logic.js?v=1', 'js/lead-qualify.js?v=1'],
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
-    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3']
+    quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
+    tamkoregistrations: ['css/tamko-registrations.css?v=1', 'js/roof-systems.js?v=2', 'js/job-closeout.js?v=9', 'js/tamko-registrations-logic.js?v=1', 'js/tamko-registrations.js?v=1']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',
@@ -95,7 +99,8 @@
     apptReminders: 'apptreminders',
     qualifyLeads: 'qualifyleads',
     rehashRecap: 'rehashrecap',
-    quickProposal: 'quickproposal'
+    quickProposal: 'quickproposal',
+    tamkoRegistrations: 'tamkoregistrations'
   };
   var requested = {};
 

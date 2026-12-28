@@ -48,6 +48,7 @@ const FEATURES = {
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
+  tamkoRegistrations: ['tamkoregistrations', 'docs/pro/js/tamko-registrations.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -88,7 +89,7 @@ console.log('\nDARK FEATURES: the loader');
   w.flags.followUpBoard = true;
   w.dispatch('nbd:flags-loaded');
   ok('a flag turned on later loads its bundle on the next flags read', w.loads.slice(2).join() === 'followupboard', w.loads);
-  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 14);
+  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 15);
 }
 {
   const w = run(makeWindow({ flags: { bulkCloseStaleLeads: true }, loaded: true }));
@@ -144,9 +145,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   ok('control: script-loader.js itself does not carry the seven bundles (it is a blocking script at its byte ceiling)', !ctx.window.ScriptLoader.bundles.followupboard && !ctx.window.ScriptLoader.bundles.reputation);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
   const B = ctx.window.ScriptLoader && ctx.window.ScriptLoader.bundles;
-  ok('dark-features.js registers exactly fourteen bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 14);
+  ok('dark-features.js registers exactly fifteen bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 15);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
-  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 14);
+  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 15);
   const base = (s) => String(s).split('?')[0];
   Object.keys(FEATURES).forEach((flag) => {
     const [bundle, file] = FEATURES[flag];
@@ -163,7 +164,10 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   // 2026-12-26: supplierpricing brings the item pictures' own sheet, for the same reason.
   const sp = (B.supplierpricing || []).map(base);
   ok('supplierpricing loads the materials list, then the item pictures with their one sheet', sp.join() === 'js/price-materials.js,css/item-photos.css,js/item-photos.js,js/item-photos-bulk.js', sp);
-  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
+  // 2026-12-28: tamkoregistrations brings its own sheet, then the roof lineup and the finished-job rule it reads.
+  const tr = (B.tamkoregistrations || []).map(base);
+  ok('tamkoregistrations loads its sheet, the lineup, the finished-job rule, the logic, then the screen', tr.join() === 'css/tamko-registrations.css,js/roof-systems.js,js/job-closeout.js,js/tamko-registrations-logic.js,js/tamko-registrations.js', tr);
+  ok('no other feature file in a bundle has a .css entry (their sheets are already late-loaded from dashboard.html)', Object.keys(FEATURES).filter((f) => f !== 'productLibraryQxo' && f !== 'supplierPricing' && f !== 'quickProposal' && f !== 'tamkoRegistrations').every((f) => (B[FEATURES[f][0]] || []).every((s) => !/\.css/.test(s))));
 }
 
 console.log('\nDARK FEATURES: dashboard.html');

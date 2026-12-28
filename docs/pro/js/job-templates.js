@@ -1747,6 +1747,7 @@
     // Economy names no shingle line on the customer's paper (roof-systems.js).
     const rsys = window.NBDRoofSystems;
     if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
+    if (rsys && perSqTier) lineItems.forEach(l => { if (l.includedInPackage) l.name = rsys.packageLineName(l.code, l.name, lineItems); });
     lineItems.forEach(l => { if ((l.tags || []).indexOf('garage-roof') !== -1) l.name += ' (garage)'; });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's

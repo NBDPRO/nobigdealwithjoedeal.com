@@ -33,6 +33,10 @@
    Kinds and sums come from job-cost-audit-logic.js (loaded on demand through
    ScriptLoader while the flag is on); the margin is the profit scoreboard's
    (#3494) math. Its one write: the "none on this job" tick.
+
+   TAMKO registration (2026-12-28, flag tamkoRegistrations): on a TAMKO roof the
+   owner also sees the days left to register it, under the prompt. That block is
+   tamko-registrations.js (loaded on demand); it never counts toward the five.
    ══════════════════════════════════════════════════════════════════════ */
 (function (root) {
   'use strict';
@@ -399,6 +403,19 @@
     }, function () { root.__jcoLogicLoading = false; /* the row stays "loading"; the next render tries again */ });
   }
 
+  // ── TAMKO registration: browser part (flag tamkoRegistrations, absent = off) ──
+  var TAMKO_FILES = ['css/tamko-registrations.css?v=1', 'js/roof-systems.js?v=2', 'js/tamko-registrations-logic.js?v=1', 'js/tamko-registrations.js?v=1'];
+  function tamkoHtml(lead, paid, paidKnown) {
+    if (!(root.NBDFlags && typeof root.NBDFlags.enabled === 'function' && root.NBDFlags.enabled('tamkoRegistrations'))) return '';
+    if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
+    var tr = root.NBDTenantRules, SL = root.ScriptLoader;
+    if (root.__jcoTamkoAsked || !SL || typeof SL.load !== 'function' || !(tr && typeof tr.isPlatformTenant === 'function' && tr.isPlatformTenant() === true)) return '';
+    root.__jcoTamkoAsked = true;
+    TAMKO_FILES.reduce(function (p, f) { return p.then(function () { return SL.load(f); }); }, Promise.resolve())
+      .then(function () { if (root._currentLead) api.render(root._currentLead); }, function () { root.__jcoTamkoAsked = false; /* the next render tries again */ });
+    return '';
+  }
+
   function money0(cents) { var CA = costLogic(); return CA ? CA.money(cents) : '$' + Math.round((Number(cents) || 0) / 100); }
 
   // The owner-only detail under the rows: the two kinds, the optional lines, the margin.
@@ -526,7 +543,7 @@
     }
     panel.innerHTML =
       '<div class="jco-head"><div class="panel-title">Finished-job check</div>' +
-        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + drafts;
+        '<span class="jco-count">' + (res.complete ? 'All done' : res.done + ' of ' + res.total) + '</span></div>' + rows + costsBlock + prompt + tamkoHtml(lead, paid, inv !== null) + drafts;
     bind(panel);
     if (costsBlock) bindCosts(panel);
     panel.hidden = false;
