@@ -233,6 +233,7 @@ const WOULD = {
   transcribeVoiceMemo: 'transcribe a voice memo',
   extractReceiptData: 'read a receipt with AI',
   expenseImport: 'save the costs from this file',
+  yearEndPackage: 'build one spreadsheet for your CPA',
   submitInboxReceipt: 'read a receipt into your inbox with AI',
   priceLedgerSave: 'save a store, a supplier item or its pack size',
   priceLedgerRecord: 'record a supplier price in your price history',
