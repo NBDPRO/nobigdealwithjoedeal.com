@@ -25,7 +25,7 @@ ${CSS.map((c) => `<link rel="stylesheet" href="/pro/css/${c}.css">`).join('')}<b
 ${['script-loader', 'nbd-modal', 'photo-cache', 'customer-photo-hub', 'dark-features'].map((c) => `<script src="/pro/js/${c}.js"></script>`).join('')}</body></html>`;
 const PIC = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#6B7280"/><path d="M0 100h400M0 200h400M0 300h400M100 0v100M300 0v100M200 100v100M100 200v100M300 200v100" stroke="#374151" stroke-width="6"/></svg>';
 
-const P = (id, tags, location) => ({ id, data: { leadId: 'pat', userId: 'owner-1', tags, location: location || '', url: 'https://pics.test/' + id, createdAt: '2027-03-09T15:00:00Z', phase: 'Before' } });
+const P = (id, tags, location) => ({ id, data: { leadId: 'pat', userId: 'owner-1', tags, location: location || '', url: 'https://pics.test/' + id, createdAt: '2026-03-09T15:00:00Z', phase: 'Before' } });
 const PHOTOS = [P('a1', ['front_slope', 'overview']), P('a2', ['front_slope']), P('a3', [], 'Ridge'), P('a4', ['chimney']), P('a5', ['back_slope'])];
 
 function seed(o) {
@@ -131,7 +131,7 @@ const FIRE = {
     ok('opened again: the shot still waiting on the phone is counted once', await pg.waitForFunction(() => /1 of 2/.test(document.querySelector('[data-rc-part="left_slope"]').innerText)).then(() => true, () => false) && /2 photos/.test(await row(pg, 'back_slope').innerText()));
 
     await pg.locator('[data-rc="new"]').click();
-    await pg.getByText('0 of 22 parts have photos').waitFor();
+    await pg.waitForFunction(() => /^0 of 22 parts have photos/.test(document.querySelector('#roofCheckModal .rc-sum').innerText));
     ok('a new check starts the count again and says every photo stays', await pg.evaluate(() => /Every photo stays on the job/.test(window.__asked[0]) && !!window._leads[0].roofCheckList.since && window._photoCache.pat.length >= 5) && /Counting photos since/.test(await pg.locator('.rc-note').innerText()));
     await pg.evaluate(() => { window.__deny = true; });
     await row(pg, 'porch').locator('[data-rc="skip"]').click();

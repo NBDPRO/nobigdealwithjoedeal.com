@@ -265,7 +265,8 @@
 
   async function startNew(id) {
     const q = 'Start a new roof check? Every photo stays on the job. Photos taken before now stop counting on this list.';
-    if (!(await (root.nbdConfirm ? root.nbdConfirm(q) : Promise.resolve(root.confirm(q))))) return;
+    const ask = root.nbdConfirm || ((m) => Promise.resolve(root.confirm(m)));
+    if (!(await ask(q))) return;
     S.base = {}; S.shots = {};
     save(id, { since: new Date().toISOString() }, 'New roof check started');
   }
