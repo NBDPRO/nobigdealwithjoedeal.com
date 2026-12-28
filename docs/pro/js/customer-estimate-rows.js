@@ -830,8 +830,9 @@
       if (est[k] === undefined) return;
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
-      // since keeps its fingerprint and does not show an unsigned change.
-      if ((k === 'warrantyPackage' || k === 'roofMin' || k === 'roofDetails') && est[k] == null) return;
+      // since keeps its fingerprint and does not show an unsigned change. The same goes
+      // for roofMin and roofDetails.
+      if (est[k] == null && /^(warranty|roof)/.test(k)) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });
