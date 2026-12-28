@@ -30,6 +30,7 @@ ok('a shingle is the same thing here as in the roof lineup (' + shingleCodes.len
 
 section('Which jobs are asked');
 ok('a gutter or siding job is not', st(job({ crewSheet: null, subType: 'gutters', jobColorChoice: 'White' })).state === 'hide');
+ok('new siding is a full replacement and still is not', st(job({ crewSheet: null, workType: 'full_replacement', trades: ['siding'], jobColorChoice: 'Gray' })).state === 'hide' && st(job({ crewSheet: null, workType: 'full_replacement', trades: ['siding', 'roofing'] })).state === 'nocolor');
 ok('a new roof is, before its crew sheet is made', st(job({ crewSheet: null, subType: 'full_replacement' })).state === 'nocolor');
 ok('a lead that has not signed is not', st(job({ stage: 'estimate_sent' })).state === 'hide');
 ok('a finished job with no photo is left alone', st(job({ stage: 'install_complete' })).state === 'hide' && st(job({ stage: 'closed' })).state === 'hide');

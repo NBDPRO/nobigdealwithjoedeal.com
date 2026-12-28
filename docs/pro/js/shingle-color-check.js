@@ -62,7 +62,10 @@
   /** Is this a job with new shingles on it? A gutter or siding job is never asked. */
   function applies(lead, o) {
     const l = lead || {};
-    return !!((o && o.shingle) || str(l.shingleColor) || NEW_ROOF.indexOf(str(l.subType)) !== -1 || NEW_ROOF.indexOf(str(l.workType)) !== -1);
+    if (o && o.shingle) return true;
+    // New siding is a full replacement too: when the trades are picked, roofing has to be one of them.
+    if (Array.isArray(l.trades) && l.trades.length && !l.trades.some((t) => /^roof/.test(str(t)))) return false;
+    return !!str(l.shingleColor) || NEW_ROOF.indexOf(str(l.subType)) !== -1 || NEW_ROOF.indexOf(str(l.workType)) !== -1;
   }
 
   /** The saved record for the job the lead describes now, or null. */
