@@ -372,6 +372,10 @@ SHIPPED_CEILING.localBytes += 2 * 1024;
 // +2 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): a paid job is not billed
 // again (invoice-pipeline.js) and a new copy of an estimate is not hidden (customer-estimate-rows.js). Own line.
 SHIPPED_CEILING.localBytes += 2 * 1024;
+// +6 KB shipped, deliberate (2026-12-28, needs Joe's OK with the merge): #3790, signed change orders on new invoices. The
+// rule both the invoice and the statement read (customer-estimate-rows.js), its bill lines (invoice-pipeline.js) and the
+// Catch up screen's "Signed by both". CI measured 5,333 B over. Own line.
+SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
@@ -641,6 +645,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 4 * 1024;
 // +1.5 KB shipped, deliberate (2026-12-28, line item audit #3779; Joe's OK to merge it covers this): Call and Text buttons
 // follow a phone edit (customer-edit-modal.js) and a new copy is not hidden (customer-estimate-rows.js). Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 1024 + 512;
+// +2.5 KB shipped, deliberate (2026-12-28, needs Joe's OK with the merge): #3790, see the dashboard line. CI measured
+// 2,241 B over. Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));
