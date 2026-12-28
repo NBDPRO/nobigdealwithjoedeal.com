@@ -2740,9 +2740,9 @@
 
   function clearScope() {
     state.scope = [];
-    state._valleyMetalOff = null;
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    state._valleyMetalOff = null;
     state._reopenedClean = false;   // 3B
     render();
   }
