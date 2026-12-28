@@ -8,6 +8,8 @@
  *   - the crew sheet: roof, shingle, color, the work by line, access, notes;
  *   - the material order: every material line as it is bought (materials-list.js,
  *     brand by brand), one supplier for the order, and any line can name its own.
+ * With flag buildScope on, "Build scope" opens the crew sheet's detail page
+ * beside it: the same signed lines, with where, how and photos (J-092).
  * Every box can be changed. Nothing is saved, ordered or sent until someone
  * presses a button, and Save only saves.
  *
@@ -217,6 +219,14 @@
     if (S.key !== key) { S.key = key; S.open = ''; S.sheet = S.lines = null; } else if (S.open && el.innerHTML) return;
     paint();
   }
+  // The crew sheet's detail page (build-scope.js, J-092), from the same signed estimate. Off unless flag buildScope is on.
+  const buildScopeOn = () => !!(root.NBDFlags && typeof root.NBDFlags.enabled === 'function' && root.NBDFlags.enabled('buildScope'));
+  async function openBuildScope() {
+    const est = estOf();
+    if (!est || !root.NBDMaterials || !(await root.NBDMaterials.ready())) return '';   // loads the estimate files and says so when it can't
+    const V = root.EstimateV2UI;
+    return V && V.openBuildScope ? V.openBuildScope(est, leadOf()) : 'The build scope did not load. Refresh the page and try again.';
+  }
   function paint(message) {
     const el = $('signedPaperwork'), l = leadOf(), est = estOf();
     if (!el || !est) return;
@@ -228,7 +238,9 @@
       + '<div class="pr-muted">Signed ' + esc(new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '. The crew sheet and the material order are filled in from what the customer signed. Check them, change anything, then save. Nothing is ordered or sent by itself.</div>'
       + (CER().hasUnsignedChanges(est) ? '<div class="pr-warn">The estimate has changes the customer has not signed. These use the signed version, so the roof size is left blank.</div>' : '')
       + (older ? '<div class="pr-warn">The customer has signed a newer version since this was saved. Open each one and press Fill in again.</div>' : '')
-      + '<div class="pr-row">' + tab('sheet', 'Crew sheet', s) + tab('order', 'Material order', ord.length) + '</div>'
+      + '<div class="pr-row">' + tab('sheet', 'Crew sheet', s)
+      + (buildScopeOn() ? btn('build-scope', 'Build scope', 'btn-ghost pr-small', 'title="The same job line by line: exact products, where they go, how they go on and the photos to take"') : '')
+      + tab('order', 'Material order', ord.length) + '</div>'
       + (S.open === 'sheet' && S.sheet ? sheetHtml() : S.open === 'order' && S.lines ? orderHtml(est) : '')
       + '<div class="pr-msg" data-pw-msg aria-live="polite">' + esc(message || '') + '</div>';
   }
@@ -290,6 +302,7 @@
       else if (act === 'refill-order') await open('order', true);
       else if (act === 'add') { S.lines.push({ name: '', code: '', qty: 1, unit: 'EA', store: '' }); paint(); }
       else if (act === 'drop') { S.lines.splice(Number(t.dataset.pwI), 1); paint(); }
+      else if (act === 'build-scope') { const m = doc.querySelector('[data-pw-msg]'), said = await openBuildScope(); if (m) m.textContent = said; }
       else if (act === 'copy') { await root.navigator.clipboard.writeText(orderText(S.supplier, S.lines, str(leadOf().address))); toast('List copied', 'success'); }
       else {
         const problem = act === 'save-sheet' ? await saveSheet() : await saveOrder();
@@ -303,6 +316,9 @@
       if (m) m.textContent = 'That did not work: ' + ((e && e.message) || 'try again') + '.';
     } finally { S.busy = false; }
   });
+
+  // The flags can arrive after the panel is drawn.
+  if (typeof root.addEventListener === 'function') root.addEventListener('nbd:flags-loaded', () => { if (S.key) render(); });
 
   root.NBDSignedPaperwork = Object.assign({ render, _s: S }, api);
 })(typeof window !== 'undefined' ? window : null);
