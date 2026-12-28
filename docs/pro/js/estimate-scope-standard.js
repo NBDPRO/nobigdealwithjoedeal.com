@@ -166,6 +166,7 @@
    * What the rep should look at before the quote goes out. For the builder's screen only, never on paper.
    * facts: { valleyLf, metalPriced, dripPriced, wovenPriced }: valley feet on the roof; is valley metal, drip edge or
    * a woven valley line on this estimate. true / false, or undefined when the builder cannot tell (then nothing is said).
+   * shingle and pitch: the shingle's catalog code and the rise per 12, for _valleyMakerNote.
    */
   function roofDetailGaps(raw, facts) {
     const d = cleanRoofDetails(raw) || { valley: '', boot: '', drip: '' }, f = facts || {}, out = [];
@@ -182,7 +183,29 @@
     if (VALLEY_TYPES[d.valley] && d.valley !== 'open' && f.metalPriced === true) out.push('Valley metal is priced on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
     if (VALLEY_TYPES[d.valley] && d.valley !== 'woven' && f.wovenPriced === true) out.push('A woven valley line is on this estimate, but the valleys are picked as ' + _valleyWords(d.valley) + '.');
     if (d.drip && f.dripPriced === false) out.push('A drip edge color is picked, but no drip edge is on this estimate.');
+    const maker = _valleyMakerNote(d.valley, f);
+    if (maker) out.push(maker);
     return out;
+  }
+
+  // What the shingle's own maker says about the picked valley (Joe, 2026-12-28): a reminder, never a block.
+  //   GAF bulletin R-136: no woven valleys with laminated shingles like Timberline (they tend to crack); California
+  //   valleys on Timberline at 4:12 or steeper; open and closed-cut with any shingle.
+  //   TAMKO Heritage instructions (sheet 2919810): they show California style, and send any other valley to TAMKO
+  //   Technical Services. No sheet for the other TAMKO shingles was found, so the words name Heritage.
+  // A shingle these two do not cover, or none on the estimate yet, says nothing.
+  function _valleyMakerNote(valley, f) {
+    const code = String((f && f.shingle) || '');
+    if (!VALLEY_TYPES[valley]) return '';
+    if (/^RFG (240-GAF-|ARM-GAF$)/.test(code)) {
+      if (valley === 'woven') return 'GAF says not to weave the valleys on Timberline shingles, because they tend to crack.';
+      const pitch = _posNum(f.pitch);
+      if (valley === 'california' && pitch !== null && pitch < 4) return 'GAF accepts California style valleys on Timberline at 4/12 or steeper, and this roof is entered as ' + pitch + '/12.';
+    }
+    if (/TAMKO/.test(code) && valley !== 'california') {
+      return 'TAMKO\'s Heritage instructions show California style valleys. Check with TAMKO Technical Services before doing ' + _valleyWords(valley) + ' valleys on this shingle.';
+    }
+    return '';
   }
 
   // The default sweeps sentence above lists two occasions, so it is only true for 2 passes. Any other count prints
