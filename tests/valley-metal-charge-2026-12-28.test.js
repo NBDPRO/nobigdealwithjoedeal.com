@@ -10,6 +10,7 @@
  *   3. the order things are done in does not matter: preset, job template, package, cash or insurance
  *   4. left alone: insurance, saved estimates, repairs, and metal the rep adds by hand
  *   5. a per-square quote drops the valley metal extra the rep typed
+ *   6. the "is off this quote" note shows only while it is true (Lincoln, 2026-12-28)
  *
  * Every roof is made up. Run: node tests/valley-metal-charge-2026-12-28.test.js
  */
@@ -30,7 +31,8 @@ const OTHER = ['closed', 'california', 'woven'], METAL = /^RFG VLY-(W|OPN)$/;
 function builder(opts) {
   const o = Object.assign({ tier: 'better', jobMode: 'cash', mode: 'line-item', preset: 'standard-reroof' }, opts);
   const w = world(o.platform !== false), get = w.document.getElementById;
-  w.document.getElementById = (id) => get(id) || (/^v2(job|tier|valleyMetalLf)/.test(id) ? w.document.createElement() : null);
+  const shown = { v2roofDetails: w.document.createElement(), v2rdNote: w.document.createElement() };
+  w.document.getElementById = (id) => get(id) || shown[id] || (/^v2(job|tier|valleyMetalLf)/.test(id) ? w.document.createElement() : null);
   new Function('window', CARE_PLAN)(w);
   const T = w.EstimateV2UI._test, st = T.getState();
   Object.assign(st, { jobMode: o.jobMode, mode: o.mode, tier: o.tier });
@@ -39,7 +41,8 @@ function builder(opts) {
   if (o.preset) T.loadPreset(o.preset);
   Object.assign(st.measurements, M, o.measurements);
   const est = () => T.effectiveEstimate();
-  return { w, T, st, est, codes: () => st.scope.map((x) => x.code), metal: () => est().lines.filter((l) => METAL.test(l.code)), pick: (v) => T.setRoofDetail('valley', v) };
+  return { w, T, st, est, codes: () => st.scope.map((x) => x.code), metal: () => est().lines.filter((l) => METAL.test(l.code)), pick: (v) => T.setRoofDetail('valley', v),
+    note: () => { T.setRoofDetail('boot', 'Black'); return String(shown.v2rdNote.textContent); } };
 }
 const rest = (e) => J(e.lines.filter((l) => !METAL.test(l.code)).map((l) => [l.code, l.quantity, l.lineTotal]));
 
@@ -128,6 +131,21 @@ console.log('\n5. Per square');
   ok('and back with open metal', a.est().total === with42 && a.st.measurements.valleyMetalLf === 42);
   none.pick('california');
   ok('no extra typed: a per-square price does not move', none.est().total === without);
+}
+
+console.log('\n6. The note tells the truth');
+{
+  const OFF = /Valley metal is off this quote\. Pick Open metal to put it back\./, ON = /Valley metal is priced on this estimate/;
+  const b = builder(); b.pick('closed');
+  ok('the metal is off, and the note says so', OFF.test(b.note()) && !ON.test(b.note()), b.note());
+  b.w.EstimateV2UI.addToScope('RFG VLY-W');
+  ok('put back by hand: the note no longer says it is off, only that it is priced', !OFF.test(b.note()) && ON.test(b.note()), b.note());
+  b.pick('open');
+  ok('open metal: neither note', !OFF.test(b.note()) && !ON.test(b.note()), b.note());
+  const p = builder({ mode: 'per-sq', measurements: { valleyMetalLf: 42 } }); p.pick('woven');
+  ok('per square: off, and says so', OFF.test(p.note()), p.note());
+  p.st.measurements.valleyMetalLf = 42;
+  ok('per square, the feet typed back in: no longer says it is off', !OFF.test(p.note()) && ON.test(p.note()), p.note());
 }
 
 console.log('\n' + pass + ' passed, ' + fails.length + ' failed');

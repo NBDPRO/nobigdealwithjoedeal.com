@@ -2388,14 +2388,16 @@
     if (!note || !on) return;
     const has = (re) => codes.some((c) => re.test(c));
     const m = state.measurements || {};
+    const metalPriced = has(VALLEY_METAL) || (perSq && Number(m.valleyMetalLf) > 0);
     const gaps = S.roofDetailGaps(state.roofDetails, {
       valleyLf: m.valleyLf,
-      metalPriced: has(/^RFG VLY-(W|OPN)$/) || (perSq && Number(m.valleyMetalLf) > 0),
+      metalPriced,
       wovenPriced: has(/^RFG VLY-CLS$/),
       // A per-square package price lists no parts, so it cannot say.
       dripPriced: perSq ? undefined : has(/^(RFG|CUP) DRPE/),
     });
-    if (state._valleyMetalOff && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
+    // The rep can add the metal back by hand and keep the pick: then it is not off.
+    if (state._valleyMetalOff && !metalPriced && _valleyMetalUnpicked()) gaps.unshift('Valley metal is off this quote. Pick Open metal to put it back.');
     note.textContent = gaps.join(' ');
   }
   function _paintModeHint() {
