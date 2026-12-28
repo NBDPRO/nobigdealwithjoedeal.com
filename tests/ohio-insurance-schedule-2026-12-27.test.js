@@ -166,6 +166,16 @@ console.log('\nthe deal page and the claim playbook');
       'The customer pays according to the payment schedule in their agreement',
       'After completion, we send the customer the final invoice. The insurer decides whether it will release any recoverable depreciation',
       'If the mortgage company is on a check, the customer asks the mortgage company what it needs to release the money']), JSON.stringify(two));
+  // The mortgage company tip, in Lincoln's words (2026-12-28): the customer deals with the mortgage company, not the rep.
+  const mort = win.DecisionEngine.findScenario('mortgage-company-on-check');
+  ok('the mortgage company tip leaves the check, the call and the timing to the customer and the mortgage company',
+    !/endorse|deposit|loan number|cover letter|1\/3|2-4 weeks/i.test(JSON.stringify([mort.situation, mort.prompt, mort.playbook])) && same(mort.playbook, [
+      'The customer calls their mortgage company and asks for the department that handles insurance checks',
+      'The customer asks what the mortgage company needs. We give the customer the documents about our own work that it asks for. A lien waiver is not given until we have been paid and the payment has cleared.',
+      'The customer follows the mortgage company\'s instructions for the check',
+      'The mortgage company may want to inspect the work',
+      'The mortgage company decides when and how it releases the money. The customer pays according to the payment schedule in their agreement',
+      'Note what the customer tells you in the customer timeline']), JSON.stringify(mort));
 }
 
 console.log('\n' + (failed ? 'FAILED: ' : '') + passed + ' passed, ' + failed + ' failed');
