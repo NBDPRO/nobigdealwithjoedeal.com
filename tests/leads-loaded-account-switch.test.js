@@ -602,8 +602,8 @@ console.log('\n8. saved copy first (J-078) — shown at once, never treated as t
   p.win.__NBD_FS_CACHE = 'multi';
   p.saved[A] = BOOK_A.slice(0, 1);
   let let_go; const slow = new Promise((r) => { let_go = r; });
-  const read = p.win.getDocsFromCache;
-  p.win.getDocsFromCache = async (q) => { const r = await read(q); await slow; return r; };
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); await slow; return got; };
   await p.bootAs(A);
   let_go(); await settle();
   ok('a saved copy that arrives after the server never overwrites it',
@@ -614,8 +614,8 @@ console.log('\n8. saved copy first (J-078) — shown at once, never treated as t
   p.win.__NBD_FS_CACHE = 'multi';
   p.saved[A] = BOOK_A.slice();
   let let_go; const slow = new Promise((r) => { let_go = r; });
-  const read = p.win.getDocsFromCache;
-  p.win.getDocsFromCache = async (q) => { const r = await read(q); if (q.cs[0].where[2] === A) await slow; return r; };
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); if (q.cs[0].where[2] === A) await slow; return got; };
   p.authReports(A);
   const releaseA = p.hold(A);
   const loadingA = p.finishBoot(A);
