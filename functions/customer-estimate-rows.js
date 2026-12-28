@@ -357,6 +357,19 @@
    * locks at signing, so a later settings change cannot alter it.
    */
   function minRoofNote(est) {
+    return [_minSquaresNote(est), _deckingNote(est)].filter(Boolean).join(' ');
+  }
+  // A package price that carries new decking says so (2026-12-28): the paper
+  // prints one price, so the decking inside it would otherwise go unnamed.
+  // est.deckIn is saved with the estimate and locks at signing, like roofMin.
+  function _deckingNote(est) {
+    const d = est && est.deckIn;
+    if (!d) return '';
+    const sf = Math.round(Number(d.sf));
+    return sf > 0 ? 'This price includes ' + sf.toLocaleString('en-US') + ' square feet of new roof decking.'
+      : 'This price includes the roof decking repairs in your scope.';
+  }
+  function _minSquaresNote(est) {
     const m = est && est.roofMin, sq = m ? Number(m.sq) : NaN, sqft = m ? Number(m.sqft) : NaN;
     if (!(sq > 0) || !(sqft > 0) || !isFinite(sq) || !isFinite(sqft)) return '';
     const n = round2(sq);
@@ -775,7 +788,7 @@
     'tierApplies', 'builder', 'sourceTemplates', 'materialMarkupPct', 'overhead',
     'profit', 'overheadPct', 'profitPct', 'minJobApplied', 'mode', 'jobMode',
     'claim', 'deposit', 'depositPlan', 'depositPctOverride', 'depositOverridePct',
-    'warrantyPackage', 'repairWarranty', 'roofMin',
+    'warrantyPackage', 'repairWarranty', 'roofMin', 'deckIn',
   ];
   // Carried with the signed price, but not part of its version: the deposit
   // stamp is derived from the price (and carries display text).
@@ -829,7 +842,7 @@
       // No package (null: every non-siding estimate) is the same as none at
       // all, so an estimate signed before warrantyPackage existed and re-saved
       // since keeps its fingerprint and does not show an unsigned change.
-      if ((k === 'warrantyPackage' || k === 'roofMin') && est[k] == null) return;
+      if ((k === 'warrantyPackage' || k === 'roofMin' || k === 'deckIn') && est[k] == null) return;
       if (k === 'repairWarranty') return; // always recorded, below
       out[k] = (k === 'claim') ? _claimMoney(est[k]) : est[k];
     });

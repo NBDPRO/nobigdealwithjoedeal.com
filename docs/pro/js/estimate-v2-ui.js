@@ -2615,6 +2615,7 @@
     state.scope = [];
     delete state.measurements.qtyRules;   // a new scope counts by today's rules
     delete state.measurements.minSqRule;
+    delete state.measurements.deckRule;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -3149,7 +3150,10 @@
   // "<rise>/12" (see V2-1 fix).
   function buildPerSqInput() {
     const m = state.measurements || {};
+    const deck = _deckingExtra();
     return {
+      deckingExtra:     deck.retail,
+      deckingCost:      deck.cost,
       rawSqft:          m.rawSqft,
       pitch:            (Number(m.pitch) || 6) + '/12',   // unknown pitch → 6/12 (non-steep), never auto-charge steep
       cutUpRoof:        m.cutUpRoof,
@@ -3185,6 +3189,60 @@
       noSalesTax:       state.noSalesTax === true,
       noPermit:         state.permitNeeded === false
     };
+  }
+
+  // ── What a package (per-square) price does not cover (2026-12-28) ───────
+  // The scope as engine items: saved costs and typed quantities on.
+  function _scopeItems(entries) {
+    const cat = window.NBD_XACT_CATALOG;
+    return (entries || []).map(s => {
+      const found = cat && _itemFor(cat, s);
+      if (!found) return null;
+      const base = _v2QuoteNamed(withSavedCost(found, s));
+      const ov = s.overrides && s.overrides.qty;
+      return (ov !== undefined && ov !== null && ov !== '') ? Object.assign({}, base, { _qtyOverride: Number(ov) }) : base;
+    }).filter(Boolean);
+  }
+  // Decking is billed on top of the package at its own line price, as Job
+  // Templates does (Joe, 2026-12-21, J-052). The builder listed it with a price
+  // and left it out of the total. An estimate saved before this (deckRule 0)
+  // keeps its total, and the note below says the decking is not in it.
+  function _deckingExtra() {
+    const none = { retail: 0, cost: 0, sf: 0 };
+    if ((state.measurements || {}).deckRule === 0 || !window.EstimateLogic) return none;
+    const items = _scopeItems(state.scope).filter((i) => (i.sub || i.subcategory) === 'decking');
+    if (!items.length) return none;
+    const set = Object.assign(tierSettings(state.tier), { mode: 'cash', minJobCharge: 0 });
+    const r = window.EstimateLogic.resolveEstimate(items, state.measurements, set);
+    if (!(Number(r.subtotal) > 0)) return none;
+    return { retail: Number(r.subtotal), cost: Number(r.hardCost) || 0,
+      sf: Math.round((r.lines || []).reduce((n, l) => n + (l.unit === 'SF' ? Number(l.quantity) || 0 : 0), 0)) };
+  }
+  // Is this priced scope line outside the package? Roofing, its labor, haul-off,
+  // permit and delivery are inside it. Chimney and skylight flashing are inside
+  // only when their charge is ticked, gutters only when their feet are typed.
+  const PACKAGE_CATS = ['roofing', 'labor', 'disposal', 'permits', 'materials', 'protection', 'warranty', 'code-upgrade'];
+  const NOT_IN_PACKAGE = ['LAB CARP', 'LAB STR', 'LAB BND-M', 'LAB WATR-D', 'CUP HC', 'CUP DCK-R', 'CUP RB', 'CUP FNR'];
+  function _outsidePackage(line) {
+    const code = String((line && line.code) || ''), m = state.measurements || {};
+    if (!line || line.upgrade === true || line.source === 'passthru' || line.source === 'custom' || /^(SVC|JT PKG-)/.test(code) || !(Number(line.quantity) > 0) || !(lineRetail(line) > 0)) return false;
+    if (line.subcategory === 'decking') return m.deckRule === 0;
+    if (/^(RFG CHIM-|LAB CHM-D)/.test(code)) return !m.hasChimneyFlash;
+    if (/^(RFG SKY-|LAB SKY-D)/.test(code)) return !m.hasSkylightFlash;
+    if (line.subcategory === 'gutters' || line.subcategory === 'downspout' || /^GTR (HNG-H|EC|MITR)$/.test(code)) return !(Number(m.guttersLf) > 0);
+    return NOT_IN_PACKAGE.indexOf(code) !== -1 || PACKAGE_CATS.indexOf(line.category) === -1;
+  }
+  function _outsidePackageHtml(estimate) {
+    if (!estimate || estimate.priceMode !== 'per-sq') return '';
+    const m = state.measurements || {};
+    const names = (estimate.lines || []).filter(_outsidePackage).map((l) => String(l.name || l.code));
+    if (Number(m.chimneys) > 0 && !m.hasChimneyFlash && !names.some((n) => /chimney/i.test(n))) names.push('Chimney flashing');
+    if (Number(m.skylights) > 0 && !m.hasSkylightFlash && !names.some((n) => /skylight/i.test(n))) names.push('Skylight flashing');
+    if (!names.length) return '';
+    const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const shown = names.slice(0, 5).map(esc).join(', ') + (names.length > 5 ? ' and ' + (names.length - 5) + ' more' : '');
+    return '<div class="v2-upg-off" role="status" data-outside-package>⚠ Not in this package price: ' + shown +
+      '. To charge for ' + (names.length === 1 ? 'it' : 'them') + ', add a flat-price line. For chimney or skylight flashing, tick its box; for gutters, type their feet.</div>';
   }
 
   // Overlay a reopened line's SAVED cost basis onto the live catalog item.
@@ -3558,16 +3616,7 @@
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
     // untouched and other consumers see clean data.
-    const items = state.scope.map(s => {
-      const found = _itemFor(cat, s);
-      if (!found) return null;
-      const base = _v2QuoteNamed(withSavedCost(found, s));
-      const ov = s.overrides && s.overrides.qty;
-      if (ov !== undefined && ov !== null && ov !== '') {
-        return Object.assign({}, base, { _qtyOverride: Number(ov) });
-      }
-      return base;
-    }).filter(Boolean);
+    const items = _scopeItems(state.scope);
     // Even if the catalog scope is empty, a pass-through line alone
     // can constitute a mini-estimate (e.g. a standalone measurement-
     // report invoice). When both are empty there's nothing to show.
@@ -3669,6 +3718,7 @@
     estimate.priceMode = 'line-item';   // flipped to 'per-sq' only when the overlay applies
     if (_perSqOverlayApplies()) {
       const tiers = window.EstimateBuilderV2.calculateAllTiers(buildPerSqInput());
+      const deck = _deckingExtra();
       // Fold flat pass-through fees (e.g. the $75 aerial-measurement report that
       // applyMeasurementResult auto-adds) into EACH tier's customer total, so the
       // tier cards, the "Your Investment" headline, prices{}, and the saved
@@ -3703,6 +3753,8 @@
         estimate.priceMode  = 'per-sq';
         // For the customer's paper: the squares billed and the roof's own size.
         estimate.roofMin = chosen.minSqApplied ? { sq: Math.round(chosen.sq * 100) / 100, sqft: Math.round(chosen.rawSqft) } : null;
+        // ...and the new decking inside the price.
+        estimate.deckIn = deck.retail > 0 ? { sf: deck.sf } : null;
         // Reconcile the Internal View margin to the per-SQ customer total (it was
         // computed against the line-item cost basis → understated true margin).
         const hardCost = (estimate.hardCost != null)
@@ -4696,7 +4748,7 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _upgradesOffHtml(estimate.upgradesOffReason) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    listDiv.innerHTML = _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
       // Per-line rep note (overrides.note) — annotation only, shown here
@@ -6778,6 +6830,8 @@
       smallBuilding:    state.measurements.smallBuilding === true,
       // 0 = saved before the house minimum (2026-12-27): it stays at its own squares.
       minSqRule:        state.measurements.minSqRule === 0 ? 0 : 1,
+      // 0 = a package saved before decking was billed on top (2026-12-28).
+      deckRule:         state.measurements.deckRule === 0 ? 0 : 1,
       hasSkylightFlash: !!state.measurements.hasSkylightFlash,
       valleyMetalLf:    num(state.measurements.valleyMetalLf),
       guttersLf:        num(state.measurements.guttersLf),
@@ -6818,6 +6872,7 @@
       prices:           estimate.prices || null,           // {good,better,best} per-SQ tier prices (classic shape, close-board.js reads this)
       // Always written: null clears it, because the edit save merges top-level keys.
       roofMin:          (estimate.priceMode === 'per-sq' && estimate.roofMin) || null,
+      deckIn:           (estimate.priceMode === 'per-sq' && estimate.deckIn) || null,
       selectedTier:     estimate.tier || state.tier,
       priceMode:        estimate.priceMode || state.mode,   // 'per-sq' | 'line-item' — tells consumers which model set grandTotal
       // The other tiers' rows, so the deal room may offer them and "Use it"
@@ -7033,6 +7088,7 @@
       prices: doc.prices || null, selectedTier: doc.selectedTier || doc.tier,
       priceMode: doc.priceMode || 'line-item',
       roofMin: doc.roofMin || null,
+      deckIn: doc.deckIn || null,
       deposit: n(doc.deposit),
       // Normalize the internal block so the formatter's marginPct.toFixed(1)
       // can't throw on a partial/legacy block (live 3A docs always carry it).
@@ -7189,6 +7245,7 @@
       chimneyLarge:    doc.chimneyLarge === true,
       smallBuilding:   doc.smallBuilding === true,
       minSqRule:       doc.minSqRule === 1 ? 1 : 0,
+      deckRule:        doc.deckRule === 1 ? 1 : 0,
       hasSkylightFlash: !!doc.hasSkylightFlash,
       valleyMetalLf:   Number(doc.valleyMetalLf) || 0,
       guttersLf:       Number(doc.guttersLf) || 0,
@@ -9465,6 +9522,7 @@
     // Test seam — pure builders + reopen helpers, exercised by
     // tests/estimate-v2-payload.test.js.
     _test: {
+      outsidePackageHtml: _outsidePackageHtml,   // tests/package-decking-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
