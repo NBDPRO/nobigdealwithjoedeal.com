@@ -554,6 +554,12 @@ window.NBDDocGen = {
       ? S.roofDetailLines(data.roofDetails).map((l) => ({ label: l.label, text: l.text })) : [];
   },
 
+  /** The line under them when a color is picked: it can still change, by written change order. '' otherwise. */
+  _roofColorLine(data) {
+    const S = window.NBDEstimateScope;
+    return (data && data.roofDetails && S && typeof S.contractColorLine === 'function') ? S.contractColorLine(data.roofDetails) : '';
+  },
+
   /** Clause text to HTML: escaped, with the packet's **bold** lead-ins. */
   _clauseHtml(text) {
     return this._escHtml(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -1978,6 +1984,7 @@ window.NBDDocGen = {
         contract: { number: data.contractNumber, date: day(data.contractDate) || todayStr, startDate: day(data.startDate), completionDate: day(data.completionDate) },
         scope: data.scope || null,
         roofDetails: this._roofDetailRows(data),
+        roofColorLine: this._roofColorLine(data),
         contractPrice: Number(data.contractPrice || data.total || 0),
         paymentSchedule: scheduleIsArray ? data.paymentSchedule.map(p => ({
           stage: p.stage || p.label,
@@ -3637,11 +3644,11 @@ window.NBDDocGen = {
               </div>`;
     }
 
-    const roofDetailRows = this._roofDetailRows(data);
+    const roofDetailRows = this._roofDetailRows(data), roofColorLine = this._roofColorLine(data);
     const roofDetailsHTML = roofDetailRows.length ? `
               <div style="margin: 0.1in 0; margin-top: 0.12in;">
                 <strong>Roof Details:</strong><br/>
-                ${roofDetailRows.map((l) => this._escHtml(this._noTok(l.label + ': ' + l.text))).join('<br/>')}
+                ${roofDetailRows.map((l) => this._escHtml(this._noTok(l.label + ': ' + l.text))).join('<br/>')}${roofColorLine ? '<br/>' + this._escHtml(roofColorLine) : ''}
               </div>` : '';
 
     // Kentucky SB 153 (2026-09-27). For a Kentucky insurance job — or an
