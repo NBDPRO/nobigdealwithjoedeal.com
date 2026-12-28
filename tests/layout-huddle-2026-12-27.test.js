@@ -73,6 +73,16 @@ console.log('\n1. the rules');
   ok('no row carries a dollar amount', !/\$/.test(JSON.stringify(d)));
   ok('money off: no invoice is mentioned at all', !H.decisions(plan, { jobs, money: false }).some((r) => r.act === 'remind'));
   ok('overdue cash is the plan\'s own late invoices only', H.overdue(plan).cents === 170050 && H.overdue(plan).count === 2 && H.overdue(null).cents === 0);
+  // Joe's list on 2026-12-27: 48 calls and 97 to-dos, 86 of them over a month old
+  const dAgo = (n) => new Date(2026, 11, 28 - n), ymd = (n) => { const x = dAgo(n); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+  const todo = (id, n) => ({ key: 'prom:' + id, leadId: id, name: id, overdue: n > 0, dueYmd: ymd(n), tasks: [{ text: 'x' }] });
+  const call = (id, n, o) => Object.assign({ key: id, name: id, latestMs: NOW - n * 86400000 }, o);
+  const big = { promised: [todo('late3', 3), todo('done3', 3), todo('late14', 14)].concat(Array.from({ length: 86 }, (_, i) => todo('old' + i, 45))),
+    calls: [call('urgent26', 26, { urgent: true }), call('urgent9', 9, { urgent: true }), call('missed6', 6, { missed: true }), call('missed4', 4, { missed: true }), call('plain2', 2)] };
+  const b = H.decisions(big, { now: NOW, finished: (id) => id === 'done3' });
+  ok('month-old to-dos no longer sit above this week\'s missed calls; newest first within a kind', b.slice(0, 7).map((r) => r.name).join() === 'urgent9,late3,late14,missed4,missed6,plain2,urgent26', b.slice(0, 8).map((r) => r.name).join());
+  ok('a to-do on a finished job is last, and nothing is dropped', b[b.length - 1].name === 'done3' && b.length === 94, b.length);
+  ok('a late promise never sinks', H.decisions(Object.assign({ promises: [{ key: 'p', leadId: 'p', name: 'Pat', promiseTasks: [{ text: 'x', overdue: true, dueYmd: ymd(40) }] }] }, big), { now: NOW })[0].name === 'Pat');
   const t = H.remindText('Moe Miller');
   ok('the reminder draft: first name, no amount, no claim or threat wording', t === 'Hi Moe, checking in on your open invoice. Do you have any questions about it?' && CW.scanText(t).length === 0 && /^Hi, /.test(H.remindText('')));
 
@@ -142,6 +152,16 @@ const APPTS = [{ key: 'a1', leadId: 'L1', name: 'Ann <b>Ames</b>', sortMs: at(10
     ok('sunlight is on, and remembered for this device', p.root.classList.contains('sun') && p.store.nbd_field_sun === '1' && /aria-pressed="true">Sunlight: on/.test(p.html()));
     p.impl.unmount();
     ok('leaving it takes the screen, the sunlight class and every listener with it', !p.root.classList.contains('sun') && p.shell().parentNode === null && Object.keys(p.winOn).every((k) => k === 'online' || k === 'offline' || p.winOn[k].length === 0), JSON.stringify(Object.keys(p.winOn).map((k) => k + p.winOn[k].length)));
+  }
+  {
+    const promised = Array.from({ length: 23 }, (_, i) => ({ key: 'prom:T' + i, leadId: 'T' + i, name: 'Todo' + i, overdue: true, dueYmd: i < 3 ? '2026-12-26' : '2026-11-10', tasks: [{ text: 'call them' }] }));
+    const p = await open({ plan: { appointments: [], promised }, leads: [{ id: 'T0', firstName: 'A', stage: 'closed' }] });
+    const needs = () => { const h = p.html(); return h.slice(h.indexOf('hu-needs'), h.indexOf('hu-crews')); };
+    const rows = () => (needs().match(/class="hu-name"/g) || []).length;
+    ok('the ten most pressing show, and the count says how many there are', rows() === 10 && /top 10 of 23/.test(needs()) && /Show all 23/.test(needs()), rows());
+    ok('the older ones are marked once', (needs().match(/Over two weeks old, or on a finished job/g) || []).length === 1 && needs().indexOf('Todo1<') < needs().indexOf('Over two weeks'));
+    await p.click('all');
+    ok('one tap shows every one of them', rows() === 23 && /Show fewer/.test(needs()) && !/top 10/.test(needs()), rows());
   }
   {
     const rep = await open({ claims: { role: 'sales_rep', companyId: 'c1' }, plan: { appointments: APPTS, money: [{ key: 'inv:1', kind: 'invoice', leadId: 'L1', name: 'Ann', cents: 120000, overdue: true }] } });
