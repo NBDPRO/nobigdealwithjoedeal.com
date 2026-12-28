@@ -10,7 +10,7 @@
   import { initializeApp } from "/assets/vendor/firebase/10.12.2/firebase-app.js";
   import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from "/assets/vendor/firebase/10.12.2/firebase-app-check.js";
   import { getAuth, onAuthStateChanged, signOut, updateProfile, sendPasswordResetEmail } from "/assets/vendor/firebase/10.12.2/firebase-auth.js";
-  import { getFirestore, collection, addDoc, getDocs, getDoc, updateDoc, deleteDoc, doc, orderBy, query, serverTimestamp, where, arrayUnion, increment, limit, startAfter, setDoc, writeBatch, runTransaction, onSnapshot, disableNetwork, enableNetwork, getCountFromServer } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
+  import { getFirestore, collection, addDoc, getDocs, getDoc, updateDoc, deleteDoc, doc, orderBy, query, serverTimestamp, where, arrayUnion, increment, limit, startAfter, setDoc, writeBatch, runTransaction, onSnapshot, getDocsFromCache, disableNetwork, enableNetwork, getCountFromServer } from "/assets/vendor/firebase/10.12.2/firebase-firestore.js";
   import { getStorage, ref, uploadBytes, getDownloadURL, listAll } from "/assets/vendor/firebase/10.12.2/firebase-storage.js";
   import { connectEmulatorsIfLocal, isLocalEmulatorEnv, emulatorAppCheckFakeToken } from "./nbd-emulator-connect.js"; // Audit #3: localhost-only, no-op in prod
   // Estimate delete/archive + lead primary/jobValue sync, shared with the
@@ -1703,6 +1703,7 @@
   }
   function _resetLeadsCache() {
     window._leadsLoaded = false;
+    window._savedCopyUp = false;
     window._leads = [];
     window._archivedLeads = undefined;
     _leadsCacheUid = null;
@@ -3094,7 +3095,13 @@
       //
       // Escape hatch: append ?nocycle=1 to the URL to skip this if it
       // ever regresses on a specific browser. Mirror of ?nosw=1.
-      const _nocycle = new URLSearchParams(location.search).has('nocycle');
+      //
+      // Not on a desktop browser ('multi' cache) since 2026-12-27 (J-078). By
+      // the time this runs the first reads are already on the wire, so the
+      // cycle threw their answers away and left the page with no connection for
+      // 1.5 to 2 s (measured). The dead-socket case it covers is iOS, which
+      // keeps it, and the cycle after a timeout below still covers everyone.
+      const _nocycle = window.__NBD_FS_CACHE === 'multi' || new URLSearchParams(location.search).has('nocycle');
       if (!window._firestoreCycledOnBoot && !_nocycle) {
         window._firestoreCycledOnBoot = true;
         try {
@@ -3191,6 +3198,72 @@
         return { docs: allDocs, size: allDocs.length };
       };
 
+      // Docs -> window._leads: the one filter, sort and stage pass, for the
+      // server's answer and for the saved copy alike.
+      const _hydrateBook = (docs) => {
+        const _userRole = (window._userClaims && window._userClaims.role) || null;
+        // Archive (2026-11-14): archived leads leave the board, kanban, map,
+        // search and every other reader of window._leads; the Archived drawer
+        // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
+        const _split = _splitArchived(docs
+          .map(d => ({id:d.id,...d.data()}))
+          .filter(l => !l.deleted)
+          .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
+          .filter(l => {
+            if (_userRole !== 'sales_rep') return true;
+            // sales_rep: keep only own leads
+            return l.userId === (window._user && window._user.uid);
+          })
+          .sort((a,b) => {
+            const ta = a.createdAt?.toDate?.()?.getTime() || 0;
+            const tb = b.createdAt?.toDate?.()?.getTime() || 0;
+            return tb - ta;
+          }));
+        window._leads = _split.live;
+        window._archivedLeads = _split.archived;
+        // Normalize stages: convert legacy display names → internal keys
+        window._leads.forEach(l => {
+          if (l.stage) l._stageKey = normalizeStage(l.stage);
+          else l._stageKey = S.NEW;
+          // Use the TENANT-AWARE window.stageRole (applyPipelineConfig upgrades
+          // it to the custom pipeline's roleOf) — NOT the module-local built-in
+          // stageRole, which only knows built-in keys and returns 'active' for
+          // every custom/freeform stage. loadLeads re-runs on every save/refresh,
+          // so the built-in was clobbering custom won/lost leads back to 'active'
+          // each time, silently dropping them out of role-keyed revenue/close-rate
+          // KPIs (money-dashboard isWon, analytics-kpi win-rate) for the session.
+          l._stageRole = (window.stageRole || stageRole)(l._stageKey);
+        });
+      };
+
+      // Saved copy first (2026-12-27, J-078). The server's answer waits for
+      // every other read that starts with it, so the customers took 5 to 29 s to
+      // show while the same book sat on this device, readable in under a second.
+      // Paint that copy now; the server's answer replaces it. It is shown, never
+      // confirmed: _leadsLoaded stays false, so the guards that need the real
+      // book (sample data, CSV import, stage delete) still wait for the server.
+      let _answered = false;
+      const _showSavedCopy = async () => {
+        if (window._leadsLoaded || _leadsCacheUid !== null) return;
+        if (!window.__NBD_FS_CACHE || window.__NBD_FS_CACHE === 'memory') return;
+        try {
+          const saved = new Map();
+          for (const scope of _leadScopes) {
+            (await getDocsFromCache(query(collection(db,'leads'), scope))).docs.forEach(d => saved.set(d.id, d));
+          }
+          // Too late, nothing saved, a lead was just added here, or the account changed.
+          if (_answered || !saved.size || _leadsCacheUid !== null || finalUid !== _sessionUid) return;
+          _hydrateBook([...saved.values()]);
+          window._leadsFromCache = true;
+          window._savedCopyUp = true; // editLead waits for the server's answer while this is set
+          _leadsCacheUid = finalUid;
+          if (healthBadge) healthBadge.title = `Showing ${window._leads.length} saved leads while they refresh`;
+          for (let i = 0; i < 40 && !_answered && !_innerRender(); i++) await new Promise(r => setTimeout(r, 250));
+          try { if (!_answered && window.NBDWidgets) window.NBDWidgets.render(); } catch (_) {}
+        } catch (e) { console.warn('[loadLeads] saved copy not shown:', e && e.message); }
+      };
+      _showSavedCopy();
+
       let snap;
       try {
         snap = await _runQuery();
@@ -3212,6 +3285,8 @@
         console.log('✅ loadLeads recovered on retry');
       }
 
+      _answered = true;
+      window._savedCopyUp = false;
       // The signed-in account changed (or signed out) while this read was in
       // flight: these are the PREVIOUS account's leads. Committing them would
       // re-arm _leadsLoaded over the wrong book, so drop the result — the new
@@ -3230,39 +3305,7 @@
       // lead), but the client-side cache leaked the read shape.
       // Sourcing the filter at hydration so the data isn't in the
       // browser at all.
-      const _userRole = (window._userClaims && window._userClaims.role) || null;
-      // Archive (2026-11-14): archived leads leave the board, kanban, map,
-      // search and every other reader of window._leads; the Archived drawer
-      // (crm-portal-bridge.js) lists window._archivedLeads with Un-archive.
-      const _split = _splitArchived(snap.docs
-        .map(d => ({id:d.id,...d.data()}))
-        .filter(l => !l.deleted)
-        .filter(l => l._test !== true) // NEW-C5: never surface a stray testFirestoreRules() probe doc as a real lead
-        .filter(l => {
-          if (_userRole !== 'sales_rep') return true;
-          // sales_rep: keep only own leads
-          return l.userId === (window._user && window._user.uid);
-        })
-        .sort((a,b) => {
-          const ta = a.createdAt?.toDate?.()?.getTime() || 0;
-          const tb = b.createdAt?.toDate?.()?.getTime() || 0;
-          return tb - ta;
-        }));
-      window._leads = _split.live;
-      window._archivedLeads = _split.archived;
-      // Normalize stages: convert legacy display names → internal keys
-      window._leads.forEach(l => {
-        if (l.stage) l._stageKey = normalizeStage(l.stage);
-        else l._stageKey = S.NEW;
-        // Use the TENANT-AWARE window.stageRole (applyPipelineConfig upgrades
-        // it to the custom pipeline's roleOf) — NOT the module-local built-in
-        // stageRole, which only knows built-in keys and returns 'active' for
-        // every custom/freeform stage. loadLeads re-runs on every save/refresh,
-        // so the built-in was clobbering custom won/lost leads back to 'active'
-        // each time, silently dropping them out of role-keyed revenue/close-rate
-        // KPIs (money-dashboard isWon, analytics-kpi win-rate) for the session.
-        l._stageRole = (window.stageRole || stageRole)(l._stageKey);
-      });
+      _hydrateBook(snap.docs);
       // Flag so downstream modules (Ask Joe Proactive morning briefing,
       // widgets, etc.) know the lead cache is hydrated vs still pending.
       //

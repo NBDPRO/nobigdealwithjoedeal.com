@@ -192,7 +192,7 @@ function makePage() {
   const gates = Object.create(null);     // uid → deferred holding its leads read open
   const failFor = Object.create(null);   // uid → error its leads read rejects with
   const timers = new Map(); let tid = 0; // long timers: recorded, fired only by hand
-  const calls = { seed: [], toast: [], confirm: [], addDoc: [], reloads: 0, redirects: [], getDocs: [], claimsReads: 0 };
+  const calls = { seed: [], toast: [], confirm: [], addDoc: [], reloads: 0, redirects: [], getDocs: [], claimsReads: 0, cacheReads: 0, painted: [], cycles: 0 };
   const store = Object.create(null);
   const doc = fakeDocument();
   const win = {
@@ -239,7 +239,15 @@ function makePage() {
   win.limit = (n) => ({ limit: n });
   win.startAfter = (c) => ({ startAfter: c });
   win.query = (c, ...cs) => ({ coll: c.coll, cs });
-  win.disableNetwork = async () => {};
+  // The saved copy on this device: off (undefined) unless a test sets a book.
+  const saved = Object.create(null);
+  win.getDocsFromCache = async (q) => {
+    calls.cacheReads++;
+    const rows = saved[q.cs.find((c) => c.where).where[2]] || [];
+    return { docs: rows.map((r) => ({ id: r.id, data: () => Object.assign({}, r) })), size: rows.length };
+  };
+  win.renderLeads = (leads) => calls.painted.push(leads.map((l) => l.id).sort().join());
+  win.disableNetwork = async () => { calls.cycles++; };
   win.enableNetwork = async () => {};
   win.getDocs = async (q) => {
     if (q.coll !== 'leads') return { docs: [], size: 0 };
@@ -273,7 +281,7 @@ function makePage() {
   });
 
   return {
-    win, calls, server, boot, timers, failFor,
+    win, calls, server, boot, timers, failFor, saved,
     get authCb() { return authCb; },
     // Firebase reports this uid (or null) to the page's auth listener.
     authReports(uid) { authCb(uid ? userOf(uid) : null); },
@@ -566,6 +574,81 @@ console.log('\n7. _optimisticInsertLead — the card shows, but it is not "the b
   ok('optimistic save by B over A\'s cache: A\'s book dropped, only B\'s card remains',
     ids(p).join() === 'b-new' && !hasA(p), JSON.stringify(ids(p)));
   ok('...and the flag is false (B\'s book has not loaded)', p.win._leadsLoaded === false);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+console.log('\n8. saved copy first (J-078) — shown at once, never treated as the confirmed book');
+// ═════════════════════════════════════════════════════════════════════
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[B] = BOOK_B.slice(0, 1); // the device is one customer behind
+  p.authReports(B);
+  const release = p.hold(B);
+  const loading = p.finishBoot(B);
+  await settle();
+  ok('server still silent: the saved customers are painted', p.calls.painted.join('|') === 'b1', JSON.stringify(p.calls.painted));
+  ok('...marked as saved, not loaded', p.win._leadsFromCache === true && p.win._leadsLoaded !== true);
+  ok('...and the Edit form is told to wait', p.win._savedCopyUp === true);
+  assertRefused('only the saved copy is showing', await probe(p));
+  release(); await loading;
+  ok('the Edit form may open once the server has answered', p.win._savedCopyUp === false);
+  ok('the server answer replaces the saved copy and confirms the book',
+    p.win._leadsLoaded === true && p.win._leadsFromCache === false && ids(p).sort().join() === 'b1,b2', JSON.stringify(ids(p)));
+  const n = p.calls.cacheReads;
+  await p.boot.loadLeads();
+  ok('a later refresh does not go back to the saved copy', p.calls.cacheReads === n);
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice(0, 1);
+  let let_go; const slow = new Promise((r) => { let_go = r; });
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); await slow; return got; };
+  await p.bootAs(A);
+  let_go(); await settle();
+  ok('a saved copy that arrives after the server never overwrites it',
+    p.win._leadsLoaded === true && ids(p).length === 3 && p.win._leadsFromCache === false, JSON.stringify(ids(p)));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  let let_go; const slow = new Promise((r) => { let_go = r; });
+  const device = p.win.getDocsFromCache;
+  p.win.getDocsFromCache = async (q) => { const got = await device(q); if (q.cs[0].where[2] === A) await slow; return got; };
+  p.authReports(A);
+  const releaseA = p.hold(A);
+  const loadingA = p.finishBoot(A);
+  await settle();
+  p.authReports(B);                    // switch while A's saved copy is still being read
+  let_go(); await settle();
+  ok('account switched mid-read: A\'s saved customers are never shown to B', !hasA(p) && p.calls.painted.length === 0, JSON.stringify(p.calls.painted));
+  releaseA(); await loadingA;
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'multi';
+  p.saved[A] = BOOK_A.slice();
+  p.failFor[A] = errOf('unavailable');
+  await p.bootAs(A); await settle();
+  ok('the server read fails: the saved customers stay up, still not confirmed, and Edit still waits',
+    ids(p).length === 3 && p.win._leadsLoaded !== true && p.win._savedCopyUp === true, JSON.stringify(ids(p)));
+}
+{
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = 'memory';
+  p.saved[A] = BOOK_A.slice();
+  await p.bootAs(A);
+  ok('no saved cache on this device: the cache is not asked', p.calls.cacheReads === 0 && p.win._leadsLoaded === true);
+}
+for (const [mode, want] of [['multi', 0], ['single', 1]]) {
+  const p = makePage();
+  p.win.__NBD_FS_CACHE = mode;
+  p.win._firestoreCycledOnBoot = false;
+  await p.bootAs(A);
+  ok('start-up reconnect: ' + (want ? 'iPhone/iPad keeps it' : 'a computer no longer cuts its own first reads'), p.calls.cycles === want, 'cycles ' + p.calls.cycles);
 }
 
 await settle();
