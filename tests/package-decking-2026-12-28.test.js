@@ -93,5 +93,10 @@ for (const nbd of [true, false]) {
 ok('no decking is the same version as an estimate signed before this', SERVER.pricedFingerprint({ grandTotal: 5000, deckIn: null }) === SERVER.pricedFingerprint({ grandTotal: 5000 }));
 ok('decking added after signing is a change', SERVER.pricedFingerprint({ grandTotal: 5000, deckIn: { sf: 64 } }) !== SERVER.pricedFingerprint({ grandTotal: 5000 }));
 
+// Lincoln, 2026-12-28: one square foot is a foot, and rafters, clips and blocking are not "decking repairs".
+const one = (sf) => { const R = require('../functions/customer-estimate-rows.js'); return R.minRoofNote({ deckIn: { sf } }); };
+ok('one square foot', one(1) === 'This price includes 1 square foot of new roof decking.', one(1));
+ok('work not counted in square feet', one(0) === 'This price includes the extra decking, framing or related roof work in your scope.', one(0));
+
 console.log('package-decking: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

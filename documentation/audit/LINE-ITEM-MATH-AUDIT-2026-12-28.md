@@ -37,11 +37,35 @@ hold them to the rules they were quoted under.
 counting rule, the wrong unit, a hidden cost, two makers, a retired product or the
 same work twice fails CI. Exceptions are listed in it with a reason.
 
+## Insurance labor on measured squares (Joe, 2026-12-28)
+
+On a new insurance scope, tear-off, steep, second-story, cut-up and install labor
+sold by the square is counted on the squares measured. Shingles and other
+materials keep their waste. Cash and package prices do not move, and a saved
+estimate keeps its quantities. Install labor inside a shingle line's own price
+still follows the shingles. Test: `insurance-labor-measured-2026-12-28`.
+
+## The run through the CRM (sample account)
+
+A made-up lead went to a paid invoice at computer and phone size. Totals held to
+the cent, double taps made one of each record, and part and final payments left
+nothing owed. These broke:
+
+| What was wrong | Now | Test |
+|---|---|---|
+| Reopening a quote with the same line twice (two repairs, or a garage) dropped the second and its price | Every line stays, each edited on its own | `repeated-lines-2026-12-28` |
+| "Payment" on a job paid in full made a second full invoice; after a paid deposit it showed the whole price | It says the job is paid; after a deposit it bills what is left | `paid-job-not-billed-twice-2026-12-28` |
+| A repair's signing page read "Choose Your Roof Package" with two or three prices for the same work | One price, no package words | `one-price-deal-page-2026-12-28` |
+| "What's Included" listed lines at zero, stopped at 15, and named one shingle above every package | Only work in the price, the whole list, and each package card names its own shingle | same |
+| Duplicate hid the copy it had just made (the 2026-12-14 rule for old test entries) | A copy shows for a week, and for good once it is saved again | same |
+| Call and Text kept the old number after a phone edit | They follow the edit | same |
+| The customer page kept saying unpaid after a payment taken inside the invoice | It repaints | `paid-job-not-billed-twice-2026-12-28` |
+
+Not reached: a real signature, an insurance job end to end, the crew sheet and
+material order on screen, the final stage, offline use.
+
 ## Waiting for Joe
 
-- Tear-off, install, two-story and steep labor on line-item scopes are counted on
-  squares with waste added. A package price is per square with waste by design, so
-  it is not affected.
 - Hurricane clips and a chimney cricket start ON in the two hail scopes.
 - Underlayment is counted over the whole roof, the ice and water strip included.
 - Squares are billed to two decimals; only the total is rounded up.
@@ -53,3 +77,9 @@ same work twice fails CI. Exceptions are listed in it with a reason.
 - An invoice made from a package quote with sales tax splits the same total a few
   dollars differently between price and tax.
 - The estimate PDF's figures tile says "incl. tax" when tax is off.
+- A change order raises the job value and shows on the job statement, but the final
+  invoice is made from the estimate and leaves it out.
+- Ice and water is counted for eaves (never under a tenth of the roof) and valleys.
+  Pipes, chimneys and skylights add nothing, on every package but Beyond's full deck.
+- The quote's own date (30 days) and the signing link's (14 days) are both shown as
+  its last day.

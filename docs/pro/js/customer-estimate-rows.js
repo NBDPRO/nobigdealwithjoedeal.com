@@ -366,8 +366,8 @@
     const d = est && est.deckIn;
     if (!d) return '';
     const sf = Math.round(Number(d.sf));
-    return sf > 0 ? 'This price includes ' + sf.toLocaleString('en-US') + ' square feet of new roof decking.'
-      : 'This price includes the roof decking repairs in your scope.';
+    return sf > 0 ? 'This price includes ' + sf.toLocaleString('en-US') + (sf === 1 ? ' square foot' : ' square feet') + ' of new roof decking.'
+      : 'This price includes the extra decking, framing or related roof work in your scope.';
   }
   function _minSquaresNote(est) {
     const m = est && est.roofMin, sq = m ? Number(m.sq) : NaN, sqft = m ? Number(m.sqft) : NaN;
