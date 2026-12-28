@@ -1,0 +1,46 @@
+/* tamko-registrations.css: the TAMKO registration tracker (js/tamko-registrations.js, flag tamkoRegistrations). */
+.tr-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .6); overflow-y: auto; padding: 12px; display: flex; align-items: flex-start; justify-content: center; }
+.tr-box { width: 100%; max-width: 760px; margin: 8px 0; padding: 16px; box-sizing: border-box; min-width: 0; background: var(--s, #1a1d23); color: var(--t); border: 1px solid var(--br, #2a2d35); border-radius: 8px; }
+.tr-head, .tr-year { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.tr-head { flex-wrap: nowrap; }
+.tr-title { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.tr-x { font: inherit; font-size: 22px; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--m); cursor: pointer; }
+.tr-sub { margin: 4px 0 12px; font-size: 14px; color: var(--m); }
+.tr-dim { font-size: 13px; font-weight: 400; color: var(--m); margin: 2px 0; }
+.tr-count { font-size: 22px; }
+.tr-bar { width: 100%; height: 10px; margin: 8px 0 0; accent-color: var(--orange, #BD5728); }
+.tr-set { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--br, #2a2d35); border-radius: 8px; }
+.tr-lbl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--m); min-width: 0; flex: 1 1 180px; }
+.tr-wide, .tr-set .tr-acts { flex-basis: 100%; }
+.tr-in { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 10px; box-sizing: border-box; width: 100%; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); }
+/* the browser's black calendar icon, made mid-grey so it reads on dark and light */
+.tr-in::-webkit-calendar-picker-indicator { filter: invert(.55); }
+.tr-papers, .tr-group { margin-top: 16px; }
+.tr-papers summary, .tr-group summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.tr-papers summary::before, .tr-group summary::before { content: '▸'; margin-right: 8px; color: var(--m); }
+.tr-papers[open] summary::before, .tr-group[open] summary::before { content: '▾'; }
+.tr-gh { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+.tr-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.tr-row { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--br, #2a2d35); border-left-width: 4px; border-radius: 8px; overflow-wrap: anywhere; }
+.tr-overdue { border-left-color: var(--red, #dc2626); }
+.tr-no_date, .tr-waiting { border-left-color: var(--gold, #d97706); }
+.tr-ready { border-left-color: var(--green, #16a34a); }
+.tr-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-weight: 700; }
+.tr-name a { color: var(--ui-accent-text, var(--t)); }
+.tr-text { margin: 4px 0 8px; font-size: 14px; }
+.tr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tr-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%; }
+.tr-btn { font: inherit; font-size: 14px; font-weight: 700; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--br, #2a2d35); background: var(--s2, #22252c); color: var(--t); cursor: pointer; }
+.tr-main { background: var(--orange, #BD5728); border-color: var(--orange, #BD5728); color: #fff; }
+.tr-btn:disabled { opacity: .5; cursor: default; }
+.tr-btn:focus-visible, .tr-x:focus-visible, .tr-in:focus-visible, .tr-group summary:focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }
+.tr-said { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
+.tr-empty { padding: 18px 0; text-align: center; color: var(--m); }
+.tr-badge { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--orange, #BD5728); color: #fff; font-size: 12px; font-weight: 700; }
+.tr-badge[hidden], .tr-home[hidden], #tamkoRegBtn[hidden] { display: none; }
+.tr-home { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 12px 16px; background: var(--s2); color: var(--t); border: 1px solid var(--br, #2a2d35); border-left: 4px solid var(--orange, #BD5728); border-radius: 8px; }
+.tr-card { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--br, #2a2d35); border-radius: 8px; color: var(--t); }
+@media (max-width: 480px) {
+  .tr-overlay { padding: 6px; }
+  .tr-box { padding: 12px; }
+}
