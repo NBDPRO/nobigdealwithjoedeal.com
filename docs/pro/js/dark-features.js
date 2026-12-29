@@ -97,7 +97,7 @@
     rehashrecap: ['js/unsold-rehash-logic.js?v=1', 'js/unsold-rehash.js?v=1'],
     roofcheck: ['js/roof-check-photos.js?v=1'],
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=4', 'js/quick-proposal.js?v=3'],
-    tamko: ['js/tamko-load.js?v=2'],
+    tamko: ['js/tamko-load.js?v=3'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
     subcoverage: ['js/sub-coverage.js?v=2']
   };

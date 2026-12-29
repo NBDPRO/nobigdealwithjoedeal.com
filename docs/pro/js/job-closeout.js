@@ -286,7 +286,7 @@
       var t = ev.target && ev.target.closest ? ev.target.closest('[data-jco-draft],[data-jco-copy],[data-jco-review-got],[data-jco-packet]') : null;
       if (!t) return;
       if (t.hasAttribute('data-jco-review-got')) { markReviewReceived(t); return; }
-      if (t.hasAttribute('data-jco-packet')) { root.ScriptLoader.load('/pro/js/job-packet.js?v=1').then(function () { if (root.NBDJobPacket) root.NBDJobPacket.open(); }); return; }
+      if (t.hasAttribute('data-jco-packet')) { root.ScriptLoader.load('/pro/js/job-packet.js?v=2').then(function () { if (root.NBDJobPacket) root.NBDJobPacket.open(); }); return; }
       if (t.hasAttribute('data-jco-copy')) {
         var ta = root.document.getElementById(t.getAttribute('data-jco-copy'));
         if (!ta) return;
@@ -408,7 +408,7 @@
     if (root.NBDTamkoReg) return root.NBDTamkoReg.cardHtml(lead, paid, paidKnown);
     if (!root.__jcoTamko && F && F.enabled && F.enabled('tamkoRegistrations') && T && T.isPlatformTenant() && SL && SL.load) {
       root.__jcoTamko = 1;
-      Promise.resolve(SL.load('js/tamko-load.js?v=2')).catch(function () { root.__jcoTamko = 0; });
+      Promise.resolve(SL.load('js/tamko-load.js?v=3')).catch(function () { root.__jcoTamko = 0; });
     }
     return '';
   }
