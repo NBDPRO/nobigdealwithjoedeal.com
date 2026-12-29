@@ -4040,13 +4040,14 @@ window.exportCustomerEstimate = async function(estimateId) {
     const { jsPDF } = window.jspdf;
     // The drawing loads on first use: this page is at its script-size ceiling.
     if (!window.NBDCustomerEstimatePdf && window.ScriptLoader) {
-      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=3');
+      await window.ScriptLoader.load('/pro/js/customer-estimate-pdf.js?v=4');
     }
+    if (est.lineView && !window.NBDEstimateLineView && window.ScriptLoader) await window.ScriptLoader.load('/pro/js/estimate-line-view.js?v=1');
     const pdf = new jsPDF('p', 'mm', 'letter');
     const lead = window._currentLead || {};
     const _b = (window._brand && window._brand()) || {};
     const _isNbd = window.NBDCustomerEstimatePdf.party(_b).nbd;
-    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, tenantRules: window.NBDTenantRules });
+    window.NBDCustomerEstimatePdf.draw(pdf, est, { lead, brand: _b, rows: window.NBDCustomerEstimateRows, lineView: window.NBDEstimateLineView, tenantRules: window.NBDTenantRules });
 
     const custName = ((lead.firstName || '') + '_' + (lead.lastName || '')).trim().replace(/\s+/g, '_') || 'customer';
     // Doc-number prefix is per-tenant too — a non-NBD download shouldn't land

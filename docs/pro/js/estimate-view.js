@@ -355,6 +355,16 @@
       if (lines.length) {
         html += '<ul class="ev-line-list">';
         lines.forEach(function (l) {
+          // est.linesPicked: the rep chose what shows (estimate-line-view.js). A number left out prints nothing,
+          // never $0; a kind is a section's name or total, the subtotal, tax or rounding.
+          if (est.linesPicked) {
+            html += '<li class="ev-line' + (l.kind ? ' ev-line-sum' : '') + '"><span class="ev-line-name">' + escHtml(l.name || 'Line item') + '</span>';
+            const q = [l.quantity, l.unitPrice ? 'at ' + l.unitPrice : ''].filter(Boolean).join(' ');
+            if (q) html += '<span class="ev-line-qty">' + escHtml(q) + '</span>';
+            if (l.lineTotal != null) html += '<span class="ev-line-amt">' + money(l.lineTotal) + '</span>';
+            html += '</li>';
+            return;
+          }
           html += '<li class="ev-line">';
           html +=   '<span class="ev-line-name">' + escHtml(l.name || l.description || l.code || 'Line item') + '</span>';
           if (l.quantity != null) {
