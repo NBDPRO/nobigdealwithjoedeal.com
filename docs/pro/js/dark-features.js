@@ -99,7 +99,7 @@
     quickproposal: ['css/quick-proposal.css?v=2', 'js/quick-proposal-logic.js?v=5', 'js/quick-proposal.js?v=4'],
     tamko: ['js/tamko-load.js?v=2'],
     shinglecheck: ['js/shingle-color-check.js?v=1'],
-    subcoverage: ['js/sub-coverage.js?v=1']
+    subcoverage: ['js/sub-coverage.js?v=2']
   };
   var FLAG_BUNDLES = {
     bulkCloseStaleLeads: 'staleleads',

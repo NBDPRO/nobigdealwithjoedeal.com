@@ -40,7 +40,9 @@
   function claims() { return w._userClaims || {}; }
   function uid() { return (w._user && w._user.uid) || null; }
   function tenant() { return claims().companyId || uid(); }
-  function canWrite() { return !!uid() && WRITE_ROLES.indexOf(claims().role || '') !== -1; }
+  // A platform admin (role 'admin') writes only for their OWN tenant (company id = their uid): that is the owner the
+  // rules admit (ownsTenantByUid). On any other company they stay view only, the same as before.
+  function canWrite() { return !!uid() && (WRITE_ROLES.indexOf(claims().role || '') !== -1 || (claims().role === 'admin' && tenant() === uid())); }
   function canRead() { return !!uid() && READ_ROLES.indexOf(claims().role || '') !== -1; }
   const expenses = () => ((w.Expenses && typeof w.Expenses.list === 'function') ? w.Expenses.list() : []).filter((e) => e && e.deleted !== true);
 
