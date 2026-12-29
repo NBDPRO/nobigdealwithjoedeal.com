@@ -859,7 +859,7 @@ window.NBDDocGen = {
     inspectionHomeowner:   { name: 'Roof Condition Report (Homeowner)', template: 'renderInspectionHomeowner',
                              defaultSigners: [
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
-                               { role: 'rep',       label: 'NBD Inspector',                   required: true },
+                               { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
     inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
@@ -3836,10 +3836,10 @@ window.NBDDocGen = {
       homeownerName: '',
       address: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      // Tenant-aware default: NBD → 'NBD Inspector' (byte-identical); a non-NBD
-      // tenant that left the inspector name blank → '<their seal> Inspector',
-      // never 'NBD Inspector'. Real data.inspectorName still overrides this.
-      inspectorName: this._deBrandSignerLabel('NBD Inspector'),
+      // Nobody is called an inspector on this paper (2026-12-29): a roofing
+      // contractor checks a roof, a licensed home inspector does a home
+      // inspection. The signature line names the company's own signer.
+      inspectorName: '',
       // No fabricated assessments/grades/prices: this report renders ONLY what the
       // inspector entered in the pre-flight modal (overallDescription, roof &
       // gutter notes, recommendations note, photos). Blank defaults so a field the
@@ -3880,7 +3880,7 @@ window.NBDDocGen = {
     } else if (merged.recommendationsNote) {
       recommendationsHTML = `<div class="summary-text">${this._escHtml(merged.recommendationsNote)}</div>`;
     } else {
-      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this inspection.</div>';
+      recommendationsHTML = '<div class="summary-text" style="color:#888;">No specific repairs were noted during this roof check.</div>';
     }
 
     const inspectionHTML = `
@@ -3889,7 +3889,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Inspection Report</title>
+        <title>${this._docTitleCompany()} - Roof Condition Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -3900,12 +3900,12 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Home Inspection Report</div>
+          <div class="document-title">Roof Condition Report</div>
 
           <div class="document-subtitle">
             <div><strong>Property:</strong> {{address}}</div>
             <div><strong>Homeowner:</strong> {{homeownerName}}</div>
-            <div><strong>Inspection Date:</strong> {{inspectionDate}}</div>
+            <div><strong>Date checked:</strong> {{inspectionDate}}</div>
             ${merged.roofType ? `<div><strong>Roof Type:</strong> {{roofType}}</div>` : ''}
             ${merged.roofAge ? `<div><strong>Roof Age:</strong> {{roofAge}} years</div>` : ''}
             ${merged.squareFootage ? `<div><strong>Square Footage:</strong> {{squareFootage}} sq ft</div>` : ''}
@@ -3953,13 +3953,13 @@ window.NBDDocGen = {
               </div>
             </div>
 
-            <!-- INSPECTOR INFO -->
+            <!-- WHO CHECKED THE ROOF -->
             <div class="section">
-              <div class="section-title">Inspector Information</div>
+              <div class="section-title">Checked By</div>
               ${this.renderSignatureBlock(
                 (Array.isArray(data.signers) && data.signers.length)
                   ? data.signers
-                  : ['Inspector']
+                  : ['Authorized NBD Representative']
               )}
             </div>
           </div>
@@ -3995,7 +3995,7 @@ window.NBDDocGen = {
       dateOfLoss: '',
       propertyAddress: '',
       inspectionDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
-      inspectorName: 'NBD Damage Assessor',
+      inspectorName: '',
       damageType: '',
       damageNotes: '',
       scopeItems: [],
@@ -4061,7 +4061,7 @@ window.NBDDocGen = {
                 <strong>Claimant Name:</strong> {{claimantName}}<br/>
                 <strong>Property Address:</strong> {{address}}<br/>
                 <strong>Claim Number:</strong> {{claimNumber}}<br/>
-                <strong>Inspection Date:</strong> {{inspectionDate}}
+                <strong>Date checked:</strong> {{inspectionDate}}
               </div>
             </div>
 
@@ -4101,11 +4101,11 @@ window.NBDDocGen = {
 
             <!-- RESTORATION CERTIFICATION -->
             <div class="section">
-              <div class="section-title">Assessor Certification</div>
+              <div class="section-title">Contractor Certification</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
                 I certify that I have personally inspected the subject property and that the damages, measurements, and repair estimates contained in this report are accurate to the best of my knowledge and belief.
               </div>
-              ${this.renderSignatureBlock(['Damage Assessor'])}
+              ${this.renderSignatureBlock(['Authorized NBD Representative'])}
             </div>${this._signEaseOn() ? `
             <!-- HOMEOWNER RELEASE (flag docClauseSetV1) -->
             <div class="section" data-nbd-auth="release">

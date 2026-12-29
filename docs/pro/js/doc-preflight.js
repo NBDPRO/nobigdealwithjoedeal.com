@@ -1028,7 +1028,7 @@
 
     // ── 5. INSPECTION REPORT (HOMEOWNER) ────────────────────────
     inspectionHomeowner: {
-      title: 'Homeowner Inspection Report',
+      title: 'Roof Condition Report',
       subtitle: 'Condition report for the homeowner.',
       sections: [
         CUSTOMER_SECTION,
@@ -1037,8 +1037,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date',
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT, required: true },
-            { key: 'inspectorName', label: 'Inspector Name', type: 'text',
-              source: 'literal:NBD Inspector', persist: PERSIST.DOCUMENT, required: true },
+            { key: 'inspectorName', label: 'Checked by', type: 'text',
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT, required: true },
             { key: 'roofAge', label: 'Roof Age (years)', type: 'number',
               source: 'lead.roofAge', persist: PERSIST.LEAD },
             { key: 'roofType', label: 'Roof Type', type: 'text',
@@ -1111,8 +1111,8 @@
           fields: [
             { key: 'inspectionDate', label: 'Inspection Date', type: 'date', required: true,
               source: 'computed.todayISO', persist: PERSIST.DOCUMENT },
-            { key: 'inspectorName', label: 'Damage Assessor', type: 'text', required: true,
-              source: 'literal:NBD Damage Assessor', persist: PERSIST.DOCUMENT }
+            { key: 'inspectorName', label: 'Checked by', type: 'text', required: true,
+              source: 'literal:Joe Deal', persist: PERSIST.DOCUMENT }
           ]
         },
         {
