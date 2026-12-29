@@ -132,6 +132,16 @@
   // it must never leak into another tenant's review ask.
   const NBD_DEFAULT_REVIEW_URL = 'https://nobigdealwithjoedeal.com/r';
 
+  // Yelp forbids asking for reviews, so a Yelp page is never a review link here (2026-12-29): Settings
+  // refuses one (dashboard-bootstrap), and one saved earlier is skipped. A redirect that carries a Yelp
+  // address counts too. Mirrored in functions/doc-drafts-logic.js.
+  const YELP_NOTE = "Yelp doesn't allow asking customers for reviews, so a Yelp link can't be your review link. Use your Google review link.";
+  function isYelpLink(url) {
+    let s = String(url == null ? '' : url);
+    try { s = decodeURIComponent(s); } catch (e) { /* a stray % sign: read it as typed */ }
+    return /(^|[^a-z0-9-])yelp\.(com|[a-z]{2,3}(\.[a-z]{2})?)(?![a-z0-9-])/i.test(s);
+  }
+
   /**
    * Resolve the Google review link, once per page load.
    * Priority: users/{uid}.googleReviewUrl (the Settings field the homeowner
@@ -150,14 +160,14 @@
         if (window.db && window._user && typeof window.getDoc === 'function' && typeof window.doc === 'function') {
           const snap = await window.getDoc(window.doc(window.db, 'users', window._user.uid));
           const d = (snap && typeof snap.exists === 'function' && snap.exists()) ? (snap.data() || {}) : {};
-          if (/^https?:\/\//i.test(d.googleReviewUrl || '')) return d.googleReviewUrl;
+          if (/^https?:\/\//i.test(d.googleReviewUrl || '') && !isYelpLink(d.googleReviewUrl)) return d.googleReviewUrl;
         }
       } catch (e) { /* offline / rules — fall through to static sources */ }
       const b = _b();
       const integ = (b.integrations && b.integrations.reviewUrl) || '';
-      if (integ && (integ !== NBD_DEFAULT_REVIEW_URL || (b.seal || '') === 'NBD')) return integ;
+      if (integ && !isYelpLink(integ) && (integ !== NBD_DEFAULT_REVIEW_URL || (b.seal || '') === 'NBD')) return integ;
       const legacy = localStorage.getItem('nbd_google_review_link');
-      if (legacy) return legacy;
+      if (legacy && !isYelpLink(legacy)) return legacy;
       const placeId = localStorage.getItem('nbd_google_place_id');
       if (placeId) return `https://search.google.com/local/writereview?placeid=${placeId}`;
       return brandName() ? `https://www.google.com/maps/search/${encodeURIComponent(brandName())}` : '';
@@ -604,6 +614,8 @@
     // the review link the asks use (Settings link -> tenant brand -> legacy): the
     // Needs-you strip's "Draft an ask" (home-attention.js) writes it into a draft
     getReviewLink: getReviewLink,
+    isYelpLink: isYelpLink,
+    YELP_NOTE: YELP_NOTE,
     referralLinkFor: referralLinkFor,
     assignReferralCode,
     sendReferralSMS,

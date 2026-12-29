@@ -296,7 +296,7 @@
       if (W.db && W._user && typeof W.getDoc === 'function' && typeof W.doc === 'function') {
         repP = Promise.resolve(W.getDoc(W.doc(W.db, 'users', W._user.uid))).then(function (s) {
           var d = s && typeof s.exists === 'function' && s.exists() ? (s.data() || {}) : {};
-          return d.googleReviewUrl || '';
+          return W.ReviewEngine && W.ReviewEngine.isYelpLink && W.ReviewEngine.isYelpLink(d.googleReviewUrl) ? '' : d.googleReviewUrl || '';
         }, function () { return ''; });
       }
     } catch (e) { repP = Promise.resolve(''); }

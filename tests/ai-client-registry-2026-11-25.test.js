@@ -419,6 +419,10 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
       const p = Prompts.PROMPTS[id];
       const file = p.source && path.join(ROOT, p.source);
       const pageSrc = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+      if (p.serverOnly) {
+        ok(id + ': ' + p.source + ' sends the promptId and holds no copy of the prompt', pageSrc.includes("promptId: '" + id + "'") && !pageSrc.includes(p.system.slice(0, 24)));
+        continue;
+      }
       const at = pageSrc.indexOf(p.system.slice(0, 24));
       const pageText = at === -1 ? null : decodeLiteralChain(pageSrc, at);
       ok(id + ': the server prompt is word for word the one ' + p.source + ' still sends', pageText === p.system, pageText === null ? 'not found in the page' : pageText.slice(0, 80));
@@ -431,8 +435,9 @@ const okMsg = (text, model) => ({ id: 'msg_1', type: 'message', role: 'assistant
     const proxyCallers = walkJs(path.join(ROOT, 'docs', 'pro', 'js'))
       .map((f) => ({ rel: path.relative(ROOT, f).split(path.sep).join('/'), src: stripJsComments(fs.readFileSync(f, 'utf8')) }))
       .filter((f) => !PLUMBING.includes(f.rel) && /callClaude\s*\(|\/claudeProxy\b/.test(f.src)).map((f) => f.rel).sort();
-    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file).sort();
-    ok('FREE_FORM_CALLERS is exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
+    const listed = Prompts.FREE_FORM_CALLERS.map((c) => c.file)
+      .concat(Object.values(Prompts.PROMPTS).filter((p) => p.serverOnly).map((p) => p.source)).sort();
+    ok('FREE_FORM_CALLERS, with the pages that send only a promptId, is exactly the docs/pro/js pages that call the proxy (a new caller must be listed)', JSON.stringify(proxyCallers) === JSON.stringify(listed), { proxyCallers, listed });
   }
 
   // ═══════════════════════════════════════════════════════════════
