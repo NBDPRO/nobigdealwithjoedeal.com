@@ -2482,6 +2482,7 @@
     // === 'checkbox' — unifying the cast point here means the engine
     // never sees a stringly-typed bool from a third-party caller.
     const BOOL_FIELDS = new Set(['cutUpRoof', 'hasChimneyFlash', 'hasSkylightFlash', 'chimneyLarge', 'smallBuilding']);
+    const size = _dumpsterSize();
     const STRING_FIELDS = new Set(['accessLevel']);   // tier <select> values are strings, not numbers
     if (BOOL_FIELDS.has(key)) {
       state.measurements[key] = !!value;
@@ -2498,6 +2499,7 @@
     if (key === 'pitch' || key === 'cutUpRoof') _syncWaste();
     if (key === 'tearOffLayers') _layersChanged();
     state._reopenedClean = false;   // 3B: a measurement change → re-resolve live
+    _syncDumpster(size);
     render();
   }
 
@@ -2530,6 +2532,30 @@
     if (changed) state.scope = next;
   }
 
+  // One dumpster line, in the size the roof needs (Joe, 2026-12-28): a preset's or a
+  // template's four sizes become the one that counts, so a bigger roof changes its
+  // size and never leaves the job with none, or with two. A typed quantity is the
+  // rep's own. A reopened line keeps its size until the roof needs another one
+  // (`was` = the size it needed before the measurement just changed).
+  function _dumpsterSize() {
+    const EL = window.EstimateLogic;
+    return EL && EL.dumpsterCode ? EL.dumpsterCode(state.measurements) : '';
+  }
+  function _syncDumpster(was) {
+    const EL = window.EstimateLogic;
+    if (!EL || !EL.dumpsterCode || state._reopenedClean) return;
+    const typed = (x) => { const q = x.overrides && x.overrides.qty; return q !== undefined && q !== null && q !== ''; };
+    const rows = (state.scope || []).filter((x) => x && EL.DUMPSTERS.indexOf(x.code) !== -1 && !x.savedItem && !typed(x));
+    const saved = rows.filter((x) => x.savedCost || 'savedItem' in x);
+    const to = _dumpsterSize();
+    if (!rows.length || (saved.length && (!was || was === to))) return;
+    const right = rows.find((x) => x.code === to);
+    if (right && (saved.length || rows.length === 1)) return;
+    const keep = right || rows[0], next = Object.assign({}, keep, { code: to });
+    if (keep.code !== to) delete next.savedCost;
+    state.scope = state.scope.map((x) => (x === keep ? next : x)).filter((x) => rows.indexOf(x) === -1 || (saved.length && x !== keep));
+  }
+
   // The waste factor in use: the pitch's own (plus 3% on a cut-up roof), or the
   // one a QuickMeasure report recommends when that is higher (Joe: always use
   // the report's; 2026-12-21: never below the pitch's own).
@@ -2556,12 +2582,24 @@
     renderCatalog();
   }
 
+  // The scope line that already does this line's job (catalog ONE_LINE and the sized
+  // lines), or undefined. A template can carry the folded one of a pair.
+  function _sameJob(code) {
+    const cat = window.NBD_XACT_CATALOG, of = (c) => (cat && typeof cat.lineFor === 'function' ? cat.lineFor(c) : c);
+    return (state.scope || []).find((s) => s && s.code && of(s.code) === of(code));
+  }
   function addToScope(code) {
     if (state.scope.find(s => s.code === code)) return;  // Already in scope
     // Steer, don't block — same call as the esign re-upload fix (PR #1614):
     // still let the add through (a rep may have a real reason to mix), just
     // surface the mismatch immediately instead of silently pricing wrong.
     const cat = window.NBD_XACT_CATALOG;
+    const same = _sameJob(code);
+    if (same) {
+      const has = _itemFor(cat, same) || {};
+      if (typeof window.showToast === 'function') window.showToast('"' + (has.name || same.code) + '" is already on this estimate for that work', 'info');
+      return;
+    }
     const item = cat && typeof cat.find === 'function' ? cat.find(code) : null;
     // Beyond = HailGuard only; Economy = never a 3-tab. These BLOCK, unlike
     // the tier-mismatch steer below: they are what the tier is (Jo, 2026-10-02).
@@ -3030,6 +3068,7 @@
     }
 
     // A new measure replaces a QuickMeasure report, its waste included.
+    const size = _dumpsterSize();
     state.measurements = Object.assign({}, state.measurements, next, { reportWaste: 0 });
     _syncWaste();
 
@@ -3041,6 +3080,7 @@
     // the presentation view, Save and the deal room all kept the old ones — and
     // a save afterwards wrote the NEW pitch beside the OLD square footage.
     state._reopenedClean = false;
+    _syncDumpster(size);
 
     // Margin opportunity: auto-add a pass-through line for the aerial
     // measurement, billed to the homeowner at retail on the quote. Price
@@ -3150,9 +3190,8 @@
     // Dumpster sizes: we include every sq-gated size so the
     // engine's self-selecting formulas pick exactly one based on
     // the actual roof size. A 22-sq roof gets 20YD, a 33-sq roof
-    // gets 30YD, a 45-sq roof gets 40YD. The others resolve
-    // to qty=0 and sit at $0 in the scope list. User can remove
-    // the zero-qty ones if they want a cleaner quote.
+    // gets 30YD, a 45-sq roof gets 40YD. The builder then keeps
+    // that one line (_syncDumpster).
     'standard-reroof': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-HDZ', 'RFG SYN', 'RFG IWS', 'RFG STRT',
@@ -3312,10 +3351,17 @@
     const wasEmpty = !(state.scope && state.scope.length);
     const existing = {};
     (state.scope || []).forEach(s => { existing[s.code] = true; });
+    const EL = window.EstimateLogic, sizes = (EL && EL.DUMPSTERS) || [];
+    const typedQty = (e) => !!(e.overrides && e.overrides.qty != null);
+    const hadDumpster = (state.scope || []).some(s => sizes.indexOf(s.code) !== -1);
+    const before = (state.scope || []).slice(), X = window.NBD_XACT_CATALOG;
+    const one = (c) => (X && X.ONE_LINE && X.ONE_LINE[c]) || c;   // the line that does the same job
     let added = 0, skipped = 0;
     (entries || []).forEach(e => {
       if (!e || !e.code) return;
       if (existing[e.code]) { skipped++; return; }   // no double LAB MOB etc.
+      if (before.some(s => one(s.code) === one(e.code))) { skipped++; return; }   // the same job under its other line
+      if (hadDumpster && typedQty(e) && sizes.indexOf(e.code) !== -1) { skipped++; return; }   // one dumpster on the job
       existing[e.code] = true;
       state.scope.push(Object.assign({ code: e.code, overrides: Object.assign({}, e.overrides) }, e.auto ? { auto: true } : {}));
       added++;
@@ -3428,7 +3474,7 @@
   // permit and delivery are inside it. Chimney and skylight flashing are inside
   // only when their charge is ticked, gutters only when their feet are typed.
   const PACKAGE_CATS = ['roofing', 'labor', 'disposal', 'permits', 'materials', 'protection', 'warranty', 'code-upgrade'];
-  const NOT_IN_PACKAGE = ['LAB CARP', 'LAB STR', 'LAB BND-M', 'LAB WATR-D', 'CUP HC', 'CUP DCK-R', 'CUP RB', 'CUP FNR'];
+  const NOT_IN_PACKAGE = ['LAB CARP', 'LAB STR', 'LAB DTL-HR', 'LAB BND-M', 'LAB WATR-D', 'CUP HC', 'CUP DCK-R', 'CUP RB', 'CUP FNR'];
   function _outsidePackage(line) {
     const code = String((line && line.code) || ''), m = state.measurements || {};
     if (!line || line.upgrade === true || line.source === 'passthru' || line.source === 'custom' || /^(SVC|JT PKG-)/.test(code) || !(Number(line.quantity) > 0) || !(lineRetail(line) > 0)) return false;
@@ -3819,6 +3865,7 @@
     if (!cat) return null;
     _v2SyncPermit();
     _v2SyncLayers();
+    _syncDumpster();
     // Merge each scope entry's override.qty onto the catalog item
     // so resolveLineItem() can skip the formula. Non-destructive —
     // we spread a fresh object so the catalog's original item stays
@@ -4782,14 +4829,15 @@
     // If the last selection was removed while viewing it, fall back to All.
     if (state.categoryFilter === 'selected' && selectedCount === 0) state.categoryFilter = 'all';
 
-    const cats = Object.keys(cat.byCategory || {}).sort();
+    const pickable = cat.picks('', true), inCat = (c) => pickable.filter(i => i.category === c).length;
+    const cats = Object.keys(cat.byCategory || {}).filter(inCat).sort();
     catTabs.innerHTML = [
       selectedCount
         ? `<button type="button" class="${state.categoryFilter === 'selected' ? 'active' : ''}" data-action="set-category" data-arg="selected" style="${state.categoryFilter === 'selected' ? '' : 'border-color:var(--green,#2ecc8a);color:var(--green,#2ecc8a);'}">✓ Selected (${selectedCount})</button>`
         : '',
       `<button type="button" class="${state.categoryFilter === 'all' ? 'active' : ''}" data-action="set-category" data-arg="all">All</button>`,
       ...cats.map(c =>
-        `<button type="button" class="${state.categoryFilter === c ? 'active' : ''}" data-action="set-category" data-arg="${escAttr(c)}">${escAttr(c)} (${cat.byCategory[c].length})</button>`
+        `<button type="button" class="${state.categoryFilter === c ? 'active' : ''}" data-action="set-category" data-arg="${escAttr(c)}">${escAttr(c)} (${inCat(c)})</button>`
       )
     ].join('');
 
@@ -4801,17 +4849,11 @@
     }
 
     // Filter items
-    let items = state.categoryFilter === 'all' ? cat.items : cat.byCategory[state.categoryFilter] || [];
-    // Lines this company no longer sells stay readable, never pickable.
-    if (window.NBDRoofSystems) items = items.filter(i => window.NBDRoofSystems.offered(i.code));
-    if (state.searchFilter) {
-      const q = state.searchFilter.toLowerCase();
-      items = items.filter(i =>
-        (i.name || '').toLowerCase().includes(q) ||
-        (i.code || '').toLowerCase().includes(q) ||
-        (i.tags || []).some(t => t.toLowerCase().includes(q))
-      );
-    }
+    // Lines this company no longer sells, and folded ones, stay readable, never pickable.
+    const items = cat.picks(state.searchFilter, true).filter(i => state.categoryFilter === 'all' || i.category === state.categoryFilter);
+    // A sized line shows the price of the size this roof takes.
+    const EL = window.EstimateLogic;
+    const sizedTo = (code) => (EL && code === 'DSP 10YD' ? EL.dumpsterCode(state.measurements) : EL && code === 'LAB TO1' ? EL.tearOffCode(code, state.measurements.tearOffLayers) : code);
 
     // Limit to first 50 for performance; user can refine with search
     const limited = items.slice(0, 50);
@@ -4829,9 +4871,10 @@
       .replace(/'/g, '&#39;');
 
     catDiv.innerHTML = limited.map(item => {
-      const inScope = !!state.scope.find(s => s.code === item.code);
-      const mat = Number(item.materialCost) || 0;
-      const lab = Number(item.laborCost) || 0;
+      const inScope = !!_sameJob(item.code);
+      const priced = cat.byCode[sizedTo(item.code)] || item, name = cat.pickName(item);
+      const mat = Number(priced.materialCost) || 0;
+      const lab = Number(priced.laborCost) || 0;
       const unitCost = mat + lab;
       // data-code is read by the delegated click handler installed
       // on #v2items in ensureModal(). No inline onclick attribute so
@@ -4840,7 +4883,7 @@
         <div class="v2-item" data-action="add-to-scope" data-code="${esc(item.code)}" ${inScope ? 'style="border-color:var(--green,#065f46);background:color-mix(in srgb, var(--green,#065f46) 12%, var(--bg,#0a0c0f));"' : ''}>
           <div style="flex:1;min-width:0;">
             <div class="code">${esc(item.code)} ${_v2TierBadgeHtml(item.tier)}</div>
-            <div class="name">${esc((item.name || '').substring(0, 60))}${(item.name || '').length > 60 ? '…' : ''}</div>
+            <div class="name">${esc((name || '').substring(0, 60))}${(name || '').length > 60 ? '…' : ''}</div>
           </div>
           <div class="cost">
             <div style="color:var(--t,#e8eaf0);font-weight:700;">$${unitCost.toFixed(0)}</div>
@@ -5054,11 +5097,8 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
-    // Hide zero-qty dumpster lines (DSP 20YD / 30YD / 40YD) so
-    // when a preset loads all three sizes only the one the engine
-    // self-selected for the actual roof size actually renders.
-    // User can still remove the live one via the × button; if they
-    // want an alternate size, they re-add from the catalog.
+    // Hide the zero-qty dumpster sizes an estimate saved before
+    // 2026-12-28 carries (_syncDumpster keeps one line on a new one).
     // Only dumpster codes are filtered — every other zero-qty line
     // (e.g. step flashing with wallLf=0) still shows so the user
     // can see what's in scope and pencil a quantity in.
@@ -8700,6 +8740,7 @@
   // draft restore re-syncing inputs afterwards) and the restored draft
   // silently won while the success toast still fired (NEW-D39, d8 sweep).
   function applyImportedMeasurements(imp) {
+    const size = _dumpsterSize();
     Object.keys(imp).forEach(k => {
       if (imp[k] == null) return;
       state.measurements[k] = Number(imp[k]) || 0;
@@ -8710,6 +8751,7 @@
     if (imp.reportWaste == null) state.measurements.reportWaste = 0;
     _syncWaste();
     state._reopenedClean = false;
+    _syncDumpster(size);
     syncMeasurementInputs();
   }
 
