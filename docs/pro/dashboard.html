@@ -64,7 +64,7 @@
 <link rel="apple-touch-icon" href="/pro/img/nbd-icon-192.png">
 <title>NBD Pro — Dashboard</title>
 <link rel="preload" href="js/crm-leads.js?v=15" as="script">
-<link rel="preload" href="js/crm-pipeline.js?v=68" as="script">
+<link rel="preload" href="js/crm-pipeline.js?v=69" as="script">
 <link rel="modulepreload" href="js/stage-write.js">
 <!-- Boot module graph (CRM speed-up plan Phase 1.2, 2026-11-04): dashboard-bootstrap / -auth-gate import these, so
      without a hint each is discovered only after its importer downloads (Firebase's base file one hop deeper still).
@@ -237,7 +237,7 @@
 <!-- Nav + print CSS — extracted to css/dashboard-nav.css (Rock 4 Phase 2e). -->
 <link rel="stylesheet" href="css/dashboard-nav.css?v=2">
 <link rel="stylesheet" media="print" data-late-css href="css/dashboard-bootstrap-view.css?v=1">
-<link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=11">
+<link rel="stylesheet" media="print" data-late-css href="css/google-calendar.css?v=12">
 <link rel="stylesheet" href="css/production.css?v=3">
 <link rel="stylesheet" media="print" data-late-css href="css/ask-joe-actions.css?v=1">
 <link rel="stylesheet" href="css/game-card.css?v=5">
@@ -7449,7 +7449,7 @@
 <script defer src="js/jobs-store.js?v=10"></script>
 <!-- Rich card density + board strip (2026-10-11, C5): read by crm-pipeline.js at render time. -->
 <script defer src="js/pipeline-rich-cards.js?v=3"></script>
-<script defer src="js/crm-pipeline.js?v=68"></script>
+<script defer src="js/crm-pipeline.js?v=69"></script>
 <script defer src="js/crm-snooze.js?v=6"></script>
 <!-- FCM Web Push token registration — registers the messaging SW, mints a
      push token via getToken({vapidKey}), and persists it to
@@ -7497,7 +7497,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=43"></script>
+<script defer src="js/dark-features.js?v=44"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7591,7 +7591,7 @@
      refs with window._leads for jobValue + lat/lng, and renders a
      timeline with conflict and tight-travel warnings. Must load after
      maps.js because it uses window.hav() (haversine distance). -->
-<script defer src="js/smart-calendar.js?v=9"></script>
+<script defer src="js/smart-calendar.js?v=10"></script>
 <script defer src="js/calendar-feed-ui.js?v=2"></script>
 <script defer src="js/google-calendar-ui.js?v=8"></script>
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
