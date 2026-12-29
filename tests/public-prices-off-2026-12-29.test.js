@@ -18,6 +18,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { parseTags } = require('./lib/src-kit');
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -43,8 +44,9 @@ none('no page offers a half-off gutter cleaning', /half off/i);
 none('no page says "for matching repairs"', /matching repairs/i);
 ok('gutter cleaning: no price range', !/\$\d/.test(read('docs/services/gutter-cleaning.html').replace(/<!-- OURWORK-STRIP-START[\s\S]*?OURWORK-STRIP-END -->/, '')));
 for (const rel of ['docs/services/storm-damage.html', 'docs/services/gutter-cleaning.html']) {
-  const m = /<!-- OURWORK-STRIP-START service="[a-z-]+" prices="off" -->([\s\S]*?)<!-- OURWORK-STRIP-END -->/.exec(read(rel));
-  ok(`${rel}: job cards stay, with no price range`, !!m && /class="project project-link"/.test(m[1]) && !/project-price|data-price-context/.test(m[1]));
+  const doc = parseTags(read(rel));
+  ok(`${rel}: job cards stay, with no price range`, doc.$$('.project.project-link').length > 0
+    && doc.$$('.project-price').length === 0 && doc.$$('[data-price-context]').length === 0);
 }
 ok('llms.txt: no Care Plan price', !/\$199|\$19\/month|\$19 a month/.test(read('docs/llms.txt')));
 ok('Milford job write-up names no Owens Corning product', !/owens corning/i.test(read('docs/assets/data/projects.json')));
