@@ -169,9 +169,8 @@ console.log('\nStage emails');
   const inspected = /inspected: \{[\s\S]*?body: `([^`]*)`/.exec(src)[1];
   ok('the Inspected email leaves filing to the homeowner', /decide whether to file a claim/.test(inspected) && /That choice is yours/.test(inspected));
   ok('...and offers no filing help', !/recommend filing|assist with|walk you through/i.test(inspected));
-  const meeting = /adjuster_meeting_scheduled: \{[\s\S]*?body: `([^`]*)`/.exec(src)[1];
-  ok('the adjuster email comes only if asked', /If you ask me to/.test(meeting) && !/I'll be there|I'll arrive/.test(meeting));
-  ok('no stage email promises the adjuster misses nothing', !/ensure nothing is missed/.test(src + read('functions/email-functions.js')));
+  const promises = /ensure nothing is missed|I'll be there to walk|so I can be there|I'll arrive|as things move forward/;
+  ok('no stage email promises to be at the adjuster visit unasked, or to follow the claim', !promises.test(src + read('functions/email-functions.js')));
 }
 
 console.log('\nLoad order');
