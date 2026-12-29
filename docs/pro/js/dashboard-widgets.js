@@ -896,6 +896,8 @@ function renderPhotoGrid(photos){
 async function uploadPhotos(input){
   let files=Array.from(input.files);
   if(!files.length||!currentPhotoLeadId) return;
+  // Flag fasterPhotos: the rep sees which ones were taken at this job first.
+  if(window.NBDPhotoFast) files=await window.NBDPhotoFast.choose(files,(window._leads||[]).find(l=>l.id===currentPhotoLeadId));
 
   // Batch cap — iPhone 'Select All' can grab 200+ photos. Cap at 25
   // to keep the browser responsive and avoid runaway Storage bills.

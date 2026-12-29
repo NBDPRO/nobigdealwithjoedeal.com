@@ -2636,7 +2636,8 @@ function _mCreate(kind) {
         return !!(el && el.classList.contains('open') && !el.hidden);
       });
       const lid = (_detailOpen ? window._cardDetailLeadId : '') || window._currentPhotoLeadId || window._customerId || '';
-      if (lid && window.PhotoEngine && typeof window.PhotoEngine.openCamera === 'function') {
+      // Flag fasterPhotos: with no customer the camera asks which one, listing those near here.
+      if ((lid || window.NBDPhotoFast?.on()) && window.PhotoEngine && typeof window.PhotoEngine.openCamera === 'function') {
         window.PhotoEngine.openCamera(lid);
         break;
       }
