@@ -108,6 +108,13 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
   console.log('\nD. every way to send asks');
   {
     const has = (f, re) => re.test(read(f));
+    ok('the builder and the deal page load the window with them, before the file that asks', (() => {
+      const src = read('docs/pro/js/script-loader.js');
+      return [['estimates', 'estimate-v2-ui.js'], ['closeboard', 'close-board.js']].every(([name, file]) => {
+        const from = src.indexOf('    ' + name + ': ['), list = src.slice(from, src.indexOf('\n    ],', from));
+        const at = list.indexOf("'js/send-term.js?v="); return at !== -1 && at < list.indexOf("'js/" + file);
+      });
+    })());
     ok('the estimate builder, both ways, and the day goes on the quote before it is saved', has('docs/pro/js/estimate-v2-ui.js', /state\.validThrough = pick\.validThrough;[\s\S]*?_askLastDay\(say, !inPerson\)[\s\S]*?estimateId = await save\([\s\S]*?_askLastDay\(say, sending\)[\s\S]*?estimateId = await save\([\s\S]*?_prepareDealLink\(say, true\)/));
     const cb = read('docs/pro/js/close-board.js');
     ok('the Close Board: text, email and copy', (cb.match(/const term = await _askLastDay\(/g) || []).length === 3 && (cb.match(/getDealAcceptLink\(deal, term\.validThrough\)/g) || []).length === 3);
