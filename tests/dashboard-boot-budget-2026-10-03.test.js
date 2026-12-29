@@ -379,6 +379,9 @@ SHIPPED_CEILING.localBytes += 6 * 1024;
 // +1 KB shipped local, deliberate (2026-12-28, needs Joe's OK with the merge): #3778, a tab stuck behind another NBD Pro tab
 // takes their shared connection over (nbd-auth.js, dashboard-bootstrap.module.js). 488 B over in CI. Own line.
 SHIPPED_CEILING.localBytes += 1 * 1024;
+// +0.75 KB shipped, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. The window itself
+// (send-term.js) loads with the builder, not at boot. CI measured 266 B over. Own line.
+SHIPPED_CEILING.localBytes += 768;
 
 let passed = 0, failed = 0; const fails = [];
 function ok(name, cond, detail) {
@@ -651,6 +654,9 @@ CUSTOMER_CEILING.shippedLocalBytes += 2 * 1024 + 512;
 // +0.25 KB customer page, deliberate (2026-12-28, needs Joe's OK with the merge): #3803, one line in production.js that
 // fetches js/sub-coverage.js where flag subCoverage is on. 74 B over with the pinned esbuild. Own line.
 CUSTOMER_CEILING.shippedLocalBytes += 256;
+// +1 KB customer page, deliberate (2026-12-28, Joe OK'd merging #3804): the last day of a quote and its link. 545 B over.
+// Own line.
+CUSTOMER_CEILING.shippedLocalBytes += 1024;
 console.log('\nCUSTOMER PAGE BOOT BUDGET (docs/pro/customer.html)');
 const cm = measure(fs.readFileSync(path.join(PRO, 'customer.html'), 'utf8'), PRO);
 ok('customer: every local script tag resolves to a file', cm.missing.length === 0, cm.missing.join(', '));

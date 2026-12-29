@@ -1246,6 +1246,8 @@ window.NBDDocGen = {
                 // invoice made when it is signed asks for the same (deposit-draft.js).
                 ...((type === 'contract' && data.depositPlan && data.depositPlan.override && data.depositPlan.override.amountCents != null)
                   ? { typedDeposit: { amountCents: data.depositPlan.override.amountCents, totalCents: data.depositPlan.totalCents } } : {}),
+                // The last day this proposal prints; its signing link ends then (remote-signing.js).
+                ...(type === 'proposal' && /^\d{4}-\d{2}-\d{2}$/.test(String(data.validThrough || '')) ? { validThrough: data.validThrough } : {}),
                 snapshot: {
                   total: (data.estimate && data.estimate.grandTotal) || data.total || null,
                   address: (data.customer && data.customer.address) || null
@@ -1310,6 +1312,7 @@ window.NBDDocGen = {
         signerPhoneDefault: (data.customer && data.customer.phone) || '',
         signerNameDefault: (data.customer && data.customer.name) || '',
         docLabel: typeName,
+        docType: type,
         leadId: _leadIdEarly,
         onSave: async () => {
           // Persistence already kicked off in the background via
@@ -1430,6 +1433,7 @@ window.NBDDocGen = {
       opts: {
         leadId,
         docLabel: typeName,
+        docType: type,
         savedSigs: await this._fetchSavedSignatures(leadId),
         ...(consent ? { consent } : {}),
         signerEmailDefault: lead.email || '',
@@ -1497,6 +1501,7 @@ window.NBDDocGen = {
     const payload = { leadId, docId, signerEmail, signerName: signerName || '' };
     // Flag docSignPanelV1: the panel asks for a link with no email. Only then does the call carry sendEmail.
     if (sendOpts && sendOpts.sendEmail === false) payload.sendEmail = false;
+    if (sendOpts && sendOpts.validThrough) payload.validThrough = sendOpts.validThrough;   // the last day the rep picked (send-term.js)
     const res = await window._httpsCallable(window._functions, 'createSignRequest')(payload);
     return res && res.data;
   },

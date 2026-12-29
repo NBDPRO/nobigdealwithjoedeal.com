@@ -158,6 +158,7 @@ const INVOICES = [
   { id: 'I6', invoiceNumber: '1006', customerName: 'No Date', status: 'paid', total: 700, balanceDue: 0, payments: [] },
   { id: 'I7', invoiceNumber: '1007', customerName: 'Gone Invoice', status: 'sent', total: 800, balanceDue: 800, deleted: true },
   { id: 'I8', invoiceNumber: '1008', customerName: 'Failed Refund', status: 'paid', total: 400, balanceDue: 0, payments: [{ amount: 400, at: iso }], refunds: [{ amount: 400, at: iso, status: 'failed' }] },
+  { id: 'I9', invoiceNumber: '1009', customerName: 'Deleted Copy', status: 'paid', total: 2000, balanceDue: 0, payments: [{ amount: 2000, at: iso }], deleted: true },
 ];
 const EXPENSES = [
   { id: 'E1', supplier: 'ABC Supply', amountCents: 250000, taxCents: 15000, costType: 'direct', category: 'materials', leadId: 'W1', date: iso },
@@ -238,6 +239,10 @@ const fullBack = D.revenue.rows.find((r) => /1005/.test(r.t));
 ok('a fully refunded invoice shows, at $0, and says it was refunded', !!fullBack && near(fullBack.a, 0) && /refund/i.test(fullBack.s), JSON.stringify(fullBack));
 const partBack = D.revenue.rows.find((r) => /1003/.test(r.t));
 ok('a part refund shows on its invoice and comes off it', !!partBack && near(partBack.a, 2500) && /refund/i.test(partBack.s) && /-\$500/.test(partBack.s), JSON.stringify(partBack));
+
+// A deleted invoice keeps its payments (it is usually a cleaned-up duplicate) but is not money collected, as on Money.
+ok('a deleted invoice is on no revenue list and in no invoice count', !D.revenue.rows.some((r) => /1009/.test(r.t)) && m.invoiceCount === 7 && m.paidCount === 4, m.invoiceCount + ' / ' + m.paidCount);
+ok('This month and the monthly trend leave the deleted invoice out too', near(m.monthRevenue, 4400) && near(Object.values(m.monthlyTrend).reduce((t, x) => t + x.revenue, 0), 4400), m.monthRevenue + ' / ' + JSON.stringify(m.monthlyTrend));
 
 // Unpaid: draft and deleted out.
 ok('Unpaid list = Unpaid tile (count and total; draft and deleted invoices out)', D.unpaid.rows.length === m.unpaidCount && near(sum(D.unpaid.rows), m.unpaidAmount) && m.unpaidCount === num(tile('unpaid'), /(\d+) outstanding/) && m.unpaidCount === 2, tile('unpaid'));
