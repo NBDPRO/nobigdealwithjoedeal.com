@@ -226,7 +226,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
     </div>
     <div class="chat-input-row">
       <textarea class="chat-input" id="chatInput" placeholder="Ask anything..." rows="1"></textarea>
-      <button type="button" class="chat-send" id="chatSend">&#9654;</button>
+      <button type="button" class="chat-send" id="chatSend" aria-label="Send">&#9654;</button>
     </div>
   </div>
 </div>
@@ -236,7 +236,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 <div class="si-panel" id="siPanel">
   <div class="si-hd">
     <div class="si-title">Saved Insights</div>
-    <button type="button" class="si-x" data-action="close-saved">&#10005;</button>
+    <button type="button" class="si-x" data-action="close-saved" aria-label="Close saved insights">&#10005;</button>
   </div>
   <div id="siList">
     <div class="si-empty">No saved insights yet. Save answers from your conversations for quick reference.</div>
