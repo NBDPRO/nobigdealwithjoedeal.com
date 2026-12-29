@@ -287,7 +287,7 @@
   }
 
   // ── Reading one in ──
-  const pictureCard = () => (S.picture && flagOn() ? '<section class="cc-row"><div><div class="cc-name">' + esc(S.picture.name) + ' is a picture</div><p>If you press this, ' + (S.picture.pages > AI_PAGES ? 'the first ' + AI_PAGES + ' of its ' + S.picture.pages + ' pages are' : S.picture.pages === 1 ? 'its page is' : 'its ' + S.picture.pages + ' pages are') + ' sent to the AI reader. NBD Pro does not store them. You check every line before anything is saved.</p></div>'
+  const pictureCard = () => (S.picture && flagOn() ? '<section class="cc-row"><div><div class="cc-name">' + esc(S.picture.name) + ' is a picture</div><p>If you press this, ' + (S.picture.pages > AI_PAGES ? 'the first ' + AI_PAGES + ' of its ' + S.picture.pages + ' pages are' : S.picture.pages === 1 ? 'its page is' : 'its ' + S.picture.pages + ' pages are') + ' sent to the AI reader. NBD Pro does not store them. They are sent to Anthropic to be read. You check every line before anything is saved.</p></div>'
     + '<div class="cc-acts"><button type="button" class="cc-btn cc-main" data-cc="ai">Read the picture with AI</button></div></section>' : '');
   const readCard = (again) => pictureCard() + '<div class="cc-acts"><input type="file" class="cc-file" id="ccFile" accept="application/pdf,.pdf"><button type="button" class="cc-btn' + (S.picture ? '' : ' cc-main') + '" data-cc="pick">' + (again ? 'Read another PDF' : 'Choose the carrier’s PDF') + '</button></div>'
     + '<details><summary>Paste the text instead</summary><label class="cc-lab">Text from the carrier’s estimate<textarea class="cc-f" id="ccPaste"></textarea></label><div class="cc-acts"><button type="button" class="cc-btn" data-cc="paste">Read this text</button></div></details>'

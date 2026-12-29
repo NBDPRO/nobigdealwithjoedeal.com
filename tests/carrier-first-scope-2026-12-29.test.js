@@ -227,7 +227,7 @@ section('C. A page the AI copied');
     const a = screen({ flag: true, fields: {}, el: {}, ai: async (i) => (i === 2 ? { ok: false, reason: 'unreadable', message: 'That page could not be read.' } : PAGE(i)) });
     await a.open(); await a.change(SCAN);
     const offer = text(a.html());
-    ok('flag on: it offers the button, says the pages are sent and not stored, and sends nothing yet', offer.includes('If you press this, the first 12 of its 14 pages are sent to the AI reader. NBD Pro does not store them. You check every line before anything is saved. Read the picture with AI') && a.sent.length === 0 && !/<b>/.test(a.html()), offer.slice(0, 700));
+    ok('flag on: it offers the button, says the pages are sent and not stored, and sends nothing yet', offer.includes('If you press this, the first 12 of its 14 pages are sent to the AI reader. NBD Pro does not store them. They are sent to Anthropic to be read. You check every line before anything is saved. Read the picture with AI') && a.sent.length === 0 && !/<b>/.test(a.html()), offer.slice(0, 700));
     await a.tap('ai');
     const draft = text(a.html());
     ok('on the press: twelve pages at most, one at a time, to the one reader', a.sent.length === 12 && a.sent.every((x) => x[0] === 'carrierPageRead' && same(Object.keys(x[1]), ['image'])));
