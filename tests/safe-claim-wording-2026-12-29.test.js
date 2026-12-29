@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
+const { parseTags, sliceFn } = require('./lib/src-kit');
 const JS = path.join(ROOT, 'docs', 'pro', 'js');
 const read = (f) => fs.readFileSync(path.join(JS, f), 'utf8');
 
@@ -107,19 +108,21 @@ console.log('\nAcademy');
 // ── 2. Door scripts, call replies, job notes, email ─────────────────────
 console.log('\nScripts and notes');
 {
-  const src = read('storm-center.js');
-  const at = src.indexOf('  function generateTalkingPoints(zone) {');
-  const fn = src.slice(at, src.indexOf('\n  }\n', at) + 4);
+  const fn = sliceFn(read('storm-center.js'), 'generateTalkingPoints');
   const say = (zone) => vm.runInNewContext('function _stormCompany(){return "Acme Roofing";}\n' + fn + '\ngenerateTalkingPoints(' + JSON.stringify(zone) + ')', {});
   const pts = say({ hailSize: 1.5 }).concat(say({ windSpeed: 70 }), say({}));
   ok('door scripts promise nothing about insurance', pts.every((p) => hits(p.text).length === 0), JSON.stringify(pts.map((p) => hits(p.text))));
   ok('the insurance line at the door is the set wording', pts.filter((p) => p.type === 'insurance').length === 3 && pts.filter((p) => p.type === 'insurance').every((p) => p.text === PRE));
 
-  const pb = read('call-brief-ui.js').match(/insurance: ("[^"\n]+"),/);
-  ok('the call reply about insurance is the set wording', !!pb && JSON.parse(pb[1]) === PRICE, pb && pb[1]);
+  const win = { ScriptLoader: {}, auth: {} };
+  vm.runInNewContext(read('call-brief-ui.js'), { window: win, document: { addEventListener() {}, createElement: () => ({}) }, console, setTimeout, Date });
+  const CB = Object.values(win).find((v) => v && v.PLAYBOOK);
+  ok('the call reply about insurance is the set wording', !!CB && CB.PLAYBOOK.insurance === PRICE, CB && CB.PLAYBOOK.insurance);
 
-  const jt = read('job-templates-data.js');
-  ok('job notes promise nothing about insurance', !/insurance (often|usually|always|claims almost)|carrier owes|become insurance claims/i.test(jt));
+  const jw = load('job-templates-data.js');
+  const jobs = Object.values(jw).find(Array.isArray) || [];
+  const jbad = jobs.filter((x) => hits(x.description + ' ' + x.scopeNotes).length || /insurance (often|usually|always|claims almost)|carrier owes|become insurance claims/i.test(x.scopeNotes)).map((x) => x.id);
+  ok('job notes promise nothing about insurance', jobs.length > 100 && jbad.length === 0, jobs.length + ' ' + jbad.join());
   ok('the storm email does not say what insurance is for', !/meant to cover|homeowners insurance/i.test(fs.readFileSync(path.join(ROOT, 'functions', 'storm-report-email.js'), 'utf8')));
   ok('the customer portal does not offer to say what insurance covers', !/what insurance covers/i.test(read('portal.js')));
   ok('an estimate export does not say the adjuster covers the tax', !/covered by adjuster/i.test(read('estimates.js')));
@@ -159,25 +162,30 @@ console.log('\nPaper');
   const s = { homeownerName: 'Dana Whitfield', address: 'x', claimNumber: 'C-1', supplementItems: [], originalApproved: '100' };
   ok('supplement request opens with the set line', strip(DG.renderSupplementRequest(s)).includes(supp('No Big Deal Home Solutions')));
   const EST = {};
-  vm.runInNewContext(read('estimate-supplement.js'), { window: EST, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout });
-  ok('the supplement engine loads', !!EST.EstimateSupplement);
-  const es = read('estimate-supplement.js');
-  ok('the supplement letter opens with the set line and asks for no approval', es.includes("This supplement documents the additional work and ${escape(company.name)}'s cost to perform it, including our overhead.") && !/request approval/i.test(es));
+  const sup = vm.createContext({ window: EST, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout });
+  ['claim-wording-filter.js', 'estimate-supplement.js'].forEach((f) => vm.runInContext(read(f), sup, { filename: f }));
+  const letter = strip(EST.EstimateSupplement.formatSupplementLetter({
+    id: 's1', version: 1, createdAt: '2026-10-18T12:00:00.000Z', parentEstimateId: 'e1', reason: 'Rotted decking.', originalTotal: 14000, supplementTotal: 320, newGrandTotal: 14320, deltaPct: 2,
+    supplementMaterial: 200, supplementLabor: 120, supplementOverhead: 0, supplementProfit: 0,
+    addedItems: [{ code: 'RFG-DECK', name: 'Replace rotted decking', quantity: 4, unit: 'SH', materialCostPerUnit: 50, laborCostPerUnit: 30, lineTotal: 320, justification: 'Soft underfoot.' }], modifiedItems: [],
+  }, { company: { name: 'Acme Roofing' }, customer: { name: 'Pat', address: '1 Main St' }, claim: { carrier: 'Erie', number: 'C-1' } }).html);
+  ok('the supplement letter opens with the set line, in the tenant\'s own name', letter.includes(supp('Acme Roofing')), letter.slice(0, 900));
+  ok('…and asks for no approval', !/request approval/i.test(letter));
 
-  const pf = read('doc-preflight.js');
-  const cg = pf.slice(pf.indexOf('    claim_guide: {'), pf.indexOf('    claim_guide: {') + 1800);
-  ok('the claim guide cannot be made without the homeowner\'s claim number', /key: 'claimNumber'[^\n]*required: true/.test(cg));
+  const fields = win.DocPreflight.schemaFor('claim_guide').sections.reduce((a, x) => a.concat(x.fields || []), []);
+  const cn = fields.find((f) => f.key === 'claimNumber');
+  ok('the claim guide cannot be made without the homeowner\'s claim number', !!cn && cn.required === true, JSON.stringify(cn));
   ok('…and the job page asks for the claim first', /claim_guide:\s+\{ needs: \['claim'\]/.test(read('customer-tasks-ui.js')));
 
-  const dash = fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'dashboard.html'), 'utf8');
-  const cat = (n) => { const i = dash.indexOf('<div class="tl-category" data-cat="' + n + '"'); const j = dash.indexOf('<div class="tl-category"', i + 10); return dash.slice(i, j); };
-  const rows = (h) => (h.match(/class="tl-doc-row"/g) || []).length;
-  ok('no leave-behind packet holds a claim paper', cat('leave_behind').length > 100 && !/claim/i.test(cat('leave_behind')));
-  ok('the claim guide sits with the insurance papers', /data-target="claim_guide"/.test(cat('insurance')));
+  const dash = parseTags(fs.readFileSync(path.join(ROOT, 'docs', 'pro', 'dashboard.html'), 'utf8'));
+  const cat = (n) => dash.$('.tl-category[data-cat="' + n + '"]');
+  const kinds = (n) => cat(n).$$('.tl-doc-row').map((x) => x.attr('data-target'));
+  ok('no leave-behind packet holds a claim paper', kinds('leave_behind').length > 0 && !kinds('leave_behind').some((k) => /claim|insurance_next/.test(k)), kinds('leave_behind').join());
+  ok('the claim guide sits with the insurance papers', kinds('insurance').includes('claim_guide'));
   ['insurance', 'leave_behind'].forEach((n) => {
-    const head = Number((cat(n).match(/tl-cat-count">(\d+) docs/) || [])[1]);
-    const chip = Number((dash.match(new RegExp('data-arg="' + n + '"[^\\n]*tl-filter-count">(\\d+)')) || [])[1]);
-    ok(n + ': the counts agree with the rows', head === rows(cat(n)) && chip === head, head + '/' + chip + '/' + rows(cat(n)));
+    const head = parseInt(cat(n).$('.tl-cat-count').text, 10);
+    const chip = Number(dash.$('.tl-filter-btn[data-arg="' + n + '"]').$('.tl-filter-count').text);
+    ok(n + ': the counts agree with the rows', head === kinds(n).length && chip === head, head + '/' + chip + '/' + kinds(n).length);
   });
 }
 
