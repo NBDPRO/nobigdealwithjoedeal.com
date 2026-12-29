@@ -3268,10 +3268,14 @@ function editCardDetails() {
         return !!(el && el.classList.contains('open') && !el.hidden);
       });
       const lid = (_detailOpen ? window._cardDetailLeadId : '') || window._currentPhotoLeadId || window._customerId || '';
-      if (lid && window.PhotoEngine && typeof window.PhotoEngine.uploadFromFile === 'function') {
+      if (lid) {
         if (typeof showToast === 'function') showToast('Uploading photo…', 'info');
-        await window.PhotoEngine.uploadFromFile(lid, file);
-        if (typeof showToast === 'function') showToast('✓ Photo saved to the customer’s gallery', 'success');
+        // Not the stub: it answers before anything is saved.
+        const ready = () => window.PhotoEngine && typeof window.PhotoEngine.uploadFiles === 'function';
+        if (!ready() && window.ScriptLoader) await window.ScriptLoader.loadBundle('photos');
+        if (!ready()) throw new Error('photo tools did not load');
+        const r = await window.PhotoEngine.uploadFiles(lid, [file]);
+        if (typeof showToast === 'function') showToast(r.text, r.kind);
         return;
       }
 
