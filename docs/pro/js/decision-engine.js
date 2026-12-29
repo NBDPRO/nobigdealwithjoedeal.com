@@ -36,36 +36,36 @@
       id: 'adjuster-denied-scope',
       title: 'Adjuster denied my scope',
       tagline: 'Full scope denied or flagged as overstated',
-      situation: 'Adjuster looked at the damage and denied most or all of the scope. They may be claiming the damage is cosmetic, pre-existing, or below policy threshold.',
+      situation: 'Adjuster looked at the damage and denied most or all of the scope. They may say the damage is cosmetic, pre-existing, or below the policy threshold. The homeowner owns the claim: your part is the facts about the roof.',
       priority: 'high',
       timeToResolve: 'hours',
-      prompt: `I have an insurance claim where the adjuster just denied [most/all] of my scope at [property address]. The carrier is [carrier name], claim number [claim #], adjuster is [name]. Their stated reason is: [adjuster reason]. I've already [attached photos/measurements/what you have]. Help me draft a professional reinspection request with:
+      prompt: `I have an insurance claim where the adjuster just denied [most/all] of my scope at [property address]. The carrier is [carrier name], claim number [claim #], adjuster is [name]. Their stated reason is: [adjuster reason]. I've already [attached photos/measurements/what you have]. The homeowner decides what to do with the claim. Help me put together a damage report the homeowner can use, with:
 
-1. Why their reasoning is factually or procedurally wrong (IICRC / NRCA / OH or KY residential code citations)
-2. Specific photo documentation I should reference
-3. The exact paragraph I should copy-paste into the reinspection email
-4. A suggested timeline with the "squeaky wheel" escalation pattern if they don't respond in 3 business days`,
+1. What the photos and measurements show, slope by slope, in plain facts
+2. Whether a compatible shingle is still available, and whether the damaged area can be repaired, and what proves it
+3. Any code section that applies to this work in this town, only if you are sure of it
+4. A short note to the homeowner saying what is in the report and that the next step is theirs`,
       playbook: [
-        'Document everything: take 40+ photos of every damaged slope with close-ups',
-        'Get an independent estimator or HAAG-certified inspector opinion in writing',
-        'Write a formal reinspection request citing specific policy language + code',
-        'CC the state insurance commissioner on the email (creates paper trail)',
-        'Request the adjuster\'s supervisor or a second adjuster if stonewalled',
-        'If denied again, escalate to public adjuster or attorney referral'
+        'Photograph every damaged slope: wide, then close, with a chalked test square',
+        'Check two things and keep the proof: is a compatible shingle still available, and can the area be repaired without breaking the shingles around it?',
+        'Get the supplier\'s or maker\'s answer on availability in writing',
+        'Give the homeowner the report. They own the claim, and they decide whether to send it and whether to ask for a second look',
+        'If the homeowner asks for a second look, offer to be there and show what you documented',
+        'Do not argue the policy or coverage for them. In Ohio and Kentucky that is not a contractor\'s job'
       ],
-      codeRefs: ['RCO R905.2', 'IRC R905.2.4', 'NRCA Damage Assessment Guidelines'],
+      codeRefs: [],
       relatedScenarios: ['partial-approval', 'supplement-denied', 'reinspection-request']
     },
     {
       id: 'partial-approval',
       title: 'Partial approval — need to supplement',
       tagline: 'Adjuster approved some items, denied others',
-      situation: 'Adjuster approved part of the scope but denied specific line items. Classic negotiation setup — most adjusters expect you to push back.',
+      situation: 'Adjuster approved part of the scope and left out or cut specific line items. Your job is to show what the work needs and why, item by item.',
       priority: 'high',
       timeToResolve: 'hours',
       prompt: `I got a partial approval on an insurance claim. Approved: [list items]. Denied or underbilled: [list items]. Adjuster is [name] at [carrier]. Help me build a supplement package that:
 
-1. Lists each denied/underbilled item with the exact code reference that requires it
+1. Lists each missing or short item with why the work needs it, and a code section only where one clearly applies
 2. Provides photo justification for each item
 3. Shows the cost delta with OH&P calculations
 4. Drafts a professional cover letter for the supplement submission`,
@@ -84,24 +84,24 @@
       id: 'supplement-denied',
       title: 'Supplement got denied',
       tagline: 'Supplement request came back denied or partial',
-      situation: 'You submitted a supplement and the carrier came back denying it or partially approving it. You need to decide whether to push back, accept, or escalate.',
+      situation: 'You submitted a supplement and the carrier came back denying it or partially approving it. You need to check your facts, send what was missing, and tell the homeowner where it stands.',
       priority: 'high',
       timeToResolve: 'hours',
       prompt: `My supplement for claim [claim #] with [carrier] came back [denied/partially approved]. Denied items: [list]. Their stated reason: [reason]. Help me:
 
-1. Evaluate whether their denial reason is defensible under OH/KY code + policy
-2. Draft a rebuttal email with specific code citations
-3. Decide if this is worth escalating to the carrier's supervisor or state insurance commissioner
-4. Suggest the exact next step with ROI analysis`,
+1. Read their stated reason and list which facts about the work it leaves open
+2. Draft a short reply that answers only those facts: photos, measurements, maker instructions, and a code section where one clearly applies
+3. Write a plain note to the homeowner: what was turned down, what it means for the job, and that the next step on the claim is theirs
+4. Say what I should do about the work itself while we wait`,
       playbook: [
-        'Review denial reason against OH residential code (RCO) + policy language',
-        'Gather additional photo evidence if available',
-        'Write a formal rebuttal citing the specific code section',
-        'If escalating: email supervisor + CC state insurance commissioner',
-        'Track approval rate over time — if a carrier consistently denies fair scopes, consider filing a bad-faith claim'
+        'Read the reason they gave, word for word',
+        'Send what was missing: photos, measurements, maker instructions, the code section if one clearly applies',
+        'Keep it to facts about the work. Do not argue what the policy covers',
+        'Tell the homeowner what was turned down and what it means for the job',
+        'The homeowner decides what to do next with their insurer. Agree in writing on anything they will pay for themselves before doing it'
       ],
       codeRefs: ['RCO R905', 'RCO R903.2', 'RCO R1003.20 (crickets)', 'RCO R806 (ventilation)'],
-      relatedScenarios: ['partial-approval', 'bad-faith-claim', 'adjuster-escalation']
+      relatedScenarios: ['partial-approval', 'adjuster-escalation']
     },
     {
       id: 'discovered-damage',
@@ -142,7 +142,7 @@
 3. A reassurance paragraph about why this is normal and how NBD handles it`,
       playbook: [
         'Sit down with the customer and the policy declaration',
-        'Show them: "You paid for RCV coverage, so insurance owes you full replacement value"',
+        'Show them where the policy says ACV or RCV: "This page says how your insurer pays. They can tell you what applies to your claim"',
         'Explain: "ACV is what the roof is worth TODAY. RCV is new. Depreciation is the difference."',
         'Reassure: "Your payments follow the payment schedule in your agreement. After completion, we send the final invoice. Your insurer decides whether it will release any recoverable depreciation."',
         // 2026-09-25 (deposit rule, deposit-rule.js): was "the 50/50 deposit
@@ -215,41 +215,41 @@
     },
     {
       id: 'reinspection-request',
-      title: 'Requesting a reinspection',
-      tagline: 'Need a second look from the adjuster',
-      situation: 'First adjuster inspection missed obvious damage or the adjuster was in a rush. Need to formally request a reinspection.',
+      title: 'Homeowner wants a second look',
+      tagline: 'The homeowner is asking their insurer to come back out',
+      situation: 'The homeowner thinks the first visit missed damage and wants their insurer to look again. The homeowner asks for it; you supply the facts and show up.',
       priority: 'medium',
       timeToResolve: 'days',
-      prompt: 'Help me draft a formal reinspection request for claim [claim #] with [carrier]. Original adjuster was [name]. Reason for reinspection: [missed damage / inadequate scope / new evidence]. Include: professional tone, specific damage list with photo evidence, citation of code requirements, and request for a different adjuster if possible.',
+      prompt: 'A homeowner wants their insurer to take a second look. What I found that the first visit may not have seen: [damage, slope by slope]. Help me write a one-page damage list with photo references that the homeowner can send with their own request. Facts about the roof only: nothing about coverage, the policy or what the insurer should pay.',
       playbook: [
-        'Gather all photo evidence the original adjuster may have missed',
-        'Organize photos by slope with captions describing damage',
-        'Write a 1-page reinspection request referencing specific issues',
-        'Submit via email with read receipt requested',
-        'Follow up in 5 business days if no response',
-        'Escalate to carrier supervisor if second adjuster is denied'
+        'Gather the photos that show damage the first visit may not have seen',
+        'Put them in order by slope, with a plain caption on each',
+        'Write a one-page damage list: where, what, and which photo shows it',
+        'Give it to the homeowner. The request to the insurer comes from them',
+        'Offer to be on the roof for the second visit and point out what you found',
+        'Ask the homeowner to tell you the date so you can be there'
       ],
       codeRefs: [],
       relatedScenarios: ['adjuster-denied-scope', 'adjuster-escalation']
     },
     {
       id: 'adjuster-escalation',
-      title: 'Escalating past the adjuster',
-      tagline: 'Adjuster won\'t budge — need to go over their head',
-      situation: 'Adjuster is being unreasonable or unresponsive. Need to escalate to their supervisor, the carrier\'s claim manager, or the state insurance commissioner.',
+      title: 'Homeowner can\'t get an answer',
+      tagline: 'The insurer is slow or silent and the homeowner asks what to do',
+      situation: 'The homeowner can\'t get an answer from their insurer and asks you what to do. It is their claim, so every contact about it is theirs to make. You can tell them who to call.',
       priority: 'high',
       timeToResolve: 'days',
-      prompt: 'Help me escalate an insurance claim past an unresponsive adjuster. Carrier [name], claim [#], adjuster [name]. Attempts so far: [list]. Draft:\n\n1. Professional escalation email to supervisor\n2. State insurance commissioner complaint template\n3. Decision framework for when to involve a public adjuster or attorney',
+      prompt: 'A homeowner can\'t get an answer from their insurer and is asking me what to do. Write a short, plain note I can give them that says: (1) the claim is theirs and I can\'t act for them, (2) who they can contact themselves: their insurer\'s claims line, their agent, their state insurance department, or an attorney or licensed public adjuster they pick, (3) what I can still do: my photos, measurements and estimate, and being there if the insurer comes back out.',
       playbook: [
-        'Document every attempt to contact the original adjuster (dates, times, methods)',
-        'Email the carrier\'s claim manager with the full timeline',
-        'If no response in 5 business days, file complaint with state insurance commissioner',
-        'OH: insurance.ohio.gov/complaint · KY: insurance.ky.gov/complaint',
-        'If claim is significant ($10K+), refer customer to a public adjuster',
-        'Keep the customer informed at every step — they need to see you fighting for them'
+        'Tell the homeowner plainly: "It\'s your claim, so the calls about it have to come from you"',
+        'Give them their options: the insurer\'s claims line, their agent, or their state insurance department (Ohio: insurance.ohio.gov, Kentucky: insurance.ky.gov)',
+        'If they want someone to act for them, that is an attorney or a licensed public adjuster they choose. Do not pick one for them or take a fee for it',
+        'Make sure they have your photos, measurements and estimate',
+        'Protect the roof if it is leaking: a tarp or emergency repair on its own invoice',
+        'Check in weekly about the roof, not the claim'
       ],
-      codeRefs: ['OH Revised Code 3901 (Insurance Code)', 'KY Revised Statutes 304'],
-      relatedScenarios: ['adjuster-denied-scope', 'bad-faith-claim']
+      codeRefs: ['ORC 3951 (public adjusters)', 'KRS 367.620 to 367.628'],
+      relatedScenarios: ['adjuster-denied-scope', 'reinspection-request']
     }
   ];
 
@@ -267,16 +267,16 @@
       prompt: `A customer with [damage type] at [property] is saying they want to wait until spring. They're probably worried about money or are shopping around. Help me:
 
 1. Draft a 3-part conversation script: acknowledge → educate → offer
-2. List 5 specific reasons waiting will cost them more (insurance expiration, code changes, material inflation, interior damage, claim denial risk)
-3. Offer a specific incentive that creates urgency without feeling pushy
-4. Include the "insurance clock" angle — most policies require timely repair`,
+2. List the honest reasons not to leave a damaged roof over winter (leaks, wet decking, interior damage, scheduling)
+3. Offer a small step they can take now, like a tarp or a dated photo record
+4. If they mention insurance: tell them to ask their insurer about any deadline, because it depends on their policy`,
       playbook: [
         'Acknowledge their concern: "I understand, that makes sense"',
-        'Educate on the risks: hail events have a claim filing deadline (usually 1 year in OH)',
-        'Show weather data: "Here\'s the hail event — you have until [date] to file"',
+        'Be honest about the risk: show them the spots that can leak over winter',
+        'If they mention insurance: "Your policy sets the deadline. Your insurer or agent can tell you the date"',
         'Offer financing: "We have zero-down financing for 6 months to bridge you to tax refund"',
         'Mention the manufacturer warranty clock: "Shingle warranty starts today, not when the storm hit"',
-        'Final ask: "Can we at least get the claim filed so you preserve your right to act?"',
+        'Final ask: "Can I at least leave you dated photos, so you have them whatever you decide?"',
         'If they still say no: book a follow-up call in 2 weeks'
       ],
       codeRefs: [],
@@ -378,12 +378,12 @@
       situation: 'Customer looks at the damage you pointed out and says it\'s not that bad, or denies it exists.',
       priority: 'high',
       timeToResolve: 'minutes',
-      prompt: 'A customer is refusing to acknowledge damage on their roof. I saw [specific damage]. Help me:\n\n1. Draft an educational script explaining how hail damage progresses over time\n2. Suggest non-pushy ways to help them see the damage (photos, video, drone footage)\n3. Handle the "my roof looks fine from the ground" objection\n4. Use the insurance claim as leverage: "If the damage isn\'t there, the adjuster will say no — what do you have to lose?"',
+      prompt: 'A customer is refusing to acknowledge damage on their roof. I saw [specific damage]. Help me:\n\n1. Draft an educational script explaining how hail damage progresses over time\n2. Suggest non-pushy ways to help them see the damage (photos, video, drone footage)\n3. Handle the "my roof looks fine from the ground" objection\n4. Leave them with photos and no pressure. Whether to call their insurer is their choice, and I don\'t push it',
       playbook: [
         'Don\'t argue. Say: "You\'re right to be skeptical, let me show you"',
         'Walk them to a ladder spot where they can see close-up',
         'Show them the difference between hail hits and normal wear',
-        'Use the "get a free inspection from insurance" framing: "You have nothing to lose"',
+        'Give them the photos: "These are yours. Show them to anyone you like"',
         'If they still deny: "OK, I respect that. Call me if you change your mind"',
         'Leave them a business card with your photo and warranty info'
       ],
@@ -826,7 +826,7 @@
       key: 'insurance',
       label: 'Insurance Claims',
       icon: '📋',
-      description: 'Adjuster disputes, supplements, claim navigation, and denial handling',
+      description: 'What a contractor can document, send and say when the homeowner has a claim',
       color: '#BD5728',
       scenarios: INSURANCE_CLAIMS
     },
