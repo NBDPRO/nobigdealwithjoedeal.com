@@ -69,10 +69,10 @@
     // Academy / training — never loaded unless the user enters an
     // academy or training tab. Biggest single lazy win (~150KB).
     academy: [
-      'js/academy-insurance-tree-data.js?v=5',
+      'js/academy-insurance-tree-data.js?v=6',
       'js/academy-insurance-tree.js?v=2',
       'js/academy-retail-tree.js?v=1',
-      'js/academy-courses.js?v=1',
+      'js/academy-courses.js?v=2',
       'js/academy-admin.js?v=3',
       'js/real-deal-academy-lab.js?v=2',
       'js/real-deal-academy.js?v=4'
@@ -80,14 +80,14 @@
     training: [
       // Step 4f (2026-05-17): sales-training.js split into engine +
       // ui modules + thin shim. Load order: engine → ui → shim.
-      'js/sales-training-engine.js?v=6',
+      'js/sales-training-engine.js?v=7',
       'js/sales-training-ui.js?v=4',
       'js/sales-training.js?v=2'
     ],
     storm: [
-      'js/storm-center.js?v=10',
+      'js/storm-center.js?v=11',
       'js/storm-outreach-ui.js?v=3',
-      'js/storm-integration.js?v=5',
+      'js/storm-integration.js?v=6',
       // SPC Day-1 outlook overlay (2026-09-05). Independent of the other two;
       // storm-center calls window.StormOutlook defensively if it is present.
       'js/storm-outlook.js?v=1'
@@ -236,9 +236,9 @@
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
       'js/document-generator.js?v=83',
-      'js/document-generator-templates.js?v=48',
-      'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
-      'js/doc-preflight.js?v=58',
+      'js/document-generator-templates.js?v=49',
+      'js/document-generator-library.js?v=33', // 2026-10-04 template library; needs -templates' _tpl
+      'js/doc-preflight.js?v=59',
       // Mobile job-detail Documents tab (dashboard-actions.js
       // _mountDocumentsHub) reads leads/{id}/documents through this same
       // store customer.html uses — one reader, not a second copy of the
@@ -327,7 +327,7 @@
       // The one GAF / TAMKO lineup (2026-12-22): read by the catalog search,
       // the job templates, the builder and its PDFs.
       'js/roof-systems.js?v=3',
-      'js/estimate-catalog-xactimate.js?v=16',
+      'js/estimate-catalog-xactimate.js?v=17',
       'js/estimate-logic-engine.js?v=20',
       // Roof Care Plan member discount (2026-10-05): pure rules the V2/V3
       // builder and the Job Templates engine call at price time — before both.
@@ -340,7 +340,7 @@
       'js/estimate-customer-link.js?v=35',
       // Classic review step's layout (reskin 2026-10-03), before the script.
       'css/estimates-review.css?v=1',
-      'js/estimates.js?v=19',
+      'js/estimates.js?v=20',
       // Rock 2 PR 6: the New-Estimate front door (chooser) split out of
       // estimates.js. Loads after it — showNewEstimateChooser falls back to
       // estimates.js's showEstimateTypeSelector when V2 is missing.
@@ -362,15 +362,15 @@
       // KY claim wording (2026-10-18): the supplement letter runs its free text
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
-      'js/estimate-supplement.js?v=12',
-      'js/supplement-ui.js?v=13',
+      'js/estimate-supplement.js?v=13',
+      'js/supplement-ui.js?v=14',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
       // inserts into the V2 builder — end-of-bundle satisfies all three.
       // entity-resolver.js (the lead search/quick-create picker) must load
       // before job-templates-ui.js, which calls it from paintModal.
-      'js/job-templates-data.js?v=29',
+      'js/job-templates-data.js?v=30',
       'js/job-templates-shared.js?v=2',
       'js/job-templates.js?v=33',
       'js/entity-resolver.js?v=2',
@@ -542,7 +542,7 @@
     drawtool: [
       'css/maps-routing-view.css?v=3',
       'js/draw-geom.js?v=2',
-      'js/maps-routing.js?v=26',
+      'js/maps-routing.js?v=27',
       'css/draw-reticle.css?v=1',
       'js/draw-reticle.js?v=1',
       // Instant Roofer cross-check card + the V3 wizard's "Draw it" hand-off
@@ -561,7 +561,7 @@
     callcenter: [
       'js/call-center-filters-logic.js?v=5',
       'js/call-center-loop-logic.js?v=1',
-      'js/call-center-view.js?v=53'
+      'js/call-center-view.js?v=54'
     ],
     // Tenant-ready settings (2026-10-05, #2152 boot budget): the Business
     // Rules editor (Settings → Estimates) and the logo upload / company export
@@ -748,8 +748,8 @@
     // consumer's own guard/poll covers the gap, same as a slow fetch.
     //
     // Compare RESOLVED keys, not raw src strings. customer.html writes its
-    // tags absolute (`/pro/js/supplement-ui.js?v=12`) while the bundles here
-    // are page-relative (`js/supplement-ui.js?v=12`); a raw-string match sees
+    // tags absolute (`/pro/js/supplement-ui.js?v=13`) while the bundles here
+    // are page-relative (`js/supplement-ui.js?v=13`); a raw-string match sees
     // two different files and re-injects, leaving a second supplement-ui.js
     // tag in the DOM and re-parsing the file. (Corrected 2026-09-07: an
     // earlier version of this comment said that left TWO document.body

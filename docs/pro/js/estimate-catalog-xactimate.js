@@ -1135,7 +1135,7 @@
 
   A({ code:'EMR TRP', name:'Emergency Tarp Installation', sub:'emergency', cat:'emergency', unit:'SQ', mat:35, lab:125,
       desc:'Emergency tarp for storm-damaged roof.', tier:'any',
-      reason:'Emergency tarp required to prevent secondary water damage. Insurance may cover as mitigation.',
+      reason:'Emergency tarp required to prevent secondary water damage.',
       tags:['emergency','tarp','storm','mitigation'], insuranceDefault:true });
   A({ code:'EMR TREE', name:'Tree Removal From Roof', sub:'emergency', cat:'emergency', unit:'JOB', mat:0, lab:850,
       tier:'any', reason:'Tree removal from roof (chainsaw + rigging work).',

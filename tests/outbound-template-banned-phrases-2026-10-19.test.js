@@ -22,7 +22,6 @@ const S = require('./lib/outbound-template-scan');
 // file -> phrase id -> exact count currently present, awaiting a decision.
 const KNOWN_PENDING_REVIEW = {
   'functions/storm-watch.js': { damage_free_before_insurance: 1 },        // also the carrier-REGISTERED storm sample #2: change both together
-  'functions/storm-report-email.js': { insurance_meant_to_cover: 1 },
   'docs/pro/js/document-generator-templates.js': { we_handle: 2, handle_everything: 1 },
   'docs/pro/js/document-generator-library.js': { licensed: 1 },           // "a licensed public adjuster" (names who CAN do it): likely fine, counsel to confirm
 };

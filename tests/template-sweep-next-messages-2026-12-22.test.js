@@ -221,7 +221,7 @@ test('storm report email: nothing found at the address', async () => {
   ok('no offer of a storm map with nothing on it', !/event-by-event/.test(zero));
   ok('still offers the free look', /it's free: I'll come out, get on the roof, and document any damage\. You'll get my photos and a written repair estimate\. No obligation\./.test(zero));
   const some = make('ROOF CHECK | 12 events/5yr (4 hail, 8 wind, 0 tornado, max 1.25″) | roof age: 10 | signs: none');
-  ok('with storms the email is unchanged', /12 events\/5yr/.test(some) && /Storms like these are exactly what homeowners insurance/.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
+  ok('with storms: the damage may not show from the ground, and nothing about what insurance covers', /12 events\/5yr/.test(some) && /usually isn't visible from the ground/.test(some) && !/meant to cover|homeowners insurance/i.test(some) && /share with your insurer if you decide to file a claim/.test(some) && /event-by-event breakdown/.test(some));
   ok('an unreadable summary is not "no storms"', S.noStorms('something else') === false && S.noStorms('') === false);
 });
 

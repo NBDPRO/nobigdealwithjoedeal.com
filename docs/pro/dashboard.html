@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=499"></script>
+<script src="js/script-loader.js?v=500"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -2669,9 +2669,9 @@
       <div class="tl-filters" id="tlFilters">
         <button class="tl-filter-btn tl-filter-active" data-action="call" data-fn="tlFilterCat" data-arg="all" data-pass-el>All <span class="tl-filter-count">24</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="generators" data-pass-el>⚡ Generators <span class="tl-filter-count">4</span></button>
-        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="insurance" data-pass-el>🛡️ Insurance <span class="tl-filter-count">5</span></button>
+        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="insurance" data-pass-el>🛡️ Insurance <span class="tl-filter-count">6</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="contracts" data-pass-el>📝 Contracts <span class="tl-filter-count">5</span></button>
-        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="leave_behind" data-pass-el>📂 Leave-Behinds <span class="tl-filter-count">5</span></button>
+        <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="leave_behind" data-pass-el>📂 Leave-Behinds <span class="tl-filter-count">4</span></button>
         <button class="tl-filter-btn" data-action="call" data-fn="tlFilterCat" data-arg="marketing" data-pass-el>📣 Marketing <span class="tl-filter-count">5</span></button>
       </div>
 
@@ -2730,7 +2730,7 @@
             <span class="tl-cat-icon">🛡️</span>
             <h3 class="tl-cat-title" style="color:var(--ui-info-text,var(--blue));">Insurance Documents</h3>
             <span class="tl-cat-badge" style="background:rgba(74,158,255,.12);color:var(--ui-info-text,var(--blue));">Claims & Supplements</span>
-            <span class="tl-cat-count">5 docs</span>
+            <span class="tl-cat-count">6 docs</span>
           </div>
           <div class="tl-cat-body">
             <div class="tl-doc-row" data-action="docgen" data-target="storm_history_report">
@@ -2770,6 +2770,14 @@
               <div class="tl-doc-info">
                 <div class="tl-doc-name">Change Order</div>
                 <div class="tl-doc-desc">Contract modification with added/removed items and revised project totals</div>
+              </div>
+              <div class="tl-doc-arrow">→</div>
+            </div>
+            <div class="tl-doc-row" data-action="docgen" data-target="claim_guide">
+              <div class="tl-doc-icon chip-blue">📖</div>
+              <div class="tl-doc-info">
+                <div class="tl-doc-name">Insurance Claim Process Guide</div>
+                <div class="tl-doc-desc">For after the homeowner has submitted a claim: what usually happens next, with common questions</div>
               </div>
               <div class="tl-doc-arrow">→</div>
             </div>
@@ -2836,7 +2844,7 @@
             <span class="tl-cat-icon">📂</span>
             <h3 class="tl-cat-title" style="color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">Leave-Behind Packets</h3>
             <span class="tl-cat-badge" style="background:rgba(156,39,176,.12);color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">Sales & Homeowner</span>
-            <span class="tl-cat-count">5 docs</span>
+            <span class="tl-cat-count">4 docs</span>
           </div>
           <div class="tl-cat-body">
             <div class="tl-doc-row" data-action="docgen" data-target="company_intro">
@@ -2868,14 +2876,6 @@
               <div class="tl-doc-info">
                 <div class="tl-doc-name">Storm Damage Checklist</div>
                 <div class="tl-doc-desc">Printable 5-section checklist covering roof, gutters, siding, windows, and interior</div>
-              </div>
-              <div class="tl-doc-arrow">→</div>
-            </div>
-            <div class="tl-doc-row" data-action="docgen" data-target="claim_guide">
-              <div class="tl-doc-icon" style="background:rgba(156,39,176,.1);color:color-mix(in srgb, #9C27B0 50%, var(--t, #e8eaf0));">📖</div>
-              <div class="tl-doc-info">
-                <div class="tl-doc-name">Insurance Claim Process Guide</div>
-                <div class="tl-doc-desc">7-step process walkthrough with FAQs — builds trust and sets expectations</div>
               </div>
               <div class="tl-doc-arrow">→</div>
             </div>
