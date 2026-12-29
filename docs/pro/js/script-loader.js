@@ -366,7 +366,7 @@
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=2',
       'js/estimate-supplement.js?v=13',
-      'js/supplement-ui.js?v=13',
+      'js/supplement-ui.js?v=14',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI
