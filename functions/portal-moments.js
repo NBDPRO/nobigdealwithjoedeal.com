@@ -254,6 +254,7 @@ exports.portalMomentOnLead = onDocumentUpdated({ ...TRIGGER_OPTS, document: 'lea
   if (!after) return;
   // The link's end date follows the job (portal-link-life.js; does nothing with its flag off).
   await require('./portal-link-life').onLeadChange(event.params.leadId, before, after)
+    .then((n) => { if (n) logger.info('portal_link_life', { leadId: event.params.leadId, links: n }); })
     .catch((e) => logger.warn('portal_link_life_failed', { leadId: event.params.leadId, err: e && e.message }));
   const PF = require('./production-flow-logic');
   const m = momentFromLeadChange(before, after, PF.nyDate(Date.now()));

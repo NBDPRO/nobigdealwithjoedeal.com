@@ -27,7 +27,6 @@
 'use strict';
 
 const { Timestamp } = require('firebase-admin/firestore');
-const logger = require('firebase-functions/logger');
 const HP = require('./homeowner-progress');
 const { isSale, isLost, canonicalStageKey } = require('./stage-roles');
 const { portalLinkRefusal, leadIsGone } = require('./portal-authz');
@@ -103,7 +102,7 @@ const tokensOf = async (db, leadId) => (await db.collection('portal_tokens').whe
 
 const db_ = () => require('firebase-admin/firestore').getFirestore();
 
-/** Every lead write. Reads nothing unless the stage moved, or it went to or came back from Trash or the archive. */
+/** Every lead write. Reads nothing unless the stage moved, or it went to or came back from Trash or the archive. → links moved */
 async function onLeadChange(leadId, before, after) {
   if (!on()) return 0;
   const b = before || {}, a = after || {};
@@ -114,7 +113,6 @@ async function onLeadChange(leadId, before, after) {
   for (const d of await tokensOf(db_(), leadId)) {
     if (nextLife(d.data(), a, Date.now(), true) && await touch(db_(), d.id, a, Date.now())) n++;
   }
-  if (n) logger.info('portal_link_life', { leadId, state: jobState(a), links: n });
   return n;
 }
 
