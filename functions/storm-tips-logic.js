@@ -90,7 +90,7 @@ const ISSUES = Object.freeze([
       'If a storm rolled through near you, here is what I’d do in the first couple of days.',
       'Stay off the roof. Walk around the house and take dated photos of anything that looks different: gutters, siding, window screens, the AC unit, anything on the ground.',
       'Check the attic or top-floor ceilings for drips or stains. If water is coming in, put a bucket under it and call me. A tarp is a short-term fix, and only when it’s safe to put one up.',
-      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm claim guide explains how the process works in Kentucky and Ohio.',
+      'Whether to file a claim is your call. If it helps, I’ll inspect for free and give you my honest read in writing first. My storm damage guide explains how I document roof damage in Kentucky and Ohio.',
     ],
     link: { href: SITE + '/guides/kentucky-ohio-storm-claim-guide', text: 'The storm damage guide (KY & OH)' },
   },
