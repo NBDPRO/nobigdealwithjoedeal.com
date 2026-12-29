@@ -229,7 +229,7 @@ console.log('\nC2. The five packages');
     const shingleHow = d.rows.find((q) => /^Laminated/.test(q.name)).how.join(' '), around = /openings/.test(w[3]);
     ok(w[0] + ' on ' + brand.toUpperCase() + ': named, ' + w[1].toLowerCase() + ' nails, ' + w[2] + ', ice barrier on ' + w[3].toLowerCase(),
       x.includes('Package ' + w[0] + ' ') && x.includes('Nails ' + w[1] + ' nails in each shingle') && x.includes('. ' + w[2]) && x.includes('Ice barrier goes on ' + w[3]) && shingleHow.includes(w[1] + ' nails in each shingle')
-      && /Ice barrier on the deck around it first/.test(pipe.how.join(' ')) === around && /Ice barrier on the deck around it first/.test(row(d, 'Chimney flashing').how.join(' ')) === around
+      && /Ice barrier over the underlayment around it/.test(pipe.how.join(' ')) === around && /Ice barrier over the underlayment around it/.test(row(d, 'Chimney flashing').how.join(' ')) === around
       && !d.warnings.some((q) => /calls for|is not the/.test(q)), j([x.slice(0, 700), pipe.how, d.warnings]));
   }));
   const sum = (d) => d.rows.filter((q) => /^Ice barrier at eaves/.test(q.name)).map((q) => q.how.join(' ')).join(' ');
@@ -245,7 +245,7 @@ console.log('\nC2. The five packages');
   ok('Preferred with unbranded parts still says six nails', /Nails Six nails in each shingle/.test(text(BS.format(make('better', 'gaf', { 'RFG SYN-GAF-TP': 'RFG SYN', 'RFG IWS-GAF-WW': 'RFG IWS', 'RFG STRT-GAF': 'RFG STRT', 'RFG RIDG-GAF': 'RFG RIDG' }), META).html)));
   const tr = W.NBDTenantRules; W.NBDTenantRules = Object.assign({}, tr || {}, { isPlatformTenant: () => false });
   const other = BS.format(make('best', 'gaf'), META), ox = text(other.html); W.NBDTenantRules = tr;
-  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/around it first/.test(ox));
+  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/over the underlayment around it/.test(ox));
   ok('a job with no shingles names no package', !/Ice barrier goes on|Package /.test(text(BS.format(estOf(['RFG DRPE-AL']), META).html)));
 }
 

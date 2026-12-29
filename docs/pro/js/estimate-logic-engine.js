@@ -44,6 +44,7 @@
     'rawSqft',          // Actual roof area (pitch applied)
     'sq',               // Adjusted squares (rawSqft × waste ÷ 100)
     'adjustedSqft',     // rawSqft × waste
+    'undlSq',           // Squares underlayment is laid on (QTY_RULES 5 below)
     'laborSq',          // Squares roof labor is counted on (QTY_RULES 3 below)
     'pitchRatio',       // Rise/run (e.g., 8/12 = 0.667)
     'pitch',            // Numeric pitch rise (e.g., 8)
@@ -118,6 +119,7 @@
     return {
       rawSqft:         rawSqft,
       sq:              sq,
+      undlSq:          sq,   // resolveEstimate takes off what the ice & water covers
       laborSq:         sq,   // resolveEstimate moves it to the measured squares on an insurance scope
       adjustedSqft:    adjustedSqft,
       pitchRatio:      pitchRatio,
@@ -683,7 +685,12 @@
   // Version 4 (Joe, 2026-12-28): ice & water also goes around every pipe, chimney and
   // skylight, Standard and up, as the package cards say. Economy covers eaves and
   // valleys only; Beyond's whole-deck lines already cover the openings.
-  const QTY_RULES = 4;
+  //
+  // Version 5 (Joe, 2026-12-28): his crews lay no underlayment under the ice & water at
+  // the eaves and in the valleys, so new quotes stop charging for it there. The 6 in
+  // the two share along each edge stays (iceUnderSq). NBD's own rule: another company
+  // on the CRM says how its crews work.
+  const QTY_RULES = 5;
   // The rules a saved estimate was counted by; anything else reads today's.
   function qtyRulesOf(v) { const n = Number(v); return n >= 1 && n < QTY_RULES && n % 1 === 0 ? n : QTY_RULES; }
   // Square feet of membrane at one opening, as laid, from the makers' sheets:
@@ -692,6 +699,22 @@
   //   skylight  12 in onto the roof and 6 in up, all round (IKO; GAF gives no width), at 2 x 4 ft
   // TAMKO says to use it there and gives no widths.
   const ICE_AT = { pipe: 4, chimney: 55, skylight: 22 };
+  // Squares of deck that ice & water covers at the eaves and up the valleys, less the
+  // laps: underlayment runs 6 in onto it (GAF; IKO says 4 in), at the top of the eaves
+  // and down both sides of a valley, and eave courses lap 3 in. Around pipes, chimneys
+  // and skylights the makers put it ON TOP of the underlayment, so nothing comes off there.
+  // Never more than the ice & water on the quote. A whole-deck membrane (Beyond) is left
+  // alone: Beyond is sold as underlayment over the full deck plus whole-deck ice and water.
+  const ICE_BAND = /^(RFG (IWS|IWS-HT|IWS-TAMKO|IWS-GAF-WW|IWS-GAF-SG|RNB-MEM)|CUP IWS-E)$/;
+  const ICE_DECK = /^RFG IWS-(TAMKO-)?FC$/;
+  // `items` are catalog lines; `qtyOf` counts one of them.
+  function iceUnderSq(items, ctx, qtyOf) {
+    const own = window.NBDRoofSystems;
+    if (ctx.qtyRules < 5 || !(own && own.isPlatform && own.isPlatform()) || items.some((l) => l && ICE_DECK.test(l.code))) return 0;
+    const laid = items.reduce((n, l) => n + (l && ICE_BAND.test(l.code) ? qtyOf(l) * (l.code === 'CUP IWS-E' ? 0.03 : 1) : 0), 0);
+    const covered = (Math.max(0, ctx.eaveLf) * (2.75 * ctx.iceCourses - 0.25) + Math.max(0, ctx.valleyLf) * 2) / 100;
+    return Math.min(covered, laid);
+  }
   // The tenth-of-the-roof floor is the eaves and openings together, never on top
   // of them. Then 3 ft of membrane up every valley.
   const ICE_WATER = 'max(sq * 0.10, (eaveLf * 3 * iceCourses + iceOpenSf) / 100) + valleyLf * 3 / 100';
@@ -731,7 +754,7 @@
     'tile':              'sq',
     'slate':             'sq',
     'low-slope':         'sq',
-    'underlayment':      'sq',
+    'underlayment':      'undlSq',
     'starter':           'eaveLf + rakeLf',
     'ridge':             RIDGE_CAP,
     'hip':               'hipLf',
@@ -905,12 +928,12 @@
     'DSP OVER':        '0',
     // Fasteners
     'RFG NAIL-C':      'sq',
-    'RFG NAIL-CAP':    'sq',
+    'RFG NAIL-CAP':    'undlSq',   // caps hold the underlayment
     'RFG NAIL-R':      'sq',
     'RFG NAIL-LUMA':   'sq',
     'RFG NAIL-SS':     'sq',
     'RFG SCRW-M':      'sq * 80',   // ~80 screws per SQ for metal
-    'RFG CAP-P':       'sq * 100'   // 12 in on the laps, 24 in in the field: a box of 2,000 per 20 SQ
+    'RFG CAP-P':       'undlSq * 100'   // 12 in on the laps, 24 in in the field: a box of 2,000 per 20 SQ
   };
 
   // Labor for a second story, a steep pitch or a cut-up roof. A preset or a
@@ -1121,6 +1144,8 @@
     // where it still applies.
     const minJobCharge = Number(settings.minJobCharge != null ? settings.minJobCharge : 0);
     const roundTo      = Number(settings.roundTo || 25);
+
+    context.undlSq = Math.max(0, context.sq - iceUnderSq(lineItems || [], context, (l) => resolveLineItem(l, context, { tier, mode }).quantity));
 
     // Resolve each line
     const autoCodes = (lineItems || []).filter(l => l && l.autoCharge && !l.includedInPackage).map(l => l.code);
@@ -1412,6 +1437,7 @@
     QTY_BY_CODE,
     QTY_RULES,
     ICE_AT,
+    iceUnderSq,
     TEAR_OFF: TEAR_OFF.slice(),
     tearOffCode,
     DUMPSTERS: DUMPSTERS.slice(),

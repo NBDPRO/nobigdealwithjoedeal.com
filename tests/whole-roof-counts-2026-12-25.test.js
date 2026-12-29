@@ -36,11 +36,11 @@ const qty = (codes, m, opts) => {
 
 console.log('\n1. The counting rules');
 {
-  const q = qty(['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF', 'RFG STRT', 'RFG STRT-GAF', 'RFG STPF-AL', 'RFG CAP-P', 'RFG DRPE-AL', 'RFG IWS', 'RFG IWS-TAMKO', 'RFG IWS-TAMKO-FC']);
+  const q = qty(['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF', 'RFG STRT', 'RFG STRT-GAF', 'RFG STPF-AL', 'RFG DRPE-AL', 'RFG IWS', 'RFG IWS-TAMKO', 'RFG IWS-TAMKO-FC']);
   ['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF'].forEach((c) => ok(c + ': ridge + hips = 160 LF', near(q[c], 160), q[c]));
   ['RFG STRT', 'RFG STRT-GAF'].forEach((c) => ok(c + ': eaves + rakes = 240 LF', near(q[c], 240), q[c]));
   ok('step flashing: 30 LF of wall at 5-5/8 in a course = 64 pieces', near(q['RFG STPF-AL'], 64), q['RFG STPF-AL']);
-  ok('cap nails: 100 a square', near(q['RFG CAP-P'], 2760), q['RFG CAP-P']);
+  ok('cap nails: 100 a square', near(qty(['RFG CAP-P'])['RFG CAP-P'], 2760));
   ok('drip edge with no apron on the scope: eaves + rakes = 240 LF', near(q['RFG DRPE-AL'], 240), q['RFG DRPE-AL']);
   ['RFG IWS', 'RFG IWS-TAMKO'].forEach((c) => ok(c + ': 180 LF of eave + 50 LF of valley, 3 ft wide, 3 pipes and a chimney = 7.57 SQ', near(q[c], 7.57), q[c]));
   ok('full-deck ice & water is still the whole deck', near(q['RFG IWS-TAMKO-FC'], 27.6), q['RFG IWS-TAMKO-FC']);
@@ -93,9 +93,9 @@ const ROOFS = {
 };
 const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
 const PIN = {
-  'gable, 6/12, one story, no walls': [13875, 14050],
-  'hip roof, 8/12, one story': [17825, 19800],
-  'two-story, 10/12, valleys and walls': [22525, 25225]
+  'gable, 6/12, one story, no walls': [13875, 13925],
+  'hip roof, 8/12, one story': [17825, 19525],
+  'two-story, 10/12, valleys and walls': [22525, 24875]
 };
 Object.entries(ROOFS).forEach(([name, m]) => {
   const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);

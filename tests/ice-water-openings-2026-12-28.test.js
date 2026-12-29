@@ -42,9 +42,9 @@ const OPEN = { pipes: 3, chimneys: 1, skylights: 1 };
 const roofs = JT.list().map((t) => JT.get(t.id)).filter((t) => t.pricing === 'tierRates').map((t) => t.id);
 const moved = roofs.flatMap((id) => ['economy', 'good', 'better', 'best', 'beyond'].filter((t) => quote(id, 'cash', t, OPEN) !== quote(id, 'cash', t, Object.assign({ qtyRules: 3 }, OPEN))).map((t) => id + ' ' + t));
 ok('no package price moves: ' + roofs.length + ' roof templates, five packages', roofs.length > 8 && !moved.length, moved);
-const id = 'jt_fr_storm_claim', up = quote(id, 'insurance', 'better', OPEN) - quote(id, 'insurance', 'better', Object.assign({ qtyRules: 3 }, OPEN));
+const id = 'jt_fr_storm_claim', up = quote(id, 'insurance', 'better', Object.assign({ qtyRules: 4 }, OPEN)) - quote(id, 'insurance', 'better', Object.assign({ qtyRules: 3 }, OPEN));
 ok('an insurance quote goes up, by the extra ice and water only', up > 0, up);
-ok('…and not at all with no openings', quote(id, 'insurance', 'better') === quote(id, 'insurance', 'better', { qtyRules: 3 }));
+ok('…and not at all with no openings', quote(id, 'insurance', 'better', { qtyRules: 4 }) === quote(id, 'insurance', 'better', { qtyRules: 3 }));
 
 for (const tier of ['economy', 'better', 'beyond']) {
   w.EstimateV2UI.clearScope();
