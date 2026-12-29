@@ -552,6 +552,8 @@ function markTiers() {
   }
   drawChoices();
   checkReady();
+  // One price is not a choice: it is already picked.
+  if (cards.length === 1 && cards[0].dataset) selectTier(cards[0].dataset.dealTier);
 })();
 
 // ── Time on page (2026-10-02): "12 min read" on the rep's Close Board ──

@@ -33,11 +33,15 @@
   const STAGES = ['Tear-off', 'Deck', 'Edges and underlayment', 'Roofing', 'Flashing and openings', 'Vents and ridge', 'Other work', 'Cleanup'];
 
   const PANEL = /^RFG (OSB|PLY|TG34)/;   // roof decking sold by the square foot
+  const VALLEY_METAL = /^RFG VLY-(W|OPN)$/;   // the builder's own test (estimate-v2-ui.js)
+  // Joe, 2026-12-28: no metal shows in a California valley, and a woven one is all shingles.
+  const NO_METAL = { california: 'California style', woven: 'Woven' };
 
   // What a line is, by its code: [test, stage, how it goes on, photos]. First hit wins.
   // `how` and `photos` may be a function of f, the job's facts.
   const KINDS = [
-    [/^LAB TO/, 0, ['Take off every layer, down to the deck.', 'Take the photos before anything goes in the dumpster.'],
+    [/^(LAB JSP|PRT)/, 0, ['Tarps over the beds before tear-off.'], []],
+    [/^LAB TO/, 0, ['Take off every layer, down to the deck.', 'Take the photos before anything goes in the dumpster.', 'Covered before anyone leaves.'],
       ['Each slope before', 'Old underlayment', 'Old valley lining', 'Old eave and rake edges']],
     [/^RFG (OSB|PLY|TG34|BRD|ROTR|CLIPS|STRUCT|FBLK)|^CUP (DCK|HC|RB)|^LAB (CARP|STR)\b/, 1,
       (f, r) => (!f.redeck ? ['Walk the whole deck first. Replace only soft or rotted wood.']
@@ -49,28 +53,43 @@
     [/^RFG (IWS-FC|IWS-TAMKO-FC)/, 2, ['Over the eave drip edge, then up the whole deck. Each row laps over the one below.'], ['Deck covered, each slope']],
     [/^(RFG|CUP) (IWS|RNB)/, 2, (f, r) => (r.name === 'Valley lining'
       ? ['Centered in the valley, under the whole valley, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : [])
+      : r.name === ICE_OPENINGS ? ['Over the underlayment, before the flashing: a 24 in. square at each pipe, a full roll width around each chimney, at least 12 in. onto the roof around each skylight.', 'Run it up the side of each one.']
       : ['Laps over the eave drip edge.'].concat(f.state === 'OH' ? ['Runs at least 24 in. past the inside of the outside wall, measured along the slope.'] : [])
-        .concat(!f.openings ? [] : ['Also goes on the deck around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
-      (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : ['Tape on the eave rows, showing how far up they run'])],
-    [/^RFG VLY/, 2, (f) => ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : []), ['Each valley before shingles']],
-    [/^RFG (SYN|15F|30F|VB)/, 2, ['Laps over the ice barrier. Each row laps over the one below, so water runs out.'], ['Each slope covered']],
+        .concat(!f.openings || f.iceOpenings ? [] : ['Also goes over the underlayment around each pipe, chimney and skylight.' + (r.name === 'Ice barrier at eaves' ? ' Those pieces are not in this count.' : '')])),
+      (f, r) => (r.name === 'Valley lining' ? ['New lining in each valley'] : r.name === ICE_OPENINGS ? ['Ice barrier around each one'] : ['Tape on the eave rows, showing how far up they run'])],
+    [/^RFG VLY/, 2, (f, r) => (metalOut(f, r) ? ['Leave this metal out. ' + NO_METAL[f.valleyKey] + ' valleys use no valley metal.']
+      : ['Over the valley lining, before the shingles.'].concat(f.valley ? ['Valley: ' + f.valley] : [])), (f, r) => (metalOut(f, r) ? [] : ['Each valley before shingles'])],
+    [/^RFG (SYN|15F|30F|VB)/, 2, (f) => [(f.ice === 'Eaves and valleys' || f.ice === 'Eaves, valleys and around openings' ? 'Laps 6 in. onto the ice barrier.' : 'Laps over the ice barrier.') + ' Each row laps over the one below, so water runs out.'], ['Each slope covered']],
+    [/^RFG NAIL-CAP/, 2, [], []],   // underlayment nails: the shingle's nail count is not theirs
     [/^RFG STRT/, 3, ['Sealant strip along the edge. Overhang by the wrapper.'], ['Eave', 'Rake']],
     [/^RFG NAIL|^CUP FNR/, 3, (f) => [f.nails], []],
     [/^RFG SCRW|^LAB INST-(SH|MT|MB)/, 3, [], []],
-    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, (f) => (f.openings ? ['Ice barrier on the deck around it first.'] : []).concat(['Every lap points downhill: under the shingles above, over the shingles below.']), (f) => (f.openings ? ['Ice barrier around each one'] : []).concat(['Each one, finished'])],
+    [/^RFG (PIPE|SKY)|^LAB SKY/, 4, (f) => (f.openings ? ['Ice barrier over the underlayment around it, before the flashing (follow the product\'s instructions).'] : []).concat(['Every lap points downhill: under the shingles above, over the shingles below.']), (f) => (f.openings ? ['Ice barrier around each one'] : []).concat(['Each one, finished'])],
     [/^RFG STPF/, 4, ['One piece for each course. Each laps the one below by at least 2 in.'], ['Old flashing', 'New flashing, before the shingles hide it']],
     [/^(RFG|CUP) KICK/, 4, ['At the bottom of the wall. It turns water into the gutter, not behind the siding.'], ['Each one, finished']],
-    [/^RFG (CNTR|CHIM|HDWL|SDWL|PARAP|CORNR|TMETAL)|^LAB (CHM|INST-FL|BND)/, 4, (f, r) => (f.openings && /^RFG CHIM|^LAB CHM/.test(r.code) ? ['Ice barrier on the deck around it first.'] : []).concat(['Step flashing first, counter flashing over it.']), ['Old flashing', 'New flashing']],
+    [/^RFG (CNTR|CHIM|SDWL)|^LAB CHM/, 4, (f, r) => (f.openings && /^RFG CHIM|^LAB CHM/.test(r.code) ? ['Ice barrier over the underlayment around it, before the flashing (follow the product\'s instructions).'] : []).concat(['Step flashing first, counter flashing over it.']), ['Old flashing', 'New flashing']],
+    [/^RFG (HDWL|PARAP|CORNR|TMETAL)|^LAB (INST-FL|BND)/, 4, [], ['Old flashing', 'New flashing']],   // no step flashing on these
     [/^RFG (RIDG-VNT|HIP-VNT|BFL)/, 5, ['Cut the slot to the vent maker\'s size. Check that the soffit intake is open.'], ['Slot cut', 'Vent on']],
     [/^RFG (BOX|VNT|TURB|PWR|SOLAR|SFT|SMT|GBL|CUP)|^CUP VNT/, 5, ['Check that the soffit intake is open.'], ['Each one, finished']],
     [/^RFG (RIDG|HIPC)|^LAB INST-RC/, 5, ['Goes on last.'], ['Finished ridge']],
-    [/^DSP|^LAB CLN/, 7, ['Magnet over the yard, the driveway and around the foundation.'], ['Yard and driveway, clean']],
+    [/^DSP|^LAB CLN/, 7, (f) => ['Magnet over the yard, the driveway and around the foundation' + f.sweeps + '.'], ['Yard and driveway, clean']],
     [/^LAB WATR/, 0, ['Covered before anyone leaves.'], ['Tarp on']],
-    [/^(LAB JSP|PRT)/, 0, ['Tarps over the beds before tear-off.'], []],
   ];
 
   const ROOFING = /^(shingles|(metal|wood|tile|slate|low-slope)$)/;   // the catalog's groups for what covers the roof
   const SHINGLES_AT = KINDS.findIndex((k) => k[0].test('RFG STRT')) + 0.5;
+
+  const metalOut = (f, r) => !!NO_METAL[f.valleyKey] && VALLEY_METAL.test(r.code);
+
+  // How often the yard is swept, read off the sentence the customer's quote prints, so the crew does what was promised.
+  // A company that words that sentence its own way, or a job with no tear-off, gets no count here.
+  function sweepsOf(estimate, meta) {
+    const EF = window.EstimateFinalization, lines = (estimate && estimate.lines) || [];
+    if (!EF || !EF.scopeData || !lines.some((l) => l && /^LAB TO/.test(str(l.code)) && Number(l.quantity) > 0)) return '';
+    const line = ((EF.scopeData(estimate, meta) || {}).included || []).find((x) => x.label === 'Magnetic nail sweeps');
+    const days = /once at the end of each tear-off day and once at final cleanup/.exec(line ? line.text : ''), times = /with a magnetic roller (\d+ times?)\.$/.exec(line ? line.text : '');
+    return days ? ', ' + days[0] : times ? ', ' + times[1] : '';
+  }
 
   function kindOf(row, sub) {
     const hit = KINDS.find((k) => k[0].test(row.code));
@@ -82,6 +101,8 @@
     return [null, 6, [], []];
   }
 
+  const ICE_OPENINGS = 'Ice barrier around pipes, chimneys and skylights';   // plain-scope.js OPENINGS
+
   // Where a line goes, in feet, only when the feet add up to the line itself.
   function whereOf(row, ctx) {
     if (!ctx) return '';
@@ -89,6 +110,7 @@
     const split = (a, an, b, bn) => (a > 0 && b > 0 && is(a + b) ? an + ' ' + feet(a) + ', ' + bn + ' ' + feet(b) : '');
     if (row.name === 'Ice barrier at eaves') return feet(ctx.eaveLf) + ' of eave, ' + (ctx.iceCourses === 1 ? 'one row' : ctx.iceCourses + ' rows') + ' 3 ft wide';
     if (row.name === 'Ice barrier at eaves and openings') return 'Eaves ' + feet(ctx.eaveLf) + ', then around pipes, chimneys and skylights';
+    if (row.name === ICE_OPENINGS) return [[ctx.pipes, 'pipe'], [ctx.chimneys, 'chimney'], [ctx.skylights, 'skylight']].filter((x) => x[0] > 0).map((x) => x[0] + ' ' + x[1] + (x[0] === 1 ? '' : 's')).join(', ');
     if (row.name === 'Valley lining') return '3 ft wide, the full length of each valley';
     if (/^RFG STRT|^(RFG|CUP) DRPE/.test(row.code)) return split(ctx.eaveLf, 'Eaves', ctx.rakeLf, 'rakes');
     if (row.name === 'Hip and ridge cap') return split(ctx.ridgeLf, 'Ridge', ctx.hipLf, 'hips');
@@ -156,12 +178,13 @@
     const pkg = meta.pkg || packageOf(estimate);
     const PS = window.NBDPlainScope, EL = window.EstimateLogic, cat = window.NBD_XACT_CATALOG;
     const ctx = (EL && EL.buildContext && meta.measurements) ? EL.buildContext(meta.measurements) : null;
-    const f = { state: meta.state || '', valley: meta.valley || '', nails: pkg.nails + '.', openings: pkg.openings };
+    const f = { state: meta.state || '', valley: meta.valley || '', valleyKey: meta.valleyKey || '', nails: pkg.nails + '.', openings: pkg.openings, sweeps: sweepsOf(estimate, meta) };
     const val = (v, r) => (typeof v === 'function' ? v(f, r) : v);
     const plain = PS.plainRows(estimate, meta.measurements, f.state);
     const subOf = (r) => str(r.line.subcategory || (cat && cat.byCode && cat.byCode[r.code] && cat.byCode[r.code].sub));
+    f.iceOpenings = plain.some((r) => r.name === ICE_OPENINGS);   // counted on a line of its own
     f.redeck = isRedeck(plain.map((r) => ({ code: r.code, unit: r.unit, quantity: r.quantity, covers: ROOFING.test(subOf(r)) })), meta.measurements);
-    return plain.map((r) => {
+    const rows = plain.map((r) => {
       const sub = subOf(r);
       const k = kindOf(r, sub), at = KINDS.indexOf(k);
       return { code: r.code, name: noMoney(r.name), quantity: r.quantity, unit: r.unit, codeRef: r.codeRef, note: noMoney(r.note),
@@ -169,6 +192,10 @@
         order: at === -1 ? SHINGLES_AT : at,   // KINDS is in build order; shingles go on right after the starter
         where: whereOf(r, ctx), how: val(k[2], r), photos: val(k[3], r) };
     });
+    // Ice barrier counted as one line (the whole deck, or a typed quantity) has no valley row: the picked style goes on that line.
+    const style = 'Valley: ' + f.valley, ice = rows.find((r) => /^(RFG|CUP) (IWS|RNB)/.test(r.code));
+    if (f.valley && ice && !rows.some((r) => r.how.indexOf(style) !== -1)) ice.how = ice.how.concat(style);
+    return rows;
   }
 
   /**
@@ -186,7 +213,7 @@
     const d = (S && S.cleanRoofDetails && S.cleanRoofDetails(src.roofDetails)) || {};
     const vt = S && S.VALLEY_TYPES && S.VALLEY_TYPES[d.valley];
     const pkg = packageOf(estimate);
-    const rows = buildRows(estimate, Object.assign({}, meta, { pkg: pkg, state: state, valley: vt ? vt.text : '' }));
+    const rows = buildRows(estimate, Object.assign({}, meta, { pkg: pkg, state: state, valley: vt ? vt.text + (d.valley === 'california' ? ' No metal showing.' : '') : '', valleyKey: d.valley || '' }));
     const crew = rows.filter((r) => !r.office), office = rows.filter((r) => r.office);
     const insurance = P.isInsuranceJob(estimate, meta);
     const m = meta.measurements || {}, sq = S && S.squaresFromMeasurements ? S.squaresFromMeasurements(meta.measurements) : null;
@@ -206,6 +233,7 @@
     if (!src.signedAt) warn.push('Not signed yet. Check it again after the customer signs, before anything is ordered.');
     if (rows.some((r) => /^JT PKG-/.test(r.code))) warn.push('This estimate is one package price, so its parts are not listed here. Write them on the crew sheet.');
     pkg.off.forEach((x) => warn.push(x));
+    if (NO_METAL[d.valley] && crew.some((r) => VALLEY_METAL.test(r.code))) warn.push('Valley metal is on this estimate, but the valleys are picked as ' + NO_METAL[d.valley] + '. Settle which one is right before the crew starts.');
     (diffs || []).forEach((x) => warn.push(x));
 
     const li = (x) => `<li>${esc(x)}</li>`;
@@ -261,7 +289,7 @@ ${warn.length ? `<div class="bs-warn"><strong>Check before the crew starts</stro
 <p class="scope-note" style="margin-bottom:14px;">Every line agrees with the crew sheet saved on this job.</p>` : ''}
 <div class="field-grid">${facts.map((x) => `<div class="field"><label>${esc(x[0])}</label><div class="v">${esc(x[1])}</div></div>`).join('')}</div>
 <h2>The build, in order</h2>
-<p class="scope-note">Quantities are order quantities, waste included where the line is measured in roof area. Follow the maker's instructions on the wrapper. If they differ from this page, the wrapper wins.</p>
+<p class="scope-note">Quantities are order quantities, waste included where the line is measured in roof area.${insurance && S && S.laborOnMeasured && S.laborOnMeasured(estimate.lines, meta.measurements) ? ' Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste.' : ''} Follow the maker's instructions on the wrapper. If they differ from this page, the wrapper wins.</p>
 ${stages}
 ${office.length ? `<h2>For the office</h2>
 <p class="scope-note">${office.map((r) => esc(r.product + ', ' + qty(r))).join('<br>')}</p>` : ''}

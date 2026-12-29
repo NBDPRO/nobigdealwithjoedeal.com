@@ -36,13 +36,13 @@ const qty = (codes, m, opts) => {
 
 console.log('\n1. The counting rules');
 {
-  const q = qty(['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF', 'RFG STRT', 'RFG STRT-GAF', 'RFG STPF-AL', 'RFG CAP-P', 'RFG DRPE-AL', 'RFG IWS', 'RFG IWS-TAMKO', 'RFG IWS-TAMKO-FC']);
+  const q = qty(['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF', 'RFG STRT', 'RFG STRT-GAF', 'RFG STPF-AL', 'RFG DRPE-AL', 'RFG IWS', 'RFG IWS-TAMKO', 'RFG IWS-TAMKO-FC']);
   ['RFG RIDG-ARC', 'RFG RIDG-TAMKO', 'RFG RIDG-GAF'].forEach((c) => ok(c + ': ridge + hips = 160 LF', near(q[c], 160), q[c]));
   ['RFG STRT', 'RFG STRT-GAF'].forEach((c) => ok(c + ': eaves + rakes = 240 LF', near(q[c], 240), q[c]));
   ok('step flashing: 30 LF of wall at 5-5/8 in a course = 64 pieces', near(q['RFG STPF-AL'], 64), q['RFG STPF-AL']);
-  ok('cap nails: 100 a square', near(q['RFG CAP-P'], 2760), q['RFG CAP-P']);
+  ok('cap nails: 100 a square', near(qty(['RFG CAP-P'])['RFG CAP-P'], 2760));
   ok('drip edge with no apron on the scope: eaves + rakes = 240 LF', near(q['RFG DRPE-AL'], 240), q['RFG DRPE-AL']);
-  ['RFG IWS', 'RFG IWS-TAMKO'].forEach((c) => ok(c + ': 180 LF of eave + 50 LF of valley, 3 ft wide = 6.9 SQ', near(q[c], 6.9), q[c]));
+  ['RFG IWS', 'RFG IWS-TAMKO'].forEach((c) => ok(c + ': 180 LF of eave + 50 LF of valley, 3 ft wide, 3 pipes and a chimney = 7.57 SQ', near(q[c], 7.57), q[c]));
   ok('full-deck ice & water is still the whole deck', near(q['RFG IWS-TAMKO-FC'], 27.6), q['RFG IWS-TAMKO-FC']);
   const hip = qty(['RFG RIDG-PRE', 'RFG HIPC-PRE']);
   ok('hips on their own line are not billed twice', near(hip['RFG RIDG-PRE'], 40) && near(hip['RFG HIPC-PRE'], 120), JSON.stringify(hip));
@@ -77,7 +77,7 @@ console.log('\n3. An estimate saved before this change keeps its counts');
   ok('ridge, starter, ice & water and step flashing count as they did', near(q['RFG RIDG-ARC'] || q['RFG RIDG-GAF'], 40) && near(q['RFG STRT'] || q['RFG STRT-GAF'], 180) && near(q['RFG STPF-AL'], 30), JSON.stringify(q));
   ok('no steep or two-story line appears on it', !old.lines.some((l) => /^LAB ADR/.test(l.code)));
   const fresh = JT.buildEstimatePayload(JT.resolveSelection([{ templateId: 'jt_fr_storm_claim' }], { tier: 'better', jobMode: 'insurance', measurements: ROOF }), {});
-  ok('a new estimate is stamped with today\'s rules and the labor it may need later', fresh.qtyRules === 2 && fresh.autoCodes.join() === 'LAB ADR-2S,LAB ADR-SS,LAB ADR-VS', fresh.qtyRules + ' ' + fresh.autoCodes);
+  ok('a new estimate is stamped with today\'s rules and the labor it may need later', fresh.qtyRules === EL.QTY_RULES && fresh.autoCodes.join() === 'LAB ADR-2S,LAB ADR-SS,LAB ADR-VS', fresh.qtyRules + ' ' + fresh.autoCodes);
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs/pro/js/estimate-v2-ui.js'), 'utf8');
   ok('a reopened estimate with no stamp opens on the old rules', /qtyRules:\s+Number\(doc\.qtyRules\) \|\| 1,/.test(src));
   ok('a cleared scope starts on today\'s', /state\.scope = \[\];\s*\n\s*delete state\.measurements\.qtyRules;/.test(src));
@@ -93,9 +93,9 @@ const ROOFS = {
 };
 const total = (id, mode, tier, m) => JT.resolveSelection([{ templateId: id }], { tier, jobMode: mode, taxOn: false, measurements: m }).totals.total;
 const PIN = {
-  'gable, 6/12, one story, no walls': [13875, 14175],
-  'hip roof, 8/12, one story': [17825, 20125],
-  'two-story, 10/12, valleys and walls': [22525, 25700]
+  'gable, 6/12, one story, no walls': [13875, 13925],
+  'hip roof, 8/12, one story': [17825, 19525],
+  'two-story, 10/12, valleys and walls': [22525, 24875]
 };
 Object.entries(ROOFS).forEach(([name, m]) => {
   const before = total('jt_fr_storm_claim', 'insurance', 'better', Object.assign({ qtyRules: 1 }, m)), after = total('jt_fr_storm_claim', 'insurance', 'better', m);
@@ -123,8 +123,8 @@ console.log('\n6. Ice & water at the eaves: one line, at the depth the code asks
   ok('HailGuard still covers the whole deck', near(scope('jt_fr_tamko_hailguard', 'beyond', 'tamko', {})[0].quantity, 27.6));
 
   const ice = (m) => qty(['RFG IWS'], m)['RFG IWS'];
-  ok('no overhang typed: one 3 ft course and the valleys, as before', near(ice({}), 6.9), ice({}));
-  ok('12 in overhang at 6/12 takes a second course; the valleys count once', near(ice({ eaveOverhangIn: 12 }), 12.3), ice({ eaveOverhangIn: 12 }));
+  ok('no overhang typed: one 3 ft course, the openings and the valleys', near(ice({}), 7.57), ice({}));
+  ok('12 in overhang at 6/12 takes a second course; the valleys count once', near(ice({ eaveOverhangIn: 12 }), 12.97), ice({ eaveOverhangIn: 12 }));
   // The course has to end 24 in inside the wall line, measured up the slope.
   [[4, 9, 1], [4, 11, 2], [6, 8, 1], [6, 9, 2], [8, 6, 1], [8, 7, 2], [12, 1, 1], [12, 2, 2], [12, 24, 2], [12, 30, 3]].forEach(([pitch, eaveOverhangIn, n]) => {
     const c = EL.buildContext({ pitch, eaveOverhangIn }).iceCourses;

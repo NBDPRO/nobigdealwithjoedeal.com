@@ -413,7 +413,7 @@
 
   // A crew with Spanish on: crew-spanish.js (lazy) makes the sheet and the note under the preview.
   const wantsEs = (sub) => !!sub && sub.spanish === true;
-  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=1').catch(() => {}) : Promise.resolve());
+  const loadSpanish = (sub) => (wantsEs(sub) && window.ScriptLoader ? window.ScriptLoader.load('/pro/js/crew-spanish.js?v=2').catch(() => {}) : Promise.resolve());
   function sheetOf(lead, orders, sub) {
     const text = P().jobSheet({ lead, orders, sub }), es = window.NBDCrewSpanish;
     if (!wantsEs(sub)) return { text, note: '' };
@@ -484,9 +484,12 @@
       _cp.orders = await loadOrders(id, _cp.lead);
     }
     renderPanel();
+    // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
+    if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=1');
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
-    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=4').then(() => window.NBDSignedPaperwork.render(), () => {});
+    if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -943,6 +946,7 @@
   function boot() { bootCustomer(); bootSchedule(); if ($('lSubId')) bootSubs(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('hashchange', bootSchedule);
+  window.addEventListener('nbd:flags-loaded', bootCustomer);
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
   window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
 

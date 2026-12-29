@@ -400,7 +400,7 @@ TAMKO
 
 TAMKO Impact-Resistant Shingles
 
-When hail and high wind are the real threat, these are the lines I reach for — TAMKO's impact-rated Titan XT, StormFighter Flex, and HailGuard, the first asphalt shingle to carry an actual hail warranty (plus Heritage when budget comes first). I'm a TAMKO Pro Gold™ certified contractor, so on qualifying installs I can register TAMKO's enhanced ProShield® warranties — coverage a non-certified installer can't offer. See the lineup →
+When hail and high wind are the real threat, these are the lines I reach for — TAMKO's impact-rated Titan XT, StormFighter Flex, and HailGuard, the first asphalt shingle to carry an actual hail warranty (plus Heritage when budget comes first). I'm a TAMKO Pro Gold™ certified contractor, so on qualifying installs I can register TAMKO's enhanced warranty, TAMKO Shield® — coverage a non-certified installer can't offer. See the lineup →
 
 Luma
 Tuff
@@ -504,7 +504,7 @@ Verify on GAF →
 
 Issued by TAMKO Building Products · Certified July 2026
 
-TAMKO lists No Big Deal as a Pro Gold certified contractor, which makes qualifying TAMKO installs eligible for TAMKO's ProShield warranty.
+TAMKO lists No Big Deal as a Pro Gold certified contractor, which makes qualifying TAMKO installs eligible for the TAMKO Shield enhanced warranty.
 
 TAMKO contractor ID 181382
 
@@ -986,7 +986,7 @@ Built for Hail Country
 
 ### Those three tiers are my GAF default. Live where it hails? There's a second lane.
 
-Standard, Preferred, and Elite run on GAF Timberline — my go-to lineup. But if hail and high wind are your real worry, I also install TAMKO's impact-resistant shingles: Titan XT, StormFighter Flex, and at the top HailGuard, the first asphalt shingle to carry an actual hail warranty. I'm a TAMKO Pro Gold™ certified contractor, so qualifying TAMKO installs can register TAMKO's enhanced ProShield® warranties.
+Standard, Preferred, and Elite run on GAF Timberline — my go-to lineup. But if hail and high wind are your real worry, I also install TAMKO's impact-resistant shingles: Titan XT, StormFighter Flex, and at the top HailGuard, the first asphalt shingle to carry an actual hail warranty. I'm a TAMKO Pro Gold™ certified contractor, so qualifying TAMKO installs can register TAMKO's enhanced warranty, TAMKO Shield®.
 
 Value floor
 
@@ -1598,7 +1598,7 @@ GAF Certified™ Contractor
 GAF System Plus Limited Warranty available · Verify on GAF.com →
 
 TAMKO Pro Gold™ Certified
-ProShield® Enhanced Warranty available · Verify on TAMKO.com →
+TAMKO Shield® Enhanced Warranty available · Verify on TAMKO.com →
 
 Built for Hail Country
 
@@ -1654,7 +1654,7 @@ CODE Required by the Ohio and Kentucky residential codes. Plenty of roofs get th
 - 1Roof deckInspected; rotted boards replaced
 - 2Drip edgeMetal at every eave and rake. Kentucky code requires it; in Ohio the code defers to the manufacturer, and GAF requires it.
 - 3Ice & water shieldAlong the eaves and in the valleys
-- 4CODE Synthetic underlaymentOver the whole deck
+- 4CODE Synthetic underlaymentOver the deck, lapped onto the ice and water barrier (whole deck on Beyond)
 - 5CODE Starter stripSeals the first course at the eave
 - 6CODE ShinglesGAF or TAMKO, nailed to the manufacturer’s pattern
 - 7New pipe bootsOn every plumbing vent

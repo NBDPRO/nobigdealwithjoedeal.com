@@ -77,7 +77,7 @@ function lineItemEstimate(extra, opts) {
   const b = BUILD.better;
   const est = Object.assign({
     id: 'E1', userId: 'u1', companyId: 'u1', leadId: 'L1', builder: 'v2', priceMode: 'line-item', prices: null,
-    tier: 'better', selectedTier: 'better', mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1,
+    tier: 'better', selectedTier: 'better', mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: '2099-12-31',
     deposit: 6000, depositPlan: { depositCents: 600000, totalCents: 1200000 },
   }, clone(b), extra || {});
   if (o.withBuilds !== false) {

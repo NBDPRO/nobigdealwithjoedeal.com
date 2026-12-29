@@ -43,12 +43,16 @@ const FEATURES = {
   // 2026-11-18: the materials list at the company's suppliers (live supplier pricing slice 7).
   supplierPricing: ['supplierpricing', 'docs/pro/js/price-materials.js'], recordVisitTab: ['recordvisittab', 'docs/pro/js/visit-recorder-tab.js'], // recordVisitTab 2026-11-19: the phone Record visit tab
   nearJobsList: ['nearjobs', 'docs/pro/js/near-jobs.js'], // 2026-12-17: Near my jobs (old leads and past customers near a job in production)
+  weeklyStartUpdate: ['startupdate', 'docs/pro/js/weekly-start-update.js'], // 2026-12-28: a drafted note for each signed customer waiting to start
   apptReminders: ['apptreminders', 'docs/pro/js/appt-reminders.js'], // 2026-12-17: the Reminders due section of the Follow-up board
   qualifyLeads: ['qualifyleads', 'docs/pro/js/lead-qualify.js'], // 2026-12-21 (J-045): the four first-call questions and the lead sort
   rehashRecap: ['rehashrecap', 'docs/pro/js/unsold-rehash.js'], // 2026-12-17: Rehash and visit recap sections of the Follow-up board
   productLibraryQxo: ['productcatalog', 'docs/pro/js/product-catalog.js'], // 2026-12-26 (J-073): the browse and compare Product Library
+  roofCheckPhotos: ['roofcheck', 'docs/pro/js/roof-check-photos.js'], // 2026-12-28: the photos a roof check needs, by slope and part
   quickProposal: ['quickproposal', 'docs/pro/js/quick-proposal.js'], // 2026-12-26 (J-075): what's wrong to the proposal in the customer's email
   tamkoRegistrations: ['tamko', 'docs/pro/js/tamko-load.js'], // 2026-12-28 (J-090): days left to register each TAMKO warranty, and the year's count
+  shingleColorCheck: ['shinglecheck', 'docs/pro/js/shingle-color-check.js'], // 2026-12-28: the shingle wrapper photo beside the ordered color
+  subCoverage: ['subcoverage', 'docs/pro/js/sub-coverage.js'], // 2026-12-28: where a sub's insurance falls short of what the company asks
 };
 
 // ── a window with a fake ScriptLoader and NBDFlags ──────────────────────────
@@ -89,7 +93,7 @@ console.log('\nDARK FEATURES: the loader');
   w.flags.followUpBoard = true;
   w.dispatch('nbd:flags-loaded');
   ok('a flag turned on later loads its bundle on the next flags read', w.loads.slice(2).join() === 'followupboard', w.loads);
-  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === 15);
+  ok('the API is exposed once, with the map', w.NBDDarkFeatures && w.NBDDarkFeatures.__sentinel === 'nbd-dark-features-v1' && typeof w.NBDDarkFeatures.sync === 'function' && Object.keys(w.NBDDarkFeatures.flags).length === Object.keys(FEATURES).length);
 }
 {
   const w = run(makeWindow({ flags: { bulkCloseStaleLeads: true }, loaded: true }));
@@ -145,9 +149,9 @@ console.log('\nDARK FEATURES: the bundles registered on the real script-loader.j
   ok('control: script-loader.js itself does not carry the seven bundles (it is a blocking script at its byte ceiling)', !ctx.window.ScriptLoader.bundles.followupboard && !ctx.window.ScriptLoader.bundles.reputation);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
   const B = ctx.window.ScriptLoader && ctx.window.ScriptLoader.bundles;
-  ok('dark-features.js registers exactly fifteen bundles on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + 15);
+  ok('dark-features.js registers exactly one bundle per feature on the real ScriptLoader, like today-home.js registers promise', !!B && Object.keys(B).length === before + Object.keys(FEATURES).length);
   vm.runInContext(SRC, ctx, { filename: 'dark-features.js' });
-  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + 15);
+  ok('running it again adds nothing (sentinel + registered-once guard)', Object.keys(B).length === before + Object.keys(FEATURES).length);
   const base = (s) => String(s).split('?')[0];
   Object.keys(FEATURES).forEach((flag) => {
     const [bundle, file] = FEATURES[flag];

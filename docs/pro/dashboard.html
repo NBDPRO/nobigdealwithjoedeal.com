@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=472"></script>
+<script src="js/script-loader.js?v=491"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -162,7 +162,7 @@
 
 <!-- Centralized Auth Gate -->
 <script type="module" src="js/dashboard-auth-gate.module.js?v=2"></script>
-<script type="module" src="js/dashboard-bootstrap.module.js?v=98"></script>
+<script type="module" src="js/dashboard-bootstrap.module.js?v=99"></script>
 
 <!-- Main app CSS — extracted to css/dashboard-app.css (Rock 4 Phase 2b).
      Was a 4,500-line anonymous inline <style>; external file caches per the
@@ -4670,11 +4670,11 @@
         <!-- Sales links (2026-10-03): companyProfile.salesLinks.dealLinkDays,
              read by createDealAcceptToken / freshEstimateLink. -->
         <div class="panel mb-md">
-          <div class="panel-hdr"><div><div class="panel-label">How long a Close Board accept link works before the homeowner needs a fresh one. Blank = 14 days. A ↻ Fresh link on any estimate follow-up makes a new one and turns the old one off.</div><div class="panel-title">Sales Links</div></div></div>
+          <div class="panel-hdr"><div><div class="panel-label">How long a Close Board accept link works before the homeowner needs a fresh one. Blank = 30 days. A ↻ Fresh link on any estimate follow-up makes a new one and turns the old one off.</div><div class="panel-title">Sales Links</div></div></div>
           <div class="panel-body">
             <div class="sf-row">
               <div class="sf"><label>Deal link lasts (days, 1–90)</label>
-                <input type="number" id="cp_salesLinks_dealLinkDays" min="1" max="90" step="1" placeholder="14" inputmode="numeric"></div>
+                <input type="number" id="cp_salesLinks_dealLinkDays" min="1" max="90" step="1" placeholder="30" inputmode="numeric"></div>
             </div>
           </div>
         </div>
@@ -6465,10 +6465,10 @@
      because this file was only ever loaded on customer.html, so the dashboard
      silently ran the fallbacks. Dependency-free and already unit-tested
      (tests/customer-estimate-rows.test.js). -->
-<script defer src="js/customer-estimate-rows.js?v=21"></script>
+<script defer src="js/customer-estimate-rows.js?v=23"></script>
 <script defer src="js/materials-list.js?v=3"></script>
 <script defer src="js/customer-estimate-hub.js?v=5"></script>
-<script defer src="js/customer-photo-hub.js?v=4"></script>
+<script defer src="js/customer-photo-hub.js?v=5"></script>
 <!-- Mobile job-detail Voice Intel tab. voice-intelligence.js's initVoiceIntel
      is an ES export; this bridge exposes it as window.VoiceIntel for the
      classic dashboard-actions.js mount/unmount wiring to call. -->
@@ -7497,7 +7497,7 @@
 <!-- Flag-gated toolbar features (stale leads clean-up, lead-source fixer, reputation, speed to lead, the two
      follow-up boards) are ScriptLoader bundles since 2026-11-08: dark-features.js fetches one when NBDFlags says its
      flag is on, so a boot with the flags off ships none of them. -->
-<script defer src="js/dark-features.js?v=37"></script>
+<script defer src="js/dark-features.js?v=42"></script>
 <script defer src="js/stale-shares-filter.js?v=3"></script>
 <script defer src="js/lead-snooze.js?v=7"></script>
 <script defer src="js/prefs-sync.js?v=4"></script>
@@ -7547,7 +7547,7 @@
 <script defer src="js/keyboard-viewport.js?v=1"></script>
 <!-- My Skin (my-skin-logic.js + my-skin.js) is the lazy myskin bundle since 2026-11-08: my-skin-boot.js loads it for an account with a skin, or when Settings opens. -->
 <script defer src="js/my-skin-boot.js?v=1"></script>
-<script defer src="js/layout-system.js?v=20"></script>
+<script defer src="js/layout-system.js?v=21"></script>
 <script defer src="js/pixel-mode.js?v=4"></script>
 <script defer src="js/ui.js?v=12"></script>
 <script defer src="js/demo.js?v=5"></script>
@@ -7566,7 +7566,7 @@
 <script defer src="js/nbd-input-guards.js?v=1"></script>
 <!-- LAZY: photo-engine loads via ScriptLoader's `photos` bundle (PR 2d). -->
 <script defer src="js/photo-ai.js?v=4"></script>
-<script defer src="js/invoice-pipeline.js?v=56"></script>
+<script defer src="js/invoice-pipeline.js?v=58"></script>
 <!-- LAZY: inspection-report-engine loads via the `photos` bundle (PR 2d). -->
 <!-- Step 4d (2026-05-16): maps.js split into three sibling modules
      loaded in order before the thin maps.js shim (maps-customers.js
@@ -7597,7 +7597,7 @@
 <script defer src="js/d2d-storm-layer.js?v=3"></script>
 <script defer src="js/schedule-planner-logic.js?v=5"></script>
 <script defer src="js/production-logic.js?v=5"></script>
-<script defer src="js/production.js?v=26"></script>
+<script defer src="js/production.js?v=33"></script>
 <!-- Plan Jobs (js/schedule-planner.js) loads on the first Schedule visit since 2026-11-08: production.js registers
      the ScriptLoader bundle and view "schedule", so goTo('schedule') fetches it. -->
 <!-- Voicemail pipeline — record OR upload a voicemail, route through
@@ -7631,7 +7631,7 @@
 <script defer src="js/review-engine.js?v=16"></script>
 <script defer src="js/review-deck.js?v=3"></script>
 <script defer src="js/referral-rewards-ui.js?v=2"></script>
-<script defer src="js/company-profile.js?v=21"></script>
+<script defer src="js/company-profile.js?v=22"></script>
 <!-- tenant-rules.js (2026-10-04, tenant-ready): each company's own business
      rules (tiers, names, warranties, shingle locks, deposit) with NBD-only
      defaults. After company-profile.js (reads _companyProfile at call time);

@@ -118,6 +118,13 @@ console.log('\nC. Where, how, photos');
   ok('an upgrade is on the build scope and marked as not on the insurance scope', /Copper valley/.test(up.html) && /upgrade, not on the insurance scope/.test(up.html));
 }
 
+{
+  const m3 = Object.assign({}, M, { qtyRules: 3 }), m2 = Object.assign({}, M, { qtyRules: 2 });
+  const make = (m) => EL.resolveEstimate(CODES.map(priced), m, { tier: 'good', mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 });
+  const says = (m) => /Tear-off, steep and height labor, and labor to install shingles, metal roofing or modified bitumen, is counted without waste\./.test(text(BS.format(make(m), Object.assign({}, META, { measurements: m })).html));
+  ok('labor counted on the measured squares is said on the crew page, and only then', says(m3) && !says(m2), j([says(m3), says(m2)]));
+}
+
 console.log('\nC1b. Decking: bad spots, or the whole roof');
 {
   // A full redeck used to tell the crew to replace only the bad wood (found on a real estimate, 2026-12-28).
@@ -145,27 +152,91 @@ console.log('\nC1b. Decking: bad spots, or the whole roof');
   ok('a decking-only repair, with no roofing on it, keeps the bad-wood step', SPOTS.test(says(deck(only))));
 }
 
+console.log('\nC1c. The steps Joe read (2026-12-28), and the seven he had fixed');
+{
+  const NAMES = { closed: 'Closed-cut', open: 'Open metal', california: 'California style', woven: 'Woven' };
+  const make = (codes, tier, build, profile) => {
+    const had = W._legal; if (profile) W._legal = () => profile;
+    const d = BS.format(EL.resolveEstimate(codes.map((c) => (Array.isArray(c) ? Object.assign(priced(c[0]), { qtyOverride: c[1] }) : priced(c))), M, { tier: tier || 'good', mode: 'insurance' }), metaWith(build || {}));
+    W._legal = had; return d;
+  };
+  const by = (d, code) => d.rows.find((r) => r.code === code);
+  const says = (r) => (r ? r.how.join(' ') : 'NO ROW');
+  const pick = (v) => ({ roofDetails: { valley: v } });
+
+  // 3 and 4
+  const tear = make(CODES.concat(['LAB JSP', 'LAB TO2']));
+  ok('every tear-off is covered before anyone leaves, with no tarp line needed', ['LAB TO1', 'LAB TO2'].every((c) => by(tear, c).how.includes('Covered before anyone leaves.')) && by(make(CODES.concat([['LAB WATR-D', 1]])), 'LAB WATR-D').how.includes('Covered before anyone leaves.'), says(by(tear, 'LAB TO1')));
+  const at = ['Tarps over the beds before tear-off.', 'Take off every layer'].map((x) => tear.html.indexOf(x));
+  ok('the tarps over the beds print ahead of the tear-off', at[0] > 0 && at[0] < at[1], j(at));
+
+  // 16
+  const metal = (v, code) => { const d = make(CODES.concat(code || 'RFG VLY-W'), 'good', pick(v)); return { d: d, r: by(d, code || 'RFG VLY-W') }; };
+  ['california', 'woven'].forEach((v) => ['RFG VLY-W', 'RFG VLY-OPN'].forEach((c) => {
+    const x = metal(v, c);
+    ok(NAMES[v] + ' with ' + c + ' on the estimate: the crew is told to leave the metal out, and the page says to settle it first',
+      /^Leave this metal out\. .* no valley metal\.$/.test(says(x.r)) && !x.r.photos.length && x.d.warnings.some((w) => w.startsWith('Valley metal is on this estimate, but the valleys are picked as ' + NAMES[v] + '.')), j([says(x.r), x.d.warnings]));
+  }));
+  ok('the line itself stays on the page, so the two scopes still hold the same rows', /Valley Metal W-Profile/.test(metal('california').d.html));
+  ['open', 'closed', ''].forEach((v) => { const x = metal(v); ok((NAMES[v] || 'Nothing picked') + ': valley metal keeps its step and nothing is called out', /^Over the valley lining, before the shingles\./.test(says(x.r)) && !x.d.warnings.some((w) => /Valley metal/.test(w)), j([says(x.r), x.d.warnings])); });
+  ok('the closed valley line is not metal: it keeps its step under a woven pick', /^Over the valley lining/.test(says(metal('woven', 'RFG VLY-CLS').r)));
+
+  // 19
+  const lining = (v) => says(row(make(CODES, 'good', pick(v)), 'Valley lining'));
+  ok('California style says no metal showing; the other three do not', /Valley: California style\..* No metal showing\.$/.test(lining('california')) && ['open', 'closed', 'woven'].every((v) => /Valley: /.test(lining(v)) && !/No metal showing/.test(lining(v))), lining('california'));
+  ok('the sentence on the customer\'s quote is not touched', !/No metal showing/.test(W.NBDEstimateScope.VALLEY_TYPES.california.text));
+  const whole = make(CODES.filter((c) => c !== 'RFG IWS-TAMKO').concat('RFG IWS-TAMKO-FC'), 'beyond', pick('california'));
+  ok('ice barrier on the whole deck, so no valley row: the picked style still prints, once', (whole.html.match(/Valley: California style\./g) || []).length === 1 && /No metal showing/.test(says(by(whole, 'RFG IWS-TAMKO-FC'))), says(by(whole, 'RFG IWS-TAMKO-FC')));
+  ok('and printing it leaves the next page alone', !/Valley: /.test(says(by(make(['LAB TO1', 'RFG IWS-TAMKO-FC'], 'beyond'), 'RFG IWS-TAMKO-FC'))));
+
+  // 24 and 25
+  ['economy', 'good', 'better', 'best', 'beyond'].forEach((tier) => {
+    const d = make(CODES.concat('RFG NAIL-CAP'), tier), cap = by(d, 'RFG NAIL-CAP');
+    ok(tier + ': the underlayment nails carry no shingle nail count, and sit with the underlayment', !/nails in each shingle/.test(says(cap)) && BS.STAGES[cap.stage] === 'Edges and underlayment' && cap.order > by(d, 'RFG SYN-TAMKO').order && /nails in each shingle/.test(says(by(d, 'RFG NAIL-C'))), says(cap));
+  });
+
+  // 31
+  const walls = make(['RFG HDWL', 'RFG PARAP', 'RFG CORNR', 'RFG TMETAL', 'LAB INST-FL', 'LAB BND-M', 'RFG CNTR', 'RFG CHIM-STD', 'RFG SDWL', 'LAB CHM-D'].map((c) => [c, 10]));
+  const steps = walls.rows.filter((r) => /Step flashing first, counter flashing over it\./.test(says(r))).map((r) => r.code).sort();
+  ok('step and counter flashing is told where there is step flashing, not on other wall metal', j(steps) === j(['LAB CHM-D', 'RFG CHIM-STD', 'RFG CNTR', 'RFG SDWL']), j(steps));
+  ok('the other wall metal keeps its place and its photos', walls.rows.filter((r) => BS.STAGES[r.stage] === 'Flashing and openings' && r.photos.join() === 'Old flashing,New flashing').length === 10);
+
+  // 35: the crew reads the sweeps the quote promises, from the quote's own sentence.
+  const MAG = 'Magnet over the yard, the driveway and around the foundation', TWICE = MAG + ', once at the end of each tear-off day and once at final cleanup.';
+  const sweep = (codes, profile) => says(by(make(codes, 'good', {}, profile), 'LAB CLN-M'));
+  const quoted = W.EstimateFinalization.scopeData(est, META).included.find((l) => l.label === 'Magnetic nail sweeps').text;
+  ok('control: the quote promises one sweep each tear-off day and one at final cleanup', /once at the end of each tear-off day and once at final cleanup/.test(quoted), quoted);
+  const SW = CODES.concat('LAB CLN-M');
+  ok('the crew page says the same', sweep(SW) === TWICE && /once at final cleanup/.test(says(by(doc, 'DSP 30YD'))), sweep(SW));
+  ok('a company that set 3 sweeps reads 3, with no made-up days', sweep(SW, { estimateScope: { magneticSweepPasses: 3 } }) === MAG + ', 3 times.', sweep(SW, { estimateScope: { magneticSweepPasses: 3 } }));
+  ok('a company with its own sweep sentence, or none, keeps the plain step', ['We rake the yard.', ''].every((x) => sweep(SW, { estimateScope: { lines: { sweeps: x } } }) === MAG + '.'));
+  ok('nothing torn off: no tear-off day is named', sweep(['RFG 240-TAMKO-HERITAGE', 'LAB CLN-M']) === MAG + '.');
+}
+
 console.log('\nC2. The five packages');
 {
   // What Joe locked on 2026-12-22, written out by hand: nails per shingle, the nail, where ice barrier goes.
   const RS = W.NBDRoofSystems;
   const WANT = { economy: ['Economy', 'At least four', 'Coil roofing nails', 'Eaves and valleys'], good: ['Standard', 'At least four', 'Coil roofing nails', 'Eaves, valleys and around openings'],
     better: ['Preferred', 'Six', 'Coil roofing nails', 'Eaves, valleys and around openings'], best: ['Elite', 'Six', 'LumaNails', 'Eaves, valleys and around openings'], beyond: ['Beyond', 'Six', 'LumaNails', 'The whole deck'] };
-  const make = (tier, brand, swap) => {
+  const make = (tier, brand, swap, m) => {
     const c = (slot) => RS.codeFor(slot, tier, brand);
     const codes = ['LAB TO1', c('shingle'), c('underlayment'), c('iceWater'), c('starter'), c('ridge'), c('nails'), 'RFG DRPE-AL', 'RFG PIPE-STD', 'RFG CHIM-STD', 'DSP 30YD'].map((x) => (swap && swap[x]) || x).filter((x) => x !== 'none');
-    return Object.assign(EL.resolveEstimate(codes.map(priced), M, { tier: tier, mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 }), { tier: tier });
+    return Object.assign(EL.resolveEstimate(codes.map(priced), Object.assign({}, M, m), { tier: tier, mode: 'insurance', county: '', countyTax: {}, fallbackTaxRate: 0.07 }), { tier: tier });
   };
   Object.keys(WANT).forEach((tier) => ['gaf', 'tamko'].forEach((brand) => {
     const d = BS.format(make(tier, brand), META), x = text(d.html), w = WANT[tier], pipe = row(d, 'Pipe jack flashing');
     const shingleHow = d.rows.find((q) => /^Laminated/.test(q.name)).how.join(' '), around = /openings/.test(w[3]);
     ok(w[0] + ' on ' + brand.toUpperCase() + ': named, ' + w[1].toLowerCase() + ' nails, ' + w[2] + ', ice barrier on ' + w[3].toLowerCase(),
       x.includes('Package ' + w[0] + ' ') && x.includes('Nails ' + w[1] + ' nails in each shingle') && x.includes('. ' + w[2]) && x.includes('Ice barrier goes on ' + w[3]) && shingleHow.includes(w[1] + ' nails in each shingle')
-      && /Ice barrier on the deck around it first/.test(pipe.how.join(' ')) === around && /Ice barrier on the deck around it first/.test(row(d, 'Chimney flashing').how.join(' ')) === around
+      && /Ice barrier over the underlayment around it/.test(pipe.how.join(' ')) === around && /Ice barrier over the underlayment around it/.test(row(d, 'Chimney flashing').how.join(' ')) === around
       && !d.warnings.some((q) => /calls for|is not the/.test(q)), j([x.slice(0, 700), pipe.how, d.warnings]));
   }));
   const sum = (d) => d.rows.filter((q) => /^Ice barrier at eaves/.test(q.name)).map((q) => q.how.join(' ')).join(' ');
-  ok('the pieces around openings are told apart from the count of the eave rows', /around each pipe, chimney and skylight\. Those pieces are not in this count/.test(sum(BS.format(make('good', 'tamko'), META))) && !/around each pipe/.test(sum(BS.format(make('economy', 'tamko'), META))));
+  const iceAt = (d) => d.rows.find((q) => q.name === 'Ice barrier around pipes, chimneys and skylights');
+  ok('the pieces around openings are counted on a row of their own: which ones, and how big a piece', /3 pipes, 1 chimney/.test(j(iceAt(BS.format(make('good', 'tamko'), META)))) && /24 in\. square at each pipe/.test(j(iceAt(BS.format(make('good', 'tamko'), META))))
+    && !/not in this count/.test(sum(BS.format(make('good', 'tamko'), META))) && !iceAt(BS.format(make('economy', 'tamko'), META)), j(BS.format(make('good', 'tamko'), META).rows.map((q) => [q.name, q.where])));
+  ok('with no openings measured, the eave row still says the pieces are not in its count', /around each pipe, chimney and skylight\. Those pieces are not in this count/.test(sum(BS.format(make('good', 'tamko', null, { pipes: 0, chimneys: 0 }), Object.assign({}, META, { measurements: Object.assign({}, M, { pipes: 0, chimneys: 0 }) })))) && !/around each pipe/.test(sum(BS.format(make('economy', 'tamko'), META))));
   const warns = (e) => BS.format(e, META).warnings.join(' | ');
   ok('Elite with standard nails on the estimate is called out', /Elite calls for LumaNails\. This estimate lists Coil Roofing Nails/.test(warns(make('best', 'tamko', { 'RFG NAIL-LUMA': 'RFG NAIL-C' }))));
   ok('Beyond with eaves-only ice barrier is called out', /Beyond calls for ice barrier on the whole deck\. This estimate lists TAMKO Moisture Guard/.test(warns(make('beyond', 'tamko', { 'RFG IWS-TAMKO-FC': 'RFG IWS-TAMKO' }))));
@@ -174,7 +245,7 @@ console.log('\nC2. The five packages');
   ok('Preferred with unbranded parts still says six nails', /Nails Six nails in each shingle/.test(text(BS.format(make('better', 'gaf', { 'RFG SYN-GAF-TP': 'RFG SYN', 'RFG IWS-GAF-WW': 'RFG IWS', 'RFG STRT-GAF': 'RFG STRT', 'RFG RIDG-GAF': 'RFG RIDG' }), META).html)));
   const tr = W.NBDTenantRules; W.NBDTenantRules = Object.assign({}, tr || {}, { isPlatformTenant: () => false });
   const other = BS.format(make('best', 'gaf'), META), ox = text(other.html); W.NBDTenantRules = tr;
-  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/around it first/.test(ox));
+  ok('another company gets none of NBD\'s package rules', !/LumaNails, ring shank|Ice barrier goes on/.test(ox) && !other.warnings.some((q) => /calls for/.test(q)) && !/over the underlayment around it/.test(ox));
   ok('a job with no shingles names no package', !/Ice barrier goes on|Package /.test(text(BS.format(estOf(['RFG DRPE-AL']), META).html)));
 }
 
@@ -244,7 +315,7 @@ console.log('\nE. The builder');
   const mk = (id) => ({ id, innerHTML: '', className: '', hidden: false });
   els.productionPanel = Object.assign(mk('productionPanel'), { parentNode: { insertBefore(n) { els[n.id] = n; } } });
   const lead = { id: 'L1', primaryEstimateId: 'e1', address: '100 Test St, Cincinnati, OH 45202', shingleColor: 'Rustic Black', accessNotes: 'Dog in back', firstName: 'Pat', phone: '513-555-0100' };
-  const saved = Object.assign({}, base, { raw: 2400, wf: 1.17, pl: '6/12', stories: 2, tearOffLayers: 1, eave: 100, eaveOverhangIn: 12, rakeLf: 80, ridge: 40, hip: 30, valleyLf: 62, pipes: 3, chimneys: 1, qtyRules: M.qtyRules || 2, addr: lead.address });
+  const saved = Object.assign({}, base, { raw: 2400, wf: 1.17, pl: '6/12', stories: 2, tearOffLayers: 1, eave: 100, eaveOverhangIn: 12, rakeLf: 80, ridge: 40, hip: 30, valleyLf: 62, pipes: 3, chimneys: 1, qtyRules: M.qtyRules || EL.QTY_RULES, addr: lead.address });
   saved.signedPrice = { at: Date.UTC(2026, 11, 27, 15), totalCents: 100, fields: JSON.parse(j(R.signedPriceSnapshot(saved))) };
   let flagOn = false, bundle = 0;
   const page = {

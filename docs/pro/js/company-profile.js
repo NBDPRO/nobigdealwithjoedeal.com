@@ -87,9 +87,9 @@
     /* ── SALES LINKS (2026-10-03) ──────────────────────────────
        How many days a Close Board accept link (/deal/<token>) lives.
        functions/deal-acceptance.js + estimate-send.js read
-       salesLinks.dealLinkDays (1–90); absent = 14, the old fixed value. */
+       salesLinks.dealLinkDays (1–90); absent = 30, the days an estimate is good for (14 before 2026-12-28). */
     salesLinks: {
-      dealLinkDays: 14
+      dealLinkDays: 30
     },
 
     /* ── LEGAL TEXT ────────────────────────────────────────────── */

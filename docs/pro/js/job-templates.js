@@ -1237,12 +1237,14 @@
     return item.code;
   }
 
-  // The code one template line is quoted as: the rep's pick, then roof-systems.js's rule for a TAMKO
-  // insurance scope. The preview, the saved quote and the V2 insert all ask here, so they agree.
+  // The code one template line is quoted as: the rep's pick, the typed tear-off layers, then
+  // roof-systems.js's rule for a roof that is not GAF's. The preview, the saved quote and the V2 insert all ask here, so they agree.
   function quotedCode(tpl, entry, item, choice, opts) {
-    const code = pickBrandCode(item, choice);
+    const layers = Math.max(Number((opts.measurements || {}).tearOffLayers) || 1, Number((tpl.measurements || {}).tearOffLayers) || 1);
+    const code = window.EstimateLogic.tearOffCode(pickBrandCode(item, choice), layers);
     const rs = window.NBDRoofSystems;
-    if (code !== 'LAB JSP-SYS' || opts.jobMode !== 'insurance' || !rs) return code;
+    // A cash package carries the line at $0. Everywhere else its cost is billed.
+    if (code !== 'LAB JSP-SYS' || !rs || ((opts.jobMode || 'cash') === 'cash' && perSqPriced(tpl))) return code;
     const roof = tpl.items.map((it, i) => ({ it, c: itemChoice(entry.itemChoices, i) }))
       .filter(x => x.it && x.it.code && lineIncluded(tpl, x.it, x.c)).map(x => ({ code: pickBrandCode(x.it, x.c) }));
     return rs.insuranceLineCode(code, roof, tpl.tierPriced === true ? opts.tier : null);
@@ -1478,10 +1480,12 @@
     return out;
   }
   // A garage line's quantity at the garage's own size (null: no formula, one each).
-  function garageQty(item, base, gm) {
+  function garageQty(item, base, gm, items) {
     const EL = window.EstimateLogic;
     if (item.custom || !EL || typeof EL.calcQuantity !== 'function') return null;
     const ctx = EL.buildContext(gm);
+    // No underlayment under this garage's own ice & water either.
+    ctx.undlSq = Math.max(0, ctx.sq - EL.iceUnderSq(items, ctx, (l) => EL.calcQuantity(EL.inferQtyFormula(l, ctx.qtyRules), ctx)));
     const q = EL.calcQuantity(base.qtyFormula || EL.inferQtyFormula(base, ctx.qtyRules), ctx);
     return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
   }
@@ -1562,6 +1566,10 @@
       if (inPackage && !perSqTier) perSqTier = tpl.defaultTier || 'better';
       const gm = garageSized && isGarage(tpl) ? garageMeasurements(tpl, Object.assign({}, measurements, opts.measurements)) : null;
       if (gm) garageM = gm;
+      const garageItems = () => (tpl.items || []).map((it, n) => {
+        const c = itemChoice(entry.itemChoices, n);
+        return it && it.code && lineIncluded(tpl, it, c) ? { code: quotedCode(tpl, entry, it, c, opts) } : null;
+      });
 
       // Overlay, never wholesale: a template's PARTIAL measurements object
       // (e.g. {deckReplacePct: 1}) merges over the typical-house defaults.
@@ -1681,7 +1689,7 @@
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
         if (permit) line.name = permit.name;
-        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm) : null;
+        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm, garageItems()) : null;
         if (garageOwn === 0) return; // no steep charge, valley or hip on this garage
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
@@ -1982,9 +1990,10 @@
       chimneyLarge:    m.chimneyLarge === true,
       smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
       minSqRule:       1,
+      deckRule:        1,
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
-      qtyRules:        ctx.qtyRules || 2,
+      qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {

@@ -120,9 +120,10 @@
    * jobValue becomes the job value saved now + this change order, so booked revenue everywhere
    * follows and a price edited elsewhere after an earlier change order is kept.
    * → { ok, patch } where patch = { changeOrders, originalJobValue, jobValue } (dollars), or { ok:false, reason }.
+   * signed === true: both sides signed it, so invoices and the statement carry it (customer-estimate-rows.js changeOrderPlan).
    * A job with no price ('noprice') or one that is not plain money ('price') is refused: the price is never guessed.
    */
-  function addChangeOrder(lead, label, dollars, nowMs) {
+  function addChangeOrder(lead, label, dollars, nowMs, signed) {
     var cents = centsOf(dollars);
     var text = String(label || '').trim().slice(0, 80);
     if (!text) return { ok: false, reason: 'label' };
@@ -133,11 +134,21 @@
     var origCents = l.originalJobValue != null ? priceCents(l.originalJobValue) : (cur === null ? null : cur - changeOrdersCents(l));
     if (cur === null || origCents === null) return { ok: false, reason: 'price' };
     var list = changeOrdersOf(l);
-    var next = list.concat([{ label: text, cents: cents, at: nowMs || Date.now() }]);
+    var next = list.concat([Object.assign({ label: text, cents: cents, at: nowMs || Date.now() }, signed === true ? { signed: true, signedAt: nowMs || Date.now() } : {})]);
     var total = cur + cents;
     if (total < 0) return { ok: false, reason: 'negative' };
     return { ok: true, patch: { changeOrders: next, originalJobValue: origCents / 100, jobValue: total / 100 } };
   }
+  /** Mark change order number i (as listed) approved in writing (signed by both, or by email or text). at + cents name the one the rep tapped: { ok:false } if the list moved. */
+  function markChangeOrderSigned(lead, i, at, cents, nowMs) {
+    var list = changeOrdersOf(lead), c = list[i];
+    if (!c || Number(c.at) !== Number(at) || Math.round(Number(c.cents)) !== Number(cents)) return { ok: false, reason: 'moved' };
+    if (c.signed === true) return { ok: false, reason: 'already' };
+    var next = list.slice();
+    next[i] = Object.assign({}, c, { signed: true, signedAt: nowMs || Date.now() });
+    return { ok: true, patch: { changeOrders: next } };
+  }
+  function signedCount(list) { return (Array.isArray(list) ? list : []).filter(function (c) { return c && c.signed === true; }).length; }
   var DAY = 86400000;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -478,7 +489,7 @@
   var api = {
     SOURCES: SOURCES, extrasOpenCount: extrasOpenCount, installDatesPatch: installDatesPatch, reviewPatch: reviewPatch, isYmd: isYmd,
     WORK_CATEGORIES: WORK_CATEGORIES, PAID_BY: PAID_BY, needsPackage: needsPackage, extrasFor: extrasFor,
-    changeOrdersOf: changeOrdersOf, changeOrdersCents: changeOrdersCents, addChangeOrder: addChangeOrder,
+    changeOrdersOf: changeOrdersOf, changeOrdersCents: changeOrdersCents, addChangeOrder: addChangeOrder, markChangeOrderSigned: markChangeOrderSigned, signedCount: signedCount,
     MISSING_KEYS: MISSING_KEYS, MISSING_LABELS: MISSING_LABELS, LOG_MAX: LOG_MAX, PAYMENT_FIELDS: PAYMENT_FIELDS,
     PLAN_BASIS_LABELS: PLAN_BASIS_LABELS, DAY: DAY,
     costedIds: costedIds, missingFor: missingFor, missingCount: missingCount,

@@ -380,7 +380,9 @@
     });
     rows.push({ kind: 'subtotal', label: 'Subtotal', amount: baseC / 100 });
     if (taxC !== 0) {
-      const pct = (Number.isFinite(rate) && rate > 0) ? String(Math.round(rate * 100000) / 1000) + '%' : '';
+      // A change order is billed untaxed: the tax is no longer that percent of the subtotal above it.
+      const mixed = lines.some(function (it) { return it.changeOrder === true; });
+      const pct = (!mixed && Number.isFinite(rate) && rate > 0) ? String(Math.round(rate * 100000) / 1000) + '%' : '';
       rows.push({ kind: 'tax', label: 'Sales tax' + (pct ? ' (' + pct + ')' : ''), amount: taxC / 100 });
     }
     if (adjC !== 0) {
@@ -397,6 +399,31 @@
     }
     rows.push({ kind: 'total', label: 'Total', amount: totalC / 100 });
     return rows;
+  }
+  /**
+   * Put the change orders both sides signed on a bill (Joe, 2026-12-28; the
+   * rule is customer-estimate-rows.js changeOrderPlan). Each is its own line at
+   * the amount signed, untaxed, in the subtotal and the total, the way an
+   * approved supplement is. priorSupplementCents: supplements the job's earlier
+   * invoices billed. Those invoices are credited in full, so their supplements
+   * go back in the job total or the change order would never come due.
+   * Nothing to bill → base, unchanged.
+   */
+  function applyChangeOrders(base, plan, priorSupplementCents) {
+    base = base || {};
+    const bill = (plan && plan.bill) || [];
+    if (!bill.length) return base;
+    const line = function (label, cents, flag) {
+      const it = { description: label, quantity: 1, unitPrice: cents / 100, total: cents / 100, taxable: false };
+      it[flag] = true;
+      return it;
+    };
+    const supC = Math.max(0, Math.round(Number(priorSupplementCents) || 0));
+    const add = (supC ? [line('Insurance supplements billed earlier', supC, 'priorSupplement')] : [])
+      .concat(bill.map(function (c) { return line('Change order: ' + c.label, c.cents, 'changeOrder'); }));
+    const addC = supC + plan.cents;
+    const up = function (v) { return (Math.round((Number(v) || 0) * 100) + addC) / 100; };
+    return Object.assign({}, base, { items: (base.items || []).concat(add), subtotal: up(base.subtotal), total: up(base.total) });
   }
   // nbd:invoice-from-estimate:end
 
@@ -449,6 +476,9 @@
    * or more jobs, or no estimate date, it stays out as before: the final
    * invoice then shows no credit for it (visible on the paper, the rep fixes
    * it) — never a silent credit to the wrong job.
+   *
+   * opts.estimateId (2026-12-28): a PAID invoice made from this same estimate is
+   * this job's, stamp or not. Without it a job paid in full was billed again.
    */
   function jobInvoicesOf(invoices, jobId, opts) {
     const jid = _jbJobId(jobId);
@@ -462,6 +492,7 @@
       const ij = _jbJobId(inv.jobId);
       if (jid && ij) return ij === jid;
       if (st !== 'paid') return true;
+      if (o.estimateId && inv.estimateId === o.estimateId) return true;
       return adopt && !ij && _jbMs(inv.createdAt) >= sinceMs;
     }).sort(function (a, b) { return _jbMs(a.createdAt) - _jbMs(b.createdAt); });
   }
@@ -540,9 +571,34 @@
     const totalC = Math.max(0, _jbCents(base.total) - creditC);
     return Object.assign({}, base, { items: items, total: totalC / 100, creditTotal: creditC / 100 });
   }
+  /**
+   * What this job's earlier bills hold that its change orders must not repeat
+   * (changeOrderPlan takenCents) or lose (applyChangeOrders):
+   *   takenCents       paid invoices with no job stamp that the credits skip:
+   *                    one may be the extra, already billed by hand;
+   *   supplementCents  supplements billed on the invoices that are credited.
+   */
+  function jobEarlierBills(invoices, jobId, opts) {
+    const mine = jobInvoicesOf(invoices, jobId, opts);
+    const taken = (Array.isArray(invoices) ? invoices : []).filter(function (inv) {
+      return inv && mine.indexOf(inv) === -1 && inv.deleted !== true && !inv.deletedAt && !_jbJobId(inv.jobId)
+        && String(inv.status || '').toLowerCase() === 'paid';
+    }).map(function (inv) { return _jbCents(inv.total); });
+    return { takenCents: taken, supplementCents: mine.reduce(function (s, inv) { return s + Math.max(0, _jbCents(inv.supplementTotal)); }, 0) };
+  }
+  /**
+   * The credits once a change order comes due on a job whose contract price is
+   * already billed in full: the earlier bill is then not a deposit.
+   */
+  function changeOrderCredits(credits, contractCents) {
+    const list = Array.isArray(credits) ? credits : [];
+    if (list.reduce(function (s, c) { return s + c.cents; }, 0) < contractCents) return list;
+    return list.map(function (c) { return Object.assign({}, c, { label: c.paid ? 'Less invoice paid' : 'Less invoice billed' }); });
+  }
   // nbd:job-billing:end
 
 module.exports = {
   numFrom, buildRowItems, invoiceTotalsFromEstimate, invoiceDisplayRows, resolveCustomerName, leadDisplayName,
   jobInvoicesOf, soleJobOf, isLiveInvoice, planJobInvoice, applyJobCredits,
+  applyChangeOrders, jobEarlierBills, changeOrderCredits,
 };
