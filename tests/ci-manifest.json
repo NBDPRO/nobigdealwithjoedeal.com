@@ -326,6 +326,7 @@
     "tenant-path-locks-2026-10-05.test.js",
     "money-getting-paid-2026-10-03.test.js",
     "signed-price-r6-2026-10-07.test.js",
+    "job-commissions-2026-12-29.test.js",
     "ky-insurance-invoice-split-2026-10-07.test.js",
     "invoice-rounding-minjob-line-2026-10-05.test.js",
     "invoice-adds-up-2026-10-07.test.js",
