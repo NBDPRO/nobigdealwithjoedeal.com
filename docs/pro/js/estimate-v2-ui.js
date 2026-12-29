@@ -2855,6 +2855,7 @@
     delete state.measurements.minSqRule;
     delete state.measurements.deckRule;
     state._valleyMetalOff = null;
+    state.presetExtras = null;
     state._reopenedClean = false;   // 3B
     render();
   }
@@ -3180,6 +3181,12 @@
   const HEIGHT_PITCH = ['LAB ADR-2S', 'LAB ADR-SS', 'LAB ADR-VS'];
   // Every size: the roof picks the one it needs and the rest stay at zero.
   const DUMPSTERS = ['DSP 10YD', 'DSP 20YD', 'DSP 30YD', 'DSP 40YD'];
+  // Work only some houses need. A hail preset offers each one and adds none
+  // (Joe, 2026-12-28): the rep adds it when the work will be done.
+  const HAIL_EXTRAS = [
+    { code: 'RFG CHIM-SAD', label: 'Chimney cricket' },
+    { code: 'CUP HC', label: 'Hurricane clips' }
+  ];
   const PRESETS = {
     // Standard Reroof: bread-and-butter cash/insurance reroof with
     // all the finish flashing most houses actually need. Adds
@@ -3276,17 +3283,18 @@
       }
     },
     // Hail Damage Insurance: impact-rated shingles, code upgrades,
-    // hurricane clips, chimney saddle, step flashing, full
-    // insurance doc package. This is the premium claim scope.
+    // step flashing, full insurance doc package. The chimney
+    // cricket and hurricane clips are offered, not added. This is the premium claim scope.
     'hail-damage-insurance': {
       codes: [
         'LAB TO1', 'RFG 240-GAF-UHDZ', 'RFG SYN-P', 'RFG IWS', 'RFG STRT-PS',
         'RFG DRPE-AL', 'RFG RIDG-IMP', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     },
     // TAMKO HailGuard: Class 4 (tested beyond) + the first
@@ -3299,11 +3307,12 @@
       codes: [
         'LAB TO1', 'RFG 240-TAMKO-HAIL', 'RFG SYN-TAMKO-PLUS', 'RFG IWS-TAMKO-FC', 'RFG STRT-TAMKO',
         'RFG DRPE-AL', 'RFG RIDG-TAMKO-PL', 'RFG VLY-W', 'RFG PIPE-LD',
-        'RFG CHIM-STD', 'RFG CHIM-SAD', 'RFG STPF-AL',
+        'RFG CHIM-STD', 'RFG STPF-AL',
         'RFG RIDG-VNT-PR', 'RFG NAIL-LUMA', ...HEIGHT_PITCH,
         ...DUMPSTERS, 'PRM RES-OH', 'LAB MOB', 'LAB DEMOB', 'LAB CLN-M',
-        'LAB PHOTO', 'LAB WALK', 'CUP KICK', 'CUP HC'
+        'LAB PHOTO', 'LAB WALK', 'CUP KICK'
       ],
+      extras: HAIL_EXTRAS,
       measurements: null
     }
   };
@@ -3326,6 +3335,7 @@
     state.minJobCharge = (preset.minJobCharge != null) ? preset.minJobCharge : null;
     // The two repair presets are repair work; every other preset is a roof.
     state.workKind = REPAIR_PRESET_KEYS.indexOf(presetKey) !== -1 ? 'repair' : 'replacement';
+    state.presetExtras = preset.extras || null;
     (preset.codes || []).forEach(c => state.scope.push(HEIGHT_PITCH.indexOf(c) !== -1 ? { code: c, overrides: {}, auto: true } : { code: c, overrides: {} }));
     // A roof preset loads in the picked maker's system for the tier (Joe,
     // 2026-12-22). Hail is the Class 4 line whatever the tier says; the
@@ -3482,6 +3492,13 @@
     if (/^(RFG SKY-|LAB SKY-D)/.test(code)) return !m.hasSkylightFlash;
     if (line.subcategory === 'gutters' || line.subcategory === 'downspout' || /^GTR (HNG-H|EC|MITR)$/.test(code)) return !(Number(m.guttersLf) > 0);
     return NOT_IN_PACKAGE.indexOf(code) !== -1 || PACKAGE_CATS.indexOf(line.category) === -1;
+  }
+  // What the loaded preset leaves for the rep to decide, one tap each.
+  function _presetExtrasHtml() {
+    const left = (state.presetExtras || []).filter((x) => !state.scope.some((s) => s.code === x.code));
+    if (!left.length) return '';
+    return '<div class="v2-upg-off" data-preset-extras>Not on this quote. Add only if the work will be done: ' + left.map((x) =>
+      '<button type="button" class="v2-custom-add" data-action="add-to-scope" data-code="' + x.code + '">+ ' + x.label + '</button>').join(' ') + '</div>';
   }
   function _outsidePackageHtml(estimate) {
     if (!estimate || estimate.priceMode !== 'per-sq') return '';
@@ -5118,7 +5135,7 @@
       ? { value: prevEditEl.value, focused: document.activeElement === prevEditEl }
       : null;
 
-    listDiv.innerHTML = _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
+    listDiv.innerHTML = _presetExtrasHtml() + _upgradesOffHtml(estimate.upgradesOffReason) + _outsidePackageHtml(estimate) + _memberDiscountHtml(estimate) + visibleLines.map(line => {
       const key = lineKeys[estimate.lines.indexOf(line)];
       const safeQty = fmtQty(line.quantity, line.unit);
       const overridden = !!line.qtyOverridden;
@@ -7612,6 +7629,7 @@
     // pass-through fees immediately below — this is that fix applied to cost.
     // Only trusted when BOTH halves are finite: a partially-written legacy row
     // must fall through to the catalog rather than resolve at half its cost.
+    state.presetExtras = null;
     state.scope = (doc.rows || [])
       .filter((r) => r && r.code && !/^SVC /.test(r.code) && r.source !== 'passthru' && !_isUpgradeRow(r) && !_isMemberDiscountLine(r))
       .map((r) => ({
@@ -9922,6 +9940,7 @@
     // tests/estimate-v2-payload.test.js.
     _test: {
       outsidePackageHtml: _outsidePackageHtml,   // tests/package-decking-2026-12-28.test.js
+      presetExtrasHtml: _presetExtrasHtml,   // tests/hail-extras-off-2026-12-28.test.js
       buildEstimatePayload: _buildEstimatePayload,
       buildSavePayload: _buildSavePayload,
       validThrough: _v2ValidThrough,   // tests/crm-ui-g6-2026-12-14.test.js (CRM-046)
