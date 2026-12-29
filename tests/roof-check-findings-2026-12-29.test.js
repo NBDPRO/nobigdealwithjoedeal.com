@@ -97,7 +97,8 @@ const FULL = () => ({
     const p = off.InspectionReportEngine._buildInspectionPayload({ leadId: 'L1', data: FULL() });
     ok('the PDF is asked for exactly what it was asked for before', !('check' in p) && /^INS-/.test(p.reportNumber));
     const t = words(fill(TPL, { summary: { headline: 'H' }, findings: [{ component: 'Gutters', condition: 'Fair', notes: 'n' }] }, {}));
-    ok('the PDF template without `check` prints its old pages', /At a Glance H/.test(t) && /Component Findings/.test(t) && !/What we/.test(t), t);
+    const said = (s) => t.indexOf(s) !== -1;
+    ok('the PDF template without `check` prints its old pages', said('At a Glance H') && said('Component Findings') && said('Gutters Fair n') && !said('What we'), t);
     const asked = [], lazy = world(false, { lazy: true, ScriptLoader: { load: async (s) => { asked.push(s); } } });
     lazy.document.body.innerHTML = '<div id="box"></div>'; lazy.document.getElementById = (id) => lazy.document.body.querySelector('#' + id);
     await lazy.InspectionReportEngine.openBuilder('box', 'L1', 'full-inspection');
@@ -137,7 +138,18 @@ const FULL = () => ({
     ok(who + ': so does the small print', RF.WORDS.small.every((s) => words(h).includes(s) && words(screen).includes(s)));
   });
   ok('a claim promise is taken out of both, and out of the summary', /Replace them\./.test(screen) && !/Insurance will cover/.test(screen + pdfs[0][1]));
-  ok('the file is not named an inspection', /^RC-/.test(payload.reportNumber) && /Roof-Check-/.test(K.read('docs/pro/js/inspection-report-engine.js')));
+  {
+    const sent = async (w) => {
+      let got = null;
+      w._functions = {}; w.open = () => {};
+      w._httpsCallable = () => async (x) => { got = x; return { data: { ok: true, url: 'https://pdf.test/1' } }; };
+      await w.InspectionReportEngine._tryServerRender({ leadId: 'L1', data: FULL() });
+      return got;
+    };
+    const now = await sent(on), before = await sent(world(false));
+    ok('what is sent for the PDF carries the pages, and the file is not named an inspection', now.filename.startsWith('Roof-Check-Pat-Sample-RC-') && now.payload.check.rows.length === 5, now.filename);
+    ok('with the switch off the file keeps its name', before.filename.startsWith('Inspection-Pat-Sample-INS-') && !before.payload.check, before.filename);
+  }
 
   section('No AI words, and no cause nobody typed');
   {
@@ -156,7 +168,9 @@ const FULL = () => ({
   const built = all.concat(RF.GOOD, RF.LIMITS, W);
   ok('every one passes the test a company sentence has to pass', built.every((s) => RF.whyNot(s) === ''), built.filter((s) => RF.whyNot(s)));
   ok('and the claim filter leaves every one alone, the small print too', built.concat(RF.WORDS.small).every((s) => CW.cleanText(s) === s));
-  ok('every starter belongs to a part the report has', (() => { const src = K.read('docs/pro/js/inspection-report-engine.js'); return Object.keys(RF.STARTERS).every((p) => src.includes("'" + p + "'")); })());
+  const step = K.parseTags(E._renderInspectionDetails({ leadId: 'L1', templateId: 'full-inspection', data: {} }));
+  const parts = step.$$('details').map((d) => d.attr('data-rf-part'));
+  ok('every starter belongs to a part the report has', parts.length === 21 && Object.keys(RF.STARTERS).every((p) => parts.indexOf(p) !== -1), parts);
   ok('a sentence the report may not carry is refused, with the reason', ['The roof was inspected.', 'Hail hit the vent.', 'Insurance should pay.', 'The new shingles match.', 'Under warranty.', 'It costs $200.', 'About 5 years left.'].every((s) => RF.whyNot(s)) && RF.whyNot('The rubber collar is cracked.') === '');
   ok('our own visit is a roof check; somebody else’s inspection keeps its name', RF.houseWords('Seen during our roof inspection. We inspected the ridge.') === 'Seen during our roof check. We checked the ridge.' && RF.houseWords('The city inspection and your home inspection.') === 'The city inspection and your home inspection.');
 
