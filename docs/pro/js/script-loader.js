@@ -222,7 +222,7 @@
     // dashboard-bootstrap.module.js waits for it before it paints that row
     // (#kpiRow), only while the row is mounted.
     analytics: [
-      'js/analytics-kpi.js?v=23'
+      'js/analytics-kpi.js?v=24'
     ],
     // Doc-generation cluster (PR 2b). Only needed when the rep generates a
     // document — from a lead-card doc chip (_generateDocWithPreflight) or
@@ -363,7 +363,7 @@
       // through window.NBDClaimWording and refuses to build without it.
       'js/claim-wording-filter.js?v=1',
       'js/estimate-supplement.js?v=12',
-      'js/supplement-ui.js?v=12',
+      'js/supplement-ui.js?v=13',
       // Job templates ride the estimates bundle: data is inert, the engine
       // resolves through EstimateLogic + registers custom items into
       // EstimateBuilderV2.CATALOG (so it must load after both), and the UI

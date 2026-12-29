@@ -358,7 +358,8 @@ section('Photo embeds: selected photos ride the estimate everywhere');
   // client renders them above the total.
   const portal = read(path.join(FUNCTIONS, 'portal.js'));
   assert('getEstimateForView whitelist passes photos URL-only',
-    /photos:\s*Array\.isArray\(est\.photos\)[\s\S]{0,200}\.map\(p => \(\{ url: p\.url \}\)\)/.test(portal));
+    /photos:\s*await swapEstimatePhotos\(est\.photos,/.test(portal)
+    && /return list\.map\(\(p\) => \(\{ url: byId\.get\(p\.id\) \|\| p\.url \}\)\);/.test(read(path.join(ROOT, 'functions/customer-photo-url.js'))));
   const view = read(path.join(PRO_JS, 'estimate-view.js'));
   assert('shared view renders the Your Property photo grid',
     /Your Property/.test(view) && /est\.photos\.forEach/.test(view));
@@ -650,7 +651,7 @@ section('Per-line supplement money: item decisions, per-line notes, per-item pho
     /class="nbd-sup-photo" data-kind="' \+ kind \+ '" data-idx="' \+ idx/.test(supUi));
   assert('photo picker queries the lead\'s photos collection and excludes deleted',
     /window\.where\('leadId', '==', leadId\)/.test(supUi)
-    && /p\.url && !p\.deleted/.test(supUi));
+    && /link && !p\.deleted/.test(supUi));
   assert('picker attaches {id,url} entries via setItemPhotos',
     /\.map\(p => \(\{ id: p\.id, url: p\.url \}\)\)/.test(supUi)
     && /setItemPhotos\(sup, kind, idx, chosen\)/.test(supUi));
