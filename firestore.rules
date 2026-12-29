@@ -375,7 +375,11 @@ service cloud.firestore {
         && _subYmdOk(d, 'w9ReceivedOn') && _subYmdOk(d, 'glExpiry') && _subYmdOk(d, 'wcExpiry')
         && _subYmdOk(d, 'licenseExpiry') && _subYmdOk(d, 'paperworkReviewedAt')
         && _subTextOk(d, 'legalName', 120) && _subTextOk(d, 'entityType', 40) && _subTextOk(d, 'wcExemptNote', 200)
-        && _subTextOk(d, 'licenseNote', 200) && _subTextOk(d, 'paperworkNote', 500);
+        && _subTextOk(d, 'licenseNote', 200) && _subTextOk(d, 'paperworkNote', 500)
+        // Coverage the company asks for (2026-12-28, flag subCoverage)
+        && _subYmdOk(d, 'coverageToldOn') && (!('coverageWaiver' in d) || d.coverageWaiver is bool)
+        && (d.get('glLimitCents', null) == null || (d.glLimitCents is int && d.glLimitCents >= 0 && d.glLimitCents <= 10000000000))
+        && (!('coverageNamed' in d) || (d.coverageNamed is list && d.coverageNamed.size() <= 4 && d.coverageNamed.join('|').size() <= 330));
     }
 
     // 2026-10-12 — per-number contact labels (companies/{companyId}/
@@ -4343,7 +4347,30 @@ service cloud.firestore {
       }
       function subPaperworkKeys() {
         return ['legalName', 'entityType', 'w9Status', 'w9ReceivedOn', 'glExpiry', 'wcExpiry', 'wcExempt', 'wcExemptNote',
-                'licenseRequired', 'licenseNote', 'licenseExpiry', 'paperworkNote', 'paperworkReviewedAt'];
+                'licenseRequired', 'licenseNote', 'licenseExpiry', 'paperworkNote', 'paperworkReviewedAt',
+                'glLimitCents', 'coverageNamed', 'coverageWaiver', 'coverageToldOn'];
+      }
+
+      // ── WHAT THE COMPANY ASKS SUBS TO CARRY (2026-12-28, flag subCoverage) ──
+      // companies/{companyId}/settings/subCoverage: the liability limit (cents), up to four names that must
+      // be on the policy, the waiver and workers' comp asks, and who to tell first. js/sub-coverage.js warns
+      // on it and blocks nothing. Read by the tenant (the warning shows wherever a sub is picked); written by
+      // the same people as the subs' own papers. Only this doc id, only these keys.
+      match /settings/subCoverage {
+        function subAskOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['glLimitCents', 'named', 'waiver', 'workersComp', 'tell', 'updatedAt', 'updatedBy'])
+            && d.updatedBy == request.auth.uid
+            && (d.get('glLimitCents', null) == null || (d.glLimitCents is int && d.glLimitCents >= 1000000 && d.glLimitCents <= 10000000000))
+            && d.get('named', []) is list && d.get('named', []).size() <= 4 && d.get('named', []).join('|').size() <= 330
+            && d.get('waiver', false) is bool && d.get('workersComp', false) is bool
+            && d.get('tell', '') is string && d.get('tell', '').size() <= 80;
+        }
+        allow read: if isAdmin()
+          || ownsTenantByUid(companyId)
+          || (isAuth() && request.auth.token.get('companyId', '') == companyId);
+        allow create, update: if subPaperworkWriter() && subAskOk();
+        allow delete: if subPaperworkWriter();
       }
 
       // ── SUB ROSTER (production flow, 2026-10-04) ──
