@@ -27,6 +27,7 @@ p{color:rgba(255,255,255,.8);font-size:15px;max-width:460px;line-height:1.6;marg
 .tip-text{font-size:12px;color:rgba(255,255,255,.6);line-height:1.55}
 .status{margin-top:16px;font-size:11px;color:rgba(255,255,255,.35);font-family:monospace}
 main{display:flex;flex-direction:column;align-items:center}
+.nbd-ic{width:1em;height:1em;fill:none;stroke:#dd875f;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style>
 <style>
 /* dark-body text fix (injected) */
@@ -42,7 +43,7 @@ p{color:rgba(255,255,255,.78)!important}
 </head>
 <body>
 <main>
-<div class="icon">📡</div>
+<div class="icon"><svg class="nbd-ic nbd-ic-solo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5.500 12.800a10 10 0 0 1 13 0M9 16.500a5 5 0 0 1 6 0M12 20v.01"/></svg></div>
 <h1>You're Offline</h1>
 <p>We couldn't reach the network. Signed-in pages (dashboard, customer profiles, admin) require a live connection for security reasons — they are never served from cache.</p>
 <p class="muted">Your device will automatically reconnect when it can. Any changes you make once you're back online will sync in the background.</p>

@@ -72,7 +72,7 @@ module.exports = {
       }
     }
     // Opened on its own the page keeps its bar and its links (nothing changes outside the dashboard).
-    for (const [route, sel] of [['understand', '.tb-back'], ['project-codex', '.tb-back'], ['ai-tree', '#nbd-pro-nav .nnav-link']]) {
+    for (const [route, sel] of [['understand', '.ntb-back'], ['project-codex', '.ntb-back'], ['ai-tree', '.ntb-links a']]) {
       await page.goto(ORIGIN + '/pro/explore/' + route);
       await settle(page);
       const r = await page.evaluate((s) => { const e = document.querySelector(s); const b = e && e.getBoundingClientRect(); return { embedded: document.documentElement.classList.contains('nbd-embedded'), shown: !!b && b.width > 0 && b.height > 0 }; }, sel);
@@ -83,7 +83,7 @@ module.exports = {
     const PAGES = {
       analytics: { path: 'analytics', sel: ['.tt:not(.active)', '#lReq', '#mReq', '.sc-label', '.ph-sub', '.ph-eyebrow', '.tbl th', '.chart-label', '.price-row', '.price-card:nth-child(2) .price-model', '#lastRefresh'] },
       'ai-tree': { path: 'ai-tree', sel: ['.page-eyebrow', '.cat-desc', '.history-title', '.history-empty'] },
-      understand: { path: 'understand', sel: ['.hero-ey', '.path-desc', '.hero-sub', '.tb-back', '.tb-saved'] },
+      understand: { path: 'understand', sel: ['.hero-ey', '.path-desc', '.hero-sub', '.tb-saved'] },
       'project-codex': { path: 'project-codex', sel: ['.sec-ey', '.sec-sub', '.tab', '.tl-empty'], after: 'codex' },
     };
     // The four pages pin data-theme="nbd-original" and carry no prefers-color-scheme rule, so a light pass would only repeat this one.

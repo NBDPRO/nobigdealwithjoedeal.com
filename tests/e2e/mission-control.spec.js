@@ -175,6 +175,14 @@ test.describe.serial('Mission Control @shard2', () => {
     const small = await safeEvaluate(page, () => Array.from(document.querySelectorAll('#nbdMissionRoot .lk-act, #nbdMissionRoot .mc-row'))
       .filter((e) => e.getBoundingClientRect().height < 55).map((e) => e.className));
     expect(small).toEqual([]);
+    // 2026-12-26: the buttons sit right under the name, every label inside its button, all on screen at 1280 px
+    const acts = await safeEvaluate(page, () => {
+      const q = (x) => document.querySelector('#nbdMissionRoot ' + x), rail = q('.mc-left').getBoundingClientRect();
+      const btns = Array.from(document.querySelectorAll('#nbdMissionRoot .mc-left .mc-acts .lk-act'));
+      return { n: btns.length, above: q('.mc-acts').getBoundingClientRect().bottom <= q('.mc-block').getBoundingClientRect().top + 1,
+        cut: btns.filter((b) => { const l = b.querySelector('.lk-act-lbl').getBoundingClientRect(), r = b.getBoundingClientRect(); return l.left < r.left || l.right > r.right || r.right > rail.right; }).map((b) => b.textContent) };
+    });
+    expect(acts).toEqual({ n: 5, above: true, cut: [] });
 
     // Canvass: turfs cut from the warning, the script, the DRAFT hand-off
     await page.locator('[data-mc="tab"][data-to="canvass"]').click();
@@ -328,7 +336,13 @@ test.describe.serial('Mission Control @shard2', () => {
     await page.reload();
     await safeWaitForFunction(page, () => document.documentElement.getAttribute('data-layout') === 'mission' && !!document.getElementById('nbdMissionRoot'), null, { timeout: 40_000 });
     await page.locator('.nbd-mv.leaflet-container').waitFor({ state: 'visible', timeout: 40_000 });
+    // a quiet sky: no "In the path" column, and the map has its room (2026-12-26)
+    await expect(page.locator('.mc-top .mc-chip').first()).toContainText('No active warning', { timeout: 40_000 });
+    await expect(page.locator('.mc-right')).toBeHidden();
+    const quiet = await safeEvaluate(page, () => { const m = document.querySelector('.mc-map').getBoundingClientRect(); return { l: Math.round(m.left), r: Math.round(innerWidth - m.right) }; });
+    expect(quiet).toEqual({ l: 300, r: 0 });
     await page.locator('[data-mc="tab"][data-to="route"]').click();
+    await expect(page.locator('.mc-right')).toBeVisible();
 
     // by time: A, B, C numbered 1-3 with estimated drive times
     await expect(page.locator('.mc-stop')).toHaveCount(3, { timeout: 40_000 });

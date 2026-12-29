@@ -306,7 +306,7 @@ console.log('\n— the daily watcher (owner only) —');
       await click('csv'); await click('print');
       return { tabShown: /data-spw-act="tab-export"/.test(afterOpen), exportShown: /data-spw-act="csv"/.test(afterTab) || /data-spw-act="csv"/.test(afterOpen), csvDownloads: blobs, printed: !!win.__printed };
     }
-    for (const [who, claims, allowed] of [['owner', {}, true], ['company_admin', { role: 'company_admin', companyId: 'co' }, true], ['manager', { role: 'manager', companyId: 'co' }, false], ['viewer', { role: 'viewer', companyId: 'co' }, false]]) {
+    for (const [who, claims, allowed] of [['owner', {}, true], ['owner who is also the platform admin', { role: 'admin', companyId: 'u1' }, true], ['platform admin on another company', { role: 'admin', companyId: 'co' }, false], ['company_admin', { role: 'company_admin', companyId: 'co' }, true], ['manager', { role: 'manager', companyId: 'co' }, false], ['viewer', { role: 'viewer', companyId: 'co' }, false]]) {
       const r = await whoCanExport(claims);
       ok(who + ': export tab ' + (allowed ? 'shown' : 'NOT shown') + ', csv button ' + (allowed ? 'shown' : 'absent') + ', downloads ' + (allowed ? 1 : 0) + ', print ' + (allowed ? 'works' : 'blocked'),
         r.tabShown === allowed && r.exportShown === allowed && r.csvDownloads === (allowed ? 1 : 0) && r.printed === allowed, JSON.stringify(r));

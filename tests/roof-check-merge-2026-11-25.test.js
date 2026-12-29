@@ -117,7 +117,7 @@ function loadPage(opts) {
   const p = loadPage();
   p.act('generate'); await settle();
   ok('Check opens the free storm history', p.active === 'rc-teaser', p.active);
-  ok('…with the real numbers', p.el('rc-teaser-headline').textContent === 'We found 4 storm events near this address' && /2 hail/.test(p.el('rc-teaser-chips').innerHTML), p.el('rc-teaser-headline').textContent);
+  ok('…with the real numbers', p.el('rc-teaser-headline').textContent === 'We found 4 storm reports near this address' && /2 hail/.test(p.el('rc-teaser-chips').innerHTML), p.el('rc-teaser-headline').textContent);
   ok('…fetched for the picked point', p.log.some((x) => x.what === 'storms' && /lat=39\.087&lon=-84\.39/.test(x.url)));
   ok('nothing is saved and no AI runs before the visitor gives contact details',
     !p.log.some((x) => x.what === 'lead' || x.what === 'ai'), p.log.map((x) => x.what));
@@ -160,9 +160,9 @@ function loadPage(opts) {
     /free inspection/i.test(p.el('rc-result-headline').textContent) && !/claimable|will (cover|pay)|approved/i.test(p.el('rc-result-headline').textContent + ' ' + p.el('rc-result-detail').textContent),
     p.el('rc-result-headline').textContent);
   ok('…the water-stains sign gets its own plain sentence', /Water stains inside mean water is getting in somewhere/.test(p.el('rc-result-detail').textContent), p.el('rc-result-detail').textContent);
-  ok('…the official-records line names the counts', /Official records show 4 storm events/.test(p.el('rc-result-data').textContent), p.el('rc-result-data').textContent);
+  ok('…the official-records line names the counts', /NWS records show 4 storm reports/.test(p.el('rc-result-data').textContent), p.el('rc-result-data').textContent);
   ok('…Joe\'s take is the AI text', p.el('rc-result-take').textContent === 'Pat, here is my take.');
-  ok('…the storm table is on the result', /rc-tag rc-hail/.test(p.el('rc-rep-rows').innerHTML) && /storm events/.test(p.el('rc-rep-summary').innerHTML));
+  ok('…the storm table is on the result', /rc-tag rc-hail/.test(p.el('rc-rep-rows').innerHTML) && /storm reports/.test(p.el('rc-rep-summary').innerHTML));
   ok('…no "could not auto-save" warning', p.el('rc-result-warn').style.display !== 'block');
   const names = p.events.map((e) => e.name);
   ok('GA: generate -> history -> questions -> contact -> submit -> complete, in order',

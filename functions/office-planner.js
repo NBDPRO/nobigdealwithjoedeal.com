@@ -41,7 +41,7 @@
  * The SAME filing path the crmMcp tools use: runTool (agent-mcp.js) with a
  * server key for the house bot that owns the lane — file_reminder /
  * draft_text with a dedupe_key, so the reminder wording gates, the Do-Not-
- * Text check, the Quinn gate (a draft lands "Not checked by Quinn", step 8)
+ * Text check, the Quinn gate (a draft lands "Not checked by Lincoln", step 8)
  * and fileItemOnce's dedupe transaction are the bots' own. The key carries
  * platform 'server' (stamped keyPlatform on the item and platform on the
  * audit row) and counts its daily filings on system/officePlanner/companies/

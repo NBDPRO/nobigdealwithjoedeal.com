@@ -13,6 +13,8 @@
  *      IndexedDB mutation store (this user only), shows the badge, settle()
  *      returns 'queued' offline instead of hanging, and a "Saved" toast says
  *      "Saved on phone — will sync" while writes are pending.
+ *   1b. nbd-auth.js: a tab stuck behind another tab's hung connection asks it to
+ *      let go, and that tab always comes back online.
  *   5. d2d-tracker-core: the knock queue flush sends only the signed-in
  *      rep's knocks; knock photos are resized, and held in the durable photo
  *      queue when offline / on failure, then attached to their knock.
@@ -56,7 +58,7 @@ function fakeLocalStorage(seed) {
 // ── nbd-auth.js as a classic script: imports become injected mocks ──
 function loadAuth(opts) {
   const o = opts || {};
-  const calls = { initializeFirestore: [], terminate: 0, clear: 0, tabManagers: [] };
+  const calls = { initializeFirestore: [], terminate: 0, clear: 0, tabManagers: [], net: [] };
   let authCb = null;
   const sdk = {
     initializeApp: () => ({ name: '[DEFAULT]', options: { projectId: 'nobigdeal-pro' } }),
@@ -74,6 +76,8 @@ function loadAuth(opts) {
     waitForPendingWrites: async () => {},
     terminate: async () => { calls.terminate++; },
     clearIndexedDbPersistence: async () => { calls.clear++; },
+    disableNetwork: async () => { calls.net.push('off'); if (o.disableFails) throw new Error('x'); },
+    enableNetwork: async () => { calls.net.push('on'); },
     initializeAppCheck: () => ({}), ReCaptchaEnterpriseProvider: function () {}, CustomProvider: function () {},
     connectEmulatorsIfLocal: () => Promise.resolve(), isLocalEmulatorEnv: () => false, emulatorAppCheckFakeToken: () => '',
   };
@@ -96,8 +100,9 @@ function loadAuth(opts) {
     indexedDB: o.noIDB ? undefined : {},
     document: { createElement: () => ({}), head: { appendChild() {} }, documentElement: { style: {} }, addEventListener() {}, getElementById: () => null },
     console: { log() {}, warn() {}, error() {}, info() {} },
-    setTimeout, clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, Set, Map, Error, RegExp,
+    setTimeout: o.setTimeout || setTimeout, clearTimeout, Promise, Date, Math, JSON, Object, Array, String, Number, Set, Map, Error, RegExp,
     sessionStorage: fakeLocalStorage(),
+    BroadcastChannel: o.BroadcastChannel,
   }));
   vm.runInContext(src, ctx, { filename: 'nbd-auth.js' });
   return { NBDAuth: win.__NBDAuthForTest, calls, win, ls, fireAuth: (u) => authCb && authCb(u) };
@@ -200,6 +205,46 @@ function loadSync(o) {
     const noidb = loadAuth({ noIDB: true });
     noidb.NBDAuth.init({ requiredPlan: 'free' });
     ok('no IndexedDB → memory cache (never a crash)', noidb.calls.initializeFirestore[0].localCache.kind === 'memory');
+  });
+
+  console.log('\n1b. A tab stuck behind another tab\'s hung connection can take it over (J-078)');
+  await guard(async () => {
+    const said = [];
+    const hub = () => {                       // one browser: every tab but the sender hears it
+      const tabs = [];
+      return function BroadcastChannel(name) {
+        tabs.push(this); this.name = name;
+        this.postMessage = (m) => { said.push(m); tabs.forEach((t) => { if (t !== this && t.name === name) setTimeout(() => t.onmessage({ data: m }), 0); }); };
+      };
+    };
+    const fast = (fn, ms) => setTimeout(fn, (ms || 0) / 20);   // 4.5 s runs in 225 ms
+    const tab = (o) => { const t = loadAuth(Object.assign({ setTimeout: fast }, o)); t.NBDAuth.init({ requiredPlan: 'free' }); return t; };
+
+    const Pair = hub();
+    const holder = tab({ BroadcastChannel: Pair }), stuck = tab({ BroadcastChannel: Pair });
+    const asked = Promise.all([stuck.win.NBDFirestoreSync.takeConnection(), stuck.win.NBDFirestoreSync.takeConnection()]);
+    await tick(60);
+    ok('the other tab lets go of the connection', holder.calls.net.join() === 'off', holder.calls.net.join());
+    ok('...and the stuck tab keeps its own network on, so the SDK can give it the connection', stuck.calls.net.length === 0, stuck.calls.net.join());
+    const took = await asked;
+    ok('the stuck tab is told it may read again', took[0] === true && took[1] === true, JSON.stringify(took));
+    ok('...after the other tab is back online', holder.calls.net.join() === 'off,on', holder.calls.net.join());
+    ok('two reads stuck at once ask only once', said.filter((m) => m === 'let-go').length === 1, JSON.stringify(said));
+    ok('nothing but the request itself crosses tabs', said.every((m) => m === 'let-go' || m === 'letting-go'), JSON.stringify(said));
+
+    const Broken = hub();
+    const bad = tab({ BroadcastChannel: Broken, disableFails: true }), s2 = tab({ BroadcastChannel: Broken });
+    await s2.win.NBDFirestoreSync.takeConnection();
+    ok('a tab whose switch-off fails still switches back on', bad.calls.net.join() === 'off,on', bad.calls.net.join());
+
+    const only = tab({ BroadcastChannel: hub() });
+    const t0 = Date.now();
+    ok('no other tab: answers false', (await only.win.NBDFirestoreSync.takeConnection()) === false);
+    ok('...without the hand-over wait', Date.now() - t0 < 150);
+
+    const phone = tab({ BroadcastChannel: hub(), ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
+    ok('iPhone: one tab has the cache to itself, so nothing is offered', !phone.win.NBDFirestoreSync.takeConnection);
+    ok('an old browser without BroadcastChannel still starts', !tab({}).win.NBDFirestoreSync.takeConnection);
   });
 
   console.log('\n2. Boot reads: a cached "missing" is not "missing"');

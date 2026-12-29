@@ -72,6 +72,33 @@
     return { level: level, reasons: why, text: head + (why.length ? ': ' + why.join(', ') : '') + ' (next ' + list.length + ' h forecast)' };
   }
 
+  function hourLabel(iso, firstDay) {
+    var m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):/.exec(String(iso || ''));   // the time where the roof is, not where the phone is
+    if (!m) return '';
+    var h = Number(m[2]);
+    return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM') + (m[1] !== firstDay ? ' tomorrow' : '');
+  }
+  /**
+   * The next 14 hours in one line, for the morning screen: "Dry until 3 PM", "Rain until
+   * 11 AM", "Dry through 6 PM". A wet hour is a 50% or better chance, or a forecast that
+   * says rain or snow outright. { text, temp }; text '' when there is nothing to go on.
+   */
+  function outlook(periods, nowMs) {
+    var list = (periods || []).filter(function (p) { return p && p.startTime && !(Date.parse(p.endTime) <= nowMs); }).slice(0, 14);
+    if (!list.length) return { text: '', temp: null };
+    function wet(p) {
+      var txt = String(p.shortForecast || ''), v = p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value;
+      if (v != null && isFinite(Number(v))) return Number(v) >= 50;
+      return /rain|shower|snow|sleet|freezing|drizzle|thunder/i.test(txt) && !/chance/i.test(txt);
+    }
+    var first = wet(list[0]), day = String(list[0].startTime).slice(0, 10), t = tempF(list[0]);
+    var turn = list.filter(function (p) { return wet(p) !== first; })[0];
+    var last = list[list.length - 1], end = turn ? turn.startTime : last.endTime || last.startTime;
+    var kind = first ? (/snow|sleet|\bice\b|freezing/i.test(String(list[0].shortForecast)) ? 'Snow or ice' : 'Rain') : 'Dry';
+    var at = hourLabel(end, day);
+    return { text: at ? kind + (turn ? ' until ' : ' through ') + at : '', temp: t == null ? null : Math.round(t) };
+  }
+
   var cache = {};   // cell -> { at, res }
   function cell(lat, lng) { return (Math.round(lat * 4) / 4).toFixed(2) + ',' + (Math.round(lng * 4) / 4).toFixed(2); }
 
@@ -93,11 +120,13 @@
         var periods = j && j.properties && j.properties.periods;
         if (!periods || !periods.length) return unknown;
         var res = assess(periods);
+        res.outlook = outlook(periods, Date.now());
+        res.at = Date.now();
         cache[key] = { at: Date.now(), res: res };
         return res;
       })
       .catch(function () { return unknown; });
   }
 
-  W.NBDRoofWeather = { core: { LIMITS: LIMITS, windMax: windMax, assess: assess, cell: cell }, forecast: forecast, _clear: function () { cache = {}; } };
+  W.NBDRoofWeather = { core: { LIMITS: LIMITS, windMax: windMax, assess: assess, outlook: outlook, cell: cell }, forecast: forecast, _clear: function () { cache = {}; } };
 })();

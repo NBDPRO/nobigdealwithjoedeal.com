@@ -65,7 +65,8 @@ const TEXT_BANNED = [
 const hits = {};
 let scanned = 0;
 for (const f of FILES) {
-  const raw = stripComments(fs.readFileSync(f, 'utf8'), f);
+  const src = fs.readFileSync(f, 'utf8');
+  const raw = stripComments(src, f);
   const r = rel(f);
   scanned++;
   const text = plain(raw);

@@ -193,6 +193,20 @@ const blob = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { 
     ok('each keeps the phase pinned at capture (Before — the lead was Inspected), not the stage at drain time',
       pw.every((w) => w[2].phase === 'Before' && w[2].phaseSource === 'stage'), pw.map((w) => w[2].phase).join(','));
 
+    // A guided shoot (roof-check-photos.js, 2026-12-28): the part named on the screen goes with the shot.
+    const H = loadEngine();
+    H.net.online = false;
+    const part = { tags: ['back_slope'], location: 'Back Slope' };
+    await H.PE._burst.saveBurstShot(blob(), 'L1', null, part);
+    ok('a guided shot is held on the phone with its part', H.store.rows.length === 1 && H.store.rows[0].tags.join() === 'back_slope' && H.store.rows[0].location === 'Back Slope');
+    H.net.online = true;
+    await H.PE.flushUploadQueue();
+    const gw = H.writes.find((w) => w[0] === 'setDoc' && /^photos\//.test(w[1]));
+    ok('and uploads with it, no note and no condition written for the rep', gw && gw[2].tags.join() === 'back_slope' && gw[2].location === 'Back Slope' && !gw[2].description && gw[2].phase === 'Before' && gw[2].phaseSource === 'stage');
+    H.store.rows.length = 0; H.net.online = false;
+    const picked = await H.PE._burst.saveFallbackFiles([blob(), blob()], 'L1', part);
+    ok('files picked when the camera is refused carry the part too', picked.held === 2 && H.store.rows.every((r) => r.location === 'Back Slope' && r.tags.join() === 'back_slope'));
+
     // Queue full: the rep is told to stop, every shot.
     const G = loadEngine();
     G.store.add = async () => { const e = new Error('full'); e.reason = 'queue-full'; throw e; };
@@ -347,7 +361,7 @@ const blob = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { 
   await guard(async () => {
     // The portal (homeowner) projection never carries the fields.
     const PORTAL = read('functions/portal.js');
-    const proj = /photos: photoSnap\.docs\.map\(d => \{[\s\S]*?return \{([\s\S]*?)\n\s*\};/.exec(PORTAL);
+    const proj = /photos: photoDocs\.map\(d => \{[\s\S]*?return \{([\s\S]*?)\n\s*\};/.exec(PORTAL);
     ok('the homeowner portal projects explicit photo fields (positive control: phase is one)', !!proj && /phase:/.test(proj[1]));
     ok('and geoLocation / onSite are not among them', !!proj && !/geoLocation|onSite/.test(proj[1]));
   });

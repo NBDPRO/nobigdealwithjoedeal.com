@@ -94,7 +94,7 @@ for (const p of pages) {
 }
 ok('no page under docs/ (' + pages.length + ') links /inspect', linking.length === 0, linking.slice(0, 10));
 ok('...and the scan sees the new links (control)', toNew > 300, toNew);
-for (const f of ['footer-extended', 'nav-blog', 'mobile-nav-blog', 'nav-microsite']) {
+for (const f of ['footer-extended', 'footer-standard', 'footer-area']) {
   const paths = hrefs(doc('site-src/partials/' + f + '.html')).map(pathOf);
   ok('site-src/partials/' + f + '.html links /roof-health-report, not /inspect', paths.includes(NEW) && !paths.includes('/inspect'), paths);
 }

@@ -276,7 +276,7 @@
   }
 
   // ═══ material orders ═════════════════════════════════════════════════
-  const STORES = ['Gulf Eagle Supply', 'Home Depot', "Lowe's", 'Menards', 'ABC Supply', 'Other'];
+  const STORES = ['ABC Supply', 'SRS Distribution', 'QXO (Beacon)', 'Modern Builders Supply', 'Home Depot', "Lowe's", 'Menards', 'Other'];
   const ORDER_STATUS = ['planned', 'ordered', 'delivered', 'cancelled'];
 
   /** A materials list (materials-list.js buildList) → order items, quantities only — NO prices. */
@@ -411,7 +411,9 @@
     } else {
       lines.push('Start: date to follow');
     }
-    const scope = str(l.scopeOfWork) || str(opts.scope);
+    // The crew sheet saved from the signed estimate (signed-paperwork.js), for this job, is the scope.
+    const cs = l.crewSheet && (l.crewSheet.jobId || 'j1') === (l.activeJobId || 'j1') && str(l.crewSheet.text);
+    const scope = (cs && '\n' + cs) || str(l.scopeOfWork) || str(opts.scope);
     lines.push('');
     lines.push('Scope: ' + (scope || [str(l.jobType), str(l.subType)].filter(Boolean).join(' · ').replace(/_/g, ' ') || 'see estimate'));
     const items = [];

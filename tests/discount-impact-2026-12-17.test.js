@@ -97,7 +97,7 @@ console.log('\nWhat a discount costs');
   ok('no discount, zero, negative or fractional cents: nothing', MF.discountCost({ discountCents: 0, preTaxCents: 1000000 }) === null
     && MF.discountCost({ discountCents: -100, preTaxCents: 1000000 }) === null && MF.discountCost({ discountCents: 1.5, preTaxCents: 1000000 }) === null);
   ok('cents print: $1,250.50', /This \$1,250\.50 discount costs \$1,250\.50/.test(MF.discountText(MF.discountCost({ discountCents: 125050, preTaxCents: 1000000, costCents: 530000, costKnown: true }))));
-  ok('the hint is the briefed line', MF.DISCOUNT_HINT === 'Instead of a discount, consider adding a costed upgrade.');
+  ok('the hint is Joe\'s rule: change the package, not the price', /^Change the package, not the price\b/.test(MF.DISCOUNT_HINT) && /costed upgrade/.test(MF.DISCOUNT_HINT));
 }
 
 console.log('\nOn an estimate (the margin line\'s own price and cost)');
@@ -119,7 +119,7 @@ console.log('\nThe V2 builder line');
   st.discountWhatIfCents = 50000;
   const h = T.discountImpactHtml(EST);
   ok('a what-if shows the cost and the margin drop', h.indexOf('This $500 discount costs $500 of gross profit — margin drops from 47.0% (under target) to 44.2% (under target).') !== -1, h);
-  ok('it carries the costed-upgrade hint', h.indexOf('Instead of a discount, consider adding a costed upgrade.') !== -1);
+  ok('it carries the costed-upgrade hint', h.indexOf('Change the package, not the price') !== -1);
   ok('it carries no inline style or handler', !/style=|\son[a-z]+=/i.test(h));
   ok('the what-if does not touch the estimate total', EST.total === 10700 && EST.subtotal === 10000);
   const md = Object.assign({}, EST, { total: 9630, tax: 630, subtotal: 9000, memberDiscount: { pct: 10, cents: 107000, preTaxCents: 100000, taxCents: 7000 } });

@@ -113,7 +113,7 @@ function v2LineItemEstimate(extra) {
       { code: 'LAB', desc: 'Labor', qty: '30 SQ', retailTotal: 2000, total: 2000 },
     ],
     subtotal: 10000, tax: 700, taxRate: 0.07, grandTotal: 10700, minJobApplied: false,
-    mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1,
+    mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: '2099-12-31',
   }, extra || {});
 }
 
@@ -191,7 +191,7 @@ function preflightEnv(est) {
     const est = { id: 'ELOG', userId: 'u', leadId: 'L', lineItems: [
       { description: 'Shingles', quantity: 1, unit: 'ea', unitPrice: 8000, amount: 8000 },
       { description: 'Labor', quantity: 1, unit: 'ea', unitPrice: 2000, amount: 2000 },
-    ], subtotal: 10000, tax: 700, taxRate: 0.07, grandTotal: 10700, minJobApplied: false, mode: 'cash', addr: OH, createdAt: 1 };
+    ], subtotal: 10000, tax: 700, taxRate: 0.07, grandTotal: 10700, minJobApplied: false, mode: 'cash', addr: OH, createdAt: 1, validThrough: '2099-12-31' };
     const env = preflightEnv(est);
     const ctx = { lead: {}, estimate: est, photos: [], overrides: {}, depositDropped: [] };
     const lines = env.pf._resolveFieldValue({ key: 'lineItems', source: 'estimate.lineItems' }, ctx);
@@ -221,7 +221,7 @@ function preflightEnv(est) {
   {
     const SP = F('signed-price.js');
     const lead = { userId: 'u', primaryEstimateId: 'E', address: OH, state: 'OH', activeJobId: 'J1' };
-    const est1 = { userId: 'u', leadId: 'L', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1,
+    const est1 = { userId: 'u', leadId: 'L', grandTotal: 14500, subtotal: 14500, tax: 0, taxRate: 0, mode: 'cash', jobId: 'J1', addr: OH, createdAt: 1, validThrough: '2099-12-31',
       rows: [{ desc: 'Roof', qty: '1', retailTotal: 14500, total: 14500 }] };
     const stamp = SP.planSignedStamp({ leadId: 'L', lead, est: est1, estimateId: 'E', event: 'contract_signed', sourceId: 'doc_1', nowMs: 1 });
     const signed = Object.assign({}, est1, { signatureStatus: 'signed', signedPrice: stamp.signedPrice });

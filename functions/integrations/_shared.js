@@ -64,6 +64,8 @@ const SECRETS = {
   // auth — Thumbtack offers no HMAC signing, so this is a bearer-style secret
   // and the receiver fails closed without it). See integrations/thumbtack.js.
   THUMBTACK_WEBHOOK_SECRET: defineSecret('THUMBTACK_WEBHOOK_SECRET'),
+  // Shared token our Zap sends with every new Yelp lead (integrations/yelp.js); unset = the receiver is off.
+  YELP_WEBHOOK_SECRET: defineSecret('YELP_WEBHOOK_SECRET'),
   // Bland AI — Thursday, the NBD receptionist (integrations/thursday.js).
   // API key: fetch calls/recordings, send SMS. Webhook secret: Dev Portal →
   // Keys, verifies X-Webhook-Signature. Lookup token: a bearer WE mint and

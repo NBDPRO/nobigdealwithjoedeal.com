@@ -1810,7 +1810,7 @@ section('Signature integration PR 3b — "Use saved" reuse UI');
   assert('widget injects a "Use saved" button',
     /data-nbd-sig-action', 'use-saved'/.test(widget));
   assert('widget applies the saved PNG onto the pad',
-    /function applySavedToPad/.test(widget) && /drawImage\(img/.test(widget));
+    /function applySavedToPad/.test(widget) && /entry\.pad\.image = img;\s+try \{ entry\.pad\._redraw\(\)/.test(widget) && /drawImage\(this\.image/.test(widget));
 
   const viewer = read(path.join(ROOT, 'docs/pro/js/nbd-doc-viewer.js'));
   assert('viewer carries savedSigs on context',
@@ -5767,7 +5767,7 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
   // Phone search — digits vs digits, 3-digit floor, prefers the
   // canonical phoneDigits key with raw-phone fallback.
   assert('palette matches phone by normalized digits (3-digit floor, phoneDigits||phone)',
-    /const qDigits = q\.replace\(\/\\D\/g, ''\)/.test(cp)
+    /const qDigits = .*q\.replace\(\/\\D\/g, ''\)/.test(cp)
     && /qDigits\.length >= 3/.test(cp)
     && /l\.phoneDigits \|\| l\.phone/.test(cp)
     && /digits\.includes\(qDigits\)\) fuzzy = Math\.max\(fuzzy, 80\)/.test(cp));
@@ -5791,7 +5791,7 @@ section('Search job cards: palette phone/email search + RoofLink-style result ro
 
   // CRM board search bar gets the same digit-normalized phone matching.
   assert('kanbanFilter matches digit-normalized phone with 3-digit floor',
-    /const searchDigits = search\.replace\(\/\\D\/g, ''\)/.test(crm)
+    /const searchDigits = .*search\.replace\(\/\\D\/g, ''\)/.test(crm)
     && /searchDigits\.length >= 3 && phoneDigits\.includes\(searchDigits\)/.test(crm)
     && /l\.phoneDigits \|\| l\.phone/.test(crm));
 
@@ -6228,7 +6228,7 @@ section('Mobile job-detail full parity: Voice Intel, Messages, Documents actions
     /Generate a document/.test(docsFn) && /_mJdOpenDocCreate/.test(docsFn));
   assert('share/homeowner-toggle buttons dispatch through customer-documents.js\'s OWN [data-doc-share]/[data-doc-homeowner-share] delegates, not a second handler',
     /data-doc-share="/.test(docsFn) && /data-doc-homeowner-share="/.test(docsFn) &&
-    /if \(d\.shareable\)/.test(docsFn) && /if \(!d\.generated && !d\.legacy\)/.test(docsFn));
+    /if \(d\.shareable\)/.test(docsFn) && /if \(d\.homeownerShareable\)/.test(docsFn));
   assert('delete button always renders and dispatches through the registry (data-action="call")',
     /data-action="call" data-fn="_mJdDeleteDoc"/.test(docsFn));
 

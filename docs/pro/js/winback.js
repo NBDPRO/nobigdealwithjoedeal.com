@@ -33,11 +33,11 @@
   // No Big Deal; any other company with no name set gets a neutral phrase.
   function companyName() {
     let b = null;
-    try { b = typeof window._brand === 'function' ? window._brand() : null; } catch (_) { b = null; }
+    try { b = typeof window._brand === 'function' ? (window._msgBrand || window._brand)() : null; } catch (_) { b = null; }
     if (b && (b.displayName || b.legalName)) return b.displayName || b.legalName;
     let isNbd;
     try { isNbd = (typeof window._isNbdPlatformTenant === 'function') ? !!window._isNbdPlatformTenant() : null; } catch (e) { isNbd = null; }
-    if (isNbd === null) isNbd = !b || !b.legalName || b.legalName === 'No Big Deal Home Solutions';
+    if (isNbd === null) isNbd = !b || (!b.legalName && !b.notPlatform) || b.legalName === 'No Big Deal Home Solutions';
     return isNbd ? 'No Big Deal Home Solutions' : 'our team';
   }
   function repName() {

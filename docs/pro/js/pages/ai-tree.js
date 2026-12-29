@@ -660,10 +660,6 @@ setTimeout(() => { document.documentElement.style.visibility = 'visible'; }, 200
 // handlers survive re-render cycles.
 // ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  const burger = document.getElementById('nnav-burger');
-  if (burger) burger.addEventListener('click', () => {
-    if (typeof window.nbdNavToggle === 'function') window.nbdNavToggle();
-  });
   const back = document.getElementById('btnBack');
   if (back) back.addEventListener('click', () => {
     if (typeof window.flowBack === 'function') window.flowBack();

@@ -1,0 +1,109 @@
+/* layouts/huddle.css — L09 Morning Huddle (2026-12-27).
+ * Scoped under html[data-layout="huddle"]. Theme tokens + --tap only. Sunlight
+ * mode (html.sun) swaps the colour tokens for black on white, as Field App does;
+ * the #id in :not() only out-ranks the theme selectors. */
+
+html.sun[data-layout="huddle"]:not(#hu-sun) {
+  --bg: #ffffff; --s: #ffffff; --s2: #ffffff; --s3: #f0f0f0;
+  --t: #000000; --m: #000000; --rule: #000000; --br: #000000;
+  --orange: #000000; --ob: #000000; --og: #e8e8e8; --accent-fg: #ffffff; --ui-accent-text: #000000;
+  --red: #000000; --green: #000000; --gold: #000000;
+}
+html[data-layout="huddle"] .hu-root {
+  position: fixed; inset: 0; z-index: 1800; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--bg); color: var(--t);
+}
+html[data-layout="huddle"] .hu-root[hidden] { display: none; }
+html[data-layout="huddle"] .nbd-vr-fab { display: none; }
+html[data-layout="huddle"] .hu-wrap {
+  max-width: 1240px; margin: 0 auto; box-sizing: border-box;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 14px;
+}
+
+/* the top bar */
+html[data-layout="huddle"] .hu-top { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+html[data-layout="huddle"] .hu-title { margin: 0; font-size: clamp(26px, 6vw, 36px); line-height: 1.1; font-weight: 900; color: var(--t); }
+html[data-layout="huddle"] .hu-line { margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--m); display: flex; flex-wrap: wrap; gap: 0 12px; }
+html[data-layout="huddle"] .hu-wx { color: var(--t); font-weight: 700; }
+html[data-layout="huddle"] .hu-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html[data-layout="huddle"] .hu-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-layout="huddle"] .hu-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  min-height: var(--tap); min-width: var(--tap); padding: 0 16px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--s2); color: var(--t); font: inherit; font-size: 15px; font-weight: 800; line-height: 1.15; text-decoration: none; cursor: pointer;
+}
+html[data-layout="huddle"] .hu-go { background: var(--orange); border-color: var(--orange); color: var(--accent-fg, #fff); }
+html[data-layout="huddle"] .hu-root :focus-visible { outline: 3px solid var(--t); outline-offset: 2px; }
+html[data-layout="huddle"] .hu-root [tabindex="-1"]:focus { outline: none; }
+html[data-layout="huddle"] .hu-sheet {
+  position: absolute; top: calc(var(--tap) + 8px); right: 0; z-index: 2; min-width: 220px; padding: 6px; display: flex; flex-direction: column;
+  background: var(--s); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+}
+html[data-layout="huddle"] .hu-sheet button {
+  min-height: var(--tap); padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--t);
+  font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
+}
+html[data-layout="huddle"] .hu-sheet button:hover { background: var(--og); }
+
+/* the cards */
+html[data-layout="huddle"] .hu-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+html[data-layout="huddle"] .hu-grid > :empty { display: none; }
+html[data-layout="huddle"] .hu-grid .ns-card,
+html[data-layout="huddle"] .hu-grid .cc-card,
+html[data-layout="huddle"] .hu-grid .cwk-card,
+html[data-layout="huddle"] .hu-grid .hs-card { margin: 0; }
+html[data-layout="huddle"] .hu-card { min-width: 0; padding: 14px 16px; background: var(--s); border: 1px solid var(--rule); border-radius: 16px; }
+html[data-layout="huddle"] .hu-h { margin: 0 0 8px; font-size: 18px; font-weight: 800; color: var(--t); }
+html[data-layout="huddle"] .hu-aside { font-size: 13px; font-weight: 700; color: var(--m); }
+html[data-layout="huddle"] .hu-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html[data-layout="huddle"] .hu-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: var(--tap); padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 16px; background: var(--s); color: var(--t); font: inherit; text-align: left; cursor: pointer;
+}
+html[data-layout="huddle"] .hu-num { font-size: 28px; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; }
+html[data-layout="huddle"] .hu-lbl { font-size: 14px; font-weight: 800; }
+html[data-layout="huddle"] .hu-sub { font-size: 13px; color: var(--m); }
+
+/* rows: time | name and why | one button */
+html[data-layout="huddle"] .hu-list { list-style: none; margin: 0; padding: 0; }
+html[data-layout="huddle"] .hu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+html[data-layout="huddle"] .hu-row:first-child { border-top: 0; padding-top: 2px; }
+html[data-layout="huddle"] .hu-time { flex: 0 0 auto; min-width: 78px; max-width: 100%; font-size: 14px; font-weight: 800; color: var(--t); overflow-wrap: anywhere; }
+html[data-layout="huddle"] .hu-main { flex: 1 1 11em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html[data-layout="huddle"] .hu-name { font-size: 16px; font-weight: 800; color: var(--t); overflow-wrap: anywhere; text-decoration: none; }
+html[data-layout="huddle"] a.hu-name { padding: 4px 0; }
+html[data-layout="huddle"] a.hu-name:hover { text-decoration: underline; }
+html[data-layout="huddle"] .hu-why { font-size: 14px; line-height: 1.35; color: var(--m); overflow-wrap: anywhere; }
+html[data-layout="huddle"] .hu-off .hu-name,
+html[data-layout="huddle"] .hu-off .hu-time { color: var(--m); font-weight: 700; }
+html[data-layout="huddle"] .hu-chip { max-width: 100%; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--s2); font-size: 13px; font-weight: 700; color: var(--t); }
+html[data-layout="huddle"] .hu-chip[data-state="miss"] { border-left: 4px solid var(--red); }
+html[data-layout="huddle"] .hu-chip[data-state="ok"] { border-left: 4px solid var(--green); }
+html[data-layout="huddle"] .hu-more { width: 100%; margin-top: 6px; }
+html[data-layout="huddle"] .hu-lines { margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.6; color: var(--t); }
+html[data-layout="huddle"] .hu-note { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--m); }
+html[data-layout="huddle"] .hu-empty { padding: 14vh 0; text-align: center; font-size: 17px; color: var(--m); }
+html[data-layout="huddle"] .hu-fail { padding: 10px 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--s2); }
+
+@media (min-width: 700px) {
+  html[data-layout="huddle"] .hu-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+@media (min-width: 960px) {
+  html[data-layout="huddle"] .hu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* the route over the crews, the decisions beside them; everything else runs the full width */
+  html[data-layout="huddle"] .hu-grid > * { grid-column: 1 / -1; }
+  html[data-layout="huddle"] .hu-grid > .hu-route,
+  html[data-layout="huddle"] .hu-grid > .hu-crews,
+  html[data-layout="huddle"] .hu-grid > .hu-close { grid-column: 1; }
+  html[data-layout="huddle"] .hu-grid > .hu-needs { grid-column: 2; grid-row: span 2; }
+  html[data-layout="huddle"] .hu-acts { flex: 0 1 auto; order: 1; }
+  html[data-layout="huddle"] .hu-tools { order: 2; }
+  html[data-layout="huddle"] .hu-hello { flex: 1 1 320px; }
+}
+@media (max-width: 480px) {
+  html[data-layout="huddle"] .hu-acts .hu-btn { flex: 1 1 calc(50% - 4px); }
+  /* the next stop card, with its own Navigate, is right under these */
+  html[data-layout="huddle"] .hu-acts .hu-go { display: none; }
+  html[data-layout="huddle"] .hu-time { flex-basis: 100%; }
+}

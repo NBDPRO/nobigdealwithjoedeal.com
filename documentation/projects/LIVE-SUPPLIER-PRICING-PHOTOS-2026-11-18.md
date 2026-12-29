@@ -19,7 +19,7 @@ them and can not change them. Inside the CRM only, never on a customer document.
 
 | Piece | Where |
 |---|---|
-| `savePhoto` op on `priceLedgerSave` (add, replace, remove; its own limit, 20 an hour per person; the function now has 512MiB for sharp) | `functions/price-ledger-store.js`, `functions/price-ledger.js` |
+| `savePhoto` op on `priceLedgerSave` (add, replace, remove; its own limit, 20 an hour per person, 1,000 since 2026-12-26, see [ITEM-PHOTOS-2026-12-26](ITEM-PHOTOS-2026-12-26.md); the function now has 512MiB for sharp) | `functions/price-ledger-store.js`, `functions/price-ledger.js` |
 | Re-encode: the shared `photo-reencode.js` (proves it is an image, drops EXIF and GPS), WebP, at most 640 px | `functions/photo-reencode.js` (unchanged) |
 | Where it lives: Storage `product-photos/{companyId}/{productId or offerId}/{sha}.webp`; the pointer on `productLinks/{productId}.photo` (never the product row) or on the offer's `photo` | |
 | Storage rule: the company's owner, admins, managers and reps read; a viewer, an access-code member, another company and the platform admin read nothing; nobody writes but the server | `storage.rules`, `tests/storage-rules.product-photos.test.js` (48/48 on the emulator; own CI step) |

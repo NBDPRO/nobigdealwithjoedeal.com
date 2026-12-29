@@ -94,7 +94,7 @@ ok('customer is filled from the record', model.customer.name === 'Test Customer'
 ok('company is No Big Deal Solutions LLC', model.company.name === 'No Big Deal Solutions LLC' && model.company.email === 'info@nobigdealwithjoedeal.com');
 ok('the default quote passes its own wording check', QQ.scanForbidden(QQ.customerText(model)).length === 0, QQ.scanForbidden(QQ.customerText(model)));
 const html = QQ.renderHtml(model);
-['No Big Deal Solutions LLC', 'info@nobigdealwithjoedeal.com', '(859) 420-7382', 'nobigdealwithjoedeal.com', 'Joe Deal, Owner',
+['No Big Deal Solutions LLC', 'info@nobigdealwithjoedeal.com', '(859) 420-7382', 'nobigdealwithjoedeal.com', 'by Jonathan Deal, Managing Member, No Big Deal Solutions LLC',
   'Customer signature', 'Total with option', '$1,350.00', '$1,525.00', 'NBD-TEST'].forEach((s) => ok('PDF shows ' + s, html.indexOf(s) !== -1));
 ok('PDF has two acceptance checkboxes', (html.match(/class="box"/g) || []).length >= 2);
 ok('PDF has no tax line when tax is off', !/Sales tax/.test(html));
@@ -103,6 +103,10 @@ const evil = QQ.renderHtml(QQ.buildModel({ lines: [{ text: '<img src=x onerror=a
 ok('PDF escapes typed text', evil.indexOf('<img src=x') === -1);
 const ky = QQ.buildModel({ lines: [{ text: 'Roof section', price: '3000' }], lead, kyInsurance: true, termsText: '50% due now' });
 ok('KY job keeps the KY terms whatever was typed', /Nothing is due at signing/.test(ky.terms.text) && ky.cardFeeNote === '');
+const finalContract = 'Work will begin only after the homeowner and the contractor sign the final contract.';
+ok('the final contract sentence sits under the acceptance box, before the signatures', html.split(finalContract).length === 2
+  && html.indexOf('I accept the work above') < html.indexOf(finalContract) && html.indexOf(finalContract) < html.indexOf('Customer signature'));
+ok('no payment link for a Kentucky insurance quote, whatever amount is picked', ['deposit', 'base', 'withOption'].every((c) => QQ.paymentLinkPlan(big, QQ.defaultTerms({ totalCents: big.baseTotalCents }), c, true).reason === 'KY_INSURANCE'));
 const mail = QQ.buildEmail(model, { url: 'https://buy.stripe.com/test_abc', amountCents: 135000, feeCents: 4050 });
 ok('email names the attachment, totals and link', /attached/.test(mail.text) && /\$1,350\.00/.test(mail.text) && /buy\.stripe\.com\/test_abc/.test(mail.text) && /3% card processing fee/.test(mail.text));
 ok('email passes the wording check', QQ.scanForbidden(mail.subject + '\n' + mail.text).length === 0);
@@ -159,7 +163,9 @@ function fakeDeps(opts) {
     resendRejected: () => false, resendErrorMessage: () => '',
     rateLimit: async () => {},
     tenantSender: async () => null,
-    renderPdf: async () => Buffer.from('%PDF-1.4 fake'),
+    // A plain Uint8Array, as puppeteer's page.pdf() answers. A Buffer here hid
+    // that the emailed PDF would not open (2026-12-26).
+    renderPdf: async () => new Uint8Array(Buffer.from('%PDF-1.4 fake')),
     logEmail: async () => {},
   };
 }
@@ -190,6 +196,8 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
   const sd = await server.handle(deps, caller, { action: 'send', quoteId: 'q1', from: pv.from, to: pv.to, includeLink: true });
   const m = deps.sent[0];
   ok('send goes from jd@ to the record email with the PDF', sd.ok && m.from === pv.from && m.to === 'qq-test@example.com' && m.attachments.length === 1 && /\.pdf$/.test(m.attachments[0].filename), m && { from: m.from, to: m.to });
+  const attached = Buffer.from(m.attachments[0].content, 'base64').toString('latin1');
+  ok('the attached file decodes to the PDF itself', attached === '%PDF-1.4 fake', attached.slice(0, 20));
   ok('send carries the card link', /buy\.stripe\.com\/test_1/.test(m.text));
   ok('send marks the quote Sent', deps.writes.some((w) => w.v.status === 'Sent' && w.v.quickQuote.sentFrom === pv.from));
 
@@ -212,7 +220,12 @@ async function expectErr(p, code) { try { await p; return false; } catch (e) { i
   // Kentucky insurance is read from the lead on the server.
   deps = fakeDeps({ lead: { state: 'KY', claimNumber: 'X1' } });
   const kyp = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
-  ok('KY lead: KY terms and no card fee', kyp.kyInsurance === true && /Nothing is due at signing/.test(kyp.terms.text) && kyp.linkChoices.every((c) => c.feeCents === 0));
+  ok('KY lead: KY terms and no card fee', kyp.kyInsurance === true && /Nothing is due at signing/.test(kyp.terms.text) && kyp.linkChoices.length === 0);
+  deps.docs['estimates/q1'].quickQuote.paymentLink = { url: 'https://buy.stripe.com/test_ky', choice: 'base', amountCents: 135000, feeCents: 0, totalCents: 135000 };
+  const kyOld = await server.handle(deps, caller, { action: 'preview', quoteId: 'q1' });
+  ok('KY lead: a link saved before this fix stays out of the email', kyOld.paymentLink === null && !/test_ky/.test(kyOld.text));
+  ok('KY lead: that link is refused on send', await expectErr(server.handle(deps, caller, { action: 'send', quoteId: 'q1', includeLink: true }), 'link_stale'));
+  ok('KY lead: no new link is made', await expectErr(server.handle(deps, caller, { action: 'link', quoteId: 'q1', choice: 'base' }), 'bad_choice'));
 
   console.log('\n' + '─'.repeat(50) + '\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

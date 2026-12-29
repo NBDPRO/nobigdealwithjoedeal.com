@@ -84,7 +84,7 @@ const item = (p) => `  <item>
     <link>${ORIGIN}${esc(p.url)}</link>
     <guid isPermaLink="true">${ORIGIN}${esc(p.url)}</guid>
     <pubDate>${rfc822(p.published)}</pubDate>
-    <author>jd@nobigdealwithjoedeal.com (Joe Deal)</author>
+    <author>info@nobigdealwithjoedeal.com (Joe Deal)</author>
     <description>${esc(p.excerpt)}</description>
   </item>`;
 

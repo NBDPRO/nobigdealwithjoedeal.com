@@ -22,7 +22,8 @@ function ok(name, cond, detail) {
 function section(name) { console.log('\n' + name); }
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-const NBD_PARTY = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
+// J-053 (Joe 2026-12-21): no d/b/a until the company switches it on in Settings.
+const NBD_PARTY = 'No Big Deal Solutions LLC';
 const OAKS = { legalName: 'Oaks Roofing & Construction', entityName: 'Oaks Roofing LLC', displayName: 'Oaks Roofing & Construction', seal: 'ORC', docPrefix: 'OAK', colors: {}, contact: { email: 'o@oaks.test', phone: '(513) 555-0100' } };
 const ALL = ['property_condition', 'decking_authorization', 'emergency_services_request', 'final_walkthrough', 'ohio_insurance_ack'];
 const decode = (h) => String(h).replace(/&#0*39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');

@@ -25,7 +25,9 @@ const count = (s, sub) => s.split(sub).length - 1;
   const drawn = [];
   const orig = pdfLib.PDFPage.prototype.drawText;
   pdfLib.PDFPage.prototype.drawText = function (t, o) { drawn.push(String(t)); return orig.call(this, t, o); };
-  const FULL = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
+  // J-053 (Joe 2026-12-21): no d/b/a until the company switches it on, so the full party is the LLC alone by default.
+  const FULL = 'No Big Deal Solutions LLC';
+  const WITH_DBA = 'No Big Deal Solutions LLC d/b/a No Big Deal Home Solutions';
   const build = async (state, profile, tenantKey, companyName) => {
     drawn.length = 0;
     const addr = state === 'KY' ? H.KY_ADDR : H.OH_ADDR;
@@ -50,11 +52,22 @@ const count = (s, sub) => s.split(sub).length - 1;
   ok('OH flag on: both FTC Notices of Cancellation name the full party as the seller', count(oh, 'send a telegram, to ' + FULL + ', at ') === 2);
   ok('OH flag on: no Kentucky statement', !/BUYER'S RIGHT TO CANCEL/.test(oh));
 
+  // The d/b/a switched on for Kentucky only: a KY job names it on both notices and the KY statement; an OH job does not.
+  const dbaProfile = JSON.parse(JSON.stringify(nbdProfile));
+  Object.assign(dbaProfile.brand, { dbaPrint: true, dbas: [{ name: 'No Big Deal Home Solutions', states: ['KY'] }] });
+  const kyDba = await build('KY', dbaProfile, NBD, 'No Big Deal Home Solutions');
+  ok('d/b/a on for KY: a KY job names the d/b/a in the statement and both notices', kyDba.includes(KyLaw.KY_HSSA_TEXT + ' ' + WITH_DBA + ' ' + H.BIZ_ADDR) && count(kyDba, 'send a telegram, to ' + WITH_DBA + ', at ') === 2);
+  const ohDba = await build('OH', dbaProfile, NBD, 'No Big Deal Home Solutions');
+  ok('d/b/a on for KY only: an OH job names the LLC alone', count(ohDba, 'send a telegram, to ' + FULL + ', at ') === 2 && !/d\/b\/a/.test(ohDba));
+
   // Another tenant: its own entity (or legalName), never NBD's names.
   const oaks = { paymentTerms: Object.assign({}, CS.NBD_PAYMENT_TERMS_DEFAULTS, { deckingPerSheetCents: 9000 }),
     brand: { entityName: 'Oaks Roofing LLC', dbaName: 'Oaks Roofing', signerTitle: 'Owner', legalName: 'Oaks Roofing', contact: { phone: '(513) 555-0100', mailingAddress: '1 B St' } } };
   const t = await build('OH', oaks, 'someOtherTenantUid', 'Oaks Roofing').catch((e) => 'ERR ' + e.message);
-  ok('another tenant: its entity d/b/a dba is the seller on both notices', count(t, 'send a telegram, to Oaks Roofing LLC d/b/a Oaks Roofing, at ') === 2, String(t).slice(0, 200));
+  ok('another tenant: its entity is the seller on both notices (its dbaName is not switched on)', count(t, 'send a telegram, to Oaks Roofing LLC, at ') === 2, String(t).slice(0, 200));
+  const oaksOn = JSON.parse(JSON.stringify(oaks)); Object.assign(oaksOn.brand, { dbaPrint: true, dbas: [{ name: 'Oaks Roofing', states: ['ALL'] }] });
+  const tOn = await build('OH', oaksOn, 'someOtherTenantUid', 'Oaks Roofing').catch((e) => 'ERR ' + e.message);
+  ok('another tenant with its d/b/a switched on: entity d/b/a dba is the seller on both notices', count(tOn, 'send a telegram, to Oaks Roofing LLC d/b/a Oaks Roofing, at ') === 2, String(tOn).slice(0, 200));
   ok('another tenant: no NBD name anywhere', !/NBD|No Big Deal|Joe Deal/.test(t));
   const noEntity = JSON.parse(JSON.stringify(oaks)); delete noEntity.brand.entityName; delete noEntity.brand.dbaName;
   const t2 = await build('KY', noEntity, 'someOtherTenantUid', 'Oaks Roofing').catch((e) => 'ERR ' + e.message);

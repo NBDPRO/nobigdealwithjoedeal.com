@@ -185,7 +185,7 @@ test.describe.serial('phone production flow at 390px, installed app @shard3', ()
     await dismissToasts(page);
     await page.locator('[data-pr-step="ordered"]').tap();
     await page.locator('[data-pr-action="new-order"]').tap();
-    await page.locator('#prOrdStore').selectOption('Gulf Eagle Supply');
+    await page.locator('#prOrdStore').selectOption('ABC Supply');
     const late = new Date(start); late.setDate(late.getDate() + 1);
     await page.locator('#prOrdDeliv').fill(ymd(late));
     await page.locator('#prOrdDeliv').dispatchEvent('change');
@@ -196,7 +196,7 @@ test.describe.serial('phone production flow at 390px, installed app @shard3', ()
     await save.tap();
     await expect.poll(async () => (await readOrders(page, leadA)).length, { timeout: 10_000 }).toBe(1);
     const o = (await readOrders(page, leadA))[0];
-    expect(o.store).toBe('Gulf Eagle Supply');
+    expect(o.store).toBe('ABC Supply');
     expect(o.deliveryDate).toBe(ymd(late));
     expect(o.userId, 'owner pinned to the lead').toBe(l1.userId);
     expect(Object.keys(o).some((k) => /cost|price|total|margin/i.test(k)), 'no money keys on an order').toBe(false);

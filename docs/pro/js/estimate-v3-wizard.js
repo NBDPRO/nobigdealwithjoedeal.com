@@ -53,7 +53,7 @@
     ['#v2county', 'job'],
     ['#v2measureBtn', 'measure'], ['#v2measureStatus', 'measure'],
     ['#v2rawSqft', 'measure'], ['#v2pitch', 'measure'],
-    ['#v2eaveLf', 'lines'], ['#v2rakeLf', 'lines'], ['#v2ridgeLf', 'lines'], ['#v2hipLf', 'lines'], ['#v2valleyLf', 'lines'],
+    ['#v2eaveLf', 'lines'], ['#v2rakeLf', 'lines'], ['#v2ridgeLf', 'lines'], ['#v2hipLf', 'lines'], ['#v2valleyLf', 'lines'], ['#v2wallLf', 'lines'], ['#v2eaveOverhangIn', 'lines'],
     ['#v2layers', 'details'], ['#v2stories', 'details'], ['#v2access', 'details'], ['#v2cutup', 'details'],
     ['#v2pipes', 'penetrations'], ['#v2chimneys', 'penetrations'], ['#v2skylights', 'penetrations'],
     ['#v2chimneyFlash', 'penetrations'], ['#v2skylightFlash', 'penetrations'],
@@ -63,6 +63,7 @@
     ['#v2search', 'scope items'], ['#v2cats', 'scope items'], ['#v2items', 'scope items'],
     ['#v2scopeList', 'scope items review'],
     ['#v2customLines', 'scope items review'],   // custom flat lines + O&P / tax opt-in (J-021)
+    ['#v2roofDetails', 'scope items review'],   // valleys, pipe boot and drip edge color (2026-12-28)
     ['#v2ohioTerms', 'review'],
     ['#v2validThroughField', 'review'],   // CRM-046 valid-through date
     ['.v2-total-card', 'review'],
@@ -342,6 +343,12 @@
       paintPackage();
       return;
     }
+    if (act === 'maker') {
+      const a = v2();
+      if (a && typeof a.setRoofBrand === 'function') a.setRoofBrand(t.dataset.v3Val);
+      paintPackage();
+      return;
+    }
     if (act === 'tier') {
       // The real V2 tier button — setTierChoice + the HailGuard / no-3-tab
       // shingle lock run exactly as they do in the full editor.
@@ -550,10 +557,18 @@
     rates = rates || cfg.TIER_RATES || {};
     const rate = (t) => (rates[t]) ? ('$' + rates[t] + '/SQ') : '';
     const TR = window.NBDTenantRules;
+    // GAF or TAMKO (2026-12-22): the V2 builder owns the pick; this only shows it.
+    const RS = window.NBDRoofSystems, cat = window.NBD_XACT_CATALOG;
+    const maker = (RS && a && typeof a.roofBrand === 'function') ? a.roofBrand() : null;
     const note = (t) => {
       const own = (TR && typeof TR.noteFor === 'function') ? TR.noteFor(t) : null;
-      return own != null ? own : (TIER_NOTES[t] || '');
+      if (own != null) return own;
+      // NBD's cards name the picked maker's line for the package.
+      const line = (RS && maker && t !== 'economy' && t !== 'beyond' && RS.isPlatform() && cat && cat.find) ? cat.find(RS.codeFor('shingle', t, maker)) : null;
+      return line ? line.name : (TIER_NOTES[t] || '');
     };
+    const makers = RS ? '<div class="v3-label">Shingle maker</div><div class="v3-kind-row v3-makers">' + RS.brandList().map((b) =>
+      '<button type="button" class="v3-chip' + (maker === b.key ? ' active' : '') + '" data-v3-act="maker" data-v3-val="' + esc(b.key) + '" aria-pressed="' + (maker === b.key) + '">' + esc(b.label) + '</button>').join('') + '</div>' : '';
     const starter = !!(TR && typeof TR.isPlatformTenant === 'function' && !TR.isPlatformTenant() && typeof TR.ratesSet === 'function' && !TR.ratesSet());
     // Line-item pricing (every insurance job, and cash jobs off Per-SQ) has
     // no side-by-side: tierTotals() collapses to the selected package when
@@ -577,7 +592,7 @@
         : '') +
       (starter
         ? '<div class="v3-review-hint v3-pkg-starter" data-v3-starter-rates>These are starter prices. Set your own package prices in Settings → Estimates and every estimate uses them.</div>'
-        : '') + tiers.map((t) =>
+        : '') + makers + tiers.map((t) =>
       '<button type="button" class="v3-tier' + (st.tier === t ? ' active' : '') + (t === 'beyond' ? ' beyond' : '') + '" data-v3-act="tier" data-v3-val="' + esc(t) + '" aria-pressed="' + (st.tier === t) + '">' +
         '<span class="v3-tier-top"><span class="v3-tier-name">' + esc(label(t)) + '</span>' +
           price(t) + '</span>' +
@@ -612,9 +627,12 @@
   // Started from a lead (2026-10-03): V2's open() calls onOpen BEFORE it
   // prefills the customer, so the wizard always opened on the Customer step.
   // On the first render after the open, a customer that arrived prefilled
-  // (linked lead + name + address) skips that step. The lead's job type, when
-  // it has one, sets Cash / Insurance through the real V2 toggle — that
-  // choice lives on the skipped step.
+  // (linked lead + name + address) skips that step. The lead's job type sets
+  // Cash / Insurance through the real V2 toggle — that choice lives on the
+  // skipped step. Only 'cash' and 'insurance' used to count (2026-12-26): a
+  // repair, service, financed or warranty customer stayed on the builder's
+  // Insurance default, unseen, and the quote asked for an insurance deductible.
+  // No type and no sign of a claim: nothing to go by, so the step is shown.
   function customerPrefilled(st) {
     const c = (st && st.customer) || {};
     const leadId = st && (st.leadId || c.leadId);
@@ -630,14 +648,24 @@
       lead = (cur && cur.id === id) ? cur
         : ((Array.isArray(window._leads) && window._leads.find((l) => l && l.id === id)) || null);
     } catch (_) { lead = null; }
+    return modeOf(lead);
+  }
+  // 'cash' | 'insurance' | '' for one customer record.
+  function modeOf(lead) {
     const jt = String((lead && lead.jobType) || '').trim().toLowerCase();
-    return (jt === 'cash' || jt === 'insurance') ? jt : '';
+    if (jt === 'cash' || jt === 'insurance') return jt;
+    const J = window.NBDJurisdiction;
+    if (!lead || !J) return '';
+    if (J.isInsuranceFunding(lead.fundingType)) return 'insurance';
+    if (J.normJobType(jt) || String(lead.fundingType || '').trim()) return 'cash';
+    return J.hasClaimSignals(lead) ? 'insurance' : '';
   }
   function maybeSkipJob() {
     const st = v2state();
     if (ui.step !== 'job' || !customerPrefilled(st)) return false;
     const mode = leadJobMode(st);
-    if (mode && st.jobMode !== mode) {
+    if (!mode) return false;
+    if (st.jobMode !== mode) {
       const b = document.getElementById(mode === 'cash' ? 'v2jobCash' : 'v2jobInsurance');
       if (b) b.click(); // re-renders; skipJob is already cleared
     }
@@ -771,6 +799,7 @@
   window.EstimateV3 = {
     onOpen,
     onRender,
+    modeOf,
     // Test seam.
     _test: { steps, get ui() { return ui; }, inferKind, ROOF_STEPS, REPAIR_STEPS, TAGS, customerPrefilled, maybeSkipJob, paintPackage, TIER_NOTES },
   };

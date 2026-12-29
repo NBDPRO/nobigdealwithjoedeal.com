@@ -43,6 +43,22 @@
   function creditsFlagOn() {
     return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled(CREDITS_FLAG));
   }
+  // The one-file import (expense-import.js, flag bulkExpenseImport, 2026-12-27) opens in place of the per-row one
+  // below, for the owner or a company admin (the server checks again). Its files load on the first press, so
+  // nobody else downloads them and the boot-loaded bundle map does not grow.
+  var BULK_FILES = ['css/expense-import.css?v=1', 'js/expense-import-logic.js?v=2', 'js/expense-import.js?v=2'];
+  function bulkImport() {
+    var c = claims();
+    return !!(uid() && window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('bulkExpenseImport')) &&
+      (!c.companyId || c.companyId === uid() || c.role === 'company_admin');
+  }
+  async function openBulkImport() {
+    try {
+      for (var i = 0; i < BULK_FILES.length; i++) await window.ScriptLoader.load(BULK_FILES[i]); // a file already in is skipped
+      if (!window.NBDExpenseImportLogic) throw new Error('not loaded');
+      window.NBDExpenseImport.open();
+    } catch (e) { toast('The import did not load. Check your connection and press it again.', 'error'); }
+  }
   // Signed cents of one ledger row (credit = negative). Falls back to the same rule when
   // ExpenseConfig is not loaded so a total can never silently ignore a credit.
   function sgnCents(e, withTax) {
@@ -403,10 +419,11 @@
     return _expenses.find(function (e) {
       // A $100 credit on the same day as a $100 cost is a refund, not a duplicate.
       if (((EC() && EC().entryTypeOf) ? EC().entryTypeOf(e) : 'cost') !== wantType) return false;
-      if ((parseInt(e.amountCents, 10) || 0) !== amountCents) return false;
-      if (nv(e.supplier) !== sup) return false;
       var ed = toDate(e.date);
-      return ed && ymdLocal(ed) === dateStr;
+      if ((parseInt(e.amountCents, 10) || 0) === amountCents && nv(e.supplier) === sup && ed && ymdLocal(ed) === dateStr) return true;
+      // As it was first saved, before an edit (expense-edit.js): the same receipt or file still says that.
+      var f = e.firstSaved;
+      return !!f && (parseInt(f.amountCents, 10) || 0) === amountCents && nv(f.supplier) === sup && f.date === dateStr;
     }) || null;
   }
 
@@ -859,7 +876,7 @@
       '<div class="exx-fs12px-cm-mt2px">' + (isStaff() && claims().companyId ? 'Team-wide (all reps)' : 'Your expenses') + ' · ' + _expenses.length + ' logged</div></div>' +
       '<div class="exx-dflex-gap8px">' +
         (_expenses.length ? '<button type="button" class="btn btn-ghost" data-exp-action="export-csv" title="Download CSV for your accountant">⬇ Export CSV</button>' : '') +
-        (costsFlagOn() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-import" title="Import many costs from a CSV; you approve each row">⬆ Import costs (CSV)</button>' : '') +
+        (costsFlagOn() || bulkImport() ? '<button type="button" class="btn btn-ghost" data-exp-action="open-import" title="Import many costs from a CSV; you see every row first">⬆ Import costs (CSV)</button>' : '') +
         (window.NBDLowesImport ? window.NBDLowesImport.buttonHtml() : '') + (window.NBDHdImport ? '<button type="button" class="btn btn-ghost" data-hd-action="open" title="Import Home Depot Pro Xtra purchases (Purchase History › Export)">🧡 Import Home Depot</button>' : '') + (window.NBDReceiptSorter && window.NBDReceiptSorter.enabled() ? window.NBDReceiptSorter.buttonHtml() : '') + (window.NBDReceiptInbox && window.NBDReceiptInbox.enabled() ? window.NBDReceiptInbox.buttonHtml() : '') +
         (window.NBDCashPayouts ? window.NBDCashPayouts.buttonHtml() : '') +
         (window.NBDJobCostAuditor ? window.NBDJobCostAuditor.buttonHtml() : '') +
@@ -1069,17 +1086,101 @@
     if (_expenses.length) {
     var noReceipt = _expenses.filter(function (e) { return !e.receiptStoragePath && e.category !== 'mileage'; }).length;
     html += '<div class="ui-card">' +
-      '<h3 class="exx-m004px-fs14px-ct">Recent Expenses</h3>' +
+      '<h3 class="exx-m004px-fs14px-ct">All Expenses</h3>' +
       (noReceipt ? '<div class="exx-fs11px-cgold-mb10px">📎 ' + noReceipt + ' expense' + (noReceipt === 1 ? '' : 's') + ' without a receipt — attaching a photo or PDF is recommended (taxes, disputes, warranty claims).</div>' : '<div class="exx-mb8px"></div>');
-    _expenses.slice(0, 60).forEach(function (e) {
-      var lead = e.leadId ? leadById(e.leadId) : null;
-      html += '<div class="ui-list-row">' +
+    html += findBarHtml() + '<div id="expListBody">' + listBodyHtml() + '</div>';
+    html += '</div>';
+    } // end recent-expense list
+
+    scroll.innerHTML = html;
+  }
+
+  // ── the expense list: every loaded cost, found and paged here (J-094) ──
+  // The list used to stop at the newest 60 with no way past them. What is typed is kept over a refresh.
+  var LIST_PAGE = 60;
+  var _find = { q: '', cat: '', when: '', shown: LIST_PAGE };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Everything a person might type to find one cost. A day reads three ways, money with and without tax.
+  function findText(e) {
+    var d = toDate(e.date), lead = e.leadId ? leadById(e.leadId) : null, c = EC(), m = [];
+    [sgnCents(e, false), sgnCents(e), parseInt(e.taxCents, 10) || 0].forEach(function (n) { if (n) m.push((Math.abs(n) / 100).toFixed(2)); });
+    return [e.supplier, c ? c.labelFor(e.category) : e.category, lead ? leadName(lead) : '', lead && lead.customerId, e.note, e.reason, e.creditRef, e.externalRef, e.docNumber, e.orderNumber, paidFromLabel(e.paidFrom),
+      d ? ymdLocal(d) : '', d ? (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear() : '', fmtDate(e.date)].concat(m).filter(Boolean).join(' ').toLowerCase();
+  }
+  // Pure over the list: every word typed must be on the row; when = 'YYYY' or 'YYYY-MM'.
+  function filterExpenses(list, f) {
+    var words = String((f && f.q) || '').toLowerCase().split(/\s+/).map(function (w) { return /^\$?[\d,]+(\.\d*)?$/.test(w) ? w.replace(/[$,]/g, '') : w; }).filter(Boolean);
+    return (list || []).filter(function (e) {
+      if (f.cat && (e.category || '') !== f.cat) return false;
+      if (f.when) { var d = toDate(e.date); if (!d || ymdLocal(d).indexOf(f.when) !== 0) return false; }
+      if (!words.length) return true;
+      var t = findText(e);
+      return words.every(function (w) { return t.indexOf(w) !== -1; });
+    });
+  }
+  function findBarHtml() {
+    var c = EC(), cats = {}, months = {}, years = {};
+    _expenses.forEach(function (e) {
+      cats[e.category || ''] = true;
+      var d = toDate(e.date); if (d) { var y = ymdLocal(d); months[y.slice(0, 7)] = true; years[y.slice(0, 4)] = true; }
+    });
+    // A filter whose last row is gone (deleted, moved) would hide everything with no option showing why.
+    if (_find.cat && !cats[_find.cat]) _find.cat = '';
+    if (_find.when && !months[_find.when] && !years[_find.when]) _find.when = '';
+    var opt = function (v, label, on) { return '<option value="' + esc(v) + '"' + (v === on ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    return '<div class="exp-find">' +
+      '<input id="expFind" type="search" autocomplete="off" class="ui-input-lg" placeholder="Supplier, job, note, date or amount" aria-label="Search expenses" value="' + esc(_find.q) + '">' +
+      '<select id="expFindCat" class="ui-input-lg" aria-label="Category">' + opt('', 'All categories', _find.cat) +
+        Object.keys(cats).filter(Boolean).map(function (k) { return [k, c ? c.labelFor(k) : k]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); }).map(function (x) { return opt(x[0], x[1], _find.cat); }).join('') + '</select>' +
+      '<select id="expFindWhen" class="ui-input-lg" aria-label="Month or year">' + opt('', 'All dates', _find.when) +
+        Object.keys(years).sort().reverse().map(function (y) {
+          return opt(y, 'All of ' + y, _find.when) + Object.keys(months).filter(function (m) { return m.slice(0, 4) === y; }).sort().reverse().map(function (m) { return opt(m, MONTHS[+m.slice(5) - 1] + ' ' + y, _find.when); }).join('');
+        }).join('') + '</select></div>';
+  }
+  function listBodyHtml() {
+    var on = !!(_find.q.trim() || _find.cat || _find.when), hits = filterExpenses(_expenses, _find), n = Math.min(_find.shown, hits.length);
+    var total = hits.reduce(function (s, e) { return s + sgnCents(e); }, 0);
+    var html = '<div class="exp-count" role="status">' +
+      (on ? hits.length + ' of ' + _expenses.length + (_expenses.length === 1 ? ' expense' : ' expenses') + ', ' + money(total) : 'Newest first. Showing ' + n + ' of ' + _expenses.length) +
+      (on ? ' <button type="button" class="btn btn-ghost btn-sm" data-exp-action="find-clear">Clear</button>' : '') + '</div>';
+    if (_expMeta.capped) html += '<div class="exx-fs11px-cgold-mb10px">Only the newest ' + _expMeta.cap.toLocaleString('en-US') + ' expenses are loaded. Older ones are not in this list or in the totals above.</div>';
+    if (!hits.length) return html + '<div class="exp-none">Nothing matches. Try fewer words, or clear the search.</div>';
+    html += hits.slice(0, n).map(rowHtml).join('');
+    if (hits.length > n) {
+      var left = hits.length - n;
+      html += '<div class="exp-more"><button type="button" class="btn btn-ghost" data-exp-action="find-more">Show ' + Math.min(LIST_PAGE, left) + ' more</button>' +
+        (left > LIST_PAGE ? '<button type="button" class="btn btn-ghost" data-exp-action="find-all">Show all ' + hits.length + '</button>' : '') + '</div>';
+    }
+    return html;
+  }
+  function drawList() { var b = document.getElementById('expListBody'); if (b) b.innerHTML = listBodyHtml(); }
+
+  function wasEdited(e) { return Array.isArray(e.editLog) && e.editLog.some(function (h) { return h && h.what === 'edit'; }); }
+  // Only the person who logged a cost can change it (firestore.rules), so only they see the button.
+  // A cash payout has its own editor, which asks why.
+  function editButton(e) {
+    if (!uid() || e.userId !== uid() || claims().role === 'viewer') return '';
+    var cash = window.NBDCashPayouts && window.NBDCashPayouts.enabled && window.NBDCashPayouts.enabled() && window.NBDCashPayouts.isPayout(e);
+    return '<button type="button" class="btn btn-ghost btn-sm exp-edit" ' + (cash ? 'data-cp-action="edit" data-cp-id="' : 'data-exp-action="edit" data-exp-id="') + esc(e.id) +
+      '" aria-label="' + esc('Edit ' + (e.supplier || 'expense') + ', ' + money(sgnCents(e))) + '">Edit</button>';
+  }
+  var EDIT_FILES = ['css/expense-edit.css?v=1', 'js/expense-edit.js?v=1'];
+  async function openEdit(id) {
+    try {
+      for (var i = 0; i < EDIT_FILES.length; i++) await window.ScriptLoader.load(EDIT_FILES[i]);
+      window.NBDExpenseEdit.open(id);
+    } catch (e) { toast('The edit form did not load. Check your connection and press it again.', 'error'); }
+  }
+  function rowHtml(e) {
+    var lead = e.leadId ? leadById(e.leadId) : null;
+    return '<div class="ui-list-row exp-row">' +
         '<div class="exx-minw0-fx1">' +
         '<div class="exx-fs13px-ct-whinowrap">' + esc(e.supplier || 'Unknown') +
         ' <span class="ui-hint">· ' + esc(EC() ? EC().labelFor(e.category) : e.category) + '</span>' +
         (EC() && EC().entryTypeOf(e) !== 'cost' ? ' <span class="rh-chip">' + esc(EC().entryTypeOf(e) === 'credit' ? 'CREDIT' : 'ADJUSTMENT') + (e.creditRef ? ' ' + esc(e.creditRef) : '') + '</span>' : '') +
         (window.NBDReceiptHealth && window.NBDReceiptHealth.isUnsorted(e) ? ' <span class="rh-chip">UNSORTED</span>' : '') + '</div>' +
-        '<div class="ui-note">' + esc(fmtDate(e.date)) + (lead ? ' · ' + esc(leadName(lead)) : '') + (e.reason ? ' · ' + esc(e.reason) : '') + (e.note ? ' · ' + esc(e.note) : '') + (e.source === 'ocr' ? ' · scanned' : e.source === 'import_homedepot' ? ' · Home Depot import' : '') + '</div></div>' +
+        '<div class="ui-note">' + esc(fmtDate(e.date)) + (lead ? ' · ' + esc(leadName(lead)) : '') + (e.reason ? ' · ' + esc(e.reason) : '') + (e.note ? ' · ' + esc(e.note) : '') + (wasEdited(e) ? ' · edited' : '') + (e.source === 'ocr' ? ' · scanned' : e.source === 'import_homedepot' ? ' · Home Depot import' : '') + '</div></div>' +
         (e.needsReview ? '<span title="AI scan — review the amount/vendor" class="exx-cgold-fs13px">⚠</span>' : '') +
         (e.receiptStoragePath
           ? '<button data-exp-action="receipt" data-exp-path="' + esc(e.receiptStoragePath) + '" title="View receipt" class="exx-bgnone-bdnone-curpointer">📎</button>'
@@ -1092,13 +1193,9 @@
           money(sgnCents(e)) + '</div>' +
           ((parseInt(e.taxCents, 10) || 0) > 0 ? '<div class="ui-hint">incl. ' + money(e.taxCents) + ' tax</div>' : '') +
         '</div>' +
+        editButton(e) +
         '<button data-exp-action="delete" data-exp-id="' + esc(e.id) + '" title="Delete" class="exx-bgnone-bdnone-cred-2">✕</button>' +
         '</div>';
-    });
-    html += '</div>';
-    } // end recent-expense list
-
-    scroll.innerHTML = html;
   }
 
   // KPI tile on the canonical .stat-card spec (dashboard-app.css). Column
@@ -1769,7 +1866,7 @@
       if (a === 'open-form') openForm();
       else if (a === 'close-form') closeForm();
       else if (a === 'export-csv') exportCSV();
-      else if (a === 'open-import') openImport();
+      else if (a === 'open-import') { if (bulkImport()) openBulkImport(); else openImport(); }
       else if (a === 'imp-close') closeImport();
       else if (a === 'imp-approve') decideImport(parseInt(t.dataset.impIdx, 10), 'approved');
       else if (a === 'imp-reject') decideImport(parseInt(t.dataset.impIdx, 10), 'rejected');
@@ -1778,6 +1875,14 @@
       else if (a === 'save') saveFromForm(t);
       else if (a === 'receipt') openReceipt(t.dataset.expPath);
       else if (a === 'attach') attachReceipt(t.dataset.expId);
+      else if (a === 'edit') openEdit(t.dataset.expId);
+      else if (a === 'find-more') { _find.shown += LIST_PAGE; drawList(); }
+      else if (a === 'find-all') { _find.shown = Infinity; drawList(); }
+      else if (a === 'find-clear') {
+        _find = { q: '', cat: '', when: '', shown: LIST_PAGE };
+        ['expFind', 'expFindCat', 'expFindWhen'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+        drawList();
+      }
       else if (a === 'add-recurring') addFromTemplate(t.dataset.recId);
       else if (a === 'del-recurring') { if (await ask('Delete this recurring template?')) deleteTemplate(t.dataset.recId); }
       else if (a === 'open-supplier') openSupplierForm();
@@ -1791,6 +1896,14 @@
           removeExpense(id).then(function (done) { if (done) refresh(); });
         }
       }
+    });
+    // Typing or picking redraws the rows only, so the box keeps its focus.
+    var FIND = { expFind: 'q', expFindCat: 'cat', expFindWhen: 'when' };
+    document.addEventListener('input', function (ev) {
+      var k = ev.target && FIND[ev.target.id];
+      if (!k || _find[k] === ev.target.value) return;
+      _find[k] = ev.target.value; _find.shown = LIST_PAGE;
+      drawList();
     });
   }
 
@@ -1814,6 +1927,7 @@
     leadSpendSummary: leadSpendSummary,
     estVsActual: estVsActual,
     findDuplicate: findDuplicate,
+    filterExpenses: filterExpenses,
     parseCsv: parseCsv,
     buildImportPreview: buildImportPreview,
     csvCell: csvCell,

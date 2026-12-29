@@ -1,0 +1,61 @@
+/* nbd-footer.css: the one site footer (site-src/partials/footer-*.html).
+ *
+ * Every homeowner page carries this footer and this file, so the footer looks the same everywhere. The five
+ * partials share one body; only the optional first line (town, or the service and town) differs.
+ *
+ * The classes are its own (nf-*) and the contested properties are !important on purpose: about 350 pages still
+ * carry older inline rules for `footer p`, `footer a` and `footer li`, many of them !important, and they differ
+ * page to page. scripts/check-site-look.js fails if a page's footer is not this one. */
+footer.nf{background:#12223d!important;color:rgba(255,255,255,.8)!important;border:0!important;border-top:3px solid #bd5728!important;padding:52px 5% 28px!important;margin:0!important;text-align:left!important;font-family:'Montserrat',"Segoe UI",-apple-system,sans-serif!important;font-size:.86rem!important;line-height:1.6!important}
+footer.nf *{box-sizing:border-box}
+footer.nf .nf-local,footer.nf .nf-grid,footer.nf .nf-certs,footer.nf .nf-bottom{max-width:1200px;margin-left:auto!important;margin-right:auto!important}
+footer.nf .nf-local{margin-top:0!important;margin-bottom:28px!important;padding:0 0 16px!important;border-bottom:1px solid rgba(255,255,255,.1);font-size:.86rem!important;font-weight:600;color:rgba(255,255,255,.8)!important}
+footer.nf a{color:rgba(255,255,255,.82)!important;text-decoration:none!important;transition:color .2s}
+footer.nf a:hover,footer.nf a:focus-visible{color:#dd875f!important}
+footer.nf .nf-grid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)) minmax(236px,1.25fr);gap:36px}
+footer.nf .nf-logo{display:inline-block;margin:0 0 14px!important}
+footer.nf .nf-logo img{height:60px!important;width:auto!important}
+footer.nf .nf-desc{margin:0 0 16px!important;padding:0!important;font-size:.86rem!important;line-height:1.7!important;color:rgba(255,255,255,.8)!important}
+footer.nf .nf-badge{display:inline-block;border:1px solid rgba(255,255,255,.22);border-radius:100px;padding:4px 12px;font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+footer.nf .nf-title{margin:0 0 14px!important;padding:0!important;border:0!important;font-family:'Montserrat',"Segoe UI",-apple-system,sans-serif!important;font-size:.74rem!important;font-weight:800!important;line-height:1.4!important;letter-spacing:.14em!important;text-transform:uppercase!important;color:#dd875f!important}
+footer.nf ul{list-style:none!important;margin:0!important;padding:0!important;display:block!important}
+footer.nf li{margin:0 0 9px!important;padding:0!important;font-size:.86rem!important;line-height:1.5!important;color:rgba(255,255,255,.78)!important}
+footer.nf li::before,footer.nf li::marker{content:none!important}
+footer.nf li a{display:inline-block;min-height:0;line-height:1.5!important;font-size:inherit!important;font-weight:500!important;padding:0!important;border:0!important}
+footer.nf .nf-contact li:nth-child(2) a{white-space:nowrap;font-size:.82rem!important}
+footer.nf .nf-phone{font-size:1.05rem!important;font-weight:800!important;color:#fff!important}
+footer.nf .nf-certs{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.1);margin-top:26px!important;padding:22px 0 18px!important}
+footer.nf .nf-cert{display:flex!important;align-items:center;gap:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 12px!important;font-size:.74rem!important;font-weight:700!important;line-height:1.35!important}
+footer.nf .nf-cert img{height:40px!important;width:auto!important;display:block}
+footer.nf .nf-cert small{font-size:.7rem!important;font-weight:600!important;color:inherit!important}
+footer.nf .nf-operator img{height:44px!important;width:auto!important;border-radius:6px;display:block}
+footer.nf .nf-legal{flex:1 1 320px;margin:0!important;padding:0!important;font-size:.64rem!important;line-height:1.6!important;color:rgba(255,255,255,.78)!important}
+footer.nf .nf-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px 28px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.1);padding:18px 0 0!important}
+footer.nf .nf-bottom p{margin:0!important;padding:0!important;font-size:.78rem!important;line-height:1.7!important;color:rgba(255,255,255,.78)!important}
+footer.nf .nf-bottom p a{display:inline!important;min-height:0;padding:0!important;font-size:inherit!important;line-height:inherit!important}
+footer.nf .nf-copy{font-weight:400}
+footer.nf .nbd-social{display:flex!important;flex-wrap:wrap;gap:8px!important;margin:0!important}
+footer.nf .nbd-social a{display:inline-flex!important;align-items:center;justify-content:center;width:32px!important;height:32px!important;padding:0!important;border-radius:50%;background:rgba(255,255,255,.08)}
+footer.nf .nbd-social svg{width:16px;height:16px}
+@media (max-width:1100px){
+  footer.nf .nf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  footer.nf .nf-brand{grid-column:1/3}
+  footer.nf .nf-contact{grid-column:3;grid-row:1}
+}
+@media (max-width:768px){
+  footer.nf{padding:40px 20px 28px!important}
+  footer.nf .nf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}
+  footer.nf .nf-brand,footer.nf .nf-contact{grid-column:1/-1;grid-row:auto}
+  footer.nf .nf-contact{order:-1}
+  footer.nf .nf-brand{order:-2}
+  footer.nf .nf-build{order:1;grid-column:1/-1}
+  footer.nf .nf-build ul{columns:2;column-gap:20px}
+  footer.nf .nf-build li{break-inside:avoid}
+  footer.nf li{margin:0!important}
+  footer.nf li a{display:inline-flex!important;align-items:center;min-height:44px}
+  footer.nf .nf-local a,footer.nf .nf-bottom p a{display:inline-flex!important;align-items:center;min-height:44px}
+  footer.nf .nf-bottom p span{display:none}
+  footer.nf .nf-bottom p{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+  footer.nf .nbd-social a{width:44px!important;height:44px!important}
+}
+@media print{footer.nf .nf-certs,footer.nf .nbd-social{display:none!important}}

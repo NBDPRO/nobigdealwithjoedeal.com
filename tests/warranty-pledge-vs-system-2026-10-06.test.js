@@ -72,6 +72,8 @@ function text(html) {
 }
 
 const PLEDGE = "NBD Pledge: for as long as you own the home, we'll come back and make it right.";
+// Joe, 2026-12-25: the line on a roof package's certificate. Contracts keep PLEDGE.
+const CERT = 'NBD Pledge: Written workmanship warranty and the manufacturer material warranty for your package, spelled out clearly on this certificate and in your estimate.';
 const LABOR5 = 'Written workmanship (labor) warranty: 5 years from the installation date';
 const UNKNOWN = 'Manufacturer warranty: per manufacturer — see your estimate';
 const OAKS_OWN = '10-year workmanship warranty from Oaks Roofing on labor.';
@@ -165,7 +167,7 @@ async function wcRun(who, tier, lineItems, serverOk) {
 async function certSection() {
   section('B. warranty-cert.js — server payload + legacy certificate');
   const std = await wcRun('nbd', 'standard', GAF_HDZ, true);
-  ok('NBD Standard payload: Pledge line + 5-year written labor line', std.payload.pledgeLine === PLEDGE && std.payload.workmanshipLine === LABOR5 && std.payload.laborYears === 5, JSON.stringify(std.payload).slice(0, 400));
+  ok('NBD Standard payload: Pledge line + 5-year written labor line', std.payload.pledgeLine === CERT && std.payload.workmanshipLine === LABOR5 && std.payload.laborYears === 5, JSON.stringify(std.payload).slice(0, 400));
   ok('NBD Standard payload: manufacturer line = GAF System Plus with the package, no extended',
     /^Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package/.test(std.payload.manufacturerLine || '') && !/extended/i.test(std.payload.manufacturerLine || ''), std.payload.manufacturerLine);
   const pref = await wcRun('nbd', 'preferred', GAF_HDZ_EXT, true);
@@ -176,7 +178,7 @@ async function certSection() {
   ok('…and no manufacturer is guessed for the disclaimer', unk.payload.manufacturerName === '', unk.payload.manufacturerName);
 
   const legacy = await wcRun('nbd', 'standard', GAF_HDZ, false);
-  ok('NBD legacy certificate: two separate lines (Pledge + manufacturer)', legacy.html.includes(PLEDGE) && legacy.html.includes('Manufacturer warranty: GAF System Plus Limited Warranty'), legacy.html.slice(0, 600));
+  ok('NBD legacy certificate: two separate lines (Pledge + manufacturer)', legacy.html.includes(CERT) && legacy.html.includes('Manufacturer warranty: GAF System Plus Limited Warranty'), legacy.html.slice(0, 600));
   ok('NBD legacy certificate: never the old GAF Timberline lifetime default', !/GAF Timberline lifetime manufacturer/.test(legacy.html));
   const legacyUnk = await wcRun('nbd', 'standard', [], false);
   ok('NBD legacy, no line items: per manufacturer, no GAF named', legacyUnk.html.includes(UNKNOWN) && !/\bGAF\b/.test(legacyUnk.html), legacyUnk.html.slice(-700));
@@ -216,7 +218,7 @@ async function printSection() {
   const body = (html) => text(String(html).split('affiliate')[0]);
   const std = (await wcRun('nbd', 'standard', GAF_HDZ, true)).payload;
   const nbdStd = body(WARRANTY(Object.assign({}, base, std, { company: NBD, workmanshipLine: std.workmanshipLine, manufacturerLine: std.manufacturerLine, manufacturer: std.manufacturerName })));
-  ok('warranty.hbs NBD Standard: the Pledge line and the manufacturer line, separately', nbdStd.includes(PLEDGE) && nbdStd.includes('Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package'), nbdStd.slice(-900));
+  ok('warranty.hbs NBD Standard: the Pledge line and the manufacturer line, separately', nbdStd.includes(CERT) && nbdStd.includes('Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package'), nbdStd.slice(-900));
   ok('warranty.hbs NBD: never the GAF Timberline lifetime default', !/GAF Timberline lifetime manufacturer/.test(nbdStd));
   const nbdOld = body(WARRANTY(Object.assign({}, base, { company: NBD, tier: 'standard', tierLabel: 'S', tierLabelLong: 'S', tierTerms: 'x' })));
   ok('warranty.hbs, an older client\'s payload (no lines): per manufacturer, not GAF lifetime', nbdOld.includes(UNKNOWN) && !/GAF Timberline lifetime/.test(nbdOld), nbdOld.slice(-700));
@@ -263,7 +265,7 @@ function docgenSection() {
   const DG = docgen('nbd');
   const cert = (dg, tier, items) => text(dg.renderWarrantyCertificate({ homeownerName: 'Jane Smith', address: '1 Elm St', warrantyTier: tier, leadId: 'L1', estimateLineItems: items }));
   const s = cert(DG, 'good', GAF_HDZ);
-  ok('NBD certificate: NBD Pledge + 5-year written headline + System Plus manufacturer line', /NBD PLEDGE · 5-YEAR WRITTEN WORKMANSHIP \(LABOR\) WARRANTY — STANDARD TIER/.test(s) && s.includes(PLEDGE) && s.includes('Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package'), s.slice(0, 700));
+  ok('NBD certificate: NBD Pledge + 5-year written headline + System Plus manufacturer line', /NBD PLEDGE · 5-YEAR WRITTEN WORKMANSHIP \(LABOR\) WARRANTY — STANDARD TIER/.test(s) && s.includes(CERT) && s.includes('Manufacturer warranty: GAF System Plus Limited Warranty, included with the Standard package'), s.slice(0, 700));
   const p = cert(DG, 'better', GAF_HDZ_EXT);
   ok('NBD certificate, Preferred + extended: the extended warranty sold is named', /Extended manufacturer warranty \(test fixture\)/.test(p), p.slice(0, 900));
   const u = cert(DG, 'good', []);

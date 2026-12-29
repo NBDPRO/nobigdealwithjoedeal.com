@@ -23,4 +23,16 @@
   } catch (_) {
     // Never let a display nicety break the confirmation page.
   }
+  // Back to the portal the homeowner tapped Pay on (portal.js left its address
+  // on this device). Only our own portal path, only for 2 hours, read once.
+  try {
+    var back = JSON.parse(localStorage.getItem('nbdPortalReturn') || 'null');
+    localStorage.removeItem('nbdPortalReturn');
+    var link = document.getElementById('backLink');
+    if (link && back && Date.now() - Number(back.t) < 2 * 60 * 60 * 1000
+        && /^\/pro\/portal\.html\?token=[A-Za-z0-9_-]{8,200}$/.test(String(back.u))) {
+      link.href = back.u;
+      link.hidden = false;
+    }
+  } catch (_) { /* no storage: the note below still says how to get back */ }
 })();

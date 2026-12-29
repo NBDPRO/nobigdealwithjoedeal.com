@@ -11,7 +11,8 @@
  * completion". Before the decision the portal showed "BALANCE DUE
  * $13,250.00" with nothing to press.
  *
- * Contract (Jo's deposit rule, KY and OH alike): the invoice bills the
+ * Contract (Jo's deposit rule; Kentucky only since 2026-12-27, when Ohio moved
+ * to the agreement's own 50% / balance schedule): the invoice bills the
  * deductible + the carrier's first (ACV) check from the claim's numbers,
  * the rest at completion; missing numbers → "Waiting on the carrier's
  * numbers", nothing billed; the KY hold (ky-insurance-law.js) still decides
@@ -80,13 +81,15 @@ const est = (addr, claim) => ({ userId: U, companyId: U, leadId: 'L1', jobId: 'J
     ok(name + ': KY $13,250 — at signing still $0 (plan), the invoice asks $9,000 (deductible + first check)',
       ky.depositCents === 0 && ky.kyHold === true && d.depositCents === 900000 && d.awaitingCarrierNumbers === false, JSON.stringify(d));
     const oh = M.invoiceDeposit(M.compute({ totalCents: 1325000, mode: 'insurance', deductible: 1000, acv: 9000, address: OH }));
-    ok(name + ': OH $13,250 — the invoice asks $9,000 too', oh.depositCents === 900000 && !oh.awaitingCarrierNumbers);
+    ok(name + ': OH $13,250 — the invoice asks the contract\'s 50% ($6,625)', oh.depositCents === 662500 && !oh.awaitingCarrierNumbers);
     const kyNoAcv = M.invoiceDeposit(M.compute({ totalCents: 1325000, mode: 'insurance', deductible: 1000, address: KY }));
     ok(name + ': KY with no ACV on the claim — waiting on the carrier, bills nothing', kyNoAcv.depositCents === 0 && kyNoAcv.awaitingCarrierNumbers === true && /carrier/.test(kyNoAcv.note));
     const ohNoDed = M.invoiceDeposit(M.compute({ totalCents: 1325000, mode: 'insurance', address: OH }));
-    ok(name + ': OH with no deductible — waiting on the carrier, bills nothing (not the whole job)', ohNoDed.depositCents === 0 && ohNoDed.awaitingCarrierNumbers === true);
+    ok(name + ': OH with no deductible — the same 50%, nothing to wait for', ohNoDed.depositCents === 662500 && !ohNoDed.awaitingCarrierNumbers);
+    const ohOld = M.invoiceDeposit(M.compute({ totalCents: 1325000, mode: 'insurance', address: OH, priorInsuranceTerms: true }));
+    ok(name + ': OH on the older terms with no deductible — still waiting on the carrier, bills nothing', ohOld.depositCents === 0 && ohOld.awaitingCarrierNumbers === true);
     const ohNoAcv = M.invoiceDeposit(M.compute({ totalCents: 1325000, mode: 'insurance', deductible: 1000, address: OH }));
-    ok(name + ': OH deductible with no ACV yet — the deductible (always due, per the rule)', ohNoAcv.depositCents === 100000 && !ohNoAcv.awaitingCarrierNumbers);
+    ok(name + ': OH deductible with no ACV yet — the same 50%', ohNoAcv.depositCents === 662500 && !ohNoAcv.awaitingCarrierNumbers);
     const kyUnder = M.invoiceDeposit(M.compute({ totalCents: 80000, mode: 'insurance', deductible: 1000, address: KY }));
     ok(name + ': KY job at or below the deductible — the whole $800 (no split)', kyUnder.depositCents === 80000 && !kyUnder.awaitingCarrierNumbers);
     const cash = M.invoiceDeposit(M.compute({ totalCents: 1200000, mode: 'cash' }));
@@ -169,8 +172,8 @@ const est = (addr, claim) => ({ userId: U, companyId: U, leadId: 'L1', jobId: 'J
     const oh = await createInvoice(est(OH, { deductible: 1000, acv: 9000 }), ohLead());
     const ohInv = oh.inv || {};
     const ohHold = J.payLinkHold(ohLead(), ohInv, NOW);
-    ok('OH $13,250: $9,000 due first, no Kentucky hold', !oh.err && c(ohInv.depositAmount) === 900000 && !ohInv.kyInsuranceHold && ohHold.held === false
-      && IC.chargeDueNow(ohInv).chargeCents === 900000, oh.err ? oh.err.message : JSON.stringify({ d: ohInv.depositAmount }));
+    ok('OH $13,250: $6,625 (50%) due first, no Kentucky hold', !oh.err && c(ohInv.depositAmount) === 662500 && !ohInv.kyInsuranceHold && ohHold.held === false
+      && IC.chargeDueNow(ohInv).chargeCents === 662500, oh.err ? oh.err.message : JSON.stringify({ d: ohInv.depositAmount }));
 
     // ── a job missing ACV ──
     const noAcv = await createInvoice(est(KY, { deductible: 1000 }), Object.assign(kyLead(), { carrierDecisionAt: '2026-09-21' }));

@@ -10,7 +10,7 @@
  * their scope only; materialCost/laborCost come from the tenant's own book at
  * catalogCosts/{companyId}.jtCosts via window.NBDCatalogCosts.jobItem(), keyed
  * by the 'jt-<slug>-<index>' this file already computed for the V2 catalog
- * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal); template
+ * bridge. Template DEFINITIONS stay uid-scoped (a fork is personal; one the owner shares moves to job-templates-shared.js); template
  * COSTS are company-scoped (a buy price is tenant-wide money policy a
  * sales_rep must not rewrite for everyone). A tenant with no book gets an
  * explicit 0 flagged costUnset — never an omitted key, see customLineItem.
@@ -42,15 +42,22 @@
     specialty_roofing: { label: 'Specialty Roofing' },
     storm_emergency:   { label: 'Storm / Emergency / Insurance' },
     exterior:          { label: 'Siding, Windows & Exterior' },
+    interior:          { label: 'Interior Repairs' },
     maintenance:       { label: 'Maintenance & Inspection' }
   };
 
   // Overhead codes that make sense once per job, no matter how many
   // templates are merged into one estimate — merged down to ONE line whose
   // fixed qty is the MAX across occurrences (see resolveSelection).
+  // Two-story, steep and cut-up labor (estimate-logic-engine.js HEIGHT_PITCH):
+  // with no typed quantity it is on the estimate only when the roof needs it.
+  function autoCharge(code) {
+    const EL = window.EstimateLogic;
+    return !!(EL && EL.HEIGHT_PITCH && EL.HEIGHT_PITCH.indexOf(code) !== -1);
+  }
   const SINGLETON_CODES = {
     'LAB MOB': 1, 'LAB DEMOB': 1, 'LAB CLN-M': 1, 'DSP HAUL': 1,
-    'PRM RES-OH': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
+    'PRM RES-OH': 1, 'PRM RES-KY': 1, 'LAB PHOTO': 1, 'LAB WALK': 1,
     // MAT DEL is a per-JOB supplier delivery + fuel charge (2026-08-19). It has
     // to be a singleton for the same reason LAB MOB is: merging a reroof with a
     // gutter job into one estimate is ONE trip to the site, not two, and
@@ -76,7 +83,7 @@
     rawSqft: 2000, pitch: 6, waste: 1.15, ridgeLf: 40, eaveLf: 120,
     rakeLf: 60, hipLf: 0, valleyLf: 20, wallLf: 0, pipes: 3, chimneys: 1,
     skylights: 0, stories: 1, tearOffLayers: 1, deckReplacePct: 0.15,
-    cutUpRoof: false
+    cutUpRoof: false, chimneyLarge: false
   };
 
   // deckReplacePct is a share of the deck, 0 to 1 (0.15 = 15%), everywhere but
@@ -86,6 +93,80 @@
     const n = Number(v);
     if (!Number.isFinite(n) || n <= 0) return 0;
     return Math.min(1, n > 1 ? n / 100 : n);
+  }
+
+  // ─── Quantities that follow a measurement (2026-12-22) ───
+  // A template line can name the measurement it follows (item.follows, see
+  // job-templates-data.js). opts.measTyped holds the measurements the rep
+  // typed for THIS house: a template's own size never moves a line.
+
+  // The measurement boxes a quantity formula reads ("sq" is roof area x waste).
+  function measurementsIn(formula) {
+    const out = [];
+    (String(formula || '').match(/[A-Za-z]\w*/g) || []).forEach(v => {
+      const keys = (v === 'sq' || v === 'adjustedSqft') ? ['rawSqft', 'waste'] : (v === 'pitchRatio' ? ['pitch'] : [v]);
+      keys.forEach(k => { if (k in DEFAULT_MEASUREMENTS && out.indexOf(k) === -1) out.push(k); });
+    });
+    return out;
+  }
+
+  // The formula that sizes a line: its own `follows`, or the engine's when it
+  // has no quantity of its own. '' = a fixed quantity.
+  function lineFormula(item, brandCode) {
+    if (!item) return '';
+    if (item.follows) return item.follows;
+    if (item.custom || item.qty != null) return '';
+    const EL = window.EstimateLogic, X = window.NBD_XACT_CATALOG;
+    const base = X && typeof X.find === 'function' ? X.find(brandCode || item.code) : null;
+    return (base && EL && typeof EL.inferQtyFormula === 'function') ? EL.inferQtyFormula(base) : '';
+  }
+
+  // What the rep measures to size this line. Waste is a factor, not a measurement.
+  function followsOf(item, brandCode) {
+    return measurementsIn(lineFormula(item, brandCode)).filter(k => k !== 'waste');
+  }
+
+  // Every measurement box this selection reads.
+  function measurementsUsed(selection) {
+    const used = {};
+    const add = k => { used[k] = true; };
+    const picked = normalizeSelection(selection);
+    if (garageBesideHouse(picked.map(s => get(s.templateId)).filter(Boolean))) ['garageSqft', 'garagePitch'].forEach(add);
+    picked.forEach(s => {
+      const tpl = get(s.templateId);
+      if (!tpl) return;
+      (tpl.items || []).forEach((item, i) => {
+        const ch = itemChoice(s.itemChoices, i);
+        measurementsIn(lineFormula(item, ch && ch.brandCode)).forEach(add);
+      });
+      // The roof package price (perSq below), and the gutter footage the
+      // Upgrades card suggests for a leaf guard.
+      if (perSqPriced(tpl)) ['rawSqft', 'pitch', 'waste', 'stories', 'tearOffLayers', 'pipes', 'chimneys', 'skylights', 'cutUpRoof'].forEach(add);
+      if (perSqPriced(tpl) && Number(((window._companyProfile && window._companyProfile.pricing || {}).addonPrices || {}).chimneyFlashLarge) > 0) add('chimneyLarge');
+      if (/^gutters_/.test(String(tpl.category))) add('eaveLf');
+    });
+    // Saved with every roof: the crew-hours estimate reads them (job-hours-logic.js).
+    if (used.rawSqft) ['pitch', 'stories', 'tearOffLayers', 'cutUpRoof'].forEach(add);
+    return used;
+  }
+
+  // The quantity a `follows` line takes from the typed measurements, or null
+  // to keep the template's own.
+  function measuredQty(item, measurements, opts) {
+    const typed = opts && opts.measTyped;
+    const EL = window.EstimateLogic;
+    if (!item || !item.follows || !typed || !EL || typeof EL.calcQuantity !== 'function') return null;
+    if (!followsOf(item).some(k => typeof typed[k] === 'number' && typed[k] >= 0)) return null;
+    const q = EL.calcQuantity(item.follows, EL.buildContext(
+      Object.assign({}, DEFAULT_MEASUREMENTS, measurements, opts.measurements, typed)));
+    return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
+  }
+
+  // Some templates say their size in the name or description: "(60 LF)", "about
+  // 60 feet". When the line follows a measurement, that number does too.
+  function sizedText(text, was, now) {
+    return String(text || '').replace(/(\d+(?:\.\d+)?)( (?:LF|feet|SF)\b)/g, (all, n, unit) =>
+      (unit === ' SF' ? Math.round(Number(n) * now / was) + unit : (Number(n) === was ? now + unit : all)));
   }
 
   // ═════════════════════════════════════════════════════════
@@ -231,6 +312,17 @@
     return Number(v);
   }
 
+  // The floor a template puts under the job. A template marked ownMin lets the
+  // company set it under Company prices (2026-12-26); blank keeps the shipped one.
+  // It is kept as line 9000: lines count up from 0, so no real line gets there.
+  const MIN_SLOT = 9000;   // MUST equal company-prices.js
+  function templateMin(tpl) {
+    const cc = window.NBDCatalogCosts;
+    const own = tpl.ownMin && cc && typeof cc.jobRetail === 'function'
+      ? retailOrNull(cc.jobRetail(jtCostKey(tpl.id, MIN_SLOT))) : null;
+    return own != null ? own : _templateMinOrNaN(tpl.minJobCharge);
+  }
+
   function list() {
     const customs = loadCustoms();
     const usage = loadUsage();
@@ -246,6 +338,14 @@
     };
     const customById = {};
     customs.forEach(t => { if (t && t.id) customById[t.id] = t; });
+    // The company's shared templates (job-templates-shared.js, 2026-12-25): the
+    // owner's own copy is a draft over the shared one, anyone else's is set aside.
+    const shared = window.NBDSharedTemplates;
+    if (shared) shared.all().forEach(t => {
+      if (!t || !t.id) return;
+      if (!customById[t.id]) customs.push(t);
+      if (!customById[t.id] || !shared.isOwner()) customById[t.id] = t;
+    });
     const merged = [];
     const seen = {};
     defaults().forEach(t => {
@@ -254,7 +354,7 @@
       merged.push(withUsage(customById[t.id] || t));
     });
     customs.forEach(t => {
-      if (t && t.id && !seen[t.id]) merged.push(withUsage(t));
+      if (t && t.id && !seen[t.id]) merged.push(withUsage(customById[t.id]));
     });
     return merged;
   }
@@ -262,6 +362,11 @@
   function get(id) {
     if (!id) return null;
     return list().find(t => t.id === id) || null;
+  }
+
+  // This login's own saved copy, or null. For the owner it is the draft.
+  function mine(id) {
+    return loadCustoms().find(t => t && t.id === id) || null;
   }
 
   function categories() {
@@ -287,8 +392,14 @@
   // holding every word come first; when none holds them all, the ones holding
   // the most words show, best first, so a word no template uses ("garage")
   // never empties the list.
+  //
+  // Best match first (2026-12-26): "roof replacement" listed pipe boots ahead
+  // of roof replacements, because the list kept the library's order. Words that
+  // name a category ("roof replacement", "gutter repair") put that category
+  // first, in library order. Then a word in the name counts most, then the
+  // category and job type, the tags, and last the description.
   function searchWords(q) {
-    return String(q || '').toLowerCase().split(/[^a-z0-9&/'-]+/).filter(Boolean);
+    return String(q || '').toLowerCase().replace(/\bre-roof/g, 'reroof').replace(/\bnew roof\b/g, 'roof replacement').replace(/\bnew gutters?\b/g, 'gutter systems').split(/[^a-z0-9&/'-]+/).filter(Boolean);
   }
   function wordHits(t, words) {
     const hay = [t.name, t.description, t.category, (t.tags || []).join(' ')]
@@ -299,6 +410,24 @@
     });
     return n;
   }
+  const tokens = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const flat = a => ' ' + a.join(' ').replace(/s\b/g, '') + ' ';
+  // "roof replacement" is in "Full Roof Replacement": the words name a category.
+  const names = (label, words) => words.length > 1 && flat(tokens(label)).indexOf(flat(words)) !== -1;
+  function matchScore(t, words, label) {
+    if (names(label, words)) return 1000;
+    const name = String(t.name || '').toLowerCase();
+    const nameT = tokens(name), sideT = tokens(label + ' ' + (t.jobType || '')), tagT = tokens((t.tags || []).join(' '));
+    let score = names(name, words) ? 20 : 0;
+    words.forEach(w => {
+      const one = w.length > 3 ? w.replace(/s$/, '') : w;
+      const is = x => x === w || x === one || x === one + 's';
+      score += nameT.some(is) ? 10 : nameT.some(x => x.indexOf(one) === 0) ? 8 : sideT.some(is) ? 8
+        : tagT.some(is) ? 6 : name.indexOf(one) !== -1 ? 4 : 1;
+      if (sideT.some(is)) score += 3;
+    });
+    return score;
+  }
   function search(q, filters) {
     filters = filters || {};
     const words = searchWords(q);
@@ -308,10 +437,70 @@
       return true;
     });
     if (!words.length) return pool;
-    const scored = pool.map((t, i) => ({ t, i, n: wordHits(t, words) })).filter(x => x.n > 0);
+    const cats = categories();
+    const labelOf = t => (cats[t.category] || {}).label || '';
+    const scored = pool.map((t, i) => ({ t, i, n: names(labelOf(t), words) ? words.length : wordHits(t, words) })).filter(x => x.n > 0);
     const all = scored.filter(x => x.n === words.length);
-    if (all.length) return all.map(x => x.t);
-    return scored.sort((a, b) => (b.n - a.n) || (a.i - b.i)).map(x => x.t);
+    const hits = all.length ? all : scored;
+    hits.forEach(x => { x.s = matchScore(x.t, words, labelOf(x.t)); });
+    return hits.sort((a, b) => (b.n - a.n) || (b.s - a.s) || (a.i - b.i)).map(x => x.t);
+  }
+
+  // ═════════════════════════════════════════════════════════
+  // Which lines a new quote starts with (2026-12-22, Joe). A line marked
+  // `optional` starts unticked: the rep adds it on purpose. Every way in asks
+  // startsIncluded() (the build screen, the card price, resolveSelection and
+  // insertIntoV2 with no choices), so they all open on the same lines.
+  // ═════════════════════════════════════════════════════════
+
+  // Optional lines that start ticked, because the template's own scope notes
+  // or customer description make them part of the job. template id → the
+  // line's catalog code, or its name when it is a custom item. A line not
+  // listed starts unticked. Haul-away (DSP HAUL) always starts ticked (Joe,
+  // 2026-12-22): forgotten, it comes out of the company's pocket.
+  const STARTS_TICKED = {
+    jt_rr_wind_10: ['LAB PHOTO'],                   // "Photo documentation is toggled on by default"
+    jt_rr_section_2sq: ['LAB CARP'],                // "Carpentry hours are toggled on"
+    jt_gr_downspout_ext_4ea: ['GTR SPLASH'],        // "splash blocks included by default toggle"
+    jt_sf_fascia_replacement_wrap: ['SFT DMG-R'],   // "Two rot-chase hours included"
+    jt_sf_soffit_replacement_vented: ['SFT DMG-R'], // "Two rot-chase hours toggled on"
+    jt_sf_rot_cutout_fascia_splice: ['RFG DRPE-AL'], // "Drip-edge re-set over the splice is toggled on"
+    jt_sf_rake_board_replacement: ['FSC AL-08'],    // "Aluminum wrap over the new board is toggled on by default"
+    jt_sf_frieze_trim_repair: ['SFT DC'],           // "New aluminum drip cap over the frieze is toggled on"
+    jt_fr_asphalt_best: ['RFG SMT'],                // "confirm soffit intake before removing"
+    jt_fr_two_layer_tearoff: ['DSP OVER'],          // "keep it unless the roof is small"
+    jt_sp_slate_repair_10: ['EQP RJ'],              // "keep it on 9/12+ or 2-story work"
+    jt_se_board_up_dry_in: ['LAB PHOTO'],           // "Photo-document all damage BEFORE covering"
+    jt_ex_entry_door_replace: ['Lockset and deadbolt install'], // "homeowner-supplied hardware ... toggle off"
+    // Description: "and reset a broken post in fresh concrete if needed"
+    jt_ex_fence_repair_2panel: ['Fence post replacement (4x4 PT, set in concrete)']
+  };
+
+  // A company's own template carries the answer on the line (item.startsOff,
+  // written by keepStarts below). One saved before 2026-12-22 has no answer
+  // and keeps starting ticked, as it did the day it was saved: nobody at that
+  // company has been told, and a line dropped quietly is an underquote.
+  function startsIncluded(tpl, item) {
+    if (!item || !item.optional) return true;
+    if (typeof item.startsOff === 'boolean') return !item.startsOff;
+    if (!tpl || tpl.custom === true) return true;
+    if (item.code === 'DSP HAUL') return true;
+    const on = STARTS_TICKED[tpl.id] || [];
+    return on.indexOf(item.code || (item.custom && item.custom.name)) !== -1;
+  }
+
+  // Write the answer onto `copy`'s optional lines, read from `src`: a copy gets
+  // its own id, so the list above would no longer find it.
+  function keepStarts(copy, src) {
+    if (src.custom === true) return;
+    (Array.isArray(copy.items) ? copy.items : []).forEach(item => {
+      if (item && item.optional && typeof item.startsOff !== 'boolean') item.startsOff = !startsIncluded(src, item);
+    });
+  }
+
+  // Does this line go on the quote? The caller's own choice for it wins.
+  function lineIncluded(tpl, item, choice) {
+    return choice ? choice.include !== false : startsIncluded(tpl, item);
   }
 
   // ═════════════════════════════════════════════════════════
@@ -326,6 +515,8 @@
 
   function saveCustom(tpl) {
     if (!tpl || typeof tpl !== 'object' || !(tpl.name || tpl.id)) return null;
+    // Only the owner edits a shared template (Joe, 2026-12-25); others Duplicate it.
+    if (tpl.id && window.NBDSharedTemplates && !window.NBDSharedTemplates.canEdit(tpl.id)) return null;
     const customs = loadCustoms();
     const now = new Date().toISOString();
     const clean = JSON.parse(JSON.stringify(tpl)); // detach from caller/defaults
@@ -334,6 +525,7 @@
     // list() copies that carry them).
     delete clean.useCount;
     delete clean.lastUsedAt;
+    keepStarts(clean, clean);
     if (!clean.id) clean.id = genId(clean.name);
     // COST DATA NEVER LANDS IN THE TEMPLATE DOC (2026-08-18). Templates are
     // uid-scoped (users/{uid}/jobTemplates); costs are company-scoped
@@ -460,6 +652,7 @@
     const src = get(id);
     if (!src) return null;
     const copy = JSON.parse(JSON.stringify(src));
+    keepStarts(copy, src);
     copy.id = genId(src.name);
     copy.name = (src.name || 'Template') + ' (copy)';
     copy.basedOn = src.id;
@@ -481,6 +674,7 @@
         if (own != null) item.custom.fixedRetail = own;
       });
     }
+    if (src.ownMin) copy.minJobCharge = templateMin(src);   // the company's minimum goes along too
     if (cc && typeof cc.jobItem === 'function' && Array.isArray(src.items)) {
       src.items.forEach(function (item, i) {
         if (!item || !item.custom) return;
@@ -509,7 +703,7 @@
     // entirely. Removing a shadow restores the default under the same id,
     // and its usage history still belongs to that template.
     try {
-      if (!defaults().some(d => d && d.id === id)) {
+      if (!get(id)) {
         const usage = loadUsage();
         if (usage[id]) { delete usage[id]; persistUsage(usage); }
       }
@@ -581,12 +775,19 @@
   // library shipped 84 contractor cost pairs to anyone who fetched the URL.
   // See documentation/audit/JOB-TEMPLATE-COST-LEAK-2026-08-18.md.
   function customLineItem(custom, templateId, itemIndex) {
-    const key = jtCostKey(templateId, itemIndex);
     let mat = null, lab = null, costSource = null;
 
+    // custom.priceLike ('<template id>:<item index>', 2026-12-26): the same work
+    // sold in another size (one elevation, whole house). Until the company
+    // prices this line itself it uses that line's private price.
     const cc = window.NBDCatalogCosts;
-    const entry = (cc && typeof cc.jobItem === 'function') ? cc.jobItem(key) : null;
-    const companyRetail = (cc && typeof cc.jobRetail === 'function') ? retailOrNull(cc.jobRetail(key)) : null;
+    const like = String(custom.priceLike || '').split(':');
+    let entry = null, companyRetail = null;
+    [jtCostKey(templateId, itemIndex), like[1] ? jtCostKey(like[0], like[1]) : null].forEach(key => {
+      if (!key || !cc || entry || companyRetail != null) return;
+      entry = typeof cc.jobItem === 'function' ? cc.jobItem(key) : null;
+      companyRetail = typeof cc.jobRetail === 'function' ? retailOrNull(cc.jobRetail(key)) : null;
+    });
     if (entry) {
       mat = Number(entry.materialCost);
       lab = Number(entry.laborCost);
@@ -1018,21 +1219,47 @@
 
   // Validate a brand pick against the item's declared alternatives; an
   // arbitrary code here would bypass the catalog-codes CI validation.
+  // roof-systems.js adds two rules: a pick of the same kind of part from the
+  // roof lineup is valid (the GAF / TAMKO buttons), and a default line this
+  // company does not sell falls to the first option it does.
   function pickBrandCode(item, choice) {
-    if (!choice || !choice.brandCode || choice.brandCode === item.code) return item.code;
     const opts = item.brandOptions || [];
-    return opts.some(o => o && o.code === choice.brandCode) ? choice.brandCode : item.code;
+    const rs = window.NBDRoofSystems;
+    const picked = choice && choice.brandCode;
+    if (picked && picked !== item.code) {
+      if (opts.some(o => o && o.code === picked)) return picked;
+      if (rs && rs.slotOf(item.code) && rs.slotOf(item.code) === rs.slotOf(picked)) return picked;
+    }
+    if (rs && !rs.offered(item.code)) {
+      const sold = opts.find(o => o && rs.offered(o.code));
+      if (sold) return sold.code;
+    }
+    return item.code;
+  }
+
+  // The code one template line is quoted as: the rep's pick, the typed tear-off layers, then
+  // roof-systems.js's rule for a roof that is not GAF's. The preview, the saved quote and the V2 insert all ask here, so they agree.
+  function quotedCode(tpl, entry, item, choice, opts) {
+    const layers = Math.max(Number((opts.measurements || {}).tearOffLayers) || 1, Number((tpl.measurements || {}).tearOffLayers) || 1);
+    const code = window.EstimateLogic.tearOffCode(pickBrandCode(item, choice), layers);
+    const rs = window.NBDRoofSystems;
+    // A cash package carries the line at $0. Everywhere else its cost is billed.
+    if (code !== 'LAB JSP-SYS' || !rs || ((opts.jobMode || 'cash') === 'cash' && perSqPriced(tpl))) return code;
+    const roof = tpl.items.map((it, i) => ({ it, c: itemChoice(entry.itemChoices, i) }))
+      .filter(x => x.it && x.it.code && lineIncluded(tpl, x.it, x.c)).map(x => ({ code: pickBrandCode(x.it, x.c) }));
+    return rs.insuranceLineCode(code, roof, tpl.tierPriced === true ? opts.tier : null);
   }
 
   /**
    * resolveSelection(selection, opts) — canonical UI↔engine contract:
    *   selection: [{ templateId, itemChoices?: { <itemIndex>: {
-   *     include: boolean,              // default true
+   *     include: boolean,              // default true; a line with no choice at all starts as startsIncluded()
    *     qty: number|null,              // fixed-qty override (0 is valid and honored)
    *     brandCode: string|null,        // the PICKED brandOptions code
    *     unitPriceOverride: number|null // rep-typed CUSTOMER retail $/unit
    *   } } }]
-   *   opts: { tier, jobMode, measurements, county }
+   *   opts: { tier, jobMode, measurements, measTyped, county }
+   *   measTyped: the measurements the rep typed (measuredQty above).
    *
    * Measurements context = DEFAULT_MEASUREMENTS ← each selected template's
    * (possibly partial) measurements, in selection order ← opts.measurements
@@ -1050,7 +1277,8 @@
    * opts.tier is honored only when a selected template is tierPriced.
    * Returns {lines, totals, measurements, minJobCharge, county,
    *          sourceTemplates, warnings, tierApplies, warrantyKind,
-   *          warrantyParts}.
+   *          warrantyParts, printed}. printed: templateId → {name,
+   *          description} where a measured size replaced the template's own.
    */
   // estimate-builder-v2.js lineItemSettings: { materialMarkupPct, overheadPct,
   // profitPct, roundTo }, real numbers only. {} when that file is not loaded
@@ -1105,7 +1333,7 @@
   // { days, short }: the upper end of the template's duration. Up to 4 hours
   // (or "Half day") is a short day; a longer job counts whole days.
   function crewDaysOf(tpl) {
-    if (tpl && Number(tpl.crewDays) > 0) return { days: Number(tpl.crewDays), short: false };
+    if (tpl && Number(tpl.crewDays) > 0) return { days: Number(tpl.crewDays), short: tpl.crewShort === true };
     const h = String((tpl && tpl.durationHint) || '').toLowerCase();
     if (/half\s*day/.test(h)) return { days: 1, short: true };
     const m = /(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?\s*(day|days|hour|hours|hr|hrs)\b/.exec(h);
@@ -1145,7 +1373,9 @@
     const perDay = short ? (shortRate != null ? shortRate : full) : full;
     if (!(Number(perDay) > 0)) return off;
     const crewCostCents = Math.round(Number(perDay) * 100) * days;
-    const matCents = Math.max(0, Math.round(Number(t.materialCost || 0) * 100));
+    // internal.materialCost is what the company pays; materialCost is what the price is built on.
+    const paid = t.internal && t.internal.materialCost != null ? t.internal.materialCost : t.materialCost;
+    const matCents = Math.max(0, Math.round(Number(paid || 0) * 100));
     const labCents = Math.max(0, Math.round(Number(t.laborCost || 0) * 100));
     const costCents = matCents + Math.max(labCents, crewCostCents);
     const MF = (typeof window !== 'undefined') && window.NBDMarginFloor;
@@ -1181,12 +1411,20 @@
     return PKG_TIER_LABEL[tier] || tier;
   }
   const NONE = 0;
+  // perSq.garage marks a garage billed beside its house: its own line, its own size.
   function packageLine(perSq, tier) {
     const sq = Math.round(Number(perSq.sq) * 100) / 100;
+    const squares = sq + (sq === 1 ? ' roofing square' : ' roofing squares');
+    const garage = perSq.garage === true;
     return {
-      code: 'JT PKG-' + String(tier).toUpperCase(),
-      name: tierLabelOf(tier) + ' roof system (' + sq + ' SQ)',
-      desc: 'Complete roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
+      code: 'JT PKG-' + String(tier).toUpperCase() + (garage ? '-GARAGE' : ''),
+      // A house billed at the company's minimum says both sizes on this line (Lincoln,
+      // 2026-12-27): the saved row, the PDF, the portal and the contract print the name.
+      name: tierLabelOf(tier) + ' roof system' + (perSq.minSqApplied || garage
+        ? ' — ' + (garage ? 'Garage roof. ' : '') + 'Roof size used for this estimate: ' + Math.round(perSq.rawSqft).toLocaleString('en-US') + ' square feet before waste. ' +
+          (garage ? 'Priced at this garage\'s own size: ' : 'Minimum pricing applies: priced at ') + squares + '. One roofing square = 100 square feet.'
+        : ' (' + sq + ' SQ)'),
+      desc: 'Complete ' + (garage ? 'garage ' : '') + 'roof replacement at the ' + tierLabelOf(tier) + ' package rate, including the scope listed below.',
       category: 'roofing', unit: 'JOB', qtyOverride: 1,
       // No cost of its own: the scope lines it includes carry the cost.
       materialCost: NONE, laborCost: NONE, costUnset: false,
@@ -1195,6 +1433,91 @@
       fixedRetail: Math.round(Number(perSq.subtotal) * 100) / 100,
       tier: 'any', source: 'job-template-package', tags: ['roof-package']
     };
+  }
+
+  // choice.flatPrice (quick proposal, 2026-12-26): the company's own all-in price
+  // per unit for this line. 0 = covered by another line's price, printed
+  // "Included" like a roof package's scope. The line keeps its cost.
+  function flatPrice(line, choice) {
+    const v = choice ? retailOrNull(choice.flatPrice) : null;
+    if (v == null) return;
+    line.fixedRetail = v;
+    line.costUnset = false;
+    if (v === 0) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
+  }
+
+  // Billed at its own size, with no house minimum, only when every roof priced per
+  // square on the quote is a garage or shed. A garage beside a house does not take
+  // the minimum off the house (Joe, 2026-12-27).
+  function onlySmallBuildings(tpls) {
+    const roofs = (tpls || []).filter(t => t && perSqPriced(t));
+    return roofs.length > 0 && roofs.every(t => t.smallBuilding === true);
+  }
+
+  // ─── A garage roof beside the house (Joe 2026-12-27) ─────────────────
+  // One set of measurements used to size both, so the garage's own roof was in no
+  // price. With a house and a garage picked together the garage has its own size
+  // box (measurements.garageSqft, before waste) and pitch, its own package line, and
+  // its own material quantities. The permit, dumpster, delivery and any job
+  // minimum are the job's, and stay on the house.
+  function isGarage(tpl) { return perSqPriced(tpl) && tpl.smallBuilding === true; }
+  function garageBesideHouse(tpls) {
+    const roofs = (tpls || []).filter(perSqPriced);
+    return roofs.some(isGarage) && !roofs.every(isGarage);
+  }
+  // The garage's own measurements, or null when its size was not typed. Its edges
+  // start from the template's garage, scaled to this one.
+  function garageMeasurements(tpl, m) {
+    const sqft = Number(m && m.garageSqft);
+    if (!(Number.isFinite(sqft) && sqft > 0)) return null;
+    const own = Object.assign({}, DEFAULT_MEASUREMENTS, tpl.measurements || {});
+    const k = Math.sqrt(sqft / (Number(own.rawSqft) || sqft));
+    const pitch = Number(m.garagePitch) >= 0 && m.garagePitch !== '' && m.garagePitch != null ? Number(m.garagePitch) : 6;
+    const eng = perSqEngine();
+    const out = Object.assign({}, own, { rawSqft: sqft, pitch: pitch, stories: 1, cutUpRoof: false,
+      waste: eng ? eng.wasteFactorForPitch(pitch / 12) : 1.15, tearOffLayers: Number(m.tearOffLayers) || 1 });
+    ['ridgeLf', 'eaveLf', 'rakeLf', 'hipLf', 'valleyLf', 'wallLf'].forEach(x => { out[x] = Math.round((Number(own[x]) || 0) * k); });
+    return out;
+  }
+  // A garage line's quantity at the garage's own size (null: no formula, one each).
+  function garageQty(item, base, gm, items) {
+    const EL = window.EstimateLogic;
+    if (item.custom || !EL || typeof EL.calcQuantity !== 'function') return null;
+    const ctx = EL.buildContext(gm);
+    // No underlayment under this garage's own ice & water either.
+    ctx.undlSq = Math.max(0, ctx.sq - EL.iceUnderSq(items, ctx, (l) => EL.calcQuantity(EL.inferQtyFormula(l, ctx.qtyRules), ctx)));
+    const q = EL.calcQuantity(base.qtyFormula || EL.inferQtyFormula(base, ctx.qtyRules), ctx);
+    return (isFinite(q) && q >= 0) ? Math.round(q * 100) / 100 : null;
+  }
+
+  // ─── New gutters at the company's own prices (Joe 2026-12-27) ────────
+  // A template that says `pricing: 'gutterRates'` (the full gutter job, with and
+  // without guards) is priced from the same Settings prices as every other gutter
+  // quote: feet x the per-foot price, plus each downspout, plus the company's
+  // guard price. The visit, hangers, corners and haul-away are inside the
+  // per-foot price. Only once a company set both its gutter price and its
+  // downspout price; else, and on an insurance job or steel or copper gutter,
+  // the lines keep their own prices, as before. No price lives here.
+  const PLAIN_GUTTER = 'GTR 5K-AL';
+  function gutterRates(tpl, choices, stories) {
+    if (!tpl || tpl.pricing !== 'gutterRates') return null;
+    const cp = (typeof window !== 'undefined' && window._companyProfile && window._companyProfile.pricing) || {};
+    const p = cp.addonPrices || {}, B = window.EstimateBuilderV2;
+    if (!(Number(p.guttersLf) > 0) || !(Number(p.downspoutEach) > 0) || !B || typeof B.gutterRateFor !== 'function') return null;
+    const run = (tpl.items || []).findIndex(i => i && i.code === PLAIN_GUTTER);
+    if (run === -1 || pickBrandCode(tpl.items[run], itemChoice(choices, run)) !== PLAIN_GUTTER) return null;
+    const mesh = (cp.upgradePrices || {}).leafblaster_pro_micromesh;
+    return { foot: B.gutterRateFor(p, stories), drop: Number(p.downspoutEach),
+      mesh: mesh && Number(mesh.cents) > 0 ? Number(mesh.cents) / 100 : null };
+  }
+  function gutterPrice(line, item, rates) {
+    if (item.optional) return;                                   // an extra keeps its own price
+    if (line.code === PLAIN_GUTTER) line.fixedRetail = rates.foot;
+    // Sold by the downspout, listed by the foot: `drops` is how many the line's own footage makes.
+    else if (Number(item.drops) > 0 && Number(item.qty) > 0) line.fixedRetail = rates.drop * Number(item.drops) / Number(item.qty);
+    else if (/^GTR GG-/.test(line.code)) { if (line.code === 'GTR GG-MIC' && rates.mesh != null) line.fixedRetail = rates.mesh; else return; }
+    else { line.fixedRetail = 0; line.inGutterPrice = true; line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package'); }
+    line.costUnset = false;
   }
 
   function resolveSelection(selection, opts) {
@@ -1209,6 +1532,7 @@
     const lineItems = [];
     const sourceTemplates = [];
     const usedTpls = [];
+    const printed = {};
     const seenSingleton = {};   // code → { line, qty: effective fixed qty }
     const measurements = Object.assign({}, DEFAULT_MEASUREMENTS);
     let minJobCharge = null;
@@ -1216,6 +1540,16 @@
     const xact = window.NBD_XACT_CATALOG;
     const perSqOn = (opts.jobMode || 'cash') === 'cash' && !!perSqEngine();
     let perSqTier = null;
+    // Does this job's town need a permit? (Joe, 2026-12-26) opts.permit: true = yes,
+    // charge it; false = no; null = asked and not answered yet, so nothing is charged
+    // and createEstimate refuses. Left out (a price range, the editor) = as before.
+    const noPermit = opts.permit === false || opts.permit === null;
+    let permitAsk = false;
+    const tplOf = id => (opts.draftTemplate && opts.draftTemplate.id === id) ? opts.draftTemplate : get(id);
+    // A house and a garage on one quote: is the garage's own size typed yet?
+    const garageAsk = garageBesideHouse(sel.map(e => tplOf(e.templateId)).filter(Boolean));
+    const garageSized = garageAsk && Number((opts.measurements || {}).garageSqft) > 0;
+    let garageM = null;
 
     sel.forEach(entry => {
       // opts.draftTemplate: the template open in the editor, priced before it
@@ -1230,10 +1564,17 @@
       usedTpls.push(tpl);
       const inPackage = perSqOn && perSqPriced(tpl);
       if (inPackage && !perSqTier) perSqTier = tpl.defaultTier || 'better';
+      const gm = garageSized && isGarage(tpl) ? garageMeasurements(tpl, Object.assign({}, measurements, opts.measurements)) : null;
+      if (gm) garageM = gm;
+      const garageItems = () => (tpl.items || []).map((it, n) => {
+        const c = itemChoice(entry.itemChoices, n);
+        return it && it.code && lineIncluded(tpl, it, c) ? { code: quotedCode(tpl, entry, it, c, opts) } : null;
+      });
 
       // Overlay, never wholesale: a template's PARTIAL measurements object
       // (e.g. {deckReplacePct: 1}) merges over the typical-house defaults.
-      if (tpl.measurements && typeof tpl.measurements === 'object') {
+      // A garage with its own size never resizes the house.
+      if (!gm && tpl.measurements && typeof tpl.measurements === 'object') {
         Object.assign(measurements, tpl.measurements);
       }
       // Floor: MAX across selected templates — merging a repair into a
@@ -1241,15 +1582,23 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
 
+      const gutters = perSqOn ? gutterRates(tpl, entry.itemChoices,
+        (opts.measurements && opts.measurements.stories) || measurements.stories) : null;
+      let resized = null; // first line that followed a measurement: its size before and after
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) return;
+        // A typed line quantity wins over the measurement.
+        const measured = (choice && choice.qty != null) ? null
+          : gm ? measuredQty(item, gm, { measurements: gm, measTyped: { rawSqft: gm.rawSqft } }) : measuredQty(item, measurements, opts);
+        const own = Number(item.custom ? item.custom.qty : item.qty);
+        if (measured != null && !resized && own > 0) resized = { was: own, now: measured };
 
         // Custom item — explicit costs + fixed qty, synthetic JT code.
         if (item.custom) {
@@ -1257,7 +1606,7 @@
           if (!c.name) return;
           const line = customLineItem(c, tpl.id, itemSlot(item, i));
           const qty = (choice && choice.qty != null) ? Number(choice.qty)
-            : (c.qty != null ? Number(c.qty) : 1);
+            : (measured != null ? measured : (c.qty != null ? Number(c.qty) : 1));
           // An add-on line (item.adder, 2026-12-13: reseal and guard reset
           // adders) starts at qty 0 and only joins the estimate once the rep
           // gives it a count, so a customer never sees "0 EA $0.00" rows.
@@ -1283,15 +1632,20 @@
             line.includedInPackage = true;
             line.tags = (line.tags || []).concat('in-roof-package');
           }
+          if (!inPackage) flatPrice(line, choice);
           if (isUnpriced(line)) unpricedLines.push(line.name);
           lineItems.push(line);
           return;
         }
 
         if (!item.code) return;
-        const code = pickBrandCode(item, choice);
+        const picked = quotedCode(tpl, entry, item, choice, opts);
+        // The permit line follows the job's address (opts.addr): Kentucky's on a Kentucky job.
+        const permit = (xact && typeof xact.permitLine === 'function') ? xact.permitLine(picked, opts.addr) : null;
+        const code = permit ? permit.code : picked;
+        if (permit) { permitAsk = true; if (noPermit) return; }
         const rawQty = (choice && choice.qty != null) ? choice.qty
-          : (item.qty != null ? item.qty : null);
+          : (measured != null ? measured : (item.qty != null ? item.qty : null));
         const fixedQty = (rawQty !== null && rawQty !== '' && isFinite(Number(rawQty)))
           ? Number(rawQty) : null;
         // A catalog add-on line (item.adder, 2026-12-13: the reseal template's
@@ -1305,6 +1659,13 @@
           // order-dependent undercharge (DSP HAUL 1 vs 2).
           const eff = fixedQty != null ? fixedQty : 1;
           const prev = seenSingleton[code];
+          // The gutter price covers the gutter crew's own trip and haul, not the
+          // other job's on the same quote: that one is charged as usual.
+          if (prev.line.inGutterPrice && !gutters && !inPackage) {
+            delete prev.line.inGutterPrice;
+            prev.line.fixedRetail = prev.own;
+            prev.line.tags = prev.line.tags.filter(t => t !== 'in-roof-package');
+          }
           if (eff > prev.qty) {
             prev.qty = eff;
             prev.line.qtyOverride = eff;
@@ -1327,9 +1688,15 @@
         // Non-destructive — spread a fresh object so the catalog's
         // original stays untouched (matches getCurrentEstimate).
         const line = Object.assign({}, base);
+        if (permit) line.name = permit.name;
+        const garageOwn = gm && fixedQty == null && !SINGLETON_CODES[code] ? garageQty(item, base, gm, garageItems()) : null;
+        if (garageOwn === 0) return; // no steep charge, valley or hip on this garage
         if (fixedQty != null) {
           line.qtyOverride = fixedQty;
-        }
+        } else if (garageOwn != null) {
+          line.qtyOverride = garageOwn;
+        } else if (autoCharge(code)) line.autoCharge = true;
+        if (gm && !SINGLETON_CODES[code]) line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('garage-roof');
         if (choice && choice.unitPriceOverride != null) {
           // Same semantics as the custom-item path above.
           line.materialCost = 0;
@@ -1344,12 +1711,21 @@
           line.includedInPackage = true;
           line.tags = (Array.isArray(line.tags) ? line.tags : []).concat('in-roof-package');
         }
+        if (!inPackage) flatPrice(line, choice);
+        if (gutters && !(choice && (choice.flatPrice != null || choice.unitPriceOverride != null))) gutterPrice(line, item, gutters);
         if (SINGLETON_CODES[code]) {
-          seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1 };
+          seenSingleton[code] = { line, qty: fixedQty != null ? fixedQty : 1, own: base.fixedRetail };
         }
         lineItems.push(line);
       });
+      if (resized && resized.now > 0 && resized.now !== resized.was) {
+        printed[tpl.id] = { name: sizedText(tpl.name, resized.was, resized.now), description: sizedText(tpl.description, resized.was, resized.now) };
+        usedTpls[usedTpls.length - 1] = Object.assign({}, tpl, printed[tpl.id]);
+      }
     });
+
+    // The shop's own repair minimum (quick proposal): raises the floor, never lowers it.
+    if (Number(opts.minJobCharge) > 0) minJobCharge = Math.max(minJobCharge || 0, Number(opts.minJobCharge));
 
     if (opts.measurements && typeof opts.measurements === 'object') {
       Object.assign(measurements, opts.measurements);
@@ -1387,10 +1763,15 @@
       mode: opts.jobMode || 'cash',
       county: county
     };
+    // Economy names no shingle line on the customer's paper (roof-systems.js).
+    const rsys = window.NBDRoofSystems;
+    if (rsys && tierApplies) lineItems.forEach(l => { l.name = rsys.customerName(l.code, settings.tier, l.name); });
+    if (rsys && perSqTier) lineItems.forEach(l => { if (l.includedInPackage) l.name = rsys.packageLineName(l.code, l.name, lineItems); });
+    lineItems.forEach(l => { if ((l.tags || []).indexOf('garage-roof') !== -1) l.name += ' (garage)'; });
     // The roof package line (perSqPriced above): one priced line for the
     // selected tier, computed by the per-square engine from this estimate's
     // measurements. The rest of the scope rides inside it.
-    let perSq = null;
+    let perSq = null, garageSq = null;
     if (perSqTier) {
       const m = measurements;
       // The waste factor typed on the estimate prices the package when it is
@@ -1400,13 +1781,21 @@
       const pitchWaste = eng.wasteFactorForPitch(eng.parsePitch(String(m.pitch || 6) + '/12'));
       perSq = eng.calculatePerSq({
         wasteFactorOverride: (Number.isFinite(typedWaste) && typedWaste > pitchWaste) ? typedWaste : undefined,
-        tier: settings.tier, mode: 'cash', county: county,
+        tier: settings.tier, mode: 'cash', county: county, noPermit: noPermit,
         // Pitch as rise/12, as the V2 handoff below sends it: parsePitch reads a
         // bare 2 or less as the ratio itself, so a 2/12 roof priced as 24/12.
         rawSqft: m.rawSqft, pitch: String(m.pitch || 6) + '/12', stories: m.stories, tearOffLayers: m.tearOffLayers,
         pipes: m.pipes, cutUpRoof: m.cutUpRoof === true, hasChimneyFlash: Number(m.chimneys) > 0,
+        chimneyLarge: m.chimneyLarge === true, smallBuilding: onlySmallBuildings(usedTpls),
         hasSkylightFlash: Number(m.skylights) > 0
       });
+      if (garageM) {
+        garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
+          rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
+          smallBuilding: true, besideHouse: true });
+        garageSq.garage = true;
+        lineItems.unshift(packageLine(garageSq, settings.tier));
+      }
       if (perSq && Number(perSq.subtotal) > 0) lineItems.unshift(packageLine(perSq, settings.tier));
       else warnings.push('Roof package price could not be worked out (check the roof measurements).');
     }
@@ -1431,16 +1820,25 @@
       county,
       sourceTemplates,
       warnings,
+      printed,
       tierApplies,
       warrantyKind: warranty.kind,
       warrantyParts: warranty.parts,
+      // The permit question applies (a permit line, or a roof package that carries one), and its answer.
+      permitAsk: permitAsk || !!perSq,
+      permitNeeded: (permitAsk || perSq) && typeof opts.permit === 'boolean' ? opts.permit : null,
       // The Round to this resolve priced at: the upgrade path unwinds a
       // floored total at the SAME step (applyUpgrades → totalsWithUpgrades).
       roundTo: settings.roundTo,
       ratesNote,
+      // A house and a garage are picked: is the garage's own roof size still missing?
+      garageOpen: garageAsk && !garageSized,
+      garageRoof: garageM ? { sqft: Math.round(garageM.rawSqft), pitch: garageM.pitch,
+        sq: Math.round(garageM.rawSqft * garageM.waste) / 100 } : null,
+      garageRetail: garageSq ? garageSq.subtotal : null,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
-        smallRoofApplied: perSq.smallRoofApplied === true } : null,
+        smallRoofApplied: perSq.smallRoofApplied === true, minSqApplied: perSq.minSqApplied === true, rawSqft: perSq.rawSqft } : null,
       // The tax choice travels to the saved estimate, so reopening it in the
       // V2 builder prices with the same choice (true / false / null = default).
       taxOn: opts.taxOn === true ? true : (opts.taxOn === false ? false : null)
@@ -1561,6 +1959,7 @@
       warrantyParts:   warrantyParts.map(p => ({ name: String((p && p.name) || ''), kind: (p && p.kind) || null })),
       repairWarranty:  repairWarranty,
       warrantyPackage: warrantyPackage,
+      ...(typeof resolved.permitNeeded === 'boolean' ? { permitNeeded: resolved.permitNeeded } : {}),
       // Customer association
       leadId:          meta.leadId || null,
       addr:            meta.addr || '',
@@ -1584,9 +1983,18 @@
       rakeLf:          num(m.rakeLf),
       valleyLf:        num(m.valleyLf),
       wallLf:          num(m.wallLf),
+      eaveOverhangIn:  num(m.eaveOverhangIn),
       chimneys:        num(m.chimneys),
       skylights:       num(m.skylights),
       cutUpRoof:       !!m.cutUpRoof,
+      chimneyLarge:    m.chimneyLarge === true,
+      smallBuilding:   onlySmallBuildings((resolved.sourceTemplates || []).map(get)),
+      minSqRule:       1,
+      deckRule:        1,
+      // The garage priced beside the house: its own size, for the crew sheet and the hours.
+      ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
+      qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,
+      autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
       rows: (est.lines || []).map(line => {
         const matT = Number(line.materialTotal) || 0;
@@ -1899,6 +2307,19 @@
       err.unpricedLines = names;
       throw err;
     }
+    // The permit question has no answer: refused, so a permit is only ever
+    // charged on a yes and no quote goes out with it open (Joe, 2026-12-26).
+    if (resolved.permitAsk && resolved.permitNeeded === null) {
+      const err = new Error('[JobTemplates] permit question not answered');
+      err.permitUnanswered = true;
+      throw err;
+    }
+    // A garage picked with a house and no size for it: its roof is in no price.
+    if (resolved.garageOpen) {
+      const err = new Error('[JobTemplates] garage roof size not typed');
+      err.garageUnsized = true;
+      throw err;
+    }
     // Under the crew day-rate floor (dayRateFloor above): refused, so a
     // template job never goes out underwater. opts.allowBelowFloor is the
     // owner's / company admin's own confirmed exception, asked by the UI.
@@ -1962,7 +2383,7 @@
    *   - non-singleton collisions involving a formula-driven occurrence →
    *     one entry, NO qty override + a verify-qty warning.
    * unitPriceOverride never carries into the builder (warned).
-   * Returns { entries, measurements, minJobCharge, warnings } — merged over
+   * Returns { entries, measurements, minJobCharge, warnings, optionalLeftOff } — merged over
    * the addScopeEntries result (added/skipped) when the V2 UI is open.
    */
   function insertIntoV2(selection, opts) {
@@ -1974,6 +2395,7 @@
     let measurements = null;
     let minJobCharge = null;
     let anyPriceOverride = false;
+    let optionalLeftOff = 0;  // optional lines not inserted; the caller can say so
 
     const usedIds = [];
     sel.forEach(entry => {
@@ -1990,27 +2412,32 @@
       // Only a real number counts (2026-10-05 bug #9): Number('abc') is NaN,
       // Math.max(…, NaN) is NaN and `total < NaN` is false, so one bad
       // template value used to drop EVERY valid floor in the selection.
-      const tplMin = _templateMinOrNaN(tpl.minJobCharge);
+      const tplMin = templateMin(tpl);
       if (Number.isFinite(tplMin)) {
         minJobCharge = Math.max(minJobCharge != null ? minJobCharge : 0, tplMin);
       }
       (tpl.items || []).forEach((item, i) => {
         if (!item) return;
         const choice = itemChoice(entry.itemChoices, i);
-        if (choice && choice.include === false) return;
+        if (!lineIncluded(tpl, item, choice)) {
+          if (item.optional) optionalLeftOff++;
+          return;
+        }
         if (choice && choice.unitPriceOverride != null) anyPriceOverride = true;
+        const measured = (choice && choice.qty != null) ? null : measuredQty(item, measurements, opts);
         let code, qty;
         if (item.custom) {
           if (!item.custom.name) return;
           code = customCode(tpl.id, itemSlot(item, i));
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.custom.qty != null ? item.custom.qty : 1);
+            : (measured != null ? measured : (item.custom.qty != null ? item.custom.qty : 1));
           if (item.adder === true && !(Number(qty) > 0)) return; // same as resolveSelection
         } else {
           if (!item.code) return;
-          code = pickBrandCode(item, choice);
+          code = quotedCode(tpl, entry, item, choice, opts);
+          if (opts.permit === false && /^PRM RES-/.test(code)) return; // the town needs none
           qty = (choice && choice.qty != null) ? choice.qty
-            : (item.qty != null ? item.qty : null);
+            : (measured != null ? measured : (item.qty != null ? item.qty : null));
         }
         const fixedQty = (qty !== null && qty !== '' && isFinite(Number(qty)))
           ? Number(qty) : null;
@@ -2038,7 +2465,8 @@
         // formula — leave the builder's formula in charge and flag it.
         warnings.push(code + ': measurement-driven; verify qty after insert');
       }
-      return { code, overrides };
+      const auto = overrides.qty == null && autoCharge(code);
+      return auto ? { code, overrides, auto: true } : { code, overrides };
     });
 
     if (anyPriceOverride) {
@@ -2049,6 +2477,11 @@
       measurements = Object.assign(measurements || {}, opts.measurements);
     }
     if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
+    // The builder holds one roof, so a garage typed here does not go with it.
+    if (measurements) { delete measurements.garageSqft; delete measurements.garagePitch; }
+    if (garageBesideHouse(usedIds.map(get).filter(Boolean))) {
+      warnings.push('The builder prices one roof: the garage roof is not in its price. Save the quote from Job Templates to price both.');
+    }
 
     // Stickiness: entries were built for these templates — stamp usage
     // whether the V2 UI consumes them or the caller gets the raw result.
@@ -2059,12 +2492,13 @@
     const D = (typeof window !== 'undefined' && window.NBDCarePlanDiscount) || null;
     const workKind = D ? D.workKindOfTemplates(usedIds.map(get).filter(Boolean)) : null;
     if (window.EstimateV2UI && typeof window.EstimateV2UI.addScopeEntries === 'function') {
-      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind }) || {};
+      const result = window.EstimateV2UI.addScopeEntries(entries, measurements, { minJobCharge, workKind, permit: opts.permit }) || {};
       return Object.assign({}, result, {
+        optionalLeftOff,
         warnings: warnings.concat(Array.isArray(result.warnings) ? result.warnings : [])
       });
     }
-    return { entries, measurements, minJobCharge, warnings };
+    return { entries, measurements, minJobCharge, warnings, optionalLeftOff };
   }
 
   // UI passthrough — the engine loads before (or without) the UI file.
@@ -2091,6 +2525,7 @@
 
     list,
     get,
+    mine,
     categories,
     search,
 
@@ -2104,9 +2539,15 @@
     adoptLegacyCosts,
     jtCostKey,
     itemSlot,
+    startsIncluded,
     deckShare,
+    followsOf,
+    measurementsUsed,
+    measuredQty,
     isUnpriced,
     perSqPriced,
+    garageBesideHouse,
+    isGarage,
     dayRateFloor,
     crewSizeOf,
     crewDaysOf,
@@ -2146,6 +2587,7 @@
   // when the SDK isn't ready, so a standalone/offline load is a no-op).
   try {
     hydrateFromCloud();
+    if (window.NBDSharedTemplates) window.NBDSharedTemplates.refresh();
   } catch (e) {
     console.error('[JobTemplates] cloud hydrate failed:', e);
   }

@@ -15,7 +15,9 @@
  *     milestone, a price per sheet, "deposit" or "milestones") for that copy,
  *     and name a co-owner who signs their own boxes after the first signer,
  *   - create a signing link for that copy WITHOUT sending anything: the
- *     link is minted with sendEmail:false and shown for the rep to copy.
+ *     link is minted with sendEmail:false and shown for the rep to copy,
+ *   - share a template with the team (2026-12-22): teammates see it here and
+ *     fill copies for their own customers, and only its owner can change it.
  *
  * ?use=<id> opens "Fill for a customer" for that template (the Template
  * Library's Roofing Contract row comes here when a template replaces it).
@@ -78,6 +80,7 @@ let addressFromRecord = '';   // what the address box was last set to from a rec
 let nameFromRecord = '';      // …and the homeowner box, by its button
 
 let uid = '';
+let canShare = false;  // the company's owner, a company_admin or a manager (the server decides)
 let templates = [];
 let leads = null;      // loaded on first "Fill for a customer"
 let fillTemplateId = '';
@@ -154,7 +157,19 @@ function renderTemplates() {
     head.appendChild(node('span', 'pt-item-meta',
       `${t.pageCount} page${t.pageCount === 1 ? '' : 's'} · ${t.signerFieldCount} signer field${t.signerFieldCount === 1 ? '' : 's'} · ${t.fillCount} filled in`));
     if (t.replaces === 'contract') head.appendChild(node('span', 'pt-badge', 'Used for Roofing Contract'));
+    if (t.shared) head.appendChild(node('span', 'pt-badge', t.mine === false ? 'From your team' : 'Shared with your team'));
     li.appendChild(head);
+    const fillBtn = node('button', 'es-apply', 'Fill for a customer');
+    fillBtn.type = 'button';
+    fillBtn.addEventListener('click', () => openFill(t.id));
+    // A teammate's template: fill it in, nothing else.
+    if (t.mine === false) {
+      const only = node('div', 'pt-row');
+      only.appendChild(fillBtn);
+      li.appendChild(only);
+      el.list.appendChild(li);
+      return;
+    }
 
     const sigLabel = node('label', 'pt-label', 'Contractor signature line');
     const sigId = 'ptSig_' + t.id;
@@ -186,12 +201,19 @@ function renderTemplates() {
     canc.appendChild(node('span', null, 'This PDF already has its own Notice of Cancellation pages'));
     li.appendChild(canc);
 
+    if (canShare) {
+      const share = node('label', 'pt-check');
+      const shareBox = node('input'); shareBox.type = 'checkbox'; shareBox.checked = !!t.shared;
+      shareBox.addEventListener('change', () => save(t, { shared: shareBox.checked },
+        shareBox.checked ? 'Your team can fill this one in now. Only you can change it.' : 'Only you can see this one now. Copies already made stay with their customers.'));
+      share.appendChild(shareBox);
+      share.appendChild(node('span', null, 'Share with my team'));
+      li.appendChild(share);
+    }
+
     const actions = node('div', 'pt-row');
     const place = node('a', 'es-ghost pt-linkbtn', t.signerFieldCount + t.fillCount ? 'Edit fields' : 'Place fields');
     place.href = '/pro/esign-setup?template=' + encodeURIComponent(t.id);
-    const fillBtn = node('button', 'es-apply', 'Fill for a customer');
-    fillBtn.type = 'button';
-    fillBtn.addEventListener('click', () => openFill(t.id));
     actions.appendChild(place); actions.appendChild(fillBtn);
     li.appendChild(actions);
     el.list.appendChild(li);
@@ -429,6 +451,8 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) { location.href = '/pro/login?next=' + encodeURIComponent(location.pathname + location.search); return; }
   uid = user.uid;
   try {
+    const claims = (await user.getIdTokenResult()).claims || {};
+    canShare = claims.role !== 'viewer' && (!claims.companyId || claims.companyId === uid || claims.role === 'company_admin' || claims.role === 'manager');
     await loadTemplates();
     setStatus(templates.length ? '' : 'Add your first template below.');
     const use = new URLSearchParams(location.search).get('use');
