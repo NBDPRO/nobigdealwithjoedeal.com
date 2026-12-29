@@ -5000,6 +5000,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── JOB SHEET LINKS FOR A SUB (admin-SDK only) ─────
+    // functions/sub-signoff.js (2026-12-29): the doc id is the SHA-256 of a
+    // no-login link's token. The office page asks the subSignoffLink callable.
+    match /sub_signoff_links/{tokenHash} {
+      allow read, write: if false;
+    }
+
     // ── REMOTE-SIGNING TOKENS (admin-SDK only) ─────────
     // Signatures PR4/5. createSignRequest mints these; the homeowner
     // signs via the public getSignDocument / submitSignature endpoints
