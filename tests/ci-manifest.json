@@ -413,6 +413,7 @@
     "escape-layering-2026-11-06.test.js",
     "cron-heartbeat.test.js",
     "cust-id-prefix.test.js",
+    "flat-area-and-units-2026-12-29.test.js",
     "intl-formatter-cache-2026-10-26.test.js",
     "cust-id-platform-veto.test.js",
     "customer-id-mint.test.js",
