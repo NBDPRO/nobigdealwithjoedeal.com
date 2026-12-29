@@ -861,7 +861,7 @@ window.NBDDocGen = {
                                { role: 'homeowner', label: 'Homeowner',                       required: true },
                                { role: 'rep',       label: 'Authorized NBD Representative',   required: true },
                              ] },
-    inspectionInsurance:   { name: 'Roof Damage Report (Insurance)',  template: 'renderInspectionInsurance' },
+    inspectionInsurance:   { name: 'Roof Condition Report (Insurance)',  template: 'renderInspectionInsurance' },
     // 20 document types with dedicated render functions in
     // document-generator-templates.js. Each produces a fully branded,
     // professional document specific to its purpose. Falls back to
@@ -3945,6 +3945,8 @@ window.NBDDocGen = {
               ${recommendationsHTML}
             </div>
 
+            <p style="font-size: 10px; margin: 0.1in 0;">This roof inspection report was prepared by a roofing contractor and covers only what could be seen on the day we checked the roof. It is not a home inspection, a warranty or a guarantee.</p>
+
             <!-- NEXT STEPS -->
             <div class="section" style="background-color: ${this._resolveCompany().colors.lightGray}; border-left: 3px solid ${this._resolveCompany().colors.primary}; padding: 0.15in;">
               <div class="section-title">Next Steps</div>
@@ -3955,7 +3957,8 @@ window.NBDDocGen = {
 
             <!-- WHO CHECKED THE ROOF -->
             <div class="section">
-              <div class="section-title">Checked By</div>
+              <div class="section-title">Signatures</div>
+              ${merged.inspectorName ? `<div style="margin: 0.1in 0;">Checked by: ${this._escHtml(merged.inspectorName)}</div>` : ''}
               ${this.renderSignatureBlock(
                 (Array.isArray(data.signers) && data.signers.length)
                   ? data.signers
@@ -4035,7 +4038,7 @@ window.NBDDocGen = {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${this._docTitleCompany()} - Roof Damage Report</title>
+        <title>${this._docTitleCompany()} - Roof Condition Report</title>
         ${this.getSharedCSS()}
       </head>
       <body>
@@ -4046,7 +4049,7 @@ window.NBDDocGen = {
         <div class="document-container">
           ${this.renderHeader(merged)}
 
-          <div class="document-title">Roof Damage Report</div>
+          <div class="document-title">Roof Condition Report</div>
 
           <div class="document-subtitle">
             <div><strong>Claim Number:</strong> {{claimNumber}}</div>
@@ -4067,9 +4070,9 @@ window.NBDDocGen = {
 
             <!-- DAMAGE ASSESSMENT -->
             <div class="section">
-              <div class="section-title">Damage Assessment & Cause</div>
+              <div class="section-title">Conditions Observed</div>
               <div style="margin: 0.1in 0;">
-                ${merged.damageType ? `<strong>Type of Damage:</strong> {{damageType}}<br/>` : ''}
+                ${merged.damageType ? `<strong>Reported condition:</strong> {{damageType}}<br/>` : ''}
                 <strong>Estimated Repair Cost:</strong> ${this._escHtml(_repairCostText)}
               </div>
               ${merged.damageNotes ? `<div class="summary-text" style="margin-top: 0.1in;">
@@ -4099,12 +4102,13 @@ window.NBDDocGen = {
               </div>
             </div>
 
-            <!-- RESTORATION CERTIFICATION -->
+            <!-- CONTRACTOR STATEMENT -->
             <div class="section">
-              <div class="section-title">Contractor Certification</div>
+              <div class="section-title">Contractor Statement</div>
               <div style="font-size: 9px; margin: 0.1in 0;">
-                I certify that I have personally inspected the subject property and that the damages, measurements, and repair estimates contained in this report are accurate to the best of my knowledge and belief.
+                This report records what the roofing contractor observed during its roof inspection and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.
               </div>
+              ${merged.inspectorName ? `<div style="margin: 0.1in 0;">Checked by: ${this._escHtml(merged.inspectorName)}</div>` : ''}
               ${this.renderSignatureBlock(['Authorized NBD Representative'])}
             </div>${this._signEaseOn() ? `
             <!-- HOMEOWNER RELEASE (flag docClauseSetV1) -->

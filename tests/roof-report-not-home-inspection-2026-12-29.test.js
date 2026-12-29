@@ -22,7 +22,8 @@ function ok(name, cond, detail) {
   else { failed++; console.log('  ✗ ' + name + (detail ? '\n      ' + String(detail).slice(0, 400) : '')); }
 }
 const seen = (h) => String(h).replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const TITLES = /home inspection report|inspection report|\binspector\b|\bassessor\b/i;
+// "This roof inspection report was prepared by a roofing contractor" is the fine print (Lincoln, 2026-12-29).
+const TITLES = /home inspection report|(?<!roof )inspection report|\binspector\b|\bassessor\b/i;
 
 function load(brand, files) {
   const win = { _brand: () => brand, _leads: [{ id: 'L1', name: 'Pat Sample', address: '1 Test St' }], addEventListener() {} };
@@ -58,7 +59,11 @@ for (const [who, brand] of [['NBD', NBD], ['another company', OAKS]]) {
     ok(name + ': no "Inspection Report", "Inspector" or "Assessor"', !TITLES.test(t), (t.match(TITLES) || [])[0]);
   }
   ok('homeowner report is titled "Roof Condition Report"', /class="document-title">Roof Condition Report</.test(papers['homeowner report']));
-  ok('insurance report still carries its certification sentence', /I certify that I have personally inspected the subject property/.test(seen(papers['insurance report'])));
+  const ins = seen(papers['insurance report']);
+  ok('insurance report states what was observed, certifies nothing, and leaves the claim to the insurer', /Contractor Statement/.test(ins) && /The insurer decides coverage and the outcome of any claim\./.test(ins) && !/certif/i.test(ins) && !/Damage Report|Damage Assessment/.test(ins), ins);
+  ok('the printed homeowner report says it is not a home inspection', /It is not a home inspection, a warranty or a guarantee\./.test(seen(papers['homeowner report'])));
+  const named = (type) => seen(DG.getHTML(type, Object.assign({ inspectorName: 'Sam <b>Rep' }, base)));
+  ok('both papers name who checked the roof, escaped, only when it was filled in', ['inspectionHomeowner', 'inspectionInsurance'].every((t) => /Checked by: Sam &lt;b&gt;Rep/.test(named(t))) && !/Checked by:/.test(seen(papers['homeowner report'])) && !/Checked by:/.test(ins), named('inspectionHomeowner').slice(-400));
   ok('another company never signs as NBD', brand === NBD || !/Jonathan Deal|No Big Deal/.test(papers['homeowner report with signers']));
 }
 
@@ -72,6 +77,8 @@ for (const [who, brand] of [['NBD', NBD], ['another company', OAKS]]) {
   }
   const full = seen(E.generateReport('L1', 'full-inspection', { inspectorName: 'Sam Rep' }));
   ok(who + ': the full report says it is not a home inspection', /It is not a home inspection, a warranty or a guarantee\./.test(full));
+  const storm = seen(E.generateReport('L1', 'storm-damage', { inspectorName: 'Sam Rep', stormType: 'Hail', roofDamage: { found: true } }));
+  ok(who + ': the storm report is observations, ends on the contractor statement, and leaves filing to the homeowner', /Roof Storm Observations/.test(storm) && !/Storm Damage Assessment/i.test(storm) && /not an insurance determination/.test(storm) && /whether to file a claim is the homeowner/.test(storm), storm.slice(-500));
   const p = E._buildInspectionPayload({ leadId: 'L1', data: {} });
   ok(who + ': PDF cover names a roofing contractor, not an inspector', /^Roofing contractor · /.test(p.preparedBy.role) && !/inspector/i.test(JSON.stringify([p.preparedBy, p.inspectorName, p.projectMeta])), JSON.stringify(p.preparedBy));
 }
@@ -79,6 +86,7 @@ for (const [who, brand] of [['NBD', NBD], ['another company', OAKS]]) {
 console.log('\nthe free public-record roof report');
 {
   const src = fs.readFileSync(path.join(JS, 'roof-report.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  ok('says a roof check records what can be seen, not that it confirms storm damage', /record the visible condition of your roof/.test(src) && !/know for sure|confirm whether/.test(src));
   ok('offers a roof check, and names no inspector or inspection', /Free Roof Check/.test(src) && !/inspect(ion|or)/i.test(src), (src.match(/.{30}inspect(ion|or).{30}/i) || [])[0]);
 }
 

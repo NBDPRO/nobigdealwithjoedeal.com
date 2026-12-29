@@ -235,7 +235,7 @@
     docgen: [
       'js/nbd-logo-asset.js?v=3',
       'js/nbd-badge-assets.js?v=1',
-      'js/document-generator.js?v=84',
+      'js/document-generator.js?v=85',
       'js/document-generator-templates.js?v=48',
       'js/document-generator-library.js?v=32', // 2026-10-04 template library; needs -templates' _tpl
       'js/doc-preflight.js?v=59',
@@ -351,7 +351,7 @@
       // Scope standard (Dec 9, 2026): pure helpers the finalizer's blocks read.
       'js/estimate-scope-standard.js?v=14',
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
-      'js/form-numbers.js?v=6',
+      'js/form-numbers.js?v=7',
       'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',

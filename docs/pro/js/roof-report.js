@@ -41,11 +41,11 @@
     if (s <= 30) {
       band = 'Roof check strongly recommended'; color = '#e05a4d';
       headline = 'Your roof may be near the end of its service life';
-      body = 'Public records suggest your roof is older and could be showing wear. A free roof check is the best way to know for sure — and to document any storm damage before it worsens.';
+      body = 'Public records suggest your roof is older and could be showing wear. During a free roof check, our roofing contractor will record the visible condition of your roof.';
     } else if (s <= 60) {
       band = 'Worth a closer look'; color = '#e08a3c';
       headline = 'Your roof is at an age where issues commonly appear';
-      body = 'Roofs in this range often have wear that isn\'t visible from the ground. A quick roof check can catch small problems early — and confirm whether recent storms left any damage.';
+      body = 'Roofs in this range often have wear that isn\'t visible from the ground. A quick roof check can catch small problems early and record visible signs of storm damage.';
     } else if (s <= 80) {
       band = 'Good shape — keep an eye on it'; color = '#c8a000';
       headline = 'Your roof looks to be in reasonable condition';

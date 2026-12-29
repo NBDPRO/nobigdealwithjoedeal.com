@@ -1079,7 +1079,7 @@
 
     // ── 6. INSPECTION REPORT (INSURANCE) ────────────────────────
     inspectionInsurance: {
-      title: 'Roof Damage Report',
+      title: 'Roof Condition Report (Insurance)',
       subtitle: 'Report for insurance adjuster.',
       sections: [
         CUSTOMER_SECTION,

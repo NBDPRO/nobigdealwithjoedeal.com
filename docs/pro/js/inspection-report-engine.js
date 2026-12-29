@@ -57,7 +57,7 @@
     },
     STORM_DAMAGE: {
       id: 'storm-damage',
-      name: 'Storm Damage Assessment',
+      name: 'Roof Storm Observations',
       description: 'Hail/wind damage documentation — what was observed, for the homeowner’s records',
       icon: '⛈️'
     },
@@ -583,7 +583,7 @@
     },
 
     /**
-     * Generate Storm Damage Assessment
+     * Generate Roof Storm Observations
      */
     _generateStormDamage(leadId, data) {
       const lead = this._effectiveLead(leadId, data);
@@ -603,7 +603,7 @@
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Storm Damage Assessment</title>
+          <title>Roof Storm Observations</title>
           <style>
             ${this._getPrintStyles()}
           </style>
@@ -616,7 +616,7 @@
                 <div class="brand-logo" style="font-size: 24px; font-weight: bold; color: ${BRAND.colors.navy};display:flex;align-items:center;gap:12px;">
                   ${this._brandLogoImg()}<span>${this._escapeHtml(BRAND.name)}</span>
                 </div>
-                <div class="cover-title">STORM DAMAGE ASSESSMENT</div>
+                <div class="cover-title">ROOF STORM OBSERVATIONS</div>
               </div>
 
               <div class="cover-content">
@@ -799,6 +799,8 @@
               <h2 style="margin-top: 20px;">Notes</h2>
               <p>${this._escapeHtml(notes)}</p>
               ` : ''}
+
+              <p style="margin-top: 30px; font-size: 11px; line-height: 1.6;">This report records what the roofing contractor observed during its roof inspection and its proposed repairs, measurements and cost estimates. These are the contractor's observations and estimates only. This report is not an insurance determination. The insurer decides coverage and the outcome of any claim.</p>
             </div>
             <!-- The blank "Adjuster Meeting Notes" page is gone from this
                  homeowner-facing report on purpose: a contractor-branded
@@ -3060,7 +3062,7 @@
       const _bc = (_b && _b.contact) || {};
 
       const inspectorName = d.inspectorName
-        || (window._user && (window._user.displayName || window._user.email))
+        || (window._user && window._user.displayName)
         || (isNbd ? 'No Big Deal Home Solutions' : (_b.legalName || ''));
 
       const inspectionDateRaw = d.inspectionDate || new Date();
