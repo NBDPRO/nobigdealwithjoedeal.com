@@ -1625,8 +1625,9 @@ body{font-family:'Barlow',sans-serif;background:#0d0f14;color:#e5e7eb;min-height
   // link goes out. → { validThrough } or null when the rep backed out or the
   // quote could not be read. No quote on the deal: the Sales Links setting.
   async function _askLastDay(deal, send) {
-    if (!window.NBDSendTerm) return { validThrough: '' };
     try {
+      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+      if (!window.NBDSendTerm) return { validThrough: '' };
       return await window.NBDSendTerm.askForEstimate(deal.estimateId, { days: _dealLinkDays(), send: send });
     } catch (e) {
       console.warn('[close-board] quote date read failed:', e && (e.code || e.name));

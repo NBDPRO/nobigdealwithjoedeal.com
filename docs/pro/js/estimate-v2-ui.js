@@ -8503,7 +8503,11 @@
   // puts the day on the quote, and its link ends that same day. false = the rep backed out.
   async function _askLastDay(say, sending) {
     const term = _v2ValidThrough(state.validThrough);
-    if (!window.NBDSendTerm || (!sending && term.days >= 0)) return true;
+    if (!sending && term.days >= 0) return true;
+    try {
+      if (!window.NBDSendTerm && window.ScriptLoader) await window.ScriptLoader.load('js/send-term.js?v=1');
+    } catch (_) { say('Could not load the next step. Check your connection and try again. Nothing was sent.', 'error'); return false; }
+    if (!window.NBDSendTerm) return true;
     const pick = await window.NBDSendTerm.ask({ lastDay: term.ymd, quote: true, send: sending ? 'Send' : 'Continue' });
     if (!pick) { say('Nothing was sent.'); return false; }
     if (pick.validThrough) {

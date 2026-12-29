@@ -99,7 +99,6 @@
       // Full packet / Paperwork only (2026-10-04) — also in the estimates
       // bundle; the loader runs it once.
       'js/deal-packet.js?v=1',
-      'js/send-term.js?v=1',   // the last day of a quote and its link; also in the estimates bundle
       'js/close-board.js?v=51'
     ],
     // Expenses & supplier-spend view — only loaded on the Expenses tab.
@@ -356,7 +355,6 @@
       'js/estimate-finalization.js?v=45',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
-      'js/send-term.js?v=1',
       'js/estimate-v2-ui.js?v=166',
       // V3 (2026-10-02): the one-thumb step-by-step layer over the V2 modal.
       // V2's open()/render() call it if present, so it may load after.

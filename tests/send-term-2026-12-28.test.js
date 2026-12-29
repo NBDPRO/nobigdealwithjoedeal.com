@@ -108,20 +108,14 @@ const btn = (p, n, t) => p.all(n, 'button').find((b) => b.textContent === t);
   console.log('\nD. every way to send asks');
   {
     const has = (f, re) => re.test(read(f));
-    ok('the builder and the deal page load the window with them, before the file that asks', (() => {
-      const src = read('docs/pro/js/script-loader.js');
-      return [['estimates', 'estimate-v2-ui.js'], ['closeboard', 'close-board.js']].every(([name, file]) => {
-        const from = src.indexOf('    ' + name + ': ['), list = src.slice(from, src.indexOf('\n    ],', from));
-        const at = list.indexOf("'js/send-term.js?v="); return at !== -1 && at < list.indexOf("'js/" + file);
-      });
-    })());
+    ok('the builder and the deal page load the window before the first question', ['estimate-v2-ui.js', 'close-board.js'].every((f) => has('docs/pro/js/' + f, /if \(!window\.NBDSendTerm && window\.ScriptLoader\) await window\.ScriptLoader\.load\('js\/send-term\.js\?v=\d+'\);[\s\S]{0,400}NBDSendTerm\.ask/)));
     ok('the estimate builder, both ways, and the day goes on the quote before it is saved', has('docs/pro/js/estimate-v2-ui.js', /state\.validThrough = pick\.validThrough;[\s\S]*?_askLastDay\(say, !inPerson\)[\s\S]*?estimateId = await save\([\s\S]*?_askLastDay\(say, sending\)[\s\S]*?estimateId = await save\([\s\S]*?_prepareDealLink\(say, true\)/));
     const cb = read('docs/pro/js/close-board.js');
     ok('the Close Board: text, email and copy', (cb.match(/const term = await _askLastDay\(/g) || []).length === 3 && (cb.match(/getDealAcceptLink\(deal, term\.validThrough\)/g) || []).length === 3);
     ok('a contract sent as a document, by email or on the panel', has('docs/pro/js/nbd-doc-viewer.js', /askForDocument\(/) && has('docs/pro/js/sign-link-panel.js', /askForDocument\(/) && has('docs/pro/js/document-generator.js', /payload\.validThrough = sendOpts\.validThrough/));
     ok('an uploaded PDF, and a filled PDF form', has('docs/pro/js/esign-setup.js', /validThrough: term\.value\(\)/) && has('docs/pro/js/pdf-templates.js', /validThrough: term\.validThrough/));
     ok('a fresh link for a quote that has run out', has('docs/pro/js/estimate-followups.js', /quoteEnded[\s\S]{0,500}validThrough: term\.validThrough/));
-    const refs = ['docs/pro/js/script-loader.js', 'docs/pro/js/nbd-doc-viewer.js', 'docs/pro/js/sign-link-panel.js', 'docs/pro/js/estimate-followups.js', 'docs/pro/esign-setup.html', 'docs/pro/pdf-templates.html']
+    const refs = ['docs/pro/js/estimate-v2-ui.js', 'docs/pro/js/close-board.js', 'docs/pro/js/nbd-doc-viewer.js', 'docs/pro/js/sign-link-panel.js', 'docs/pro/js/estimate-followups.js', 'docs/pro/esign-setup.html', 'docs/pro/pdf-templates.html']
       .map((f) => (read(f).match(/js\/send-term\.js\?v=\d+/g) || []));
     ok('loaded on each page, one version everywhere', refs.every((r) => r.length) && new Set([].concat(...refs)).size === 1, refs);
     ok('the same limit as the server', has('docs/pro/js/send-term.js', /MAX_DAYS = 365, QUOTE_DAYS = 30/) && has('functions/esign-logic.js', /const QUOTE_DAYS = 30;\nconst MAX_TERM_DAYS = 365;/));
