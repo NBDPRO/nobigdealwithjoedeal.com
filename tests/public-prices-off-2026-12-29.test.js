@@ -6,7 +6,8 @@
  *     price or discount in page copy, metadata, structured data or llms.txt.
  *     (The Care Plan's join form keeps its price: care-plan-page-2026-10-05.)
  *  2. The storm-damage hub keeps its job cards with no price range.
- *  3. Shingle color notes say "compatible", never "for matching repairs".
+ *  3. Shingle color notes say "compatible", never "for matching repairs", and no
+ *     page promises matching shingles.
  *
  *  4. The Milford job write-up and the Class 4 test drawing don't name Owens
  *     Corning, which NBD doesn't sell (Joe, 2026-12-29). Comparison posts stay.
@@ -41,7 +42,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'site-src/guides'))) if (/\.md$/.
 const none = (label, re) => { const hits = pages.filter((p) => re.test(read(p))); ok(label, hits.length === 0, hits.slice(0, 8).join(', ')); };
 none('no page prices the written roof report', /report[^.<]{0,60}\$150|\$150[^.<]{0,20}report|"price":\s*"150"/i);
 none('no page offers a half-off gutter cleaning', /half off/i);
-none('no page says "for matching repairs"', /matching repairs/i);
+none('no page says "for matching repairs", "matching shingles" or "shingles matched"', /matching (repairs|shingles)|shingles matched/i);
 ok('gutter cleaning: no price range', !/\$\d/.test(read('docs/services/gutter-cleaning.html').replace(/<!-- OURWORK-STRIP-START[\s\S]*?OURWORK-STRIP-END -->/, '')));
 for (const rel of ['docs/services/storm-damage.html', 'docs/services/gutter-cleaning.html']) {
   const doc = parseTags(read(rel));
