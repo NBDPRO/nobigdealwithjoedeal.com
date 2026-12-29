@@ -808,7 +808,7 @@
       prompt: 'A customer wants my quoted price but would like the work done in [time period]. Our signed contract keeps the price on the signed estimate, and changes it only by a change order they approve in writing. Help me write a short, friendly reply that: (1) Tells them how to keep today\'s price, (2) Asks which weeks suit them, (3) Says the start date is an estimate.',
       playbook: [
         'Signing is what keeps the price: the contract price is the price on the signed estimate. There is no fee and no extra deposit to hold it',
-        'After signing, the price changes only by a change order the customer approves in writing. Do not promise or add a clause that raises it because a supplier did',
+        'After signing, the price changes only by a change order the customer approves in writing, except hidden decking damage, which the agreement charges per sheet up to the number of sheets written there. Do not promise or add a clause that raises it because a supplier did',
         'A quote that is not signed is good until the "valid through" date printed on it. After that, price it again before they sign',
         'Collect only the deposit on the signed estimate, when the agreement says it is due. The estimate works it out for you',
         'Kentucky insurance job: collect nothing at signing',
