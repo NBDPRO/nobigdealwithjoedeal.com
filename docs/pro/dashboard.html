@@ -143,7 +143,7 @@
      the first tap/key, a non-Home goTo(), a ?query link, or idle after load. -->
 <script defer src="js/late-css.js?v=1"></script>
 <!-- Lazy script loader — must load BEFORE any code that calls goTo(). -->
-<script src="js/script-loader.js?v=503"></script>
+<script src="js/script-loader.js?v=535"></script>
 <!-- nbdModal — canonical .modal-bg/.modal open/close/confirm helper.
      Eager (like the other small utilities above) so converted subsystems
      can call window.nbdModal from their first render. Contract lives in
@@ -4069,7 +4069,7 @@
             <div class="sf-row">
               <div class="sf"><label>Repair Minimum ($)</label><input type="number" id="v2minRepair" value="0" step="25" min="0"></div>
             </div>
-            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. Job templates and presets carry their own minimums and always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
+            <p class="meta-12-mb16">Repair Minimum is the floor for a hand-built line-item scope — a trip charge. Leave it at 0 for no floor. The Small Repair and Shingle Patch buttons use it too when it is above 0. Job templates and the other buttons carry their own minimums, and those always win over this one. The Per-SQ minimum above is separate: it only applies to full roof replacements priced per square.</p>
           </div>
         </div>
 
@@ -7410,7 +7410,7 @@
 <script defer src="js/billing-gate.js?v=3"></script>
 <!-- LAZY: rep-report-generator (reports view) loaded via ScriptLoader -->
 
-<script defer src="js/roof-report.js?v=2"></script>
+<script defer src="js/roof-report.js?v=3"></script>
 <script defer src="js/property-intel.js?v=8"></script>
 <!-- LAZY: warranty-cert (docs view wizard) loaded via ScriptLoader -->
 <script defer src="js/tools.js?v=18"></script>
