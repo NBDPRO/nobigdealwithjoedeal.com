@@ -671,9 +671,9 @@
       if (!res.ok) return; // transient failure — try again on next tick
       const view = await res.json();
       const events = _diffView(_lastView, view);
+      _dropGoneClips(view);
 
       _lastView = view;
-      _dropGoneClips(view);
       if (events) {
         // Re-render first so the banner refers to data the user can see,
         // then show the banner. Avoids the "🎉 Status: Approved" toast

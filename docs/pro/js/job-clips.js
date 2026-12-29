@@ -113,7 +113,7 @@
   function upRow(j) {
     return '<li class="jc-row is-up" data-jc-id="' + esc(j.id) + '"><div class="jc-what"><b>' + esc(day(j.takenAtMs)) + (j.seconds ? ' · ' + clock(j.seconds) : '') + '</b><span class="jc-stat' + (j.failed ? ' is-bad' : '') + '">' + esc(upText(j)) + '</span></div>'
       + (j.failed || j.state === 'saving' ? '' : '<progress class="jc-bar" max="100" value="' + (j.pct || 0) + '" aria-label="Upload"></progress>')
-      + '<div class="jc-btns">' + (j.failed ? '<button type="button" class="btn btn-ghost" data-jc="again">Try again</button><button type="button" class="btn btn-ghost" data-jc="drop">Discard</button>' : '')
+      + '<div class="jc-btns">' + (j.failed ? (j.never ? '' : '<button type="button" class="btn btn-ghost" data-jc="again">Try again</button>') + '<button type="button" class="btn btn-ghost" data-jc="drop">Discard</button>' : '')
       + (j.failed || !j.kept ? '<button type="button" class="btn btn-ghost" data-jc="tophone">Save to this phone</button>' : '') + '</div></li>';
   }
   function clipRow(c) {
@@ -425,7 +425,6 @@
     else if (what === 'reload') { delete S.lists[leadId]; redraw(leadId); }
     else if (what === 'tophone' && j) toPhone(j);
     else if (what === 'again' && j) {
-      if (j.never) { toast(j.failed, 'warning'); return; }
       j.failed = ''; j.state = 'ready'; j.nextAt = 0; redraw(leadId); pump();
     } else if (what === 'drop' && j) {
       if (!(await ask('Discard this video? It has not been uploaded, so this cannot be undone.'))) return;

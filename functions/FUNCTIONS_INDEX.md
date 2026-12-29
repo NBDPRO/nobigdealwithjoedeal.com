@@ -111,6 +111,7 @@ If you add a new export, list it here so the next audit doesn't have to re-deriv
 | `createCustomerPortalSession` | onRequest | Stripe billing-portal session (ID-token verified) |
 | `getSubscriptionStatus` | onRequest | Reads caller's Stripe subscription status (ID-token verified) |
 | `createStripePaymentLink` | onRequest | Stripe payment link for invoices (ID-token verified). Since 2026-09-29 the PLATFORM tenant gets a real, finalized Stripe Invoice instead (stripe-crm-invoice.js — tagged for the Stripe ledger, not emailed by Stripe; off switch `NBD_CRM_STRIPE_INVOICES=off`); Connect tenants still get the destination-charge link |
+| `jobClip` | onCall | whoever the customer belongs to, or company staff on their own company's customers (viewer refused); flag jobClips (off) | Walkthrough videos on a job: `op` start (an upload place in `photos/{uid}/{lead}/clips/{clip}/original`), link (signed for an hour), share (makes or deletes the customer's silent copy), trash, restore, remove, retry, voice (the sound, for `transcribeVoiceMemo`). 120 an hour, 40 new videos a day per person (functions/job-clips.js) |
 
 ## PUBLIC (no Firebase auth, compensating controls)
 
@@ -258,7 +259,6 @@ Verified by the smoke test "every admin function in FUNCTIONS_INDEX has a role/a
 | `socialPlanWeeks` | onCall | requireSocialManager | Social Studio — Plan N weeks: a mix of showcases / tips / storm PSAs / reviews / behind-the-scenes as DRAFTS; jobs with Jo's consent tick (`lead.projectConsent.on === true`) are the preferred showcase picks, and (NBD only) a blog post live in the last 21 days and never shared takes a Thursday slot as a "New blog post" draft, read from the deployed `/feed.xml` |
 | `socialApprovePost` | onCall | requireSocialManager | Social Studio — the only path to approved/scheduled; re-cleans caption + hashtags with the source lead's private terms; refuses a "New blog post" share whose final message lost its link |
 | `reelStartUpload` | onCall | requireSocialManager | Reel Studio — mints an upload slot (`companies/{c}/reel_media/{id}`) + the private `reel-uploads/{c}/{uid}/{id}` path for a phone clip, photo or AI graphic (AI: tip / storm PSA only) |
-| `jobClip` | onCall | the job's own rep, the company's admin or manager, or platform admin (viewer refused); flag jobClips (off) | Walkthrough videos on a job: `op` start (an upload place in `photos/{uid}/{lead}/clips/{clip}/original`), link (signed for an hour), share (makes or deletes the customer's silent copy), trash, restore, remove, retry, voice (the sound, for `transcribeVoiceMemo`). 120 an hour, 40 new videos a day per person (functions/job-clips.js) |
 | `reelJobMedia` | onCall | requireSocialManager | Reel Studio — a job's photos (ids + phase) and its uploaded clips for the reel picker |
 | `reelCreate` | onCall | requireSocialManager | Reel Studio — validates template + sources (server-verified job photos / ready uploads, never AI images), takes a per-company daily render slot (20/day), queues the reel |
 | `reelConfirmPrivacy` | onCall | requireSocialManager | Reel Studio — Jo confirms a flagged / unchecked privacy check (unlocks approval) |
