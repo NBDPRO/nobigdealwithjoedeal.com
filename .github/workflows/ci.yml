@@ -749,6 +749,11 @@ jobs:
         run: |
           cd tests
           firebase emulators:exec --only firestore --project nbd-photoexif-test 'node firestore-rules.photo-exif-fields.test.js'
+      # Crew login (2026-12-29): role 'crew' reads and writes nothing, in every collection; the same reads by the team still work. Own file.
+      - name: Run crew-login rules tests under emulator
+        run: |
+          cd tests
+          firebase emulators:exec --only firestore --project nbd-crewlogin-test 'node firestore-rules.crew-login.test.js'
       # Project-page consent tick (2026-11-09): leads/{id}.projectConsent, owner side only, {on, by, at}. Own file.
       - name: Run project-consent rules tests under emulator
         run: |

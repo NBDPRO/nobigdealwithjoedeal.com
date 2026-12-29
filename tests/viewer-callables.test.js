@@ -487,6 +487,9 @@ const VERDICTS = {
   createConnectDashboardLink: 'role-gated', createConnectOnboardingLink: 'role-gated',
   createDealAcceptToken: 'refused', createEsignEnvelope: 'refused', createPortalToken: 'refused',
   createReportShareToken: 'refused', createSignRequest: 'refused', createTeamInvite: 'role-gated',
+  // Crew logins (2026-12-29, crew-login.js): crewLogins is requireTeamAdmin (a viewer is refused there). The other two take
+  // only a crew login, or an account with no company at all joining as one: a viewer has a company, so both turn it away.
+  crewLogins: 'role-gated', crewPortal: 'self', crewPhotoAdd: 'self',
   recordInPersonSignature: 'refused',
   // 2026-12-26: turn off a signing link, and sign the company's side of a document the homeowner signed.
   cancelSignRequest: 'refused', countersignDocument: 'refused',

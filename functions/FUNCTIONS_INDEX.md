@@ -232,6 +232,9 @@ Verified by the smoke test "every admin function in FUNCTIONS_INDEX has a role/a
 | `rotateAccessCodes` | onCall | `requireTeamAdmin` | Access-code rotation |
 | `createTeamMember` | onCall | `requireTeamAdmin` (admin / company_admin / owner) | Team management |
 | `createTeamInvite` | onCall | `requireTeamAdmin` | Pillar 4 — server-side invite create so plan seat limits hold |
+| `crewLogins` | onCall | `requireTeamAdmin` | Crew logins, office side (`crew-login.js`, off behind the flag `crewLogin` on the company's owner, 2026-12-29): `list` / `invite` / `assign` / `remove`. A crew login is not a team member: its token is `{ role: 'crew', crewCompanyId }` with no `companyId`, and every other function refuses it (`crew-guard.js`, `tests/crew-login-refusals-2026-12-29.test.js`). Nothing is sent to anyone |
+| `crewPortal` | onCall | a crew login, its own `crew_logins` record re-read on every call | `join` an invite; `jobs`, `job`, `photo`: only the jobs in `crew_job_access` that name it, only the fields `crew-login-logic.js` names. Never a price, contact detail, estimate, invoice, claim or note |
+| `crewPhotoAdd` | onCall | as `crewPortal` | One photo onto one of their jobs: re-encoded, `source: 'crew_login'` with `crewName`, not shared with the homeowner, 200 a day |
 | `updateUserRole` | onCall | `requireTeamAdmin` | Team management |
 | `deactivateUser` | onCall | `requireTeamAdmin` | Team management |
 | `removeMember` | onCall | `requireTeamAdmin` + `callerMayManageTarget` | Removes roster doc AND strips companyId/role claims + revokes tokens (fixes claim-persistence hole of client-side delete). Removing a FORMER OWNER (uid == company id) also disables their login: the uid-key fallbacks would otherwise read an enabled claim-less account as the owner |
