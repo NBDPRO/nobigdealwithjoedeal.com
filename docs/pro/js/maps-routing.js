@@ -3020,7 +3020,7 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;text
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install drip edge at eaves and rakes</span><span class="scope-qty">${(parseFloat(eaveLF) + parseFloat(rakeLF)).toFixed(0)} LF</span></div>
 <div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install ridge cap shingles</span><span class="scope-qty">${ridgeLF} LF</span></div>
 ${parseFloat(hipLF) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install hip cap shingles</span><span class="scope-qty">' + hipLF + ' LF</span></div>' : ''}
-${parseFloat(valleyLF) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install valley flashing / weave</span><span class="scope-qty">' + valleyLF + ' LF</span></div>' : ''}
+${parseFloat(valleyLF) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Install roof valleys</span><span class="scope-qty">' + valleyLF + ' LF</span></div>' : ''}
 ${(counts.pipe || 0) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Replace pipe boot flashings</span><span class="scope-qty">' + counts.pipe + ' EA</span></div>' : ''}
 ${(counts.skylight || 0) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Re-flash skylights</span><span class="scope-qty">' + counts.skylight + ' EA</span></div>' : ''}
 ${(counts.chimney || 0) > 0 ? '<div class="scope-item"><span class="scope-check">✓</span><span class="scope-text">Re-flash chimney</span><span class="scope-qty">' + counts.chimney + ' EA</span></div>' : ''}
