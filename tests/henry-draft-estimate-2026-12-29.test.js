@@ -381,11 +381,21 @@ function browserPrices(o) {
   const inbox = (() => {
     const w = { addEventListener() {}, location: { search: '' }, _leads: [{ id: 'lead1', firstName: 'Pat', lastName: 'Sample' }], _userClaims: {}, _user: { uid: NBD } };
     w.window = w;
-    vm.runInContext(read('docs/pro/js/agent-inbox.js'), vm.createContext({ window: w, document: { readyState: 'complete', addEventListener() {}, getElementById: () => null, createElement: () => ({}) }, navigator: { userAgent: 'x' }, setTimeout: () => 0, console }));
-    return w.NBDAgentInbox;
+    w.document = { readyState: 'complete', body: {}, addEventListener() {}, getElementById: () => null, createElement: () => ({}) };
+    const cx = vm.createContext({ window: w, document: w.document, navigator: { userAgent: 'x' }, setTimeout: () => 0, console, MutationObserver: class { observe() {} } });
+    vm.runInContext(read('docs/pro/js/agent-inbox.js'), cx);
+    vm.runInContext(read('docs/pro/js/estimate-agent-ui.js'), cx);
+    return Object.assign({ w, ui: w.NBDEstimateAgentUI, plainRow: w.NBDAgentInbox.rowHtml }, w.NBDAgentInbox);
   })();
   const evil = JSON.parse(JSON.stringify(Object.assign({}, at('agent_inbox/' + g2.json.draft_id), { createdAt: null, decidedAt: null, updatedAt: null, id: 'd1', reason: '<img src=x onerror=alert(1)>', bot: '<b>x</b>' })));
-  const html = inbox.rowHtml(evil);
+  const plain = inbox.plainRow(evil);
+  ok('until its own file arrives the plain row still says what it is, with no send', /<span class="ai-kind">estimate_draft</.test(plain) && /DRAFT roof estimate/.test(plain) && !/sms:|mailto:/.test(plain) && !/<img|<b>x/.test(plain));
+  // The real page: the row the inbox drew is swapped for the DRAFT row, read once; other rows are left alone.
+  const drawn = [{ kind: 'estimate_draft', id: 'aiItem-d1' }, { kind: '📝 Note', id: 'aiItem-n1' }].map((r) => ({ id: r.id, isConnected: true, outerHTML: 'as drawn', querySelector: () => ({ textContent: r.kind }) }));
+  const reads = []; inbox.w.doc = (_db, c, id) => c + '/' + id; inbox.w.getDoc = async (p) => { reads.push(p); return { exists: () => true, data: () => evil }; };
+  await inbox.ui.dress({ querySelectorAll: () => drawn });
+  const html = drawn[0].outerHTML;
+  ok('the inbox swaps in the DRAFT row for that item only', html !== 'as drawn' && drawn[1].outerHTML === 'as drawn' && reads.join() === 'agent_inbox/d1', reads);
   ok('the inbox row says DRAFT, not approved, the packages, the roof, what was not given', /DRAFT estimate/.test(html) && /not approved, not sent/.test(html) && /Preferred \$[\d,]+ \(picked\)/.test(html) && /Roof area 2400 sq ft/.test(html) && /Not given/.test(html), html);
   ok('bot text on it is escaped', !/<img|<b>x/.test(html));
   ok('its buttons: Toss, Done with it, Open in the Estimate Builder; no send, no text box', /data-ai-act="estimate"/.test(html) && /data-ai-act="dismiss"/.test(html) && !/sms:|mailto:|<textarea/.test(html));
@@ -401,15 +411,25 @@ function browserPrices(o) {
   opened = null; const W2 = ownerBuilder(); W2._companyProfile.pricing.tierRates.better += 50; W2.NBDEstimateAgentDraft.openInBuilder(live, (r) => { opened = r; });
   ok('…and if the prices moved since, the owner is told', opened && opened.changed === true && opened.was === live.estimate.total);
   const bots = (() => { const w = { addEventListener() {} }; w.window = w; vm.runInContext(read('docs/pro/js/agent-bots-settings.js'), vm.createContext({ window: w, document: { readyState: 'loading', addEventListener() {}, getElementById: () => null }, Intl, setInterval: () => 0, setTimeout: () => 0, console })); return w.NBDAgentBots; })();
-  const page = (k) => bots.pageHtml({ url: 'u', canManage: true, isNbd: true, enabled: true, planOk: true, toolCatalog: [], customBots: [], bots: [{ botId: 'marcus', name: 'Henry', tools: [] }], keys: [Object.assign({ id: 'k1', botId: 'marcus', active: true, prefix: 'p' }, k)] });
-  ok('the key row shows the switch, unticked until it is on', /This key may draft roof estimates/.test(page({ draftEstimates: false })) && !/draftEstimates" data-ab-id="k1" checked/.test(page({ draftEstimates: false })) && /draftEstimates" data-ab-id="k1" checked/.test(page({ draftEstimates: true })));
+  const page = (k) => {
+    const key = Object.assign({ id: 'k1', botId: 'marcus', active: true, prefix: 'p' }, k);
+    const out = [bots.pageHtml({ url: 'u', canManage: true, isNbd: true, enabled: true, planOk: true, toolCatalog: [], customBots: [], bots: [{ botId: 'marcus', name: 'Henry', tools: [] }], keys: [key] })];
+    ok('the key row has the Revoke button the switch goes under', /class="ab-key-row"[\s\S]*data-ab-act="revoke" data-ab-id="k1"/.test(out[0]));
+    const row = { insertAdjacentHTML: (w, h) => out.push(h) };
+    inbox.ui.fill({ querySelectorAll: () => [{ dataset: { abId: 'k1' }, closest: () => row }] }, [key]);
+    return out.join('');
+  };
+  ok('the key row shows the switch, unticked until it is on', /This key may draft roof estimates/.test(page({ draftEstimates: false })) && !/data-ab-draft-key="k1" checked/.test(page({ draftEstimates: false })) && /data-ab-draft-key="k1" checked/.test(page({ draftEstimates: true })));
   ok('…and no switch on a key that can never have it', !/draft roof estimates/.test(page({ draftEstimates: null })) && !/draft roof estimates/.test(page({})));
 
   console.log('I. wiring');
   ok('functions/estimate-agent-draft.js is the browser file, byte for byte', read('functions/estimate-agent-draft.js') === read('docs/pro/js/estimate-agent-draft.js'));
   const LIST = JSON.parse(read('functions/estimate-engine-files.json'));
-  const bundle = read('docs/pro/js/script-loader.js') + read('docs/pro/dashboard.html');
+  const ui = read('docs/pro/js/estimate-agent-ui.js');
+  const bundle = read('docs/pro/js/script-loader.js') + read('docs/pro/dashboard.html') + ui;
   ok('every engine file is one the browser loads too', LIST.files.every((f) => bundle.indexOf('js/' + f + '?v=') !== -1), LIST.files.filter((f) => bundle.indexOf('js/' + f + '?v=') === -1));
+  ok('the two screens fetch the file on use, and it is not in the dashboard\'s first load', /_items\.some\(\(i\) => i\.estimate\)\) window\.ScriptLoader\.load\('js\/estimate-agent-ui\.js\?v=1'\)/.test(read('docs/pro/js/agent-inbox.js')) && /ScriptLoader\.load\('js\/estimate-agent-ui\.js\?v=1'\)/.test(read('docs/pro/js/prod-flags-panel.js')) && read('docs/pro/dashboard.html').indexOf('estimate-agent') === -1);
+  ok('the new function is in the map a running function loads from', JSON.parse(read('functions/function-map.json')).draftEstimatePdf === './estimate-draft-pdf');
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'engine-'));
   fs.mkdirSync(path.join(tmp, 'functions')); fs.mkdirSync(path.join(tmp, 'docs/pro/js'), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'functions/estimate-engine-files.json'), read('functions/estimate-engine-files.json'));

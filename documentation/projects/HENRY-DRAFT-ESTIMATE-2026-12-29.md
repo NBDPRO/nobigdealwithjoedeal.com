@@ -31,6 +31,9 @@ In the Agent inbox (`agent_inbox`, kind `estimate_draft`), not in `estimates`. M
 Estimate Builder**: the same facts go into the owner's own builder, which prices them again and says so if the total
 moved. Saving it there is the approval.
 
+The inbox row and the key's switch are in `docs/pro/js/estimate-agent-ui.js`, fetched only when a draft is waiting or
+Settings opens, so the dashboard's first load stays under its size limit.
+
 ## The permission
 
 `agent_keys/{hash}.grants: ['estimate_draft']`, written only by `saveAgentSettings({ keyGrant })` called by the

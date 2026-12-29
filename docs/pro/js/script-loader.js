@@ -353,8 +353,6 @@
       // Form-number registry (Dec 9, 2026): NBD-2xx numbers, printed on NBD documents only.
       'js/form-numbers.js?v=6',
       'js/estimate-finalization.js?v=45',
-      // A bot's draft estimate from the Agent inbox (2026-12-29): roof facts → this builder's own steps.
-      'js/estimate-agent-draft.js?v=1',
       // The send-time packet choice (2026-10-04), before the builder uses it.
       'js/deal-packet.js?v=1',
       'js/estimate-v2-ui.js?v=167',
@@ -579,7 +577,7 @@
       'js/tenant-account-ui.js?v=37',
       'js/sms-compliance-settings.js?v=4',
       'js/away-mode-settings.js?v=1',
-      'js/prod-flags-panel.js?v=1'
+      'js/prod-flags-panel.js?v=2'
     ],
     // New-owner setup checklist on Home (2026-10-05, #2152 boot budget).
     // Never needed by NBD's own company: dashboard-bootstrap.module.js loads
